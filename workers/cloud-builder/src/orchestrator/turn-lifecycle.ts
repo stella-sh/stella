@@ -41,8 +41,8 @@ import {
   errorMessage,
   log,
   sharesUserChat,
-  truncateMessage,
 } from "./support.js";
+import { fitMessage } from "./fit-message.js";
 import { OrchestratorOwner } from "./owner.js";
 
 export abstract class OrchestratorTurnLifecycle extends OrchestratorOwner {
@@ -399,7 +399,7 @@ export abstract class OrchestratorTurnLifecycle extends OrchestratorOwner {
     let stored = message;
     let payloadJson = JSON.stringify(message);
     if (utf8Length(payloadJson) > MAX_ROW_BYTES) {
-      stored = truncateMessage(message, MAX_ROW_BYTES);
+      stored = fitMessage(message, MAX_ROW_BYTES);
       payloadJson = JSON.stringify(stored);
       log("error", "conversation_row_truncated", {
         turnId: turn.turnId,

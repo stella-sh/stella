@@ -150,6 +150,8 @@ export type LocalTurnLease = OwnerFencedTurn & {
   expiresAt: number;
   beginFingerprint: string;
   finishFingerprint?: string;
+  /** How often the end of this turn has arrived without being saved. */
+  finishTries?: number;
   phase: LocalTurnLeasePhase;
   cancelRequested?: boolean;
   cancelDeadlineAt?: number;

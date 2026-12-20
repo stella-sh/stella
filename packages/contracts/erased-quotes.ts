@@ -349,7 +349,7 @@ const holdsSealedThinking = (part: Part): boolean =>
   (part.type === "thinking" && (part.redacted === true || isSealed(part.thinkingSignature))) || isSealed(part.textSignature) || isSealed(part.thoughtSignature);
 
 /** The reply as another model's: without its thinking and signatures, which are only good for the reply as it was. */
-const withoutThinking = (stored: StoredMessage, content: Part[]): StoredMessage => {
+export const withoutThinking = (stored: StoredMessage, content: Part[]): StoredMessage => {
   const { responseId: _, ...rest } = stored;
   return {
     ...rest,

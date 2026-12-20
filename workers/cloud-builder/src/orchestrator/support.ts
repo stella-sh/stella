@@ -235,33 +235,6 @@ export const log = (
   );
 };
 
-export const truncateMessage = (
-  message: AgentMessage,
-  limit: number,
-): AgentMessage => {
-  const record = message as { role?: string; content?: unknown };
-  if (!Array.isArray(record.content)) return message;
-  const budget = Math.max(1_000, Math.floor(limit / 2));
-  let used = 0;
-  const content: unknown[] = [];
-  for (const block of record.content) {
-    const text = (block as { text?: unknown }).text;
-    if (typeof text !== "string") {
-      content.push(block);
-      continue;
-    }
-    if (used >= budget) continue;
-    const room = budget - used;
-    used += text.length;
-    content.push(
-      text.length <= room
-        ? block
-        : { ...(block as object), text: `${text.slice(0, room)}\n[truncated]` },
-    );
-  }
-  return { ...(message as object), content } as AgentMessage;
-};
-
 export class CloudContextBlockedError extends Error {
   readonly code = "CLOUD_CONTEXT_UNAVAILABLE";
 

@@ -14,11 +14,9 @@ const AAD = Buffer.from("stella-journal-v1", "utf8");
 export const SEALED_BYTES_V1 = 0x01;
 export const PLAIN_BYTES_V1 = 0x00;
 
-const bytesToBase64 = (bytes: Uint8Array): string => {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
-};
+/** Built a letter at a time, the text of a 5 MB picture takes more memory than the whole object has. */
+const bytesToBase64 = (bytes: Uint8Array): string =>
+  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
 
 const keyFromBase64 = (value: string): Buffer | null => {
   const raw = value.trim();
