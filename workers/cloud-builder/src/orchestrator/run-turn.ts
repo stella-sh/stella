@@ -994,6 +994,12 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
         eventSeq: await this.nextTurnEventSeq(turn.turnId),
       };
       if ((await this.claimTerminal(turn.turnId, failedOwed)) === failedOwed) {
+        // A turn that fails before its run begins hasn't written the person's message yet.
+        if (!turn.hiddenMessage) {
+          await this.journalStoppedPrompt(turn).catch((error: unknown) =>
+            log("error", "failed_turn_prompt_not_saved", { turnId: turn.turnId, message: errorMessage(error) }),
+          );
+        }
         this.recordTerminal(
           turn,
           "failed",
