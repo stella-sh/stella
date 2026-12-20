@@ -572,7 +572,6 @@ export function useChatScrollManagement({
     const m = metricsRef.current;
     return m ? Math.max(0, m.maxY - m.y) : null;
   };
-  const getShouldFollowSend = useCallback(() => followRef.current || unseenHeldRef.current, []);
   const getIsEffectivelyAtBottom = useCallback(() => {
     const d = distanceFromBottom();
     return d === null ? flags.get().isNearBottom : d <= AT_BOTTOM_TOLERANCE_PX;
@@ -604,11 +603,6 @@ export function useChatScrollManagement({
     setFollow(false);
   }, [setFollow]);
 
-  const followAfterSend = useCallback(() => {
-    setFollow(true);
-    glideToEnd();
-  }, [glideToEnd, setFollow]);
-
   return {
     list,
     listRef,
@@ -617,9 +611,7 @@ export function useChatScrollManagement({
     noteManualScroll,
     scrollToBottom,
     releaseFollow,
-    followAfterSend,
     getIsFollowing,
-    getShouldFollowSend,
     getIsEffectivelyAtBottom,
     thumbRef: setThumbRef as unknown as (el: HTMLDivElement | null) => void,
   };

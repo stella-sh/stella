@@ -851,10 +851,8 @@ export function useFullShellChat({
     flags: scrollFlags,
     noteManualScroll,
     getIsFollowing,
-    getShouldFollowSend,
     scrollToBottom,
     releaseFollow,
-    followAfterSend,
     thumbRef,
   } = useChatScrollManagement({
     hasOlderEvents: hasOlderMessages,
@@ -878,8 +876,6 @@ export function useFullShellChat({
         (displayMessages[0]?.payload?.metadata as { welcome?: unknown } | undefined)?.welcome,
       ),
     );
-  const welcomeOnlyRef = useRef(welcomeOnly);
-  welcomeOnlyRef.current = welcomeOnly;
   useEffect(() => {
     if (!welcomeOnly || isPlacingInitialScroll) return;
     releaseFollow();
@@ -891,8 +887,6 @@ export function useFullShellChat({
     });
     return () => cancelAnimationFrame(frame);
   }, [activeConversationId, isPlacingInitialScroll, list.ref, releaseFollow, welcomeOnly]);
-  const isStreamingRef = useRef(isStreaming);
-  isStreamingRef.current = isStreaming;
   const awaitingConversation = !signedOutWebsite && (activeConversationId === null || cloudSelectionUnconfirmed);
   const handleSend = useCallback(async () => {
     if (awaitingConversation) {
@@ -900,7 +894,6 @@ export function useFullShellChat({
       pendingAutoSendRef.current = { text: composerMessageStore.getSnapshot(), whileBusy: true };
       return;
     }
-    const shouldFollowSend = welcomeOnlyRef.current || getShouldFollowSend();
     const submittedConversationId = activeConversationId;
     const submittedMessage = composerMessageStore.getSnapshot();
     const submittedSelectedText = selectedText;
@@ -935,11 +928,7 @@ export function useFullShellChat({
       },
       onOptimisticStart: () => {
         if (activeConversationIdRef.current !== submittedConversationId) return;
-        if (shouldFollowSend) {
-          followAfterSend();
-        } else if (!isStreamingRef.current) {
-          releaseFollow();
-        }
+        scrollToBottom();
       },
       onRestore: () => {
         if (lifted) sendLift.cancel(lifted);
@@ -968,11 +957,8 @@ export function useFullShellChat({
     activeConversationId,
     awaitingConversation,
     chatContext,
-    getIsFollowing,
-    getShouldFollowSend,
     composerMessageStore,
-    followAfterSend,
-    releaseFollow,
+    scrollToBottom,
     selectedText,
     sendMessage,
     setChatContext,
@@ -983,7 +969,6 @@ export function useFullShellChat({
   const handleSendVoice = useCallback((spoken: SpokenEstimate): VoiceSendTarget | null => {
     const conversationId = activeConversationId;
     if (!voiceSendsHere || !conversationId || hasUnsentBrowserAttachments()) return null;
-    const shouldFollowSend = welcomeOnlyRef.current || getShouldFollowSend();
     const { target } = voiceSends.begin(
       conversationId,
       { text: composerMessageStore.getSnapshot(), selectedText, chatContext },
@@ -993,16 +978,13 @@ export function useFullShellChat({
     setMessage("");
     setSelectedText(null);
     setChatContext(null);
-    if (shouldFollowSend) followAfterSend();
-    else if (!isStreamingRef.current) releaseFollow();
+    scrollToBottom();
     return target;
   }, [
     activeConversationId,
     chatContext,
     composerMessageStore,
-    followAfterSend,
-    getShouldFollowSend,
-    releaseFollow,
+    scrollToBottom,
     selectedText,
     sendPreview,
     setChatContext,
