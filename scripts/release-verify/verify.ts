@@ -1235,7 +1235,10 @@ async function legOldReader(c: Candidate, list: Release[]) {
     const seen = new Set<number>();
     const picked = baselines.filter((r) => (seen.has(r.major) ? false : (seen.add(r.major), true)));
     // The candidate's source is the checkout this verifier runs from (the release line), unless named.
-    const r = sh("bun", [script, "--candidate", opt("candidate-source", REPO), "--baseline", picked.map((p) => p.commit).join(","), "--source", c.git === MIRROR ? MIRROR : c.git, "--out", path.join(run.dir, "out"), "--work", path.join(BASE, "old-reader-cache")], { cwd: REPO, timeoutMs: 60 * 60_000 });
+    // A source named as a commit isn't in this repo copy: its published commit is, with the same tree.
+    const from = opt("candidate-source", REPO);
+    const candidate = existsSync(from) ? from : c.commit;
+    const r = sh("bun", [script, "--candidate", candidate, "--baseline", picked.map((p) => p.commit).join(","), "--source", c.git === MIRROR ? MIRROR : c.git, "--out", path.join(run.dir, "out"), "--work", path.join(BASE, "old-reader-cache")], { cwd: REPO, timeoutMs: 60 * 60_000 });
     writeFileSync(path.join(run.dir, "old-reader.log"), r.stdout + r.stderr);
     const last = r.stdout.trim().split("\n").pop() ?? "";
     let verdict: { ok?: boolean; baselines?: { ref: string; ok: boolean; why?: string; probation?: string }[] } = {};

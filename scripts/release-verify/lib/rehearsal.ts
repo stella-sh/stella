@@ -164,6 +164,10 @@ export function localReleaseLine(opts: {
   must("git", ["--git-dir", git, "update-ref", "refs/heads/rune", opts.candidateCommit ?? must("git", ["--git-dir", opts.mirror, "rev-parse", "refs/heads/rune"]).trim()]);
   const main = sh("git", ["--git-dir", opts.mirror, "rev-parse", "--verify", "--quiet", "refs/heads/main"]).stdout.trim();
   if (main) must("git", ["--git-dir", git, "update-ref", "refs/heads/main", main]);
+  // A candidate made by an earlier call keeps its release note: without it, its bundle gets a generation later than the
+  // next release's, which installs then refuse as a rollback.
+  const notes = opts.candidateCommit && opts.candidateGit && opts.candidateGit !== opts.mirror ? sh("git", ["--git-dir", opts.candidateGit, "rev-parse", "--verify", "--quiet", "refs/notes/stella-release"]).stdout.trim() : "";
+  if (notes) must("git", ["--git-dir", git, "update-ref", "refs/notes/stella-release", notes]);
   must("git", ["clone", "-q", "--no-checkout", REPO, src]);
   must("git", ["-C", src, "checkout", "-q", "-B", "rv-release", opts.sourceRef]);
   const id = ["-c", "user.name=Stella", "-c", "user.email=release@stella.sh"];
