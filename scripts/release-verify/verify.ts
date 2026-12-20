@@ -711,6 +711,8 @@ function releaseState(inst: Install) {
 function watchLiveDraft(run: LegRun, inst: Install) {
   const from = inst.logSize();
   const before = processTable();
+  // An update that came in before this draft may have replaced the host too: only handovers after it count.
+  const earlier = new Set(appLogLines(inst, /stella-engine: retained windows, host /, 1000));
   const spawn = [...inst.logSince(0).matchAll(/supervisor: spawned stella-engine \S+ pid (\d+) for /g)].at(-1);
   const engine = before.get(Number(spawn?.[1]));
   const launcher = before.get(inst.launcherPid());
@@ -719,7 +721,7 @@ function watchLiveDraft(run: LegRun, inst: Install) {
     const current = processTable();
     const fault = inst.logSince(from).split("\n").find((line) => BOOT_FAULT.test(line) || line.includes("supervisor: spawned "));
     if (fault || !same(current, engine) || !same(current, launcher)) run.fail(label, fault ?? "the original engine or launcher exited");
-    const handoff = appLogLines(inst, /stella-engine: retained windows, host /);
+    const handoff = appLogLines(inst, /stella-engine: retained windows, host /, 1000).filter((line) => !earlier.has(line));
     let summary = `same launcher ${launcher.pid} and engine ${engine.pid}`;
     if (host) {
       const ids = /host (\d+) -> (\d+)/.exec(handoff.at(-1) ?? "");
@@ -837,16 +839,18 @@ async function runZeroInjectionFreshLifecycle(run: LegRun, inst: Install, c: Can
   // ── 1b. (arrives) prod's channel offers a newer release at this first start: it comes in by itself ──
   if (slot && arrives) {
     const a12 = arrives.slice(0, 12);
-    const spawnedRe = new RegExp(`supervisor: spawned .* for ${a12} \\(releases[/\\\\]${arrives}\\)`);
+    // Either the launcher starts it again, or (a change that needs no new engine) only its host is replaced in the open window.
+    const tookRe = new RegExp(`supervisor: (spawned .*|live generation \\d+) for ${a12} \\(releases[/\\\\]${arrives}\\)`);
     // The restart it asks for holds for the open window on Linux (waitingOn=window) and for the focused window on
     // Windows (waitingOn=in-use): the person's Update button, pressed as they would. macOS applies it unfocused.
     const tap1b = updateTapper(inst, t0, 90_000);
-    const took = await inst.waitLog(spawnedRe, 10 * 60_000, 0, START_FAIL, () => void tap1b.poll());
+    const took = await inst.waitLog(tookRe, 10 * 60_000, 0, START_FAIL, () => void tap1b.poll());
     const plain = appLogLines(inst, /app-source\.(plain-offer|plain-prepared|plain-apply|plain-applied|applied|update-wait)/, 12);
     writeFileSync(path.join(run.dir, `${tag}-arrival-app.txt`), plain.join("\n"));
     if (!took.ok) run.fail(`${P}the candidate arrives`, `${took.why ?? `no start of releases/${a12} in 10 min`}; app: ${plain.slice(-4).map((l) => l.slice(25, 220)).join(" | ") || "nothing on updates"}`);
-    const tookAt = offsetOfLast(inst, 0, spawnedRe) ?? 0;
+    const tookAt = offsetOfLast(inst, 0, tookRe) ?? 0;
     if (tap1b.tapped) run.note(`${P}the candidate arrives: held for the window`, `tapped "${tap1b.tapped}" as the person would (app-source.plain-applied auto=false)`);
+    const inPlace = / live generation /.test(took.line ?? "") && plain.some((l) => l.includes(`plain-applied to=${a12}`) && l.includes("mode=retained-host"));
     const exit75 = /asked to be started again/.test(inst.logSince(0).slice(0, Math.max(0, tookAt)));
     // The restarted window first plays the relaunch transition over the held frame; a turn typed before it ends is lost
     // (step 4 settles the same way).
@@ -857,7 +861,7 @@ async function runZeroInjectionFreshLifecycle(run: LegRun, inst: Install, c: Can
     const sla = await waitFor(() => inst.slots()?.mode === "slot" && inst.slots()?.active === arrives && inst.slots()?.activePath === `releases/${arrives}`, 2 * 60_000).then(() => inst.slots());
     const applied = plain.filter((l) => /plain-offer|plain-applied/.test(l)).map((l) => l.replace(/^.*?event=/, "")).join(" | ");
     const refusedA = appLogLines(inst, /app-source\.release-signature-refused/, 3);
-    run.check(exit75 && sla?.active === arrives && sla.mode === "slot" && !refusedA.length, `${P}the candidate arrives: slot → slot`, `from prod's channel with nothing injected: ${applied.slice(0, 260)}; exit 75 → ready; slots.json slot releases/${a12}; no release refused`, `exit 75 ${exit75}, slots.json ${JSON.stringify(sla)}; ${applied}; refused: ${refusedA.map((l) => l.slice(25, 220)).join(" | ") || "none"}`);
+    run.check((exit75 || inPlace) && sla?.active === arrives && sla.mode === "slot" && !refusedA.length, `${P}the candidate arrives: slot → slot`, `from prod's channel with nothing injected: ${applied.slice(0, 260)}; ${inPlace ? "host replaced in the open window" : "exit 75"} → ready; slots.json slot releases/${a12}; no release refused`, `exit 75 ${exit75}, in place ${inPlace}, slots.json ${JSON.stringify(sla)}; ${applied}; refused: ${refusedA.map((l) => l.slice(25, 220)).join(" | ") || "none"}`);
     run.kept(await inst.shows(`rv-${tag}-1`), `${P}the candidate arrives: chat kept`, "the first boot's chat is open with its turn");
     start = arrives;
     await checkoutChecks(start, `${P}the candidate arrives`, tookMs);

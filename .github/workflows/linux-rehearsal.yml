@@ -1,0 +1,65 @@
+name: Linux release rehearsal
+
+# The Linux install-and-update rehearsal (scripts/release-verify) on a clean Ubuntu VM, for a release when no
+# Linux computer of ours is on. Reads public release files only: no secrets, nothing is published.
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: "staged, or the app-source commit to rehearse"
+        type: string
+        default: staged
+      legs:
+        description: "Comma-separated legs (startup, fresh, old-reader)"
+        type: string
+        default: fresh
+
+permissions:
+  contents: read
+
+jobs:
+  rehearse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      CANDIDATE: ${{ inputs.candidate }}
+      LEGS: ${{ inputs.legs }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Desktop session packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends sway grim bubblewrap dbus dbus-user-session gnome-keyring \
+            mesa-vulkan-drivers libvulkan1 libwayland-client0 libxkbcommon0 libfontconfig1 libasound2t64 libgtk-3-0t64 \
+            libwebkit2gtk-4.1-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good libsecret-1-0 fonts-noto-core xdg-utils zstd
+          # The install is jailed with bwrap, which needs user namespaces; Ubuntu restricts them by default.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo loginctl enable-linger "$USER"
+          sudo mkdir -p /var/tmp/stella-rv && sudo chown "$USER" /var/tmp/stella-rv
+      - name: Dependencies
+        run: bun run deps desktop
+      - name: Rehearse
+        run: |
+          export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+          # Under the user's own systemd, as on a desktop: Stella's task scopes can't be delegated from the runner's service.
+          # --trial-capped: the free allowance is per network, and this one is shared, so a free reply can't be required.
+          systemd-run --user --wait --pipe --collect --quiet -p WorkingDirectory="$PWD" -E PATH="$PATH" -E LANG=C.UTF-8 \
+            bun scripts/release-verify/verify.ts --candidate "$CANDIDATE" --legs "$LEGS" --trial-capped --out "$RUNNER_TEMP/proof"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-rehearsal
+          path: ${{ runner.temp }}/proof
+          retention-days: 14
