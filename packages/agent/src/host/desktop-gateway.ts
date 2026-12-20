@@ -1,11 +1,8 @@
 import { markStellaGatewayRefusal } from "@stella/contracts/stella-usage-limit";
 import { steadyNow } from "@stella/contracts/server-clock";
 import {
-  GATEWAY_RELAY_CANCEL_PATH,
-  GATEWAY_RELAY_PREFIX,
   GATEWAY_REQUEST_ID_HEADER,
   GATEWAY_RESOLVE_PATH,
-  GATEWAY_VALIDATED_RELAY_PREFIX,
   gatewayRelayBaseUrl,
   type GatewayModelResolution,
   budgetRequiredMicroCents,
@@ -163,94 +160,8 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
     return unwrapped;
   };
 
-  /**
-   * The app gave up on a model call it still had in flight (the user stopped the reply, a helper was stopped
-   * with the chat, a run was replaced): tell the gateway, so the call stops and is charged only for what it
-   * used. Request ids are made fresh for every call and never reused once the caller has gone, so nothing can
-   * collect that reply any more. A dropped connection aborts nothing and sends no cancel: the call runs on.
-   */
-  const sendCancel = async (url: string, requestId: string): Promise<void> => {
-    const target = new URL(GATEWAY_RELAY_CANCEL_PATH, url).toString();
-    for (const delayMs of [0, 500, 2_000]) {
-      if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
-      try {
-        const capability = await session.getCapability();
-        if (!capability) return;
-        const headers = new Headers({ authorization: `Bearer ${capability}` });
-        headers.set(GATEWAY_REQUEST_ID_HEADER, requestId);
-        const proof = await dpopHeadersForSessionCapability({
-          signer: await session.getDeviceSigner(),
-          capability,
-          method: "POST",
-          pathname: GATEWAY_RELAY_CANCEL_PATH,
-          requestId,
-          now: gatewayNow(target),
-        });
-        for (const [name, value] of Object.entries(proof)) headers.set(name, value);
-        const response = await fetchWithDeadline(fetch, target, { method: "POST", headers }, {
-          label: "Stella model gateway cancel",
-          timeoutMs: REQUEST_BUDGET_MS.lookup,
-        });
-        void response.body?.cancel().catch(() => undefined);
-        // Done, or a gateway without the route (older) or a capability that can't cancel: nothing to retry.
-        if (response.status < 500 && response.status !== 429) return;
-      } catch {
-        // Try again below.
-      }
-    }
-  };
-
-  const isRelayCall = (request: Request): boolean => {
-    const { pathname } = new URL(request.url);
-    return (
-      request.method === "POST" &&
-      (pathname.startsWith(`${GATEWAY_RELAY_PREFIX}/`) || pathname.startsWith(`${GATEWAY_VALIDATED_RELAY_PREFIX}/`))
-    );
-  };
-
-  /** Sends a cancel if the caller aborts before the reply has fully arrived. */
-  const cancelOnAbort = async (request: Request, call: () => Promise<Response>): Promise<Response> => {
-    const signal = request.signal;
-    const requestId = request.headers.get(GATEWAY_REQUEST_ID_HEADER)?.trim();
-    if (!requestId || !isRelayCall(request)) return call();
-    let finished = false;
-    const onAbort = (): void => {
-      if (!finished) void sendCancel(request.url, requestId);
-    };
-    const done = (): void => {
-      finished = true;
-      signal.removeEventListener("abort", onAbort);
-    };
-    if (signal.aborted) return call();
-    signal.addEventListener("abort", onAbort, { once: true });
-    let response: Response;
-    try {
-      response = await call();
-    } catch (error) {
-      // An abort already sent its cancel; any other failure (a dropped connection) leaves the call running.
-      done();
-      throw error;
-    }
-    if (!response.body) {
-      done();
-      return response;
-    }
-    const body = response.body.pipeThrough(
-      new TransformStream<Uint8Array, Uint8Array>({ flush: done }),
-    );
-    return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
-  };
-
   const relayFetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
-    const given = input instanceof Request ? new Request(input, init) : new Request(String(input), init);
-    // One request id for every send of this call (capability refreshes included), so a cancel names them all.
-    const idHeaders = new Headers(given.headers);
-    if (!idHeaders.get(GATEWAY_REQUEST_ID_HEADER)?.trim()) idHeaders.set(GATEWAY_REQUEST_ID_HEADER, crypto.randomUUID());
-    const request = new Request(given, { headers: idHeaders });
-    return cancelOnAbort(request, () => relayCall(request));
-  };
-
-  const relayCall = async (request: Request): Promise<Response> => {
+    const request = input instanceof Request ? new Request(input, init) : new Request(String(input), init);
     const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer();
     const bearer = request.headers.get("authorization")?.replace(/^bearer\s+/i, "").trim();
     const capability = bearer || (await raceAbort(session.getCapability(), request.signal));
