@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import type { IntegrationAction, IntegrationCatalogEntry } from "@stella/contracts/backend/integrations";
 
 export const GOOGLE_STATE_KIND = "google";
@@ -317,10 +318,7 @@ const base64UrlDecode = (data: string): string => {
 };
 
 const base64UrlEncode = (text: string): string => {
-  const bytes = new TextEncoder().encode(text);
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
+  return Buffer.from(text, "utf8").toString("base64url");
 };
 
 const headerOf = (headers: unknown, name: string): string | undefined => {

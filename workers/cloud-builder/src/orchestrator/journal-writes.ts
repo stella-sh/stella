@@ -48,7 +48,8 @@ import {
 } from "../local-turn-protocol.js";
 import { parseVoiceJournalRecords } from "../journal-append-protocol.js";
 import type { ChatTurnRequest, OwnerFencedTurn } from "./types.js";
-import { json, errorMessage, log, truncateMessage } from "./support.js";
+import { fitMessage } from "./fit-message.js";
+import { json, errorMessage, log } from "./support.js";
 import { OrchestratorRunTurn } from "./run-turn.js";
 import { CLAUDE_CODE_SESSION_KEY, ERASED_SPAN_KEY, JOURNAL_CHECKPOINT_KEY, type ErasedSpan } from "./constants.js";
 
@@ -432,12 +433,14 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     }
   }
 
-  /** Durable Object SQLite refuses a row over 2 MB. Providers reject a tool result whose assistant tool call is missing, so an oversize assistant message is truncated rather than spilled. */
+  /** Durable Object SQLite refuses a row over 2 MB. Providers reject a tool result whose assistant tool call is missing, so an oversize assistant message is shortened rather than spilled. Every message comes out storable: a computer whose reply is refused sends it again for as long as it runs, and the whole turn stays out of the cloud. */
   protected async prepareOversize(
     role: MessageRole,
     message: AgentMessage,
     payloadJson: string,
     writerKey: string,
+    /** For a sender that tries again: fails rather than shortening what may be stored whole the next time. */
+    spill: "once" | "or_fail" | "never" = "once",
   ): Promise<{
     message: AgentMessage;
     payloadJson: string;
@@ -446,7 +449,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     if (utf8Length(payloadJson) <= MAX_ROW_BYTES) {
       return { message, payloadJson };
     }
-    if (role !== "assistant") {
+    if (role !== "assistant" && spill !== "never") {
       const spillKey = await this.archive
         .writeSpill(
           writerKey,
@@ -454,15 +457,16 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
             ? redactToolResultJson(payloadJson)
             : payloadJson,
         )
-        .catch(() => null);
+        .catch((error: unknown) => {
+          log("error", "conversation_spill_failed", { role, message: errorMessage(error) });
+          if (spill === "or_fail") throw error;
+          return null;
+        });
       if (spillKey) return { message, payloadJson, spillKey };
     }
-    const truncated = truncateMessage(message, MAX_ROW_BYTES);
-    const truncatedJson = JSON.stringify(truncated);
-    if (utf8Length(truncatedJson) > MAX_ROW_BYTES) {
-      throw new Error("Oversize message spill failed.");
-    }
-    return { message: truncated, payloadJson: truncatedJson };
+    const fitted = fitMessage(message, MAX_ROW_BYTES);
+    log("info", "conversation_row_truncated", { role, bytes: utf8Length(payloadJson) });
+    return { message: fitted, payloadJson: JSON.stringify(fitted) };
   }
 
   protected async handleCard(request: Request): Promise<Response> {

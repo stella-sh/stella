@@ -57,6 +57,7 @@ import type {
 } from "./types.js";
 import {
   PI_BRAIN_KEY,
+  LOCAL_TURN_FINISH_WHOLE_TRIES,
   LOCAL_TURN_LEASE_MS,
   LOCAL_TURN_BEGIN_MAX_BYTES,
   LOCAL_TURN_FINISH_MAX_ROWS,
@@ -1476,6 +1477,7 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
         return;
       }
       current.finishFingerprint = finishFingerprint;
+      current.finishTries = (current.finishTries ?? 0) + 1;
       current.expiresAt = Date.now() + LOCAL_TURN_LEASE_MS;
       await this.ctx.storage.put(LOCAL_TURN_LEASE_KEY, current);
       await this.armAlarmNoLaterThan(current.expiresAt);
@@ -1517,13 +1519,26 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
       payloadJson: string;
       spillKey?: string;
     }> = [];
+    const triedOut = (lease.finishTries ?? 0) > LOCAL_TURN_FINISH_WHOLE_TRIES;
     for (const record of parsed) {
-      const sized = await this.prepareOversize(
-        record.role,
-        record.message,
-        record.payloadJson,
-        `turn:${turnId}:msg:${record.ordinal}`,
-      );
+      let sized: Awaited<ReturnType<OrchestratorJournalWrites["prepareOversize"]>>;
+      try {
+        sized = await this.prepareOversize(
+          record.role,
+          record.message,
+          record.payloadJson,
+          `turn:${turnId}:msg:${record.ordinal}`,
+          triedOut ? "never" : "or_fail",
+        );
+      } catch {
+        return json(
+          {
+            code: "finish_failed",
+            message: "Saving that local turn failed. Try again.",
+          },
+          503,
+        );
+      }
       prepared.push({
         ...record,
         message: sized.message,
@@ -1564,6 +1579,8 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
       commit: false,
     });
     if (!budget.allowed) {
+      current.finishTries = (current.finishTries ?? 1) - 1;
+      await this.ctx.storage.put(LOCAL_TURN_LEASE_KEY, current);
       return json(
         {
           code: "rate_limited",
