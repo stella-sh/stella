@@ -480,7 +480,6 @@ export class DatabaseMaintenance {
   private reclaimRunning = false;
   private detachedDeferrals = 0;
   private owedPassDone = false;
-  private walTruncateOwed = false;
   private releaseSleepHold: (() => void) | null = null;
   private readonly loggedSkips = new Set<string>();
 
@@ -625,7 +624,7 @@ export class DatabaseMaintenance {
         this.options.databasePath,
       );
       connection.exec(
-        `PRAGMA busy_timeout = ${this.settings.busyTimeoutMs}; PRAGMA temp_store = FILE; PRAGMA secure_delete = ON;`,
+        `PRAGMA busy_timeout = ${this.settings.busyTimeoutMs}; PRAGMA temp_store = FILE;`,
       );
       this.connection = connection;
     }
@@ -677,36 +676,22 @@ export class DatabaseMaintenance {
     }
   }
 
-  /**
-   * After an erase: the -wal still holds old copies of the pages its rows were on until it is checkpointed and cut
-   * back. Done on the next idle tick, never while a chat is working; tried again on later ones while something holds it.
-   */
-  truncateWalWhenIdle(): void {
-    if (!this.disposed) this.walTruncateOwed = true;
-  }
-
   private checkpoint(connection: SqliteDatabase): void {
     const walPath = walPathFor(this.options.databasePath);
     const walBytesBefore = fileSize(walPath);
-    if (walBytesBefore === 0) {
-      this.walTruncateOwed = false;
-      return;
-    }
-    if (walBytesBefore < this.settings.walTruncateBytes && !this.walTruncateOwed) {
+    if (walBytesBefore === 0) return;
+    if (walBytesBefore < this.settings.walTruncateBytes) {
       checkpointWal(connection, "PASSIVE");
       return;
     }
-    const owed = this.walTruncateOwed;
     const startedAt = performance.now();
     const result = withBusyTimeout(
       connection,
       this.settings.checkpointBusyTimeoutMs,
       () => checkpointWal(connection, "TRUNCATE"),
     );
-    if (!result.busy) this.walTruncateOwed = false;
     this.logger?.process("storage.maintenance.checkpoint", {
       mode: result.mode,
-      ...(owed ? { reason: "erase" } : {}),
       busy: result.busy,
       walBytesBefore,
       walBytesAfter: fileSize(walPath),

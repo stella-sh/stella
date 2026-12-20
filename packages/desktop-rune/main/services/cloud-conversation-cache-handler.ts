@@ -31,8 +31,9 @@ export type CloudCacheReply =
 /** Opens the cache database and answers requests one at a time; a "close" reply means the database is closed. */
 export function openCloudConversationCache(databasePath: string): (request: CloudCacheRequest) => CloudCacheReply {
   const db = new SqliteConnection(new DatabaseSync(databasePath));
-  // With secure_delete on, so erased messages don't stay readable in the pages their rows leave.
   applyConnectionPragmas(db);
+  // Erased messages leave this copy too: without it they stay readable in the pages their rows leave.
+  db.exec("PRAGMA secure_delete = ON");
   if (hostRunsInEngine()) checkpointConnectionOffThread(db, databasePath);
   const store = new CloudConversationCacheStore(db);
   return ({ id, operation, payload }) => {
