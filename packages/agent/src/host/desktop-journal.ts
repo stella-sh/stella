@@ -602,6 +602,8 @@ export async function journalMirror(args: {
       if (!(await cleanErasedContext(harness, root, found, async () => await args.onErased?.(found, true), args.quotesHeld, context))) return;
       lastCheckpointLookAt = -1;
       markCheckpointDirty();
+      // An idle chat has no other sync coming, and until one it counts as busy.
+      sync();
     } else if (erased?.epoch !== found.epoch) {
       await args.onErased?.(found, false);
     }
