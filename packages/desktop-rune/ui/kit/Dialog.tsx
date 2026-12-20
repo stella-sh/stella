@@ -32,6 +32,8 @@ export type DialogProps = {
   closeOnBackdrop?: boolean;
   focusSelf?: boolean;
   instant?: boolean;
+  /** False shows it without taking the keyboard from what has it; true (the default) is modal: keyboard inside, the window behind held. */
+  modal?: boolean;
   children: ReactNode;
 };
 
@@ -39,7 +41,7 @@ export function Scrim({ id, color, raise = layer.dialog, onPress }: { id: string
   return <box id={id} fixed inset={0} raise={raise} fill={color} enter={SCRIM_ENTER} exit={SCRIM_EXIT} onPress={onPress} />;
 }
 
-export function Dialog({ id, open, onOpenChange, size = "md", fit = false, label, closeOnBackdrop = true, focusSelf = false, instant = false, children }: DialogProps) {
+export function Dialog({ id, open, onOpenChange, size = "md", fit = false, label, closeOnBackdrop = true, focusSelf = false, instant = false, modal = true, children }: DialogProps) {
   const t = useTokens();
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
@@ -59,7 +61,7 @@ export function Dialog({ id, open, onOpenChange, size = "md", fit = false, label
             focusable={focusSelf || undefined}
             tabIndex={focusSelf ? -1 : undefined}
             autoFocus={focusSelf || undefined}
-            modal={closeOnBackdrop ? MODAL_CLICK_OUTSIDE : MODAL_NO_OUTSIDE}
+            modal={modal ? (closeOnBackdrop ? MODAL_CLICK_OUTSIDE : MODAL_NO_OUTSIDE) : undefined}
             onDismiss={close}
             w="full"
             h={FULL_HEIGHT.has(size) ? "full" : undefined}

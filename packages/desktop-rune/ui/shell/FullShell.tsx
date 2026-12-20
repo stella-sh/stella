@@ -8,8 +8,6 @@ import { chooseFirstRunEngine } from "@/features/welcome/first-run-engine";
 import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
 import { startUsageNudges } from "@/features/nudges/usage-nudges-store";
 import { useSelfHostedServer } from "@/platform/backend/server-discovery";
-import { MultiPlanTipDialog } from "@/features/multi-plan/MultiPlanTipDialog";
-import { SelfModTipDialog } from "@/features/self-mod-tip/SelfModTipDialog";
 import { platformCapabilities } from "@/platform/capabilities";
 import { useT } from "@/shared/i18n";
 import { reportFirstAppPaint } from "@/shell/app-paint";
@@ -151,11 +149,7 @@ const DesktopFullShell = () => {
   return (
     <ShellChrome windowMode={needsOnboarding && !skipSetup ? "onboarding" : "app"}>
       {appReady ? (
-        <>
-          <HostedChatSurface />
-          <MultiPlanTipDialog />
-          <SelfModTipDialog />
-        </>
+        <HostedChatSurface />
       ) : needsOnboarding && !skipSetup && onboardingReady ? (
         <OnboardingExperience onEnteredApp={() => setHasEnteredApp(true)} />
       ) : null}
