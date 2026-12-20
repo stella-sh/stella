@@ -5,7 +5,8 @@
  *   moves free pages to the end of the file, never defragmenting.
  * - VACUUM holds the write lock for its whole run and bun:sqlite is
  *   synchronous, so it blocks this event loop and fails other processes'
- *   writes past their busy_timeout; it runs only with no client attached.
+ *   writes past their busy_timeout. Large routine reclaims wait for detach;
+ *   erase debt must also be paid on computers whose window stays open.
  * - VACUUM is one write transaction: a SIGKILL before its WAL commit frame
  *   leaves the main file untouched, and its temp database is unlinked on open
  *   (unix) / deleted on close (Windows).
@@ -14,6 +15,7 @@
  *   clients are attached once the runtime has been idle a few minutes.
  */
 
+import { REWRITE_AFTER_ERASE, finishEraseRewrite, isSqliteBusyError, oweEraseRewrite } from "@stella/node-shared/storage/erase-rewrite.js";
 import { isSqliteFull, scrubOwed } from "@stella/node-shared/storage/desktop-transaction.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -70,7 +72,7 @@ export const MAINTENANCE_META_KEYS = {
   analyzedSchemaVersion: "maintenance.analyze_schema_version",
   freelistReclaimed: "maintenance.freelist_reclaim_v1",
   runEventSweepDrained: "maintenance.run_event_sweep_drained",
-  rewriteAfterErase: "maintenance.rewrite_after_erase",
+  rewriteAfterErase: REWRITE_AFTER_ERASE,
 } as const;
 
 export type MaintenanceLogger = {
@@ -129,18 +131,6 @@ export type ReclaimPolicy = {
   diskSpace: DiskSpaceProbe;
   tempDirectory: string;
   vacuum?: (connection: SqliteDatabase) => void;
-};
-
-export const isSqliteBusyError = (error: unknown): boolean => {
-  const code = (error as { code?: unknown } | null)?.code;
-  if (typeof code === "string" && /SQLITE_(BUSY|LOCKED)/.test(code)) {
-    return true;
-  }
-  const message =
-    error instanceof Error ? error.message : String(error ?? "");
-  return /\b(database is locked|database table is locked|busy)\b/i.test(
-    message,
-  );
 };
 
 const firstColumn = (row: unknown): unknown =>
@@ -349,7 +339,7 @@ export const evaluateReclaim = (
   connection: SqliteDatabase,
   databasePath: string,
   policy: ReclaimPolicy,
-): { ready: true; health: DatabaseHealth } | (ReclaimOutcome & { ready?: false }) => {
+): { ready: true; health: DatabaseHealth; owed: boolean } | (ReclaimOutcome & { ready?: false }) => {
   const lastAt = lastReclaimAt(readMeta(connection, MAINTENANCE_META_KEYS.freelistReclaimed));
   const owed = scrubOwed(connection) || readMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase) === "owed";
   if (!owed && lastAt !== null && savedAgeMs(lastAt) < policy.cooldownMs) {
@@ -373,7 +363,7 @@ export const evaluateReclaim = (
   if (!disk.ok) {
     return { status: "skipped", reason: "insufficient-disk", detail: disk.detail };
   }
-  return { ready: true, health };
+  return { ready: true, health, owed };
 };
 
 export const reclaimFreelist = (
@@ -388,10 +378,7 @@ export const reclaimFreelist = (
   // Hand off the low-space marker atomically *before* VACUUM. A second fallback
   // during or after this pass will set it again and cannot be cleared by this pass.
   if (scrubOwed(connection)) {
-    inImmediateTransaction(connection, () => {
-      writeMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase, "owed");
-      connection.exec("PRAGMA application_id = 0");
-    });
+    inImmediateTransaction(connection, () => oweEraseRewrite(connection));
   }
 
   // Start from an empty WAL: VACUUM will write the whole result into it.
@@ -427,9 +414,7 @@ export const reclaimFreelist = (
           freelistBytesBefore: before.freelistBytes,
         }),
       );
-      connection
-        .prepare("UPDATE meta SET value = 'done' WHERE key = ? AND value = 'owed'")
-        .run(MAINTENANCE_META_KEYS.rewriteAfterErase);
+      finishEraseRewrite(connection);
     } catch (error) {
       if (isSqliteBusyError(error)) {
         return { status: "deferred", reason: "busy", step: "record" };
@@ -562,7 +547,8 @@ export class DatabaseMaintenance {
       return true;
     }
     if (this.reclaimDisabled || reclaimKillSwitchEngaged()) return false;
-    return evaluateReclaim(connection, this.options.databasePath, this.reclaimPolicy()).ready === true;
+    const evaluation = evaluateReclaim(connection, this.options.databasePath, this.reclaimPolicy());
+    return evaluation.ready === true && (evaluation.owed || this.detachedDeferrals < MAX_DETACHED_RECLAIM_DEFERRALS);
   }
 
   holdsWorkerAlive(): boolean {
@@ -837,11 +823,17 @@ export class DatabaseMaintenance {
       this.handleOutcome(evaluation, 0);
       return;
     }
+    // Giving up a routine reclaim after repeated contention must not disable
+    // a future erase on a long-lived connection.
+    if (!evaluation.owed && this.detachedDeferrals >= MAX_DETACHED_RECLAIM_DEFERRALS) {
+      this.reclaimReady = false;
+      return;
+    }
     this.reclaimReady = true;
     if (this.isDetached()) {
       if (this.idleStreak < this.settings.reclaimIdleTicks) return;
     } else {
-      if (evaluation.health.liveBytes > this.settings.reclaimAttachedMaxLiveBytes) {
+      if (!evaluation.owed && evaluation.health.liveBytes > this.settings.reclaimAttachedMaxLiveBytes) {
         this.logOnce("waiting-for-detach", "storage.maintenance.reclaim-waiting", {
           reason: "clients-attached",
           liveBytes: evaluation.health.liveBytes,
@@ -857,7 +849,7 @@ export class DatabaseMaintenance {
     try {
       outcome = reclaimFreelist(connection, this.options.databasePath, policy);
     } catch (error) {
-      if (isSqliteFull(error)) return;
+      if (isSqliteFull(error) || isSqliteBusyError(error)) return;
       this.reclaimDisabled = true;
       this.logger?.warn("storage.maintenance.reclaim-failed", {
         error: (error as Error)?.message ?? String(error),
@@ -868,10 +860,10 @@ export class DatabaseMaintenance {
       this.reclaimRunning = false;
     }
     if (outcome.status === "reclaimed" && outcome.finalCheckpointBusy) this.walTruncateOwed = true;
-    this.handleOutcome(outcome, elapsedMs(startedAt));
+    this.handleOutcome(outcome, elapsedMs(startedAt), evaluation.owed);
   }
 
-  private handleOutcome(outcome: ReclaimOutcome, ms: number): void {
+  private handleOutcome(outcome: ReclaimOutcome, ms: number, owed = false): void {
     switch (outcome.status) {
       case "reclaimed":
         this.reclaimReady = false;
@@ -887,10 +879,7 @@ export class DatabaseMaintenance {
         });
         return;
       case "deferred":
-        this.detachedDeferrals += 1;
-        if (this.detachedDeferrals >= MAX_DETACHED_RECLAIM_DEFERRALS) {
-          this.reclaimDisabled = true;
-        }
+        if (!owed && ++this.detachedDeferrals >= MAX_DETACHED_RECLAIM_DEFERRALS) this.reclaimReady = false;
         this.logOnce(`deferred:${outcome.step}`, "storage.maintenance.deferred", {
           step: outcome.step,
           reason: outcome.reason,

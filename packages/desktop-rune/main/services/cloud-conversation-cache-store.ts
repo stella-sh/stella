@@ -1,3 +1,4 @@
+import { oweEraseRewrite } from "@stella/node-shared/storage/erase-rewrite.js";
 import { desktopTransaction } from "@stella/node-shared/storage/desktop-transaction.js";
 import { Buffer } from "node:buffer";
 import {
@@ -857,6 +858,7 @@ export class CloudConversationCacheStore {
       throw new TypeError("threadPrefix is required.");
     }
     const purgedConversations = this.withImmediateTransaction(() => {
+      oweEraseRewrite(this.db);
       const holding = this.cached
         .prepare(
           `SELECT DISTINCT account_scope, owner_generation, conversation_id
