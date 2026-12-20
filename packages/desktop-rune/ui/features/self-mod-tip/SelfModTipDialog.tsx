@@ -37,6 +37,7 @@ export function SelfModTipDialog() {
     <TipDialog id="self-mod-tip" title={t("global.selfModTip.title")} body={t("global.selfModTip.body")} note={t("global.selfModTip.note")}
       actions={unconnected.length > 0 ? <ConnectPlanChoices conversationId={null} continueAfter={false} only={unconnected} anyModel onChoose={tip.dismiss} /> : undefined}
       onDismiss={tip.dismiss}
+      onWithdraw={tip.withdraw}
     >
       <SelfModDemo />
     </TipDialog>

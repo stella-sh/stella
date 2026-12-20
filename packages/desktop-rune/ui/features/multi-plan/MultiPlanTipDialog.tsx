@@ -11,7 +11,7 @@ export function MultiPlanTipDialog() {
   const tip = useOneTimeTip({ id: "multi-plan-tip", seenKey: "stella.multiPlanTip.seen", wanted: connectedPlanCount(plans) >= 2 });
   if (!tip.open) return null;
   return (
-    <TipDialog id="multi-plan-tip" title={t("global.multiPlanTip.title")} body={t("global.multiPlanTip.body")} onDismiss={tip.dismiss}>
+    <TipDialog id="multi-plan-tip" title={t("global.multiPlanTip.title")} body={t("global.multiPlanTip.body")} onDismiss={tip.dismiss} onWithdraw={tip.withdraw}>
       <MultiPlanDemo plans={plans} />
     </TipDialog>
   );

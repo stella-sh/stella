@@ -3,6 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ChatRuntimeProvider } from "@/context/chat-runtime";
 import { ChatMessageAlerts } from "@/features/chat-alerts/ChatMessageAlerts";
 import { UsageNudges } from "@/features/nudges/UsageNudges";
+import { MultiPlanTipDialog } from "@/features/multi-plan/MultiPlanTipDialog";
+import { SelfModTipDialog } from "@/features/self-mod-tip/SelfModTipDialog";
 import { useChatComposer, useChatRuntime } from "@/context/use-chat-runtime";
 import { useUiState } from "@/context/ui-state";
 import { translateNow, useT } from "@/shared/i18n";
@@ -438,7 +440,12 @@ export function RootLayout() {
           <ChatMessageAlerts conversationId={confirmedConversationId} isOnChatRoute={isOnChatRoute} />
         ) : null}
         {platformCapabilities.nativeBridges && platformCapabilities.onboarding ? (
-          <UsageNudges />
+          <>
+            <UsageNudges />
+            {/* Inside the chat's provider: a tip waits while the composer holds words not yet sent. */}
+            <MultiPlanTipDialog />
+            <SelfModTipDialog />
+          </>
         ) : null}
         <FileAudioHost>
           <RootChrome conversationId={conversationId} confirmedConversationId={confirmedConversationId} />
