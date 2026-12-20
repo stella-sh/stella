@@ -131,6 +131,9 @@ export class ErasedRuns {
   private readonly runs = new Map<number, number>();
   /** The short lines of erased messages, by how each begins: a reply that says one again says it as a line. */
   private readonly lines = new Map<number, Array<{ pieces: number[]; place: number }>>();
+  /** What of it the person said again since, at the time they did: what was written from then on quotes them. */
+  private said?: ErasedRuns;
+  private readAt = -Infinity;
 
   get size(): number {
     return this.runs.size + this.lines.size;
@@ -160,11 +163,57 @@ export class ErasedRuns {
    * erased message and wasn't erased. Runs it has are no sign of a quote.
    */
   excuse(text: string, place = -1): void {
+    this.eachSaid(
+      text,
+      (run, erased) => {
+        if (place < erased) this.runs.delete(run);
+      },
+      (line) => {
+        if (place >= line.place) return;
+        const left = (this.lines.get(line.pieces[0]!) ?? []).filter((other) => other !== line);
+        if (left.length > 0) this.lines.set(line.pieces[0]!, left);
+        else this.lines.delete(line.pieces[0]!);
+      },
+    );
+  }
+
+  /** Adds to `said` what of this the person says in `text`, written at `time`. */
+  noteSaid(text: string, time: number, said: ErasedRuns): void {
+    const one = new ErasedRuns();
+    this.eachSaid(
+      text,
+      (run) => one.runs.set(run, time),
+      ({ pieces }) => one.lines.set(pieces[0]!, [...(one.lines.get(pieces[0]!) ?? []), { pieces, place: time }]),
+    );
+    if (one.size > 0) said.join(one);
+  }
+
+  /** Takes what the person said again into account, for what is read `at` a time. */
+  withSaid(said: ErasedRuns | undefined): this {
+    this.said = said;
+    return this;
+  }
+
+  /** What is read from here on was written at `time`. */
+  at(time: number): this {
+    this.readAt = time;
+    return this;
+  }
+
+  private isErased(run: number): boolean {
+    return this.runs.has(run) && !((this.said?.runs.get(run) ?? Infinity) <= this.readAt);
+  }
+
+  private isErasedLine(pieces: readonly number[] | undefined): boolean {
+    return this.lineOf(pieces) !== undefined && !((this.said?.lineOf(pieces)?.place ?? Infinity) <= this.readAt);
+  }
+
+  private eachSaid(text: string, found: (run: number, place: number) => void, foundLine: (line: { pieces: number[]; place: number }) => void): void {
     if (this.size === 0) return;
     const read = normal(text);
     if (this.runs.size > 0) eachRun(read, (run) => {
       const erased = this.runs.get(run);
-      if (erased !== undefined && place < erased) this.runs.delete(run);
+      if (erased !== undefined) found(run, erased);
     });
     if (this.lines.size === 0) return;
     // Anywhere in it, not only as a line of its own.
@@ -172,13 +221,8 @@ export class ErasedRuns {
     eachPiece(read, (a, b) => {
       const piece = key(a, b);
       if (open.length > 0) open = open.filter((seen) => seen.line.pieces[seen.next++] === piece);
-      for (const line of this.lines.get(piece) ?? []) if (place < line.place) open.push({ line, next: 1 });
-      for (const { line, next } of open) {
-        if (next < line.pieces.length) continue;
-        const left = (this.lines.get(line.pieces[0]!) ?? []).filter((other) => other !== line);
-        if (left.length > 0) this.lines.set(line.pieces[0]!, left);
-        else this.lines.delete(line.pieces[0]!);
-      }
+      for (const line of this.lines.get(piece) ?? []) open.push({ line, next: 1 });
+      for (const { line, next } of open) if (next === line.pieces.length) foundLine(line);
     });
   }
 
@@ -195,6 +239,24 @@ export class ErasedRuns {
     return all;
   }
 
+  /** The same, with each place turned into another kind of number. */
+  placed(place: (known: number) => number): ErasedRuns {
+    const all = new ErasedRuns();
+    for (const [run, known] of this.runs) all.runs.set(run, place(known));
+    for (const [piece, lines] of this.lines) all.lines.set(piece, lines.map((line) => ({ pieces: line.pieces, place: place(line.place) })));
+    return all;
+  }
+
+  /** Adds another erase's, or another chat's; the earlier place counts. */
+  join(other: ErasedRuns): void {
+    for (const [run, place] of other.runs) this.runs.set(run, Math.min(place, this.runs.get(run) ?? Infinity));
+    for (const { pieces, place } of [...other.lines.values()].flat()) {
+      const known = this.lineOf(pieces);
+      if (known) known.place = Math.min(known.place, place);
+      else this.lines.set(pieces[0]!, [...(this.lines.get(pieces[0]!) ?? []), { pieces, place }]);
+    }
+  }
+
   /** Only the runs these texts have, so that looking for excuses is about little. */
   within(texts: Iterable<string>): ErasedRuns {
     const some = new ErasedRuns();
@@ -203,13 +265,13 @@ export class ErasedRuns {
       if (place !== undefined) some.runs.set(run, place);
     });
     for (const [piece, lines] of this.lines) some.lines.set(piece, lines.map((line) => ({ ...line })));
-    return some;
+    return some.withSaid(this.said);
   }
 
   quotes(text: string): boolean {
     let quoted = false;
     if (this.runs.size > 0) eachRun(normal(text), (run) => {
-      quoted ||= this.runs.has(run);
+      quoted ||= this.isErased(run);
     });
     return quoted;
   }
@@ -225,7 +287,7 @@ export class ErasedRuns {
     const read = written.map(normal).join("\n");
     const ranges: Array<[number, number]> = [];
     eachRun(read, (run, start, end) => {
-      if (!this.runs.has(run)) return;
+      if (!this.isErased(run)) return;
       const last = ranges[ranges.length - 1];
       if (last && start <= last[1]) last[1] = Math.max(last[1], end);
       else ranges.push([start, end]);
@@ -244,7 +306,7 @@ export class ErasedRuns {
       const mark = /^\s*(`{3,}|~{3,})/u.exec(line)?.[1];
       if (mark && !fence) fence = mark;
       else if (mark?.startsWith(fence) && fence) fence = "";
-      const short = this.lines.size > 0 && this.lineOf(shortLine(read.slice(from, to))) !== undefined;
+      const short = this.lines.size > 0 && this.isErasedLine(shortLine(read.slice(from, to)));
       if (short || (range < ranges.length && ranges[range]![0] < to)) {
         const base = from;
         const quoted = (start: number, end: number): boolean => {
@@ -277,6 +339,26 @@ export type ErasedMarks = {
   threads: { prefix: string; erased(threadId: string): boolean };
   /** The erased messages' numbers, by when each was written: a search hit names both. */
   places: ReadonlyMap<string, number>;
+};
+
+/**
+ * What an erase in one chat looks for elsewhere: in the person's other chats, and in what helpers kept. It holds no text,
+ * only the runs as numbers, each at the time its message was written, and the erased messages' numbers by their times.
+ */
+export type ErasedQuotesList = { runs: unknown; places: Array<[string, number]>; /** When the first of them was written. */ from: number };
+
+/** A finished erase's list as its chat keeps it, with the helpers whose reports were erased. Without ids, nothing is matched by name. */
+export type KeptErasedQuotes = { erasedAt: number; quotes: ErasedQuotesList; threadPrefix: string; threadIds: string[] | null };
+
+/** When a stored message was written: what it says itself, or else when it was stored. A computer stores one later. */
+export const writtenTime = (message: unknown, stored: number): number => {
+  const said = (message as { timestamp?: unknown } | null)?.timestamp;
+  return typeof said === "number" && said > 0 && said < stored ? said : stored;
+};
+
+export const parseErasedQuotesList = (value: unknown): ErasedQuotesList | undefined => {
+  const { runs, places, from } = (value ?? {}) as Partial<ErasedQuotesList>;
+  return runs && typeof runs === "object" && Array.isArray(places) && typeof from === "number" && Number.isFinite(from) ? { runs, places, from } : undefined;
 };
 
 export const ERASED_RESULT_NOTICE = "[This result was removed: it quoted something the user erased.]";

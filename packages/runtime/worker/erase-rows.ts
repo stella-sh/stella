@@ -85,7 +85,7 @@ export async function runEraseRows(): Promise<void> {
   };
 
   let job = look();
-  const found = () => answer({ rows: job.rows, threads: [...job.threads], helpers: job.helpers, unsigned: job.unsigned });
+  const found = () => answer({ rows: job.rows, threads: [...job.threads], helpers: job.helpers, unsigned: job.unsigned, looked: job.looked });
   found();
   if (copy) {
     // Nothing has a saved copy open.

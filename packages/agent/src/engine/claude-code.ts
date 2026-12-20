@@ -227,6 +227,8 @@ export type ClaudeCodeTurnSpec = {
   textOnly?: true;
 };
 
+export type ForgottenSession = Pick<ClaudeCodeSessionRef, "role" | "cwd"> & { sessionId: string };
+
 export type ClaudeCodeTransport = {
   runTurn(spec: ClaudeCodeTurnSpec): Promise<{ text: string; sessionId: string }>;
   forks?: boolean;
@@ -237,6 +239,8 @@ export type ClaudeCodeTransport = {
   inlineImages?<T extends { type: string }>(content: readonly T[]): Promise<readonly T[]>;
   close?(session: ClaudeCodeSessionRef): void;
   release?(session: ClaudeCodeSessionRef): void;
+  /** Deletes what the engine keeps of a session it won't go on with. */
+  discard?(session: ForgottenSession): Promise<void>;
   wakeUsageLimitHolds?(sessionKeys: ReadonlySet<string>, choice?: UsageLimitChoice): number;
 };
 
@@ -2175,17 +2179,19 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
         (options.transport.release ?? options.transport.close)?.call(options.transport, ref);
       }
     },
-    /** Starts a conversation's own session over: the next turn gives a new one what the conversation holds now. */
-    async forget(piSessionId: string): Promise<void> {
+    /** Starts a conversation's own session over, deleting the old one: the next turn gives a new one what the conversation holds now. */
+    async forget(piSessionId: string, ref: Omit<ForgottenSession, "sessionId">): Promise<void> {
       const session = sessions.get(piSessionId);
       const held = session?.record ?? (await options.sessions.read(piSessionId).catch(() => undefined));
       if (!held && !session) return;
+      const sessionId = session?.cliSessionId ?? held?.cliSessionId;
       if (session) {
         session.record = { seen: [] };
         delete session.cliSessionId;
         options.transport.close?.(session.binding.session);
       }
       await options.sessions.write(piSessionId, { seen: [] });
+      if (sessionId) await options.transport.discard?.({ ...ref, sessionId }).catch(report);
     },
     close(conversationId: string) {
       for (const [id, session] of sessions) {

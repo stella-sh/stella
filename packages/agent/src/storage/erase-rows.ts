@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { applyImmutable } from "@earendil-works/chord/delta";
 import { AssistantEntry, CompactionEntry, ResetEntry, ToolResultEntry, UserEntry, type EntryRecord } from "@earendil-works/pi-durable";
 import { isStandingSummary, summaryWrittenAt, withoutSummary } from "@stella/contracts/erased-summary";
-import { ErasedRuns, erasedReportText, isWrittenByAgent, namesErased, personText, withoutErasedQuotes, withoutQuotedLines, withoutQuotes, type ErasedMarks } from "@stella/contracts/erased-quotes";
+import { ErasedRuns, erasedReportText, isWrittenByAgent, namesErased, personText, withoutErasedQuotes, withoutQuotedLines, withoutQuotes, type ErasedMarks, type ErasedQuotesList } from "@stella/contracts/erased-quotes";
 import { MEMORY_MERGE_THREAD_PREFIX, reportedThreadOf } from "@stella/contracts/memory-merge-traces";
 import { erasedThreads, type ErasedHere } from "../stella/erased-threads.ts";
 import { journalSeqOf } from "../stella/journal-sync.ts";
@@ -13,12 +13,29 @@ import { materialize, parse, reportTurnEntries, STELLA_AGENT_DOC, STELLA_AGENTS_
  * first, reading only, while the chat stays open (`findErasedRows`), and then changed by id in short rounds while nothing
  * has the store open (`EraseJob.apply`). Runs in a process of its own (runtime/worker/erase-rows.ts).
  */
-export type EraseScope = { erased: ErasedHere } | { threadPrefix: string };
+export type EraseScope = { erased: ErasedHere } | { threadPrefix: string } | QuotesScope;
+/** What an erase in any chat of the account looked for, to find its quotes in this store too. `skew`: how far this computer's clock runs ahead of the cloud's. */
+export type QuotesScope = {
+  quotes: ErasedQuotesList;
+  threadPrefix: string;
+  threadIds: string[];
+  skew: number;
+  /** What the person said again since, and when: what was written from then on is no quote. */
+  said?: unknown;
+  /** How far the store was looked through before: only when something since then quotes is it all looked through again. */
+  after?: LookedThrough;
+};
+/** When a look was, the newest record and change it saw, and the tasks it saw that had not ended: how one ended is written in its old row. */
+export type LookedThrough = { at: number; id: number; seq: number; tasks: number[] };
+/** When what is in a store was written, by the cloud's clock: each entry, how a task ended, and each change to a document by its number. */
+type Written = { entry(id: number, record?: unknown): number; ended(id: number, at: unknown): number; change(seq: number): number };
+/** Where nothing the person said again counts. */
+const NO_TIMES: Written = { entry: () => 0, ended: () => 0, change: () => 0 };
 
 /** `stale`: the chat went on in a way that changes what goes, so it has to be looked through again. */
 export type EraseRound = "done" | "more" | "stale";
 
-type EntryRow = { id: number; conversation_id: number; head: number | null; kind: string | null; stop: string | null; report: string | null };
+type EntryRow = { id: number; conversation_id: number; head: number | null; kind: string | null; stop: string | null; report: string | null; /** The change that brought it. */ seq?: number; /** When its message was written, by the cloud's clock; only read for a `QuotesScope`. */ at?: number | null };
 type Rows = { entries: number[]; tasks: number[]; submissions: number[]; documents: number[] };
 type HeadChange = { id: number; head: number; standIn: boolean };
 
@@ -97,12 +114,15 @@ export class EraseJob {
     this.summariesLeft = heads.filter(({ standIn }) => standIn).map(({ id }) => id);
   }
 
+  /** For a `QuotesScope`: how far this looked. */
+  looked?: LookedThrough;
+
   /** Messages to a helper that quote a report and stay, because nothing says who wrote them. */
   get unsigned(): number {
     return this.quoted.unsigned;
   }
 
-  /** Helpers that quote a report: an engine's own session of theirs has it too. */
+  /** Helpers that quote a report, for a `QuotesScope` the main chat too: an engine's own session of theirs has it as well. */
   get helpers(): number[] {
     return this.quoted.helpers;
   }
@@ -136,6 +156,7 @@ export class EraseJob {
         for (let id = this.quoted.entries.pop(); id !== undefined; id = this.quoted.entries.pop()) {
           const stored = recordOf(db, id);
           // The person's own were left out when it was found.
+          this.quoted.marks.runs.at(this.quoted.written.entry(id, stored));
           const record = withoutQuotes(stored, this.quoted.marks, this.quoted.after.has(id), true);
           if (record) db.query("UPDATE entries SET record = ? WHERE id = ?").run(JSON.stringify(record), id);
           if (performance.now() >= until) return;
@@ -146,12 +167,14 @@ export class EraseJob {
       db.transaction(() => {
         for (let at = this.quoted.records.pop(); at !== undefined; at = this.quoted.records.pop()) {
           if ("task" in at) {
-            const kept = withoutQuotedLines(parse(db.query<{ record: string }, [number]>("SELECT record FROM tasks WHERE id = ?").get(at.task)?.record ?? ""), this.quoted.marks);
+            const kept = withoutQuotedTask(at.task, parse(db.query<{ record: string }, [number]>("SELECT record FROM tasks WHERE id = ?").get(at.task)?.record ?? ""), this.quoted.marks, this.quoted.written);
             if (kept !== undefined) db.query("UPDATE tasks SET record = ? WHERE id = ?").run(JSON.stringify(kept), at.task);
           } else {
             // As it is now: it may have been saved since the look. Its changes go, since they say it as well.
             const revisions = revisionsOf(db, at.document);
             const value = materialize(revisions);
+            // Leaves the marks at the time of the first change that quotes.
+            documentQuotes(revisions, quotesWhen(this.quoted.marks, this.quoted.written));
             if (value !== undefined) writeWhole(db, at.document, revisions[revisions.length - 1]!, withoutQuotedLines(value, this.quoted.marks) ?? value);
           }
           if (performance.now() >= until) return;
@@ -188,8 +211,10 @@ export class EraseJob {
     for (const row of rowsOf<EntryRow>(db, ENTRY_COLUMNS, "entries", [MEMORY_MERGE_THREAD_PREFIX], this.through)) {
       if (row.head !== null && this.dropped.has(row.head)) return true;
       if (row.report && reportTurnEntries([{ id: row.id, kind: row.kind!, record: row.report }], this.goes).size > 0) return true;
-      if (isSummaryKind(row.kind) && this.covers(row.id, row.conversation_id, recordOf(db, row.id))) return true;
-      if (!this.dropped.has(row.id) && withoutQuotes(recordOf(db, row.id), this.quoted.marks, false, this.quoted.byAgent(db, row))) return true;
+      const record = recordOf(db, row.id);
+      this.quoted.marks.runs.at(this.quoted.written.entry(row.id, record));
+      if (isSummaryKind(row.kind) && this.covers(row.id, row.conversation_id, record)) return true;
+      if (!this.dropped.has(row.id) && withoutQuotes(record, this.quoted.marks, false, this.quoted.byAgent(db, row))) return true;
     }
     return false;
   }
@@ -231,6 +256,7 @@ const recordOf = (db: Database, id: number): Record<string, unknown> | undefined
 
 /** Looks a store through for what `scope` takes out. Changes nothing. */
 export function findErasedRows(db: Database, scope: EraseScope): EraseJob {
+  if ("quotes" in scope) return findQuotesOfElsewhere(db, scope);
   const through = maxId(db);
   const prefix = "threadPrefix" in scope ? scope.threadPrefix : MEMORY_MERGE_THREAD_PREFIX;
   const conversations = db
@@ -327,10 +353,13 @@ export function findErasedRows(db: Database, scope: EraseScope): EraseJob {
       ? id > (firstReport.get(conversationId) ?? Infinity)
       : (roots.has(conversationId) || id > (inView.get(conversationId) ?? Infinity)) && (summaryWrittenAt(record) ?? 0) < scope.erased.here);
 
+  const gone = reports.filter((report) => !dropped.has(conversationOf.get(report.id)!) && reportedTarget(report, isTarget));
+  const firstGone = Math.min(Infinity, ...gone.map((report) => report.id));
   const quoted = findQuotes(
     db,
-    reports.filter((report) => !dropped.has(conversationOf.get(report.id)!) && reportedTarget(report, isTarget)),
-    { prefix, erased: isTarget },
+    marksOf(gone, { prefix, erased: isTarget }),
+    firstGone,
+    byId(firstGone),
     byConversation,
     (row) => !dropped.has(row.conversation_id) && !dropEntries.has(row.id),
     roots,
@@ -394,8 +423,107 @@ export function findErasedRows(db: Database, scope: EraseScope): EraseJob {
   return new EraseJob([...threads].sort(), goes, covers, registries, heads, loose, [...whole.values()], dropEntries, through, quoted);
 }
 
+/**
+ * Looks a store through for quotes of reports that another chat had, or that are gone from this one. Nothing here goes
+ * whole. Entries are placed by when they were written: one can be added long after that, from the cloud or another computer.
+ */
+function findQuotesOfElsewhere(db: Database, { quotes, threadPrefix, threadIds, skew, said, after }: QuotesScope): EraseJob {
+  const through = maxId(db);
+  const erased = new Set(threadIds);
+  const again = ErasedRuns.fromJSON(said);
+  const marks: ErasedMarks = { runs: ErasedRuns.fromJSON(quotes.runs).withSaid(again), threads: { prefix: threadPrefix, erased: (id) => erased.has(id) }, places: new Map(quotes.places) };
+  const byConversation = new Map<number, EntryRow[]>();
+  const looked: LookedThrough = {
+    at: Date.now(),
+    id: through,
+    seq: db.query<{ seq: number }, []>("SELECT next_seq AS seq FROM durable_metadata").get()?.seq ?? 0,
+    tasks: db.query<{ id: number }, []>("SELECT id FROM tasks WHERE status <> 'terminal'").all().map(({ id }) => id),
+  };
+  const empty = (): Rows => ({ entries: [], tasks: [], submissions: [], documents: [] });
+  const { written, note } = writtenTimes(skew, after ? after.at - skew : 0);
+  if (after && !quotesAfter(db, marks, after, written, note)) {
+    const quoted: Quoted = { marks, written, byAgent: () => undefined, unsigned: 0, helpers: [], records: [], entries: [], after: new Set(), results: 0, passages: 0 };
+    return Object.assign(new EraseJob([], () => false, () => false, [], [], empty(), [], new Set(), through, quoted), { looked });
+  }
+  for (const row of rowsOf<EntryRow>(db, `${ENTRY_COLUMNS}, commit_seq AS seq, json_extract(record, '$.model[0].timestamp') AS at`, "entries", [threadPrefix])) {
+    const rows = byConversation.get(row.conversation_id);
+    // One without a time of its own, like a summary, was written after the one before it.
+    row.at = row.at ? row.at - skew : (rows?.[rows.length - 1]?.at ?? 0);
+    note(row.id, row.seq ?? 0, row.at);
+    if (rows) rows.push(row);
+    else byConversation.set(row.conversation_id, [row]);
+  }
+  const roots = new Set(db.query<{ id: number }, []>("SELECT id FROM conversations WHERE owner_conversation_id IS NULL AND owner_task_id IS NULL").all().map((row) => row.id));
+  const inView = new Map<number, number>();
+  const quoted = findQuotes(db, marks, quotes.from, BY_TIME, byConversation, () => true, roots, inView, Infinity, written, again);
+  quoted.helpers = [...inView.keys()];
+  // A summary written after a quote was in view may repeat it, and one can repeat what its own messages no longer say.
+  const covers = (id: number, conversationId: number, record: unknown): boolean =>
+    isStandingSummary(record) && (id > (inView.get(conversationId) ?? Infinity) || quoted.marks.runs.at(written.entry(id, record)).quotes(JSON.stringify(record)));
+  const heads = [...byConversation].flatMap(([conversationId, rows]) =>
+    rows.flatMap(({ id, kind, head }) => (head !== null && isSummaryKind(kind) && covers(id, conversationId, recordOf(db, id)) ? [{ id, head, standIn: true }] : [])),
+  );
+  return Object.assign(new EraseJob([], () => false, covers, [], heads, empty(), [], new Set(), through, quoted), { looked });
+}
+
+/** Told of entries in order, says when what is in their store was written. What has no time of its own was with the entry before it, or at `from`. */
+const writtenTimes = (skew: number, from: number) => {
+  const times: Array<{ id: number; seq: number; at: number }> = [];
+  const last = (of: "id" | "seq", value: number): number => {
+    let low = 0;
+    for (let high = times.length; low < high; ) {
+      const middle = (low + high) >> 1;
+      if (times[middle]![of] <= value) low = middle + 1;
+      else high = middle;
+    }
+    return times[low - 1]?.at ?? from;
+  };
+  const own = (record: unknown) => writtenAt((record as { model?: unknown[] } | undefined)?.model?.[0]);
+  const written: Written = {
+    entry: (id, record) => (own(record) ? own(record) - skew : last("id", id)),
+    ended: (id, at) => (Number(at) ? Number(at) - skew : last("id", id)),
+    change: (seq) => last("seq", seq),
+  };
+  const note = (id: number, seq: number, at: number) => {
+    const before = times[times.length - 1];
+    times.push({ id, seq: Math.max(seq, before?.seq ?? 0), at: Math.max(at, before?.at ?? from) });
+  };
+  return { written, note };
+};
+
+/** Whether anything written since an earlier look quotes, the person's own messages aside. */
+function quotesAfter(db: Database, marks: ErasedMarks, after: LookedThrough, written: Written, note: (id: number, seq: number, at: number) => void): boolean {
+  const { runs } = marks;
+  for (const { id, seq, record } of rowsOf<{ id: number; seq: number; record: string }>(db, "id, commit_seq AS seq, record", "entries", [], after.id)) {
+    const entry = parse(record) as { kind?: string; model?: unknown[] } | undefined;
+    const at = written.entry(id, entry);
+    note(id, seq, at);
+    runs.at(at);
+    if (entry?.kind === UserEntry.kind && !isWrittenByAgent(entry.model?.[0])) continue;
+    if (runs.quotes(record) || namesErased(record, marks) || withoutErasedQuotes(entry?.model?.[0], marks, false) !== undefined) return true;
+  }
+  const one = db.query<{ id: number; record: string }, [number]>("SELECT id, record FROM tasks WHERE id = ?");
+  const tasks = [...rowsOf<{ id: number; record: string }>(db, "id, record", "tasks", [], after.id), ...after.tasks.flatMap((id) => one.get(id) ?? [])];
+  if (tasks.some(({ id, record }) => runs.at(-Infinity).quotes(record) && !isPersonsTask(parse(record)) && withoutQuotedTask(id, parse(record), marks, written) !== undefined)) return true;
+  const changed = db.query<{ id: number }, [number]>("SELECT DISTINCT document_id AS id FROM document_revisions WHERE seq >= ?").all(after.seq);
+  return changed.some(({ id }) => documentQuotes(revisionsOf(db, id), quotesWhen(marks, written)));
+}
+
+/** Whether a document's text quotes, by when the change that has it was made. */
+const quotesWhen = (marks: ErasedMarks, written: Written) => (text: string, seq: number) => marks.runs.at(written.change(seq)).quotes(text);
+
+/** What a task was started with counts from then, how it ended from when it did. */
+const withoutQuotedTask = (id: number, record: unknown, marks: ErasedMarks, written: Written): unknown => {
+  const { input, ...rest } = (record ?? {}) as { input?: unknown; endedAt?: unknown };
+  marks.runs.at(written.entry(id));
+  const started = withoutQuotedLines(input, marks);
+  marks.runs.at(written.ended(id, rest.endedAt));
+  const ended = withoutQuotedLines(rest, marks) as object | undefined;
+  return started === undefined && ended === undefined ? undefined : { ...(record as object), ...(ended ?? rest), ...(input === undefined ? {} : { input: started ?? input }) };
+};
+
 /** Entries that stay and quote an erased report: a tool's result, or lines of a reply or of what an agent was sent. */
-export type Quoted = { marks: ErasedMarks; /** Whether an agent wrote what stands as the user's; undefined where the text itself shows it. */ byAgent(db: Database, row: Pick<EntryRow, "id" | "kind" | "conversation_id">): boolean | undefined; /** Messages to a helper that quote one, left because nothing says who wrote them. */ unsigned: number; /** Helpers whose messages quote one, by store conversation id. */ helpers: number[]; /** Others that repeat one: what a helper was started with, or ended with. */ records: RecordAt[]; entries: number[]; /** Those that go without thinking that can't be read. */ after: Set<number>; results: number; passages: number };
+export type Quoted = { marks: ErasedMarks; /** What was written once the person said the same again is no quote. */ written: Written; /** Whether an agent wrote what stands as the user's; undefined where the text itself shows it. */ byAgent(db: Database, row: Pick<EntryRow, "id" | "kind" | "conversation_id">): boolean | undefined; /** Messages to a helper that quote one, left because nothing says who wrote them. */ unsigned: number; /** Helpers whose messages quote one, by store conversation id. */ helpers: number[]; /** Others that repeat one: what a helper was started with, or ended with. */ records: RecordAt[]; entries: number[]; /** Those that go without thinking that can't be read. */ after: Set<number>; results: number; passages: number };
 
 type RecordAt = { task: number } | { document: number };
 
@@ -406,11 +534,11 @@ const writeWhole = (db: Database, id: number, { seq, version }: Pick<Revision, "
 };
 
 /** Whether a document says it, now or at any time its stored changes still show: each change may hold only a piece of it. */
-const documentQuotes = (revisions: readonly Revision[], quotes: (text: string) => boolean): boolean => {
+const documentQuotes = (revisions: readonly Revision[], quotes: (text: string, seq: number) => boolean): boolean => {
   let value: unknown;
-  return revisions.some(({ kind, content }) => {
+  return revisions.some(({ kind, content, seq }) => {
     value = kind === "base" ? parse(content) : value === undefined ? undefined : applyImmutable(value, parse(content));
-    return quotes(content) || (kind !== "base" && quotes(JSON.stringify(value) ?? ""));
+    return quotes(content, seq) || (kind !== "base" && quotes(JSON.stringify(value) ?? "", seq));
   });
 };
 
@@ -435,6 +563,8 @@ const saidToHelpers = (db: Database): string[] =>
     .map(({ record }) => parse(record)?.input)
     .filter(isFromPerson)
     .map((input) => String(input.message ?? ""));
+type TaskRecord = { kind?: unknown; input?: Sent & { message?: unknown } };
+const isPersonsTask = (task: TaskRecord | undefined): boolean => task?.kind === REPORTER_TASK && isFromPerson(task.input);
 type Sent = { fromUser?: unknown; report?: unknown; note?: unknown; wake?: unknown };
 /** Only a message: a report, a note or a wake-up on its way to a helper can be marked as the person's too. */
 const isFromPerson = (input: Sent | undefined): boolean => input?.fromUser === true && !input.report && !input.note && !input.wake;
@@ -452,14 +582,15 @@ const marksOf = (reports: readonly ReturnType<typeof reportOf>[], threads: Erase
 };
 
 /** What of `runs` the records in `found` have, less what the person wrote and what was there before the report at `first`. */
-const unexcused = (runs: ErasedRuns, found: readonly { id: number; record: string }[], earlier: Iterable<{ id: number; record(): string }>, first: number, said: readonly string[] = []): ErasedRuns => {
+const unexcused = (runs: ErasedRuns, found: readonly { place: number; record: string }[], earlier: Iterable<{ place: number; record(): string }>, first: number, said: readonly string[] = [], again?: ErasedRuns): ErasedRuns => {
   const some = runs.within(found.map(({ record }) => record));
   // One from between two reports is no quote of the later one.
-  for (const { id, record } of found) some.excuse(record, id);
+  for (const { place, record } of found) some.excuse(record, place);
   for (const text of said) some.excuse(text);
-  for (const { id, record } of earlier) {
+  for (const { place, record } of earlier) {
     if (some.size === 0) break;
-    if (id < first) some.excuse(record(), id);
+    if (place < first) some.excuse(record(), place);
+    else if (again) some.noteSaid(personText(parse(record())?.model?.[0]), place, again);
     else some.excuse(personText(parse(record())?.model?.[0]));
   }
   return some;
@@ -468,22 +599,30 @@ const unexcused = (runs: ErasedRuns, found: readonly { id: number; record: strin
 const writtenAt = (message: unknown): number => Number((message as { timestamp?: unknown } | undefined)?.timestamp) || 0;
 const MAY_HOLD_SEALED_THINKING = /"(?:thinkingSignature|textSignature|thoughtSignature|redacted)":/u;
 
+/** What says whether one thing came before another: their ids, or when they were written. A task has no such time. */
+type Places = { of(row: EntryRow): number; task(id: number): number; tasksAfter: number };
+const byId = (first: number): Places => ({ of: (row) => row.id, task: (id) => id, tasksAfter: first });
+const BY_TIME: Places = { of: (row) => row.at ?? 0, task: () => Infinity, tasksAfter: 0 };
+
 /**
- * Looks for quotes of the erased reports in what was written after the first of them. A row at a time: a tool's result
+ * Looks for quotes of the erased reports in what was written after the first of them, which is at `first` by `places`. A row at a time: a tool's result
  * can be megabytes. Only what it finds is then held against what the person wrote and what was there before. Replies
  * written with a report or a quote in view, up to `until`, lose the thinking that can't be read.
  */
 const findQuotes = (
   db: Database,
-  reports: readonly ReturnType<typeof reportOf>[],
-  threads: ErasedMarks["threads"],
+  marks: ErasedMarks,
+  first: number,
+  places: Places,
   byConversation: ReadonlyMap<number, EntryRow[]>,
   stays: (row: EntryRow) => boolean,
   roots: ReadonlySet<number>,
   from: Map<number, number>,
   until: number,
+  written: Written = NO_TIMES,
+  /** Where the person's own words count from when they were written, what they said again elsewhere. */
+  again?: ErasedRuns,
 ): Quoted => {
-  const marks = marksOf(reports, threads);
   const { runs } = marks;
   // The main chat's messages show it themselves. A helper's may not, so its person's, and those nobody can tell, stay.
   const senders = new Map<number, "person" | "agent" | undefined>();
@@ -494,19 +633,20 @@ const findQuotes = (
     return sender && sender === "agent";
   };
   let unsigned = 0;
-  const first = Math.min(Infinity, ...reports.map((report) => report.id));
   const read = db.query<{ record: string }, [number]>("SELECT record FROM entries WHERE id = ?");
-  const found: Array<{ id: number; conversation: number; record: string }> = [];
+  const found: Array<{ id: number; place: number; conversation: number; record: string }> = [];
   const sealed: EntryRow[] = [];
   const earlier: EntryRow[] = [];
   for (const rows of byConversation.values()) {
     for (const row of rows) {
       if (!stays(row)) continue;
-      const fromAgent = row.id < first ? undefined : byAgent(db, row);
+      const before = places.of(row) < first;
+      const fromAgent = before ? undefined : byAgent(db, row);
       const fromPerson = row.kind === UserEntry.kind && (roots.has(row.conversation_id) || fromAgent === false);
-      if (row.id < first || fromPerson) earlier.push(row);
-      if (row.id < first || (row.kind !== AssistantEntry.kind && row.kind !== ToolResultEntry.kind && row.kind !== UserEntry.kind)) continue;
+      if (before || fromPerson) earlier.push(row);
+      if (before || (row.kind !== AssistantEntry.kind && row.kind !== ToolResultEntry.kind && row.kind !== UserEntry.kind)) continue;
       const { record } = read.get(row.id)!;
+      runs.at(row.at ?? 0);
       const inLines = () => withoutErasedQuotes(parse(record)?.model?.[0], marks, false, fromAgent) !== undefined;
       if (row.kind === UserEntry.kind && !roots.has(row.conversation_id) && fromAgent === undefined && !isWrittenByAgent(parse(record)?.model?.[0]) && runs.quotes(record)) unsigned += 1;
       const quotes =
@@ -515,31 +655,34 @@ const findQuotes = (
           : runs.quotes(record) ||
             // A short line counts only as a line of the reply, which the stored JSON doesn't show.
             (row.kind === ToolResultEntry.kind ? namesErased(record, marks) : inLines());
-      if (quotes) found.push({ id: row.id, conversation: row.conversation_id, record });
+      if (quotes) found.push({ id: row.id, place: places.of(row), conversation: row.conversation_id, record });
       if (row.kind === AssistantEntry.kind && MAY_HOLD_SEALED_THINKING.test(record)) sealed.push(row);
     }
   }
-  const records: Array<{ at: RecordAt; id: number; record: string }> = [];
+  const records: Array<{ at: RecordAt; place: number; record: string }> = [];
   const said: string[] = [];
-  for (const { id, record } of rowsOf<{ id: number; record: string }>(db, "id, record", "tasks", [], first)) {
-    if (!runs.quotes(record)) continue;
-    const task = parse(record) as { kind?: unknown; input?: Sent & { message?: unknown } };
-    if (task.kind !== REPORTER_TASK || !isFromPerson(task.input)) records.push({ at: { task: id }, id, record });
+  for (const { id, record } of rowsOf<{ id: number; record: string }>(db, "id, record", "tasks", [], places.tasksAfter)) {
+    if (!runs.at(-Infinity).quotes(record)) continue;
+    const task = parse(record) as TaskRecord;
+    if (!isPersonsTask(task)) records.push({ at: { task: id }, place: places.task(id), record });
     else said.push(String(task.input?.message ?? ""));
   }
   if (first < Infinity) {
     for (const { id } of db.query<{ id: number }, []>("SELECT id FROM documents").all()) {
       const revisions = revisionsOf(db, id);
       // A document can be older than the report it repeats.
-      if (documentQuotes(revisions, (text) => runs.quotes(text))) records.push({ at: { document: id }, id: Infinity, record: JSON.stringify([materialize(revisions), ...revisions.map(({ content }) => parse(content))]) });
+      if (documentQuotes(revisions, quotesWhen(marks, written))) records.push({ at: { document: id }, place: Infinity, record: JSON.stringify([materialize(revisions), ...revisions.map(({ content }) => parse(content))]) });
     }
   }
   if (found.length + records.length > 0) {
-    marks.runs = unexcused(runs, [...found, ...records], earlier.map(({ id }) => ({ id, record: () => read.get(id)!.record })), first, said);
+    marks.runs = unexcused(runs, [...found, ...records], earlier.map((row) => ({ place: places.of(row), record: () => read.get(row.id)!.record })), first, said, again);
   }
-  const quoted: Quoted = { marks, byAgent, unsigned, helpers: [], records: records.filter(({ at, record }) => ("task" in at ? withoutQuotedLines(parse(record), marks) : documentQuotes(revisionsOf(db, at.document), (text) => marks.runs.quotes(text)))).map(({ at }) => at), entries: [], after: new Set(), results: 0, passages: 0 };
+  const isLeft = ({ at, record }: (typeof records)[number]) =>
+    "task" in at ? withoutQuotedTask(at.task, parse(record), marks, written) !== undefined : documentQuotes(revisionsOf(db, at.document), quotesWhen(marks, written));
+  const quoted: Quoted = { marks, written, byAgent, unsigned, helpers: [], records: records.filter(isLeft).map(({ at }) => at), entries: [], after: new Set(), results: 0, passages: 0 };
   for (const { id, conversation, record } of found) {
     const message = parse(record)?.model?.[0];
+    marks.runs.at(written.entry(id, parse(record)));
     const without = withoutErasedQuotes(message, marks, false, message?.role === "user" ? byAgent(db, { id, kind: UserEntry.kind, conversation_id: conversation }) : undefined);
     if (!without) continue;
     quoted.entries.push(id);
@@ -579,7 +722,7 @@ export function withoutHeldQuotes(db: Database, conversationId: number, erased: 
   const marks = marksOf(reports, { prefix: MEMORY_MERGE_THREAD_PREFIX, erased: isErased });
   const first = Math.min(...reports.map((report) => report.id));
   const after = ({ id }: HeldEntry, message: unknown) => id > first && writtenAt(message) <= (erased.here ?? Infinity);
-  const found = held.flatMap(({ id, messages }) => (id > first && messages.some((message) => withoutErasedQuotes(message, marks)) ? [{ id, record: JSON.stringify(messages) }] : []));
+  const found = held.flatMap(({ id, messages }) => (id > first && messages.some((message) => withoutErasedQuotes(message, marks)) ? [{ place: id, record: JSON.stringify(messages) }] : []));
   if (found.length > 0) {
     const page = db.query<{ id: number; record: string }, [number, number, number]>(
       `SELECT id, record FROM entries WHERE conversation_id = ? AND id > ? AND (id < ? OR json_extract(record, '$.kind') = '${UserEntry.kind}') ORDER BY id LIMIT ${HELD_PAGE_ROWS}`,
@@ -587,7 +730,7 @@ export function withoutHeldQuotes(db: Database, conversationId: number, erased: 
     marks.runs = unexcused(marks.runs, found, (function* () {
       for (let last = 0; ; ) {
         const rows = page.all(conversationId, last, first);
-        for (const { id, record } of rows) yield { id, record: () => record };
+        for (const { id, record } of rows) yield { place: id, record: () => record };
         if (rows.length < HELD_PAGE_ROWS) return;
         last = rows[rows.length - 1]!.id;
       }

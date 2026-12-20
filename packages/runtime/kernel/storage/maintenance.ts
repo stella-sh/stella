@@ -69,6 +69,7 @@ export const MAINTENANCE_META_KEYS = {
   analyzedSchemaVersion: "maintenance.analyze_schema_version",
   freelistReclaimed: "maintenance.freelist_reclaim_v1",
   runEventSweepDrained: "maintenance.run_event_sweep_drained",
+  rewriteAfterErase: "maintenance.rewrite_after_erase",
 } as const;
 
 export type MaintenanceLogger = {
@@ -349,15 +350,17 @@ export const evaluateReclaim = (
   policy: ReclaimPolicy,
 ): { ready: true; health: DatabaseHealth } | (ReclaimOutcome & { ready?: false }) => {
   const lastAt = lastReclaimAt(readMeta(connection, MAINTENANCE_META_KEYS.freelistReclaimed));
-  if (lastAt !== null && savedAgeMs(lastAt) < policy.cooldownMs) {
+  const owed = readMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase) === "owed";
+  if (!owed && lastAt !== null && savedAgeMs(lastAt) < policy.cooldownMs) {
     return { status: "skipped", reason: "recently-done", detail: { lastAt } };
   }
   const health = readDatabaseHealth(connection, databasePath);
   const totalBytes = health.pageCount * health.pageSize;
   const ratio = totalBytes > 0 ? health.freelistBytes / totalBytes : 0;
   if (
-    health.freelistBytes < policy.minFreelistBytes ||
-    ratio < policy.minFreelistRatio
+    !owed &&
+    (health.freelistBytes < policy.minFreelistBytes ||
+      ratio < policy.minFreelistRatio)
   ) {
     return {
       status: "skipped",
@@ -414,6 +417,9 @@ export const reclaimFreelist = (
           freelistBytesBefore: before.freelistBytes,
         }),
       );
+      connection
+        .prepare("UPDATE meta SET value = 'done' WHERE key = ? AND value = 'owed'")
+        .run(MAINTENANCE_META_KEYS.rewriteAfterErase);
     } catch (error) {
       if (isSqliteBusyError(error)) {
         return { status: "deferred", reason: "busy", step: "record" };
@@ -683,6 +689,15 @@ export class DatabaseMaintenance {
    */
   truncateWalWhenIdle(): void {
     if (!this.disposed) this.walTruncateOwed = true;
+  }
+
+  /**
+   * The first erase has the file written anew once the runtime is idle: rows deleted before `secure_delete` was on left
+   * their text in pages no later delete touches.
+   */
+  rewriteAfterFirstErase(): void {
+    const { db } = this.options;
+    if (readMeta(db, MAINTENANCE_META_KEYS.rewriteAfterErase) === null) writeMeta(db, MAINTENANCE_META_KEYS.rewriteAfterErase, "owed");
   }
 
   private checkpoint(connection: SqliteDatabase): void {

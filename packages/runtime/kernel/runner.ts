@@ -744,6 +744,11 @@ export const createStellaHostRunner = (
           ownerGeneration: await context.cloudOwnerGeneration(),
         }),
     },
+    erasedQuotes: {
+      forComputer: async (args) => await context.backend.require().call("erasedQuotes.forComputer", args),
+      read: async (args) => await context.backend.require().call("erasedQuotes.read", args),
+      confirm: async (args) => await context.backend.require().call("erasedQuotes.confirm", args),
+    },
     agentLogs: {
       append: async (args) => await context.backend.require().call("agentLogs.append", args),
       read: async (args) => await context.backend.require().call("agentLogs.read", args),

@@ -78,6 +78,8 @@ const LOOKUP_SUFFIXES = [
 ];
 
 const IDEMPOTENT_CALLS = new Set<string>([
+  "erasedQuotes.forComputer",
+  "erasedQuotes.confirm",
   "conversations.bootstrap",
   "agentThreads.handoff",
   "agentThreads.move",

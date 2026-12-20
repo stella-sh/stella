@@ -23,6 +23,7 @@ import type { BrowserCalls, BrowserViews } from "./browser.js";
 import type { UserAskViews } from "./user-asks.js";
 import type { ClaudeSessionCalls } from "./claude-sessions.js";
 import type { AgentLogCalls } from "./agent-logs.js";
+import type { ErasedQuotesCalls } from "./erased-quotes.js";
 import type { EmailCalls, EmailViews } from "./email.js";
 import type { McpServerCalls } from "./mcp-servers.js";
 import type { SavedValueCalls, SavedValueViews } from "./saved-values.js";
@@ -61,6 +62,7 @@ export type BackendCalls = SystemCalls &
   BrowserCalls &
   ClaudeSessionCalls &
   AgentLogCalls &
+  ErasedQuotesCalls &
   EmailCalls &
   McpServerCalls &
   SavedValueCalls &

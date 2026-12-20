@@ -18,7 +18,7 @@ import {
 } from "@stella/contracts/claude-usage-limit";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { Database } from "bun:sqlite";
 import path from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -163,6 +163,9 @@ import { plainRecord, readJsonFile, stringList, writeJsonFile } from "../storage
 import { PLAN_READINGS_FILE } from "@stella/contracts/plan-usage";
 import { planReadings } from "./plan-readings.ts";
 import { storeCopies } from "../storage/format-guard.ts";
+import type { LookedThrough, QuotesScope } from "../storage/erase-rows.ts";
+import type { ErasedQuotesList, KeptErasedQuotes } from "@stella/contracts/erased-quotes";
+import type { ErasedQuotesCalls } from "@stella/contracts/backend/erased-quotes";
 import { ERASE_ROUND_MS, quotesHeld, startErase, type EraseCommand, type EraseProcess } from "../storage/erase-process.ts";
 import type { StellaPlacement } from "../stella/placement.ts";
 import { desktopAgentsHost, desktopEnvironments } from "./desktop-agents.ts";
@@ -223,6 +226,15 @@ const CHAT_CLOSE_WAIT_MS = 30_000;
 const WATCH_AGAIN_MS = 5_000;
 /** After a file couldn't be cleaned: the first wait, doubled each time up to the longest. */
 const SCRUB_RETRY_MS = 10 * 60_000;
+const QUOTES_LOOK_AFTER_START_MS = 60_000;
+/** The account has what an erase looked for a moment after the chat says it was erased. */
+const QUOTES_LOOK_AFTER_ERASE_MS = 5_000;
+/** A chat that may quote something is in use: whether it rests is asked this soon, then less and less often. */
+const QUOTES_LOOK_IN_USE_MS = 60_000;
+/** What a look found waits this long for its chat to rest: a big store takes a while to read again. */
+const QUOTES_FOUND_WAIT_MS = 10 * 60_000;
+const QUOTES_REST_CHECK_MS = 2_000;
+const QUOTES_LOOK_EVERY_MS = 15 * 60_000;
 const SCRUB_RETRY_MAX_MS = 24 * 60 * 60_000;
 const IDLE_CHECK_MS = 30_000;
 const NOTES_REBUILD_ATTEMPTS = 2;
@@ -360,6 +372,16 @@ export type DesktopChatsOptions = {
   erased?(conversationId: string, erased: JournalErased, cleaning: boolean): void;
   /** The sessions saved under this key hold what was erased: none is sent or picked up again. */
   forgetSavedSessions?(sessionKey: string): void;
+  /** Deletes the files on this computer of the sessions forgotten so. */
+  removeForgottenSessions?(): Promise<void>;
+  /** What erases in any of the account's chats looked for, for this computer to look for in its own copies. */
+  erasedQuotes?: {
+    forComputer(deviceId: string): Promise<ErasedQuotesCalls["erasedQuotes.forComputer"]["result"]>;
+    read(listId: string, part: number): Promise<string>;
+    confirm(deviceId: string, listId: string): Promise<void>;
+    /** Drops the window's saved copy of each chat that quotes any of it. It loads again from the cloud. */
+    forgetCachedChats(listId: string, quotes: ErasedQuotesList, said?: unknown): Promise<number>;
+  };
   claudeCodeEngine?: ClaudeCodeEngine;
   claudeCodeProblem?(): Promise<string | undefined>;
   antigravityCliEngine?: ClaudeCodeEngine;
@@ -2108,7 +2130,10 @@ export function desktopChats(options: DesktopChatsOptions) {
     const sessionId = (await harness.snapshot(ProviderDoc, conversation, context))?.sessionId;
     const role = await harness.snapshot(StellaAgentDoc, conversation, context);
     options.forgetSavedSessions?.(role?.agentType === "general" ? `${conversationId}:${role.threadId}` : conversationId);
-    if (sessionId) for (const engine of cliEngines) await engine.forget(sessionId);
+    const cwd = (await harness.snapshot(AgentDoc, conversation, context))?.cwd;
+    const ref = { role: role?.agentType === "general" ? ("worker" as const) : ("orchestrator" as const), ...(cwd ? { cwd } : {}) };
+    if (sessionId) for (const engine of cliEngines) await engine.forget(sessionId, ref);
+    await options.removeForgottenSessions?.();
   };
 
   /**
@@ -2241,6 +2266,141 @@ export function desktopChats(options: DesktopChatsOptions) {
     }
     return false;
   };
+
+  /** How far each list was looked for in each store and the copies of it, kept over restarts: a store can take minutes to read. */
+  const lookedFile = path.join(directory, "erased-quotes-looked.json");
+  let looked: Record<string, Record<string, LookedThrough>> | undefined;
+  const readLooked = async (): Promise<NonNullable<typeof looked>> =>
+    (looked ??= await readFile(lookedFile, "utf8").then((text) => JSON.parse(text) as NonNullable<typeof looked>).catch(() => ({})));
+  const saveLooked = async () => {
+    if (Object.keys(looked ?? {}).length === 0) return void (await rm(lookedFile, { force: true }));
+    await writeFile(`${lookedFile}.tmp`, JSON.stringify(looked));
+    await rename(`${lookedFile}.tmp`, lookedFile);
+  };
+  /** Stores that were in use again before what was found in them could go: when to look next, and how long that waited. */
+  const quotesTries = new Map<string, { at: number; wait: number }>();
+
+  /** Takes quotes of what another chat's erase took away out of every store here and the copies kept of it. False when some are left. */
+  const eraseQuotes = async (listId: string, scope: QuotesScope): Promise<boolean> => {
+    const before = scope.quotes.from + scope.skew;
+    const changedAt = async (file: string) =>
+      Math.max(...(await Promise.all([file, `${file}-wal`].map((name) => stat(name).then((info) => info.mtimeMs, () => 0)))));
+    const seen = ((await readLooked())[listId] ??= {});
+    let all = true;
+    const clean = async (file: string, copy: boolean, change: (job: EraseProcess, helpers: number[]) => Promise<boolean>) => {
+      const known = seen[path.relative(directory, file)];
+      const at = Date.now();
+      // A copy that changed is another one.
+      const after = copy ? undefined : known;
+      const job = startErase(options.eraseCommand(), { file, scope: { ...scope, after }, copy });
+      try {
+        const { rows, helpers, looked: now } = await job.look();
+        console.info("[pi-chat] looked through a store for what an erase elsewhere took away", { file: path.basename(file), copy, onlyNew: after !== undefined, rows, ms: Date.now() - at });
+        if (rows > 0 && !(await change(job, helpers))) return false;
+        if (now) seen[path.relative(directory, file)] = { ...now, at };
+        await saveLooked();
+        return true;
+      } catch (error) {
+        options.report(error);
+        return false;
+      } finally {
+        job.stop();
+      }
+    };
+    /** Whether a file is as it was when it was last found clean. A store that was just opened may be written a moment later. */
+    const isSeen = async (file: string) => (await changedAt(file)) < (seen[path.relative(directory, file)]?.at ?? 0);
+    const copies = new Set<string>();
+    for (const name of await readdir(directory).catch(() => [] as string[])) {
+      if (!name.endsWith(".sqlite")) continue;
+      const file = path.join(directory, name);
+      const conversationId = name.replace(/\.sqlite$/u, "");
+      copies.add(name);
+      // Nothing written before the first erased message can repeat one.
+      if ((await changedAt(file)) >= before && !(await isSeen(file))) {
+        const key = `${listId} ${name}`;
+        const tried = quotesTries.get(key);
+        // Only while it rests: reading one in use finds what can't go yet, and the next message is worth another look.
+        if ((tried && Date.now() < tried.at) || !(await isResting(conversationId))) all = false;
+        else if (
+          await clean(file, false, async (job, helpers) => {
+            for (const until = Date.now() + QUOTES_FOUND_WAIT_MS; Date.now() < until && !(await isResting(conversationId)); ) await new Promise((resolve) => setTimeout(resolve, QUOTES_REST_CHECK_MS));
+            return await eraseFromChat(conversationId, job, helpers);
+          })
+        )
+          quotesTries.delete(key);
+        else {
+          const wait = Math.min(SCRUB_RETRY_MAX_MS, tried ? tried.wait * 2 : SCRUB_RETRY_MS);
+          quotesTries.set(key, { at: Date.now() + wait, wait });
+          all = false;
+        }
+      }
+      for (const copy of await storeCopies(file)) {
+        copies.add(path.relative(directory, copy.file));
+        if (copy.at >= before && !(await isSeen(copy.file)) && !(await clean(copy.file, true, async (job) => (await job.round()) === "done"))) all = false;
+      }
+    }
+    for (const name of Object.keys(seen)) if (!copies.has(name)) delete seen[name];
+    return all;
+  };
+
+  let quotesTimer: ReturnType<typeof setTimeout> | undefined;
+  let lookingForQuotes = false;
+  /** The account's lists, which never change. */
+  const knownLists = new Map<string, KeptErasedQuotes>();
+  let quotesWait = QUOTES_LOOK_IN_USE_MS;
+  const lookForQuotesIn = (ms: number) => {
+    clearTimeout(quotesTimer);
+    quotesTimer = setTimeout(() => void lookForQuotes(), ms);
+    quotesTimer.unref?.();
+  };
+  /** Asks the account what erases looked for, and cleans this computer's copies of it. An erase can be of another computer's chat. */
+  const lookForQuotes = async (): Promise<void> => {
+    const { erasedQuotes, deviceId } = options;
+    if (!erasedQuotes || !deviceId || lookingForQuotes) return;
+    lookingForQuotes = true;
+    let next = QUOTES_LOOK_EVERY_MS;
+    try {
+      await options.removeForgottenSessions?.();
+      const { lists, now } = await erasedQuotes.forComputer(deviceId);
+      const skew = Date.now() - now;
+      const seen = await readLooked();
+      const over = Object.keys(seen).filter((listId) => !lists.some((list) => list.listId === listId));
+      for (const listId of over) {
+        delete seen[listId];
+        knownLists.delete(listId);
+      }
+      if (over.length > 0) await saveLooked();
+      let left = false;
+      for (const { listId, parts, chatsClean, said } of lists) {
+        let list = knownLists.get(listId);
+        if (!list) {
+          let text = "";
+          for (let part = 0; part < parts; part += 1) text += await erasedQuotes.read(listId, part);
+          knownLists.set(listId, (list = JSON.parse(text) as KeptErasedQuotes));
+        }
+        const { quotes, threadPrefix, threadIds } = list;
+        const done = await eraseQuotes(listId, { quotes, threadPrefix, threadIds: threadIds ?? [], skew, said });
+        const cached = await erasedQuotes.forgetCachedChats(listId, quotes, said);
+        console.info("[pi-chat] looked for what an erase elsewhere took away", { done, cached, chatsClean });
+        // A window may have saved a chat again from a cloud that still had the words: this counts once the cloud is clean.
+        if (done && chatsClean) {
+          options.cleanedAfterErase?.();
+          await erasedQuotes.confirm(deviceId, listId);
+        } else left = true;
+      }
+      if (left) {
+        next = quotesWait;
+        quotesWait = Math.min(QUOTES_LOOK_EVERY_MS, quotesWait * 1.5);
+      } else quotesWait = QUOTES_LOOK_IN_USE_MS;
+    } catch (error) {
+      // Signed out, offline, or a cloud that keeps no such lists yet.
+      console.info("[pi-chat] couldn't look for what erases took away", { error: error instanceof Error ? error.message : String(error) });
+    } finally {
+      lookingForQuotes = false;
+      lookForQuotesIn(next);
+    }
+  };
+  lookForQuotesIn(QUOTES_LOOK_AFTER_START_MS);
 
   /**
    * The second half of cleaning a chat for an erase: its file and the copies kept of it, once nobody is being answered
@@ -2881,6 +3041,7 @@ export function desktopChats(options: DesktopChatsOptions) {
                 options.erased?.(conversationId, erased, cleaning);
                 if (cleaning) await forgetEngineSessions(conversationId, harness, root.id);
                 await scrubLater(conversationId, harness, root, erased.epoch);
+                if (cleaning) lookForQuotesIn(QUOTES_LOOK_AFTER_ERASE_MS);
               },
               quotesHeld: quotesHeldIn(conversationId, root),
               window: async () => {
@@ -5028,6 +5189,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     },
     async close(): Promise<void> {
       closed = true;
+      clearTimeout(quotesTimer);
       const ids = [...chats.keys()];
       const opened = await Promise.all([...chats.values()].map((chat) => chat.catch(() => undefined)));
       chats.clear();

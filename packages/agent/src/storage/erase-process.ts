@@ -1,13 +1,13 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import type { ErasedHere } from "../stella/erased-threads.ts";
-import type { EraseRound, EraseScope, HeldEntry } from "./erase-rows.ts";
+import type { EraseRound, EraseScope, HeldEntry, LookedThrough } from "./erase-rows.ts";
 
 export type EraseRequest = { file: string; scope: EraseScope; copy: boolean };
 /** What the model would read of a conversation, to go on without quotes of its erased reports. */
 export type HeldRequest = { file: string; conversationId: number; erased: Pick<ErasedHere, "at" | "skew"> & { here?: number }; held: HeldEntry[] };
 /** What a look through a store found: how many rows change, the erased threads, and the helpers that quote them. */
-export type EraseFound = { rows: number; threads: string[]; helpers: number[]; unsigned?: number };
+export type EraseFound = { rows: number; threads: string[]; helpers: number[]; unsigned?: number; /** How far it looked, for a `QuotesScope`. */ looked?: LookedThrough };
 export type EraseAnswer = EraseFound | { round: EraseRound } | { changed: HeldEntry[] };
 
 /** How long one round changes rows with the chat closed. */
