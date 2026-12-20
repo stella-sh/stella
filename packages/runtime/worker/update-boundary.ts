@@ -11,8 +11,8 @@ export type UpdateStep = "check" | "retire";
  * runs carry on from the journal on the next worker). What holds it: a reply being written (never cut mid-text); a
  * sign-in callback or lent AI; and on "retire", a tool call that doesn't end within 8 s of holding new ones
  * (update-drain.ts): a call is never cut (a payment or a send can't be safely redone), so the update tries again later.
- * Model calls between tool calls are not waited for: they run again. A task's background commands and code cells stop
- * and the task is told, as after any restart.
+ * Model calls between tool calls are not waited for: they run again. The new worker reattaches the task's managed
+ * shells; work bound to this worker (e.g. a live JS evaluation) gets a restart notice.
  */
 export const createUpdateBoundary = (options: {
   activity: () => Promise<"ready" | "working" | "answering">;

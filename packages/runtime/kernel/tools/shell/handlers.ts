@@ -1,3 +1,4 @@
+import { readCommandOutput } from "./keeper.js";
 import { prepareTaskContainment } from "../../shared/task-containment.js";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -38,7 +39,6 @@ import {
   acquireShellInteraction,
   cleanupShellSessions,
   closeShellStdin,
-  drainUnreadOutput,
   pruneAcceptedWriteIds,
   pruneCompletedShellSessions,
   recordAcceptedWriteId,
@@ -424,6 +424,12 @@ export const handleExecCommand = async (
       launchEnv,
     );
   }
+  // A foreground command can become a background command on timeout. Give both the same
+  // pipe owner from launch; a sandbox or different process identity stays with its own host.
+  const keeper = context?.agentId && !prepared.processIdentity && context.executionHost !== "sandbox"
+    ? await state.keepers?.start()
+    : undefined;
+  if (signal?.aborted) return { error: toolErrorMessage(signal.reason ?? new Error("Aborted")) };
   const record = startShell(
     state,
     prepared.command,
@@ -434,6 +440,7 @@ export const handleExecCommand = async (
     prepared.launchOptions,
     prepared.processIdentity,
     {
+      keeper,
       ...(captureChannels ? { channels: true } : {}),
       ...(launchEnv ? { env: launchEnv } : {}),
       ...(loginSnapshot ? { loginSnapshot } : {}),
@@ -477,7 +484,7 @@ export const handleExecCommand = async (
       return { error: toolErrorMessage(error) };
     }
 
-    const drained = drainUnreadOutput(record);
+    const { drained, channels: keptChannels } = await readCommandOutput(record);
     const payload = buildExecToolPayload(state, record, drained, callStartedAt);
     record.untold = payload.running;
     // Both explicit background launches and foreground commands that timed out hand off here.
@@ -488,12 +495,12 @@ export const handleExecCommand = async (
       modelOutputTokens,
     };
     const channels = record.channels;
-    if (channels) {
+    if (channels || keptChannels) {
       // Taken once, for this call: a command still running later reports through its session, merged.
       record.channels = undefined;
       const separated: ShellChannels = {
-        stdout: sanitizeToolVisibleText(channels.text("stdout")),
-        stderr: sanitizeToolVisibleText(channels.text("stderr")),
+        stdout: sanitizeToolVisibleText(keptChannels?.stdout ?? channels!.text("stdout")),
+        stderr: sanitizeToolVisibleText(keptChannels?.stderr ?? channels!.text("stderr")),
       };
       Object.defineProperty(result, TOOL_RESULT_SHELL_CHANNELS, {
         configurable: true,
@@ -506,6 +513,7 @@ export const handleExecCommand = async (
   } finally {
     record.channels = undefined;
     interaction.release();
+    if (!record.running && !record.untold && !record.claimed) record.keeper?.release();
   }
 };
 
@@ -672,7 +680,8 @@ export const handleWriteStdin = async (
       } else if (operation === "close_stdin") {
         await closeShellStdin(record);
       } else if (operation === "resize") {
-        resizeShellPty(record, cols, rows);
+        if (record.keeper) await record.keeper.input({ cols, rows });
+        else resizeShellPty(record, cols, rows);
       }
     } catch (error) {
       if (record.running || operation !== "write") {
@@ -704,7 +713,7 @@ export const handleWriteStdin = async (
       };
     }
 
-    const drained = drainUnreadOutput(record);
+    const { drained } = await readCommandOutput(record);
     const payload = buildExecToolPayload(
       state,
       record,
@@ -721,6 +730,7 @@ export const handleWriteStdin = async (
   } finally {
     record.activeInteractionReceipt = undefined;
     interaction.release();
+    if (!record.running && !record.untold && !record.claimed) record.keeper?.release();
   }
 };
 
@@ -754,7 +764,8 @@ export const handleShellStatus = async (
   }
 
   const tail_lines = Number(args.tail_lines ?? 50);
-  const output = sanitizeToolVisibleText(record.output || "(no output yet)");
+  const snapshot = record.running && record.keeper ? await record.keeper.output() : record.output;
+  const output = sanitizeToolVisibleText(snapshot || "(no output yet)");
   const lines = output.split("\n");
   const tail = truncate(lines.slice(-tail_lines).join("\n"));
 

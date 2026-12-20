@@ -585,10 +585,10 @@ export const make = (deps: {
               });
               if (builtRunner) {
                 if (hasPendingTaskShellLedgers(init.stellaDataDirPath)) {
-                  void loadPiChats()
+                  await loadPiChats()
                     .then((piChats) => {
                       if (currentSession === session) {
-                        piChats.trackTaskShells(session, builtRunner);
+                        return piChats.trackTaskShells(session, builtRunner);
                       }
                     })
                     .catch((error) => {
@@ -605,7 +605,7 @@ export const make = (deps: {
                     void loadPiChats()
                       .then((piChats) => {
                         if (currentSession === session) {
-                          piChats.trackTaskShells(session, builtRunner);
+                          return piChats.trackTaskShells(session, builtRunner);
                         }
                       })
                       .catch((error) => {

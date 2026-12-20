@@ -1,3 +1,4 @@
+import { shellOwners } from "../kernel/shared/shell-owners.js";
 import { isTaskScopeKeeper } from "../kernel/shared/linux-task-groups.js";
 import { isIdleLinuxSlot } from "../kernel/shared/linux-launch-slot.js";
 import { readdirSync, readFileSync } from "node:fs";
@@ -25,7 +26,7 @@ const hasLiveLinuxChildProcesses = (): boolean => {
     } catch {
       continue;
     }
-    if (children.some((pid) => !isTaskScopeKeeper(Number(pid)) && !isIdleLinuxSlot(Number(pid)) && !isCodeRuntime(pid))) return true;
+    if (children.some((pid) => !isTaskScopeKeeper(Number(pid)) && !isIdleLinuxSlot(Number(pid)) && !shellOwners.owns(Number(pid)) && !isCodeRuntime(pid))) return true;
   }
   return false;
 };
@@ -130,7 +131,7 @@ const hasLiveWindowsChildProcesses = (): boolean => {
     for (let more = kernel32.Process32FirstW(snapshot, entryPtr); more; more = kernel32.Process32NextW(snapshot, entryPtr)) {
       if (entry.getUint32(PARENT_PID_OFFSET, true) !== process.pid) continue;
       const pid = entry.getUint32(PID_OFFSET, true);
-      if (pid !== process.pid && !isCodeRuntimeProcess(pid)) candidates.push({ pid, exe: exeName(entry) });
+      if (pid !== process.pid && !shellOwners.owns(pid) && !isCodeRuntimeProcess(pid)) candidates.push({ pid, exe: exeName(entry) });
     }
   } finally {
     kernel32.CloseHandle(snapshot);
@@ -173,7 +174,7 @@ const hasLiveDarwinChildProcesses = (): boolean => {
   const count = lib.listChildPids(process.pid, lib.children, lib.children.byteLength);
   if (count <= 0) return false;
   return Array.from(lib.children.subarray(0, Math.min(count, lib.children.length))).some(
-    (pid) => pid > 0 && !isCodeRuntimeProcess(pid),
+    (pid) => pid > 0 && !shellOwners.owns(pid) && !isCodeRuntimeProcess(pid),
   );
 };
 
