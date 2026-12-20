@@ -515,6 +515,7 @@ export const createStellaHostRunner = (
     loadExecutionContext: async () => await context.loadExecutionContext?.(),
     loadAccountStanding: async () => await context.loadAccountStanding?.(),
     killAllShells: () => context.toolHost.killAllShells(),
+    shellKeepers: context.toolHost.shellKeepers,
     runningTaskShells: () => context.toolHost.listRunningTaskShells(),
     untoldTaskExits: async () => await redactSecureValues(context.toolHost.listUntoldTaskExits()),
     onTaskShellsChanged: (listener) => context.toolHost.onTaskShellsChanged(listener),

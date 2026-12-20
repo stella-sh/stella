@@ -35,6 +35,7 @@ import {
   persistPlacementCancellation,
   type PlacementLocalExecutionKind,
 } from "../../kernel/runner/execution-placement-local-ownership.js";
+import type { ShellHandoff } from "../../kernel/tools/shell/keeper.js";
 import type { PiReportDelivery, RunnerPublicApi } from "../../kernel/runner/types.js";
 import type { AgentRecord } from "@stella/agent/host/desktop-chats";
 import type { LocalCronJobRecord } from "@stella/contracts/scheduling";
@@ -400,7 +401,7 @@ const ownTaskShellsFile = (session: OpenSession) =>
 let shellsWorkerIdentity: string | null | undefined;
 const SHELLS_WORKER_IDENTITY = () => (shellsWorkerIdentity ??= readProcessIdentity(process.pid));
 
-type ShellsLedger = { worker?: string; workerIdentity?: string | null; at?: number; shells?: unknown[]; ended?: unknown[] };
+type ShellsLedger = { handoff?: boolean; worker?: string; workerIdentity?: string | null; at?: number; shells?: unknown[]; ended?: unknown[] };
 
 type EndedUntold = { sessionId: string; command: string; cwd: string; exitCode: number | null; startedAt: number; completedAt: number; output: string; agentId: string };
 const ENDED_OUTPUT_CHARS = 1_500;
@@ -509,10 +510,10 @@ const addPausedShells = (
   renameSync(tmp, paused);
 };
 
-export const trackTaskShells = (
+export const trackTaskShells = async (
   session: OpenSession,
-  runner: Pick<RunnerPublicApi, "runningTaskShells" | "onTaskShellsChanged" | "untoldTaskExits">,
-): void => {
+  runner: Pick<RunnerPublicApi, "runningTaskShells" | "onTaskShellsChanged" | "untoldTaskExits" | "shellKeepers" | "backgroundExits">,
+): Promise<void> => {
   const own = ownTaskShellsFile(session);
   const ledgers: string[] = [legacyTaskShellsFile(session)];
   try {
@@ -520,6 +521,7 @@ export const trackTaskShells = (
       if (name.endsWith(".json")) ledgers.push(path.join(taskShellsDir(session), name));
     }
   } catch {}
+  const transfers: ShellHandoff[] = [];
   const crashed: CrashedShell[] = [];
   const endedBeforeCrash: unknown[] = [];
   const consumed: string[] = [];
@@ -529,6 +531,11 @@ export const trackTaskShells = (
       if (file === own || !existsSync(file)) continue;
       const left = JSON.parse(readFileSync(file, "utf8")) as ShellsLedger;
       const owner = shellsOwner(left);
+      if (left.handoff && Array.isArray(left.shells) && owner !== "self") {
+        transfers.push(...left.shells as ShellHandoff[]);
+        consumed.push(file);
+        continue;
+      }
       if (owner === "live" || owner === "unknown" || owner === "self") {
         if (owner !== "self") {
           console.warn("[pi-chat] another Stella runtime may be running on this data folder; its background commands are left alone", {
@@ -549,6 +556,24 @@ export const trackTaskShells = (
       consumed.push(file);
     } catch (error) {
       console.warn("[pi-chat] reading the commands a crash stopped failed", error);
+    }
+  }
+  if (transfers.length) {
+    const adopted = await runner.shellKeepers.adopt(transfers);
+    const byOwner = new Map<string, ShellHandoff[]>();
+    for (const shell of transfers) {
+      if (!adopted.has(shell.sessionId)) {
+        crashed.push(shell);
+        continue;
+      }
+      const key = JSON.stringify([shell.conversationId, shell.agentId]);
+      const group = byOwner.get(key) ?? [];
+      group.push(shell);
+      byOwner.set(key, group);
+    }
+    for (const group of byOwner.values()) {
+      const { conversationId, agentId } = group[0]!;
+      runner.backgroundExits.arm({ conversationId, agentId, sessionIds: group.map((s) => s.sessionId) });
     }
   }
   if (crashed.length > 0 || endedBeforeCrash.length > 0) {
@@ -614,9 +639,17 @@ export const quitPiChats = async (session: OpenSession, stop: () => Promise<unkn
   loadedBySession.delete(session);
   try {
     const runner = session.runnerCell.get();
+    let transferred = false;
+    runner?.shellKeepers.handoff((shells) => {
+      const own = ownTaskShellsFile(session);
+      mkdirSync(path.dirname(own), { recursive: true });
+      writeFileSync(own + ".tmp", JSON.stringify({ worker: SHELLS_WORKER, at: Date.now(), handoff: true, shells }), { mode: 0o600 });
+      renameSync(own + ".tmp", own);
+      transferred = true;
+    });
     const shells = runner?.runningTaskShells() ?? [];
     addPausedShells(session, Date.now(), shells, runner ? await endedUntold(runner) : []);
-    rmSync(ownTaskShellsFile(session), { force: true });
+    if (!transferred) rmSync(ownTaskShellsFile(session), { force: true });
   } catch (error) {
     console.warn("[pi-chat] remembering stopped background commands failed", error);
   }

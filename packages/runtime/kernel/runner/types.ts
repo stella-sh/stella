@@ -211,6 +211,7 @@ export type RunnerContext = {
     listRunningTaskShells: () => import("../tools/shell.js").RunningTaskShell[];
     listUntoldTaskExits: () => import("../tools/shell.js").ShellExitSnapshot[];
     onTaskShellsChanged: (listener: (() => void) | undefined) => void;
+    shellKeepers: import("../tools/shell/keeper.js").ShellKeepers;
     killAllShells: () => Promise<void>;
     stopTaskShell: (sessionId: string) => Promise<void> | void;
     shutdown: () => Promise<void>;
@@ -312,6 +313,7 @@ export type RunnerPublicApi = {
     import("@stella/contracts/execution-context").ExecutionContextSnapshot | undefined
   >;
   loadAccountStanding: () => Promise<import("@stella/contracts/account-standing").AccountStanding | undefined>;
+  shellKeepers: import("../tools/shell/keeper.js").ShellKeepers;
   killAllShells: () => Promise<void>;
   runningTaskShells: () => import("../tools/shell.js").RunningTaskShell[];
   untoldTaskExits: () => Promise<import("../tools/shell.js").ShellExitSnapshot[]>;

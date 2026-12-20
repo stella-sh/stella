@@ -48,6 +48,7 @@ import {
 
 export type ShellState = {
   shells: Map<string, ManagedShellRecord>;
+  keepers?: import("./keeper.js").ShellKeepers;
   foregroundShells: Set<SpawnedShell>;
   workerGeneration: string;
   prunedSessions: Map<string, PrunedShellSession>;
@@ -101,6 +102,10 @@ export type ManagedShellRecord = ShellRecord & {
   waiters: Set<() => void>;
   exitWatchers: Set<() => void>;
   child?: SpawnedShell;
+  keeper?: import("./keeper.js").KeptShell;
+  capturedOutput?: string;
+  completedUnread?: DrainedOutput;
+  completedChannels?: import("../types.js").ShellChannels;
   pty?: SpawnedPtyShell;
   stdinOpen: boolean;
   owner?: ShellSessionOwner;
@@ -125,6 +130,10 @@ export type ManagedShellRecord = ShellRecord & {
 export type ShellStartInternals = {
   /** Keep stdout and stderr apart in `record.channels` (pipe launches only). */
   channels?: boolean;
+  /** Only the desktop worker forwards a fully resolved launch to its shell owner. */
+  launch?: import("./launch.js").ResolvedShellLaunch;
+  id?: string;
+  keeper?: import("./keeper.js").KeeperConnection;
   /** The environment buildShellEnv already produced for this launch. */
   env?: NodeJS.ProcessEnv;
   /** Start from this proven login-shell replay with a plain `-c` instead of sourcing the profile. */
@@ -214,6 +223,7 @@ export const pruneCompletedShellSessions = (
     if ((record.untold || record.claimed) && now - completedAt < UNTOLD_EXIT_KEPT_MS) continue;
 
     retainPrunedSessionReceipt(state, record, now);
+    record.keeper?.release();
     state.shells.delete(record.id);
     retainedCompleted -= 1;
   }
@@ -296,6 +306,12 @@ export type DrainedOutput = {
 export const drainUnreadOutput = (
   record: ManagedShellRecord,
 ): DrainedOutput => {
+  if (record.completedUnread) {
+    const result = record.completedUnread;
+    delete record.completedUnread;
+    record.unreadCursorStart = result.cursorEnd;
+    return result;
+  }
   const unread = record.unreadOutputBuffer.drain();
   const cursorStart = record.unreadCursorStart;
   const cursorEnd = record.outputCursorBytes;
@@ -444,7 +460,10 @@ export const releaseShellExit = (
 
 export const ackShellExit = (state: ShellState, sessionId: string): void => {
   const record = state.shells.get(sessionId);
-  if (record) record.claimed = false;
+  if (record) {
+    record.claimed = false;
+    record.keeper?.release();
+  }
 };
 
 export type RunningShellSnapshot = {
@@ -466,8 +485,8 @@ export const readRunningShell = (
 ): RunningShellSnapshot | null => {
   const record = state.shells.get(sessionId);
   if (!record?.running) return null;
-  const pid = record.child?.pid ?? record.pty?.process.pid;
-  const lines = sanitizeToolVisibleText(record.outputBuffer.snapshot().text).trimEnd().split("\n");
+  const pid = shellPid(record);
+  const lines = sanitizeToolVisibleText(record.output).trimEnd().split("\n");
   const tail = lines.slice(-SHELL_TAIL_LINES).join("\n");
   return {
     sessionId: record.id,
@@ -492,6 +511,8 @@ export type RunningTaskShell = {
   pid?: number;
 };
 
+export const shellPid = (shell: ManagedShellRecord) => shell.keeper?.pid ?? shell.child?.pid ?? shell.pty?.process.pid;
+
 export const listRunningTaskShells = (state: ShellState): RunningTaskShell[] => {
   const running: RunningTaskShell[] = [];
   for (const shell of state.shells.values()) {
@@ -504,7 +525,7 @@ export const listRunningTaskShells = (state: ShellState): RunningTaskShell[] => 
       conversationId: shell.owner.conversationId,
       agentId: shell.owner.agentId,
       background: shell.untold === true,
-      ...((shell.child?.pid ?? shell.pty?.process.pid) ? { pid: shell.child?.pid ?? shell.pty?.process.pid } : {}),
+      ...(shellPid(shell) ? { pid: shellPid(shell) } : {}),
     });
   }
   return running;
@@ -731,6 +752,52 @@ export const settleCompletedShellEffect = (
     ),
   );
 
+export const finishShell = (state: ShellState, record: ManagedShellRecord, code: number | null, at = Date.now()) => {
+  if (!record.running) return;
+  record.running = false;
+  record.exitCode = code;
+  record.completedAt = at;
+  record.stdinOpen = false;
+  Deferred.doneUnsafe(record.exitLatch, Effect.void);
+  notifyShellActivity(record);
+  notifyShellExit(record);
+  pruneCompletedShellSessions(state);
+  if (record.owner?.agentId) noteTaskShellsChanged(state);
+};
+
+export const newShellRecord = (id: string, command: string, cwd: string): ManagedShellRecord => {
+  const record: ManagedShellRecord = {
+    id,
+    command,
+    cwd,
+    get output() {
+      return this.capturedOutput ?? this.outputBuffer.snapshot().text;
+    },
+    outputBuffer: new HeadTailOutputBuffer(RAW_SHELL_OUTPUT_MAX_BYTES),
+    running: true,
+    exitCode: null,
+    startedAt: Date.now(),
+    completedAt: null,
+    unreadOutputBuffer: new HeadTailOutputBuffer(RAW_SHELL_OUTPUT_MAX_BYTES),
+    outputVersion: 0,
+    waiters: new Set(),
+    exitWatchers: new Set(),
+    stdinOpen: false,
+    exitLatch: Deferred.makeUnsafe<void>(),
+    kill: () => {},
+    outputCursorBytes: 0,
+    unreadCursorStart: 0,
+    chunkSequence: 0,
+    interactionSequence: 0,
+    activeInteractionSequence: null,
+    pendingInteractions: 0,
+    interactionTail: Promise.resolve(),
+    acceptedWriteIds: new Map(),
+  };
+
+  return record;
+};
+
 export const startShell = (
   state: ShellState,
   command: string,
@@ -742,15 +809,15 @@ export const startShell = (
   processIdentity?: ToolProcessIdentity,
   internals: ShellStartInternals = {},
 ) => {
-  maybeSweepDeferredDeletes(state);
-  const id = crypto.randomUUID();
+  if (!internals.launch) maybeSweepDeferredDeletes(state);
+  const id = internals.id ?? crypto.randomUUID();
   const loginSnapshot = launchOptions.tty ? undefined : internals.loginSnapshot;
-  const launch = loginSnapshot
+  const launch = internals.launch ?? (loginSnapshot
     ? resolveStateShellLaunch(`${loginSnapshot.prefix}${command}`, state, {
         ...launchOptions,
         login: false,
       })
-    : resolveStateShellLaunch(command, state, launchOptions);
+    : resolveStateShellLaunch(command, state, launchOptions));
 
   const failedRecord = (message: string, exitCode: number) => {
     const safeLaunchError = sanitizeToolVisibleText(message);
@@ -793,34 +860,7 @@ export const startShell = (
     return failedRecord(launch.error, 127);
   }
 
-  const record: ManagedShellRecord = {
-    id,
-    command,
-    cwd,
-    get output() {
-      return this.outputBuffer.snapshot().text;
-    },
-    outputBuffer: new HeadTailOutputBuffer(RAW_SHELL_OUTPUT_MAX_BYTES),
-    running: true,
-    exitCode: null,
-    startedAt: Date.now(),
-    completedAt: null,
-    unreadOutputBuffer: new HeadTailOutputBuffer(RAW_SHELL_OUTPUT_MAX_BYTES),
-    outputVersion: 0,
-    waiters: new Set(),
-    exitWatchers: new Set(),
-    stdinOpen: false,
-    exitLatch: Deferred.makeUnsafe<void>(),
-    kill: () => {},
-    outputCursorBytes: 0,
-    unreadCursorStart: 0,
-    chunkSequence: 0,
-    interactionSequence: 0,
-    activeInteractionSequence: null,
-    pendingInteractions: 0,
-    interactionTail: Promise.resolve(),
-    acceptedWriteIds: new Map(),
-  };
+  const record = newShellRecord(id, command, cwd);
 
   const append = (
     chunk: string,
@@ -838,18 +878,10 @@ export const startShell = (
 
   const finish = (exitCode: number | null) => {
     if (!record.running) return;
-    record.running = false;
-    record.exitCode = exitCode;
-    record.completedAt = Date.now();
-    record.stdinOpen = false;
-    Deferred.doneUnsafe(record.exitLatch, Effect.void);
-    notifyShellActivity(record);
-    notifyShellExit(record);
+    finishShell(state, record, exitCode);
     onActivity?.(record);
     record.pty?.close();
     onClose?.();
-    pruneCompletedShellSessions(state);
-    if (record.owner?.agentId) noteTaskShellsChanged(state);
   };
 
   const baseEnv =
@@ -858,6 +890,11 @@ export const startShell = (
   const shellEnv = loginSnapshot
     ? applyLoginShellSnapshot(baseEnv, loginSnapshot)
     : baseEnv;
+  if (internals.keeper) {
+    state.shells.set(id, record);
+    internals.keeper.launch(state, record, { id, command, cwd, launch, launchOptions, env: shellEnv, channels: internals.channels }, onActivity);
+    return record;
+  }
   if (launchOptions.tty) {
     let pendingExit: { exitCode: number | null; error?: Error } | undefined;
     let settleDeadlineAt = 0;
@@ -1056,7 +1093,6 @@ export const shutdownManagedShells = (state: ShellState): Promise<void> =>
         Effect.sleep(3_000).pipe(Effect.as("timeout" as const)),
       );
       if (joined === "timeout") {
-        // eslint-disable-next-line no-console
         console.warn(
           "[tool-host] shell teardown exceeded the shutdown bound; SIGKILL was already dispatched",
         );
@@ -1084,6 +1120,7 @@ export const writeToShellStdin = async (
   chars: string,
 ): Promise<void> => {
   if (!chars) return;
+  if (record.keeper) return record.keeper.input({ chars });
   if (record.pty) {
     if (!record.stdinOpen) {
       throw new Error(`stdin is not available for session ${record.id}.`);
@@ -1109,6 +1146,7 @@ export const writeToShellStdin = async (
 export const closeShellStdin = async (
   record: ManagedShellRecord,
 ): Promise<void> => {
+  if (record.keeper) return record.keeper.input({ close: true });
   if (record.pty) {
     throw new Error(
       `close_stdin is not independently supported for PTY session ${record.id}; use terminate or send the program's EOF/control sequence.`,

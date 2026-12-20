@@ -1,3 +1,4 @@
+import { ShellKeepers } from "./shell/keeper.js";
 import { directCodeToolMessage } from "./code-call-guide.js";
 import { createHash } from "node:crypto";
 import { rm } from "node:fs/promises";
@@ -252,19 +253,12 @@ export const createToolHost = ({
     getCloudBackendAuth,
     cliBridgeSocketPath,
   });
+  const shellKeepers = shellState.keepers = new ShellKeepers(shellState);
   const releaseShellSleepHold = registerSleepHold({
     key: "shells",
     blocker: () =>
       [...shellState.shells.values()].some((shell) => shell.running) ? "shells" : null,
   });
-  let executeTool: (
-    toolName: string,
-    toolArgs: Record<string, unknown>,
-    context: ToolContext,
-    signal?: AbortSignal,
-    onUpdate?: ToolHandlerExtras["onUpdate"],
-    onHeld?: ToolHandlerExtras["onHeld"],
-  ) => Promise<ToolResult>;
   let toolCallHooks: Pick<HookEmitter, "emit"> | undefined;
   const executeToolCall = (
     toolName: string,
@@ -775,14 +769,14 @@ export const createToolHost = ({
     toolCatalog.set(tool.name, copyCallableMetadata(tool));
   }
 
-  executeTool = async (
+  const executeTool = async (
     toolName: string,
     toolArgs: Record<string, unknown>,
     context: ToolContext,
     signal?: AbortSignal,
     onUpdate?: ToolHandlerExtras["onUpdate"],
     onHeld?: ToolHandlerExtras["onHeld"],
-  ) => {
+  ): Promise<ToolResult> => {
     const extras: ToolHandlerExtras = {
       ...(signal ? { signal } : {}),
       ...(onUpdate ? { onUpdate } : {}),
@@ -952,6 +946,7 @@ export const createToolHost = ({
       releaseShellSleepHold();
       commandIdle.dispose();
       await shutdownManagedShells(shellState);
+      shellKeepers.close();
       if (nodeReplRegistryPromise) {
         const registry = await nodeReplRegistryPromise.catch(() => null);
         await registry?.dispose();
@@ -1015,6 +1010,7 @@ export const createToolHost = ({
     },
     getToolCatalog,
     getHandlerNames: () => Object.keys(handlers),
+    shellKeepers,
     getShells: () => Array.from(shellState.shells.values()),
     buildAgentShellEnvironment: (context: ToolContext, cwd: string) =>
       buildAgentShellEnvironment(shellState, context, cwd),

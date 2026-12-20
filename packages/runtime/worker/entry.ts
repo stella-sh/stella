@@ -276,6 +276,7 @@ const main = async () => {
       logger.process("worker.update-calls-not-run", { held });
       effectRuntime.forkDelayed(NOT_RUN_SETTLE_MS, stop);
     };
+    const { shellOwners } = await import("../kernel/shared/shell-owners.js");
     lifecycle = new lifecycleMod.WorkerLifecycleServer({
       stellaAppDir: cliArgs.stellaAppDir,
       deferIdleTimer: true,
@@ -291,7 +292,10 @@ const main = async () => {
       liveWorkBlockers: () => liveWorkBlockers().filter((blocker) => blocker !== "code-recent"),
       onShutdownStarting: (reason) => {
         beginDrain();
-        if (reason === "restart") noteRestarting();
+        if (reason === "restart") {
+          shellOwners.restarting = true;
+          noteRestarting();
+        }
       },
       onShutdown: async (reason) => {
         shutdownReason = reason;
@@ -339,6 +343,8 @@ const main = async () => {
     }
     agentRegistryMod.configureAgentProcessRegistry(agentRegistryFile);
     authKey = await runtimeAuthMod.ensureRuntimeAuthKey(lifecycle.paths.authKeyFile);
+    const root = cliArgs.stellaAppDir;
+    shellOwners.connect = async (name) => (await import("./shell-keeper.js")).openShellKeeper(root, authKey!, name);
     serverIdentity = serverIdentityMod.createRuntimeServerIdentity({
       rootHash: lifecycle.paths.rootHash,
       buildStamp:
@@ -542,7 +548,9 @@ const run = process.argv.includes("--erase-rows")
       await (await import("./erase-rows.js")).runEraseRows();
       process.exit(0);
     }
-  : main;
+  : process.argv[2] === "--shell-keeper"
+    ? async () => (await import("./shell-keeper.js")).runShellKeeper()
+    : main;
 
 void run().catch((error) => {
   console.error("[runtime-worker] fatal:", error);
