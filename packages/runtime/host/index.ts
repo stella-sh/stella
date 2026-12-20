@@ -480,54 +480,40 @@ export class StellaRuntimeHost {
     void this.flushWorkerRestart();
     return { ok: true, now };
   }
-  async applyRuntimeChanges(paths: unknown, options?: unknown) {
+  /**
+   * An update changed only the runtime's extensions (`packages/runtime/extensions/`), whose files the updater has
+   * already put where this runtime reads them: load them again in place, between tool calls, without restarting
+   * anything. Extensions are read from disk, never compiled into the worker, so its build stamp stays as it is. A
+   * part that fails to load keeps the running extensions and says why (`mode: "declined"`); the updater then takes
+   * the change back. Never restarts the worker. (Workers from before this answered the same call with a reload too.)
+   */
+  async applyRuntimeChanges(paths: unknown, _options?: unknown) {
     const changed = Array.isArray(paths)
       ? paths.filter((entry): entry is string => typeof entry === "string")
       : [];
     const startedAt = Date.now();
-    let result: { swapped: true; tools: number; reloaded: number; ms: number } | { swapped: false; reason: string };
+    let result:
+      | { reloaded: true; extensionsPath: string; tools: number; ms: number }
+      | { reloaded: false; reason: string; loadFailed?: boolean };
     try {
-      result = changed.length === 0
-        ? { swapped: false, reason: "no changed paths" }
-        : await this.requestWorker(
-            METHOD_NAMES.INTERNAL_WORKER_HOT_SWAP_TOOLS,
-            { paths: changed },
-            { ensureWorker: false, recordActivity: false },
-          );
-    } catch (error) {
-      result = { swapped: false, reason: error instanceof Error ? error.message : String(error) };
-    }
-    if (result.swapped) {
-      const entry = resolveDefaultWorkerEntryPath(this.options);
-      const { computeRuntimeBuildStamp, RUNTIME_BUILD_STAMP_UNAVAILABLE } = await import(
-        "../worker/runtime-build-stamp.js"
+      result = await this.requestWorker(
+        METHOD_NAMES.INTERNAL_WORKER_RELOAD_EXTENSIONS,
+        {},
+        { ensureWorker: false, recordActivity: false },
       );
-      const stamp = computeRuntimeBuildStamp(entry);
-      if (stamp !== RUNTIME_BUILD_STAMP_UNAVAILABLE) {
-        await fs
-          .writeFile(this.getRuntimeControlPaths().buildStampFile, `${stamp}\n`, "utf-8")
-          .catch(() => undefined);
-      }
-      const bunBinaryPath = process.env.STELLA_BUN_PATH?.trim();
-      if (bunBinaryPath) {
-        const { requestRuntimeBytecodeBuild } = await import("./runtime-bytecode-build.js");
-        requestRuntimeBytecodeBuild({
-          stellaRoot: this.options.initializeParams.stellaAppDir,
-          bunBinaryPath,
-          reason: "hot-swap",
-        });
-      }
-      getFileLogger()?.process("host.runtime-hot-swapped", {
+    } catch (error) {
+      result = { reloaded: false, reason: error instanceof Error ? error.message : String(error), loadFailed: false };
+    }
+    if (result.reloaded) {
+      getFileLogger()?.process("host.runtime-extensions-reloaded", {
         files: changed.length,
-        reloaded: result.reloaded,
         tools: result.tools,
         ms: Date.now() - startedAt,
       });
-      return { mode: "swap" as const, reloaded: result.reloaded, ms: Date.now() - startedAt };
+      return { mode: "swap" as const, reloaded: changed.length, extensionsPath: result.extensionsPath, ms: Date.now() - startedAt };
     }
-    getFileLogger()?.process("host.runtime-hot-swap-declined", { reason: result.reason });
-    const { now } = await this.requestRuntimeRestart(options);
-    return { mode: "restart" as const, reason: result.reason, now };
+    getFileLogger()?.process("host.runtime-extensions-declined", { reason: result.reason, loadFailed: result.loadFailed === true });
+    return { mode: "declined" as const, reason: result.reason, loadFailed: result.loadFailed === true };
   }
   getRuntimeControlPaths() {
     return resolveRuntimePaths(this.options.inprocWorker?.controlRoot ?? this.options.initializeParams.stellaAppDir);

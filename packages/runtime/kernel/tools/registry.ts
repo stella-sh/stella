@@ -7,6 +7,6 @@ export const registerExtensionToolHandlers = (
 ): void => {
   if (!extensionTools) return;
   for (const tool of extensionTools) {
-    handlers[tool.name] = (args, context) => tool.execute(args, context);
+    handlers[tool.name] = (args, context, extras) => tool.execute(args, context, extras);
   }
 };

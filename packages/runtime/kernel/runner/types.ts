@@ -197,9 +197,6 @@ export type RunnerContext = {
     browserTaskEnded: (agentId: string, keepTabs: boolean, report?: string) => void;
     registerExtensionTools: (tools: ToolDefinition[]) => void;
     unregisterExtensionTools: () => void;
-    replaceBuiltinTools: (
-      build: typeof import("../tools/defs/index.js").buildBuiltinTools,
-    ) => { tools: number };
     listUntoldTaskShells: (agentId: string) => import("../tools/shell.js").UntoldTaskShell[];
     claimShellExit: (
       sessionId: string,
@@ -321,11 +318,10 @@ export type RunnerPublicApi = {
   onTaskShellsChanged: (listener: (() => void) | undefined) => void;
   piTools: import("./pi-tools.js").RunnerPiTools;
   agentHealthCheck: () => AgentHealth;
-  hotSwapTools: (
-    changedPaths: readonly string[],
-  ) => Promise<
-    | { swapped: true; tools: number; reloaded: number; ms: number }
-    | { swapped: false; reason: string }
+  /** Loads the runtime's extensions again from disk and puts them in place of the running ones, or keeps the running ones if any part fails to load. */
+  reloadExtensions: () => Promise<
+    | { reloaded: true; extensionsPath: string; tools: number; ms: number }
+    | { reloaded: false; reason: string; loadFailed: boolean }
   >;
   warmModelCatalog: () => Promise<void>;
   resolveImageTarget: (

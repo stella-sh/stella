@@ -6,7 +6,8 @@ import { installs, LAUNCHER_MANIFEST } from "./update-plan.js";
 import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { ensurePackageSet, linkPackageSet, pruneUnusedPackageSets, sharedWorkspaceDirs } from "@stella/node-shared/app-source/draft-deps.js";
-import { touchesRuntimeSource } from "@stella/node-shared/shared/runtime-source-stamp.js";
+import { RUNTIME_EXTENSIONS_DIR, touchesRuntimeSource } from "@stella/node-shared/shared/runtime-source-stamp.js";
+import { randomUUID } from "node:crypto";
 
 export type GateResult = { ok: true; bootBundles?: string; runtimeChecked?: boolean } | { ok: false; output: string };
 
@@ -577,6 +578,71 @@ export async function prepareWorkerTree(cwd: string, commit: string, dir: string
   } catch (error) {
     await removeScratchDir(root).catch(() => undefined);
     throw error;
+  }
+}
+
+const listFiles = async (root: string): Promise<string[]> => {
+  const out: string[] = [];
+  const walk = async (dir: string, rel: string) => {
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      const relPath = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) await walk(path.join(dir, entry.name), relPath);
+      else out.push(relPath);
+    }
+  };
+  await walk(root, "");
+  return out;
+};
+
+const sameBytes = async (a: string, b: string) => {
+  const [left, right] = await Promise.all([fs.readFile(a).catch(() => null), fs.readFile(b).catch(() => null)]);
+  return left !== null && right !== null && left.equals(right);
+};
+
+/**
+ * Makes `root`'s runtime extensions (`packages/runtime/extensions/`) the ones `commit` has, file by file: a changed file
+ * is replaced by a rename (a reader never sees half a file), a file `commit` lacks is removed. The folder itself stays,
+ * so a runtime watching it keeps its watch. For a runtime that runs from its own copy of Stella (a live worker tree):
+ * it reads its extensions there, not in the checkout. Returns how many files changed.
+ */
+export async function syncRuntimeExtensions(cwd: string, commit: string, root: string): Promise<number> {
+  const scratch = path.join(root, `.stella-extensions-${randomUUID().slice(0, 8)}`);
+  const index = `${scratch}.index`;
+  const gitOptions = { env: { GIT_INDEX_FILE: index } };
+  try {
+    await fs.mkdir(scratch, { recursive: true });
+    await git(cwd, ["read-tree", commit], gitOptions);
+    const files = (await git(cwd, ["ls-files", "-z", "--", RUNTIME_EXTENSIONS_DIR], gitOptions)).split("\0").filter(Boolean);
+    if (files.length > 0) {
+      await git(cwd, ["checkout-index", "-f", "-z", "--stdin", `--prefix=${scratch}${path.sep}`], {
+        ...gitOptions,
+        input: `${files.join("\0")}\0`,
+      });
+    }
+    const from = path.join(scratch, ...RUNTIME_EXTENSIONS_DIR.split("/"));
+    const into = path.join(root, ...RUNTIME_EXTENSIONS_DIR.split("/"));
+    const wanted = new Set(await listFiles(from));
+    let changed = 0;
+    for (const rel of wanted) {
+      const source = path.join(from, ...rel.split("/"));
+      const target = path.join(into, ...rel.split("/"));
+      if (await sameBytes(source, target)) continue;
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      const temp = `${target}.${randomUUID().slice(0, 8)}.tmp`;
+      await fs.copyFile(source, temp);
+      await fs.rename(temp, target);
+      changed += 1;
+    }
+    for (const rel of await listFiles(into)) {
+      if (wanted.has(rel)) continue;
+      await fs.rm(path.join(into, ...rel.split("/")), { force: true });
+      changed += 1;
+    }
+    return changed;
+  } finally {
+    await fs.rm(index, { force: true }).catch(() => undefined);
+    await removeScratchDir(scratch).catch(() => undefined);
   }
 }
 

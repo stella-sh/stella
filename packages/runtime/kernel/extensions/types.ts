@@ -1,4 +1,4 @@
-import type { ToolContext, ToolResult } from "../tools/types.js";
+import type { ToolContext, ToolHandlerExtras, ToolResult } from "../tools/types.js";
 import type { ParsedAgent } from "../agents/types.js";
 import type { AgentMessage, AgentToolResult } from "../agent-core/types.js";
 import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
@@ -24,9 +24,11 @@ export interface ToolDefinition {
     searchTerms?: readonly string[];
     requiredConnectorProvider?: string;
   };
+  /** `extras.signal` aborts with the call (the turn was stopped); `extras.onUpdate` streams progress. */
   execute(
     args: Record<string, unknown>,
     context: ToolContext,
+    extras?: ToolHandlerExtras,
   ): Promise<ToolResult>;
 }
 

@@ -3,7 +3,16 @@ import { readdirSync, statSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 
-const RUNTIME_SOURCE_STAMP_FORMAT = 3;
+const RUNTIME_SOURCE_STAMP_FORMAT = 4;
+
+/**
+ * The runtime's extensions (tools, hooks, providers, prompts, agent definitions). The worker reads them from disk and
+ * reloads them in place when they change; they are never compiled into its bytecode, so they are not part of the build
+ * the stamp names, and a change to them alone leaves the running worker current.
+ */
+export const RUNTIME_EXTENSIONS_DIR = "packages/runtime/extensions";
+
+export const isRuntimeExtensionPath = (file: string): boolean => file.startsWith(`${RUNTIME_EXTENSIONS_DIR}/`);
 
 const STAMP_ROOTS = [
   "packages/runtime",
@@ -48,6 +57,14 @@ const STAMPED_SUFFIXES = new Set([
   ".cjs",
   ".json",
 ]);
+
+/**
+ * Whether these checkout files (POSIX paths from the checkout root) change the runtime, and all of that is its extensions:
+ * the running worker can take them in place.
+ */
+export const touchesOnlyRuntimeExtensions = (files: readonly string[]): boolean =>
+  touchesRuntimeSource(files) &&
+  files.every((file) => isRuntimeExtensionPath(file) || !touchesRuntimeSource([file]));
 
 /** Whether changing these checkout files (POSIX paths from the checkout root) changes what the runtime worker runs. */
 export const touchesRuntimeSource = (files: readonly string[]): boolean =>
@@ -94,7 +111,7 @@ export const computeRuntimeSourceStamp = (stellaRoot: string): string => {
       const full = dir + path.sep + entry.name;
       const relPath = `${rel}/${entry.name}`;
       if (entry.isDirectory()) {
-        if (!SKIPPED_DIR_NAMES.has(entry.name)) walk(full, relPath, all);
+        if (!SKIPPED_DIR_NAMES.has(entry.name) && relPath !== RUNTIME_EXTENSIONS_DIR) walk(full, relPath, all);
       } else if (entry.isFile() && (all || isStampedFile(entry.name))) {
         files.push({ full, rel: relPath });
       }
@@ -150,7 +167,7 @@ export const computeRuntimeSourceStampAsync = async (stellaRoot: string): Promis
       const full = dir + path.sep + entry.name;
       const relPath = `${rel}/${entry.name}`;
       if (entry.isDirectory()) {
-        if (!SKIPPED_DIR_NAMES.has(entry.name)) pending.push(walk(full, relPath, all));
+        if (!SKIPPED_DIR_NAMES.has(entry.name) && relPath !== RUNTIME_EXTENSIONS_DIR) pending.push(walk(full, relPath, all));
       } else if (entry.isFile() && (all || isStampedFile(entry.name))) {
         pending.push(statLine({ full, rel: relPath }));
       }

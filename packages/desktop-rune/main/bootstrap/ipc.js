@@ -606,6 +606,11 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             live: {
                 canActivateRuntime: async () => (await state.stellaHostRunner?.canActivateRuntime()) === true,
                 activeRuntimeDir: () => state.stellaHostRunner?.activeRuntimeDir(),
+                reloadExtensions: async (paths) => {
+                    const runner = state.stellaHostRunner;
+                    if (!runner) return { mode: "declined", reason: "The runtime is not running." };
+                    return (await runner.applyRuntimeChanges(paths)) ?? { mode: "declined", reason: "The runtime gave no answer." };
+                },
                 activateRuntime: async (targetDir, rollback, commit, sourceDir) => {
                     const runner = state.stellaHostRunner;
                     if (!runner) return { status: "busy" };
