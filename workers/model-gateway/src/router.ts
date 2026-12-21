@@ -72,6 +72,7 @@ import {
 } from "./owner-enforcement.js";
 import { RelayTiming } from "./relay-timing.js";
 import { INLINE_BODY_MAX_BYTES, relayBodyFromBytes, type RelayBody } from "./relay-body.js";
+import type { ResponsesContinuationCache } from "./responses-continuation.js";
 import { findInlineDataSpans, liftInlineData } from "./inline-data.js";
 import {
   defaultDeps,
@@ -111,6 +112,8 @@ export type LocalOwnerRelay = {
   callerColo?: string;
   /** Sends a provider request from the receiving Worker (edge-upstream.ts). */
   edgeFetch?: EdgeFetch;
+  /** Owner-isolated in-memory Responses continuation cache (raw UTF-8 bytes). */
+  continuation?: ResponsesContinuationCache;
   /** Test accounts on dev only: resets this owner gate, as a memory reset or a deploy would. */
   testReset?: () => void;
   cancellation?: {
@@ -669,6 +672,7 @@ const handleRelay = async (
       ...(localOwner?.edgeFetch ? { edgeFetch: localOwner.edgeFetch } : {}),
       ...(localOwner?.body ? { body: localOwner.body } : {}),
       ...(localOwner?.summary ? { summary: localOwner.summary } : {}),
+      ...(localOwner?.continuation ? { continuation: localOwner.continuation } : {}),
     });
     status = response.status;
     if (cancellationKey && localOwner?.cancellation) {

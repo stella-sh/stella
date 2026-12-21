@@ -218,6 +218,112 @@ const responsesTextFormat = (format: unknown): Json | undefined => {
   return undefined;
 };
 
+const normalizeVertexResponsesTools = (tools: unknown): Json[] | undefined => {
+  if (!Array.isArray(tools)) return undefined;
+  const mapped = tools.flatMap((raw): Json[] => {
+    const tool = record(raw);
+    if (!tool || tool.type !== "function") return [];
+    const fn = record(tool.function);
+    const name = typeof tool.name === "string" ? tool.name : typeof fn?.name === "string" ? fn.name : undefined;
+    if (!name) return [];
+    const description =
+      typeof tool.description === "string"
+        ? tool.description
+        : typeof fn?.description === "string"
+          ? fn.description
+          : undefined;
+    const parameters = tool.parameters ?? fn?.parameters ?? { type: "object", properties: {} };
+    const strict =
+      typeof tool.strict === "boolean"
+        ? tool.strict
+        : typeof fn?.strict === "boolean"
+          ? fn.strict
+          : undefined;
+    return [
+      {
+        type: "function",
+        name,
+        ...(description !== undefined ? { description } : {}),
+        parameters,
+        ...(strict !== undefined ? { strict } : {}),
+      },
+    ];
+  });
+  return mapped.length > 0 ? mapped : undefined;
+};
+
+/**
+ * Normalizes a shaped OpenAI Responses body into Google Vertex AI's Responses format:
+ * extracts leading system/developer text into `instructions`, strips foreign `reasoning` items,
+ * normalizes message/tool items, sets `store: false` and `stream: true`, and removes Meta-only fields.
+ */
+export const responsesBodyToVertexResponses = (responsesBody: string, model: string): string => {
+  const src = JSON.parse(responsesBody) as Json;
+  const instructionsParts: string[] = [];
+  if (typeof src.instructions === "string" && src.instructions.trim().length > 0) {
+    instructionsParts.push(src.instructions);
+  }
+  const input: Json[] = [];
+  const rawInput = typeof src.input === "string"
+    ? [{ role: "user", content: src.input }]
+    : Array.isArray(src.input)
+      ? src.input
+      : [];
+  let leading = true;
+  for (const raw of rawInput) {
+    const item = record(raw);
+    if (!item) continue;
+    if (item.type === "reasoning") continue;
+    const role = item.role;
+    if ((role === "system" || role === "developer") && leading) {
+      const text = textOf(item.content);
+      if (text) instructionsParts.push(text);
+      continue;
+    }
+    leading = false;
+    if (role === "system" || role === "developer") {
+      input.push({ role: "developer", content: [{ type: "input_text", text: textOf(item.content) }] });
+    } else if (role === "user") {
+      input.push({ role: "user", content: userParts(item.content) });
+    } else if (role === "assistant" || item.type === "message") {
+      const text = textOf(item.content);
+      if (text) input.push({ role: "assistant", content: [{ type: "output_text", text }] });
+    } else if (item.type === "function_call") {
+      input.push({
+        type: "function_call",
+        call_id: typeof item.call_id === "string" ? item.call_id : `call_${input.length}`,
+        name: typeof item.name === "string" ? item.name : "",
+        arguments: typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? {}),
+      });
+    } else if (item.type === "function_call_output") {
+      input.push({
+        type: "function_call_output",
+        call_id: typeof item.call_id === "string" ? item.call_id : "",
+        output: toolOutput(item.output),
+      });
+    }
+  }
+  const instructions = instructionsParts.length > 0 ? instructionsParts.join("\n\n") : undefined;
+  const tools = normalizeVertexResponsesTools(src.tools);
+  const reasoning = record(src.reasoning);
+  const effort = typeof reasoning?.effort === "string" ? reasoning.effort : typeof src.reasoning_effort === "string" ? src.reasoning_effort : undefined;
+  const body: Json = {
+    model,
+    input,
+    ...(instructions ? { instructions } : {}),
+    ...(tools ? { tools, tool_choice: src.tool_choice ?? "auto" } : {}),
+    ...(typeof src.parallel_tool_calls === "boolean" ? { parallel_tool_calls: src.parallel_tool_calls } : {}),
+    ...(typeof effort === "string" && effort ? { reasoning: { effort } } : {}),
+    ...(typeof src.max_output_tokens === "number" ? { max_output_tokens: src.max_output_tokens } : {}),
+    ...(typeof src.temperature === "number" ? { temperature: src.temperature } : {}),
+    ...(typeof src.top_p === "number" ? { top_p: src.top_p } : {}),
+    ...(src.text && typeof src.text === "object" ? { text: src.text } : {}),
+    ...(typeof src.prompt_cache_key === "string" ? { prompt_cache_key: src.prompt_cache_key } : {}),
+    store: false,
+    stream: true,
+  };
+  return JSON.stringify(body);
+};
 /** A shaped chat-completions body (already normalized for a direct Meta host) as a Vertex Responses body. */
 export const chatBodyToVertexResponses = (chatBody: string, model: string): string => {
   const chat = JSON.parse(chatBody) as Json;

@@ -115,6 +115,15 @@ const PARSE_BUDGET_BYTES = 32 * 1024 * 1024;
 type Waiter = { cost: number; start: () => void };
 let parseBytesInUse = 0;
 const parseWaiters: Waiter[] = [];
+const parsePressureListeners = new Set<() => void>();
+
+/** Registers a best-effort memory-pressure callback invoked whenever parse leases queue up. */
+export const registerParsePressureListener = (listener: () => void): (() => void) => {
+  parsePressureListeners.add(listener);
+  return () => {
+    parsePressureListeners.delete(listener);
+  };
+};
 
 const startWaiters = (): void => {
   while (parseWaiters.length > 0) {
@@ -187,6 +196,13 @@ export const leaseParseBudget = (
     }
     signal?.addEventListener("abort", onAbort, { once: true });
     parseWaiters.push(waiter);
+    for (const listener of parsePressureListeners) {
+      try {
+        listener();
+      } catch {
+        // Best-effort eviction under pressure.
+      }
+    }
     onWait?.();
   });
 };

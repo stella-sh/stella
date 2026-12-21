@@ -19,6 +19,7 @@ import {
 } from "@stella/contracts/gateway/api";
 import { parseReasoningEffortLevel, REASONING_EFFORT_PASSTHROUGH } from "@stella/contracts/reasoning-effort";
 import { anthropicMessageToSse, chatCompletionToSse, responseToSse } from "./relay-sse.ts";
+import { withStellaResponsesContinuation } from "./stella-continuation.ts";
 
 export const STELLA_PROVIDER_ID = "stella";
 
@@ -260,7 +261,7 @@ export function stellaProvider(options: StellaProviderOptions): Provider {
     api: {
       "openai-completions": withFetch(openAICompletionsApi(), relay),
       "anthropic-messages": withFetch(anthropicMessagesApi(), relay),
-      "openai-responses": withFetch(openAIResponsesApi(), relay),
+      "openai-responses": withFetch(withStellaResponsesContinuation(openAIResponsesApi()), relay),
     },
   });
 }
