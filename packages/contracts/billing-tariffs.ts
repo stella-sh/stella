@@ -1,6 +1,6 @@
 import type { CostEndedBy, CostPlatform } from "./billing-cost-ending.js";
 
-export const TARIFF_VERSION = "2026-11-16.1";
+export const TARIFF_VERSION = "2026-12-21.1";
 
 export const MICRO_CENTS_PER_USD = 100_000_000;
 
