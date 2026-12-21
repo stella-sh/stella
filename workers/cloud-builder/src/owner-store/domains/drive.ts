@@ -2947,7 +2947,21 @@ const writeDestination = (
   file: Pick<NormalizedReport, "reportedPath" | "knownUpdatedAt">,
   writeKey: string | undefined,
   claimed: ReadonlySet<string>,
+  backgroundSave?: number,
 ): WriteDestination => {
+  if (backgroundSave !== undefined) {
+    const row = getFile(db, space, file.reportedPath);
+    const removed = !row && db.one(
+      "SELECT 1 FROM drive_deletions WHERE space = ? AND path = ? AND deleted_at >= ?",
+      space, file.reportedPath, backgroundSave,
+    );
+    // A file descriptor kept open through quiescence can still name the version this very turn just saved.
+    const batch = writeKey?.lastIndexOf(":r:") ?? -1;
+    const ownCheckpoint = batch > 0 && row?.write_key?.startsWith(writeKey!.slice(0, batch + 3));
+    if (removed || (!ownCheckpoint && (row?.updated_at ?? null) !== file.knownUpdatedAt)) {
+      return { skipped: { path: file.reportedPath, reason: "Drive changed since this background command started." } };
+    }
+  }
   const protectedByUpload = (path: string, knownUpdatedAt: number | null) => {
     const row = getFile(db, space, path);
     return (
@@ -3159,13 +3173,13 @@ type StoredEntry = NormalizedReport & { r2Key: string; debtId: string };
 const commitTurnWrites = (
   ctx: OwnerContext,
   entries: StoredEntry[],
-  options: { writeKey: string | undefined; source: string; hydratesDrive: boolean; batchPaths: ReadonlySet<string> },
+  options: { writeKey: string | undefined; source: string; hydratesDrive: boolean; batchPaths: ReadonlySet<string>; backgroundSave?: number },
 ): ReturnType<typeof commitTurnWritesIn> => atomically(ctx, () => commitTurnWritesIn(ctx, entries, options));
 
 const commitTurnWritesIn = (
   ctx: OwnerContext,
   entries: StoredEntry[],
-  options: { writeKey: string | undefined; source: string; hydratesDrive: boolean; batchPaths: ReadonlySet<string> },
+  options: { writeKey: string | undefined; source: string; hydratesDrive: boolean; batchPaths: ReadonlySet<string>; backgroundSave?: number },
 ): {
   written: Array<DriveFileRecord & { stored: boolean }>;
   replayed: Array<DriveFileRecord & { stored: boolean }>;
@@ -3194,7 +3208,7 @@ const commitTurnWritesIn = (
       skipped.push(receipt.skipped);
       continue;
     }
-    const destination = writeDestination(ctx.db, space, entry, writeKey, claimed);
+    const destination = writeDestination(ctx.db, space, entry, writeKey, claimed, options.backgroundSave);
     if ("skipped" in destination) {
       skipped.push(destination.skipped);
       continue;
@@ -3319,6 +3333,7 @@ const turnFiles = async (ctx: OwnerContext, raw: unknown): Promise<DriveTurnFile
   const turnId = optionalString(input.turnId, 512)?.trim();
   if (!turnId) throw invalid("turnId is required.");
   const hydratesDrive = input.hydratesDrive === true;
+  const backgroundSave = finiteNumber(input.backgroundSave);
   const writeKey = driveWriteKey(turnId, input.batchKey);
   const preReceiptKey = writeKey !== undefined && !isReceiptBatchKey(String(input.batchKey).trim());
   const reported = optionalString(input.source, 200)?.trim().slice(0, 40) || "agent";
@@ -3357,7 +3372,7 @@ const turnFiles = async (ctx: OwnerContext, raw: unknown): Promise<DriveTurnFile
   const planned: NormalizedReport[] = [];
   const claimed = new Set(batchPaths);
   for (const file of stagedWrites.files) {
-    const destination = writeDestination(ctx.db, space, file, writeKey, claimed);
+    const destination = writeDestination(ctx.db, space, file, writeKey, claimed, backgroundSave);
     if ("skipped" in destination) {
       skipped.push(destination.skipped);
       continue;
@@ -3409,7 +3424,7 @@ const turnFiles = async (ctx: OwnerContext, raw: unknown): Promise<DriveTurnFile
     }
   }
 
-  const commit = commitTurnWrites(ctx, entries, { writeKey, source, hydratesDrive, batchPaths });
+  const commit = commitTurnWrites(ctx, entries, { writeKey, source, hydratesDrive, batchPaths, backgroundSave });
   skipped.push(...commit.skipped);
   const retiredAt = Date.now();
   for (const uploadId of [...staged.keys(), ...unusedUploads]) {

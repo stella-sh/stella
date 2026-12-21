@@ -58,6 +58,7 @@ const identityOf = (stat: FileIdentity): FileIdentity => ({
 
 const walkDriveTree = async (
   root: string,
+  strict = false,
 ): Promise<{ files: Map<string, FileIdentity>; truncated: boolean }> => {
   const files = new Map<string, FileIdentity>();
   let visited = 0;
@@ -66,18 +67,23 @@ const walkDriveTree = async (
     let names: string[];
     try {
       names = await readdir(relative ? path.join(root, relative) : root);
-    } catch {
+    } catch (error) {
+      if (strict) throw error;
       return;
     }
     for (const name of names.sort()) {
       if (visited >= WALK_MAX_ENTRIES) {
+        if (strict) throw new Error("Drive scan incomplete.");
         truncated = true;
         return;
       }
       visited += 1;
       if (UNSAVED_DIRECTORIES.has(name)) continue;
       const child = relative ? `${relative}/${name}` : name;
-      const stat = await lstat(path.join(root, child)).catch(() => null);
+      const stat = await lstat(path.join(root, child)).catch((error) => {
+        if (strict) throw error;
+        return null;
+      });
       if (!stat) continue;
       if (stat.isDirectory()) {
         await walk(child);
@@ -92,7 +98,8 @@ const walkDriveTree = async (
 
 export const snapshotDriveTree = async (
   driveRoot: string,
-): Promise<DriveTreeSnapshot> => (await walkDriveTree(path.resolve(driveRoot))).files;
+  options?: { strict?: boolean },
+): Promise<DriveTreeSnapshot> => (await walkDriveTree(path.resolve(driveRoot), options?.strict)).files;
 
 const validDrivePath = (relative: string): boolean =>
   relative.length > 0 &&
@@ -156,6 +163,7 @@ export const writeBackDrive = async (options: {
   linked: readonly string[];
   post: (route: string, body: unknown) => Promise<Response>;
   fetchImpl?: typeof fetch;
+  stagedReceiptsByHash?: boolean;
   view: { link: DriveViewLink; root: string };
 }): Promise<DriveWriteBack> => {
   const root = path.resolve(DRIVE_VIEW_FILES);
@@ -402,6 +410,8 @@ export const writeBackDrive = async (options: {
         sizeBytes: file.sizeBytes,
         contentType,
         uploadId: upload.uploadId,
+        // A retry after a lost acknowledgement stages the same bytes under a different upload ID.
+        ...(options.stagedReceiptsByHash ? { sha256: file.sha256 } : {}),
       });
     }
     await report(ready);

@@ -686,7 +686,7 @@ const driveJson = (body: unknown, status = 200): Response =>
 export const serveTurnDriveRequest = async (
   env: Pick<Cloudflare.Env, "OWNER_GATES" | "DB">,
   turn: Pick<TurnRequest, "ownerId" | "ownerGeneration" | "turnId" | "kind"> &
-    Partial<Pick<TurnRequest, "conversationId" | "originConversationId">>,
+    Partial<Pick<TurnRequest, "conversationId" | "originConversationId">> & { backgroundSave?: number },
   path: string,
   body: Record<string, unknown>,
 ): Promise<Response> => {
@@ -697,6 +697,7 @@ export const serveTurnDriveRequest = async (
           args: {
             turnId: turn.turnId,
             hydratesDrive: turn.kind === "agent",
+            ...(turn.backgroundSave ? { backgroundSave: turn.backgroundSave } : {}),
             source: body.source,
             batchKey: body.batchKey,
             files: body.files,

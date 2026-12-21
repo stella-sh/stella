@@ -2877,6 +2877,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       entries: WorldListingEntry[];
       deleted: string[];
       baseRevision?: number;
+      backgroundBase?: WorldListingEntry[];
       pushId?: string;
     },
     view?: WorldView,
@@ -2890,6 +2891,11 @@ export class WorldSqlStore implements WorldToolFileApi {
       return { missingBlobs: [], revision: receipt.revision, previousRevision: receipt.previous_revision };
     }
     const input = view ? this.storedViewChanges(pushed, view) : pushed;
+    const before = pushed.backgroundBase;
+    const expected = before && new Map(
+      (view ? this.storedViewChanges({ entries: before, deleted: [] }, view).entries : before)
+        .map((entry) => [normalizeWorldPath(entry.path), entry]),
+    );
     const forkId = this.forkRow().fork_id;
     const previousRevision = this.revision(forkId);
     const manifest = this.liveManifest(forkId);
@@ -2921,6 +2927,10 @@ export class WorldSqlStore implements WorldToolFileApi {
         : this.entryRow(path, manifest);
       existingByPath.set(path, existing);
       if (existing && sameWorldContent(rowEntry(existing), entry)) continue;
+      if (expected) {
+        const prior = expected.get(path);
+        if (existing ? !prior || !sameWorldContent(rowEntry(existing), prior) : prior) throw new Error("world_write_fence_conflict");
+      }
       const normalized = { ...entry, path };
       entries.push(normalized);
       if (normalized.kind === "file") {
@@ -2956,6 +2966,14 @@ export class WorldSqlStore implements WorldToolFileApi {
       return { missingBlobs: [], revision: previousRevision, previousRevision };
     }
     const deletedRows = new Map<string, EntryRow | null>();
+    if (expected) {
+      for (const path of deleted) {
+        const current = this.entryRow(path, manifest);
+        const prior = expected.get(path);
+        if (current && (!prior || !sameWorldContent(rowEntry(current), prior))) throw new Error("world_write_fence_conflict");
+        deletedRows.set(path, current);
+      }
+    }
     if (fileEntries.length > 0) {
       const saveRoot = view?.key ? `${savePrefix(view.key)}/` : null;
       let saveDelta = 0;

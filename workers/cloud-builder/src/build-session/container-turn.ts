@@ -1306,6 +1306,8 @@ const completeAgentTurn = async (
           ownerId: turn.ownerId,
           ownerGeneration: turn.ownerGeneration,
           threadId: turn.threadId,
+          save: { worldName: await turnWorldName(host.env, turn), view: turnSaveKey(turn), turnId: turn.turnId,
+            attemptGeneration: turn.attemptGeneration!, conversationId: turn.originConversationId ?? turn.conversationId },
           commands: result.backgroundWork.commands,
           restartEventId: result.backgroundWork.restartEventId,
           incarnation: result.backgroundWork.incarnation,

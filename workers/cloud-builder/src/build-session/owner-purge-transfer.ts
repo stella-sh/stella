@@ -429,20 +429,7 @@ export const boundedIngressRequest = async (
   }
 };
 
-const parseWorldPush = (
-  value: unknown,
-): { entries: WorldListingEntry[]; deleted: string[]; pushId?: string; lookup?: true } | null => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const { entries, deleted, pushId, lookup } = value as Record<string, unknown>;
-  if (lookup !== undefined && (lookup !== true || typeof pushId !== "string")) return null;
-  if (pushId !== undefined && (typeof pushId !== "string" || !/^[A-Za-z0-9_-]{8,64}$/u.test(pushId))) return null;
-  if (!Array.isArray(entries) || entries.length > 200_000) return null;
-  if (
-    !Array.isArray(deleted) ||
-    deleted.length > 200_000 ||
-    deleted.some((path) => typeof path !== "string")
-  )
-    return null;
+const parseWorldEntries = (entries: unknown[]): WorldListingEntry[] | null => {
   const parsed: WorldListingEntry[] = [];
   for (const value of entries) {
     if (!value || typeof value !== "object" || Array.isArray(value))
@@ -471,8 +458,31 @@ const parseWorldPush = (
       ...(typeof row.target === "string" ? { target: row.target } : {}),
     });
   }
+  return parsed;
+};
+
+const parseWorldPush = (
+  value: unknown,
+): { entries: WorldListingEntry[]; deleted: string[]; backgroundBase?: WorldListingEntry[]; pushId?: string; lookup?: true } | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const { entries, deleted, pushId, lookup, backgroundBase } = value as Record<string, unknown>;
+  if (lookup !== undefined && (lookup !== true || typeof pushId !== "string")) return null;
+  if (pushId !== undefined && (typeof pushId !== "string" || !/^[A-Za-z0-9_-]{8,64}$/u.test(pushId))) return null;
+  if (!Array.isArray(entries) || entries.length > 200_000) return null;
+  if (
+    !Array.isArray(deleted) ||
+    deleted.length > 200_000 ||
+    deleted.some((path) => typeof path !== "string")
+  )
+    return null;
+  const parsed = parseWorldEntries(entries);
+  if (!parsed) return null;
+  if (backgroundBase !== undefined && (!Array.isArray(backgroundBase) || backgroundBase.length > entries.length + deleted.length)) return null;
+  const before = backgroundBase === undefined ? undefined : parseWorldEntries(backgroundBase);
+  if (before === null) return null;
   return {
     entries: parsed,
+    ...(before ? { backgroundBase: before } : {}),
     deleted: deleted as string[],
     ...(typeof pushId === "string" ? { pushId } : {}),
     ...(lookup === true ? { lookup: true as const } : {}),

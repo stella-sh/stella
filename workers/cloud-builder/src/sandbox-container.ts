@@ -161,6 +161,7 @@ export type SandboxUnsavedHold = {
 };
 
 type StoredUnsavedHold = SandboxUnsavedHold & {
+  backgroundSave?: number;
   since: number;
   until: number;
   checkAt: number;
@@ -172,6 +173,7 @@ type StoredUnsavedHold = SandboxUnsavedHold & {
 type StoredUnsavedSnapshot = ContainerSnapshot & { hold: StoredUnsavedHold };
 
 export type SandboxBackgroundHold = {
+  save?: Pick<SandboxUnsavedHold, "worldName" | "view" | "turnId" | "attemptGeneration" | "conversationId">;
   ownerId: string;
   ownerGeneration: string;
   threadId: string;
@@ -1899,7 +1901,7 @@ export class Sandbox extends DurableObject<Env> {
     const previous = kv.get<StoredBackgroundHold>(BACKGROUND_HOLD_KEY);
     if (previous) await this.#endBackgroundHold(previous);
     const held = work && warm !== false ? this.#registerBackgroundHold(work, now) : false;
-    if (work && warm !== false && !held) {
+    if (work && warm !== false && !held && !this.#stageBackgroundSave(work, generation)) {
       await this.#gate(work.ownerId)
         .releaseAgentContainer({ sandboxId: work.sandboxId, holder: work.holder })
         .catch(() => undefined);
@@ -2125,7 +2127,7 @@ export class Sandbox extends DurableObject<Env> {
     if (previous && options.saved && generation > previous.generation) {
       await this.#endUnsavedHold(previous);
       this.#logUnsaved("info", "unsaved_hold_saved_by_turn", previous);
-      await this.#tellUnsaved(previous, "saved").catch(() => false);
+      if (!previous.backgroundSave || previous.worldError || previous.driveError) await this.#tellUnsaved(previous, "saved").catch(() => false);
     }
     return false;
   }
@@ -2153,7 +2155,7 @@ export class Sandbox extends DurableObject<Env> {
     startedAt?: number,
   ): Promise<boolean> {
     const when = new Date(hold.since).toISOString().slice(0, 16).replace("T", " ");
-    const reason = hold.worldError ?? hold.driveError ?? "";
+    const reason = hold.worldError ?? hold.driveError ?? "The final background save did not complete.";
     const task = `task ${hold.threadId}'s`;
     const text =
       outcome === "unsure"
@@ -2182,6 +2184,7 @@ export class Sandbox extends DurableObject<Env> {
   async #retryUnsavedWorld(
     hold: Pick<StoredUnsavedHold, "worldName" | "turnId" | "attemptGeneration" | "view">,
     timeoutMs = UNSAVED_SAVE_TIMEOUT_MS,
+    backgroundSave = false,
   ): Promise<string | undefined> {
     const origin = (this.env.CLOUD_BUILDER_PUBLIC_URL as string | undefined)?.replace(/\/+$/u, "");
     if (!origin) return "Cloud containers are not configured.";
@@ -2196,7 +2199,8 @@ export class Sandbox extends DurableObject<Env> {
     });
     const result = await this.#run([...timeoutArgv(timeoutMs), CODE_KEEPER_CONTROL, "--world-save"], {
       cwd: "/",
-      env: { STELLA_WORLD_ORIGIN: origin, STELLA_WORLD_NAME: hold.worldName, STELLA_WORLD_CAPABILITY: capability },
+      env: { STELLA_WORLD_ORIGIN: origin, STELLA_WORLD_NAME: hold.worldName, STELLA_WORLD_CAPABILITY: capability,
+        ...(backgroundSave ? { STELLA_BACKGROUND_SAVE: "1" } : {}) },
     });
     if (result.success) return undefined;
     const answer = (() => {
@@ -2248,6 +2252,25 @@ export class Sandbox extends DurableObject<Env> {
     }
     if (Date.now() >= hold.until) {
       await this.#preserveUnsaved(hold);
+      return;
+    }
+    if (hold.backgroundSave) {
+      const outcome = await this.#saveBackgroundOutput(hold).catch(() => "later" as const);
+      if (!current()) return;
+      if (outcome === "later") {
+        this.#logUnsaved("warn", "background_save_retry", hold, { attempts: hold.attempts + 1 });
+        if (hold.attempts >= 2) await this.#preserveUnsaved(hold);
+        else later();
+        return;
+      }
+      if (outcome === "gone" && (hold.worldError || hold.driveError)) {
+        later({ backgroundSave: undefined });
+        return;
+      }
+      this.#logUnsaved("info", "background_save_finished", hold, { outcome });
+      await this.#endUnsavedHold(hold);
+      this.#releaseAfterUnsaved();
+      if (outcome === "saved" && (hold.worldError || hold.driveError)) await this.#tellUnsaved(hold, "saved").catch(() => false);
       return;
     }
     let worldError = hold.worldError;
@@ -2381,8 +2404,56 @@ export class Sandbox extends DurableObject<Env> {
     return true;
   }
 
-  async #endBackgroundHold(hold: StoredBackgroundHold): Promise<void> {
-    if (this.#holdIsCurrent(hold)) this.ctx.storage.kv.delete(BACKGROUND_HOLD_KEY);
+  // Transfer the existing slot to the save alarm before acknowledging the last exit. No agent turn is required.
+  #stageBackgroundSave(work: SandboxBackgroundHold, generation: number, since = Date.now()): boolean {
+    if (!work.save || !this.ctx.container?.running) return false;
+    const kv = this.ctx.storage.kv;
+    if (generation !== (kv.get<number>(SESSION_GENERATION_KEY) ?? 0)) return false;
+    const previous = kv.get<StoredUnsavedHold>(UNSAVED_HOLD_KEY);
+    if (previous && previous.holder !== work.holder) return false;
+    const now = Date.now();
+    const until = previous?.until ?? now + UNSAVED_HOLD_MAX_MS;
+    kv.put(UNSAVED_HOLD_KEY, {
+      ...previous,
+      ...work.save,
+      ownerId: work.ownerId, ownerGeneration: work.ownerGeneration, threadId: work.threadId,
+      sandboxId: work.sandboxId, holder: work.holder,
+      since: previous?.since ?? now, until, generation, attempts: previous?.attempts ?? 0,
+      checkAt: now + RELEASE_DELAY_MS,
+      backgroundSave: since,
+    } satisfies StoredUnsavedHold);
+    kv.put(STOP_DUE_KEY, until + WARM_WINDOW_MS);
+    return true;
+  }
+
+  async #saveBackgroundOutput(hold: StoredUnsavedHold): Promise<"saved" | "gone" | "later"> {
+    const statuses = (await this.#gate(hold.ownerId).ownerInternal({
+      name: "agentThreads.statuses",
+      args: { ownerGeneration: hold.ownerGeneration, threadIds: [hold.threadId] },
+      ownerGeneration: hold.ownerGeneration,
+    })) as RpcResponse<Array<{ status?: string }>>;
+    if (!statuses.ok) return statuses.error.code === "NOT_FOUND" || statuses.error.code === "CONFLICT" ? "gone" : "later";
+    if (!statuses.value.some(({ status }) => status && status !== "canceled")) return "gone";
+    const kv = this.ctx.storage.kv;
+    if (this.#agentStop.current || this.#stopping.current || this.#inflight || this.#heldForBackground() ||
+        hold.generation !== (kv.get<number>(SESSION_GENERATION_KEY) ?? 0) ||
+        kv.get<StoredUnsavedHold>(UNSAVED_HOLD_KEY)?.since !== hold.since) return "later";
+    // putSession waits on the same slot: a later turn must not lose its Drive link to this final flush.
+    await this.#agentStop.hold(withInfrastructureDeadline((async () => {
+      const { saveBackgroundDrive } = await import("./background-drive-save.js");
+      const [world, drive] = await Promise.allSettled([
+        this.#retryUnsavedWorld(hold, AGENT_STOP_SAVE_TIMEOUT_MS, true),
+        saveBackgroundDrive(this.env, this.#container, { ...hold, since: hold.backgroundSave ?? hold.since }, AGENT_STOP_SAVE_TIMEOUT_MS),
+      ]);
+      if (world.status === "rejected" || world.value || drive.status === "rejected") throw new Error("Background output save did not complete.");
+    })(), AGENT_STOP_SAVE_TIMEOUT_MS + 10_000, "Background save timed out."));
+    return "saved";
+  }
+  async #endBackgroundHold(hold: StoredBackgroundHold, save = false): Promise<void> {
+    if (this.#holdIsCurrent(hold)) {
+      this.ctx.storage.kv.delete(BACKGROUND_HOLD_KEY);
+      if (save && this.#stageBackgroundSave(hold, this.ctx.storage.kv.get<number>(STOP_GENERATION_KEY) ?? 0, hold.since)) return;
+    }
     await this.#gate(hold.ownerId)
       .releaseAgentContainer({ sandboxId: hold.sandboxId, holder: hold.holder })
       .catch(() => undefined);
@@ -2393,7 +2464,7 @@ export class Sandbox extends DurableObject<Env> {
     const hold = kv.get<StoredBackgroundHold>(BACKGROUND_HOLD_KEY);
     if (hold && hold.threadId === threadId && hold.incarnation === fence.incarnation) {
       if (fence.revision < hold.revision) return;
-      await this.#endBackgroundHold(hold);
+      await this.#endBackgroundHold(hold, true);
       this.#releaseAfterBackground();
       await this.#armAlarm();
       return;
@@ -2412,7 +2483,7 @@ export class Sandbox extends DurableObject<Env> {
 
   #releaseAfterBackground(): void {
     const kv = this.ctx.storage.kv;
-    if (!kv.get<boolean>(STOP_PENDING_KEY) || !this.ctx.container?.running) return;
+    if (!kv.get<boolean>(STOP_PENDING_KEY) || !this.ctx.container?.running || this.#held()) return;
     const snapshotDue = Date.now() + RELEASE_DELAY_MS;
     kv.delete(RELEASE_ATTEMPTS_KEY);
     kv.delete(STOP_ATTEMPTS_KEY);
@@ -2453,11 +2524,11 @@ export class Sandbox extends DurableObject<Env> {
       return;
     }
     if (Date.now() >= hold.until) {
-      await this.#stopKeeperWork(hold.threadId);
+      await this.#agentStop.hold(withInfrastructureDeadline(this.#stopKeeperWork(hold.threadId), 40_000, "Keeper stop timed out."));
       if (!this.#holdIsCurrent(hold)) return;
       if (await this.#tellBackgroundStopped(hold, "limit")) {
         if (!this.#holdIsCurrent(hold)) return;
-        await this.#endBackgroundHold(hold);
+        await this.#endBackgroundHold(hold, true);
         this.#releaseAfterBackground();
         log("background_hold_limit");
       } else {
@@ -2482,7 +2553,7 @@ export class Sandbox extends DurableObject<Env> {
       log("background_hold_task_stopped");
       return;
     }
-    kv.put(BACKGROUND_HOLD_KEY, { ...hold, checkAt: Date.now() + BACKGROUND_HOLD_CHECK_MS });
+    kv.put(BACKGROUND_HOLD_KEY, { ...hold, checkAt: Math.min(hold.until, Date.now() + BACKGROUND_HOLD_CHECK_MS) });
   }
 
   async #stopKeeperWork(threadId: string): Promise<void> {
@@ -2610,7 +2681,7 @@ export class Sandbox extends DurableObject<Env> {
       if (saved && kv.get<number>(RELEASE_DUE_KEY) === snapshotStep) this.#clearPendingRelease();
     }
     const hold = kv.get<StoredBackgroundHold>(BACKGROUND_HOLD_KEY);
-    if (hold && hold.checkAt <= Date.now() + ALARM_COALESCE_WINDOW_MS) {
+    if (hold && (hold.checkAt <= Date.now() + ALARM_COALESCE_WINDOW_MS || hold.until <= Date.now())) {
       await this.#checkBackgroundHold(hold).catch((error: unknown) => {
         console.log(
           JSON.stringify({
@@ -3146,12 +3217,12 @@ export class Sandbox extends DurableObject<Env> {
       const worldName = kv.get<SandboxBoot>("boot")?.world;
       // No responsive daemon is needed for this last-chance push. A fresh
       // capability is scoped to the task view recorded by the trusted host.
-      const worldError = target && worldName && this.#materializedWorld === worldName
+      const worldError = !unsaved?.backgroundSave && target && worldName && this.#materializedWorld === worldName
         ? await this.#retryUnsavedWorld({ ...target, worldName }, 30_000).catch(errorText)
         : "No materialized workspace to publish";
       if (!worldError) this.#meterLog("container_budget_world_saved", { run: draining.run });
       if (unsaved) {
-        if (!worldError && !unsaved.driveError) {
+        if (!worldError && !unsaved.driveError && !unsaved.backgroundSave) {
           await this.#tellUnsaved(unsaved, "saved").catch(() => false);
           await this.#endUnsavedHold(unsaved);
         } else {

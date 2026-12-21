@@ -57,6 +57,16 @@ if (keeperControl >= 0) {
   process.exit(0);
 }
 
+if (process.argv.includes("--background-drive-save")) {
+  try {
+    const { runBackgroundDriveSaveCli } = await import("./cli-background-drive-save.js");
+    await runBackgroundDriveSaveCli();
+    process.exit(0);
+  } catch {
+    process.exit(1);
+  }
+}
+
 if (process.argv.includes("--world-save")) {
   const access = {
     origin: process.env.STELLA_WORLD_ORIGIN ?? "",
@@ -71,7 +81,7 @@ if (process.argv.includes("--world-save")) {
     import("./world-sync.js"),
     import("./workspace-paths.js"),
   ]);
-  const saved = await pushWorldProjection({ root: WORLD_ROOT, access }).then(
+  const saved = await pushWorldProjection({ root: WORLD_ROOT, access, backgroundSave: process.env.STELLA_BACKGROUND_SAVE === "1" }).then(
     (pushed) => ({ saved: true as const, ...(pushed.notSaved?.length ? { notSaved: pushed.notSaved.slice(0, 20) } : {}) }),
     (error: unknown) => ({ saved: false as const, error: (error instanceof Error ? error.message : String(error)).slice(0, 2_000) }),
   );

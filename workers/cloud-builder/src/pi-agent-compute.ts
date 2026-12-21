@@ -195,6 +195,7 @@ export const releasePiCompute = async (
     saved?: boolean;
   } = {},
 ) => {
+  const world = await piWorldName(host, record.owner);
   const background =
     options.background && record.threadId
       ? {
@@ -203,13 +204,14 @@ export const releasePiCompute = async (
           threadId: record.threadId,
           sandboxId: record.sandboxId,
           holder: record.sessionId,
+          save: { worldName: world, view: turnSaveKey({ threadId: record.threadId }), turnId: record.turnId,
+            attemptGeneration: record.attemptGeneration, conversationId: record.owner.conversationId },
           commands: options.background.commands,
           restartEventId: options.background.restartEventId,
           incarnation: options.background.incarnation,
           revision: options.background.revision,
         }
       : undefined;
-  const world = await piWorldName(host, record.owner);
   const unsaved =
     options.unsaved && record.threadId
       ? {

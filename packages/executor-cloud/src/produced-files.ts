@@ -18,6 +18,7 @@ export type ProducedFileReport = {
   sizeBytes: number;
   contentType: string;
   uploadId?: string;
+  sha256?: string;
   [PRODUCED_FILE_AUTHORIZED_BYTES]?: Buffer;
 };
 
@@ -263,6 +264,7 @@ export const reportProducedFiles = async (options: {
   type Payload = ReturnType<typeof toDriveFile> & {
     contentBase64?: string;
     uploadId?: string;
+    sha256?: string;
     knownUpdatedAt?: number;
   };
   const delivery: ProducedFileDelivery = {
@@ -292,7 +294,7 @@ export const reportProducedFiles = async (options: {
         contentBase64: Buffer.from(bytes).toString("base64"),
       };
     } else if (file.uploadId) {
-      payload = { ...payload, uploadId: file.uploadId };
+      payload = { ...payload, uploadId: file.uploadId, ...(file.sha256 ? { sha256: file.sha256 } : {}) };
     } else {
       delivery.skipped.push({
         path: file.path,

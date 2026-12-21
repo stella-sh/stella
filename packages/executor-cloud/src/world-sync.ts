@@ -1272,7 +1272,7 @@ export const pullWorldProjection = async (args: {
 
 const postChanges = async (
   access: WorldSyncAccess,
-  changes: Readonly<{ entries: WorldListingEntry[]; deleted: string[]; pushId: string }>,
+  changes: Readonly<{ entries: WorldListingEntry[]; deleted: string[]; pushId: string; backgroundBase?: WorldListingEntry[] }>,
 ): Promise<{
   missingBlobs: string[];
   revision: number;
@@ -1744,6 +1744,7 @@ export type WorldPushResult = WorldMarker & {
 
 export const pushWorldProjection = async (args: {
   root: string;
+  backgroundSave?: boolean;
   access: WorldSyncAccess;
 }): Promise<WorldPushResult> =>
   await timed("push", () => withWorldSyncLock(args.root, async () => {
@@ -1800,7 +1801,17 @@ export const pushWorldProjection = async (args: {
       createdAt: Date.now(),
       index: projection.index,
     } satisfies PendingPush);
-    let pushed = await withWorldRetry(() => postChanges(args.access, { entries, deleted, pushId }));
+    // The world revision is shared by all tasks. Only compare paths this detached writer changed.
+    const backgroundBase = args.backgroundSave
+      ? [...entries.map((entry) => entry.path), ...deleted].flatMap((path) => {
+          const before = base[path];
+          if (!before) return [];
+          const { ino: _ino, ctimeMs: _ctime, ...entry } = before;
+          return [{ path, ...entry }];
+        })
+      : undefined;
+    const changes = { entries, deleted, pushId, backgroundBase };
+    let pushed = await withWorldRetry(() => postChanges(args.access, changes));
     while (pushed.missingBlobs.length > 0) {
       const uploads = pushed.missingBlobs.map((sha256) => {
         const upload = files.get(sha256);
@@ -1809,7 +1820,7 @@ export const pushWorldProjection = async (args: {
         return upload;
       });
       await uploadMissingBlobs(args.root, args.access, uploads, pushed.directUploads, listedAt);
-      pushed = await withWorldRetry(() => postChanges(args.access, { entries, deleted, pushId }));
+      pushed = await withWorldRetry(() => postChanges(args.access, changes));
     }
     const touched = new Set([...entries.map((entry) => entry.path), ...deleted]);
     const nextMarker = {

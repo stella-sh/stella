@@ -437,6 +437,7 @@ export class WorldStore extends DurableObject<Env> {
       entries: WorldListingEntry[];
       deleted: string[];
       baseRevision?: number;
+      backgroundBase?: WorldListingEntry[];
       pushId?: string;
     },
     view?: WorldView,
