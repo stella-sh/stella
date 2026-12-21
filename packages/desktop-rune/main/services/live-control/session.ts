@@ -734,7 +734,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       const text = heard.text.trim().slice(0, 1_200);
       if (!live() || !brain || state.needsConsent || !text) return;
       rest();
-      if (STOP.test(text)) {
+      if (heard.stop || STOP.test(text)) {
         const busy = !!working;
         halt();
         granted = new Set();

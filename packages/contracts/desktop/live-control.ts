@@ -60,6 +60,8 @@ export type LiveHeard = {
   text: string;
   /** How the direction arrived. A spoken one may still turn out not to be for Stella. */
   source: 'voice' | 'typed';
+  /** The person was judged to be calling it off, whatever words they used. */
+  stop?: boolean;
   /** When the person stopped speaking (or pressed Return), on this computer's clock. */
   endedAt: number;
 };
