@@ -29,6 +29,7 @@ import type {
   BrowserBackend,
   BrowserCookie,
   BrowserHandoff,
+  BrowserStorageCapture,
   HandoffState,
   NetworkEntry,
   RemoteCloseOutcome,
@@ -71,6 +72,36 @@ const SCREENSHOT_MAX_BYTES = 6 * 1024 * 1024;
 const NETWORK_LOG_SIZE = 500;
 const NETWORK_BODY_RETAINED = 100;
 const RESPONSE_BODY_MAX_CHARS = 8 * 1024 * 1024;
+const STORAGE_CAPTURE_TIMEOUT_MS = 15_000;
+const COOKIE_CAPTURE_TIMEOUT_MS = 5_000;
+
+class CaptureTimeout extends Error {}
+
+const withinTime = async <T>(work: Promise<T>, timeoutMs: number): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new CaptureTimeout("timed out")), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const logCaptureFailure = (stage: "indexed_db" | "local_storage" | "cookies", error: unknown): void => {
+  const firstLine = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+  console.error(
+    JSON.stringify({
+      service: "browser-gateway",
+      event: "storage_capture_failed",
+      stage,
+      reason: redactVisibleText(firstLine.replace(/[a-z][a-z+.-]*:\/\/\S+/giu, "<url>")).slice(0, 200),
+    }),
+  );
+};
 
 
 
@@ -662,18 +693,36 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
     await page.bringToFront();
   }
 
-  async storageState(): Promise<BrowserStorageSnapshot> {
-    if (!this.context) throw new GatewayError("browser_unavailable", 503);
-    let state: unknown;
+  async storageState(): Promise<BrowserStorageCapture> {
+    const context = this.context;
+    if (!context) throw new GatewayError("browser_unavailable", 503);
+    for (const indexedDB of [true, false]) {
+      try {
+        const storageState: unknown = await withinTime(
+          context.storageState({ indexedDB }),
+          STORAGE_CAPTURE_TIMEOUT_MS,
+        );
+        if (!isBrowserStorageSnapshot(storageState)) throw new Error("unexpected shape");
+        return {
+          storageState,
+          captured: indexedDB ? "everything" : "cookies_and_local_storage",
+        };
+      } catch (error) {
+        logCaptureFailure(indexedDB ? "indexed_db" : "local_storage", error);
+        if (error instanceof CaptureTimeout) break;
+      }
+    }
     try {
-      state = await this.context.storageState({ indexedDB: true });
-    } catch {
+      const storageState: unknown = {
+        cookies: await withinTime(context.cookies(), COOKIE_CAPTURE_TIMEOUT_MS),
+        origins: [],
+      };
+      if (!isBrowserStorageSnapshot(storageState)) throw new Error("unexpected shape");
+      return { storageState, captured: "cookies" };
+    } catch (error) {
+      logCaptureFailure("cookies", error);
       throw new GatewayError("browser_unavailable", 503);
     }
-    if (!isBrowserStorageSnapshot(state)) {
-      throw new GatewayError("browser_unavailable", 503);
-    }
-    return state;
   }
 
   async verifyImportedStorageState(args: {

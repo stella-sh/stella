@@ -6,6 +6,7 @@ import {
   isBrowserStorageSnapshot,
   type BrowserBackend,
   type BrowserStorageCookie,
+  type BrowserStorageCapture,
   type BrowserStorageSnapshot,
   type SafeObservation,
   type TrustedVerification,
@@ -20,13 +21,15 @@ import {
   ThreadSecretCache,
   type SecretPage,
 } from "./browser-secrets.js";
-import { GatewayError } from "./errors.js";
+import { GatewayError, safeErrorCode } from "./errors.js";
 import { parseAgentSelector } from "./selectors.js";
 import {
+  MAX_STORAGE_STATE_BYTES,
   PROFILE_KEY_VERSION,
   decryptStorageState,
   encryptStorageState,
   snapshotContentMac,
+  storageStateBytes,
   type ProfileAad,
 } from "./profile-crypto.js";
 import {
@@ -885,10 +888,61 @@ export class BrowserProfileSessionCore {
     return updated;
   }
 
+  private async withSavedOrigins(
+    state: ProfileState,
+    { storageState, captured }: BrowserStorageCapture,
+  ): Promise<BrowserStorageSnapshot> {
+    const saved = await this.loadSnapshot(state).catch(() => undefined);
+    if (!saved) return storageState;
+    if (captured === "cookies") {
+      return { cookies: storageState.cookies, origins: saved.origins };
+    }
+    const current = new Map(storageState.origins.map((entry) => [entry.origin, entry]));
+    const origins = saved.origins.flatMap((entry) => {
+      const localStorage = current.get(entry.origin)?.localStorage ?? [];
+      current.delete(entry.origin);
+      return localStorage.length > 0 || entry.indexedDB?.length
+        ? [{ ...entry, localStorage }]
+        : [];
+    });
+    return { cookies: storageState.cookies, origins: [...origins, ...current.values()] };
+  }
+
+  private fitSnapshot(storageState: BrowserStorageSnapshot): BrowserStorageSnapshot {
+    const candidates = [
+      () => storageState,
+      () => ({
+        cookies: storageState.cookies,
+        origins: storageState.origins.map(({ origin, localStorage }) => ({ origin, localStorage })),
+      }),
+      () => ({ cookies: storageState.cookies, origins: [] }),
+    ];
+    for (const [dropped, candidate] of candidates.entries()) {
+      const value = candidate();
+      if (storageStateBytes(value) > MAX_STORAGE_STATE_BYTES) continue;
+      if (dropped > 0) {
+        console.warn(
+          JSON.stringify({
+            service: "browser-gateway",
+            event: "snapshot_trimmed",
+            kept: dropped === 1 ? "cookies_and_local_storage" : "cookies",
+          }),
+        );
+      }
+      return value;
+    }
+    throw new GatewayError("snapshot_unavailable", 409);
+  }
+
   private async checkpoint(state: ProfileState): Promise<ProfileState> {
+    const capture = await this.browser.storageState();
     return await this.checkpointStorageState(
       state,
-      await this.browser.storageState(),
+      this.fitSnapshot(
+        capture.captured === "everything"
+          ? capture.storageState
+          : await this.withSavedOrigins(state, capture),
+      ),
     );
   }
 
@@ -1925,11 +1979,13 @@ export class BrowserProfileSessionCore {
           await this.closeBrowser(next);
         } else {
           let checkpointFailed = reattachStatus === "unavailable";
+          let cause = "reconnect";
           if (!checkpointFailed) {
             try {
               next = await this.checkpoint(next);
-            } catch {
+            } catch (error) {
               checkpointFailed = true;
+              cause = safeErrorCode(error);
             }
           }
           if (checkpointFailed) {
@@ -1945,6 +2001,7 @@ export class BrowserProfileSessionCore {
                   service: "browser-gateway",
                   event: "idle_checkpoint_retry_scheduled",
                   attempt: this.idleCheckpointFailures,
+                  cause,
                 }),
               );
             } else {
@@ -1953,6 +2010,7 @@ export class BrowserProfileSessionCore {
                   service: "browser-gateway",
                   event: "idle_checkpoint_abandoned",
                   attempt: this.idleCheckpointFailures,
+                  cause,
                 }),
               );
               this.idleCheckpointFailures = 0;
