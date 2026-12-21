@@ -61,15 +61,6 @@
         <data android:scheme="stella-mobile" />
         <data android:host="pair" />
       </intent-filter>
-      <!-- Google's "Finish in Stella" page: stella://connect?code=… (contracts/backend/integrations.ts
-           connectClaimLink; ui/phone/connect-claim.ts redeems it). Builds without this filter get the
-           stella-rune:// form of the link, which the filter above already routes. -->
-      <intent-filter>
-        <action android:name="android.intent.action.VIEW" />
-        <category android:name="android.intent.category.DEFAULT" />
-        <category android:name="android.intent.category.BROWSABLE" />
-        <data android:scheme="stella" android:host="connect" />
-      </intent-filter>
       <!-- The human check's hand-back to a web session (WebSession.kt): stella-mobile://turnstile?token=…&state=…,
            opened by stella.sh's /challenge page. -->
       <intent-filter>
