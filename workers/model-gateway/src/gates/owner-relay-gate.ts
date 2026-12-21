@@ -206,8 +206,7 @@ const SCHEMA = [
     estimated_tokens INTEGER NOT NULL,
     seen_at INTEGER NOT NULL
   )`,
-  `CREATE INDEX IF NOT EXISTS cached_inputs_seen
-    ON cached_inputs(seen_at)`,
+  `DROP INDEX IF EXISTS cached_inputs_seen`,
   `CREATE TABLE IF NOT EXISTS input_ratios (
     host TEXT NOT NULL,
     model TEXT NOT NULL,
@@ -1511,9 +1510,60 @@ export class OwnerRelayGate extends DurableObject<Env> {
     model: string;
     now: number;
   }): Promise<AbortedInputBasis> {
-    const cached = args.key === null ? undefined : this.cachedInputs.get(args.key);
-    const row = cached && cached.seenAt > args.now - CACHED_INPUT_KEEP_MS ? cached : undefined;
-    const ratioEntry = this.inputRatios.get(`${args.host}\0${args.model}`);
+    const sql = this.ctx.storage.sql;
+    let row = args.key === null ? undefined : this.cachedInputs.get(args.key);
+    if (args.key !== null && row === undefined) {
+      const stored = sql
+        .exec<{
+          host: string;
+          model: string;
+          input_tokens: number;
+          cached_tokens: number;
+          estimated_tokens: number;
+          seen_at: number;
+        }>(
+          "SELECT host, model, input_tokens, cached_tokens, estimated_tokens, seen_at FROM cached_inputs WHERE key = ? AND seen_at > ?",
+          args.key,
+          args.now - CACHED_INPUT_KEEP_MS,
+        )
+        .toArray()[0];
+      if (stored) {
+        row = {
+          host: stored.host,
+          model: stored.model,
+          inputTokens: stored.input_tokens,
+          cachedTokens: stored.cached_tokens,
+          estimatedTokens: stored.estimated_tokens,
+          seenAt: stored.seen_at,
+        };
+        if (this.cachedInputs.size >= CACHED_INPUTS_MAX) {
+          const oldestKey = this.cachedInputs.keys().next().value;
+          if (oldestKey !== undefined) this.cachedInputs.delete(oldestKey);
+        }
+        this.cachedInputs.set(args.key, row);
+      }
+    }
+    if (row && row.seenAt <= args.now - CACHED_INPUT_KEEP_MS) {
+      if (args.key !== null) this.cachedInputs.delete(args.key);
+      row = undefined;
+    }
+
+    const ratioKey = `${args.host}\0${args.model}`;
+    let ratioEntry = this.inputRatios.get(ratioKey);
+    if (ratioEntry === undefined) {
+      const stored = sql
+        .exec<{ ratio: number; seen_at: number }>(
+          "SELECT ratio, seen_at FROM input_ratios WHERE host = ? AND model = ? AND seen_at > ?",
+          args.host,
+          args.model,
+          args.now - INPUT_RATIO_KEEP_MS,
+        )
+        .toArray()[0];
+      if (stored) {
+        ratioEntry = { ratio: stored.ratio, seenAt: stored.seen_at };
+        this.inputRatios.set(ratioKey, ratioEntry);
+      }
+    }
     const ratio =
       ratioEntry && ratioEntry.seenAt > args.now - INPUT_RATIO_KEEP_MS && Number.isFinite(ratioEntry.ratio)
         ? ratioEntry.ratio
@@ -1546,14 +1596,32 @@ export class OwnerRelayGate extends DurableObject<Env> {
     now: number;
   }): Promise<void> {
     const count = (value: number): number => (Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0);
+    const sql = this.ctx.storage.sql;
+    const input = count(args.inputTokens);
+    const cached = count(args.cachedInputTokens);
+    const estimated = count(args.estimatedInputTokens);
     if (args.key !== null) {
+      sql.exec(
+        `INSERT INTO cached_inputs (key, host, model, input_tokens, cached_tokens, estimated_tokens, seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET host = excluded.host, model = excluded.model,
+           input_tokens = excluded.input_tokens, cached_tokens = excluded.cached_tokens,
+           estimated_tokens = excluded.estimated_tokens, seen_at = excluded.seen_at`,
+        args.key,
+        args.host,
+        args.model,
+        input,
+        cached,
+        estimated,
+        args.now,
+      );
       this.cachedInputs.delete(args.key);
       this.cachedInputs.set(args.key, {
         host: args.host,
         model: args.model,
-        inputTokens: count(args.inputTokens),
-        cachedTokens: count(args.cachedInputTokens),
-        estimatedTokens: count(args.estimatedInputTokens),
+        inputTokens: input,
+        cachedTokens: cached,
+        estimatedTokens: estimated,
         seenAt: args.now,
       });
       if (this.cachedInputs.size > CACHED_INPUTS_MAX) {
@@ -1561,11 +1629,22 @@ export class OwnerRelayGate extends DurableObject<Env> {
         if (oldestKey !== undefined) this.cachedInputs.delete(oldestKey);
       }
     }
-    const estimated = count(args.estimatedInputTokens);
-    const input = count(args.inputTokens);
     if (estimated > 0 && input > 0) {
       const sample = input / estimated;
       const ratioKey = `${args.host}\0${args.model}`;
+      sql.exec(
+        `INSERT INTO input_ratios (host, model, ratio, seen_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(host, model) DO UPDATE SET
+           ratio = CASE WHEN input_ratios.seen_at > ? THEN input_ratios.ratio * ? + excluded.ratio * ? ELSE excluded.ratio END,
+           seen_at = excluded.seen_at`,
+        args.host,
+        args.model,
+        sample,
+        args.now,
+        args.now - INPUT_RATIO_KEEP_MS,
+        1 - INPUT_RATIO_WEIGHT,
+        INPUT_RATIO_WEIGHT,
+      );
       const prev = this.inputRatios.get(ratioKey);
       const ratio =
         prev && prev.seenAt > args.now - INPUT_RATIO_KEEP_MS
@@ -1573,6 +1652,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
           : sample;
       this.inputRatios.set(ratioKey, { ratio, seenAt: args.now });
     }
+    await this.armAlarmAt(this.nextConversationSweepAt(args.now));
   }
 
   /** Drops per-chat rows past their lifetimes: cached inputs, effort trails, smart chats, input ratios. */
@@ -1590,6 +1670,14 @@ export class OwnerRelayGate extends DurableObject<Env> {
     for (const [k, v] of this.smartConversations) {
       if (v <= now - SMART_CONVERSATION_TTL_MS) this.smartConversations.delete(k);
     }
+    sql.exec("DELETE FROM cached_inputs WHERE seen_at <= ?", now - CACHED_INPUT_KEEP_MS);
+    sql.exec(
+      `DELETE FROM cached_inputs WHERE key IN (
+         SELECT key FROM cached_inputs ORDER BY seen_at DESC LIMIT -1 OFFSET ?
+       )`,
+      CACHED_INPUTS_MAX,
+    );
+    sql.exec("DELETE FROM input_ratios WHERE seen_at <= ?", now - INPUT_RATIO_KEEP_MS);
     sql.exec("DELETE FROM effort_trails WHERE last_seen <= ?", now - EFFORT_TRAIL_TTL_MS);
     sql.exec("DELETE FROM smart_conversations WHERE last_seen <= ?", now - SMART_CONVERSATION_TTL_MS);
     sql.exec(
@@ -1604,6 +1692,8 @@ export class OwnerRelayGate extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     const oldest = (query: string): number | null => sql.exec<{ at: number | null }>(query).one().at;
     const due = [
+      [oldest("SELECT MIN(seen_at) AS at FROM cached_inputs"), CACHED_INPUT_KEEP_MS],
+      [oldest("SELECT MIN(seen_at) AS at FROM input_ratios"), INPUT_RATIO_KEEP_MS],
       [oldest("SELECT MIN(last_seen) AS at FROM effort_trails"), EFFORT_TRAIL_TTL_MS],
       [oldest("SELECT MIN(last_seen) AS at FROM smart_conversations"), SMART_CONVERSATION_TTL_MS],
     ]
