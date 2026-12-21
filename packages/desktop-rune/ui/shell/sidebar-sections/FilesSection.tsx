@@ -7,7 +7,8 @@ import { displaySearchStore, useDisplaySearchFocusRequest, useDisplaySearchOpen,
 import { forgetArtifactFileEntry } from "@/features/workspace-display/files-index";
 import { useWorkFileEntries, useWorkFileEntriesForSearch, type WorkFileEntry } from "@/features/workspace-display/work-files";
 import { buildFileSearchIndex, searchFileIndex, type FileSearchIndex } from "@/features/workspace-display/file-search";
-import { splitWorkFiles } from "@/features/workspace-display/file-kinds";
+import { splitWorkFiles, workFileKinds } from "@/features/workspace-display/file-kinds";
+import { fileExtensionOf, type FileCategory } from "@stella/contracts/file-categories";
 import { useViewState } from "@/platform/view-state/view-state";
 import { importLocalMedia, isSupportedMediaFile } from "@/features/workspace-display/media-files";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
@@ -33,13 +34,14 @@ import { cloudDriveEntry } from "@/features/workspace-display/derive-conversatio
 import { contextMenu, type MenuItem } from "../../chat/context-menu";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { fileFromPath } from "../../chat/attach-paths";
-import { EmptyState, Icon, Icons, showToast } from "../../kit";
+import { EmptyState, Icon, Icons, showToast, withStroke, type IconData } from "../../kit";
 import { useDismissLayer } from "../../kit/dismiss-layer";
-import { derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
+import { alpha, derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 import { AgentLifecycleStatusIcon, CompactChildState } from "../workspace/activity-rows";
 import type { IndexedView } from "@stella/contracts/backend/view-index";
 import { openIndexedView, prefetchIndexedView } from "../../apps/open-indexed-view";
-import { useIndexedViews, viewKindOf } from "../../apps/view-kind";
+import { setViewKind, useIndexedViews, viewKindOf } from "../../apps/view-kind";
+import { FileTilePreview, KindFace } from "./file-tile-preview";
 import { useViewIcon } from "../../views/ViewRenderer";
 
 export const WORK_PAGE_SIZE = 50;
@@ -214,14 +216,10 @@ const AgentGroupRow = memo(function AgentGroupRow({ id, hierarchy, conversationI
   );
 });
 
-const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEntry; onPick?: () => void }) {
+/** A file's menu (the desktop's own: open with, reveal, copy, keep, delete …) and what its row or tile says about where it is. */
+function useFileEntryActions(entry: WorkEntry, open: () => void) {
   const t = useT();
-  const tk = useTokens();
   const keep = useDriveKeepView();
-  const open = useCallback(() => {
-    onPick?.();
-    openDisplayPayloadTab(entry.payload);
-  }, [entry.payload, onPick]);
   const drive = entry.source === "drive";
   const folder = drive ? entry.folder : "";
   const onRemove = useCallback(() => forgetEntry(entry), [entry]);
@@ -253,6 +251,17 @@ const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEn
   const metaTitle = held
     ? localOnlyTitle(t, held)
     : drive ? (folder ? t("shell.files.driveFolderTitle", { folder }) : "Stella Drive") : undefined;
+  return { drive, onRemove, onDelete, onContextMenu, kept, held, meta, metaTitle };
+}
+
+const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEntry; onPick?: () => void }) {
+  const t = useT();
+  const tk = useTokens();
+  const open = useCallback(() => {
+    onPick?.();
+    openDisplayPayloadTab(entry.payload);
+  }, [entry.payload, onPick]);
+  const { drive, onRemove, onDelete, onContextMenu, kept, held, meta, metaTitle } = useFileEntryActions(entry, open);
   return (
     <ItemRow
       title={entry.filePath ?? entry.title}
@@ -740,6 +749,293 @@ export function WorkList({ section = "files", idleContent = null, embedded = fal
   return <WorkListLanding section={section} idleContent={idleContent} embedded={embedded} onPick={onPick} />;
 }
 
+
+/* ── Files' grid: the files themselves as tiles, newest first by day, with their types as filters above ───── */
+
+type GridType = "views" | FileCategory;
+const GRID_TYPES: readonly GridType[] = ["images", "videos", "documents", "pages", "audio", "views", "code", "other"];
+const TILE_MIN_W = 150;
+const TILE_MAX_COLUMNS = 6;
+const TILE_GAP = 16;
+/** Tiles are a little wider than tall: most pictures and pages Stella makes are. */
+const TILE_ASPECT = 0.82;
+const TILE_TEXT_H = 44;
+const GRID_PAD_X = 20;
+
+type GridItem = { kind: "file"; id: string; timestamp: number; entry: WorkEntry; type: GridType } | { kind: "view"; id: string; timestamp: number; view: IndexedView; type: "views" };
+type GridRow = { kind: "heading"; key: string; label: string; first: boolean } | { kind: "tiles"; key: string; items: GridItem[] };
+
+const gridLook = (t: Tokens) =>
+  derive(t, "files-grid", (k) => ({
+    frame: mixOklch(k.c.foreground, k.dark ? 7 : 4.5, "transparent"),
+    frameHover: mixOklch(k.c.foreground, k.dark ? 11 : 7, "transparent"),
+    chip: mixOklch(k.c.foreground, k.dark ? 7 : 5, "transparent"),
+    chipOn: k.c.textStrong,
+    chipOnText: k.c.background,
+    field: mixOklch(k.c.foreground, k.dark ? 7 : 4.5, "transparent"),
+  }));
+
+const entryPath = (entry: WorkEntry): string | null => {
+  if (entry.source === "drive") return entry.filePath;
+  const payload = entry.payload as { filePath?: unknown; asset?: { filePath?: unknown; filePaths?: unknown } };
+  if (typeof payload.filePath === "string") return payload.filePath;
+  if (typeof payload.asset?.filePath === "string") return payload.asset.filePath;
+  return Array.isArray(payload.asset?.filePaths) && typeof payload.asset.filePaths[0] === "string" ? payload.asset.filePaths[0] : (entry.filePath ?? null);
+};
+
+const columnsFor = (width: number) => Math.min(TILE_MAX_COLUMNS, Math.max(2, Math.floor((width + TILE_GAP) / (TILE_MIN_W + TILE_GAP))));
+
+/** When a tile's file was made, short: "2:14 PM" today, else the date. */
+const tileTime = (ms: number, now: number): string => {
+  if (!Number.isFinite(ms) || ms <= 0) return "";
+  const date = new Date(ms);
+  const today = new Date(now);
+  return date.toDateString() === today.toDateString()
+    ? date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    : date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
+};
+
+const TILE_TITLE = look(fontSize.base, 500);
+
+// Which tiles are near the screen (the list's visible rows), so only those load their pictures.
+const useNearRows = () => {
+  const [near, setNear] = useState({ first: 0, last: 8 });
+  const onVisibleRows = useCallback((rows: { first: number; last: number }) => {
+    setNear((prev) => (prev.first === rows.first - 2 && prev.last === rows.last + 4 ? prev : { first: rows.first - 2, last: rows.last + 4 }));
+  }, []);
+  return { near, onVisibleRows };
+};
+
+const TileFrame = ({ width, children, label, title, onPress, onContextMenu, badge, action }: { width: number; children: ReactNode; label: string; title: string; onPress: () => void; onContextMenu?: (at: { x: number; y: number }) => void; badge?: ReactNode; action?: ReactNode }) => {
+  const tk = useTokens();
+  const g = gridLook(tk);
+  const h = Math.round(width * TILE_ASPECT);
+  return (
+    <col w={width} shrink={false} hoverGroup onContextMenu={onContextMenu}>
+      <box role="button" label={label} title={title} focusable w={width} h={h} radius={12} fill={g.frame} hoverFill={g.frameHover} clip={12} focusRing={{ width: 2, offset: 2, color: tk.c.ring, radius: 12 }} onPress={onPress}>
+        {children}
+        {badge ? <row absolute={{ left: 8, bottom: 8 }} h={22} px={5} radius={11} align="center" fill={alpha(tk.c.background, 0.86)}>{badge}</row> : null}
+      </box>
+      {action ? <row absolute={{ right: 6, top: 6 }} hoverOpacity={[0, 1]} motion={{ dur: 0.12 }}>{action}</row> : null}
+    </col>
+  );
+};
+
+const TileCaption = ({ width, text, meta, metaTitle, onPress }: { width: number; text: string; meta: string; metaTitle?: string; onPress: () => void }) => {
+  const tk = useTokens();
+  return (
+    <col w={width} h={TILE_TEXT_H} pt={8} px={2} gap={1} a11yHidden onPress={onPress}>
+      <text {...TILE_TITLE} color={tk.c.textStrong} nowrap truncate>{text}</text>
+      <text {...META_TEXT} color={tk.c.textWeak} title={metaTitle} features="'tnum' 1" nowrap truncate>{meta}</text>
+    </col>
+  );
+};
+
+const TileAction = ({ label, icon, onPress }: { label: string; icon: IconData; onPress: () => void }) => {
+  const tk = useTokens();
+  return (
+    <box role="button" label={label} title={label} focusable w={26} h={26} radius={13} center fill={alpha(tk.c.background, 0.88)} hover={tk.c.background} shadows={tk.shadow.sm} onPress={onPress}>
+      <Icon icon={icon} size={12} strokeWidth={2} color={tk.c.textStrong} />
+    </box>
+  );
+};
+
+const FileTile = memo(function FileTile({ entry, width, wanted, now }: { entry: WorkEntry; width: number; wanted: boolean; now: number }) {
+  const t = useT();
+  const open = useCallback(() => openDisplayPayloadTab(entry.payload), [entry.payload]);
+  const { drive, onRemove, onDelete, onContextMenu, kept, held, meta, metaTitle } = useFileEntryActions(entry, open);
+  const extension = fileExtensionOf(entry.filePath || entry.title).toUpperCase();
+  const when = held ? meta : [extension, tileTime(entry.createdAt, now)].filter(Boolean).join(" · ");
+  return (
+    <col w={width} shrink={false}>
+      <TileFrame
+        width={width}
+        label={entry.title}
+        title={entry.filePath ?? entry.title}
+        onPress={open}
+        onContextMenu={onContextMenu}
+        badge={held ? <LocalOnlyMark label={`${meta}. ${metaTitle ?? ""}`} /> : kept ? <KeptMark /> : undefined}
+        action={held ? undefined : drive ? <TileAction label={t("shell.files.deleteItem", { title: entry.title })} icon={withStroke(Icons.stella.Trash2, 1.9)} onPress={onDelete} /> : <TileAction label={t("shell.files.removeItem", { title: entry.title })} icon={withStroke(Icons.stella.X, 2.2)} onPress={onRemove} />}
+      >
+        <FileTilePreview entry={entry} size={width} wanted={wanted} />
+      </TileFrame>
+      <TileCaption width={width} text={entry.title} meta={when} metaTitle={held ? metaTitle : drive ? (metaTitle ?? undefined) : (entry.filePath ?? undefined)} onPress={open} />
+    </col>
+  );
+});
+
+const ViewTile = memo(function ViewTile({ view, width, now }: { view: IndexedView; width: number; now: number }) {
+  const t = useT();
+  const icon = useViewIcon(view.icon) ?? Icons.stella.AppWindowMac;
+  const open = useCallback(() => {
+    openIndexedView(view).catch(() => showToast(translateNow("app.apps.viewOpenFailed")));
+  }, [view]);
+  const onContextMenu = useMemo(
+    () => contextMenu(() => [[{ label: translateNow("contextMenu.open"), run: open }], [{ label: translateNow("app.apps.addToApps"), run: () => void setViewKind(view, "app") }]]),
+    [open, view],
+  );
+  return (
+    <col w={width} shrink={false} onHover={(inside: boolean) => { if (inside) prefetchIndexedView(view); }}>
+      <TileFrame width={width} label={view.title} title={view.title} onPress={open} onContextMenu={onContextMenu}>
+        <KindFace entry={{ kind: "canvas", title: view.title }} icon={icon} />
+      </TileFrame>
+      <TileCaption width={width} text={view.title} meta={`${t("shell.files.viewMeta")} · ${tileTime(view.updatedAt, now)}`} onPress={open} />
+    </col>
+  );
+});
+
+const FilterChip = ({ id, label, on, onPress }: { id: string; label: string; on: boolean; onPress: () => void }) => {
+  const tk = useTokens();
+  const g = gridLook(tk);
+  return (
+    <box id={id} role="button" label={label} selected={on} focusable h={30} px={13} radius={15} center shrink={false} fill={on ? g.chipOn : g.chip} hover={on ? g.chipOn : mixOklch(tk.c.foreground, 10, "transparent")} focusRing={{ width: 2, offset: 1, color: tk.c.ring, radius: 15 }} motion={{ dur: 0.12 }} onPress={onPress}>
+      <text {...look(fontSize.sm, 500)} color={on ? g.chipOnText : tk.c.textBase} nowrap>{label}</text>
+    </box>
+  );
+};
+
+const NO_VIEWS: readonly IndexedView[] = [];
+
+function FilesGrid({ entries, footer }: { entries: readonly WorkEntry[]; footer: ReactNode }) {
+  const t = useT();
+  const tk = useTokens();
+  const g = gridLook(tk);
+  const [type, setType] = useViewState<GridType | "all">("files.type", "all");
+  const [query, setQuery] = useState("");
+  const needle = useDeferredValue(query.trim().toLowerCase());
+  const [width, setWidth] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const views = useIndexedViews().value ?? NO_VIEWS;
+  const kinds = workFileKinds(entries);
+
+  const all = useMemo<GridItem[]>(() => {
+    const out: GridItem[] = [];
+    const paths = new Set<string>();
+    // One tile per file: the same picture can be listed as made in a chat and as opened from the viewer.
+    const order = entries.map((entry, index) => ({ entry, index, at: Number.isFinite(entry.createdAt) ? entry.createdAt : 0 })).sort((a, b) => b.at - a.at);
+    for (const { entry, index, at } of order) {
+      const path = entryPath(entry);
+      if (path && paths.has(path)) continue;
+      if (path) paths.add(path);
+      out.push({ kind: "file", id: `file:${entry.id}`, timestamp: at, entry, type: kinds[index]!.category });
+    }
+    for (const view of views) {
+      if (viewKindOf(view) === "app" || paths.has(view.filePath)) continue;
+      out.push({ kind: "view", id: `view:${view.id}`, timestamp: view.updatedAt, view, type: "views" });
+    }
+    return out.sort((a, b) => b.timestamp - a.timestamp || a.id.localeCompare(b.id));
+  }, [entries, kinds, views]);
+  const everydayIds = useMemo(() => new Set(entries.filter((_, index) => kinds[index]!.everyday).map((entry) => `file:${entry.id}`)), [entries, kinds]);
+  const present = useMemo(() => GRID_TYPES.filter((gt) => all.some((item) => item.type === gt)), [all]);
+  const active = type !== "all" && present.includes(type) ? type : "all";
+
+  const shown = useMemo(() => {
+    // "All" is the files a person opens (and Views); code, logs and the rest are under their own type and in search.
+    const pool = all.filter((item) => (active === "all" ? needle !== "" || item.kind === "view" || everydayIds.has(item.id) : item.type === active));
+    if (!needle) return pool;
+    const index = buildFileSearchIndex(pool.map((item) => (item.kind === "file" ? { name: item.entry.title, path: item.entry.filePath, contentType: item.entry.source === "drive" ? item.entry.contentType : null, kind: item.entry.kind } : { name: item.view.title, path: item.view.filePath, contentType: null, kind: "canvas" as const })));
+    return searchFileIndex(index, needle).filter((hit) => hit.tier > 0).map((hit) => pool[hit.index]!);
+  }, [active, all, everydayIds, needle]);
+
+  const inner = Math.max(0, width - GRID_PAD_X * 2);
+  const columns = columnsFor(inner || 600);
+  const tileW = Math.floor((inner - TILE_GAP * (columns - 1)) / columns);
+  const now = Math.floor(Date.now() / 60000) * 60000;
+  const rows = useMemo<GridRow[]>(() => {
+    const out: GridRow[] = [];
+    const add = (items: readonly GridItem[]) => {
+      for (let i = 0; i < items.length; i += columns) out.push({ kind: "tiles", key: `tiles:${items[i]!.id}`, items: items.slice(i, i + columns) });
+    };
+    if (needle) {
+      add(shown);
+      return out;
+    }
+    for (const bucket of bucketByRecency(shown, (item) => item.timestamp, now)) {
+      out.push({ kind: "heading", key: `h:${bucket.id}`, label: t(RECENCY_LABEL_KEYS[bucket.id] ?? bucket.id), first: out.length === 0 });
+      add(bucket.items);
+    }
+    return out;
+  }, [columns, needle, now, shown, t]);
+
+  const keepPaths = useMemo(() => {
+    const found = new Set<string>();
+    for (const item of shown) {
+      if (item.kind !== "file" || item.entry.source !== "drive") continue;
+      found.add(item.entry.filePath);
+      if (item.entry.folder) found.add(folderKeepPath(item.entry.folder));
+    }
+    return [...found].sort();
+  }, [shown]);
+  useDriveKeep(keepPaths);
+  const { near, onVisibleRows } = useNearRows();
+  const typeLabel = (gt: GridType) => (gt === "views" ? t("app.apps.viewsHeading") : t(`mobile.activityHub.files.types.${gt}`));
+
+  return (
+    <col
+      id="files-grid"
+      grow={1}
+      minH={0}
+      w="full"
+      onSize={(r) => setWidth((w) => (Math.abs(w - r.w) < 0.5 ? w : r.w))}
+      onDropHover={setDragging}
+      onDropFiles={(paths) => {
+        setDragging(false);
+        if (paths.length > 0) void importDroppedMediaFiles(paths);
+      }}
+    >
+      <DropOverlay visible={dragging} />
+      <col id="files-grid-top" w="full" shrink={false} px={GRID_PAD_X} pt={14} pb={6} gap={10}>
+        <row id="files-grid-search" h={36} px={12} gap={8} align="center" radius={18} fill={g.field}>
+          <Icon icon={Icons.stella.Search} size={15} strokeWidth={1.75} color={tk.c.textMuted} />
+          <input id="files-grid-search-input" enter="none" grow={1} minW={0} h={28} value={query} placeholder={t("mobile.activityHub.files.searchPlaceholder")} placeholderColor={tk.c.textWeak} label={t("mobile.activityHub.files.searchPlaceholder")} {...look(fontSize.base, 400)} color={tk.c.textStrong} keys={["Escape"]} onInput={setQuery} onKey={() => setQuery("")} />
+        </row>
+        {present.length > 1 || all.some((item) => !everydayIds.has(item.id) && item.kind === "file") ? (
+          <row id="files-grid-types" w="full" gap={6} wrap rowGap={6}>
+            <FilterChip id="files-type-all" label={t("mobile.activityHub.files.types.all")} on={active === "all"} onPress={() => setType("all")} />
+            {present.map((gt) => (
+              <FilterChip key={gt} id={`files-type-${gt}`} label={typeLabel(gt)} on={active === gt} onPress={() => setType(active === gt ? "all" : gt)} />
+            ))}
+          </row>
+        ) : null}
+      </col>
+      {rows.length === 0 ? (
+        <col grow={1} minH={0} center>
+          {needle || active !== "all" ? (
+            <EmptyState id="files-grid-no-matches" motif="search" size="regular" title={t("shell.files.noMatches")} detail={needle ? t("shell.quotedQuery", { query: query.trim() }) : undefined} />
+          ) : (
+            <EmptyState id="files-list-empty" motif="files" size="regular" title={t("shell.files.emptyTitle")} body={t("shell.files.emptyBody")} />
+          )}
+          <col w="full" pt={16}>{footer}</col>
+        </col>
+      ) : (
+        <col id="files-grid-scroll" grow={1} minH={0} scrollY px={GRID_PAD_X} pb={18}>
+          {width > 0 ? (
+            <list key={`${columns}:${active}:${needle}`} role="list" w="full" estimate={Math.round(tileW * TILE_ASPECT) + TILE_TEXT_H + TILE_GAP} overscan={[2, 4]} growth={false} onVisibleRows={onVisibleRows}>
+              {rows.map((row, index) =>
+                row.kind === "heading" ? (
+                  <text key={row.key} role="heading" {...look(fontSize.sm, 600)} color={tk.c.textBase} pt={row.first ? 6 : 18} pb={10}>
+                    {row.label}
+                  </text>
+                ) : (
+                  <row key={row.key} w="full" gap={TILE_GAP} pb={TILE_GAP}>
+                    {row.items.map((item) =>
+                      item.kind === "file" ? (
+                        <FileTile key={item.id} entry={item.entry} width={tileW} wanted={index >= near.first && index <= near.last} now={now} />
+                      ) : (
+                        <ViewTile key={item.id} view={item.view} width={tileW} now={now} />
+                      ),
+                    )}
+                  </row>
+                ),
+              )}
+            </list>
+          ) : null}
+          <col w="full" pt={6}>{footer}</col>
+        </col>
+      )}
+    </col>
+  );
+}
 const TRASH_PEEK_ARGS = { limit: 1 };
 const VIEW_TRASH_ARGS = {};
 
@@ -780,23 +1076,6 @@ const AutomaticCopiesLink = memo(function AutomaticCopiesLink({ onPress }: { onP
   );
 });
 
-const OtherFilesLink = memo(function OtherFilesLink({ count, onPress }: { count: number; onPress: () => void }) {
-  const t = useT();
-  const tk = useTokens();
-  const l = filesLook(tk);
-  return (
-    <row id="files-other" role="button" label={t("shell.files.otherFilesLabel", { count })} title={t("shell.files.otherFilesTitle")} focusable shrink={false} align="center" gap={8} h={30} mx={10} mb={2} px={6} radius={radius.sm} hover={l.rowHover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={onPress}>
-      <Icon icon={Icons.stella.Code} size={15} strokeWidth={1.75} color={tk.c.textMuted} />
-      <text {...ROW_TEXT} grow={1} minW={0} color={tk.c.textBase} nowrap truncate>
-        {t("shell.files.otherFiles")}
-      </text>
-      <text {...META_TEXT} shrink={false} color={tk.c.textWeak} features="'tnum' 1">
-        {count}
-      </text>
-    </row>
-  );
-});
-
 const FilesSubheader = memo(function FilesSubheader({ title, onBack }: { title: string; onBack: () => void }) {
   const t = useT();
   const tk = useTokens();
@@ -814,33 +1093,26 @@ const FilesSubheader = memo(function FilesSubheader({ title, onBack }: { title: 
 export function FilesSection() {
   const t = useT();
   const entries = useWorkFileEntries();
-  const split = splitWorkFiles(entries);
-  const [otherOpen, setOtherOpen] = useViewState("files.otherOpen", false);
   const epoch = useBackendAccountEpoch();
   const [copiesFor, setCopiesFor] = useState<number | null>(null);
-  const showingOther = otherOpen && split.other.length > 0;
   return (
     <col id="work-section" grow={1} minH={0} minW={0} clip={0}>
-      <col id="work-section-body" grow={1} minH={0} minW={0} w="full" maxW={880} px={20} selfAlign="center" clip={0}>
+      <col id="work-section-body" grow={1} minH={0} minW={0} w="full" maxW={1280} selfAlign="center" clip={0}>
         {copiesFor === epoch ? (
-          <>
+          <col grow={1} minH={0} px={20}>
             <FilesSubheader title={t("shell.files.copies.title")} onBack={() => setCopiesFor(null)} />
             <AutomaticCopies />
-          </>
+          </col>
         ) : (
-          <>
-            {showingOther ? <FilesSubheader title={t("shell.files.otherFiles")} onBack={() => setOtherOpen(false)} /> : null}
-            <WorkListFilesOnly
-              key={showingOther ? "other" : "everyday"}
-              section={showingOther ? "files-other" : "files"}
-              idleContent={!showingOther && split.everyday.length === 0 && split.other.length > 0 ? <EmptyState id="files-list-only-other" motif="files" size="regular" title={t("shell.files.onlyOtherTitle")} body={t("shell.files.onlyOtherBody")} /> : null}
-              embedded={false}
-              entries={showingOther ? split.other : split.everyday}
-            />
-            {!showingOther && split.other.length > 0 ? <OtherFilesLink count={split.other.length} onPress={() => setOtherOpen(true)} /> : null}
-            {showingOther ? null : <AutomaticCopiesLink onPress={() => setCopiesFor(epoch)} />}
-            {showingOther ? null : <RecentlyDeletedLink />}
-          </>
+          <FilesGrid
+            entries={entries}
+            footer={
+              <>
+                <AutomaticCopiesLink onPress={() => setCopiesFor(epoch)} />
+                <RecentlyDeletedLink />
+              </>
+            }
+          />
         )}
       </col>
     </col>
