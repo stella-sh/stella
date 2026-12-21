@@ -231,7 +231,7 @@ const connectLink = async (ctx: OwnerContext, id: string): Promise<{ url: string
     "Too many connection attempts. Wait a moment and try again.",
   );
   requireGoogleService(ctx, id);
-  return { url: await stellaGoogleConnectUrl(ctx) };
+  return { url: await stellaGoogleConnectUrl(ctx, { service: id }) };
 };
 
 const listConnections = (ctx: OwnerContext): IntegrationCalls["integrations.connections"]["result"] => {
@@ -868,7 +868,7 @@ const decideConnectRequest = async (
   let url: string;
   try {
     requireGoogleService(ctx, current.integrationId);
-    url = await stellaGoogleConnectUrl(ctx);
+    url = await stellaGoogleConnectUrl(ctx, { service: current.integrationId });
   } catch (error) {
     if (error instanceof RpcError) throw error;
     console.error(JSON.stringify({

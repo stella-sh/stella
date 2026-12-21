@@ -3,6 +3,7 @@ import { GOOGLE_OAUTH_CALLBACK_PATH } from "@stella/contracts/backend/integratio
 import {
   GOOGLE_OAUTH_SCOPES,
   GOOGLE_OAUTH_STATE_TTL_MS,
+  GOOGLE_SERVICES,
   GOOGLE_STATE_KIND,
   GoogleApiError,
   buildGoogleAuthorizationUrl,
@@ -157,15 +158,20 @@ export const stellaGoogleAvailable = (env: Cloudflare.Env): boolean => {
   return available;
 };
 
-export const stellaGoogleConnectUrl = async (ctx: OwnerContext, options: { loginHint?: string } = {}): Promise<string> => {
+export const stellaGoogleConnectUrl = async (
+  ctx: OwnerContext,
+  options: { loginHint?: string; service?: string } = {},
+): Promise<string> => {
   const { client, redirectUri } = requireClient(ctx.env);
   const nonce = crypto.randomUUID();
   const expiresAt = ctx.now + GOOGLE_OAUTH_STATE_TTL_MS;
   ctx.db.run("DELETE FROM oauth_nonces WHERE expires_at <= ?", ctx.now);
   ctx.db.run(
-    "INSERT INTO oauth_nonces (nonce, kind, data, expires_at) VALUES (?, ?, NULL, ?)",
+    "INSERT INTO oauth_nonces (nonce, kind, data, expires_at) VALUES (?, ?, ?, ?)",
     nonce,
     GOOGLE_STATE_KIND,
+    // The service this sign-in is for: its callback connects nothing unless that service was ticked.
+    options.service && googleServiceOf(options.service) ? JSON.stringify({ service: options.service }) : null,
     expiresAt,
   );
   const state = await signOAuthState(ctx.env, { ownerId: ctx.ownerId, kind: GOOGLE_STATE_KIND, nonce, exp: expiresAt });
@@ -188,13 +194,31 @@ const parseComplete = object({
   error: optional(string({ max: 512 })),
 });
 
+/** Services a grant's scopes cover, by id (`gmail`, `googlecalendar`). */
+export const googleServicesOf = (scopes: readonly string[]): string[] =>
+  GOOGLE_SERVICES.filter((service) => scopes.includes(service.scope)).map((service) => service.id);
+
+const requestedServiceOf = (data: string | null): string | undefined => {
+  try {
+    const service = (JSON.parse(data ?? "null") as { service?: unknown } | null)?.service;
+    return typeof service === "string" && googleServiceOf(service) ? service : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+export type StellaGoogleOAuthOutcome =
+  | { email: string; connectCode: string; services: string[] }
+  /** Nothing connected: the asked service (or, for a sign-in that asked none, every service) wasn't ticked. */
+  | { email: string; missing: { service?: string; name?: string }; retryUrl: string };
+
 export const completeStellaGoogleOAuth = async (
   ctx: OwnerContext,
   raw: unknown,
-): Promise<{ email: string; connectCode: string }> => {
+): Promise<StellaGoogleOAuthOutcome> => {
   const args = parseComplete(raw);
-  const nonce = ctx.db.one<{ expires_at: number }>(
-    "SELECT expires_at FROM oauth_nonces WHERE nonce = ? AND kind = ?",
+  const nonce = ctx.db.one<{ expires_at: number; data: string | null }>(
+    "SELECT expires_at, data FROM oauth_nonces WHERE nonce = ? AND kind = ?",
     args.nonce,
     GOOGLE_STATE_KIND,
   );
@@ -218,7 +242,26 @@ export const completeStellaGoogleOAuth = async (
   const identity = await readGoogleIdentity(accessToken);
   if (!identity) throw new RpcError("BAD_REQUEST", "Couldn't read which Google account this is. Try again.");
   const granted = parseGoogleScope(token.body.scope);
-  const scopes = granted.length > 0 ? granted : [...GOOGLE_OAUTH_SCOPES];
+  // Google always lists what was granted; an empty list is treated as nothing granted, never as everything.
+  const scopes = granted;
+  const requested = requestedServiceOf(nonce.data);
+  const services = googleServicesOf(scopes);
+  const missing = requested ? !services.includes(requested) : services.length === 0;
+  // Service names only: never the account, its tokens or anything from a chat.
+  console.log(JSON.stringify({
+    event: "google_signin_services",
+    requested: requested ?? null,
+    granted: services,
+    outcome: missing ? (requested ? "requested_not_granted" : "none_granted") : "claim_issued",
+  }));
+  if (missing) {
+    // Google's token is not kept, and nothing is revoked: the account's earlier grant must stay as it is.
+    return {
+      email: identity.email,
+      missing: requested ? { service: requested, name: googleServiceOf(requested)!.name } : {},
+      retryUrl: await stellaGoogleConnectUrl(ctx, { loginHint: identity.email, ...(requested ? { service: requested } : {}) }),
+    };
+  }
   const connectCode = issueOAuthClaim(ctx, "google", {
     email: identity.email,
     googleUserId: identity.googleUserId,
@@ -227,10 +270,13 @@ export const completeStellaGoogleOAuth = async (
     scopes,
     accessTokenExpiresAt: expiresAtOf(token.body.expires_in, Date.now()),
   });
-  return { email: identity.email, connectCode };
+  return { email: identity.email, connectCode, services };
 };
 
-export const finishStellaGoogleConnect = (ctx: OwnerContext, connectCode: string): { email: string } => {
+export const finishStellaGoogleConnect = (
+  ctx: OwnerContext,
+  connectCode: string,
+): { email: string; services: string[] } => {
   enforceOwnerRateLimit(
     ctx.db,
     ctx.now,
@@ -251,6 +297,12 @@ export const finishStellaGoogleConnect = (ctx: OwnerContext, connectCode: string
     ? claim.scopes.filter((scope): scope is string => typeof scope === "string")
     : [...GOOGLE_OAUTH_SCOPES];
   const now = Date.now();
+  // A working account keeps everything if its owner signs in again with fewer boxes ticked:
+  // its stored grant still holds those services, so it is left as it is.
+  const existing = currentRow(ctx.db, email);
+  if (existing && existing.needs_reconnect === 0 && scopesOf(existing).some((scope) => !scopes.includes(scope))) {
+    return { email, services: googleServicesOf(scopesOf(existing)) };
+  }
   const first = !hasStellaGoogleAccounts(ctx.db);
   const firstGmail = scopes.includes(googleServiceOf("gmail")!.scope) && stellaGoogleAccounts(ctx.db, "gmail").length === 0;
   ctx.db.run(
@@ -275,7 +327,7 @@ export const finishStellaGoogleConnect = (ctx: OwnerContext, connectCode: string
     crypto.randomUUID(),
   );
   if (firstGmail) ctx.db.run("DELETE FROM google_service_defaults WHERE integration_id = 'gmail' AND email IS NULL");
-  return { email };
+  return { email, services: googleServicesOf(scopes) };
 };
 
 const refreshing = new Map<string, Promise<string>>();
