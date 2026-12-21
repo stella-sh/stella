@@ -35,7 +35,7 @@ import { capabilitySigningKey } from "../capability-signer.js";
 import { admitDeviceKey } from "../devices/device-key-pins.js";
 import { clientIp, rateKeyForIp } from "../http/client-ip.js";
 import { ownerModeEnabled } from "../selfhost/owner-mode.js";
-import { searchWeb, webSearchMaxCostMicroCents } from "../web-search.js";
+import { searchWeb, webSearchRoute } from "../web-search.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Apps stop waiting for a trial after 15 seconds. */
@@ -315,7 +315,8 @@ export async function handleAnonTrialSearchRoute(
   try {
     const trial = await trialFor(env, db, { deviceKeyHash: verified.deviceKeyHash, machine: body.machine, request, now });
     if (typeof trial === "string") return refuse(trial);
-    const maxCost = webSearchMaxCostMicroCents(env);
+    const route = webSearchRoute(env, "free");
+    const maxCost = route.maxCostMicroCents;
     if (finished(trial, now) || BUDGET_MICRO_CENTS - trial.spent_micro_cents < maxCost) {
       return refuse("finished");
     }
@@ -339,7 +340,7 @@ export async function handleAnonTrialSearchRoute(
     if (!held) return refuse("finished");
     let outcome: Awaited<ReturnType<typeof searchWeb>>;
     try {
-      outcome = await searchWeb(env, {
+      outcome = await searchWeb(env, route, {
         query,
         ...(category ? { category } : {}),
         signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),

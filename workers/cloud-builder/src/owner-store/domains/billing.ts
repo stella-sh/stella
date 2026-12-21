@@ -623,6 +623,9 @@ export const recordBillingIdentity = (
   updateAccount(ctx.db, { is_anonymous: 0, identity_level: level });
 };
 
+export const billingSubscribed = (ctx: { db: OwnerDbReader; now: number }): boolean =>
+  hasLiveSubscription(readAccount(ctx.db, ctx.now));
+
 export const billingPaying = (ctx: { db: OwnerDbReader; now: number }): boolean =>
   isPaying(readAccount(ctx.db, ctx.now));
 
