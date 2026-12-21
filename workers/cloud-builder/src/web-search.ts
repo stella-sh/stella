@@ -25,6 +25,10 @@ export type WebSearchOutcome = {
   billing?: { provider: string; sku: string; basis: CostBasis; outcome: CostOutcome };
 };
 
+// Parallel charges per request; only pass the cost on when the user got results.
+export const webSearchChargeMicroCents = (outcome: WebSearchOutcome): number =>
+  outcome.billing?.provider === "parallel" && outcome.result.results.length === 0 ? 0 : outcome.costMicroCents;
+
 const providerOf = (env: Cloudflare.Env): Provider => {
   const named = (
     env as { WEB_SEARCH_PROVIDER?: string }
@@ -292,16 +296,20 @@ type ParallelHit = {
   favicon_url?: string | null;
 };
 
+const PARALLEL_UNAVAILABLE = "Web search is temporarily unavailable. Try again in a moment.";
+const PARALLEL_TIMEOUT = "Web search took too long. Try again in a moment.";
+
 const searchParallel = async (
   env: Cloudflare.Env,
   route: SearchRoute,
   query: string,
   category: string | undefined,
-  signal: AbortSignal,
+  callerSignal: AbortSignal,
 ): Promise<WebSearchOutcome> => {
   const key = configured(env, "PARALLEL_API_KEY");
-  if (!key) return failed("WebSearch is not configured on this server.");
-  if (signal.aborted) return failed("WebSearch timed out.");
+  if (!key) return failed(PARALLEL_UNAVAILABLE);
+  const signal = AbortSignal.any([callerSignal, AbortSignal.timeout(12_000)]);
+  if (signal.aborted) return failed(PARALLEL_TIMEOUT);
   const { provider, sku, maxCostMicroCents: costMicroCents } = route;
   let answered = false;
   try {
@@ -323,7 +331,7 @@ const searchParallel = async (
     answered = response.ok;
     if (!answered) {
       await response.body?.cancel().catch(() => undefined);
-      return failed(`WebSearch failed (${response.status}).`);
+      return failed(response.status === 429 ? "Web search is busy. Try again in a minute." : PARALLEL_UNAVAILABLE);
     }
     const data = JSON.parse(await readBody(response)) as { results: ParallelHit[] };
     const terms = queryTerms(query);
@@ -343,8 +351,8 @@ const searchParallel = async (
       billing: { provider, sku, basis: "estimated", outcome: "succeeded" },
     };
   } catch {
-    if (signal.aborted) return failed("WebSearch timed out.", { provider, sku, costMicroCents, outcome: "aborted" });
-    return failed("WebSearch failed.", answered ? { provider, sku, costMicroCents, outcome: "failed" } : undefined);
+    if (signal.aborted) return failed(PARALLEL_TIMEOUT, { provider, sku, costMicroCents, outcome: "aborted" });
+    return failed(PARALLEL_UNAVAILABLE, answered ? { provider, sku, costMicroCents, outcome: "failed" } : undefined);
   }
 };
 

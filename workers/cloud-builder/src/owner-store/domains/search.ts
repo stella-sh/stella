@@ -1,6 +1,6 @@
 import type { SearchCalls } from "@stella/contracts/backend/search";
 import { TARIFF_VERSION } from "@stella/contracts/billing-tariffs";
-import { searchWeb, webSearchRoute } from "../../web-search.js";
+import { searchWeb, webSearchChargeMicroCents, webSearchRoute } from "../../web-search.js";
 import { object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
@@ -54,7 +54,7 @@ const webSearch = async (
     { ...ctx, now: Date.now() },
     {
       receiptId: id,
-      chargeMicroCents: outcome.costMicroCents,
+      chargeMicroCents: webSearchChargeMicroCents(outcome),
       reservationId: id,
       release: true,
       ...(outcome.billing
