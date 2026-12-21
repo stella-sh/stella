@@ -85,8 +85,9 @@ export async function redeemConnectClaim(code: string, service?: string): Promis
     if (!bound) return failed(translateNow("cloudConnector.googleClaim.signInFirst"));
     const client = bound.newClient();
     let email: string;
+    let services: string[] | undefined;
     try {
-      ({ email } = await client.call("integrations.finishConnect", { connectCode: code }));
+      ({ email, services } = await client.call("integrations.finishConnect", { connectCode: code }));
     } catch (error) {
       const rejected = error instanceof BackendRequestError && error.code === "CONFLICT";
       const unreachable = !(error instanceof BackendRequestError) || error.retryable;
@@ -101,7 +102,8 @@ export async function redeemConnectClaim(code: string, service?: string): Promis
         ),
       );
     }
-    const granted = await grantedServices(client, email);
+    // Older servers don't say what was granted: ask for the connections instead.
+    const granted = services ?? (await grantedServices(client, email));
     if (granted && (granted.length === 0 || (service && !granted.includes(service)))) {
       console.warn(`[connect] Google connected without ${granted.length === 0 ? "any service" : service}`);
       return failed(translateNow(service === "gmail" && granted.length > 0 ? "cloudConnector.googleClaim.gmailNotAllowed" : "cloudConnector.googleClaim.nothingAllowed"));
