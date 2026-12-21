@@ -1,12 +1,12 @@
 export const ASSISTANT_AGENT_KEYS = ["orchestrator", "general"] as const;
 
 export const DEFAULT_MODEL_BY_PROVIDER: Readonly<Record<string, string>> = {
-  openai: "openai/gpt-5.5",
+  openai: "openai/gpt-6.2-sol",
   anthropic: "anthropic/claude-opus-5-6",
-  google: "google/gemini-3.1-pro",
-  meta: "meta/muse-spark-1.2",
+  google: "google/gemini-4-neon",
+  meta: "meta/muse-spark-1.3",
   openrouter: "openrouter/anthropic/claude-opus-5.6",
-  xai: "xai/grok-4.5",
+  xai: "xai/grok-4.7",
 };
 
 export const API_KEY_PROVIDERS = [

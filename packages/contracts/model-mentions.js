@@ -8,7 +8,7 @@ export function normalizeDelegatedModelMention(mention) {
     if (lower === "stella")
         return "stella";
     if (lower === "xai" || lower === "grok")
-        return "xai/grok-4.5";
+        return "xai/grok-4.7";
     if (lower === "chatgpt")
         return "codex";
     if (lower === "codex" || lower === "codex-cli")

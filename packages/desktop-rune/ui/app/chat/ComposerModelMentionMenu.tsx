@@ -56,7 +56,7 @@ export const COMPOSER_ENGINE_MENTION_OPTIONS: readonly ComposerModelMentionOptio
       value: "xai",
       label: "xAI",
       brand: "xai",
-      searchTerms: ["grok", "grok 4.5"],
+      searchTerms: ["grok", "grok 4.7"],
     },
   ];
 
@@ -69,7 +69,7 @@ export function resolveCurrentModelMentionValue(
       preferences.modelOverrides.general ??
       "";
     if (selectedModel.startsWith("antigravity/")) return "antigravity";
-    return selectedModel === "xai/grok-4.5" ? "xai" : "stella";
+    return selectedModel.startsWith("xai/") ? "xai" : "stella";
   }
   if (preferences?.agentRuntimeEngine === "codex_cli") return "chatgpt";
   if (preferences?.agentRuntimeEngine === "claude_code_local") {
