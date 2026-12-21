@@ -71,7 +71,43 @@ const MAX_STEP_ROWS = 60;
 const TRACE_RATE = { count: 300, windowMs: 60_000 };
 const TRACE_KEEP_MS = 24 * 60 * 60 * 1000;
 const MAX_TRACE_ROWS = 60;
+const TRACE_PERSIST_MS = 30_000;
+const TRACE_PRUNE_MS = 10 * 60_000;
+const TRACE_MEM_KEY = "activity.trace.mem";
+const TRACE_PRUNE_AT_KEY = "activity.trace.prunedAt";
 const LEGACY_BOARD_MAX_OPS = 20;
+
+export type LiveTraceEntry = {
+  trace: TaskTrace;
+  updatedAt: number;
+  persistedAt: number;
+};
+
+type TraceMemoryMap = Map<string, Map<string, LiveTraceEntry>>;
+
+export const getLiveTraceMap = (db: OwnerDbReader): TraceMemoryMap | undefined =>
+  (db as { memory?: Map<string, unknown> }).memory?.get(TRACE_MEM_KEY) as TraceMemoryMap | undefined;
+
+const ensureLiveTraceMap = (db: OwnerDb): TraceMemoryMap | undefined => {
+  if (!db.memory) return undefined;
+  let map = db.memory.get(TRACE_MEM_KEY) as TraceMemoryMap | undefined;
+  if (!map) {
+    map = new Map();
+    db.memory.set(TRACE_MEM_KEY, map);
+  }
+  return map;
+};
+
+export const readLiveTraceEntry = (
+  db: OwnerDbReader,
+  conversationId: string,
+  agentId: string,
+  now: number,
+): LiveTraceEntry | undefined => {
+  const entry = getLiveTraceMap(db)?.get(conversationId)?.get(agentId);
+  if (!entry || entry.updatedAt <= now - TRACE_KEEP_MS) return undefined;
+  return entry;
+};
 
 const conversationArg = string({ min: 1, max: 160, pattern: CONVERSATION_PATTERN });
 
@@ -85,15 +121,30 @@ export const parseJson = <T>(text: string | null | undefined, fallback: T): T =>
 };
 
 const readTrace = (db: OwnerDbReader, conversationId: string, now: number): ActivitySnapshot["trace"] => {
-  const trace: ActivitySnapshot["trace"] = {};
-  for (const row of db.all<{ agent_id: string; trace_json: string }>(
-    "SELECT agent_id, trace_json FROM activity_trace WHERE conversation_id = ? AND updated_at > ? ORDER BY updated_at DESC LIMIT ?",
+  const cutoff = now - TRACE_KEEP_MS;
+  const merged = new Map<string, { trace: TaskTrace; updatedAt: number }>();
+  for (const row of db.all<{ agent_id: string; trace_json: string; updated_at: number }>(
+    "SELECT agent_id, trace_json, updated_at FROM activity_trace WHERE conversation_id = ? AND updated_at > ? ORDER BY updated_at DESC LIMIT ?",
     conversationId,
-    now - TRACE_KEEP_MS,
+    cutoff,
     MAX_TRACE_ROWS,
   )) {
     const parsed = parseJson<TaskTrace | null>(row.trace_json, null);
-    if (parsed) trace[row.agent_id] = parsed;
+    if (parsed) merged.set(row.agent_id, { trace: parsed, updatedAt: row.updated_at });
+  }
+  const liveConv = getLiveTraceMap(db)?.get(conversationId);
+  if (liveConv) {
+    for (const [agentId, entry] of liveConv) {
+      if (entry.updatedAt <= cutoff) continue;
+      const prev = merged.get(agentId);
+      if (!prev || entry.updatedAt >= prev.updatedAt) {
+        merged.set(agentId, { trace: entry.trace, updatedAt: entry.updatedAt });
+      }
+    }
+  }
+  const trace: ActivitySnapshot["trace"] = {};
+  for (const [agentId, row] of [...merged.entries()].sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, MAX_TRACE_ROWS)) {
+    trace[agentId] = row.trace;
   }
   return trace;
 };
@@ -160,14 +211,19 @@ export const applyTrace = (
   ctx: OwnerCoreContext,
   args: { conversationId: string; agentId: string; line?: string; lineAt?: number; times: number[] },
 ): { ok: true } => {
-  const current = parseJson<TaskTrace | null>(
-    ctx.db.one<{ trace_json: string }>(
-      "SELECT trace_json FROM activity_trace WHERE conversation_id = ? AND agent_id = ?",
-      args.conversationId,
-      args.agentId,
-    )?.trace_json,
-    null,
-  );
+  const liveMap = ensureLiveTraceMap(ctx.db);
+  let convMap = liveMap?.get(args.conversationId);
+  const cached = convMap?.get(args.agentId);
+  const current = cached
+    ? cached.trace
+    : parseJson<TaskTrace | null>(
+        ctx.db.one<{ trace_json: string }>(
+          "SELECT trace_json FROM activity_trace WHERE conversation_id = ? AND agent_id = ?",
+          args.conversationId,
+          args.agentId,
+        )?.trace_json,
+        null,
+      );
   const line = args.line === undefined ? undefined : plainLine(args.line).slice(0, TRACE_LIMITS.maxLineChars);
   const lineAt = Math.min(args.lineAt ?? ctx.now, ctx.now);
   const newer = line !== undefined && line !== "" && !(current?.lineAt !== undefined && lineAt < current.lineAt);
@@ -175,15 +231,38 @@ export const applyTrace = (
     ...(newer ? { line, lineAt } : current?.line ? { line: current.line, ...(current.lineAt ? { lineAt: current.lineAt } : {}) } : {}),
     ...addTraceTimes(current ?? undefined, args.times, ctx.now),
   };
-  ctx.db.run(
-    `INSERT INTO activity_trace (conversation_id, agent_id, trace_json, updated_at) VALUES (?, ?, ?, ?)
-     ON CONFLICT (conversation_id, agent_id) DO UPDATE SET trace_json = excluded.trace_json, updated_at = excluded.updated_at`,
-    args.conversationId,
-    args.agentId,
-    JSON.stringify(next),
-    ctx.now,
-  );
-  ctx.db.run("DELETE FROM activity_trace WHERE updated_at < ?", ctx.now - TRACE_KEEP_MS);
+  const shouldPersist = !liveMap || !cached || ctx.now - cached.persistedAt >= TRACE_PERSIST_MS;
+  if (liveMap) {
+    if (!convMap) {
+      if (liveMap.size >= 64) liveMap.clear();
+      convMap = new Map();
+      liveMap.set(args.conversationId, convMap);
+    }
+    if (convMap.size >= MAX_TRACE_ROWS * 2 && !convMap.has(args.agentId)) {
+      const oldestKey = convMap.keys().next().value;
+      if (oldestKey !== undefined) convMap.delete(oldestKey);
+    }
+    convMap.set(args.agentId, {
+      trace: next,
+      updatedAt: ctx.now,
+      persistedAt: shouldPersist ? ctx.now : cached!.persistedAt,
+    });
+  }
+  if (shouldPersist) {
+    ctx.db.run(
+      `INSERT INTO activity_trace (conversation_id, agent_id, trace_json, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (conversation_id, agent_id) DO UPDATE SET trace_json = excluded.trace_json, updated_at = excluded.updated_at`,
+      args.conversationId,
+      args.agentId,
+      JSON.stringify(next),
+      ctx.now,
+    );
+    const lastPruned = ctx.db.memory?.get(TRACE_PRUNE_AT_KEY);
+    if (typeof lastPruned !== "number" || ctx.now - lastPruned >= TRACE_PRUNE_MS) {
+      ctx.db.run("DELETE FROM activity_trace WHERE updated_at < ?", ctx.now - TRACE_KEEP_MS);
+      ctx.db.memory?.set(TRACE_PRUNE_AT_KEY, ctx.now);
+    }
+  }
   return { ok: true };
 };
 
@@ -222,6 +301,7 @@ const traceLimited = (ctx: OwnerCoreContext, args: TraceArgs) => {
 };
 
 export const deleteConversationActivity = (db: OwnerDb, conversationId: string): void => {
+  getLiveTraceMap(db)?.delete(conversationId);
   db.run("DELETE FROM activity_steps WHERE conversation_id = ?", conversationId);
   db.run("DELETE FROM activity_trace WHERE conversation_id = ?", conversationId);
 };
@@ -258,6 +338,7 @@ export const createActivityDomain = <C extends OwnerCoreContext = OwnerCoreConte
       "activity.trace": (ctx: C, args: unknown) => traceLimited(ctx, traceArgs(args) as TraceArgs),
     },
     purge: (ctx: C) => {
+      getLiveTraceMap(ctx.db)?.clear();
       ctx.db.run("DELETE FROM activity_steps");
       ctx.db.run("DELETE FROM activity_trace");
       return { pending: false };

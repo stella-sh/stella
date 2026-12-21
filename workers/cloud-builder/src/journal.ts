@@ -1544,15 +1544,18 @@ export class Journal {
         input.writerKey,
       );
       if (result.inserted) {
-        this.transcriptSearch.index({
-          seq: result.seq,
-          turnId: input.turnId,
-          role: input.role,
-          createdAt,
-          hidden: input.hidden === true,
-          spillKey: input.spillKey ?? null,
-          payload: input.message,
-        });
+        this.transcriptSearch.index(
+          {
+            seq: result.seq,
+            turnId: input.turnId,
+            role: input.role,
+            createdAt,
+            hidden: input.hidden === true,
+            spillKey: input.spillKey ?? null,
+            payload: input.message,
+          },
+          { fresh: true },
+        );
       }
       return result;
     });
@@ -2585,6 +2588,23 @@ export class Journal {
   setTurnTerminal(turnId: string, kind: TurnPhase, now: number): void {
     this.sql.exec(
       `UPDATE turns SET state = 'terminal', terminal_kind = ?, updated_at = ? WHERE turn_id = ? AND (state <> 'terminal' OR terminal_kind IS NULL)`,
+      kind,
+      now,
+      turnId,
+    );
+  }
+
+  finishTurnSpan(turnId: string, firstSeq: number, lastSeq: number, kind: TurnPhase, now: number): void {
+    this.sql.exec(
+      `UPDATE turns
+          SET first_seq = COALESCE(first_seq, ?),
+              last_seq = ?,
+              state = CASE WHEN state <> 'terminal' OR terminal_kind IS NULL THEN 'terminal' ELSE state END,
+              terminal_kind = COALESCE(terminal_kind, ?),
+              updated_at = CASE WHEN state <> 'terminal' OR terminal_kind IS NULL THEN ? ELSE updated_at END
+        WHERE turn_id = ?`,
+      firstSeq,
+      lastSeq,
       kind,
       now,
       turnId,

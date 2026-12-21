@@ -1614,7 +1614,6 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
         });
         if (firstSeq === null) firstSeq = row.seq;
         lastSeq = row.seq;
-        this.journal.setTurnSpan(turnId, row.seq);
         if (row.inserted) this.publish(row.record);
       }
       const terminal = this.journal.appendTurn({
@@ -1632,8 +1631,7 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
       });
       if (firstSeq === null) firstSeq = terminal.seq;
       lastSeq = terminal.seq;
-      this.journal.setTurnSpan(turnId, terminal.seq);
-      this.journal.setTurnTerminal(turnId, terminalPhase, terminalAt);
+      this.journal.finishTurnSpan(turnId, firstSeq, lastSeq, terminalPhase, terminalAt);
       if (terminal.inserted) this.publish(terminal.record);
       if (terminal.inserted && terminalPhase === "completed") this.noteAnsweredBy(lease);
     } catch (error) {

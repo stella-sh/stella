@@ -172,8 +172,8 @@ export class TranscriptSearchIndex {
     );
   }
 
-  index(row: TranscriptSearchRow): void {
-    this.remove(row.seq);
+  index(row: TranscriptSearchRow, options?: { fresh?: boolean }): void {
+    if (!options?.fresh) this.remove(row.seq);
     const raw = extractSearchText(row.payload);
     const kind = historySearchKind(row.role, row.hidden, raw);
     if (!kind) return;

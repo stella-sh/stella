@@ -1,7 +1,7 @@
 import type { ActivitySnapshot, TaskStep, TaskTrace } from "@stella/contracts/backend/activity";
-import { applyTrace, applySteps, createActivityDomain, readActivity as readStoredActivity } from "@stella/owner-store/domains/activity";
+import { applyTrace, applySteps, createActivityDomain, getLiveTraceMap, readActivity as readStoredActivity, readLiveTraceEntry } from "@stella/owner-store/domains/activity";
 import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
-import { registerIncrementalView, withWriteScope, type FlushDelta } from "../store.js";
+import { markDirtyTable, registerIncrementalView, withWriteScope, type FlushDelta } from "../store.js";
 import { RpcError } from "../errors.js";
 
 const refusePrivate = (conversationId: string | null | undefined): void => {
@@ -34,7 +34,11 @@ const scopedWrite = <A, R>(table: "activity_steps" | "activity_trace", write: (c
     const keys = typeof agentId === "string" && agentId.length > 0
       ? [`conv:${conversationId}`, `agent:${conversationId}:${agentId}`]
       : [`conv:${conversationId}`];
-    return withWriteScope(ctx.db, [{ table, keys }], () => write(ctx, args));
+    return withWriteScope(ctx.db, [{ table, keys }], () => {
+      const result = write(ctx, args);
+      if (table === "activity_trace") markDirtyTable(ctx.db, table, keys);
+      return result;
+    });
   };
 
 const ACTIVITY_PRIVATE_TRACE_PURGE_MIGRATION = {
@@ -146,6 +150,16 @@ registerIncrementalView<{ conversationId: string }, ActivitySnapshot, Incrementa
         const parsed = parseJsonSafe<TaskTrace | null>(row.trace_json, null);
         if (parsed) trace.set(row.agent_id, { agentId: row.agent_id, trace: parsed, updatedAt: row.updated_at });
       }
+      const liveConv = getLiveTraceMap(ctx.db)?.get(args.conversationId);
+      if (liveConv) {
+        for (const [agentId, entry] of liveConv) {
+          if (entry.updatedAt <= now - TRACE_KEEP_MS) continue;
+          const prev = trace.get(agentId);
+          if (!prev || entry.updatedAt >= prev.updatedAt) {
+            trace.set(agentId, { agentId, trace: entry.trace, updatedAt: entry.updatedAt });
+          }
+        }
+      }
       const stepRows = ctx.db.all<{ agent_id: string; steps_json: string; updated_at: number }>(
         "SELECT agent_id, steps_json, updated_at FROM activity_steps WHERE conversation_id = ? AND updated_at > ? ORDER BY updated_at DESC LIMIT ?",
         args.conversationId,
@@ -179,23 +193,34 @@ registerIncrementalView<{ conversationId: string }, ActivitySnapshot, Incrementa
       if (delta.written.has("activity_trace")) {
         const dirtyAgents = extractDirtyAgents(delta, "activity_trace", args.conversationId);
         if (dirtyAgents === null) return null;
-        const placeholders = dirtyAgents.map(() => "?").join(", "); // sql-binds: dirtyAgents bounded to <= 50 by extractDirtyAgents
-        const found = new Set<string>();
-        for (const row of ctx.db.all<{ agent_id: string; trace_json: string; updated_at: number }>(
-          `SELECT agent_id, trace_json, updated_at FROM activity_trace WHERE conversation_id = ? AND agent_id IN (${placeholders})`,
-          args.conversationId,
-          ...dirtyAgents,
-        )) {
-          found.add(row.agent_id);
-          const parsed = row.updated_at > now - TRACE_KEEP_MS ? parseJsonSafe<TaskTrace | null>(row.trace_json, null) : null;
-          if (parsed) {
-            nextTrace.set(row.agent_id, { agentId: row.agent_id, trace: parsed, updatedAt: row.updated_at });
-          } else if (nextTrace.delete(row.agent_id) && prev.traceCapped) {
-            return null;
+        const missingFromMemory: string[] = [];
+        for (const agentId of dirtyAgents) {
+          const live = readLiveTraceEntry(ctx.db, args.conversationId, agentId, now);
+          if (live) {
+            nextTrace.set(agentId, { agentId, trace: live.trace, updatedAt: live.updatedAt });
+          } else {
+            missingFromMemory.push(agentId);
           }
         }
-        for (const a of dirtyAgents) {
-          if (!found.has(a) && nextTrace.delete(a) && prev.traceCapped) return null;
+        if (missingFromMemory.length > 0) {
+          const placeholders = missingFromMemory.map(() => "?").join(", "); // sql-binds: missingFromMemory bounded to <= 50 by extractDirtyAgents
+          const found = new Set<string>();
+          for (const row of ctx.db.all<{ agent_id: string; trace_json: string; updated_at: number }>(
+            `SELECT agent_id, trace_json, updated_at FROM activity_trace WHERE conversation_id = ? AND agent_id IN (${placeholders})`,
+            args.conversationId,
+            ...missingFromMemory,
+          )) {
+            found.add(row.agent_id);
+            const parsed = row.updated_at > now - TRACE_KEEP_MS ? parseJsonSafe<TaskTrace | null>(row.trace_json, null) : null;
+            if (parsed) {
+              nextTrace.set(row.agent_id, { agentId: row.agent_id, trace: parsed, updatedAt: row.updated_at });
+            } else if (nextTrace.delete(row.agent_id) && prev.traceCapped) {
+              return null;
+            }
+          }
+          for (const a of missingFromMemory) {
+            if (!found.has(a) && nextTrace.delete(a) && prev.traceCapped) return null;
+          }
         }
       }
 

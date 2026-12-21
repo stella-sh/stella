@@ -381,6 +381,11 @@ export const addWriteScope = (db: OwnerDb, table: string, keys: readonly string[
   store.addDirtyScopeKeys(table, keys);
 };
 
+export const markDirtyTable = (db: OwnerDb, table: string, keys?: readonly string[]): void => {
+  const store = db.memory ? storeByMemory.get(db.memory) : undefined;
+  store?.markTableDirty(table, keys);
+};
+
 export const withWriteScope = <T>(
   db: OwnerDb,
   scopes: readonly WriteScopeHint[],
@@ -725,6 +730,25 @@ export class OwnerStore {
   private writesOnlyJobs(query: string): boolean {
     const targets = this.writeTables.get(query);
     return Array.isArray(targets) && targets.length > 0 && targets.every((table) => table === "owner_jobs");
+  }
+
+  markTableDirty(table: string, keys?: readonly string[]): void {
+    const normalized = table.toLowerCase();
+    if (this.nonViewTables.has(normalized)) return;
+    this.dirty = true;
+    if (this.dirtyTables === null) return;
+    this.dirtyTables.add(normalized);
+    if (!keys || keys.length === 0) {
+      this.dirtyTableScopes.set(normalized, null);
+      return;
+    }
+    const existing = this.dirtyTableScopes.get(normalized);
+    if (existing === null) return;
+    if (existing === undefined) {
+      this.dirtyTableScopes.set(normalized, new Set(keys));
+    } else {
+      for (const k of keys) existing.add(k);
+    }
   }
 
   private noteWrite(query: string, params: readonly SqlValue[] = []): void {
@@ -1645,37 +1669,12 @@ export class OwnerStore {
       this.setCachedViewSnapshot(evalKey, cached);
       return cached;
     }
-    const row = this.sql
-      .exec<{ hash: string; rows: string }>("SELECT hash, rows FROM owner_live_snapshots WHERE eval_key = ?", evalKey)
-      .toArray()[0];
-    let snapshot: ViewSnapshot | null = null;
-    if (row) {
-      try {
-        snapshot = { hash: row.hash, rows: JSON.parse(row.rows) as LiveRowsSnapshot };
-      } catch {
-        snapshot = null;
-      }
-    }
-    this.setCachedViewSnapshot(evalKey, snapshot);
-    return snapshot;
+    return null;
   }
 
-  private keepViewSnapshot(evalKey: string, view: string, snapshot: ViewSnapshot): void {
+  private keepViewSnapshot(evalKey: string, _view: string, snapshot: ViewSnapshot): void {
     if (this.viewSnapshot(evalKey)?.hash === snapshot.hash) return;
     this.setCachedViewSnapshot(evalKey, snapshot);
-    this.sql.exec(
-      `INSERT INTO owner_live_snapshots (eval_key, view, hash, rows) VALUES (?, ?, ?, ?)
-       ON CONFLICT (eval_key) DO UPDATE SET view = excluded.view, hash = excluded.hash, rows = excluded.rows`,
-      evalKey,
-      view,
-      snapshot.hash,
-      JSON.stringify(snapshot.rows),
-    );
-    this.snapshotWrites += 1;
-    if (this.snapshotWrites >= LIVE_SNAPSHOTS_PRUNE_INTERVAL) {
-      this.snapshotWrites = 0;
-      this.pruneSnapshotTable();
-    }
   }
 
   private activeEvalKeys(): Set<string> {
@@ -1739,21 +1738,11 @@ export class OwnerStore {
       if (candidates.size === 0) return;
       const watched = this.activeEvalKeys();
       for (const evalKey of candidates) {
-        if (watched.has(evalKey)) continue;
-        this.viewSnapshots.delete(evalKey);
-        this.sql.exec("DELETE FROM owner_live_snapshots WHERE eval_key = ?", evalKey);
+        if (!watched.has(evalKey)) this.viewSnapshots.delete(evalKey);
       }
       return;
     }
     const watched = this.activeEvalKeys();
-    const rows = this.sql
-      .exec<{ eval_key: string }>("SELECT eval_key FROM owner_live_snapshots")
-      .toArray();
-    for (const row of rows) {
-      if (watched.has(row.eval_key)) continue;
-      this.viewSnapshots.delete(row.eval_key);
-      this.sql.exec("DELETE FROM owner_live_snapshots WHERE eval_key = ?", row.eval_key);
-    }
     for (const key of this.viewSnapshots.keys()) {
       if (!watched.has(key)) this.viewSnapshots.delete(key);
     }
