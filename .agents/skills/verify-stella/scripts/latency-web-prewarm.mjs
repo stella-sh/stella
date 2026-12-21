@@ -63,7 +63,7 @@ const picked = await fetch(`${builder}/api/rpc/engines.setExecution`, {
   method: "POST",
   headers: { authorization: `Bearer ${jwt}`, "content-type": "application/json" },
   body: JSON.stringify({
-    args: { execution: { engine: "anthropic", provider: "anthropic", model: flag("--model", "claude-sonnet-4-6"), reasoningEffort: "default" } },
+    args: { execution: { engine: "anthropic", provider: "anthropic", model: flag("--model", "sonnet"), reasoningEffort: "default" } },
   }),
 });
 if (!picked.ok) throw new Error(`engines.setExecution ${picked.status}: ${(await picked.text()).slice(0, 200)}`);

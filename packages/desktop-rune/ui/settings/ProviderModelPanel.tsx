@@ -812,7 +812,7 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
                     ? t("settings.modelPicker.openRouter.hint", { format: "vendor/model" })
                     : t("settings.modelPicker.customModel.hint", { provider: tab.label })}
               </text>
-              <TextField id={`model-picker-custom-${tab.key}`} placeholder={isOpenRouter ? "anthropic/claude-opus-4.7" : (models.at(-1)?.modelId ?? "")} value={customModelId} onValueChange={setCustomModelId} onSubmit={() => handleSubmitCustomModel(tab.key)} disabled={sectionDisabled} label={t("settings.modelPicker.customModel.modelIdAriaLabel", { provider: tab.label })} hideLabel trailing={<Button variant="primary" size="sm" onPress={() => handleSubmitCustomModel(tab.key)} disabled={!customModelId.trim() || sectionDisabled}>
+              <TextField id={`model-picker-custom-${tab.key}`} placeholder={isOpenRouter ? "anthropic/claude-opus-5.6" : (models.at(-1)?.modelId ?? "")} value={customModelId} onValueChange={setCustomModelId} onSubmit={() => handleSubmitCustomModel(tab.key)} disabled={sectionDisabled} label={t("settings.modelPicker.customModel.modelIdAriaLabel", { provider: tab.label })} hideLabel trailing={<Button variant="primary" size="sm" onPress={() => handleSubmitCustomModel(tab.key)} disabled={!customModelId.trim() || sectionDisabled}>
                   {t("settings.modelPicker.use")}
                 </Button>} />
             </col>) : null}

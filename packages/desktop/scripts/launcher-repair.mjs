@@ -865,7 +865,7 @@ const lastUsed = {
 };
 
 const KEY_MODELS = {
-  anthropic: "claude-opus-5-5",
+  anthropic: "claude-opus-5-6",
   openai: "gpt-6.2-sol",
   google: "gemini-4-neon",
   openrouter: "~anthropic/claude-opus-latest",

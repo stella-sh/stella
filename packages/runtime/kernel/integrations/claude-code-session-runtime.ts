@@ -463,7 +463,7 @@ type ClaudeCodeSession = {
 };
 type ClaudeCodeError = Error & { code?: string; status?: number };
 const CLAUDE_CODE_MODEL_PREFIX = "claude-code/";
-const CLAUDE_CODE_FALLBACK_MODEL = "claude-opus-4-8";
+const CLAUDE_CODE_FALLBACK_MODEL = "opus";
 const OVERLOAD_FABLE_ATTEMPTS = 3;
 /** CLI error text for an exhausted-overload failure. Wording verified against CLI 2.1.32. */
 export const isClaudeCodeOverloadError = (message: string) =>
@@ -3164,7 +3164,7 @@ class ClaudeCodeSessionRuntime {
       return true;
     }
     session.modelOverride = CLAUDE_CODE_FALLBACK_MODEL;
-    const prettyTo = formatClaudeCodeResolvedModel(CLAUDE_CODE_FALLBACK_MODEL);
+    const prettyTo = CLAUDE_CODE_ALIAS_LABELS[CLAUDE_CODE_FALLBACK_MODEL].displayName;
     if (!session.modelFallbackNotified) {
       session.modelFallbackNotified = true;
       request.onStatusChange?.({

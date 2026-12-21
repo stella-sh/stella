@@ -40,7 +40,7 @@ const options: SlackWorkspaceOptions = {
   models: {
     stella: [
       { id: "stella/default", label: "Stella default" },
-      { id: "anthropic/claude-opus-5.5", label: "Claude Opus 5.5" },
+      { id: "anthropic/claude-opus-5.6", label: "Claude Opus 5.6" },
       { id: "openai/gpt-6", label: "GPT-6" },
     ],
     "claude-code": [

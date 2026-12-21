@@ -4,7 +4,7 @@
 // is to answer a code word, then waits for that word to come back in the chat.
 //
 //   bun .agents/skills/verify-stella/scripts/latency-task.mjs [--runs 3]
-//     [--engine anthropic --model claude-sonnet-4-6] [--out results.jsonl] [--label x]
+//     [--engine anthropic --model sonnet] [--out results.jsonl] [--label x]
 //     [--email agent-x@test.stella.local]   (one owner for every run: an owner's
 //     spare agent container only exists once it has run a cloud task)
 //     [--conversation <id>]   (every run in this conversation, as a user's one long chat)
@@ -26,7 +26,7 @@ const flag = (name, fallback) => {
 const builderUrl = (process.env.STELLA_BACKEND_URL ?? "https://stella-v2-cloud-builder-dev.fromyou.workers.dev").replace(/\/+$/, "");
 const runs = Number(flag("--runs", "1"));
 const engine = flag("--engine", "anthropic");
-const execution = { engine, provider: flag("--provider", engine), model: flag("--model", "claude-sonnet-4-6"), reasoningEffort: "default" };
+const execution = { engine, provider: flag("--provider", engine), model: flag("--model", "sonnet"), reasoningEffort: "default" };
 const out = flag("--out");
 const label = flag("--label", "");
 const timeoutMs = Number(flag("--timeout-ms", "300000"));

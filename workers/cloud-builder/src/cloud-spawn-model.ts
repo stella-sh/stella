@@ -21,7 +21,7 @@ export const CLOUD_SPAWN_MODEL_HELP =
 export const DEFAULT_CLOUD_ANTHROPIC_EXECUTION: CloudExecutionSelection = {
   engine: "anthropic",
   provider: "anthropic",
-  model: "claude-sonnet-4-6",
+  model: "sonnet",
   reasoningEffort: DEFAULT_REASONING_EFFORT,
 };
 

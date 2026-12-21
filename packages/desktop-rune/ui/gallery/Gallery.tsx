@@ -258,7 +258,7 @@ function FieldsPage() {
   const [bare, setBare] = useState("Lisbon weekend");
   const [time, setTime] = useState("09:30");
   const t = useTokens();
-  const models = [{ value: "opus", label: "Claude Opus 5.5" }, { value: "gpt", label: "GPT 6.1" }, { value: "gemini", label: "Gemini 4" }];
+  const models = [{ value: "opus", label: "Claude Opus 5.6" }, { value: "gpt", label: "GPT 6.1" }, { value: "gemini", label: "Gemini 4" }];
   return (
     <col gap={28} w="full">
       <Section title="TextField · boxed" note="32 tall, 10 corner, 13 text; focused: accent edge and a soft halo; error: red-tinted edge and red text">
