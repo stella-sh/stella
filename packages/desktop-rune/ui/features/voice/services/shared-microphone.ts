@@ -16,6 +16,9 @@ export async function acquireSharedMicrophone(): Promise<SharedMicrophoneLease> 
   if (!isMicrophoneEnabled()) {
     throw new Error(translateNow("features.voice.errors.microphoneDisabled"));
   }
+  // A test copy given a stand-in microphone never opens the real one. Only Chromium's media page has a stand-in of its own.
+  const standIn = process.env.RUNE_TEST_MIC?.trim();
+  if (standIn && standIn !== "real" && process.platform !== "linux") throw new Error("This copy has a stand-in microphone, so the real one stays closed.");
   const { media, release } = await useMediaPage();
   let lease: { lease: HandleRef; stream: HandleRef };
   try {
