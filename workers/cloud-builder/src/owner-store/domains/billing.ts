@@ -1143,8 +1143,14 @@ const claimReceipt = (ctx: OwnerContext, id: string, charged: number): boolean =
   return true;
 };
 
+const RECEIPT_PRUNE_AT_KEY = "billing.receiptsPrunedAt";
+const RECEIPT_PRUNE_INTERVAL_MS = 10 * 60_000;
+
 const pruneReceipts = (ctx: OwnerContext): void => {
+  const lastPruned = ctx.db.memory?.get(RECEIPT_PRUNE_AT_KEY);
+  if (typeof lastPruned === "number" && ctx.now - lastPruned < RECEIPT_PRUNE_INTERVAL_MS) return;
   ctx.db.run("DELETE FROM billing_receipts WHERE created_at < ?", ctx.now - RECEIPT_RETENTION_MS);
+  ctx.db.memory?.set(RECEIPT_PRUNE_AT_KEY, ctx.now);
 };
 
 export type UsageBatchResult = {
@@ -1181,7 +1187,16 @@ const applyGatewayEvent = (ctx: OwnerContext, event: GatewayUsageEvent): "accept
   const legacyReceipt =
     attempt === 1 && ctx.db.one("SELECT 1 AS seen FROM billing_receipts WHERE id = ?", `gw:${event.requestId}`);
   const costId = `model:${scope}`;
-  if (legacyReceipt || hasLedgerId(ctx, costId) || !claimReceipt(ctx, `gw:${scope}`, charged)) {
+  const providerCost = event.providerCostMicroCents ?? event.usage.costMicroCents ?? event.chargedMicroCents;
+  const writesLedger = event.billable || providerCost > 0;
+  if (legacyReceipt || hasLedgerId(ctx, costId)) {
+    return "duplicate";
+  }
+  if (writesLedger) {
+    if (ctx.db.one("SELECT 1 AS seen FROM billing_receipts WHERE id = ?", `gw:${scope}`)) {
+      return "duplicate";
+    }
+  } else if (!claimReceipt(ctx, `gw:${scope}`, charged)) {
     return "duplicate";
   }
   ctx.db.run("UPDATE billing_grants SET settled = settled + ? WHERE jti = ?", charged, event.capabilityId);
@@ -1189,8 +1204,7 @@ const applyGatewayEvent = (ctx: OwnerContext, event: GatewayUsageEvent): "accept
     ctx.db.run("UPDATE billing_grants SET settled = settled + ? WHERE jti = ?", charged, `turn:${event.turnId}`);
   }
   const fromCredit = charged > 0 ? charge(ctx, charged) : 0;
-  const providerCost = event.providerCostMicroCents ?? event.usage.costMicroCents ?? event.chargedMicroCents;
-  if (event.billable || providerCost > 0) {
+  if (writesLedger) {
     appendCost(
       ctx,
       {
