@@ -9,7 +9,7 @@ const HEADER = "// @stella/rune 1";
 const CONTROL_NAMES = Object.keys(RUNE_CONTROLS);
 const KNOWN = [...RUNE_TAGS, ...CONTROL_NAMES, "stella", "view"];
 export const INLINE_VIEW_LIMITS = "Local to this message. No fetch, model calls, external resources or files. Call stella.send(text) or stella.openUrl(url) directly on a press, never from a timer, drag or render.";
-const START = `Start with ${HEADER} on its own line. Then consts and one JSX root, as inside render(view); ui (@rune/ui), view and stella are in scope. No imports, React or CSS.`;
+const START = "In a reply, write the JSX straight into the message: a tag that starts a line is drawn there, consts go on the lines right above it, and later parts can use them. ui (@rune/ui), view and stella are in scope. No fence, imports, React or CSS.";
 
 const EXAMPLES: Record<string, string> = {
   col: '<col w="full" gap={6}><text size={18} weight="bold">Tonight</text><text>Dinner at 8</text></col>',
@@ -63,7 +63,7 @@ export function viewKitEntry(rawName: string): { ok: true; text: string } | { ok
     lines.push(`<${found}> props: ${props.join("; ")}.`, 'RuneSize: number, "full" or a percentage. RunePoint: {x?:number, y?:number}. Colors: #rrggbb or #rrggbbaa.');
   } else if (CONTROL_NAMES.includes(found)) lines.push(`ui.${found}${RUNE_CONTROLS[found as keyof typeof RUNE_CONTROLS]}`);
   if (NOTES[found]) lines.push(NOTES[found]!);
-  lines.push(INLINE_VIEW_LIMITS, "```view", HEADER, EXAMPLES[found]!, "```");
+  lines.push(INLINE_VIEW_LIMITS, EXAMPLES[found]!);
   return { ok: true, text: lines.join("\n") };
 }
 
@@ -114,8 +114,9 @@ const lineOf = (source: string, line: number | undefined): string => {
 /** Same shorthand and compiler as the chat. An explicit authoring check requires Rune;
  * the automatic reply guard can also inspect an older block without changing it. */
 export async function checkInlineView(source: string, options: { props?: boolean } = {}): Promise<InlineViewCheck> {
+  // A part as it's written in a reply has no header of its own.
+  if (options.props && !isRuneViewSource(source)) source = `${HEADER}\n${source}`;
   const rune = isRuneViewSource(source);
-  if (options.props && !rune) return { problems: [START], warnings: [] };
   const problems: string[] = [];
   const compiled = compileInlineView(source, "reply.view.tsx");
   if (!compiled.ok) {
