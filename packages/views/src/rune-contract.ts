@@ -53,6 +53,7 @@ export const RUNE_CONTROLS = {
   Choices: '(props: { options: readonly string[]; onPick: (option: string) => void; selected?: string; id?: string }): JSX.Element',
   Slider: '(props: { label: string; value: number; onChange: (n: number) => void; min?: number; max?: number; step?: number }): JSX.Element',
   Checklist: '(props: { id: string; items: readonly string[] }): JSX.Element',
-  Bars: '(props: { data: Record<string, number>; suffix?: string; color?: string }): JSX.Element',
+  Bars: '(props: { data: Record<string, number>; prefix?: string; suffix?: string; color?: string }): JSX.Element',
+  Table: '(props: { rows: readonly (readonly (string | number | boolean | null)[])[]; head?: readonly string[]; total?: boolean }): JSX.Element',
   value: '<T>(id: string, initial: T): [T, (next: T) => Promise<void>]',
 };

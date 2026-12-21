@@ -69,7 +69,10 @@ function runeControls(ui, stella) {
       ]);
     }));
   }
-  function Bars({ data, suffix = "", color }) {
+  function Bars({ data, prefix = "", suffix = "", color }) {
+    // A currency sign belongs in front however it was passed, and a computed share never shows its long tail.
+    const sign = /^\s?[$€£¥]$/.test(suffix);
+    const shown = (n) => (sign ? suffix.trim() : prefix) + String(Math.round(n * 100) / 100).replace(/\B(?=(\d{3})+(?!\d))(?<!\.\d*)/g, ",") + (sign ? "" : suffix);
     const names = Object.keys(data);
     const top = names.reduce((n, name) => Math.max(n, data[name]), 0);
     return col({ w: "full", gap: 12 }, names.map((name) => {
@@ -80,9 +83,40 @@ function runeControls(ui, stella) {
         row({ grow: 1, w: 0, h: 9, radius: 5, fill: surface() }, [
           box({ w: (top ? n / top * 100 : 0) + "%", h: 9, radius: 5, fill: color || accent() }),
         ]),
-        text(n + suffix, { w: "22%", textAlign: "end", weight: "medium", tabular: true, size: 14 }),
+        text(shown(n), { w: "22%", noWrap: true, textAlign: "end", weight: "medium", tabular: true, size: 14 }),
       ]);
     }));
   }
-  return { value, Choices, Slider, Checklist, Bars };
+  // A comparison that looks right with only rows: the first row is the header (or pass head), figures line up on the
+  // right, long words wrap, and columns take the width their words need at any size down to a phone bubble.
+  function Table({ head, rows, total }) {
+    const body = head ? rows : rows.slice(1);
+    const top = (head || rows[0] || []).map(cell);
+    const lines = body.map((r) => r.map(cell));
+    const n = Math.max(top.length, ...lines.map((r) => r.length));
+    const number = (s) => FIGURE.test(s);
+    const cols = [];
+    for (let i = 0; i < n; i++) {
+      const cells = lines.map((r) => r[i] || "");
+      const all = [top[i] || "", ...cells];
+      const wide = Math.max(...all.map((s) => s.length));
+      const word = Math.max(...all.map((s) => Math.max(...s.split(/\s+/).map((part) => part.length))));
+      cols.push({ end: i > 0 && cells.some((s) => s && number(s)) && cells.every(number), need: Math.max(5, Math.min(26, wide), Math.min(18, word * 1.2)) });
+    }
+    const sum = cols.reduce((a, c) => a + c.need, 0);
+    const line = (cells, key, head, last) => row({ key, w: "full", gap: 14, py: head ? 0 : 7, pb: 7, align: "start" }, cols.map((c, i) =>
+      text(cells[i] || "", { key: i, w: 0, grow: c.need / sum, minW: 0, size: head ? 13 : 15, tabular: true,
+        textAlign: c.end ? "end" : "start", weight: last ? "semibold" : head ? "regular" : i === 0 ? "medium" : "regular",
+        color: head ? "text-secondary" : "text" })));
+    const rule = (key) => box({ key, w: "full", h: 1, fill: "separator" });
+    return col({ w: "full" }, [
+      ...(top.some(Boolean) ? [line(top, "head", true, false)] : []),
+      ...lines.flatMap((r, i) => [rule("rule" + i), line(r, "row" + i, false, Boolean(total) && i === lines.length - 1)]),
+    ]);
+  }
+  // A figure on its own: $1.50, −$98 to −$102, 895–1,188 tok/s, 3h 10m, 12%, or a dash for none.
+  const FIGURE = /^(|[-–—]|[−–\-+~≈<>]*\s?[$€£¥]?\d[\d.,:]*(\s?([-–−]|to)\s?[−\-]?[$€£¥]?\d[\d.,:]*)?\s?([%×x+]|[a-zA-Z/°]{1,5}(\/[a-z]{1,3})?)?(\s?\d+\s?[a-z]{1,3})?)$/;
+  function cell(value) {
+    return value == null ? "" : value === true ? "yes" : value === false ? "no" : String(value);
+  }  return { value, Choices, Slider, Checklist, Bars, Table };
 }

@@ -41,3 +41,9 @@ fails on an unbalanced fence or an unknown condition.
 The inline `<!-- agent:gpu -->…<!-- /agent:gpu -->` clause is for the
 orchestrator when its agents can rent GPUs. It grants no tool. Desktops opt
 in with `?agentClauses=1`; older clients receive the text without the clause.
+
+`<!-- when drawn-parts -->` and `<!-- when !drawn-parts -->` hold the wording for
+drawing in a reply: JSX written straight into the message, and the ```view block
+for desktops from before it. Every current app takes the first; the server gives
+the second to a desktop that doesn't ask with `?drawnParts=1`. Drop the old one
+once no supported desktop needs it.
