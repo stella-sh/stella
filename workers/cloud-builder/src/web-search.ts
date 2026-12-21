@@ -309,9 +309,10 @@ const searchParallel = async (
   const { provider, sku, maxCostMicroCents: costMicroCents } = route;
   const startedAt = Date.now();
   let status: number | undefined;
+  let errorName: string | undefined;
   const fail = (reason: "no_key" | "http" | "timeout" | "bad_response", ...args: Parameters<typeof failed>) => {
     // Neither upstream errors nor the request are safe to log.
-    console.warn(JSON.stringify({ event: "web_search_failed", provider, reason, status, elapsedMs: Date.now() - startedAt }));
+    console.warn(JSON.stringify({ event: "web_search_failed", provider, reason, status, errorName, elapsedMs: Date.now() - startedAt }));
     return failed(...args);
   };
   const key = configured(env, "PARALLEL_API_KEY");
@@ -324,7 +325,7 @@ const searchParallel = async (
     const response = await fetch("https://api.parallel.ai/v1/search", {
       method: "POST",
       headers: { "x-api-key": key, "content-type": "application/json" },
-      redirect: "error",
+      redirect: "manual", // Do not forward the API key; the !ok branch rejects 3xx.
       body: JSON.stringify({
         mode: "fast",
         objective: `Find authoritative sources and excerpts about ${keywords}${category ? `, focusing on ${category}` : ""}.`,
@@ -358,7 +359,8 @@ const searchParallel = async (
       costMicroCents,
       billing: { provider, sku, basis: "estimated", outcome: "succeeded" },
     };
-  } catch {
+  } catch (error) {
+    if (status === undefined) errorName = error instanceof Error ? error.name : "UnknownError";
     if (signal.aborted) return fail("timeout", PARALLEL_TIMEOUT, { provider, sku, costMicroCents, outcome: "aborted" });
     return fail(answered ? "bad_response" : "http", PARALLEL_UNAVAILABLE, answered ? { provider, sku, costMicroCents, outcome: "failed" } : undefined);
   }
