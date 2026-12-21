@@ -219,10 +219,20 @@ suggest_media_plugins() {
   echo "For video and audio in Stella, install: $packages"
 }
 
+# Stella's runtime needs SSE4.2. Some virtual machines hide it. Without a flags line
+# nothing is known, so the install goes on.
+require_sse42() {
+  flags="$(grep -m 1 '^flags' /proc/cpuinfo 2>/dev/null)" || return 0
+  case " $flags " in
+    *" sse4_2 "*) ;;
+    *) die "This computer's processor isn't supported. Stella needs a processor with SSE4.2 (most made since 2009). If this is a virtual machine, set it to use the host's processor." ;;
+  esac
+}
+
 install_linux() {
   arch="$(uname -m)"
   case "$arch" in
-    x86_64 | amd64) url="$LINUX_X64"; name="stella-launcher-linux-x64" ;;
+    x86_64 | amd64) require_sse42; url="$LINUX_X64"; name="stella-launcher-linux-x64" ;;
     aarch64 | arm64) url="$LINUX_ARM64"; name="stella-launcher-linux-arm64" ;;
     *)
       die "Stella for Linux is published for x86_64 and arm64 only (this machine is $arch). Visit ${SITE_ORIGIN} for details."
