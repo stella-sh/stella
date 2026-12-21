@@ -695,7 +695,10 @@ function lines(v: Value): string[] {
   }
   if (tag === "ui.Bars") {
     const suffix = typeof props.suffix === "string" ? props.suffix : "";
-    return labelled(props.data).flatMap(([name, n]) => (typeof n === "number" ? [`${name}: ${n}${suffix}`] : []));
+    const sign = /^\s?[$€£¥]$/u.test(suffix);
+    const before = sign ? suffix.trim() : typeof props.prefix === "string" ? props.prefix : "";
+    const figure = (n: number) => `${before}${String(Math.round(n * 100) / 100).replace(/\B(?=(\d{3})+(?!\d))/gu, ",")}${sign ? "" : suffix}`;
+    return labelled(props.data).flatMap(([name, n]) => (typeof n === "number" ? [`${name}: ${figure(n)}`] : []));
   }
   if (tag === "ui.Slider") return typeof props.label === "string" && props.value !== undefined && props.value !== null ? [`${props.label}: ${cell(props.value)}`] : [];
   if (tag === "ui.Choices") return Array.isArray(props.options) ? [props.options.map(cell).filter(Boolean).join(" / ")] : [];

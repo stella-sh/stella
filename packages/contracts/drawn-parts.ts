@@ -418,8 +418,12 @@ const PART_MARKER_RE = /^\uFEFF?\/\/ @stella\/rune 1[ \t]*\n\/\/ @stella\/part 1
  * when the app's own @rune/ui has none.
  */
 export const CONTROL_STAND_INS: Record<string, string> = {
-  Table: `p=>{const s=v=>v==null?"":v===true?"yes":v===false?"no":String(v),h=p.head||p.rows[0]||[],b=p.head?p.rows:p.rows.slice(1),f=v=>/^[^a-z]*\\d[^a-z]*[a-z%°×]{0,3}$/i.test(s(v)),e=h.map((_,i)=>i>0&&b.length>0&&b.every(r=>f(r[i]))),l=(r,k,t,z)=>ui.row({key:k,w:"full",gap:14,py:7,align:"start"},h.map((_,i)=>ui.text(s(r[i]),{key:i,w:0,grow:1,minW:0,size:t?13:15,tabular:true,textAlign:e[i]?"end":"start",weight:z?"semibold":"regular",color:t?"text-secondary":"text"})));return ui.col({w:"full"},[l(h,"h",true,false),...b.flatMap((r,i)=>[ui.box({key:"l"+i,w:"full",h:1,fill:"separator"}),l(r,"r"+i,false,!!p.total&&i===b.length-1)])])}`,
+  Table: String.raw`p=>{const s=v=>v==null?"":v===true?"yes":v===false?"no":String(v),R=p.head?p.rows:p.rows.slice(1),h=(p.head||p.rows[0]||[]).map(s),b=R.map(r=>r.map(s)),F=/^(|[-–—]|[−–\-+~≈<>]*\s?[$€£¥]?\d[\d.,:]*(\s?([-–−]|to)\s?[−\-]?[$€£¥]?\d[\d.,:]*)?\s?([%×x+]|[a-zA-Z/°]{1,5}(\/[a-z]{1,3})?)?(\s?\d+\s?[a-z]{1,3})?)$/,M=Math.max,c=[];for(let i=0;i<M(h.length,...b.map(r=>r.length));i++){const d=b.map(r=>r[i]||""),a=[h[i]||"",...d];c.push({e:i>0&&d.some(Boolean)&&d.every(v=>F.test(v)),n:M(5,Math.min(26,M(...a.map(v=>v.length))),Math.min(18,1.2*M(...a.flatMap(v=>v.split(/\s+/).map(w=>w.length)))))})}const S=c.reduce((a,x)=>a+x.n,0),l=(r,k,t,z)=>ui.row({key:k,w:"full",gap:14,py:t?0:7,pb:7,align:"start"},c.map((x,i)=>ui.text(r[i]||"",{key:i,w:0,grow:x.n/S,minW:0,size:t?13:15,tabular:true,textAlign:x.e?"end":"start",weight:z?"semibold":t||i?"regular":"medium",color:t?"text-secondary":"text"})));return ui.col({w:"full"},[...(h.some(Boolean)?[l(h,"h",true,false)]:[]),...b.flatMap((r,i)=>[ui.box({key:"l"+i,w:"full",h:1,fill:"separator"}),l(r,"r"+i,false,!!p.total&&i===b.length-1)])])}`,
+  Bars: String.raw`p=>{const d=stella.theme.dark,k=Object.keys(p.data),m=Math.max(0,...k.map(n=>p.data[n]));return ui.col({w:"full",gap:12},k.map(n=>ui.row({key:n,w:"full",gap:10,minH:20,align:"center"},[ui.text(n,{w:"22%",size:14}),ui.row({grow:1,w:0,h:9,radius:5,fill:d?"#ffffff12":"#1523480d"},[ui.box({w:(m?p.data[n]/m*100:0)+"%",h:9,radius:5,fill:p.color||(d?"#87b4ff":"#245ecd")})]),ui.text((p.prefix||"")+String(Math.round(p.data[n]*100)/100).replace(/\B(?=(\d{3})+(?!\d))/g,",")+(p.suffix||""),{w:"22%",noWrap:true,textAlign:"end",weight:"medium",tabular:true,size:14})])))}`,
 };
+
+// What each stand-in is for. ui.Bars is older than its prefix, and came by it together with ui.Table.
+const STAND_IN_USES: Record<string, RegExp> = { Bars: /\bui\.Bars\b[^]*\bprefix\b/u, Table: /\bui\.Table\b/u };
 
 const lineCount = (code: string): number => (code ? code.split("\n").length : 0);
 
@@ -431,8 +435,9 @@ const EDGE_CLOSE = "</col>";
 export function drawnPartSource(part: DrawnPart, earlier: readonly DrawnPart[]): string {
   const carried = carriedSetup(earlier.flatMap((other) => statementsOf(other.setup)), part);
   const code = [...carried, part.setup, part.jsx].join("\n");
-  const standIns = Object.keys(CONTROL_STAND_INS).filter((name) => new RegExp(`\\bui\\.${name}\\b`, "u").test(code));
-  const before = [...standIns.map((name) => `if(!ui.${name})ui.${name}=${CONTROL_STAND_INS[name]!};`), ...carried].join("\n");
+  // Bars first: ui.Table missing is what tells an older app.
+  const standIns = Object.keys(STAND_IN_USES).filter((name) => STAND_IN_USES[name]!.test(code));
+  const before = [...standIns.map((name) => `if(!ui.Table)ui.${name}=${CONTROL_STAND_INS[name]!};`), ...carried].join("\n");
   return [RUNE_HEADER, `${PART_MARKER} carried=${lineCount(before)} setup=${lineCount(part.setup)}`, before, part.setup, EDGE_OPEN + part.jsx + EDGE_CLOSE].filter(Boolean).join("\n");
 }
 
