@@ -72,14 +72,18 @@ function runeControls(ui, stella) {
   function Bars({ data, prefix = "", suffix = "", color }) {
     // A currency sign belongs in front however it was passed, and a computed share never shows its long tail.
     const sign = /^\s?[$€£¥]$/.test(suffix);
-    const shown = (n) => (sign ? suffix.trim() : prefix) + String(Math.round(n * 100) / 100).replace(/\B(?=(\d{3})+(?!\d))(?<!\.\d*)/g, ",") + (sign ? "" : suffix);
+    const money = sign || /[$€£¥]$/.test(prefix);
+    const cents = money && Object.keys(data).some((name) => Math.round(data[name] * 100) % 100 !== 0);
+    const shown = (n) => (sign ? suffix.trim() : prefix) + (cents ? n.toFixed(2) : String(Math.round(n * 100) / 100)).replace(/\B(?=(\d{3})+(?!\d))(?<!\.\d*)/g, ",") + (sign ? "" : suffix);
     const names = Object.keys(data);
     const top = names.reduce((n, name) => Math.max(n, data[name]), 0);
+    // Room for the longest word of a label, so none splits.
+    const word = Math.min(128, Math.max(0, ...names.map((name) => Math.max(...name.split(/[\s-]+/).map((part) => part.length * 7.6)))));
     return col({ w: "full", gap: 12 }, names.map((name) => {
       const n = data[name];
       if (!(typeof n === "number" && n >= 0 && Number.isFinite(n))) throw new Error("Bars needs non-negative numbers.");
       return row({ key: name, w: "full", gap: 10, minH: 20, align: "center" }, [
-        text(name, { w: "22%", size: 14 }),
+        text(name, { w: "22%", minW: Math.ceil(word), size: 14 }),
         row({ grow: 1, w: 0, h: 9, radius: 5, fill: surface() }, [
           box({ w: (top ? n / top * 100 : 0) + "%", h: 9, radius: 5, fill: color || accent() }),
         ]),
@@ -102,11 +106,16 @@ function runeControls(ui, stella) {
       const wide = Math.max(...all.map((s) => s.length));
       const word = Math.max(...all.map((s) => Math.max(...s.split(/\s+/).map((part) => part.length))));
       const end = i > 0 && cells.some((s) => s && number(s)) && cells.every(number);
-      cols.push({ end, need: Math.max(5, Math.min(26, wide), Math.min(18, word * (end ? 1.45 : 1.2))) });
+      // What must stay on one line: a word, or a whole figure ("97-99%", "~18 min").
+      const whole = (s, px) => Math.max(0, ...(number(s) ? [s] : s.split(/\s+/)).map((part) => part.length * px));
+      const keep = Math.min(130, Math.max(whole(top[i] || "", 7), ...cells.map((s) => whole(s, 8.4))));
+      cols.push({ end, keep, need: Math.max(5, Math.min(26, wide), Math.min(18, word * (end ? 1.45 : 1.2))) });
     }
     const sum = cols.reduce((a, c) => a + c.need, 0);
+    // On a phone a reply is about 280 wide; more columns than fit there share it out.
+    const fit = Math.min(1, (276 - 14 * (n - 1)) / cols.reduce((a, c) => a + c.keep, 0));
     const line = (cells, key, head, last) => row({ key, w: "full", gap: 14, py: head ? 0 : 7, pb: 7, align: "start" }, cols.map((c, i) =>
-      text(cells[i] || "", { key: i, w: 0, grow: c.need / sum, minW: 0, size: head ? 13 : 15, tabular: true,
+      text(cells[i] || "", { key: i, w: 0, grow: c.need / sum, minW: Math.floor(c.keep * fit), noWrap: fit === 1 && !head && number(cells[i] || "") && (cells[i] || "").length * 8.4 <= c.keep, size: head ? 13 : 15, tabular: true,
         textAlign: c.end ? "end" : "start", weight: last ? "semibold" : head ? "regular" : i === 0 ? "medium" : "regular",
         color: head ? "text-secondary" : "text" })));
     const rule = (key) => box({ key, w: "full", h: 1, fill: "separator" });
