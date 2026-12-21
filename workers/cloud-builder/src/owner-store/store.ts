@@ -107,7 +107,6 @@ const JOB_RETRY_BASE_MS = 5_000;
 // Keep generous headroom for V8 structured-clone framing and auth updates.
 const LIVE_ATTACHMENT_MAX_JSON_CHARS = 1_350;
 const LIVE_SNAPSHOTS_MAX = 256;
-const LIVE_SNAPSHOTS_PRUNE_INTERVAL = 64;
 const THREAD_CONV_CACHE_MAX = 2_048;
 
 export type FlushDelta = {
@@ -441,7 +440,6 @@ export class OwnerStore {
   private readonly viewSnapshots = new Map<string, ViewSnapshot | null>();
   private readonly viewStates = new Map<string, CachedViewState>();
   private readonly threadConvCache = new Map<string, ThreadConvEntry>();
-  private snapshotWrites = 0;
   private readonly memory = new Map<string, unknown>();
 
   constructor(options: OwnerStoreOptions) {
@@ -495,6 +493,7 @@ export class OwnerStore {
           .exec<{ max_rowid: number | null }>("SELECT MAX(rowid) AS max_rowid FROM _owner_migrations")
           .toArray()[0];
         if (latest && latest.max_rowid === stamp.max_rowid) {
+          this.clearLegacyLiveSnapshots();
           this.knownTables ??= new Set(schemaInfo.tables);
           this.schemaReady = true;
           return;
@@ -560,6 +559,7 @@ export class OwnerStore {
       maxRowid,
       schemaInfo.signature,
     );
+    this.clearLegacyLiveSnapshots();
     this.knownTables ??= new Set(schemaInfo.tables);
     this.schemaReady = true;
     if (source === "snapshot" || migrated > 0) {
@@ -1697,33 +1697,12 @@ export class OwnerStore {
     return watched;
   }
 
-  private pruneSnapshotTable(): void {
-    const countRow = this.sql
-      .exec<{ count: number }>("SELECT COUNT(*) AS count FROM owner_live_snapshots")
-      .toArray()[0];
-    if (!countRow || countRow.count <= LIVE_SNAPSHOTS_MAX) return;
-    const watched = this.activeEvalKeys();
-    const rows = this.sql
-      .exec<{ eval_key: string }>("SELECT eval_key FROM owner_live_snapshots ORDER BY rowid ASC")
-      .toArray();
-    let remaining = rows.length;
-    const liveKeys: string[] = [];
-    for (const row of rows) {
-      if (!watched.has(row.eval_key)) {
-        this.viewSnapshots.delete(row.eval_key);
-        this.sql.exec("DELETE FROM owner_live_snapshots WHERE eval_key = ?", row.eval_key);
-        remaining -= 1;
-      } else {
-        liveKeys.push(row.eval_key);
-      }
-    }
-    if (remaining > LIVE_SNAPSHOTS_MAX) {
-      const excess = remaining - LIVE_SNAPSHOTS_MAX;
-      for (let i = 0; i < excess; i += 1) {
-        const evictKey = liveKeys[i]!;
-        this.viewSnapshots.delete(evictKey);
-        this.sql.exec("DELETE FROM owner_live_snapshots WHERE eval_key = ?", evictKey);
-      }
+  private clearLegacyLiveSnapshots(): void {
+    try {
+      const hasRow = this.sql.exec("SELECT 1 FROM owner_live_snapshots LIMIT 1").toArray().length > 0;
+      if (hasRow) this.sql.exec("DELETE FROM owner_live_snapshots");
+    } catch {
+      // Table may not exist on fresh pre-schema owners.
     }
   }
 
