@@ -559,7 +559,7 @@ export function linkedParts(parts: readonly DrawnPart[]): { from: number; to: nu
 
 type Run = string | { text: string; bold?: true; italic?: true; mono?: true; strike?: true };
 
-const INLINE_RE = /`([^`\n]+)`|\*\*(\S(?:[^*]*\S)?)\*\*|~~(\S(?:[^~]*\S)?)~~|(?<![\w*])\*(\S(?:[^*]*\S)?)\*(?![\w*])|(?<![\w_])_(\S(?:[^_]*\S)?)_(?![\w_])/gu;
+const INLINE_RE = /\\([\\`*_{}[\]()#+\-.!~|$])|`([^`\n]+)`|\*\*(\S(?:[^*]*\S)?)\*\*|~~(\S(?:[^~]*\S)?)~~|(?<![\w*])\*(\S(?:[^*]*\S)?)\*(?![\w*])|(?<![\w_])_(\S(?:[^_]*\S)?)_(?![\w_])/gu;
 
 const proseRuns = (text: string): Run[] => {
   const plain = (part: string) => part.replace(/\\([\\`*_{}[\]()#+\-.!~|$])/gu, "$1");
@@ -568,10 +568,11 @@ const proseRuns = (text: string): Run[] => {
   for (const found of text.matchAll(INLINE_RE)) {
     if (found.index > from) out.push(plain(text.slice(from, found.index)));
     from = found.index + found[0].length;
-    if (found[1] !== undefined) out.push({ text: found[1], mono: true });
-    else if (found[2] !== undefined) out.push({ text: plain(found[2]), bold: true });
-    else if (found[3] !== undefined) out.push({ text: plain(found[3]), strike: true });
-    else out.push({ text: plain((found[4] ?? found[5])!), italic: true });
+    if (found[1] !== undefined) out.push(found[1]);
+    else if (found[2] !== undefined) out.push({ text: found[2], mono: true });
+    else if (found[3] !== undefined) out.push({ text: plain(found[3]), bold: true });
+    else if (found[4] !== undefined) out.push({ text: plain(found[4]), strike: true });
+    else out.push({ text: plain((found[5] ?? found[6])!), italic: true });
   }
   if (from < text.length) out.push(plain(text.slice(from)));
   return out;
