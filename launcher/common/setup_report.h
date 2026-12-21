@@ -16,6 +16,7 @@ static const char *setup_failure_cause(const char *message) {
     if (n >= sizeof lower) n = sizeof lower - 1;
     for (i = 0; i < n; i++) lower[i] = (char)tolower((unsigned char)message[i]);
     lower[n] = 0;
+    if (setup_report_has(lower, "processor isn't supported")) return "unsupported-cpu";
     if (setup_report_has(lower, "checksum")) return "checksum";
     if (setup_report_has(lower, "no space") || setup_report_has(lower, "not enough space") ||
         setup_report_has(lower, "disk full") || setup_report_has(lower, "disk is full") ||

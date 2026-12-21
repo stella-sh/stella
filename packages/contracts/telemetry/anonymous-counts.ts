@@ -85,6 +85,7 @@ export const SETUP_FAILURE_CAUSES = [
   "timeout",
   "tool",
   "crash",
+  "unsupported-cpu",
   "other",
 ] as const;
 export type SetupFailureCause = (typeof SETUP_FAILURE_CAUSES)[number];

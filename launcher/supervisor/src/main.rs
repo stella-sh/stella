@@ -3,6 +3,7 @@
 
 mod cli;
 mod config;
+mod cpu;
 mod ffi;
 mod install;
 mod log;
@@ -101,6 +102,13 @@ fn write_slots_fresh(paths: &Paths, commit: &str, rel: &str) -> Result<Slots, St
     .ok_or_else(|| "slots.json".into())
 }
 
+/// No Stella to start here yet: neither slots.json nor a checkout, so current_slots would install one.
+fn nothing_installed(paths: &Paths) -> bool {
+    let app = paths.app();
+    matches!(slots::read(paths), slots::Read::Absent)
+        && !app.join(".git").exists()
+        && !app.join("packages/desktop-rune/host/main.tsx").is_file()
+}
 /// What this install starts: slots.json, made from the checkout a pre-#105 install already has, or by a
 /// fresh install (the signed finished bundle, or --source).
 fn current_slots(ctx: &mut Ctx) -> Result<Slots, String> {
@@ -516,6 +524,21 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
     if resume.is_ok() {
         updater::before_start(ctx);
     }
+    // Before anything is downloaded. An install that has a Stella is never held back here: it starts as ever, and
+    // the recovery window explains the processor if no version of it can.
+    if resume.is_ok() && nothing_installed(&ctx.paths) && cpu::unsupported() {
+        log!("install: {}", cpu::UNSUPPORTED);
+        setup::begin(setup::Stage::Install, "bootstrap");
+        setup::end(setup::Stage::Install, Some("failed"), Some(cpu::UNSUPPORTED));
+        trial::give_up(ctx, cpu::UNSUPPORTED);
+        if ctx.opts.self_test || !ctx.ui.available {
+            return 1;
+        }
+        return match ctx.ui.fail("Stella couldn't be installed", cpu::UNSUPPORTED, &[], false) {
+            ui::Answer::Quit => 1,
+            _ => launcher_run(ctx),
+        };
+    }
     ctx.git = git_runtime::ensure(ctx);
     // The launcher's own git commands (clones, the source keeper's fetches) find the runtime's helpers too.
     if let Some(g) = &ctx.git {
@@ -644,6 +667,8 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
 /// Rung 6: the recovery window (or, in a self-test or without a display, --recovery-choice / exit 1).
 fn recovery_window(ctx: &mut Ctx, why: &str, out: &Outcome) -> i32 {
     log!("recovery: rung 6: {why}");
+    // Every version failed on a processor none of them can run on: say that, not how the last one ended.
+    let why = if cpu::unsupported() { cpu::UNSUPPORTED } else { why };
     if setup::active(setup::Stage::Install) {
         setup::end(setup::Stage::Install, Some("failed"), Some(if out.reason.is_empty() { why } else { &out.reason }));
     }
