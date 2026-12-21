@@ -372,6 +372,10 @@ const MIGRATIONS: Array<{
 const SEARCH_REINDEX_KEY = "searchReindex";
 // The one-time vocabulary backfill (schema 15): indexed messages up to ceilingSeq, done through throughSeq.
 const SEARCH_VOCAB_KEY = "searchVocab";
+// Highest journal seq whose messages have been batch-indexed into journal_fts / journal_vocab.
+const SEARCH_INDEXED_KEY = "searchIndexedThrough";
+const SEARCH_CATCHUP_BATCH_ROWS = 200;
+const SEARCH_CATCHUP_BATCH_BYTES = 1_500_000;
 type SearchVocabBackfill = { ceilingSeq: number; throughSeq: number };
 // One backfill slice: about 100 ms of work. Counted in rows and bytes, not time: a Worker's clock
 // doesn't move while it computes.
@@ -667,6 +671,7 @@ export class Journal {
   /** What the last search cost: keyed hashes, sealed words opened, messages opened. */
   searchCounters = { hashes: 0, opens: 0, texts: 0 };
   private documentCount: { value: number; at: number } | null = null;
+  private searchIndexedThrough?: number;
   private transactionDepth = 0;
   private crypto: JournalCrypto | null | undefined;
 
@@ -1148,6 +1153,82 @@ export class Journal {
     });
   }
 
+  private getSearchIndexedThrough(): number {
+    if (this.searchIndexedThrough !== undefined) return this.searchIndexedThrough;
+    const stored = this.ctx.storage.kv?.get<number>(SEARCH_INDEXED_KEY);
+    if (typeof stored === "number" && Number.isFinite(stored)) {
+      this.searchIndexedThrough = stored;
+      return stored;
+    }
+    const maxIndexed =
+      this.sql
+        .exec<{ seq: number | null }>(`SELECT MAX(seq) AS seq FROM journal_fts_text`)
+        .toArray()[0]?.seq ?? -1;
+    this.searchIndexedThrough = maxIndexed;
+    return maxIndexed;
+  }
+
+  private setSearchIndexedThrough(seq: number): void {
+    this.searchIndexedThrough = seq;
+    this.ctx.storage.kv?.put(SEARCH_INDEXED_KEY, seq);
+  }
+
+  /**
+   * Batch-indexes any fresh hot journal messages past `searchIndexedThrough` into `journal_fts`,
+   * `journal_fts_text`, and `journal_vocab`. Called before `searchTranscript` (so `history.search`
+   * sees every message of all time with zero staleness) and before `commitSegment` deletes hot rows
+   * into R2 archive (so archived messages are always indexed before leaving hot SQLite).
+   */
+  catchUpSearchIndex(throughSeq?: number): number {
+    const nextSeq = this.meta().next_seq;
+    const ceiling = Math.min(throughSeq ?? nextSeq - 1, nextSeq - 1);
+    let indexedThrough = this.getSearchIndexedThrough();
+    if (ceiling <= indexedThrough) return 0;
+
+    let totalIndexed = 0;
+    while (indexedThrough < ceiling) {
+      let advanced = indexedThrough;
+      let batchIndexed = 0;
+      let exhausted = false;
+      this.transactionSync(() => {
+        const rows = this.sql
+          .exec<
+            Pick<JournalRow, "seq" | "turn_id" | "role" | "created_at" | "hidden" | "payload_json" | "spill_key">
+          >(
+            `SELECT seq, turn_id, role, created_at, hidden, payload_json, spill_key
+               FROM journal
+              WHERE kind = 'message' AND seq > ? AND seq <= ?
+              ORDER BY seq ASC
+              LIMIT ?`,
+            indexedThrough,
+            ceiling,
+            SEARCH_CATCHUP_BATCH_ROWS,
+          )
+          .toArray();
+        let bytes = 0;
+        for (const row of rows) {
+          if (batchIndexed > 0 && bytes + row.payload_json.length > SEARCH_CATCHUP_BATCH_BYTES) {
+            break;
+          }
+          bytes += row.payload_json.length;
+          this.indexStoredMessage(row, { fresh: true });
+          advanced = row.seq;
+          batchIndexed += 1;
+        }
+        if (batchIndexed === rows.length && rows.length < SEARCH_CATCHUP_BATCH_ROWS) {
+          advanced = ceiling;
+          exhausted = true;
+        }
+        this.setSearchIndexedThrough(advanced);
+      });
+      totalIndexed += batchIndexed;
+      indexedThrough = advanced;
+      if (exhausted || batchIndexed === 0) break;
+    }
+    if (totalIndexed > 0) this.documentCount = null;
+    return totalIndexed;
+  }
+
   private indexStoredMessage(
     row: Pick<
       JournalRow,
@@ -1159,9 +1240,9 @@ export class Journal {
       | "payload_json"
       | "spill_key"
     >,
-    options: { onlyPasted?: boolean } = {},
+    options: { onlyPasted?: boolean; fresh?: boolean } = {},
   ): void {
-    if (this.isRemoved(row.seq)) return;
+    if (row.turn_id.startsWith("erased:") || this.isRemoved(row.seq)) return;
     let payload: unknown;
     try {
       payload = JSON.parse(this.decodePayload(row.payload_json));
@@ -1169,21 +1250,25 @@ export class Journal {
       return;
     }
     if (options.onlyPasted && journalPastedTexts(payload).length === 0) return;
-    this.transcriptSearch.index({
-      seq: row.seq,
-      turnId: row.turn_id,
-      role: row.role ?? "",
-      createdAt: row.created_at,
-      hidden: row.hidden === 1,
-      spillKey: row.spill_key,
-      payload,
-    });
+    this.transcriptSearch.index(
+      {
+        seq: row.seq,
+        turnId: row.turn_id,
+        role: row.role ?? "",
+        createdAt: row.created_at,
+        hidden: row.hidden === 1,
+        spillKey: row.spill_key,
+        payload,
+      },
+      options.fresh ? { fresh: true } : undefined,
+    );
   }
 
   searchTranscript(
     text: string,
     options: HistorySearchOptions = {},
   ): HistorySearchHit[] {
+    this.catchUpSearchIndex();
     const crypto = this.ensureCrypto();
     this.searchCounters = { hashes: 0, opens: 0, texts: 0 };
     const counters = this.searchCounters;
@@ -3001,6 +3086,9 @@ export class Journal {
   }
 
   commitSegment(firstSeq: number, lastSeq: number, r2Key: string): boolean {
+    // Ensure every message leaving hot SQLite for R2 archive is batch-indexed into
+    // journal_fts / journal_vocab first, so archived history is always 100% searchable.
+    this.catchUpSearchIndex(lastSeq);
     return this.ctx.storage.transactionSync(() => {
       const marked = this.sql.exec(
         `UPDATE segments SET state = 'committed'
@@ -3011,6 +3099,7 @@ export class Journal {
         r2Key,
       ).toArray().length;
       if (marked === 0) return false;
+      this.catchUpSearchIndex(lastSeq);
       const removed = this.sql
         .exec<{ rows: number; bytes: number | null; tokens: number | null }>(
           `SELECT COUNT(*) AS rows, SUM(bytes) AS bytes, SUM(tokens) AS tokens
