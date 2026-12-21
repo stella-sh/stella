@@ -5309,7 +5309,8 @@
       "tab": "Filă",
       "filesEmptyTitle": "Niciun fișier încă",
       "filesEmptyBody": "Fișierele de la Stella apar aici.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Înapoi la chat · clic dreapta pentru meniul {label}"
     },
     "accountMenu": {
       "theme": "Temă",

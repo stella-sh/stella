@@ -5355,7 +5355,8 @@
       "tab": "Karta",
       "filesEmptyTitle": "Zatím žádné soubory",
       "filesEmptyBody": "Tady se zobrazují soubory od Stelly.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Zpět do chatu · pravým tlačítkem nabídka {label}"
     },
     "accountMenu": {
       "theme": "Motiv",

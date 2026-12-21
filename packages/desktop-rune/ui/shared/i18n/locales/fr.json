@@ -5302,7 +5302,8 @@
       "tab": "Onglet",
       "filesEmptyTitle": "Aucun fichier pour l’instant",
       "filesEmptyBody": "Les fichiers de Stella apparaissent ici.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Retour au chat · clic droit pour le menu {label}"
     },
     "accountMenu": {
       "theme": "Thème",

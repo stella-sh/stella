@@ -5217,7 +5217,8 @@
       "tab": "标签页",
       "filesEmptyTitle": "还没有文件",
       "filesEmptyBody": "Stella 创建或分享的文件会显示在这里。",
-      "searchTitle": "{label}（⌘K）"
+      "searchTitle": "{label}（⌘K）",
+      "homeTitle": "返回聊天 · 右键打开{label}菜单"
     },
     "accountMenu": {
       "theme": "主题",

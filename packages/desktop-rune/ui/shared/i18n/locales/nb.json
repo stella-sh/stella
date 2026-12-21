@@ -5263,7 +5263,8 @@
       "tab": "Fane",
       "filesEmptyTitle": "Ingen filer ennå",
       "filesEmptyBody": "Filer fra Stella vises her.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Tilbake til chatten · høyreklikk for {label}-menyen"
     },
     "accountMenu": {
       "theme": "Tema",

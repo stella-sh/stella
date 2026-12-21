@@ -5355,7 +5355,8 @@
       "tab": "Вкладка",
       "filesEmptyTitle": "Файлов пока нет",
       "filesEmptyBody": "Здесь появляются файлы от Stella.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Назад в чат · правый клик — меню {label}"
     },
     "accountMenu": {
       "theme": "Тема",

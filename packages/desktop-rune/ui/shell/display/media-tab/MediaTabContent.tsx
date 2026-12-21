@@ -21,6 +21,7 @@ import { look, useTokens, fontSize, radius } from "../../../theme";
 import { FileAudioControls } from "./FileAudio";
 import { LargeImageView, useLargeImage } from "./LargeImageView";
 import { VideoPlayer } from "./MediaControls";
+import { ObjectFrameContext, useReportObjectSize } from "@/shell/workspace-stage/object-size";
 
 const filenameOf = (filePath: string): string => filePath.split(/[\\/]/).pop() ?? filePath;
 
@@ -146,6 +147,11 @@ function ImageView({ filePaths, prompt, onSwipe }: { filePaths: string[]; prompt
   const path = filePaths[0] ?? "";
   const large = useLargeImage(active);
   const zoom = useImageZoom(path);
+  const report = useReportObjectSize();
+  const framed = useContext(ObjectFrameContext);
+  useEffect(() => {
+    if (large) report(large.width, large.height);
+  }, [large, report]);
   return (
     <col grow={1} minH={0} w="full" align="center">
       {active && large ? (
@@ -159,7 +165,7 @@ function ImageView({ filePaths, prompt, onSwipe }: { filePaths: string[]; prompt
           grow={1}
           minH={0}
           w="full"
-          clip={radius.sm}
+          clip={framed ? 0 : radius.sm}
           center
           cursor={zoom.zoomed ? (zoom.panning ? "grabbing" : "grab") : "zoomIn"}
           onSize={zoom.onFrameSize}
@@ -178,7 +184,8 @@ function ImageView({ filePaths, prompt, onSwipe }: { filePaths: string[]; prompt
             maxW="full"
             maxH="full"
             selfAlign="center"
-            radius={radius.sm}
+            radius={framed ? 0 : radius.sm}
+            onLoad={(e) => report(e.w, e.h)}
             onSize={zoom.onImageSize}
             scale={zoom.zoomed ? IMAGE_ZOOM : 1}
             x={zoom.pan.x}
@@ -347,6 +354,7 @@ const useViewerMediaActions = (item: MediaTabItem, onDelete: (() => void) | null
 };
 
 export const MediaTabContent = ({ item }: { item: MediaTabItem }) => {
+  const framed = useContext(ObjectFrameContext);
   const viewerItemId = useContext(ViewerItemContext);
   const navId = viewerItemId ?? item.id;
   const { items, index } = useViewerSiblings(navId, mediaKindOf(item));
@@ -368,7 +376,7 @@ export const MediaTabContent = ({ item }: { item: MediaTabItem }) => {
 
   return (
     <col id={`media-tab-${item.id}`} grow={1} minH={0} w="full">
-      <col grow={1} minH={0} pt={4} pr={10} pb={8} pl={10} align="center" justify="center">
+      <col grow={1} minH={0} {...(framed ? {} : { pt: 4, pr: 10, pb: 8, pl: 10 })} align="center" justify="center">
         <MediaPreview asset={item.asset} prompt={item.prompt} onSwipe={step} />
       </col>
       {item.prompt ? (

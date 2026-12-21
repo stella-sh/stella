@@ -5217,7 +5217,8 @@
       "tab": "แท็บ",
       "filesEmptyTitle": "ยังไม่มีไฟล์",
       "filesEmptyBody": "ไฟล์จาก Stella จะแสดงที่นี่",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "กลับไปที่แชต · คลิกขวาเพื่อเปิดเมนู {label}"
     },
     "accountMenu": {
       "theme": "ธีม",

@@ -5287,7 +5287,8 @@
       "tab": "Aba",
       "filesEmptyTitle": "Nenhum arquivo ainda",
       "filesEmptyBody": "Os arquivos da Stella aparecem aqui.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Voltar ao chat · clique com o botão direito para o menu {label}"
     },
     "accountMenu": {
       "theme": "Tema",

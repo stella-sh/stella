@@ -5217,7 +5217,8 @@
       "tab": "Tab",
       "filesEmptyTitle": "Belum ada file",
       "filesEmptyBody": "File dari Stella muncul di sini.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Kembali ke obrolan · klik kanan untuk menu {label}"
     },
     "accountMenu": {
       "theme": "Tema",

@@ -5309,7 +5309,8 @@
       "tab": "כרטיסייה",
       "filesEmptyTitle": "אין עדיין קבצים",
       "filesEmptyBody": "קבצים מ-Stella מופיעים כאן.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "חזרה לצ'אט · לחיצה ימנית לתפריט {label}"
     },
     "accountMenu": {
       "theme": "ערכת נושא",

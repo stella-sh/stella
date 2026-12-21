@@ -5217,7 +5217,8 @@
       "tab": "タブ",
       "filesEmptyTitle": "ファイルはまだありません",
       "filesEmptyBody": "Stella からのファイルはここに表示されます。",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "チャットに戻る · 右クリックで{label}メニュー"
     },
     "accountMenu": {
       "theme": "テーマ",

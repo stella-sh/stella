@@ -5217,7 +5217,8 @@
       "tab": "탭",
       "filesEmptyTitle": "아직 파일이 없습니다",
       "filesEmptyBody": "Stella가 보낸 파일이 여기에 표시됩니다.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "채팅으로 돌아가기 · 오른쪽 클릭하면 {label} 메뉴"
     },
     "accountMenu": {
       "theme": "테마",

@@ -5217,7 +5217,8 @@
       "tab": "分頁",
       "filesEmptyTitle": "還沒有檔案",
       "filesEmptyBody": "Stella 建立或分享的檔案會顯示在這裡。",
-      "searchTitle": "{label}（⌘K）"
+      "searchTitle": "{label}（⌘K）",
+      "homeTitle": "返回聊天 · 按右鍵開啟{label}選單"
     },
     "accountMenu": {
       "theme": "主題",

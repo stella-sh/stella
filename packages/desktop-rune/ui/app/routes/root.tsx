@@ -42,6 +42,7 @@ import { ChatReach } from "../../looks/chat-reach";
 import { useLook } from "../../looks/seams";
 import { FileAudioHost } from "../../shell/display/media-tab/FileAudio";
 import { WorkspaceStage } from "../../shell/workspace-stage/WorkspaceStage";
+import { usePage } from "../../shell/workspace-stage/page-state";
 import { CloudStartupFailure } from "../../shell/CloudStartupFailure";
 import { SHELL_TOPBAR_HEIGHT } from "../../shell/metrics";
 import { TopInsetContext } from "../../shell/top-inset";
@@ -499,6 +500,7 @@ function RootChrome({ conversationId, confirmedConversationId }: {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isOnChatRoute = pathname === "/chat";
   const stage = useLook()?.layout?.stage;
+  const { sidePane } = usePage();
 
   useEffect(() => {
     const root = document.documentElement;
@@ -601,7 +603,7 @@ function RootChrome({ conversationId, confirmedConversationId }: {
 
       <col id="content-area" grow={1} minW={0} h="full" {...stage}>
         <box absolute={{ left: 0, top: 0, right: 0 }} h={SHELL_TOPBAR_HEIGHT} windowDrag />
-        <col id="persistent-chat-surface" absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} hidden={!isOnChatRoute}>
+        <col id="persistent-chat-surface" absolute={{ left: 0, top: 0, right: sidePane, bottom: 0 }} motion={{ dur: 0.28 }} hidden={!isOnChatRoute}>
           <ChatCover isOnChatRoute={isOnChatRoute}>
             <RuntimeChatColumn conversationId={conversationId} />
           </ChatCover>

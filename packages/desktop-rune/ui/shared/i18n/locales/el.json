@@ -5263,7 +5263,8 @@
       "tab": "Καρτέλα",
       "filesEmptyTitle": "Δεν υπάρχουν αρχεία ακόμη",
       "filesEmptyBody": "Τα αρχεία από τη Stella εμφανίζονται εδώ.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Επιστροφή στη συνομιλία · δεξί κλικ για το μενού {label}"
     },
     "accountMenu": {
       "theme": "Θέμα",

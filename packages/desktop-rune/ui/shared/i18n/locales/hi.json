@@ -5263,7 +5263,8 @@
       "tab": "टैब",
       "filesEmptyTitle": "अभी कोई फ़ाइल नहीं",
       "filesEmptyBody": "Stella की फ़ाइलें यहाँ दिखती हैं।",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "चैट पर वापस जाएँ · {label} मेनू के लिए राइट-क्लिक करें"
     },
     "accountMenu": {
       "theme": "थीम",

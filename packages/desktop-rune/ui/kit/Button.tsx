@@ -1,12 +1,15 @@
 import { Surface } from "../looks/seams";
 import type { SurfaceAbout, SurfaceSlot } from "../looks/types";
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { derive, fontSize, look, mix, mixOklch, radius, type Shadow, type Tokens, useTokens } from "../theme";
 import type { FxLayer } from "../../host/rune-jsx/props";
 import type { BoxProps } from "../rune";
 import { chromeGlass } from "./chrome-glass";
 import { Icon, Icons, type IconData } from "./icons";
 import { MarkInk } from "./mark-ink";
+
+/** A drag that starts on any icon button inside carries its holder instead (a floating object's pill: its controls still click). Menus and popovers reset it. */
+export const ButtonDragCarry = createContext<BoxProps["onDrag"] | undefined>(undefined);
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "destructive";
 export type ButtonSize = "sm" | "md" | "lg";
@@ -191,6 +194,7 @@ export function iconButtonLook(t: Tokens, variant: IconButtonVariant): IconLook 
 
 export function IconButton({ id, icon, label, variant = "ghost", size = "md", diameter, active = false, disabled = false, busy = false, expanded, color, title, titleSide, dot, noWindowDrag, slot, slotVariant, about, onPress, onHover, onFocus, onContextMenu, onDrag }: IconButtonProps) {
   const t = useTokens();
+  const carry = useContext(ButtonDragCarry);
   const s = ICON_BUTTON_SIZES[size];
   const d = size === "xl" && diameter ? Math.max(diameter, s.d) : s.d;
   const iconSize = size === "xl" && diameter ? Math.round(d * 0.45) : s.icon;
@@ -238,7 +242,7 @@ export function IconButton({ id, icon, label, variant = "ghost", size = "md", di
       onHover={onHover}
       onFocus={onFocus}
       onContextMenu={onContextMenu}
-      onDrag={inert ? undefined : onDrag}
+      onDrag={inert ? undefined : (onDrag ?? carry)}
     >
       {busy ? <ButtonSpinner size={iconSize} color={tint} /> : <Icon icon={icon} size={iconSize} color={tint} opacity={disabled && glass ? DISABLED_OPACITY : undefined} />}
       {dot ? <box absolute={{ top: Math.round(d * 0.14), right: Math.round(d * 0.14) }} w={dotSize} h={dotSize} radius={radius.full} fill={dot} shadows={[{ spread: 1.5, color: t.c.background }]} inert /> : null}

@@ -10,6 +10,7 @@ import {
 import type { DisplayTabSpec, OpenTabOptions } from "./types";
 import { viewAtom } from "@/platform/view-state/view-state";
 import { recordViewerOpens } from "./recently-opened";
+import { readPayloadAdapter, writePayloadAdapter } from "./payload-adapter-slot";
 
 type WorkspaceDisplayPayloadAdapter = {
   payloadToTabSpec: (payload: DisplayTabPayload) => DisplayTabSpec;
@@ -17,7 +18,7 @@ type WorkspaceDisplayPayloadAdapter = {
   prefetchPayload?: (payload: DisplayTabPayload) => void;
 };
 
-let adapter: WorkspaceDisplayPayloadAdapter | null = null;
+let subscribed = false;
 
 const REMEMBERED_ITEMS = 16;
 const REMEMBERED_ITEM_BYTES = 16_000;
@@ -82,12 +83,15 @@ const rebuildOpenItems = (from: WorkspaceDisplayPayloadAdapter) => {
 export const registerWorkspaceDisplayPayloadAdapter = (
   nextAdapter: WorkspaceDisplayPayloadAdapter,
 ): void => {
-  const first = adapter === null;
-  adapter = nextAdapter;
+  // First for this module instance: a hot swap that re-ran this module finds the adapter kept, and must still
+  // subscribe its own (new) rememberOpenItems.
+  const first = !subscribed;
+  writePayloadAdapter(nextAdapter);
   if (!first) {
     rebuildOpenItems(nextAdapter);
     return;
   }
+  subscribed = true;
   reopenRememberedItems(nextAdapter);
   recordViewerOpens();
   displayTabs.subscribeTabList(rememberOpenItems);
@@ -104,6 +108,7 @@ export const closeOpenItems = (): void => {
 };
 
 const getAdapter = (): WorkspaceDisplayPayloadAdapter => {
+  const adapter = readPayloadAdapter<WorkspaceDisplayPayloadAdapter>();
   if (!adapter) {
     throw new Error(
       "Workspace display payload adapter has not been registered.",
@@ -113,7 +118,7 @@ const getAdapter = (): WorkspaceDisplayPayloadAdapter => {
 };
 
 export const prefetchDisplayPayload = (payload: DisplayTabPayload): void => {
-  adapter?.prefetchPayload?.(payload);
+  readPayloadAdapter<WorkspaceDisplayPayloadAdapter>()?.prefetchPayload?.(payload);
 };
 
 export const openDisplayPayloadTab = (

@@ -36,6 +36,7 @@ import { COMPOSER_DOCK_GAP, COMPOSER_DOCK_ROW_H } from "./composer-dock-metrics"
 import { STELLA_MARK_ICON, STELLA_OPTIONS_MENU_W, StellaOptionsMenuBody } from "./StellaOptionsMenu";
 import { COMPOSER_NARROW_W, composerShellMaxW } from "../../chat/Composer";
 import { categoryOfSection, minimizedTray, sectionItemId, useMinimizedTray, type DockCategory } from "./minimized-tray-store";
+import { usePage } from "../workspace-stage/page-state";
 
 const APPS_GRID_ICON: IconData = {
   name: "dock/apps-grid",
@@ -1039,6 +1040,7 @@ export const ComposerDock = memo(function ComposerDock() {
   const { tabs: displayItems } = useDisplayTabList();
   const lookChat = useLook()?.layout?.chat;
   const { openMenu, shownMenu, closeMenu, handlePress, openPermanentCategory, hasBrowserTabs } = useDockMenus("dock-btn-", COMPOSER_DOCK_MENUS, "files");
+  const page = usePage();
   const [outerW, setOuterW] = useState(0);
   const [labelWs, setLabelWs] = useState<Record<string, number>>({});
   const filesW = useViewport((w) => Math.min(360, w - 24), openMenu === "files");
@@ -1160,19 +1162,28 @@ export const ComposerDock = memo(function ComposerDock() {
         onContextMenu={dockMenu}
         opacity={outerW > 0 ? 1 : 0}
       >
-        {DOCK_CORE.map((item, i) => (
-          <DockItem
-            key={item.id}
-            id={`dock-btn-${item.id}`}
-            label={coreLabels[i]}
-            title={item.id === "files" ? tr("shell.dock.searchTitle", { label: coreLabels[i] }) : coreLabels[i]}
-            icon={item.icon}
-            showLabel={showLabels}
-            active={openPermanentCategory === item.id}
-            open={openMenu === item.id}
-            onPress={() => handlePress(item.id)}
-          />
-        ))}
+        {DOCK_CORE.map((item, i) => {
+          // With an App or a place covering the chat, the Stella spot is Home; its menu stays a right-click away (and a press once Home).
+          const home = item.id === "stella" && page.active;
+          return (
+            <DockItem
+              key={item.id}
+              id={`dock-btn-${item.id}`}
+              label={coreLabels[i]}
+              title={item.id === "files" ? tr("shell.dock.searchTitle", { label: coreLabels[i] }) : home ? tr("shell.dock.homeTitle", { label: coreLabels[i] }) : coreLabels[i]}
+              icon={item.icon}
+              showLabel={showLabels}
+              active={openPermanentCategory === item.id}
+              open={openMenu === item.id}
+              onPress={() => {
+                if (!home) return handlePress(item.id);
+                closeMenu();
+                minimizedTray.minimizeActive();
+              }}
+              onContextMenu={item.id === "stella" ? () => handlePress("stella") : undefined}
+            />
+          );
+        })}
         {shownApps.map((app) => (
           <DockItem
             key={app.key}

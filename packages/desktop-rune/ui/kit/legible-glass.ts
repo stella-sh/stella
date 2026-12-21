@@ -17,6 +17,9 @@ function standardLegibleGlass(t: Tokens, shadows: Material["shadows"], veil: num
   const tint = t.c.background;
   if (t.material.solid) return { fill: tint, border: solidEdge(t), shadows };
   return {
+    // Draws nothing; it makes the engine count the glass as painting, so over an App's page the whole panel is cut out
+    // of the page (and shows the page's picture under the glass) rather than only its text and icons.
+    fill: "transparent",
     shadows: t.dark ? undefined : [{ x: 0, y: 0, blur: 0, spread: 1, color: mix(t.c.foreground, 9, "transparent") }],
     fx: {
       glass: {

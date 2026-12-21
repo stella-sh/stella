@@ -5447,7 +5447,8 @@
       "tab": "علامة تبويب",
       "filesEmptyTitle": "لا توجد ملفات بعد",
       "filesEmptyBody": "تظهر هنا الملفات الواردة من Stella.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "العودة إلى الدردشة · انقر بزر الماوس الأيمن لقائمة {label}"
     },
     "accountMenu": {
       "theme": "السمة",

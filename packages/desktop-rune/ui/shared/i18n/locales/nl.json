@@ -5263,7 +5263,8 @@
       "tab": "Tabblad",
       "filesEmptyTitle": "Nog geen bestanden",
       "filesEmptyBody": "Bestanden van Stella verschijnen hier.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Terug naar de chat · rechtsklik voor het menu {label}"
     },
     "accountMenu": {
       "theme": "Thema",

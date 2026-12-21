@@ -5263,7 +5263,8 @@
       "tab": "Lap",
       "filesEmptyTitle": "Még nincsenek fájlok",
       "filesEmptyBody": "Itt jelennek meg a Stellától származó fájlok.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Vissza a csevegéshez · jobb kattintás: {label} menü"
     },
     "accountMenu": {
       "theme": "Téma",

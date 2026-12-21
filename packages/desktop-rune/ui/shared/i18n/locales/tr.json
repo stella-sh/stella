@@ -5263,7 +5263,8 @@
       "tab": "Sekme",
       "filesEmptyTitle": "Henüz dosya yok",
       "filesEmptyBody": "Stella'dan gelen dosyalar burada görünür.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Sohbete dön · {label} menüsü için sağ tıklayın"
     },
     "accountMenu": {
       "theme": "Tema",
