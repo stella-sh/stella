@@ -1,6 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LiveState } from "@stella/contracts/desktop/live-control";
+import { createDecisionGate } from "@/features/live-control/decision-gate";
 import { LiveVoice } from "@/features/live-control/live-voice";
+import { turnQuestions, turnState, turnVerdict } from "@/features/live-control/turn-question";
 import { useLiveControl } from "@/features/live-control/use-live-control";
 import { viewAtom } from "@/platform/view-state/view-state";
 import { useT } from "@/shared/i18n";
@@ -60,6 +62,7 @@ function Orb({ live }: { live: LiveState }) {
 
   const events = useRef({ needsKey: "", failed: "" });
   events.current = { needsKey: t("app.chat.liveControl.micNeedsSetup"), failed: t("app.chat.liveControl.voiceFailed") };
+  const judged = useRef<ReturnType<typeof createDecisionGate> | null>(null);
   const voice = useMemo(
     () =>
       new LiveVoice({
@@ -78,7 +81,7 @@ function Orb({ live }: { live: LiveState }) {
         onSoon: (text) => control?.anticipate(text),
         onHeard: (text, endedAt) => {
           if (liveRef.current.field) control?.set({ field: false });
-          control?.hear({ text, source: "voice", endedAt });
+          control?.hear({ text, source: "voice", endedAt, stop: judged.current?.reading === "stop" });
         },
         onNeedsKey: () => {
           control?.set({ mic: false });
@@ -92,6 +95,24 @@ function Orb({ live }: { live: LiveState }) {
       }),
     [control],
   );
+  // With a key to ask with, a decision model judges the words as they are said. Without one, pauses decide.
+  useEffect(() => {
+    let current = true;
+    void control?.canJudge().then(
+      (can) => {
+        if (!current || !can) return;
+        judged.current = createDecisionGate(
+          async (question) => turnVerdict(await control.judge({ state: turnState(question), questions: turnQuestions })),
+          () => liveRef.current.title,
+        );
+        voice.gate = judged.current;
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [control, voice]);
   const open = live.mic && !live.muted && !live.needsConsent && live.status !== "starting";
   useEffect(() => {
     if (open) voice.start();

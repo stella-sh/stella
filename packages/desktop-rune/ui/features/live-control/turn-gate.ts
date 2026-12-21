@@ -10,6 +10,8 @@ export type TurnSignal = {
   asked: boolean;
   /** A task is under way. */
   busy: boolean;
+  /** False while the live transcript may still be missing the last words said. */
+  caughtUp?: boolean;
 };
 
 /**
@@ -21,6 +23,8 @@ export type TurnGate = {
   judge(signal: TurnSignal): "more" | "soon" | "done";
   /** False drops the turn before it reaches the session. The model behind the session still judges what gets through. */
   forStella(text: string, signal: Omit<TurnSignal, "partial">): boolean | Promise<boolean>;
+  /** It judged the live words themselves: hand those over and keep the recording open for the next ones. */
+  readonly keepsListening?: boolean;
 };
 
 const SOON_MS = 260;

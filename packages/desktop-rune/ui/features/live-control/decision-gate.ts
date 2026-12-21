@@ -1,0 +1,128 @@
+import { pauseGate, type TurnGate, type TurnSignal } from "./turn-gate";
+
+/** How likely each reading of the words so far is: a finished request, one still being said, talk for someone else, or "stop". */
+export type TurnVerdict = { act: number; wait: number; aside: number; stop: number };
+
+export type TurnQuestion = {
+  heard: string;
+  /** Requests already taken, oldest first, so "more" and "no, the other one" make sense. */
+  recent: readonly string[];
+  doing: string | null;
+  asked: boolean;
+  quietMs: number;
+};
+
+export type DecisionTuning = {
+  /** Quiet needed before acting, by how sure the judge is. First match wins. */
+  actAfter: readonly { sure: number; quietMs: number }[];
+  soonSure: number;
+  stopSure: number;
+  asideSure: number;
+  asideQuietMs: number;
+  /** A silence this long asks again, now telling the judge how long it has been. */
+  askAgainAtMs: readonly number[];
+  giveUpQuietMs: number;
+  /** With no answer by this much quiet, the pause rule decides. */
+  noAnswerQuietMs: number;
+};
+
+export const DECISION_TUNING: DecisionTuning = {
+  actAfter: [
+    { sure: 0.85, quietMs: 200 },
+    { sure: 0.6, quietMs: 400 },
+    { sure: 0.45, quietMs: 800 },
+  ],
+  soonSure: 0.6,
+  stopSure: 0.6,
+  asideSure: 0.5,
+  asideQuietMs: 700,
+  askAgainAtMs: [500, 1_000],
+  giveUpQuietMs: 2_500,
+  noAnswerQuietMs: 1_000,
+};
+
+export type TurnReading = "act" | "stop" | "aside" | "unsure";
+
+export type DecisionGate = TurnGate & {
+  /** What the last turn handed over was taken for. */
+  readonly reading: TurnReading;
+};
+
+const RECENT_KEPT = 4;
+const PLAIN_STOP = /^(?:(?:ok|okay|no|wait|please) )*stop(?: it| now| please| stop)*$/u;
+const PLAIN_STOP_QUIET_MS = 200;
+
+export const sameWords = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}' ]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/**
+ * Judges every change in the live transcript as it arrives, so the answer is usually already here when the person falls
+ * silent and only a short breath has to pass before acting. Falls back to pauses when the judge doesn't answer.
+ */
+export function createDecisionGate(
+  ask: (question: TurnQuestion) => Promise<TurnVerdict | null>,
+  doing: () => string | null = () => null,
+  tuning: DecisionTuning = DECISION_TUNING,
+): DecisionGate {
+  let recent: string[] = [];
+  let askedKey = "";
+  let askedQuiet = 0;
+  let turn = 0;
+  let verdict: { key: string; quietMs: number; value: TurnVerdict } | null = null;
+  let reading: TurnReading = "unsure";
+
+  const consider = (signal: TurnSignal, key: string) => {
+    const reached = tuning.askAgainAtMs.filter((at) => signal.quietMs >= at).at(-1) ?? 0;
+    if (key === askedKey && reached <= askedQuiet) return;
+    askedKey = key;
+    askedQuiet = reached;
+    const mine = turn;
+    void ask({ heard: signal.partial.trim(), recent, doing: doing(), asked: signal.asked, quietMs: reached }).then(
+      (value) => {
+        if (!value || mine !== turn || askedKey !== key) return;
+        if (verdict?.key === key && verdict.quietMs > reached) return;
+        verdict = { key, quietMs: reached, value };
+      },
+      () => undefined,
+    );
+  };
+
+  const close = (as: TurnReading, text: string): "done" => {
+    reading = as;
+    if (as === "act") recent = [...recent, text.trim()].slice(-RECENT_KEPT);
+    turn += 1;
+    verdict = null;
+    askedKey = "";
+    askedQuiet = 0;
+    return "done";
+  };
+
+  return {
+    keepsListening: true,
+    get reading() {
+      return reading;
+    },
+    judge(signal) {
+      const { partial, quietMs } = signal;
+      const key = sameWords(partial);
+      if (key) consider(signal, key);
+      if (PLAIN_STOP.test(key) && quietMs >= PLAIN_STOP_QUIET_MS) return close("stop", partial);
+      const known = key && verdict?.key === key ? verdict.value : null;
+      if (!known) {
+        if (quietMs < tuning.noAnswerQuietMs) return "more";
+        return pauseGate.judge(signal) === "done" ? close(key ? "act" : "unsure", partial) : "more";
+      }
+      if (known.stop >= tuning.stopSure) return close("stop", partial);
+      const caughtUp = signal.caughtUp !== false;
+      if (caughtUp && tuning.actAfter.some((step) => known.act >= step.sure && quietMs >= step.quietMs)) return close("act", partial);
+      if (known.aside >= tuning.asideSure && quietMs >= tuning.asideQuietMs) return close("aside", partial);
+      if (quietMs >= tuning.giveUpQuietMs) return close("unsure", partial);
+      return known.act >= tuning.soonSure ? "soon" : "more";
+    },
+    forStella: (text) => reading !== "aside" && !!sameWords(text),
+  };
+}

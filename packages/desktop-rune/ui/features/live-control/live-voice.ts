@@ -4,8 +4,15 @@ import { pauseGate, spokenText, type TurnGate, type TurnSignal } from "./turn-ga
 
 const TICK_MS = 40;
 const RECYCLE_SILENT_MS = 60_000;
+const RECYCLE_QUIET_MS = 1_500;
+const CATCH_UP_QUIET_MS = 100;
+/** After catching up, how long until the last words have surely arrived; without it, how long they take. */
+const CAUGHT_UP_MS = 250;
+const WORDS_BEHIND_MS = 900;
 const RETRY_MS = 900;
 const MAX_FAILURES = 4;
+
+const wordCount = (text: string): number => text.trim().split(/\s+/u).filter(Boolean).length;
 
 export type LiveVoiceEvents = {
   onListening: (listening: boolean) => void;
@@ -34,7 +41,7 @@ export class LiveVoice {
 
   constructor(
     private readonly events: LiveVoiceEvents,
-    private readonly gate: TurnGate = pauseGate,
+    public gate: TurnGate = pauseGate,
   ) {}
 
   get active(): boolean {
@@ -96,6 +103,13 @@ export class LiveVoice {
     let endedAt = 0;
     let soon = "";
     let dropped = false;
+    // Turns taken from this recording so far: their words, and the speech they were made of.
+    let takenWords = 0;
+    let takenSpeechMs = 0;
+    let triedFor = -1;
+    let caughtUpFor = -1;
+    let caughtUpAt = 0;
+    const unheard = () => (takenWords ? partial.trim().split(/\s+/u).slice(takenWords).join(" ") : partial);
 
     const speech = () => {
       if (spoke) return;
@@ -104,23 +118,50 @@ export class LiveVoice {
     };
     const signal = (): TurnSignal => {
       const { audioMs, speechMs, lastSpeechEndMs } = session.speechSoFar();
-      return { partial, speechMs, quietMs: speechMs ? audioMs - lastSpeechEndMs : 0, ...this.events.context() };
+      const quietMs = speechMs ? audioMs - lastSpeechEndMs : 0;
+      const caughtUp = caughtUpFor >= lastSpeechEndMs ? Date.now() - caughtUpAt >= CAUGHT_UP_MS : quietMs >= WORDS_BEHIND_MS;
+      return { partial: unheard(), speechMs: speechMs - takenSpeechMs, quietMs, caughtUp, ...this.events.context() };
+    };
+    const handOver = (text: string, context: TurnSignal, at: number) => {
+      if (!text) return;
+      this.failures = 0;
+      void Promise.resolve(this.gate.forStella(text, context)).then(
+        (mineToHear) => {
+          if (mineToHear && this.on && this.run === run) this.events.onHeard(text, at);
+        },
+        () => undefined,
+      );
     };
     const tick = () => {
       if (!mine() || endedAt) return;
+      const { audioMs, lastSpeechEndMs, speechMs } = session.speechSoFar();
+      if (this.gate.keepsListening && speechMs > takenSpeechMs && audioMs - lastSpeechEndMs >= CATCH_UP_QUIET_MS && lastSpeechEndMs > triedFor) {
+        triedFor = lastSpeechEndMs;
+        if (session.catchUp()) {
+          caughtUpFor = lastSpeechEndMs;
+          caughtUpAt = Date.now();
+        }
+      }
       const now = signal();
       if (now.speechMs >= 80) speech();
       const verdict = this.gate.judge(now);
-      if (verdict === "done") {
+      if (verdict === "done" && this.gate.keepsListening && session.streamsWords && now.partial.trim()) {
+        takenWords = wordCount(partial);
+        takenSpeechMs = speechMs;
+        spoke = false;
+        soon = "";
+        this.events.onPartial("");
+        handOver(spokenText(now.partial), now, Date.now() - now.quietMs);
+      } else if (verdict === "done") {
         endedAt = Date.now() - now.quietMs;
         void session.stop().catch(() => undefined);
       } else if (verdict === "soon") {
-        const text = spokenText(partial);
+        const text = spokenText(now.partial);
         if (text && text !== soon) {
           soon = text;
           this.events.onSoon(text);
         }
-      } else if (!now.speechMs && session.speechSoFar().audioMs >= RECYCLE_SILENT_MS) {
+      } else if (!now.speechMs && audioMs >= RECYCLE_SILENT_MS && (!speechMs || audioMs - lastSpeechEndMs >= RECYCLE_QUIET_MS)) {
         // A silent stretch is let go of rather than transcribed: nothing is sent while nobody speaks.
         dropped = true;
         endedAt = Date.now();
@@ -139,8 +180,10 @@ export class LiveVoice {
           onPartialTranscript: (text) => {
             if (!mine()) return;
             partial = text;
-            if (text.trim()) speech();
-            this.events.onPartial(spokenText(text));
+            const words = unheard();
+            if (words.trim()) speech();
+            this.events.onPartial(spokenText(words));
+            if (this.gate.keepsListening) tick();
           },
           onFinalTranscript: (text) => {
             final = text;
@@ -167,17 +210,10 @@ export class LiveVoice {
             }
             // The next turn opens first: nothing said while this one is being handed over is lost.
             void this.listen(run);
-            const text = dropped ? "" : spokenText(final || partial);
+            const text = dropped ? "" : spokenText(takenWords ? unheard() : final || partial);
             const context = signal();
             this.events.onPartial("");
-            if (!text) return;
-            this.failures = 0;
-            void Promise.resolve(this.gate.forStella(text, context)).then(
-              (mineToHear) => {
-                if (mineToHear && this.on && this.run === run) this.events.onHeard(text, endedAt || Date.now());
-              },
-              () => undefined,
-            );
+            handOver(text, context, endedAt || Date.now());
           },
         },
         { route: Promise.resolve(route), captureId: crypto.randomUUID() },

@@ -8,6 +8,7 @@ import type { Complete } from '../services/live-control/brain.js';
 import { fireworks } from '../services/live-control/fireworks.js';
 import { onDoubleEscape } from '../services/live-control/keys.js';
 import { createLiveSession } from '../services/live-control/session.js';
+import { judgeTurn } from '../services/live-control/turn-judge.js';
 import { hasMacPermission, requestMacPermission } from '../utils/macos-permissions.js';
 import type { LiveWindow } from '../windows/live-window.js';
 import type { OverlayWindowController } from '../windows/overlay-window.js';
@@ -164,6 +165,14 @@ export const createLiveControlApi = (options: Options) => {
         close: fromWindow(own(close)),
         accept: notifyFromWindow(own(() => session.accept())),
         hear: notifyFromWindow(own((heard: LiveHeard) => session.hear(heard))),
+        canJudge: fromWindow(own(() => {
+          const dir = options.getDataDir();
+          return !!dir && !!getLocalLlmCredential(dir, 'openrouter')?.trim();
+        })),
+        judge: fromWindow(own(async (data: { state: string; questions: unknown }) => {
+          const dir = options.getDataDir();
+          return dir ? judgeTurn(dir, data?.state, data?.questions) : null;
+        })),
         anticipate: notifyFromWindow(own((text: string) => session.anticipate(text))),
         listening: notifyFromWindow(own(() => session.listening())),
         set: notifyFromWindow(own((patch: { muted?: boolean; mic?: boolean; field?: boolean }) => session.set(patch))),

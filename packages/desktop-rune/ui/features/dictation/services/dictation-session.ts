@@ -89,6 +89,11 @@ const rmsOf = (pcm: Int16Array): number => analyzePcm(pcm).rms;
 
 const NATIVE_ROOM_RMS = 0.02;
 const TAIL_TEXT_SAMPLES = 4 * TARGET_SAMPLE_RATE;
+// The live transcriber waits to hear about this much more before it writes the last word.
+const CATCH_UP_MS = 960;
+const CATCH_UP_MAX_AHEAD_MS = 6_000;
+const CATCH_UP_ONSET_MS = 320;
+const CATCH_UP_VOICE_MS = 100;
 
 const retryable = (error: unknown): boolean =>
   !(error instanceof DictationRequestError) ||
@@ -657,6 +662,49 @@ export class DictationSession {
     };
   }
 
+  /** Whether words arrive while the person is still speaking. */
+  get streamsWords(): boolean {
+    return this.streaming || (this.onDevice !== null && window.desktop?.platform === "darwin");
+  }
+
+  /**
+   * Brings out the last words now instead of ~0.5 s from now, by handing the transcriber silence ahead of time. The
+   * same amount of real silence is then left out, so the stream never runs ahead of the clock.
+   */
+  catchUp(): boolean {
+    if (this.state !== "listening" || !this.streaming || !this.ingress || this.silenceAheadMs >= CATCH_UP_MAX_AHEAD_MS) return false;
+    this.ingress.push(new Int16Array((CATCH_UP_MS * TARGET_SAMPLE_RATE) / 1000));
+    this.silenceAheadMs += CATCH_UP_MS;
+    this.caughtUpToMs = this.speechSoFar().lastSpeechEndMs;
+    return true;
+  }
+
+  private silenceAheadMs = 0;
+  private caughtUpToMs = -1;
+  private heldBack: Int16Array[] = [];
+
+  private sendToStream(pcm: Int16Array): void {
+    const msOf = (samples: Int16Array) => (samples.length * 1000) / TARGET_SAMPLE_RATE;
+    this.heldBack.push(pcm);
+    if (this.silenceAheadMs > 0) {
+      const { audioMs, lastSpeechEndMs } = this.speechSoFar();
+      const quietMs = audioMs - lastSpeechEndMs;
+      // Only silence the transcriber already has is left out: without it, the last word would never be written.
+      const hasSilence = this.caughtUpToMs >= lastSpeechEndMs || quietMs > CATCH_UP_MS;
+      if (hasSilence && quietMs > CATCH_UP_VOICE_MS) {
+        // Hold the latest sound back in case it turns out to be the start of a word.
+        let heldMs = this.heldBack.reduce((sum, chunk) => sum + msOf(chunk), 0);
+        while (this.silenceAheadMs > 0 && heldMs - msOf(this.heldBack[0]!) >= CATCH_UP_ONSET_MS) {
+          const ms = msOf(this.heldBack.shift()!);
+          heldMs -= ms;
+          this.silenceAheadMs -= ms;
+        }
+        if (this.silenceAheadMs > 0) return;
+      }
+    }
+    for (const chunk of this.heldBack.splice(0)) this.ingress?.push(chunk);
+  }
+
   async tailText(): Promise<string | null> {
     if (this.state !== "listening") return null;
     if (this.onDevice) {
@@ -832,6 +880,9 @@ export class DictationSession {
   }
 
   private resetStream(): void {
+    this.silenceAheadMs = 0;
+    this.caughtUpToMs = -1;
+    this.heldBack = [];
     this.ingress?.close();
     this.ingress = null;
     this.stream = null;
@@ -915,7 +966,7 @@ export class DictationSession {
           }
         });
       }
-    } else if (this.streaming) this.ingress?.push(pcm);
+    } else if (this.streaming) this.sendToStream(pcm);
   }
 
   private resetOnDevice(): void {
