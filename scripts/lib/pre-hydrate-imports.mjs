@@ -211,6 +211,17 @@ export function completeAppBundleProblems(root, { bytecodeDir }) {
       }
     }
   }
+  // Files the host and UI look up in a package while they run (the PDF viewer's pdf.js), which no import names.
+  for (const dir of ["ui", "host"]) {
+    const home = path.join(root, "packages", "desktop-rune", dir);
+    for (const name of existsSync(home) ? readdirSync(home, { recursive: true }) : []) {
+      const file = path.join(home, name);
+      if (!SOURCE.test(file) || !isFile(file)) continue;
+      for (const [, specifier] of readFileSync(file, "utf8").matchAll(/\bBun\.resolveSync\(\s*"([^"./][^"]*)"/g)) {
+        if (!resolveBare(root, specifier, path.dirname(file))) problems.push({ from: rel(file), specifier });
+      }
+    }
+  }
   for (const entry of SOURCE_LOADED_ENTRIES) {
     const file = path.join(root, entry);
     if (isFile(file)) sources.add(file);

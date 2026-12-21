@@ -222,6 +222,8 @@ const PACKAGE_HOMES = [
     home: "packages/desktop-rune",
     names: ["react", "react-dom", "react-reconciler", "scheduler", "@silvia-odwyer/photon-node", "zod"],
     optional: process.platform === "darwin" ? ["mac-screen-capture-permissions"] : [],
+    // Only files the app reads from a package: pdf.js's page and worker, served to the PDF viewer (ui/shell/display/pdf-page.ts).
+    files: { "pdfjs-dist": ["legacy/build/pdf.min.mjs", "legacy/build/pdf.worker.min.mjs", "LICENSE"] },
   },
   { home: "packages/desktop", from: "packages/runtime", names: ["@silvia-odwyer/photon-node"], optional: [] },
 ];
@@ -396,11 +398,21 @@ try {
     ];
     for (const [dep, depOptional] of wanted) stagePackage(home, dep, real, into, optional || depOptional, path.join(into, name));
   };
-  for (const { home, from, names, optional } of PACKAGE_HOMES) {
+  const stageFiles = (name, wanted, fromDir, into) => {
+    const real = path.dirname(fs.realpathSync(Bun.resolveSync(`${name}/package.json`, fromDir)));
+    for (const file of ["package.json", ...wanted]) {
+      const to = path.join(staging, into, name, file);
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.copyFileSync(path.join(real, file), to);
+      packaged.push(toPosix(path.join(into, name, file)));
+    }
+  };
+  for (const { home, from, names, optional, files = {} } of PACKAGE_HOMES) {
     const fromDir = path.join(app, from ?? home);
     const into = toPosix(path.join(home, "node_modules"));
     for (const name of names) stagePackage(home, name, fromDir, into, false, null);
     for (const name of optional) stagePackage(home, name, fromDir, into, true, null);
+    for (const [name, wanted] of Object.entries(files)) stageFiles(name, wanted, fromDir, into);
   }
 
   // Workspace packages link each other through node_modules (`@stella/views` from the UI's icon catalog, the
