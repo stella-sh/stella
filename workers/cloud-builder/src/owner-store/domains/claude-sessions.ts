@@ -207,7 +207,7 @@ export const CLAUDE_SESSIONS_SUPERSEDED_MIGRATION = {
 
 const GZIP_MIN_SAVING = 0.1;
 
-const SESSION_TOUCH_MS = 5 * 60_000;
+const SESSION_TOUCH_MS = 60_000;
 
 const HEX_SHA256 = /^[0-9a-f]{64}$/;
 
@@ -715,23 +715,23 @@ const appendChunk = async (
   ctx: OwnerContext,
   args: ClaudeSessionAppendArgs,
 ): Promise<ClaudeSessionCalls["claudeSessions.append"]["result"]> => {
-  // Store chunks directly in R2 on both OwnerGate and ThreadHistory (avoiding the
-  // session_tail SQLite write + index + pack rewrite round-trip).
-  const staged = await stageClaudeSessionChunk(
-    ctx.env,
-    ctx.ownerId,
-    args,
-    ctx.historyPrefix ? { prefix: ctx.historyPrefix } : {},
-  );
-  const { head, retired } = commitBuffered(ctx, staged);
-  if (retired.length > 0 && !ctx.historyPrefix) await bucketOf(ctx).delete(retired).catch(() => undefined);
+  let buffered: Uint8Array | undefined;
+  const staged = await stageClaudeSessionChunk(ctx.env, ctx.ownerId, args, ctx.historyPrefix ? {
+    prefix: ctx.historyPrefix,
+    buffer: bytes => { buffered = bytes; return 'tail:' + crypto.randomUUID(); },
+  } : {});
+  const {head, retired} = commitBuffered(ctx, staged, buffered);
+  if (retired.length > 0) await bucketOf(ctx).delete(retired).catch(() => undefined);
   return head;
 };
 
 const commitPrepared = async (ctx: OwnerContext, raw: unknown): Promise<CommitResult | { upload: string; prefix: string | null }> => {
-  const { prepare, buffered: _buffered, planned, ...rest } = raw as Record<string, unknown>;
+  const { prepare, buffered, planned, ...rest } = raw as Record<string, unknown>;
   const staged = stagedParser(rest) as StagedClaudeSessionChunk;
   if (prepare === true) {
+    if (ctx.historyPrefix && buffered instanceof Uint8Array && buffered.byteLength <= 32 * 1024) {
+      return commitBuffered(ctx, { ...staged, objectKey: `tail:${crypto.randomUUID()}` }, buffered);
+    }
     return { upload: ctx.historyPrefix ? `${ctx.historyPrefix}chunks/${crypto.randomUUID()}` : staged.objectKey,
       prefix: ctx.historyPrefix ?? null };
   }
