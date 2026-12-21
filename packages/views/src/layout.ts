@@ -179,7 +179,7 @@ const wordRoom = (node: ViewNode): number =>
  */
 function giveWordsRoom(node: ViewNode): ViewNode {
   const { runeTag } = node.p ?? {};
-  if (node.t !== "Rune" || !BOXES.has(String(runeTag)) || !holds(node, isWords)) return node;
+  if (node.t !== "Rune" || !BOXES.has(String(runeTag)) || isDot(node.p ?? {}) || !holds(node, isWords)) return node;
   const p = { ...node.p };
   const placed = holds(node, (child) => child.p?.pin != null || child.p?.runeTag === "vector");
   if (typeof p.h === "number" && !placed) {
@@ -198,16 +198,168 @@ function boundWidth(node: ViewNode): ViewNode {
   const inner = only.length === 1 && isNode(only[0]) ? boundWidth(only[0]) : null;
   return { ...node, p: { ...p, w: "full" }, ...(inner ? { c: [inner] } : {}) };
 }
+
+/** The surfaces of the controls (runtime/rune-controls.js), and what they mark good, watch and bad with. */
+const CALM = {
+  light: { fill: "#ffffffa6", good: "#23824f", warn: "#a5650a", bad: "#cb3a3f" },
+  dark: { fill: "#ffffff0f", good: "#5fcb92", warn: "#e8b25c", bad: "#ff8078" },
+};
+const PANEL_GAP = 8;
+
+/** What a see-through hex tint says by its hue: green good, orange or yellow watch, red bad; others nothing. Null: not a tint. */
+function tintOf(fill: unknown): { tone?: "good" | "warn" | "bad" } | null {
+  if (typeof fill !== "string") return null;
+  if (fill === "hover") return {};
+  const hex = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})([\da-f]{2})$/iu.exec(fill)?.slice(1).map((part) => parseInt(part, 16));
+  if (!hex || hex[3]! > 0xb0 || hex[3]! < 8) return null;
+  const [r, g, b] = hex as [number, number, number, number];
+  const high = Math.max(r, g, b), spread = high - Math.min(r, g, b);
+  if (spread < 40) return {};
+  const hue = ((high === r ? (g - b) / spread : high === g ? 2 + (b - r) / spread : 4 + (r - g) / spread) * 60 + 360) % 360;
+  return hue < 15 || hue >= 340 ? { tone: "bad" } : hue < 70 ? { tone: "warn" } : hue < 175 ? { tone: "good" } : {};
+}
+
+// A numbered dot or a key's swatch is a mark, however small its words.
+const isDot = (p: Record<string, unknown>): boolean => typeof p.w === "number" && typeof p.h === "number" && p.w <= 40 && p.h <= 40;
+
+// The phone palettes models reach for, in the controls' own marks.
+const MARKS: Record<string, string> = { "#34c759": "#3aa374", "#22c55e": "#3aa374", "#ffcc00": "#e2a43f", "#ff9500": "#e2a43f", "#f59e0b": "#e2a43f", "#ff3b30": "#e35d61", "#ef4444": "#e35d61", "#007aff": "#4878db", "#3b82f6": "#4878db", "#8e8e93": "#a3a5b0" };
+const markFill = (fill: unknown): unknown => (typeof fill === "string" ? (MARKS[fill.slice(0, 7).toLowerCase()] ?? fill.slice(0, 7)) + fill.slice(7) : fill);
+
+// On a dark bubble a pale grey track or key glares; there it is the same quiet grey it is on a light one.
+const QUIET_DARK = "#ffffff30";
+function isPaleGrey(fill: unknown): boolean {
+  const hex = typeof fill === "string" ? /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/iu.exec(fill)?.slice(1).map((part) => parseInt(part, 16)) : undefined;
+  if (!hex) return false;
+  const high = Math.max(...hex);
+  return high - Math.min(...hex) < 20 && high >= 0xb8 && high < 0xfa;
+}
+
+const setsColor = (node: ViewNode): boolean => isWords(node) && node.p?.color !== undefined;
+
+/** Paths written as in SVG say fill:"none" for no fill, which is not a colour the renderer can read. */
+function plainPaths(paths: unknown, dark: boolean): unknown {
+  if (!Array.isArray(paths)) return paths;
+  return paths.map((path) => {
+    if (typeof path !== "object" || path === null) return path;
+    const kept = Object.entries(path).filter(([key, value]) => !((key === "fill" || key === "stroke") && (value === "none" || value === "transparent")));
+    return Object.fromEntries(kept.map(([key, value]) => [key, dark && key === "fill" && isPaleGrey(value) ? QUIET_DARK : value]));
+  });
+}
+
+/** A drawing written wider than a phone's bubble gives way to it, unless its children are placed by the pixel. */
+const WIDE = 280;
+function giveWay(node: ViewNode): ViewNode {
+  const p = node.p ?? {};
+  if (!BOXES.has(String(p.runeTag)) || typeof p.w !== "number" || p.w <= WIDE) return node;
+  if ((node.c ?? []).some((child) => isNode(child) && (child.p?.pin != null || child.p?.runeTag === "vector"))) return node;
+  return { ...node, p: { ...p, w: "full", maxW: p.w } };
+}
+
+/** An empty box used as a space between two things in a row: the space, not its size, is what was meant. */
+const isGap = (node: ViewNode): boolean => {
+  const p = node.p ?? {};
+  return node.t === "Rune" && p.runeTag === "box" && !node.c?.length && typeof p.w === "number" && p.w >= 40 && typeof p.h === "number" && p.h <= 2 && !SURFACES.some((key) => p[key] != null);
+};
+
+/** Labels pinned along one line keep clear of each other: one that would run into the next wraps before it. */
+function clearLabels(children: ViewChild[]): ViewChild[] {
+  const spot = (child: ViewChild) => {
+    if (!isNode(child) || child.p?.runeTag !== "text") return null;
+    const pin = child.p.pin as { left?: unknown; top?: unknown } | undefined;
+    return typeof pin?.left === "number" && typeof pin.top === "number" ? { left: pin.left, top: pin.top } : null;
+  };
+  return children.map((child) => {
+    const at = spot(child);
+    if (!at || !isNode(child) || child.p?.w !== undefined || child.p?.maxW !== undefined) return child;
+    const size = typeof child.p?.size === "number" ? child.p.size : 15;
+    const nexts = children.map(spot).filter((next) => next && next.left > at.left && Math.abs(next.top - at.top) < size).map((next) => next!.left);
+    const room = Math.min(...nexts) - at.left - 6;
+    if (saidBy(child).length * size * 0.54 <= room || room < wordRoom({ ...child, c: [child] })) return child;
+    return { ...child, p: { ...child.p, w: room } };
+  });
+}
+
+const isPanel = (node: ViewNode): boolean =>
+  node.t === "Rune" && BOXES.has(String(node.p?.runeTag)) && !node.h && !node.p?.pin && !isDot(node.p ?? {}) && tintOf(node.p?.fill) !== null && holds(node, isWords);
+
+const wordsIn = (node: ViewNode): number => (node.c ?? []).reduce((n, child) => n + (isNode(child) ? (isWords(child) ? 1 : wordsIn(child)) : 0), 0);
+
+/**
+ * Words packed into tinted boxes read as badges. A tint behind words becomes the controls' neutral card, with room
+ * around the words; what its colour said moves to its first line. Marks (a bar, a dot, a solid fill) stay as written.
+ */
+function calmBoxes(node: ViewNode, dark: boolean, nested = false): ViewNode {
+  if (node.t !== "Rune") return node;
+  const p = { ...node.p };
+  const look = dark ? CALM.dark : CALM.light;
+  if (isWords(node)) {
+    if (typeof p.size === "number" && p.size < 12.5) p.size = 13;
+    if (p.color === undefined && typeof p.opacity === "number" && p.opacity >= 0.4 && p.opacity < 0.85) {
+      p.color = "text-secondary";
+      delete p.opacity;
+    }
+    return { ...node, p };
+  }
+  if (p.runeTag === "vector") return { ...node, p: { ...p, paths: plainPaths(p.paths, dark) } };
+  if (!BOXES.has(String(p.runeTag))) return node;
+  // A plain box lays its children side by side, so one as wide as the column pushes the next off the edge.
+  const flowing = (node.c ?? []).filter((child): child is ViewNode => isNode(child) && !child.p?.pin);
+  if (p.runeTag === "box" && flowing.length > 1 && flowing.some((child) => child.p?.w === "full")) {
+    p.runeTag = "col";
+    if (typeof p.gap !== "number" || p.gap < PANEL_GAP) p.gap = 12;
+  }
+  const panel = isPanel(node);
+  let c = (node.c ?? []).map((child) => (isNode(child) ? calmBoxes(child, dark, nested || panel) : child));
+  if ((node.c ?? []).filter((child) => isNode(child) && isPanel(child)).length > 1 && (typeof p.gap !== "number" || p.gap < PANEL_GAP)) p.gap = PANEL_GAP;
+  if (panel) {
+    const tone = tintOf(p.fill)!.tone;
+    const inset = (...keys: string[]) => keys.map((key) => p[key]).find((value): value is number => typeof value === "number") ?? 0;
+    p.px = Math.max(nested ? 10 : 14, inset("px", "pl", "pad"));
+    p.py = Math.max(nested ? 8 : 11, inset("py", "pt", "pad"));
+    for (const key of ["pad", "pl", "pr", "pt", "pb"]) delete p[key];
+    if (typeof p.radius !== "number" || p.radius < 10) p.radius = nested ? 10 : 14;
+    p.fill = look.fill;
+    p.border = "separator";
+    p.borderWidth = 1;
+    if (p.center && wordsIn(node) > 1) {
+      delete p.center;
+      p.justify = "center";
+      if (p.runeTag === "row") p.align = "center";
+    }
+    if (tone) c = tintFirst(c, look[tone]);
+  } else if (dark && isPaleGrey(p.fill) && !holds(node, setsColor)) p.fill = QUIET_DARK;
+  else if (p.fill !== undefined) p.fill = markFill(p.fill);
+  c = clearLabels(c);
+  if (p.runeTag === "row") c = c.map((child) => (isNode(child) && isGap(child) ? { ...child, p: { ...child.p, w: 0, grow: 1 } } : child));
+  return { ...node, p, ...(node.c ? { c } : {}) };
+}
+
+/** Colours the first line of words, and an icon before it, unless they have a colour of their own. */
+function tintFirst(children: ViewChild[], color: string): ViewChild[] {
+  let done = false;
+  const walk = (child: ViewChild): ViewChild => {
+    if (done || !isNode(child)) return child;
+    const words = isWords(child);
+    if (words || child.p?.runeTag === "icon") {
+      done = words;
+      return child.p?.color === undefined ? { ...child, p: { ...child.p, color } } : child;
+    }
+    return child.c ? { ...child, c: child.c.map(walk) } : child;
+  };
+  return children.map(walk);
+}
 const INSETS = ["pad", "px", "py", "pt", "pr", "pb", "pl", "m", "mx", "my", "mt", "mr", "mb", "ml"] as const;
 const SURFACES = ["fill", "border", "borderWidth", "outline", "outlineWidth", "shadow", "gradient", "hover", "press"] as const;
-const flowed = new WeakMap<ViewNode, ViewNode>();
+const flowed = { light: new WeakMap<ViewNode, ViewNode>(), dark: new WeakMap<ViewNode, ViewNode>() };
 
 /**
  * A part drawn between a reply's paragraphs stands in the text's own column: a root that only pads (nothing painted
  * behind it) loses its inset, and one written for a page its height.
  */
-export function fitDrawnPart(part: ViewNode): ViewNode {
-  const cached = flowed.get(part);
+export function fitDrawnPart(part: ViewNode, dark = false): ViewNode {
+  const seen = dark ? flowed.dark : flowed.light;
+  const cached = seen.get(part);
   if (cached) return cached;
   const c = (part.c ?? []).map((child) => {
     if (!isNode(child) || child.t !== "Rune") return child;
@@ -215,10 +367,10 @@ export function fitDrawnPart(part: ViewNode): ViewNode {
     delete p.grow;
     if (p.h === "full" || p.h === "100%") delete p.h;
     if (p.runeTag !== "glass" && !child.h && !SURFACES.some((key) => p[key] != null && p[key] !== false)) for (const key of INSETS) delete p[key];
-    return giveWordsRoom(boundWidth({ ...child, p }));
+    return calmBoxes(giveWordsRoom(giveWay(boundWidth({ ...child, p }))), dark);
   });
   const out = { ...part, c };
-  flowed.set(part, out);
+  seen.set(part, out);
   return out;
 }
 

@@ -51,12 +51,15 @@ for (const key of Object.keys(specials)) RUNE_ALLOWED_PROPS[key] = Object.keys(s
 // The type checker and view_kit read their signatures from the same table.
 export const RUNE_CONTROLS = {
   Choices: '(props: { options: readonly string[]; onPick: (option: string) => void; selected?: string; id?: string }): JSX.Element',
-  Slider: '(props: { label: string; value: number; onChange: (n: number) => void; min?: number; max?: number; step?: number }): JSX.Element',
+  Slider: '(props: { label: string; value: number; onChange: (n: number) => void; min?: number; max?: number; step?: number; prefix?: string; suffix?: string }): JSX.Element',
   Checklist: '(props: { id: string; items: readonly string[] }): JSX.Element',
-  Bars: '(props: { data: Record<string, number>; prefix?: string; suffix?: string; color?: string }): JSX.Element',
+  Cards: '(props: { items: readonly RuneItem[] }): JSX.Element',
+  List: '(props: { items: readonly RuneItem[] }): JSX.Element',
+  Split: '(props: { data: Record<string, number>; prefix?: string; suffix?: string; tones?: Record<string, RuneTone> }): JSX.Element',
+  Bars: '(props: { data: Record<string, number>; prefix?: string; suffix?: string; color?: string; mark?: string }): JSX.Element',
   Pie: '(props: { data: Record<string, number>; prefix?: string; suffix?: string }): JSX.Element',
   Line: '(props: { data: Record<string, number>; prefix?: string; suffix?: string }): JSX.Element',
-  Flow: '(props: { steps: readonly (string | readonly (string | number | null)[])[] }): JSX.Element',
+  Flow: '(props: { steps: readonly (string | readonly (string | number | null)[])[]; at?: number | string }): JSX.Element',
   Table: '(props: { rows: readonly (readonly (string | number | boolean | null)[])[]; head?: readonly string[]; total?: boolean }): JSX.Element',
   value: '<T>(id: string, initial: T): [T, (next: T) => Promise<void>]',
 };

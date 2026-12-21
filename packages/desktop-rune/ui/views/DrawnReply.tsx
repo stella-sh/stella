@@ -103,7 +103,7 @@ export function DrawnPart({ at, index }: { at: number; index: number }) {
   const tk = useTokens();
   const run = useContext(RunContext);
   const node = partNode(run?.tree ?? null, at);
-  const fitted = useMemo(() => (node ? fitDrawnPart(node) : null), [node]);
+  const fitted = useMemo(() => (node ? fitDrawnPart(node, tk.dark) : null), [node, tk.dark]);
   const compact = useMemo(() => (fitted ? isCompactPart(fitted) : null), [fitted]);
   const onCompact = run?.onCompact;
   useEffect(() => {

@@ -693,7 +693,7 @@ function lines(v: Value): string[] {
     const said = squash(flat.map((child) => (isRecord(child) ? cell(child) : typeof child === "string" || typeof child === "number" ? String(child) : "")).join(""));
     return said ? [said] : [];
   }
-  if (tag === "ui.Bars" || tag === "ui.Pie" || tag === "ui.Line") {
+  if (tag === "ui.Bars" || tag === "ui.Split" || tag === "ui.Pie" || tag === "ui.Line") {
     const suffix = typeof props.suffix === "string" ? props.suffix : "";
     const sign = /^\s?[$€£¥]$/u.test(suffix);
     const before = sign ? suffix.trim() : typeof props.prefix === "string" ? props.prefix : "";
@@ -704,11 +704,19 @@ function lines(v: Value): string[] {
   if (tag === "ui.Choices") return Array.isArray(props.options) ? [props.options.map(cell).filter(Boolean).join(" / ")] : [];
   if (tag === "ui.Checklist") return Array.isArray(props.items) ? props.items.map(cell).filter(Boolean) : [];
   if (tag === "ui.Flow") return Array.isArray(props.steps) ? props.steps.map((step) => (Array.isArray(step) ? step.map(cell).map(squash).filter(Boolean).join(": ") : squash(cell(step)))).filter(Boolean) : [];
+  if (tag === "ui.Cards" || tag === "ui.List") return Array.isArray(props.items) ? props.items.map((item) => itemLine(item)).filter(Boolean) : [];
   if (tag.startsWith("ui.")) return tableLines(props);
   if (tag === "input") return [];
   const inner = children.flatMap((child) => (Array.isArray(child) ? child.flatMap((c) => [lines(c)]) : [lines(child)]));
   // A row reads across, a column down.
   return tag === "row" ? [row(inner.flat())].filter(Boolean) : inner.flat();
+}
+
+/** One of a card row's or list's things: "name: value · note". */
+function itemLine(item: Value): string {
+  const [name, value, note] = (Array.isArray(item) ? item : isRecord(item) ? [item.name, item.value, item.note] : [item]).map((part) => squash(cell(part as Value)));
+  const rest = [value, note].filter(Boolean).join(" · ");
+  return name && rest ? `${name}: ${rest}` : name || rest;
 }
 
 /** A table however its rows are written: arrays, or records read in the columns' order. */

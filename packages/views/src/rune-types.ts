@@ -17,6 +17,8 @@ ${props("input")}
 interface RuneIcon {
 ${props("icon")}
 }
+type RuneTone = "good" | "warn" | "bad";
+type RuneItem = string | readonly (string | number | null)[] | { name: string | number; value?: string | number | null; note?: string | number | null; tone?: RuneTone; icon?: string };
 type RunePath = { d: string; fill?: string; stroke?: string; strokeWidth?: number };
 interface RuneVector {
 ${props("vector")}
