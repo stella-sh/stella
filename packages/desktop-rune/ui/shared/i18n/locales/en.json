@@ -5262,7 +5262,8 @@
       "tab": "Tab",
       "filesEmptyTitle": "No files yet",
       "filesEmptyBody": "Files from Stella show up here.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Back to chat · right-click for the {label} menu"
     },
     "accountMenu": {
       "theme": "Theme",

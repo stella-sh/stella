@@ -9,7 +9,7 @@ import type { ChatContext } from "@/shared/types/desktop";
 import { useChatComposer } from "@/context/use-chat-runtime";
 import { getComposerAppSelections } from "@/features/chat/composer-context";
 import { detachedWindows } from "../../features/workspace-display/detached-windows";
-import { DOCKED, fileViewer, isExclusiveStageSection, useFileViewer, useFileViewerActive, useFileViewerOpen, VIEWER_SELECTION_SURFACE, type FileViewerMode, type FileViewerRect, type ViewerSurface } from "@/features/workspace-display/file-viewer-store";
+import { DOCKED, fileViewer, isExclusiveStageSection, useFileViewerActive, useFileViewerOpen, VIEWER_SELECTION_SURFACE, type FileViewerMode, type FileViewerRect, type ViewerSurface } from "@/features/workspace-display/file-viewer-store";
 import { useViewerItem, viewerItems, type ViewerNav } from "@/features/workspace-display/viewer-items";
 import { useTabStageVisible } from "@/features/workspace-display/tab-stage-visible";
 import { addAgentDisplayPayload, openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
@@ -23,8 +23,8 @@ import { translateNow, useI18n, useT } from "@/shared/i18n";
 import { fileMenu, linkMenu, type MenuBuilder, type MenuSection } from "@/platform/context-menu";
 import { ViewerItemContext, ViewerSurfaceContext } from "@/shell/workspace-stage/viewer-item-context";
 import { useLook } from "../../looks/seams";
-import { clampFloatRect, defaultFloatRect, FLOAT_MIN_HEIGHT, FLOAT_MIN_WIDTH, reportStageFrame, stageBottom, useGeometry, useGeometryTracking, type Geometry } from "./viewer-geometry";
-import { canDetachViewer, popOutViewer, reopenViewerWindows, setViewerWindowBackground } from "./viewer-windows";
+import { FLOAT_MIN_HEIGHT, FLOAT_MIN_WIDTH, reportStageFrame, useGeometry, useGeometryTracking, type Geometry } from "./viewer-geometry";
+import { reopenViewerWindows, setViewerWindowBackground } from "./viewer-windows";
 import { showSibling, useViewerSiblings, type ViewerSiblingsState } from "@/shell/workspace-stage/viewer-siblings";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
@@ -32,18 +32,23 @@ import { SharedLinksPopover, ShareMenu, shareMenuSection, type ShareControl, typ
 import { ViewHistoryButton, ViewUndoMenuItem } from "../../views/ViewHistory";
 import { useViewerShare } from "./viewer-share";
 import { ConfirmDialog, DropdownMenu, Icon, IconButton, Icons, ManualCopyField, MenuItem, MenuSeparator, RetainedSurface, withStroke, type IconData } from "../../kit";
+import { ButtonDragCarry } from "../../kit/Button";
 import { look, mixOklch, useTokens, derive, type Tokens, fontSize, radius } from "../../theme";
 import { useHostWindows, HostWindow } from "../../host/HostWindows";
 import { TopInsetContext } from "../top-inset";
 import { useWindowKeys } from "../window-keys";
 import { addContextMenu } from "@/chat/context-menu";
-import { SIDEBAR_SECTION_META } from "@/shell/sidebar-sections/section-meta";
 import { SidebarSectionBody } from "../sidebar-sections/SidebarSectionBody";
 import { DeferredDisplayContent } from "../sidebar-sections/DeferredDisplayContent";
 import { ViewerStrip } from "./ViewerStrip";
 import { stepViewer } from "./sibling-nav";
-import { startViewerDrag, viewerTear, type HeldViewer } from "./viewer-drag";
+import { viewerTear } from "./viewer-drag";
 import { minimizedTray, sectionItemId, useMinimizedTray } from "../dock/minimized-tray-store";
+import { chromeGlass, GlassSheen } from "../glass";
+import { CHAT_FULL_W, getPage, reportPage, type PageState } from "./page-state";
+import { ObjectFrameContext, ObjectSizeContext, useObjectSize } from "./object-size";
+import { useIndexedViews, viewKindOf } from "../../apps/view-kind";
+import { useCatalogLaunch } from "../catalog/catalog-launch";
 
 type ChatAppSelection = NonNullable<ChatContext["appSelections"]>[number];
 
@@ -53,7 +58,11 @@ export interface WorkspaceStageHandle {
   close(): void;
 }
 
-const STAGE_INSET = 20;
+const OBJECT_X = 30;
+const OBJECT_PILL_H = 40;
+const OBJECT_PILL_GAP = 12;
+const OBJECT_PILL_ROOM_W = 720;
+const OBJECT_RADIUS = 12;
 const STAGE_RADIUS = 14;
 const WIDE_VIEWER = 760;
 const NARROW_VIEWER = 460;
@@ -76,96 +85,6 @@ const stageLook = (t: Tokens) =>
     divider: t.c.borderWeak,
   }));
 
-const stageInsets = (geo: Geometry) => ({ left: geo.left + STAGE_INSET, top: geo.topbar, right: geo.right + STAGE_INSET, bottom: stageBottom(geo) });
-
-const stageRect = (geo: Geometry): FileViewerRect => ({
-  x: geo.left + STAGE_INSET,
-  y: geo.topbar,
-  width: geo.viewportWidth - geo.left - geo.right - STAGE_INSET * 2,
-  height: geo.viewportHeight - geo.topbar - stageBottom(geo),
-});
-
-const STAGE_SECTION_ICONS: Record<string, IconData> = {
-  files: Icons.stella.Folder,
-  apps: Icons.stella.AppWindowMac,
-  browser: Icons.stella.Globe,
-  schedule: Icons.stella.Clock,
-  updates: Icons.stella.RotateCcw,
-  email: Icons.stella.Mail,
-  music: Icons.stella.Music,
-  takeover: Icons.stella.Lock,
-};
-
-function StageBackdrop({ visible, geo }: { visible: boolean; geo: Geometry }) {
-  const t = useTokens();
-  return <box absolute={{ left: geo.left, top: geo.cover, right: geo.right, bottom: stageBottom(geo) }} fill={t.c.background} opacity={visible ? 1 : 0} motion={{ dur: visible ? 0.16 : 0.12 }} inert />;
-}
-
-function StageHeader({
-  activeTab,
-  stage,
-  onDrag,
-  onToggleMode,
-}: {
-  activeTab: SidebarTab | null;
-  stage: boolean;
-  onDrag: (d: DragEvent) => void;
-  onToggleMode: () => void;
-}) {
-  const tk = useTokens();
-  const t = useT();
-  const title = activeTab ? SIDEBAR_SECTION_META[activeTab.kind]?.label ?? activeTab.kind : t("shell.display.viewer.workspace");
-  const icon = (activeTab && STAGE_SECTION_ICONS[activeTab.kind]) || Icons.stella.Folder;
-  return (
-    <row
-      id="workspace-stage-header"
-      h={40}
-      shrink={false}
-      align="center"
-      gap={8}
-      pl={14}
-      pr={6}
-      border={tk.c.borderWeak}
-      borderSides={[0, 0, 1, 0]}
-      cursor={stage ? undefined : "grab"}
-      onDrag={onDrag}
-      onDoublePress={onToggleMode}
-    >
-      <Icon icon={withStroke(icon, 1.65)} size={15} color={tk.c.textMuted} />
-      <text {...look(fontSize.sm, 600)} color={tk.c.textStrong} nowrap truncate shrink minW={0}>
-        {title}
-      </text>
-      <box grow={1} />
-      <row gap={2} align="center" shrink={false} noWindowDrag>
-        {activeTab ? (
-          <IconButton noWindowDrag
-            id="workspace-stage-minimize"
-            label={t("shell.windowControls.minimize")}
-            onPress={() => minimizedTray.minimizeSection(activeTab.kind, title)}
-            icon={withStroke(Icons.stella.Minus, 1.85)}
-          />
-        ) : null}
-        <IconButton noWindowDrag
-          id="workspace-stage-mode"
-          label={stage ? t("shell.display.viewer.shrinkToWindow") : t("contextMenu.expandViewer")}
-          onPress={onToggleMode}
-          icon={stage ? MinimizeIcon : withStroke(Icons.stella.Maximize2, 1.75)}
-        />
-        <IconButton noWindowDrag
-          id="workspace-stage-close"
-          label={t("common.close")}
-          title={t("shell.display.viewer.closeEsc")}
-          onPress={() => {
-            if (activeTab) minimizedTray.closeItem(sectionItemId(activeTab.kind));
-            else displayTabs.setPanelOpen(false);
-          }}
-          icon={withStroke(Icons.stella.X, 1.75)}
-        />
-      </row>
-    </row>
-  );
-}
-
 const useDelayedHidden = (visible: boolean, ms: number) => {
   const [hidden, setHidden] = useState(!visible);
   useEffect(() => {
@@ -179,154 +98,59 @@ const useDelayedHidden = (visible: boolean, ms: number) => {
   return hidden;
 };
 
-const defaultStageFloatRect = (geo: Geometry): FileViewerRect => {
-  const availW = Math.max(FLOAT_MIN_WIDTH, geo.viewportWidth - 40);
-  const availH = Math.max(FLOAT_MIN_HEIGHT, geo.floor - geo.topbar - 8);
-  const width = Math.min(920, Math.round(availW * 0.72));
-  const height = Math.min(660, Math.round(availH * 0.88));
-  return clampFloatRect(
-    {
-      x: Math.round((geo.viewportWidth - width) / 2),
-      y: Math.round(geo.topbar + Math.max(0, (availH - height) / 2)),
-      width,
-      height,
-    },
-    geo,
-  );
-};
-
-const stageEdgeBox = (edge: ResizeEdge) => {
-  switch (edge) {
-    case "n":
-      return { absolute: { left: 14, right: 14, top: -5 }, h: 10 };
-    case "s":
-      return { absolute: { left: 14, right: 14, bottom: -5 }, h: 10 };
-    case "e":
-      return { absolute: { top: 14, bottom: 14, right: -5 }, w: 10 };
-    case "w":
-      return { absolute: { top: 14, bottom: 14, left: -5 }, w: 10 };
-    case "ne":
-      return { absolute: { top: -4, right: -4 }, w: 16, h: 16 };
-    case "nw":
-      return { absolute: { top: -4, left: -4 }, w: 16, h: 16 };
-    case "se":
-      return { absolute: { bottom: -4, right: -4 }, w: 16, h: 16 };
-    case "sw":
-      return { absolute: { bottom: -4, left: -4 }, w: 16, h: 16 };
-  }
-};
-
 function TabStage({ visible, activeTab }: { visible: boolean; activeTab: SidebarTab | null }) {
   const t = useTokens();
   const l = stageLook(t);
-  const geo = useGeometry();
   const hidden = useDelayedHidden(visible, 120);
   const hasDisplayTabs = useHasDisplayTabs();
   const [opened, setOpened] = useState(visible);
   if ((visible || hasDisplayTabs) && !opened) setOpened(true);
 
-  const [mode, setMode] = useState<FileViewerMode>("float");
-  const [savedRect, setSavedRect] = useState<FileViewerRect | null>(null);
-  const [live, setLive] = useState<FileViewerRect | null>(null);
-  const resizeGesture = useRef<{ start: FileViewerRect; stage: boolean } | null>(null);
-  const moveGesture = useRef<FileViewerRect | null>(null);
-  const stage = mode === "stage";
-  const floatRect = useMemo(() => clampFloatRect(savedRect ?? defaultStageFloatRect(geo), geo), [geo, savedRect]);
-  const shown = live ?? floatRect;
-
-  const toggleMode = useCallback(() => {
-    setMode((m) => (m === "stage" ? "float" : "stage"));
-  }, []);
-
-  const onHeaderDrag = useCallback(
-    (d: DragEvent) => {
-      if (stage) return;
-      if (d.phase === "start") {
-        moveGesture.current = floatRect;
-        setLive(floatRect);
-        return;
-      }
-      const start = moveGesture.current;
-      if (!start) return;
-      const next = clampFloatRect({ ...start, x: start.x + d.dx, y: start.y + d.dy }, geo);
-      if (d.phase === "end" || d.phase === "cancel") {
-        moveGesture.current = null;
-        setLive(null);
-        setSavedRect(next);
-        return;
-      }
-      setLive(next);
-    },
-    [floatRect, geo, stage],
-  );
-
-  const onResize = (edge: ResizeEdge) => (d: DragEvent) => {
-    if (d.phase === "start") {
-      const start = stage ? clampFloatRect(stageRect(geo), geo) : floatRect;
-      resizeGesture.current = { start, stage };
-      setLive(start);
-      return;
-    }
-    const g = resizeGesture.current;
-    if (!g) return;
-    const ended = d.phase === "end" || d.phase === "cancel";
-    if (g.stage && !ended) {
-      if (Math.hypot(d.dx, d.dy) < RESIZE_SLOP) return;
-      g.stage = false;
-      setMode("float");
-      setSavedRect(g.start);
-    }
-    const next = clampFloatRect(resized(edge, g.start, d.dx, d.dy), geo);
-    if (ended) {
-      resizeGesture.current = null;
-      setLive(null);
-      if (!g.stage) setSavedRect(next);
-      return;
-    }
-    setLive(next);
-  };
-
   const body = useMemo(() => (opened ? <SidebarSectionBody /> : null), [opened]);
+  // A place opens like an App: beside the chat, floating over it, or filling Stella.
+  const appFrame = useHybridAppFrame(useStageGeometry(), "workspace-stage");
+  const rect = appFrame.rect;
+  const edgeless = appFrame.full;
+  const appPageKey = JSON.stringify(appFrame.page);
+  useEffect(() => {
+    reportPage("stage", visible ? appFrame.page : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- appFrame.page is new each render; its key says when it changed
+  }, [visible, appPageKey]);
+  useEffect(() => () => reportPage("stage", null), []);
   const rest = visible ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 8, scale: 0.985 };
-  const frame = stage
-    ? { absolute: stageInsets(geo), ...rest }
-    : { absolute: { left: shown.x, top: shown.y }, w: shown.width, h: shown.height, ...rest };
 
   return (
     <>
-      {visible && stage ? <StageBackdrop visible geo={geo} /> : null}
       <col
         id="workspace-stage"
-        {...frame}
+        absolute={{ left: rect.x, top: rect.y }}
+        w={rect.width}
+        h={rect.height}
+        {...rest}
         fill={t.c.background}
-        border={l.edge}
-        shadows={stage ? undefined : t.shadow.overlay}
-        pad={1}
-        radius={STAGE_RADIUS}
-        motion={{ dur: visible ? 0.18 : 0.12 }}
-        instant={Boolean(live) || !visible}
+        border={edgeless ? undefined : l.edge}
+        shadows={edgeless ? undefined : t.shadow.overlay}
+        pad={edgeless ? 0 : 1}
+        radius={edgeless ? 0 : STAGE_RADIUS}
+        // Lands in one step: a page inside is a native view that follows the frame's final rect (see DockedViewer).
+        instant
         hidden={hidden}
         inert={!visible}
         label={visible ? undefined : ""}
       >
-        <col id="workspace-stage-body" grow={1} minH={0} minW={0} clip={STAGE_RADIUS - 1}>
-          <StageHeader activeTab={activeTab} stage={stage} onDrag={onHeaderDrag} onToggleMode={toggleMode} />
+        <col id="workspace-stage-body" grow={1} minH={0} minW={0} clip={edgeless ? 0 : STAGE_RADIUS - 1} pt={4}>
           <TopInsetContext.Provider value={0}>
             <RetainedSurface active={visible} grow={1}>
               {body}
             </RetainedSurface>
           </TopInsetContext.Provider>
         </col>
-        {RESIZE_EDGES.map((edge) => (
-          <box
-            key={edge}
-            id={`workspace-stage-resize-${edge}`}
-            {...stageEdgeBox(edge)}
-            cursor={edge === "n" || edge === "s" ? "nsResize" : edge === "e" || edge === "w" ? "ewResize" : edge === "ne" || edge === "sw" ? "neswResize" : "nwseResize"}
-            onDrag={onResize(edge)}
-          />
-        ))}
+        {visible ? appFrame.edges : null}
       </col>
+      {visible && activeTab ? <PlacePill rect={rect} full={appFrame.full} onToggleFull={appFrame.toggleFull} onMove={appFrame.onMove} onClose={() => {
+            if (hybridApp.full) setHybridApp({ full: false });
+            minimizedTray.closeItem(sectionItemId(activeTab.kind));
+          }} /> : null}
     </>
   );
 }
@@ -352,10 +176,11 @@ const errorText = (err: unknown, fallback: string): string => (err instanceof Er
 
 type Placement = FileViewerMode | "window";
 
-function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, onClose, onDock }: { item: DisplayTab; placement: Placement; narrow: boolean; onDrag?: (d: DragEvent) => void; onMinimize?: () => void; onDetach: (() => void) | null; onClose: () => void; onDock?: () => void }) {
+type ViewerActionOpts = { placement: Placement; onDetach: (() => void) | null; onClose: () => void; onDock?: () => void };
+
+/** What the viewer offers for an item (download, share, the More menu, delete) and the state behind it; drawn as the window's header or as the pill under the object. */
+function useViewerActions(item: DisplayTab, { placement, onDetach, onClose, onDock }: ViewerActionOpts) {
   const t = useT();
-  const tk = useTokens();
-  const l = stageLook(tk);
   const stage = placement === "stage";
   const detached = placement === "window";
   const { detail: meta, actions } = useViewerItem(item.id);
@@ -451,21 +276,97 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
     }
     const shareSection = shareMenuTarget ? shareMenuSection(shareControl.current, translateNow) : null;
     if (shareSection) sections.push(shareSection);
-    sections.push([
-      ...(detached
-        ? [{ label: t("contextMenu.dockViewer"), run: () => onDock?.() }]
-        : [
-            { label: stage ? t("contextMenu.shrinkViewer") : t("contextMenu.expandViewer"), run: () => fileViewer.toggleMode() },
-            ...(onDetach ? [{ label: t("contextMenu.detachViewer"), run: onDetach }] : []),
-          ]),
-      { label: t("contextMenu.closeViewer"), run: onClose },
-    ]);
+    sections.push([...(detached ? [{ label: t("contextMenu.dockViewer"), run: () => onDock?.() }] : []), { label: t("contextMenu.closeViewer"), run: onClose }]);
     return sections;
   };
   useLayoutEffect(() => {
     viewerItems.setMenu(item.id, buildMenu);
   });
 
+  return { idBase, stage, detached, meta, actions, path, filePath, drivePath, attachment, status, manualLink, saving, confirmDelete, setConfirmDelete, menuOpen, setMenuOpen, linksOpen, setLinksOpen, viewPath, canShareLinks, canSave, download, shareMenuTarget, shareControl, copyBody, copyPath, remove, driveDelete };
+}
+
+type ViewerActions = ReturnType<typeof useViewerActions>;
+
+/** Share, then Download (or a View's history), then More: the same three wherever they are drawn. */
+function ViewerActionButtons({ item, a, onDetach, menuSide = "bottom", pulled = false }: { item: DisplayTab; a: ViewerActions; onDetach: (() => void) | null; menuSide?: "top" | "bottom"; pulled?: boolean }) {
+  const t = useT();
+  const { idBase } = a;
+  return (
+    <>
+      {pulled && a.attachment ? (
+        <IconButton noWindowDrag id={`${idBase}-pill-attach`} label={a.attachment.added ? t("contextMenu.removeFromChat") : t("contextMenu.addToChat")} onPress={a.attachment.toggle} active={a.attachment.added} icon={withStroke(a.attachment.added ? Icons.stella.Check : Icons.stella.Plus, 1.9)} />
+      ) : null}
+      {pulled && a.actions?.copy ? (
+        <IconButton noWindowDrag id={`${idBase}-pill-copy`} label={a.actions.copyLabel ?? t("contextMenu.copy")} onPress={() => void a.copyBody()} icon={withStroke(Icons.stella.Copy, 1.75)} />
+      ) : null}
+      {a.shareMenuTarget ? <ShareMenu key={item.id} id={`${idBase}-share`} target={a.shareMenuTarget} controlRef={a.shareControl} /> : null}
+      {a.viewPath ? (
+        <ViewHistoryButton filePath={a.viewPath} scope={idBase} renderTrigger={(p) => <IconButton noWindowDrag id={p.id} label={p.label} onPress={p.toggle} active={p.active} icon={withStroke(Icons.stella.History, 1.75)} />} />
+      ) : a.canSave ? (
+        <IconButton noWindowDrag id={`${idBase}-download`} label={t("shell.display.viewer.download")} onPress={() => void a.download()} busy={a.saving} icon={withStroke(Icons.stella.Download, 1.75)} />
+      ) : null}
+      {/* Hung from the More button, not wrapped round it: a second press on More closes its menu (see SharedLinksPopover). */}
+      <SharedLinksPopover id={`${idBase}-shared-links`} open={a.linksOpen} onOpenChange={a.setLinksOpen} anchorTo={`${idBase}-menu-trigger`} side={menuSide} />
+            <DropdownMenu
+              id={`${idBase}-menu`}
+              open={a.menuOpen}
+              onOpenChange={a.setMenuOpen}
+              align="end"
+              side={menuSide}
+              sideOffset={6}
+              trigger={(trigger) => (
+                <IconButton noWindowDrag id={trigger.id} icon={withStroke(Icons.stella.MoreHorizontal, 1.75)} label={t("shell.display.viewer.more")} active={trigger.open} expanded={trigger.open} onPress={trigger.toggle} />
+              )}
+            >
+              {a.attachment && !pulled ? (
+                <MenuItem id={`${idBase}-attach`} icon={a.attachment.added ? Icons.stella.Check : Icons.stella.Plus} onSelect={a.attachment.toggle}>
+                  {a.attachment.added ? t("contextMenu.removeFromChat") : t("contextMenu.addToChat")}
+                </MenuItem>
+              ) : null}
+              {onDetach ? (
+                <MenuItem id={`${idBase}-detach`} icon={PopOutIcon} onSelect={onDetach}>
+                  {t("contextMenu.detachViewer")}
+                </MenuItem>
+              ) : null}
+              {a.canShareLinks ? (
+                <MenuItem id={`${idBase}-links`} icon={Icons.stella.Link} onSelect={() => a.setLinksOpen(true)}>
+                  {t("shell.display.canvasShare.allSharedLinks")}
+                </MenuItem>
+              ) : null}
+              {a.filePath && isViewPath(a.filePath) ? <ViewKindMenuItem filePath={a.filePath} /> : null}
+              {a.viewPath ? <ViewUndoMenuItem filePath={a.viewPath} scope={idBase} /> : null}
+              {((a.attachment && !pulled) || onDetach || a.canShareLinks) && ((a.actions?.copy && !pulled) || a.path) ? <MenuSeparator /> : null}
+              {a.actions?.copy && !pulled ? (
+                <MenuItem icon={Icons.stella.Copy} onSelect={() => void a.copyBody()}>
+                  {a.actions.copyLabel ?? t("contextMenu.copy")}
+                </MenuItem>
+              ) : null}
+              {a.path ? (
+                <MenuItem icon={Icons.stella.Link} onSelect={() => void a.copyPath()}>
+                  {item.payload?.kind === "url" ? t("contextMenu.copyLink") : t("contextMenu.copyPath")}
+                </MenuItem>
+              ) : null}
+              {a.remove ? (
+                <>
+                  <MenuSeparator />
+                  <MenuItem icon={Icons.stella.Trash2} destructive onSelect={() => a.setConfirmDelete(true)}>
+                    {t("shell.display.viewer.delete")}
+                  </MenuItem>
+                </>
+              ) : null}
+            </DropdownMenu>
+      {a.remove ? <ConfirmDialog id={`${idBase}-delete-confirm`} open={a.confirmDelete} onOpenChange={a.setConfirmDelete} title={t("shell.display.viewer.deleteConfirmTitle", { name: item.title })} body={a.remove === a.driveDelete ? t("shell.display.viewer.deleteConfirmBodyDrive", { days: DRIVE_TRASH_RETENTION_DAYS }) : undefined} confirmLabel={t("shell.display.viewer.delete")} onConfirm={a.remove} /> : null}
+    </>
+  );
+}
+
+function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, onClose, onDock }: { item: DisplayTab; placement: Placement; narrow: boolean; onDrag?: (d: DragEvent) => void; onMinimize?: () => void; onDetach: (() => void) | null; onClose: () => void; onDock?: () => void }) {
+  const t = useT();
+  const tk = useTokens();
+  const l = stageLook(tk);
+  const a = useViewerActions(item, { placement, onDetach, onClose, onDock });
+  const { stage, detached, idBase, path, meta, status, manualLink } = a;
   const title = path ? `${item.title}\n${path}` : (item.tooltip ?? item.title);
   return (
     <row
@@ -500,71 +401,7 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
       ) : null}
       <box grow={1} />
       <row gap={2} align="center" shrink={false} noWindowDrag>
-        {shareMenuTarget ? <ShareMenu key={item.id} id={`${idBase}-share`} target={shareMenuTarget} controlRef={shareControl} /> : null}
-        {viewPath ? (
-          <ViewHistoryButton filePath={viewPath} scope={idBase} renderTrigger={(p) => <IconButton noWindowDrag id={p.id} label={p.label} onPress={p.toggle} active={p.active} icon={withStroke(Icons.stella.History, 1.75)} />} />
-        ) : canSave ? (
-          <IconButton noWindowDrag id={`${idBase}-download`} label={t("shell.display.viewer.download")} onPress={() => void download()} busy={saving} icon={withStroke(Icons.stella.Download, 1.75)} />
-        ) : null}
-        <SharedLinksPopover
-          id={`${idBase}-shared-links`}
-          open={linksOpen}
-          onOpenChange={setLinksOpen}
-          renderTrigger={(p) => (
-            <box id={p.id}>
-              <DropdownMenu
-                id={`${idBase}-menu`}
-                open={menuOpen}
-                onOpenChange={(open) => {
-                  setMenuOpen(open);
-                }}
-                align="end"
-                sideOffset={6}
-                trigger={(trigger) => (
-                  <IconButton noWindowDrag id={trigger.id} icon={withStroke(Icons.stella.MoreHorizontal, 1.75)} label={t("shell.display.viewer.more")} active={trigger.open} expanded={trigger.open} onPress={trigger.toggle} />
-                )}
-              >
-                {attachment ? (
-                  <MenuItem id={`${idBase}-attach`} icon={attachment.added ? Icons.stella.Check : Icons.stella.Plus} onSelect={attachment.toggle}>
-                    {attachment.added ? t("contextMenu.removeFromChat") : t("contextMenu.addToChat")}
-                  </MenuItem>
-                ) : null}
-                {onDetach ? (
-                  <MenuItem id={`${idBase}-detach`} icon={PopOutIcon} onSelect={onDetach}>
-                    {t("contextMenu.detachViewer")}
-                  </MenuItem>
-                ) : null}
-                {canShareLinks ? (
-                  <MenuItem id={`${idBase}-links`} icon={Icons.stella.Link} onSelect={() => setLinksOpen(true)}>
-                    {t("shell.display.canvasShare.allSharedLinks")}
-                  </MenuItem>
-                ) : null}
-                {filePath && isViewPath(filePath) ? <ViewKindMenuItem filePath={filePath} /> : null}
-                {viewPath ? <ViewUndoMenuItem filePath={viewPath} scope={idBase} /> : null}
-                {(attachment || onDetach || canShareLinks) && (actions?.copy || path) ? <MenuSeparator /> : null}
-                {actions?.copy ? (
-                  <MenuItem icon={Icons.stella.Copy} onSelect={() => void copyBody()}>
-                    {actions.copyLabel ?? t("contextMenu.copy")}
-                  </MenuItem>
-                ) : null}
-                {path ? (
-                  <MenuItem icon={Icons.stella.Link} onSelect={() => void copyPath()}>
-                    {item.payload?.kind === "url" ? t("contextMenu.copyLink") : t("contextMenu.copyPath")}
-                  </MenuItem>
-                ) : null}
-                {remove ? (
-                  <>
-                    <MenuSeparator />
-                    <MenuItem icon={Icons.stella.Trash2} destructive onSelect={() => setConfirmDelete(true)}>
-                      {t("shell.display.viewer.delete")}
-                    </MenuItem>
-                  </>
-                ) : null}
-              </DropdownMenu>
-            </box>
-          )}
-        />
-        {remove ? <ConfirmDialog id={`${idBase}-delete-confirm`} open={confirmDelete} onOpenChange={setConfirmDelete} title={t("shell.display.viewer.deleteConfirmTitle", { name: item.title })} body={remove === driveDelete ? t("shell.display.viewer.deleteConfirmBodyDrive", { days: DRIVE_TRASH_RETENTION_DAYS }) : undefined} confirmLabel={t("shell.display.viewer.delete")} onConfirm={remove} /> : null}
+        <ViewerActionButtons item={item} a={a} onDetach={onDetach} />
         <box w={1} h={16} mx={4} fill={l.divider} />
         {!detached && onMinimize ? (
           <IconButton noWindowDrag id={`${idBase}-minimize`} label={t("shell.windowControls.minimize")} onPress={onMinimize} icon={withStroke(Icons.stella.Minus, 1.85)} />
@@ -590,6 +427,123 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
   );
 }
 
+/**
+ * The file as the object itself: one round X on its top-right corner and a glass pill of its real actions under it.
+ * No title, window, minimize, expand or pop-out. An App gets the same pill with its close (and full screen) in it.
+ */
+function ObjectChrome({ item, rect, onClose, nav, closeInPill = false, full, onToggleFull, onMove }: { item: DisplayTab; rect: FileViewerRect; onClose: () => void; nav: ViewerNav | null; closeInPill?: boolean; full?: boolean; onToggleFull?: () => void; onMove?: (d: DragEvent) => void }) {
+  const t = useT();
+  const tk = useTokens();
+  const glass = chromeGlass(tk).controls;
+  const a = useViewerActions(item, { placement: "float", onDetach: null, onClose });
+  // Filling Stella, the pill is all that stays: over the App's lower edge.
+  const pillTop = full ? rect.y + rect.height - OBJECT_PILL_H - 16 : rect.y + rect.height + OBJECT_PILL_GAP;
+  const centre = rect.x + rect.width / 2;
+  const siblings = useViewerSiblings(item.id, item.kind);
+  const count = siblings.index >= 0 && siblings.items.length > 1 ? `${siblings.index + 1} / ${siblings.items.length}` : null;
+  return (
+    <>
+      {closeInPill ? null : (
+      <box
+        id="file-object-close"
+        role="button"
+        label={t("common.close")}
+        title={t("shell.display.viewer.closeEsc")}
+        focusable
+        noWindowDrag
+        absolute={{ left: Math.round(rect.x + rect.width - OBJECT_X / 2 - 2), top: Math.round(rect.y - OBJECT_X / 2 + 2) }}
+        w={OBJECT_X}
+        h={OBJECT_X}
+        radius={OBJECT_X / 2}
+        center
+        fx={glass.fx}
+        fill={glass.fill}
+        border={glass.border}
+        shadows={glass.shadows}
+        hover={mixOklch(tk.c.foreground, 10, glass.fill ?? "transparent")}
+        hoverGroup
+        focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: OBJECT_X / 2 }}
+        motion={{ dur: 0.22 }}
+        instant
+        onPress={onClose}
+      >
+        <GlassSheen radius={OBJECT_X / 2} />
+        <Icon icon={withStroke(Icons.stella.X, 2)} size={14} color={tk.c.textStrong} />
+      </box>
+      )}
+      <row absolute={{ left: Math.round(centre - OBJECT_PILL_ROOM_W / 2), top: Math.round(pillTop) }} w={OBJECT_PILL_ROOM_W} h={OBJECT_PILL_H} justify="center" motion={{ dur: 0.22 }}
+        instant>
+        <row
+          id="file-object-pill"
+          role="toolbar"
+          label={item.title}
+          h={OBJECT_PILL_H}
+          px={5}
+          gap={2}
+          align="center"
+          radius={OBJECT_PILL_H / 2}
+          fx={glass.fx}
+          fill={glass.fill}
+          border={glass.border}
+          shadows={glass.shadows}
+          noWindowDrag
+          // Over the chat, a drag on the pill carries the object with it; a click on a control is still that control.
+          onDrag={onMove}
+        >
+          <ButtonDragCarry.Provider value={onMove}>
+          <GlassSheen radius={OBJECT_PILL_H / 2} />
+          {nav ? (
+            <>
+              <IconButton noWindowDrag id="file-object-previous" label={nav.previousLabel} disabled={!nav.canPrevious} onPress={nav.previous} icon={withStroke(Icons.stella.ChevronLeft, 2)} />
+              {count ? (
+                <text {...look(fontSize.xs, 500)} color={tk.c.textWeak} nowrap px={2}>
+                  {count}
+                </text>
+              ) : null}
+              <IconButton noWindowDrag id="file-object-next" label={nav.nextLabel} disabled={!nav.canNext} onPress={nav.next} icon={withStroke(Icons.stella.ChevronRight, 2)} />
+              <box w={1} h={16} mx={4} fill={tk.c.borderWeak} />
+            </>
+          ) : null}
+          <ViewerActionButtons item={item} a={a} onDetach={null} menuSide="top" pulled />
+          {/* An App's corner is its own (a game's, a toolbar's): its close sits in the pill instead. */}
+          {onToggleFull ? (
+            <IconButton noWindowDrag id="file-object-fullscreen" label={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} title={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} onPress={onToggleFull} active={full} icon={full ? MinimizeIcon : withStroke(Icons.stella.Maximize2, 1.75)} />
+          ) : null}
+          {closeInPill ? (
+            <>
+              <box w={1} h={16} mx={4} fill={tk.c.borderWeak} />
+              <IconButton noWindowDrag id="file-object-close" label={t("common.close")} title={t("shell.display.viewer.closeEsc")} onPress={onClose} icon={withStroke(Icons.stella.X, 2)} />
+            </>
+          ) : null}
+          {a.status ? (
+            <text {...look(fontSize.xs, 400)} color={tk.c.textWeak} nowrap pl={4} pr={8} role="status" enter="fade">
+              {a.status}
+            </text>
+          ) : null}
+          </ButtonDragCarry.Provider>
+        </row>
+      </row>
+    </>
+  );
+}
+/** The pill under a place (Music, Files and the like): it has no file actions, only its close. */
+function PlacePill({ rect, full, onToggleFull, onMove, onClose }: { rect: FileViewerRect; full: boolean; onToggleFull: () => void; onMove?: (d: DragEvent) => void; onClose: () => void }) {
+  const t = useT();
+  const tk = useTokens();
+  const glass = chromeGlass(tk).controls;
+  return (
+    <row absolute={{ left: Math.round(rect.x), top: Math.round(full ? rect.y + rect.height - OBJECT_PILL_H - 16 : rect.y + rect.height + OBJECT_PILL_GAP) }} w={Math.round(rect.width)} h={OBJECT_PILL_H} justify="center">
+      <row id="place-pill" role="toolbar" h={OBJECT_PILL_H} px={5} gap={2} align="center" radius={OBJECT_PILL_H / 2} fx={glass.fx} fill={glass.fill} border={glass.border} shadows={glass.shadows} noWindowDrag onDrag={onMove}>
+        <ButtonDragCarry.Provider value={onMove}>
+        <GlassSheen radius={OBJECT_PILL_H / 2} />
+        <IconButton noWindowDrag id="place-fullscreen" label={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} title={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} onPress={onToggleFull} active={full} icon={full ? MinimizeIcon : withStroke(Icons.stella.Maximize2, 1.75)} />
+        <box w={1} h={16} mx={4} fill={tk.c.borderWeak} />
+        <IconButton noWindowDrag id="place-close" label={t("common.close")} title={t("shell.display.viewer.closeEsc")} onPress={onClose} icon={withStroke(Icons.stella.X, 2)} />
+        </ButtonDragCarry.Provider>
+      </row>
+    </row>
+  );
+}
 function EdgeArrows({ nav, idBase }: { nav: ViewerNav | null; idBase: string }) {
   const t = useT();
   const tk = useTokens();
@@ -665,35 +619,36 @@ const ViewerBody = memo(function ViewerBody({ item, surface, active }: { item: D
     <RetainedSurface id={`file-viewer-item-${surface === DOCKED ? "docked" : "window"}-${item.id}`} active={active} layered instant>
       <ViewerSurfaceContext value={surface}>
         <ViewerItemContext value={item.id}>
-          <DeferredDisplayContent render={item.render} immediate={IMMEDIATE_KINDS.has(item.kind)} />
+          <ObjectSizeContext value={item.id}>
+            <DeferredDisplayContent render={item.render} immediate={IMMEDIATE_KINDS.has(item.kind)} />
+          </ObjectSizeContext>
         </ViewerItemContext>
       </ViewerSurfaceContext>
     </RetainedSurface>
   );
 });
 
-const ViewerMain = memo(function ViewerMain({ item, bodies, wide, idBase, visible = true }: { item: DisplayTab | null; bodies: readonly PlacedBody[]; wide: boolean; idBase: string; visible?: boolean }) {
+const ViewerMain = memo(function ViewerMain({ item, bodies, wide, idBase, visible = true, bare = false, arrows = true }: { item: DisplayTab | null; bodies: readonly PlacedBody[]; wide: boolean; idBase: string; visible?: boolean; bare?: boolean; arrows?: boolean }) {
   const { nav: bodyNav } = useViewerItem(item?.id ?? null);
   const siblings = useViewerSiblings(item?.id ?? "", item?.kind ?? "text");
   const siblingNav = useSiblingNavFrom(item, siblings);
   return (
     <row grow={1} minW={0} minH={0}>
-      {item && wide ? <ViewerStrip item={item} vertical visible={visible} siblings={siblings} /> : null}
+      {item && wide && !bare ? <ViewerStrip item={item} vertical visible={visible} siblings={siblings} /> : null}
       <col grow={1} minW={0} minH={0}>
         <col id={`${idBase}-body`} grow={1} minW={0} minH={0} clip={0} hoverGroup>
           {bodies.map((body) => (
             <ViewerBody key={body.item.id} {...body} />
           ))}
-          <EdgeArrows nav={bodyNav ?? siblingNav} idBase={idBase} />
+          {arrows ? <EdgeArrows nav={bodyNav ?? siblingNav} idBase={idBase} /> : null}
         </col>
-        {item && !wide ? <ViewerStrip item={item} vertical={false} visible={visible} siblings={siblings} /> : null}
+        {item && !wide && !bare ? <ViewerStrip item={item} vertical={false} visible={visible} siblings={siblings} /> : null}
       </col>
     </row>
   );
 });
 
 type ResizeEdge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
-const RESIZE_SLOP = 3;
 const RESIZE_EDGES: ResizeEdge[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 type DragEvent = { phase: string; dx: number; dy: number; x: number; y: number };
 
@@ -733,124 +688,417 @@ const resized = (edge: ResizeEdge, start: FileViewerRect, dx: number, dy: number
   return { x, y, width, height };
 };
 
-function DockedViewer({ item: docked, carried, bodies, hiddenForExclusiveTab }: { item: DisplayTab | null; carried: DisplayTab | null; bodies: readonly PlacedBody[]; hiddenForExclusiveTab: boolean }) {
+/** The stage's own size, measured: what Apps, places and objects are laid out in (window globals can disagree in a preview). */
+let stageBox: { w: number; h: number } | null = null;
+const stageBoxListeners = new Set<() => void>();
+const noteStageBox = (r: { w: number; h: number }) => {
+  if (stageBox && Math.round(stageBox.w) === Math.round(r.w) && Math.round(stageBox.h) === Math.round(r.h)) return;
+  stageBox = { w: r.w, h: r.h };
+  for (const listener of stageBoxListeners) listener();
+};
+const useStageGeometry = (): Geometry => {
+  const geo = useGeometry();
+  const box = useSyncExternalStore(
+    (listener) => {
+      stageBoxListeners.add(listener);
+      return () => stageBoxListeners.delete(listener);
+    },
+    () => stageBox,
+    () => null,
+  );
+  return useMemo(() => (box && box.w > 0 && box.h > 0 ? { ...geo, viewportWidth: box.w, viewportHeight: box.h, floor: Math.min(geo.floor, box.h) } : geo), [box, geo]);
+};
+const StageMeasure = () => <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} inert a11yHidden onLayout={noteStageBox} />;
+
+/** Whether a viewer item is one of the account's Apps (its index entry says so, or it is the App this install came with). */
+function useAppTabTest(): (tab: DisplayTab | null) => boolean {
+  const views = useIndexedViews().value;
+  const catalog = useCatalogLaunch();
+  const apps = useMemo(() => new Set((views ?? []).filter((v) => viewKindOf(v) === "app").map((v) => v.filePath)), [views]);
+  return useCallback(
+    (tab: DisplayTab | null) => {
+      if (!tab || tab.payload?.kind !== "canvas-html") return false;
+      const path = tab.payload.filePath;
+      return apps.has(path) || (catalog ? catalog.filePath === path : false);
+    },
+    [apps, catalog],
+  );
+}
+
+const PILL_ROOM = OBJECT_PILL_GAP + OBJECT_PILL_H + 6;
+const MEDIA_FRAMELESS: ReadonlySet<DisplayTab["kind"]> = new Set(["image", "video"]);
+
+/* Apps, places, files and Views: beside the chat while the window has room for both, else over it. */
+const HYBRID_PANE_MIN = 420;
+const HYBRID_INSET = 16;
+
+/**
+ * pane beside the chat: everything the window has past the chat's full width, once that is enough to use.
+ * 0 = no room without narrowing the chat's bubbles, so things open over it instead.
+ */
+const hybridPane = (geo: Geometry): number => {
+  const pane = Math.floor(geo.viewportWidth - CHAT_FULL_W);
+  return pane >= HYBRID_PANE_MIN ? pane : 0;
+};
+
+/** frame for an App, a place or a View: that pane, or everything above the composer. `pill` keeps room under it for the action pill. */
+const hybridFrame = (geo: Geometry, pill: boolean): FileViewerRect => {
+  const pane = hybridPane(geo);
+  const room = pill ? PILL_ROOM : 0;
+  if (pane > 0) {
+    const y = geo.topbar + 4;
+    // 24 on the right: room for a file's corner X.
+    return { x: geo.viewportWidth - pane + 4, y, width: pane - 4 - 24, height: Math.round(geo.viewportHeight - y - HYBRID_INSET - room) };
+  }
+  return { x: HYBRID_INSET, y: HYBRID_INSET, width: geo.viewportWidth - HYBRID_INSET * 2, height: Math.round(geo.floor - HYBRID_INSET - room) };
+};
+
+/* Narrow window: an App floats over the chat at the size the user last dragged it to, or fills Stella. */
+type HybridAppState = { rect: FileViewerRect | null; full: boolean };
+let hybridApp: HybridAppState = { rect: null, full: false };
+const hybridAppListeners = new Set<() => void>();
+const setHybridApp = (next: Partial<HybridAppState>) => {
+  hybridApp = { ...hybridApp, ...next };
+  for (const listener of hybridAppListeners) listener();
+};
+const subscribeHybridApp = (listener: () => void) => {
+  hybridAppListeners.add(listener);
+  return () => hybridAppListeners.delete(listener);
+};
+const readHybridApp = () => hybridApp;
+
+/** A dragged size kept inside what the window allows now (and never below a usable App). */
+const clampInto = (r: FileViewerRect, b: FileViewerRect, minW = FLOAT_MIN_WIDTH, minH = FLOAT_MIN_HEIGHT): FileViewerRect => {
+  const width = Math.round(Math.min(Math.max(r.width, minW), b.width));
+  const height = Math.round(Math.min(Math.max(r.height, minH), b.height));
+  return { x: Math.round(Math.min(Math.max(r.x, b.x), b.x + b.width - width)), y: Math.round(Math.min(Math.max(r.y, b.y), b.y + b.height - height)), width, height };
+};
+
+const MOVE_SLOP = 4;
+/** A pill drag starts only once the pointer has really moved, so a click on one of its controls never nudges the object. */
+function useSlopDrag(handler: (d: DragEvent) => void): (d: DragEvent) => void {
+  const armed = useRef<boolean | null>(null);
+  return (d: DragEvent) => {
+    const ended = d.phase === "end" || d.phase === "cancel";
+    if (d.phase === "start") {
+      armed.current = false;
+      return;
+    }
+    if (armed.current === null) return;
+    if (!armed.current) {
+      if (ended || Math.hypot(d.dx, d.dy) < MOVE_SLOP) {
+        if (ended) armed.current = null;
+        return;
+      }
+      armed.current = true;
+      handler({ ...d, phase: "start" });
+    }
+    handler(d);
+    if (ended) armed.current = null;
+  };
+}
+
+type HybridAppFrame = {
+  rect: FileViewerRect;
+  full: boolean;
+  /** Beside the chat (0 = over it, or full). */
+  pane: number;
+  /** Over the chat, where it can be dragged smaller. */
+  floating: boolean;
+  dragging: boolean;
+  toggleFull: () => void;
+  edges: ReactNode;
+  /** Dragging the pill moves the frame (and the pill with it) while it floats over the chat. */
+  onMove?: (d: DragEvent) => void;
+  /** What the window should do while it shows. */
+  page: Partial<PageState>;
+};
+
+/** App frame (Apps and places share it): beside the chat, floating over it, or filling Stella. */
+function useHybridAppFrame(geo: Geometry, idBase: string): HybridAppFrame {
+  const state = useSyncExternalStore(subscribeHybridApp, readHybridApp, readHybridApp);
+  const [live, setLive] = useState<FileViewerRect | null>(null);
+  const gesture = useRef<FileViewerRect | null>(null);
+  const full = state.full;
+  const pane = full ? 0 : hybridPane(geo);
+  const bounds = hybridFrame(geo, true);
+  const floating = !full && pane === 0;
+  const rect: FileViewerRect = full
+    ? { x: 0, y: 0, width: Math.round(geo.viewportWidth), height: Math.round(geo.viewportHeight) }
+    : !floating
+      ? bounds
+      : (live ?? (state.rect ? clampInto(state.rect, bounds) : bounds));
+  const onResize = (edge: ResizeEdge) => (d: DragEvent) => {
+    if (d.phase === "start") {
+      gesture.current = rect;
+      setLive(rect);
+      return;
+    }
+    const start = gesture.current;
+    if (!start) return;
+    const next = clampInto(resized(edge, start, d.dx, d.dy), bounds);
+    if (d.phase === "end" || d.phase === "cancel") {
+      gesture.current = null;
+      setLive(null);
+      setHybridApp({ rect: next });
+      return;
+    }
+    setLive(next);
+  };
+  const onMove = useSlopDrag((d: DragEvent) => {
+    if (d.phase === "start") {
+      gesture.current = rect;
+      setLive(rect);
+      return;
+    }
+    const start = gesture.current;
+    if (!start) return;
+    const next = clampInto({ ...start, x: start.x + d.dx, y: start.y + d.dy }, bounds, 0, 0);
+    if (d.phase === "end" || d.phase === "cancel") {
+      gesture.current = null;
+      setLive(null);
+      setHybridApp({ rect: next });
+      return;
+    }
+    setLive(next);
+  });
+  const edges = floating
+    ? RESIZE_EDGES.map((edge) => (
+        <box key={edge} id={`${idBase}-resize-${edge}`} {...edgeBox(edge)} cursor={edge === "n" || edge === "s" ? "nsResize" : edge === "e" || edge === "w" ? "ewResize" : edge === "ne" || edge === "sw" ? "neswResize" : "nwseResize"} onDrag={onResize(edge)} />
+      ))
+    : null;
+  return {
+    rect,
+    full,
+    pane,
+    floating,
+    dragging: live !== null,
+    toggleFull: () => setHybridApp({ full: !hybridApp.full }),
+    edges,
+    onMove: floating ? onMove : undefined,
+    page: full
+      ? { active: true, app: true }
+      : floating
+        ? { active: true, app: true, overlay: true, clearTop: rect.y >= geo.topbar }
+        : { active: false, app: true, sidePane: pane },
+  };
+}
+
+/* Narrow window: where each file or View was dragged or sized to (until Stella restarts). */
+const hybridObjects = new Map<string, FileViewerRect>();
+let hybridObjectsRev = 0;
+const hybridObjectListeners = new Set<() => void>();
+const setHybridObject = (id: string, rect: FileViewerRect) => {
+  hybridObjects.set(id, rect);
+  hybridObjectsRev += 1;
+  for (const listener of hybridObjectListeners) listener();
+};
+const subscribeHybridObjects = (listener: () => void) => {
+  hybridObjectListeners.add(listener);
+  return () => hybridObjectListeners.delete(listener);
+};
+const readHybridObjectsRev = () => hybridObjectsRev;
+
+const OBJECT_MIN = 120;
+
+/** A picture or video keeps its shape: the side the edge moves leads, the other follows, inside the bounds. */
+const withAspect = (r: FileViewerRect, start: FileViewerRect, edge: ResizeEdge | null, aspect: number, b: FileViewerRect): FileViewerRect => {
+  let width = r.width;
+  let height = r.height;
+  if (edge === "n" || edge === "s") width = height * aspect;
+  else height = width / aspect;
+  const down = Math.min(1, b.width / width, b.height / height);
+  width *= down;
+  height *= down;
+  const up = Math.max(1, OBJECT_MIN / width, OBJECT_MIN / height);
+  if (width * up <= b.width && height * up <= b.height) {
+    width *= up;
+    height *= up;
+  }
+  const x = edge?.includes("w") ? start.x + start.width - width : edge === "n" || edge === "s" ? start.x + (start.width - width) / 2 : start.x;
+  const y = edge?.includes("n") ? start.y + start.height - height : start.y;
+  return clampInto({ x, y, width, height }, b, 0, 0);
+};
+
+/** Where a file or View may be moved and sized over the chat: below the top bar (its X stays clear of it), above the pill's room. */
+const hybridObjectBounds = (geo: Geometry): FileViewerRect => {
+  const y = geo.topbar + 10;
+  return { x: 24, y, width: geo.viewportWidth - 48, height: Math.round(geo.floor - y - PILL_ROOM) };
+};
+
+type HybridObjectFrame = { rect: FileViewerRect; edges: ReactNode; onMove?: (d: DragEvent) => void };
+
+/** file or View over the chat: frameless, at the size and place the user gave it (edges, corners, the pill). */
+function useHybridObjectFrame(geo: Geometry, item: DisplayTab | null, base: FileViewerRect, aspect: number | null, enabled: boolean, idBase: string): HybridObjectFrame {
+  useSyncExternalStore(subscribeHybridObjects, readHybridObjectsRev, readHybridObjectsRev);
+  const [live, setLive] = useState<FileViewerRect | null>(null);
+  const gesture = useRef<FileViewerRect | null>(null);
+  const bounds = hybridObjectBounds(geo);
+  const stored = item ? hybridObjects.get(item.id) : undefined;
+  const fitted = stored ? (aspect ? withAspect(stored, stored, null, aspect, bounds) : clampInto(stored, bounds, OBJECT_MIN, OBJECT_MIN)) : base;
+  const rect = enabled ? (live ?? fitted) : base;
+  const id = item?.id ?? null;
+  const gestureOf = (step: (start: FileViewerRect, d: DragEvent) => FileViewerRect) => (d: DragEvent) => {
+    if (d.phase === "start") {
+      gesture.current = rect;
+      setLive(rect);
+      return;
+    }
+    const start = gesture.current;
+    if (!start) return;
+    const next = step(start, d);
+    if (d.phase === "end" || d.phase === "cancel") {
+      gesture.current = null;
+      setLive(null);
+      if (id) setHybridObject(id, next);
+      return;
+    }
+    setLive(next);
+  };
+  const onResize = (edge: ResizeEdge) =>
+    gestureOf((start, d) => {
+      const next = resized(edge, start, d.dx, d.dy);
+      return aspect ? withAspect(next, start, edge, aspect, bounds) : clampInto(next, bounds, OBJECT_MIN, OBJECT_MIN);
+    });
+  const onMove = useSlopDrag(gestureOf((start, d) => clampInto({ ...start, x: start.x + d.dx, y: start.y + d.dy }, bounds, 0, 0)));
+  const edges = enabled
+    ? RESIZE_EDGES.map((edge) => (
+        <box key={edge} id={`${idBase}-resize-${edge}`} {...edgeBox(edge)} cursor={edge === "n" || edge === "s" ? "nsResize" : edge === "e" || edge === "w" ? "ewResize" : edge === "ne" || edge === "sw" ? "neswResize" : "nwseResize"} onDrag={onResize(edge)} />
+      ))
+    : null;
+  return { rect, edges, onMove: enabled ? onMove : undefined };
+}
+
+/** Where a file or View may sit: the pane beside the chat, or over the chat a little wider than the composer. */
+const objectArea = (geo: Geometry): FileViewerRect => {
+  if (hybridPane(geo) > 0) return hybridFrame(geo, true);
+  const top = geo.topbar + 10;
+  // Between the window less its margins and the composer's width and a little.
+  const wide = geo.viewportWidth - 56;
+  const near = Math.min(geo.viewportWidth - 48, (geo.composer?.width ?? 760) + 80);
+  const width = Math.round((wide + near) / 2);
+  const centre = geo.composer ? geo.composer.left + geo.composer.width / 2 : geo.viewportWidth / 2;
+  const x = Math.round(Math.min(Math.max(centre - width / 2, 24), geo.viewportWidth - 24 - width));
+  return { x, y: top, width, height: geo.floor - top - PILL_ROOM };
+};
+
+/** The object's own rectangle: a picture or video at its shape, a sound as a strip, anything else as a page. */
+const objectRect = (area: FileViewerRect, kind: DisplayTab["kind"], natural: { w: number; h: number } | null, fill = false): FileViewerRect => {
+  let w: number;
+  let h: number;
+  if (fill) {
+    w = area.width;
+    h = area.height;
+  } else if (kind === "image" || kind === "video") {
+    const n = natural ?? (kind === "video" ? { w: 1600, h: 900 } : { w: 1200, h: 900 });
+    const scale = Math.min(area.width / n.w, area.height / n.h, kind === "image" && natural ? Math.max(1, 240 / Math.min(n.w, n.h)) : 1);
+    w = n.w * scale;
+    h = n.h * scale;
+  } else if (kind === "audio") {
+    w = Math.min(area.width, 560);
+    h = Math.min(area.height, 132);
+  } else {
+    w = Math.min(area.width, 880);
+    h = area.height;
+  }
+  return { x: Math.round(area.x + (area.width - w) / 2), y: Math.round(area.y + (area.height - h) / 2), width: Math.round(w), height: Math.round(h) };
+};
+
+function DockedViewer({ item: docked, carried, bodies }: { item: DisplayTab | null; carried: DisplayTab | null; bodies: readonly PlacedBody[] }) {
   const item = docked ?? carried;
   const last = useRef(item);
   if (item) last.current = item;
   const framed = item ?? last.current;
   const t = useTokens();
   const l = stageLook(t);
-  const { mode, rect } = useFileViewer();
-  const geo = useGeometry();
-  const stage = mode === "stage";
-  const lookRect = t.look?.layout?.viewerRect;
-  const floatRect = useMemo(() => clampFloatRect(rect ?? lookRect?.(geo) ?? defaultFloatRect(geo), geo), [geo, rect, lookRect]);
-  const [live, setLive] = useState<FileViewerRect | null>(null);
-  const [held, setHeld] = useState<HeldViewer | null>(null);
-  const gesture = useRef<{ start: FileViewerRect; stage: boolean } | null>(null);
-  const carry = useRef<ReturnType<typeof startViewerDrag> | null>(null);
-  const hidden = !item || (!stage && hiddenForExclusiveTab) || !docked;
-  const detachable = canDetachViewer();
-  const shown = live ?? floatRect;
-  const width = stage ? geo.viewportWidth - STAGE_INSET * 2 : shown.width;
+  const isApp = useAppTabTest();
+  // An App opens like a place (useHybridAppFrame); a file or a View is the object itself, with its pill under it.
+  const appOpen = framed ? isApp(framed) : false;
+  const hidden = !item || !docked;
+  const natural = useObjectSize(framed?.id ?? null);
+  const sgeo = useStageGeometry();
+  const area = objectArea(sgeo);
+  // A View is a page of its own: it takes the whole room the object may have.
+  const objRect = framed ? objectRect(area, framed.kind, natural, isStellaView(framed)) : area;
+  const pane = hybridPane(sgeo);
+  // Over the chat a file or View can be moved (by its pill) and sized (by its edges); beside it, it stays put.
+  const objectFloats = pane === 0 && !appOpen && !hidden;
+  const shape = framed && (framed.kind === "image" || framed.kind === "video") && natural && natural.h > 0 ? natural.w / natural.h : null;
+  const objFrame = useHybridObjectFrame(sgeo, framed, objRect, shape, objectFloats, "file-viewer-docked");
+  const appFrame = useHybridAppFrame(sgeo, "file-viewer-docked");
+  const appPageKey = JSON.stringify(appFrame.page);
+  const siblings = useViewerSiblings(framed?.id ?? "", framed?.kind ?? "text");
+  const siblingNav = useSiblingNavFrom(framed, siblings);
+  const { nav: bodyNav } = useViewerItem(framed?.id ?? null);
 
   useEffect(() => {
     setViewerWindowBackground(t.c.background);
   }, [t.c.background]);
 
-  const onHeaderDrag = (d: DragEvent) => {
-    if (stage || !item) return;
-    if (d.phase === "start") {
-      carry.current = startViewerDrag(item.id, floatRect, { x: d.x, y: d.y }, detachable, setHeld);
-      return;
-    }
-    const drag = carry.current;
-    if (!drag) return;
-    if (d.phase === "end" || d.phase === "cancel") {
-      carry.current = null;
-      drag.end();
-      setHeld(null);
-      return;
-    }
-    setHeld(drag.move({ x: d.x, y: d.y }));
-  };
-
-  const onResize = (edge: ResizeEdge) => (d: DragEvent) => {
-    if (d.phase === "start") {
-      const start = stage ? clampFloatRect(stageRect(geo), geo) : floatRect;
-      gesture.current = { start, stage };
-      setLive(start);
-      return;
-    }
-    const g = gesture.current;
-    if (!g) return;
-    const ended = d.phase === "end" || d.phase === "cancel";
-    if (g.stage && !ended) {
-      if (Math.hypot(d.dx, d.dy) < RESIZE_SLOP) return;
-      g.stage = false;
-      fileViewer.floatAt(g.start);
-    }
-    const next = clampFloatRect(resized(edge, g.start, d.dx, d.dy), geo);
-    if (ended) {
-      gesture.current = null;
-      setLive(null);
-      if (!g.stage) fileViewer.setRect(next);
-      return;
-    }
-    setLive(next);
-  };
-
-  const opened = useRef(false);
-  const opening = Boolean(item) && !opened.current;
   useEffect(() => {
-    opened.current = Boolean(item);
-  });
-  const rest = item ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 8, scale: 0.985 };
-  const frame = stage
-    ? { absolute: stageInsets(geo), ...rest }
-    : held
-      ? { absolute: { left: held.rect.x, top: held.rect.y }, w: held.rect.width, h: held.rect.height, x: held.dx, y: held.dy, scale: held.scale, origin: [held.grab.x / held.rect.width, held.grab.y / held.rect.height] as [number, number] }
-      : { absolute: { left: shown.x, top: shown.y }, w: shown.width, h: shown.height, ...rest };
+    if (hidden) {
+      reportPage("viewer", null);
+      return;
+    }
+    // Beside the chat while there is room (the chat keeps its width); otherwise an App takes the window above the composer.
+    reportPage("viewer", appOpen ? appFrame.page : { active: false, sidePane: pane, app: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- appFrame.page is new each render; its key says when it changed
+  }, [hidden, appOpen, pane, appPageKey]);
+  useEffect(() => () => reportPage("viewer", null), []);
 
+  const close = () => {
+    if (!framed) return;
+    if (hybridApp.full) setHybridApp({ full: false });
+    minimizedTray.closeItem(framed.id);
+  };
+  const frameless = framed ? MEDIA_FRAMELESS.has(framed.kind) : false;
+  const rect = appOpen ? appFrame.rect : objFrame.rect;
+  // An App keeps a window's edge (no strip, no title bar), so it reads as placed, not cut off; filling Stella it has none.
+  const edgeless = appOpen && appFrame.full;
   return (
     <>
-      {stage && item && !hidden ? <StageBackdrop visible geo={geo} /> : null}
       <col
         id="file-viewer-docked"
         role="dialog"
         label={item?.title}
-        {...frame}
-        fill={t.c.background}
-        border={l.edge}
-        shadows={stage ? undefined : t.shadow.overlay}
-        pad={1}
-        radius={STAGE_RADIUS}
+        absolute={{ left: rect.x, top: rect.y }}
+        w={rect.width}
+        h={rect.height}
+        opacity={item ? 1 : 0}
+        fill={frameless ? undefined : t.c.background}
+        border={edgeless || frameless ? undefined : l.edge}
+        shadows={edgeless ? undefined : t.shadow.overlay}
+        radius={edgeless ? 0 : OBJECT_RADIUS}
         hidden={hidden}
         inert={hidden}
-        motion={{ dur: opening ? 0.18 : 0.26 }}
-        instant={Boolean(held || live) || !item}
+        // The frame lands in one step: an App's page is a native view that follows the frame's final rect, so a frame
+        // still springing to it would leave the page at its old size, spilling over the composer for a moment.
+        instant
         onContextMenu={item ? (at) => itemMenu(item.id, at) : undefined}
       >
-        <col grow={1} minH={0} minW={0} clip={STAGE_RADIUS - 1}>
-          {framed ? (
-            <ViewerHeader
-              item={framed}
-              placement={mode}
-              narrow={width <= NARROW_VIEWER}
-              onDrag={onHeaderDrag}
-              onMinimize={() => minimizedTray.minimizeViewer(framed.id)}
-              onDetach={detachable ? () => void popOutViewer(framed.id, floatRect) : null}
-              onClose={() => minimizedTray.closeItem(framed.id)}
-            />
-          ) : null}
-          <ViewerMain item={framed} bodies={bodies} wide={width - 2 >= WIDE_VIEWER} idBase="file-viewer-docked" visible={!hidden} />
+        <col grow={1} minH={0} minW={0} clip={edgeless ? 0 : OBJECT_RADIUS}>
+          <ObjectFrameContext value={frameless}>
+            <ViewerMain item={framed} bodies={bodies} wide={false} idBase="file-viewer-docked" visible={!hidden} bare arrows={false} />
+          </ObjectFrameContext>
         </col>
-        {RESIZE_EDGES.map((edge) => <box key={edge} id={`file-viewer-resize-${edge}`} {...edgeBox(edge)} cursor={edge === "n" || edge === "s" ? "nsResize" : edge === "e" || edge === "w" ? "ewResize" : edge === "ne" || edge === "sw" ? "neswResize" : "nwseResize"} onDrag={onResize(edge)} />)}
+        {appOpen && !hidden ? appFrame.edges : null}
+        {objectFloats ? objFrame.edges : null}
       </col>
+      {!hidden && framed ? (
+        <ObjectChrome
+          item={framed}
+          rect={rect}
+          onClose={close}
+          nav={appOpen ? null : (bodyNav ?? siblingNav)}
+          closeInPill={appOpen}
+          full={appOpen ? appFrame.full : undefined}
+          onToggleFull={appOpen ? appFrame.toggleFull : undefined}
+          onMove={appOpen ? appFrame.onMove : objFrame.onMove}
+        />
+      ) : null}
     </>
   );
 }
-
 function DetachedViewerFrame({ name, item, bodies }: { name: string; item: DisplayTab; bodies: readonly PlacedBody[] }) {
   const t = useTokens();
   const windows = useHostWindows();
@@ -1057,7 +1305,7 @@ function Viewers({ hiddenForExclusiveTab }: { hiddenForExclusiveTab: boolean }) 
 
   return (
     <>
-        {hasDocked ? <DockedViewer item={item} carried={carried} bodies={dockedBodies} hiddenForExclusiveTab={hiddenForExclusiveTab} /> : null}
+        {hasDocked ? <DockedViewer item={item} carried={carried} bodies={dockedBodies} /> : null}
         {detached.map(({ name, fileId: id }) => {
           const shown = tabById.get(id);
           const winBodies = detachedBodiesByName.get(name);
@@ -1152,6 +1400,14 @@ export const WorkspaceStage = memo(
     useWindowKeys(STAGE_CHORDS, (e) => {
       const viewerState = fileViewer.getSnapshot();
       if (e.chord === "Escape") {
+        if (hybridApp.full) {
+          setHybridApp({ full: false });
+          return;
+        }
+        if (getPage().app) {
+          minimizedTray.minimizeActive();
+          return;
+        }
         if (viewerState.fileId) {
           minimizedTray.closeItem(viewerState.fileId);
           return;
@@ -1168,6 +1424,7 @@ export const WorkspaceStage = memo(
 
     return (
       <>
+        <StageMeasure />
         <TabStage visible={tabStageVisible} activeTab={activeTab} />
         <Viewers hiddenForExclusiveTab={exclusiveTabShown} />
       </>

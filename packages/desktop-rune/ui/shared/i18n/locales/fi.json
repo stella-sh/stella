@@ -5262,7 +5262,8 @@
       "tab": "Välilehti",
       "filesEmptyTitle": "Ei vielä tiedostoja",
       "filesEmptyBody": "Stellan tiedostot näkyvät täällä.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Takaisin keskusteluun · napsauta hiiren oikealla: {label}-valikko"
     },
     "accountMenu": {
       "theme": "Teema",

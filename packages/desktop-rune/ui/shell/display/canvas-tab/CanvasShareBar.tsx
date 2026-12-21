@@ -490,9 +490,13 @@ function SharedLinksPanel() {
   );
 }
 
-export function SharedLinksPopover({ id, open, onOpenChange, renderTrigger }: { id: string; open: boolean; onOpenChange: (open: boolean) => void; renderTrigger: (p: { id: string }) => ReactNode }) {
+/**
+ * `anchorTo` hangs it from another control (the viewer's More button) without making that control its trigger: a
+ * trigger of its own wrapped round the More menu's would take the press that should close that menu and open this.
+ */
+export function SharedLinksPopover({ id, open, onOpenChange, renderTrigger, anchorTo, side = "bottom" }: { id: string; open: boolean; onOpenChange: (open: boolean) => void; renderTrigger?: (p: { id: string }) => ReactNode; anchorTo?: string; side?: "top" | "bottom" }) {
   return (
-    <Popover id={id} open={open} onOpenChange={onOpenChange} side="bottom" align="end" sideOffset={6} width={360} trigger={({ id }) => renderTrigger({ id })}>
+    <Popover id={id} open={open} onOpenChange={onOpenChange} side={side} align="end" sideOffset={6} width={360} anchorTo={anchorTo} trigger={renderTrigger && !anchorTo ? ({ id }) => renderTrigger({ id }) : undefined}>
       {open ? <SharedLinksPanel /> : null}
     </Popover>
   );

@@ -16,6 +16,7 @@ import { chromeGlass, GlassSheen } from "./glass";
 import { layer, useTokens } from "../theme";
 import { BUTTON_SIZES, ICON_BUTTON_SIZES } from "../kit";
 import type { BoxProps } from "../../host/rune-jsx/props";
+import { usePage } from "./workspace-stage/page-state";
 
 const CAPSULE_H = 32;
 const HAS_WINDOW_CONTROLS = !platformCapabilities.website;
@@ -107,6 +108,9 @@ export const ShellTopBarFull = memo(function ShellTopBarFull({ onSignIn }: { onS
   const platform = getPlatform();
   const isMac = platform === "darwin";
   const arrange = useLook()?.layout?.topBar;
+  const page = usePage();
+  // Steps aside while an App covers its band (an App dragged below it gives the band back).
+  const topAway = page.active && !page.clearTop;
 
   if (arrange) {
     return <ArrangedTopBar isMac={isMac} onSignIn={onSignIn} />;
@@ -120,7 +124,10 @@ export const ShellTopBarFull = memo(function ShellTopBarFull({ onSignIn }: { onS
       align="center"
       justify="between"
       raise={layer.chrome}
-      windowDrag
+      windowDrag={!topAway}
+      opacity={topAway ? 0 : 1}
+      inert={topAway}
+      motion={{ dur: 0.18 }}
     >
       {/* The sides split the room equally but never below their controls: in a narrow window the
           Stella bubble moves off-centre instead of a side running over it. */}

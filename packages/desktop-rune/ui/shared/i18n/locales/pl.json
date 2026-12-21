@@ -5354,7 +5354,8 @@
       "tab": "Karta",
       "filesEmptyTitle": "Nie ma jeszcze plików",
       "filesEmptyBody": "Tutaj pojawiają się pliki od Stelli.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Wróć do czatu · prawy przycisk: menu {label}"
     },
     "accountMenu": {
       "theme": "Motyw",

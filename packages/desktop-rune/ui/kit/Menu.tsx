@@ -6,7 +6,7 @@ import { MenuSwitchTargets, useMenuAnchor, useMenuTriggerPress } from "./menu-sw
 import { AppModeScope, derive, font, fontSize, layer, look, mix, type Tokens, useTokens } from "../theme";
 import { MENU_GLASS_RADIUS, menuGlass, POPOVER_GLASS_RADIUS } from "./menu-glass";
 import { Icon, Icons, type IconData } from "./icons";
-import { DISABLED_OPACITY } from "./Button";
+import { ButtonDragCarry, DISABLED_OPACITY } from "./Button";
 import { FIELD_RADIUS, fieldFocusRing, fieldLook } from "./TextField";
 import { useLocale } from "@/shared/i18n/I18nProvider";
 import { localeDir } from "@stella/contracts/locales";
@@ -55,13 +55,15 @@ export type DropdownMenuProps = {
   matchTriggerWidth?: boolean;
   returnFocus?: boolean;
   anchorTo?: string;
+  /** Pages under the menu stay live, as under a Popover: the engine cuts the menu out of the page at once and the page keeps
+   * drawing and resizing around it. `false` makes a page step aside for a snapshot while the menu is open. */
   livePages?: boolean;
   replace?: boolean;
   layer?: number;
   children: ReactNode;
 };
 
-export function DropdownMenu({ id, open, onOpenChange, trigger, side = "bottom", align = "start", sideOffset = 4, minW = 180, maxW, maxH, matchTriggerWidth, returnFocus, anchorTo, livePages, replace, layer: base, children }: DropdownMenuProps) {
+export function DropdownMenu({ id, open, onOpenChange, trigger, side = "bottom", align = "start", sideOffset = 4, minW = 180, maxW, maxH, matchTriggerWidth, returnFocus, anchorTo, livePages = true, replace, layer: base, children }: DropdownMenuProps) {
   const triggerId = `${id}-trigger`;
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
@@ -77,9 +79,11 @@ export function DropdownMenu({ id, open, onOpenChange, trigger, side = "bottom",
       {trigger({ id: triggerId, open, toggle })}
       {open ? (
         <MenuClose.Provider value={close}>
+          <ButtonDragCarry.Provider value={undefined}>
           <MenuPanel id={id} triggerId={anchorTo ?? triggerId} side={side} align={align} sideOffset={sideOffset} minW={minW} maxW={maxW} maxH={maxH} matchTriggerWidth={matchTriggerWidth} returnFocus={returnFocus} livePages={livePages} replace={replace} layer={base} close={close}>
             {children}
           </MenuPanel>
+          </ButtonDragCarry.Provider>
         </MenuClose.Provider>
       ) : null}
     </>
@@ -384,11 +388,13 @@ export function Popover({ id, open, onOpenChange, trigger, anchorTo, side = "bot
       {trigger?.({ id: triggerId, open, toggle })}
       {open ? (
         <MenuClose.Provider value={close}>
+          <ButtonDragCarry.Provider value={undefined}>
           <AppModeScope>
             <PopoverGlass id={id} triggerId={triggerId} ownTrigger={!!trigger} side={side} align={align} sideOffset={sideOffset} width={width} maxH={maxH} padded={padded} pad={pad} label={label} close={close}>
               {children}
             </PopoverGlass>
           </AppModeScope>
+          </ButtonDragCarry.Provider>
         </MenuClose.Provider>
       ) : null}
     </>

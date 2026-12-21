@@ -5216,7 +5216,8 @@
       "tab": "Thẻ",
       "filesEmptyTitle": "Chưa có tệp nào",
       "filesEmptyBody": "Các tệp Stella tạo hoặc chia sẻ sẽ hiển thị ở đây.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Quay lại trò chuyện · nhấp chuột phải để mở menu {label}"
     },
     "accountMenu": {
       "theme": "Chủ đề",

@@ -30,6 +30,7 @@ import { ComposerLeadRow } from "./ComposerLeadRow";
 import type { AssistantReplyPeekProps } from "./AssistantReplyPeek";
 import { ComposerAddMenu } from "./ComposerAddMenu";
 import { ComposerMicButton, ComposerRealtimeVoiceButton, ComposerSubmitButton, ComposerTextarea } from "./ComposerPrimitives";
+import { useSidePaneSnap } from "../shell/workspace-stage/page-state";
 import { ScreenshotPreviewOverlay, useScreenshotPreview } from "./ScreenshotPreview";
 import { BrowserAttachmentTray } from "./BrowserAttachmentTray";
 import { panelSurface } from "./surfaces";
@@ -75,8 +76,9 @@ const DOCK_PILL_SPACING = 8;
 /** Glass under the row is denser than the composer's own: its small labels stay clear of the text passing behind. */
 const DOCK_VEIL = 0.86;
 /** How much taller dictation makes the composer: its bar, and the bar with the expanded field when it starts from the pill. */
-const DICTATION_BAR_H = 47;
-const DICTATION_PILL_GROWTH = 101;
+// The controls move into the bar, so it adds little more than its own rule and padding.
+const DICTATION_BAR_GROWTH = 17;
+const DICTATION_PILL_GROWTH = 47;
 const DOCK_PILL_INNER_H = MIN_COMPOSER_SHELL_HEIGHT - DOCK_PILL_SPACING * 2;
 const DOCK_PILL_INSET = { left: DOCK_PILL_SPACING, right: DOCK_PILL_SPACING } as const;
 /** Where the pill is, from the composer's lower edge: around the row, or inside the composer's shape (as it holds the row, or on its own), where the joined glass shows nothing of it. */
@@ -91,7 +93,7 @@ const DOCK_PILL_AT = {
  * Its glass is there, unseen, from before it sets out (`near`): glass that mounts with the move has no size to grow from, so it
  * takes its full width at once while its left edge still travels, and reaches out past the composer's right side.
  */
-const ComposerDockPill = memo(function ComposerDockPill({ at, near, drawn }: { at: keyof typeof DOCK_PILL_AT; near: boolean; drawn: boolean }) {
+const ComposerDockPill = memo(function ComposerDockPill({ at, near, drawn, snap }: { at: keyof typeof DOCK_PILL_AT; near: boolean; drawn: boolean; snap: boolean }) {
   const tokens = useTokens();
   const out = at === "out";
   const { solid } = tokens.material;
@@ -110,6 +112,7 @@ const ComposerDockPill = memo(function ComposerDockPill({ at, near, drawn }: { a
       shadows={out ? material.shadows : material.shadows?.map((shadow) => ({ ...shadow, color: alpha(shadow.color, 0) }))}
       motion={SHELL_SPRING}
       layout={SHELL_SPRING.dur}
+      instant={snap}
     />
   );
 });
@@ -238,9 +241,20 @@ const FIELD_PAD_X = 16;
 const FIELD_PAD_TOP = 10;
 const FIELD_PAD_BOTTOM = 2;
 const FIELD_MIN_H = 36;
-const MAX_LINES = Math.floor((INPUT_MAX_H - FIELD_PAD_TOP - FIELD_PAD_BOTTOM) / LINE);
 
-function estimateExpandedLines(message: string, textW: number): number {
+// The + keeps a column of its own beside the text (no row of its own once the field grows), and the field shows half
+// the text it used to before it scrolls. Text and + stand in the expanded field exactly where the pill has them.
+const FIELD_MAX_H = INPUT_MAX_H / 2;
+const COMPACT_PAD_TOP = 11.5;
+const COMPACT_ROW_H = 44;
+/** The +'s circle, from the row's top left. */
+const ADD_LEFT = 8;
+const ADD_TOP = 6;
+const ADD_D = 32;
+
+type FieldMetrics = { padX: number; maxLines: number };
+
+function estimateExpandedLines(message: string, textW: number, maxLines: number): number {
   let lines = 0;
   let lineStart = 0;
   const wrapAdvance = WRAP_AHEAD_UPPER_W;
@@ -250,18 +264,18 @@ function estimateExpandedLines(message: string, textW: number): number {
     const extra = i === message.length ? wrapAdvance : 0;
     const est = estimateTextWidth(seg, fontSize.md) + extra;
     lines += Math.max(1, Math.ceil(est / Math.max(1, textW)));
-    if (lines >= MAX_LINES) return MAX_LINES;
+    if (lines >= maxLines) return maxLines;
     lineStart = i + 1;
   }
-  return Math.max(1, Math.min(MAX_LINES, lines));
+  return Math.max(1, Math.min(maxLines, lines));
 }
 
-function useWrapReserve(message: string, expanded: boolean, nativeLines: number) {
+function useWrapReserve(message: string, expanded: boolean, nativeLines: number, metrics: FieldMetrics) {
   const [fieldW, setFieldW] = useState(0);
   const active = expanded && message.length > 0;
-  const textW = fieldW - FIELD_PAD_X * 2;
-  const estLines = active && textW > 0 ? estimateExpandedLines(message, textW) : 1;
-  const minLines = active ? Math.min(MAX_LINES, Math.max(1, estLines, nativeLines)) : 1;
+  const textW = fieldW - metrics.padX;
+  const estLines = active && textW > 0 ? estimateExpandedLines(message, textW, metrics.maxLines) : 1;
+  const minLines = active ? Math.min(metrics.maxLines, Math.max(1, estLines, nativeLines)) : 1;
   const noteFieldW = useCallback((w: number) => setFieldW((prev) => (Math.abs(prev - w) < 0.5 ? prev : w)), []);
   return { measure: null, minLines, noteFieldW };
 }
@@ -376,6 +390,8 @@ function ComposerImpl({
   const t = useT();
   const tokens = useTokens();
   const voiceVisible = useRealtimeVoiceOffered();
+  // A pane opening beside the chat moved it: the composer lands with it instead of springing after it.
+  const snap = useSidePaneSnap();
   const inputId = `composer-input:${useId()}`;
   const modelMentionMenuRef = useRef<ComposerModelMentionMenuHandle | null>(null);
   const [modelMentionTrigger, setModelMentionTrigger] = useState<ComposerModelMentionTrigger | null>(null);
@@ -441,7 +457,8 @@ function ComposerImpl({
   const forceExpanded = dictationBelow || transcribingShown || modelPinned || boxed;
   const pill = usePillExpansion(fieldValue, forceExpanded, allowAsciiFastPath, nativeLines);
   const isExpanded = pill.expanded || forceExpanded;
-  const wrap = useWrapReserve(fieldValue, isExpanded, nativeLines);
+  const fieldPadBottom = isExpanded ? FIELD_PAD_BOTTOM : COMPACT_PAD_TOP;
+  const wrap = useWrapReserve(fieldValue, isExpanded, nativeLines, { padX: PILL_INPUT_PAD_X * 2, maxLines: Math.floor((FIELD_MAX_H - COMPACT_PAD_TOP - fieldPadBottom) / LINE) });
   const modelPillShown = useModelPillShown(modelPinned || computerChat, isExpanded);
 
   useEffect(() => () => composerTabMemory.flush(), []);
@@ -608,7 +625,7 @@ function ComposerImpl({
   // the shell's moving edge it would cross the row's labels.
   const expandedWithoutBar = useRef(isExpanded);
   if (!dictationBelow) expandedWithoutBar.current = isExpanded;
-  const barPresence = underDock ? { opacity: 0, y: expandedWithoutBar.current ? -DICTATION_BAR_H : -DICTATION_PILL_GROWTH, ...SHELL_SPRING } : undefined;
+  const barPresence = underDock ? { opacity: 0, y: -(expandedWithoutBar.current ? DICTATION_BAR_GROWTH : DICTATION_PILL_GROWTH), ...SHELL_SPRING } : undefined;
   const dockReach = underDock && !rounded ? DOCK_HELD_REACH : 0;
   const dockPillDrawn = useDockPillDrawn(underDock && rounded);
   const addTitle = t("app.chat.composer.add");
@@ -616,8 +633,8 @@ function ComposerImpl({
   const dictationErrorTitle = dictation.error ? t("app.chat.composer.dictationError", { error: dictation.error }) : undefined;
   // Where the field's first line of text starts, for a sent message's lift out of it (send-lift.tsx).
   const liftHolding = useSendLiftHolding(inputId);
-  const fieldPadX = isExpanded ? FIELD_PAD_X : PILL_INPUT_PAD_X;
-  const fieldPadTop = isExpanded ? FIELD_PAD_TOP : 3.5;
+  const fieldPadX = PILL_INPUT_PAD_X;
+  const fieldPadTop = COMPACT_PAD_TOP;
   const fieldInset = useRef({ x: fieldPadX, top: fieldPadTop });
   fieldInset.current = { x: fieldPadX, top: fieldPadTop };
   const onFieldLayout = useCallback(
@@ -628,7 +645,7 @@ function ComposerImpl({
     [inputId],
   );
   const field = (
-    <box key="field" grow={1} minW={0} w={isExpanded ? "full" : undefined} selfAlign={isExpanded ? "stretch" : "center"} onSize={onFieldSize} onLayout={onFieldLayout}>
+    <box key="field" grow={1} minW={0} selfAlign="start" onSize={onFieldSize} onLayout={onFieldLayout}>
       {pill.measure}
       {wrap.measure}
       <ComposerTextarea
@@ -638,12 +655,12 @@ function ComposerImpl({
         dictating={dictationInFlight}
         label={placeholder}
         placeholder={liftHolding ? "" : placeholder}
-        minH={isExpanded ? FIELD_MIN_H : 28}
+        minH={isExpanded ? FIELD_MIN_H : COMPACT_ROW_H}
         minLines={isExpanded ? wrap.minLines : undefined}
         pt={fieldPadTop}
-        pb={isExpanded ? FIELD_PAD_BOTTOM : 3.5}
+        pb={fieldPadBottom}
         px={fieldPadX}
-        maxH={INPUT_MAX_H}
+        maxH={FIELD_MAX_H}
         marks={mentionMarks}
         pasteAsEvent={PASTE_AS_ATTACHMENT}
         keys={modelMentionTrigger ? MENU_KEYS : canStop && !dictationInFlight ? STOP_KEYS : NO_KEYS}
@@ -695,6 +712,7 @@ function ComposerImpl({
           shadows={isDragOver ? look.dragRing : chromeGlass(tokens).composer.shadows}
           motion={SHELL_SPRING}
           layout={SHELL_SPRING.dur}
+          instant={snap}
         >
           {hasAttachedChips ? (
             <row w="full" wrap pt={8} px={14}>
@@ -702,40 +720,38 @@ function ComposerImpl({
             </row>
           ) : null}
           <BrowserAttachmentTray />
-          <col w="full" gap={isExpanded ? 8 : 0} role="form" label="chat-composer">
+          <col w="full" gap={isExpanded ? 2 : 0} role="form" label="chat-composer">
             <box absolute={{ left: 0, right: 0, top: 0, bottom: 0 }} a11yHidden noWindowDrag cursor="text" onPress={focusInput} />
             <row
               w="full"
-              align="center"
+              align="start"
               gap={8}
-              minH={isExpanded ? undefined : 44}
-              py={isExpanded ? 0 : 5}
-              px={isExpanded ? 0 : 8}
+              minH={isExpanded ? undefined : COMPACT_ROW_H}
+              pl={ADD_LEFT}
+              pr={isExpanded ? FIELD_PAD_X - PILL_INPUT_PAD_X : 8}
             >
-              {isExpanded ? null : (
-                <box key="add" matched={`${inputId}-add`} matchedInPlace motion={SHELL_SPRING}>
-                  {addMenu}
-                </box>
-              )}
+              {/* The + stands in its own column at the start of the first line, so the text never wraps under it. */}
+              <box key="add" mt={ADD_TOP} shrink={false}>
+                {addMenu}
+              </box>
               {field}
-              {isExpanded ? null : rightControls}
-            </row>
-            {/* `enter="none"`: this row mounts as the composer expands, and Rune's default fade-in
-                would carry the matched + and send buttons in it from nothing. The spacer pushes the
-                right controls (siblings here, see ComposerRightControls) to the end. */}
-            {isExpanded ? (
-              <row w="full" align="center" gap={8} pt={2} px={8} pb={6} enter="none" exit="none">
-                <row align="center" gap={4} matched={`${inputId}-add`} matchedInPlace motion={SHELL_SPRING}>
-                  {addMenu}
+              {isExpanded ? null : (
+                <row key="controls" shrink={false} align="center" gap={8} minH={ADD_D} my={ADD_TOP} selfAlign="end">
+                  {rightControls}
                 </row>
-                <box key="gap" grow={1} />
+              )}
+            </row>
+            {/* Under the text once it grows; while dictating they are in the bar's row, below. */}
+            {isExpanded && !dictationBelow ? (
+              <row w="full" align="center" justify="end" gap={8} px={8} pb={6} enter="none" exit="none">
                 {rightControls}
               </row>
             ) : null}
             {/* `exit="none"`: fading out, the bar kept its room while the shell shrank, so it
                 drew below the glass and the shell snapped shut when it went. */}
             {isExpanded && dictationBelow ? (
-              <row w="full" align="center" gap={8} pt={6 + 1} px={12} pb={8} borderSides={[1, 0, 0, 0]} border={look.dictationRule} enter={barPresence} exit={barPresence ?? "none"}>
+              <row w="full" align="center" gap={8} mt={4} pt={6 + 1} px={12} pb={8} borderSides={[1, 0, 0, 0]} border={look.dictationRule} enter={barPresence} exit={barPresence ?? "none"}>
+                {dictationOwnsControls ? rightControls : null}
                 <DictationRecordingBar
                   readLevel={dictation.readLevel}
                   elapsedMs={dictation.elapsedMs}
@@ -744,6 +760,7 @@ function ComposerImpl({
                   onSend={dictation.commitAndSend}
                   showControls={dictation.showControls}
                 />
+                {dictationOwnsControls ? null : rightControls}
               </row>
             ) : null}
           </col>
@@ -752,7 +769,7 @@ function ComposerImpl({
       {/* At the composer's lower edge, taking no room: the edge that stays put as the composer grows. */}
       {dockFlags ? (
         <box w="full" maxW={shellMaxW} h={0} mt={-COMPOSER_GAP}>
-          <ComposerDockPill at={!underDock ? "away" : rounded ? "out" : "held"} near={underDock || rounded} drawn={dockPillDrawn} />
+          <ComposerDockPill at={!underDock ? "away" : rounded ? "out" : "held"} near={underDock || rounded} drawn={dockPillDrawn} snap={snap} />
         </box>
       ) : null}
       {previewScreenshot && previewScreenshotIndex !== null ? <ScreenshotPreviewOverlay screenshot={previewScreenshot} index={previewScreenshotIndex} onClose={closeScreenshotPreview} /> : null}

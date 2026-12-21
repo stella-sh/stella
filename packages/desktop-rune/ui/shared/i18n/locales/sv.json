@@ -5262,7 +5262,8 @@
       "tab": "Flik",
       "filesEmptyTitle": "Inga filer ännu",
       "filesEmptyBody": "Filer från Stella visas här.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Tillbaka till chatten · högerklicka för {label}-menyn"
     },
     "accountMenu": {
       "theme": "Tema",

@@ -5286,7 +5286,8 @@
       "tab": "Pestaña",
       "filesEmptyTitle": "Aún no hay archivos",
       "filesEmptyBody": "Los archivos de Stella aparecen aquí.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Volver al chat · clic derecho para el menú de {label}"
     },
     "accountMenu": {
       "theme": "Tema",

@@ -5283,7 +5283,8 @@
       "tab": "Scheda",
       "filesEmptyTitle": "Ancora nessun file",
       "filesEmptyBody": "I file di Stella compaiono qui.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Torna alla chat · clic destro per il menu {label}"
     },
     "accountMenu": {
       "theme": "Tema",

@@ -5262,7 +5262,8 @@
       "tab": "Fane",
       "filesEmptyTitle": "Ingen filer endnu",
       "filesEmptyBody": "Filer fra Stella dukker op her.",
-      "searchTitle": "{label} (⌘K)"
+      "searchTitle": "{label} (⌘K)",
+      "homeTitle": "Tilbage til chatten · højreklik for {label}-menuen"
     },
     "accountMenu": {
       "theme": "Tema",
