@@ -1,11 +1,11 @@
 import type { SearchCalls } from "@stella/contracts/backend/search";
 import { TARIFF_VERSION } from "@stella/contracts/billing-tariffs";
-import { searchWeb, webSearchMaxCostMicroCents } from "../../web-search.js";
+import { searchWeb, webSearchRoute } from "../../web-search.js";
 import { object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerContext, OwnerDomain } from "../registry.js";
-import { reserveSpend, settleSpend } from "./billing.js";
+import { billingSubscribed, reserveSpend, settleSpend } from "./billing.js";
 import { cancelSpendExpiry, expireSpendAt } from "./spend-expiry.js";
 
 type SearchArgs = SearchCalls["search.web"]["args"];
@@ -31,9 +31,10 @@ const webSearch = async (
     "Too many web searches. Wait a moment and try again.",
   );
   const id = `search:${crypto.randomUUID()}`;
+  const route = webSearchRoute(ctx.env, billingSubscribed(ctx) ? "subscriber" : "free");
   const hold = reserveSpend(ctx, {
     id,
-    microCents: webSearchMaxCostMicroCents(ctx.env),
+    microCents: route.maxCostMicroCents,
     expiresAt: ctx.now + SEARCH_RESERVATION_MS,
     category: "search",
   });
@@ -43,8 +44,8 @@ const webSearch = async (
       reason: "usage_limit",
     });
   }
-  expireSpendAt(ctx, { id, category: "search", provider: "web", sku: "search" }, ctx.now + SEARCH_RESERVATION_MS);
-  const outcome = await searchWeb(ctx.env, {
+  expireSpendAt(ctx, { id, category: "search", provider: route.provider, sku: route.sku }, ctx.now + SEARCH_RESERVATION_MS);
+  const outcome = await searchWeb(ctx.env, route, {
     query: args.query,
     ...(args.category ? { category: args.category } : {}),
     signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),

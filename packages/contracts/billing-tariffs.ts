@@ -131,6 +131,7 @@ export const DICTATION_TARIFF = {
 export const SEARCH_TARIFF = {
   ceramicUsd: 0.00025,
   exaUsd: 0.007,
+  parallelFastUsd: 0.001, // /v1/search, up to 10 results per request
   linkupUsd: 0.005,
   openRouterEstimateUsd: 0.02,
   openRouterMaxUsd: 0.03,

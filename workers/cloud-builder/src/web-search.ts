@@ -253,18 +253,110 @@ const searchOpenRouter = async (
   }
 };
 
-export const webSearchMaxCostMicroCents = (env: Cloudflare.Env): number =>
-  webSearchBackend(env) === "openrouter"
-    ? usdToMicroCents(SEARCH_TARIFF.openRouterMaxUsd)
-    : PROVIDER_COST_MICRO_CENTS[providerOf(env)];
+type SearchRoute = {
+  backend: SearchBackend | "parallel";
+  maxCostMicroCents: number;
+  provider: string;
+  sku: string;
+};
+
+// Resolve once before reserving spend. Never take tier or provider from a caller's RPC args.
+export const webSearchRoute = (env: Cloudflare.Env, tier: "subscriber" | "free"): SearchRoute => {
+  const backend = webSearchBackend(env);
+  if (backend === "off") return { backend, maxCostMicroCents: 0, provider: "web", sku: "search" };
+  if (backend === "openrouter") {
+    return {
+      backend,
+      maxCostMicroCents: usdToMicroCents(SEARCH_TARIFF.openRouterMaxUsd),
+      provider: "openrouter",
+      sku: configured(env, "STELLA_WEB_SEARCH_MODEL") || OPENROUTER_SEARCH_MODEL,
+    };
+  }
+  if (tier === "free" && configured(env, "STELLA_OWNER_MODE") !== "1") {
+    return {
+      backend: "parallel",
+      maxCostMicroCents: usdToMicroCents(SEARCH_TARIFF.parallelFastUsd),
+      provider: "parallel",
+      sku: "search-fast",
+    };
+  }
+  const provider = providerOf(env);
+  return { backend, maxCostMicroCents: PROVIDER_COST_MICRO_CENTS[provider], provider: `cloudflare:${provider}`, sku: "websearch" };
+};
+
+type ParallelHit = {
+  url: string;
+  title?: string | null;
+  excerpts: string[];
+  image_url?: string | null;
+  favicon_url?: string | null;
+};
+
+const searchParallel = async (
+  env: Cloudflare.Env,
+  route: SearchRoute,
+  query: string,
+  category: string | undefined,
+  signal: AbortSignal,
+): Promise<WebSearchOutcome> => {
+  const key = configured(env, "PARALLEL_API_KEY");
+  if (!key) return failed("WebSearch is not configured on this server.");
+  if (signal.aborted) return failed("WebSearch timed out.");
+  const { provider, sku, maxCostMicroCents: costMicroCents } = route;
+  let answered = false;
+  try {
+    const keywords = query.slice(0, MAX_QUERY_CHARS);
+    const response = await fetch("https://api.parallel.ai/v1/search", {
+      method: "POST",
+      headers: { "x-api-key": key, "content-type": "application/json" },
+      redirect: "error",
+      body: JSON.stringify({
+        mode: "fast",
+        objective: `Find authoritative sources and excerpts about ${keywords}${category ? `, focusing on ${category}` : ""}.`,
+        search_queries: [keywords],
+        advanced_settings: { max_results: MAX_RESULTS },
+        include_image_url: true,
+        include_favicon_url: true,
+      }),
+      signal,
+    });
+    answered = response.ok;
+    if (!answered) {
+      await response.body?.cancel().catch(() => undefined);
+      return failed(`WebSearch failed (${response.status}).`);
+    }
+    const data = JSON.parse(await readBody(response)) as { results: ParallelHit[] };
+    const terms = queryTerms(query);
+    const results = data.results
+      .filter((item) => /^https?:\/\//i.test(item.url))
+      .slice(0, MAX_RESULTS)
+      .map((item) => toHit({
+        url: item.url,
+        title: item.title ?? "",
+        description: item.excerpts.join("\n\n"),
+        imageUrl: item.image_url ?? "",
+        faviconUrl: item.favicon_url ?? "",
+      }, terms));
+    return {
+      result: { text: formatText(query, results), results },
+      costMicroCents,
+      billing: { provider, sku, basis: "estimated", outcome: "succeeded" },
+    };
+  } catch {
+    if (signal.aborted) return failed("WebSearch timed out.", { provider, sku, costMicroCents, outcome: "aborted" });
+    return failed("WebSearch failed.", answered ? { provider, sku, costMicroCents, outcome: "failed" } : undefined);
+  }
+};
 
 export const searchWeb = async (
   env: Cloudflare.Env,
+  route: SearchRoute,
   input: { query: string; category?: string; signal: AbortSignal },
 ): Promise<WebSearchOutcome> => {
   const query = input.query.trim();
   if (!query) return failed("WebSearch failed: query is required.");
-  const backend = webSearchBackend(env);
+  const { backend } = route;
+  if (backend === "parallel") return searchParallel(env, route, query, input.category?.trim(), input.signal);
   if (backend === "off") {
     return failed(
       "Web search isn't set up on this Stella server. Claude Code agents search with their own tool; for other models, add an OpenRouter key to the server or turn on Cloudflare search (STELLA_WEB_SEARCH=cloudflare).",
