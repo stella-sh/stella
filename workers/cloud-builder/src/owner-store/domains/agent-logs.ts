@@ -16,10 +16,19 @@ import {
 } from "@stella/contracts/backend/agent-logs";
 import {
   answerOwnHistory,
+  historyPhraseAt,
   historyReadFromEnd,
   historyReadRange,
+  historyRecordTokens,
+  historySearchOptions,
+  historySearchPlan,
   OWN_READ_RECORDS_MAX,
+  ownHistoryRecords,
+  rankHistoryMatches,
   withoutThinking,
+  type HistoryRecord,
+  type HistorySearchHit,
+  type HistorySearchOptions,
   type OwnHistoryRow,
 } from "@stella/contracts/history-search";
 import { array, json, literal, number, object, optional, string } from "../args.js";
@@ -738,6 +747,27 @@ const asRecord = (row: RecordRow): AgentLogRecord => ({
 
 type ReadArgs = AgentLogCalls["agentLogs.read"]["args"];
 
+const PACKS_AHEAD = 4;
+
+/** Opens the packs of `rows` a few ahead of the row being read, and holds one only until its last row. */
+const packsAhead = (ctx: OwnerContext, threadId: string, rows: readonly RecordRow[]): ((row: RecordRow) => Promise<string>) => {
+  const last = new Map(rows.flatMap((row) => (row.segment === null ? [] : [[row.segment, row.seq] as const])));
+  const waiting = [...last.keys()];
+  const open = new Map<string, Promise<Map<number, string>>>();
+  return async (row) => {
+    const key = row.segment!;
+    while (waiting.length > 0 && (open.size < PACKS_AHEAD || !open.has(key))) {
+      const next = waiting.shift()!;
+      const pack = segmentPayloads(ctx, threadId, next);
+      pack.catch(() => undefined);
+      open.set(next, pack);
+    }
+    const payload = (await open.get(key)!).get(row.seq);
+    if (payload === undefined) throw historyMissing();
+    if (last.get(key) === row.seq) open.delete(key);
+    return payload;
+  };
+};
 const read = async (
   ctx: OwnerContext,
   args: ReadArgs,
@@ -771,20 +801,11 @@ const read = async (
     limit + 1,
   );
   const page = rows.slice(0, limit);
-  const segments = new Map<string, Map<number, string>>();
+  const payloadOf = packsAhead(ctx, args.threadId, page);
   const records: AgentLogRecord[] = [];
   let bytes = 0;
   for (const row of page) {
-    if (row.segment !== null) {
-      let payloads = segments.get(row.segment);
-      if (!payloads) {
-        payloads = await segmentPayloads(ctx, args.threadId, row.segment);
-        segments.set(row.segment, payloads);
-      }
-      const payload = payloads.get(row.seq);
-      if (payload === undefined) throw historyMissing();
-      row.payload_json = payload;
-    }
+    if (row.segment !== null) row.payload_json = await payloadOf(row);
     bytes += row.payload_json.length;
     if (records.length > 0 && bytes > READ_PAGE_MAX_BYTES) break;
     records.push(asRecord(row));
@@ -797,8 +818,6 @@ const read = async (
     ...(held?.cwd ? { cwd: held.cwd } : {}),
   };
 };
-
-const HISTORY_RECORDS_MAX = 5_000;
 
 const historyRow = (record: AgentLogRecord): OwnHistoryRow | undefined => {
   if (record.role === "checkpoint") return undefined;
@@ -820,6 +839,88 @@ const historyRow = (record: AgentLogRecord): OwnHistoryRow | undefined => {
   };
 };
 
+const SEARCH_PAGE = 64;
+/** Packed records are listed without their text, so a page of them is long enough to keep opening packs ahead. */
+const SEARCH_PACKED_PAGE = 2_048;
+/** What one search may take of the account's, or the helper's, single thread. It answers with what it found and says where it stopped. */
+const SEARCH_MAX_MS = 2_500;
+const SEARCH_MAX_CHARS = 12 * 1024 * 1024;
+const SEARCH_MAX_FOUND_CHARS = 4 * 1024 * 1024;
+
+/** Newest first, over the whole log. Ranked as if everything looked at were in memory, but only the matches are kept. */
+const searchLog = async (ctx: OwnerContext, threadId: string, text: string, options: HistorySearchOptions): Promise<HistorySearchHit[]> => {
+  let plan;
+  try {
+    plan = historySearchPlan(text, options);
+  } catch (error) {
+    throw new RpcError("BAD_REQUEST", (error as Error).message);
+  }
+  const corpus = { documents: 0, tokens: 0, termDocuments: plan.terms.map(() => 0) };
+  const found: HistoryRecord[] = [];
+  const started = Date.now();
+  let before = plan.beforeSeq ?? Number.MAX_SAFE_INTEGER;
+  let at = 0;
+  let chars = 0;
+  let foundChars = 0;
+  let stopped = false;
+  let packed = false;
+  while (!stopped) {
+    const rows: RecordRow[] = ctx.db.all<RecordRow>(
+      `SELECT seq, record_key, role, ${packed ? "'' AS payload_json" : "payload_json"}, created_at, segment, revision FROM agent_log_records
+        WHERE thread_id = ? AND seq < ? AND role IN ('user', 'assistant') ORDER BY seq DESC LIMIT ?`,
+      threadId,
+      before,
+      packed ? SEARCH_PACKED_PAGE : SEARCH_PAGE,
+    );
+    if (rows.length === 0) break;
+    const inline = rows.findIndex((row) => row.segment === null);
+    if (packed && inline >= 0) rows.length = inline;
+    packed = inline < 0;
+    if (rows.length === 0) continue;
+    const payloadOf = packsAhead(ctx, threadId, rows);
+    for (const row of rows) {
+      if (stopped) break;
+      if (row.segment !== null) row.payload_json = await payloadOf(row);
+      before = row.seq;
+      at = row.created_at;
+      chars += row.payload_json.length;
+      const own = historyRow(asRecord(row));
+      const record = own && ownHistoryRecords([own])[0];
+      if (record && (plan.kinds.size === 0 || plan.kinds.has(record.kind))) {
+        const { tokens } = historyRecordTokens(record.text);
+        corpus.documents += 1;
+        corpus.tokens += tokens.length;
+        const has = plan.terms.map((phrase) => historyPhraseAt(tokens, phrase).length > 0);
+        has.forEach((yes, index) => {
+          if (yes) corpus.termDocuments[index]! += 1;
+        });
+        if (has.every(Boolean)) {
+          found.push(record);
+          foundChars += record.text.length;
+        }
+      }
+      if (plan.order === "newest" && found.length === plan.limit) return rankHistoryMatches(plan, found.map(tokenized), corpus);
+      stopped = chars > SEARCH_MAX_CHARS || foundChars > SEARCH_MAX_FOUND_CHARS || Date.now() - started > SEARCH_MAX_MS;
+    }
+    // Lets the account's other calls in, and the clock move: it stands still while nothing is awaited.
+    await scheduler.wait(0);
+    stopped ||= Date.now() - started > SEARCH_MAX_MS;
+  }
+  const hits = rankHistoryMatches(plan, found.map(tokenized), corpus);
+  if (!stopped || !ctx.db.one("SELECT 1 FROM agent_log_records WHERE thread_id = ? AND seq < ? AND role IN ('user', 'assistant') LIMIT 1", threadId, before)) return hits;
+  log("info", "agent_log_search_stopped", { documents: corpus.documents, chars, ms: Date.now() - started });
+  // An entry like the others, so that every computer and helper that shows results also shows this.
+  const day = new Date(at).toISOString();
+  return [...hits, {
+    seq: before,
+    kind: "note",
+    at: day,
+    turnId: "",
+    snippet: `This search looked back to ${day} and stopped there. To look further back, search again with the option beforeSeq: ${before}.`,
+    archived: false,
+  }];
+};
+const tokenized = (record: HistoryRecord) => ({ record, ...historyRecordTokens(record.text) });
 const threadHistory = async (
   ctx: OwnerContext,
   args: AgentLogCalls["agentLogs.history"]["args"],
@@ -842,28 +943,19 @@ const threadHistory = async (
         .map((row) => row.seq)
     : [];
   const query = historyReadRange(args.query, newest);
-  const reading = query.op === "read" && typeof query.fromSeq === "number" && typeof query.toSeq === "number";
-  const total = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM agent_log_records WHERE thread_id = ?", args.threadId)?.n ?? 0;
-  let after = reading
-    ? Math.max(-1, (query.fromSeq as number) - 1)
-    : total > HISTORY_RECORDS_MAX
-      ? (ctx.db.one<{ seq: number }>(
-          "SELECT seq FROM agent_log_records WHERE thread_id = ? ORDER BY seq DESC LIMIT 1 OFFSET ?",
-          args.threadId,
-          HISTORY_RECORDS_MAX,
-        )?.seq ?? -1)
-      : -1;
+  const searching = query.op === "search";
+  const reading = typeof query.fromSeq === "number" && typeof query.toSeq === "number";
+  let after = Math.max(-1, (query.fromSeq as number) - 1);
   const rows: OwnHistoryRow[] = [];
-  for (;;) {
+  while (reading && !searching) {
     const page = await read(ctx, { threadId: args.threadId, afterSeq: after }, true);
     for (const record of page.records) {
-      if (reading && record.seq > (query.toSeq as number)) break;
-      if (!reading && record.role === "toolResult") continue;
+      if (record.seq > (query.toSeq as number)) break;
       const row = historyRow(record);
       if (row) rows.push(row);
     }
     const last = page.records.at(-1)?.seq;
-    if (page.complete || last === undefined || (reading && (last >= (query.toSeq as number) || rows.length > OWN_READ_RECORDS_MAX))) break;
+    if (page.complete || last === undefined || last >= (query.toSeq as number) || rows.length > OWN_READ_RECORDS_MAX) break;
     after = last;
   }
   const syncedAt = ctx.db.one<{ at: number | null }>(
@@ -871,7 +963,9 @@ const threadHistory = async (
     args.threadId,
   )?.at;
   return {
-    result: answerOwnHistory(rows, query),
+    result: searching
+      ? await searchLog(ctx, args.threadId, query.text as string, historySearchOptions(query.options))
+      : answerOwnHistory(rows, query),
     ...(held ? { holder: held.holder } : {}),
     ...(typeof syncedAt === "number" ? { syncedAt } : {}),
   };

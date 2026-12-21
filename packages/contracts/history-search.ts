@@ -304,6 +304,15 @@ const densestStart = (marked: ReadonlyMap<number, string>): number => {
   return best;
 };
 
+/** Where a term's words stand next to each other in a message's words. */
+export const historyPhraseAt = (tokens: readonly string[], phrase: readonly string[]): number[] => {
+  const found: number[] = [];
+  for (let index = 0; index + phrase.length <= tokens.length; index += 1) {
+    if (phrase.every((token, offset) => tokens[index + offset] === token)) found.push(index);
+  }
+  return found;
+};
+
 export const rankHistoryMatches = (
   plan: HistorySearchPlan,
   tokenized: ReadonlyArray<{ record: HistoryRecord; raw: RegExpMatchArray[]; tokens: string[] }>,
@@ -311,18 +320,11 @@ export const rankHistoryMatches = (
   order?: HistoryRankedOrder,
 ): HistorySearchHit[] => {
   const { terms, limit } = plan;
-  const positions = (tokens: string[], phrase: string[]): number[] => {
-    const found: number[] = [];
-    for (let index = 0; index + phrase.length <= tokens.length; index += 1) {
-      if (phrase.every((token, offset) => tokens[index + offset] === token)) found.push(index);
-    }
-    return found;
-  };
   const related = order?.words?.length ? new Set(order.words) : undefined;
   const relatedSeqs = order?.related?.length ? new Set(order.related) : undefined;
   const withHits = tokenized.map((entry) => ({
     ...entry,
-    hits: terms.map((phrase) => positions(entry.tokens, phrase)),
+    hits: terms.map((phrase) => historyPhraseAt(entry.tokens, phrase)),
   }));
   let ranked: typeof withHits;
   if (order?.ranked) {
