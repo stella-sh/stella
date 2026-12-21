@@ -8,6 +8,7 @@ import { archiveRead, DORMANT_PAGES, leaveLane, readWaiting } from "./archive-re
 import { canArchiveSession, eraseSession } from "./session-purge.js";
 import { placementRemoteThreadAgentId } from "@stella/contracts/placement-thread-id";
 import { agentStanding, recordedAgentFacts } from "@stella/contracts/agent-rules";
+import { isMemoryMergeThread } from "@stella/contracts/memory-merge-traces";
 import type { DormantRef, DormantScope } from "../dormant-index.js";
 import type { ShelfId } from "../event-shelf.js";
 import { sha256Hex } from "../hash.js";
@@ -191,7 +192,8 @@ const blocked = (db: OwnerDbReader, id: string, now: number) => {
 };
 const capture = (ctx: OwnerContext, id: string, seq: number): Pack | undefined => {
   const { db, now } = ctx;
-  if (scanningHistory(db)) return;
+  // Erasing Memory finds these helpers by the start of their name, which a directory of hashed names can't answer.
+  if (scanningHistory(db) || isMemoryMergeThread(id)) return;
   const stale = now - IDLE;
   const thread = db.one<Row>("SELECT * FROM agent_threads WHERE thread_id=?", id);
   const holder = db.one<Row>("SELECT * FROM agent_log_holders WHERE thread_id=?", id);
@@ -542,6 +544,7 @@ const scans = new Set([
   "agentThreads.get",
 ]);
 export const mayHaveDormant = (name: string) =>
+  name === "history.forgetSession" ||
   /^(?:agent(?:Threads|Reports|Logs|Events)|computerThreads|claudeSessions|schedules|schedule|ownerEvents)\./.test(
     name,
   );
@@ -652,6 +655,7 @@ const dormantLookup = (ctx: OwnerContext, name: string, args: unknown): (() => P
           ids.has(key) &&
           (name === "computerThreads.start" ||
             name === "ownerEvents.apply" ||
+            name === "history.forgetSession" ||
             name.startsWith("claudeSessions.") ||
             name.startsWith("agentLogs.") ||
             name === "agentEvents.append");
