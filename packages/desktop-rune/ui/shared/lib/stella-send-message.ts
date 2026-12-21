@@ -1,4 +1,5 @@
 import { readViewAction, VIEW_SEND_TRIGGER, type ViewAction } from "@stella/contracts/backend/views";
+import { isUntitledInlineView } from "@stella/contracts/inline-views";
 import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
 
 export const STELLA_SEND_MESSAGE_EVENT = "stella:send-message";
@@ -26,7 +27,8 @@ export function toStellaMessageMetadata(
 } | undefined {
   const uiVisibility = detail.uiVisibility;
   const triggerKind = detail.triggerKind?.trim();
-  const triggerSource = detail.triggerSource?.trim();
+  const untitled = detail.viewPath !== undefined && isUntitledInlineView(detail.viewPath);
+  const triggerSource = untitled ? "your reply" : detail.triggerSource?.trim();
   const targetAgentId = detail.targetAgentId?.trim();
 
   if (!uiVisibility && !triggerKind && !triggerSource && !targetAgentId) {
@@ -34,7 +36,7 @@ export function toStellaMessageMetadata(
   }
 
   const viewAction = triggerKind === VIEW_SEND_TRIGGER
-    ? readViewAction({ viewAction: { title: viewTitle || triggerSource, label: detail.viewLabel } })
+    ? readViewAction({ viewAction: { title: untitled ? detail.viewLabel : viewTitle || triggerSource, label: detail.viewLabel } })
     : undefined;
   return {
     ...(viewAction ? { context: { viewAction } } : {}),

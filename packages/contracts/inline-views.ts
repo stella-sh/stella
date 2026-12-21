@@ -343,6 +343,9 @@ export const inlineViewLegacyPath = (filePath: string): string | null => {
 };
 export const isInlineViewPath = (filePath: string): boolean => filePath.startsWith(INLINE_VIEW_ROOT);
 
+/** A block or drawn part nobody named: its file name is ours ("widget", "parts"), so it is never shown as a title. */
+export const isUntitledInlineView = (filePath: string): boolean => /^(?:widget|parts(?:-\d+)*)\.view\.tsx$/u.test(INLINE_PATH_RE.exec(filePath)?.[5] ?? "");
+
 /**
  * What goes back to Stella when blocks in her reply wouldn't draw (the chat leaves them out): their errors, and to send
  * each fixed block as a message of its own, or <no-reply/>.
