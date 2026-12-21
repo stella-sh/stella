@@ -22,9 +22,10 @@ const stripLook = (t: Tokens) =>
     empty: mixOklch(t.c.foreground, 8, "transparent"),
   }));
 
-type ThumbSource = { kind: "image" | "video" | "pdf"; filePath: string; drivePath: string | null; peer?: boolean };
+export type ThumbSource = { kind: "image" | "video" | "pdf"; filePath: string; drivePath: string | null; peer?: boolean };
 
-const thumbSourceOf = (entry: FileEntry): ThumbSource | null => {
+/** What a file's still is made from (a picture, a video's frame, a PDF's first page), or null when it has none. Files' grid uses it too. */
+export const thumbSourceOf = (entry: Pick<FileEntry, "payload">): ThumbSource | null => {
   const payload = entry.payload;
   const drivePath = payload.cloudDrivePath ?? null;
   const peer = Boolean(payload.cloudDriveOwner);
@@ -53,7 +54,7 @@ function LocalPhotoThumb({ path }: { path: string }) {
   return <ThumbImage url={revision === undefined ? null : path} revision={revision ?? undefined} />;
 }
 
-function Thumb({ source, visible }: { source: ThumbSource; visible: boolean }) {
+export function Thumb({ source, visible }: { source: ThumbSource; visible: boolean }) {
   // A Drive file this computer holds whole is drawn from its Drive folder (no download, and offline too).
   const copy = useDriveLocalCopy(source.peer ? null : source.drivePath);
   const here = copy?.state === "here" ? copy.path : null;
@@ -67,7 +68,7 @@ function Thumb({ source, visible }: { source: ThumbSource; visible: boolean }) {
   return <ThumbImage url={fromDisk ? local : drive} />;
 }
 
-function PageThumb({ source, size }: { source: ThumbSource; size: number }) {
+export function PageThumb({ source, size }: { source: ThumbSource; size: number }) {
   const local = useStripThumbnail(source.kind, source.filePath, !source.drivePath);
   const drive = useDriveStripThumbnail(source.kind, source.drivePath ?? "", Boolean(source.drivePath));
   const url = source.drivePath ? drive : local;

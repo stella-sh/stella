@@ -3,6 +3,8 @@ import type { DisplayTabKind } from "./types";
 import type { WorkFileEntry } from "./work-files";
 
 export type WorkFileSplit = { everyday: readonly WorkFileEntry[]; other: readonly WorkFileEntry[] };
+/** Each entry's type (its filter in Files) and whether it is one a person opens (not code, logs or the like). */
+export type WorkFileKind = { category: FileCategory; everyday: boolean };
 
 const KIND_CATEGORY: Partial<Record<DisplayTabKind, FileCategory>> = {
   canvas: "pages",
@@ -22,9 +24,11 @@ const KIND_CATEGORY: Partial<Record<DisplayTabKind, FileCategory>> = {
 const isComputerPath = (path: string): boolean => path.startsWith("/") || /^[A-Za-z]:[\\/]/u.test(path);
 
 const splitCache = new WeakMap<readonly WorkFileEntry[], WorkFileSplit>();
+const kindsCache = new WeakMap<readonly WorkFileEntry[], readonly WorkFileKind[]>();
 
-export function splitWorkFiles(entries: readonly WorkFileEntry[]): WorkFileSplit {
-  const cached = splitCache.get(entries);
+/** One per entry, in order. */
+export function workFileKinds(entries: readonly WorkFileEntry[]): readonly WorkFileKind[] {
+  const cached = kindsCache.get(entries);
   if (cached) return cached;
   const kinds = fileKinds(
     entries.map((entry) => {
@@ -38,6 +42,14 @@ export function splitWorkFiles(entries: readonly WorkFileEntry[]): WorkFileSplit
       };
     }),
   );
+  kindsCache.set(entries, kinds);
+  return kinds;
+}
+
+export function splitWorkFiles(entries: readonly WorkFileEntry[]): WorkFileSplit {
+  const cached = splitCache.get(entries);
+  if (cached) return cached;
+  const kinds = workFileKinds(entries);
   const everyday: WorkFileEntry[] = [];
   const other: WorkFileEntry[] = [];
   entries.forEach((entry, index) => (kinds[index]!.everyday ? everyday : other).push(entry));

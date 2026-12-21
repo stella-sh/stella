@@ -684,10 +684,11 @@ function useDockMenus(prefix: string, triggers: readonly DockMenu[], searchMenu:
 
   const handlePress = useCallback(
     (id: DockSlot | DockMenu) => {
-      if (id === "email") {
+      // Files is a place of its own (its grid of previews needs the room), like Email and Music; ⌘K still opens the search over it.
+      if (id === "email" || id === "files") {
         closeMenu();
-        if (tray.activeId === sectionItemId("email")) minimizedTray.minimizeSection("email");
-        else minimizedTray.openSection("email");
+        if (tray.activeId === sectionItemId(id)) minimizedTray.minimizeSection(id);
+        else minimizedTray.openSection(id);
         return;
       }
       if (id === "browser" && !hasBrowserTabs) {
