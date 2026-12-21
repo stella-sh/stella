@@ -619,13 +619,15 @@ export function createLiveSession(options: LiveSessionOptions) {
       const after = await settle(before, typed, byEye || (!!before.picture && before.scene.thin));
       if (sameView(before, after)) {
         still++;
-        note = [note, 'RESULT nothing on screen changed'].filter(Boolean).join('\n');
+        // A second press on something painted could undo the first, so a quiet one is not a reason to press again.
+        const landed = byEye && !results.length;
+        note = [note, landed ? 'RESULT the press landed; nothing else on screen changed. Do not repeat it. If that is all they asked, done, without a say. Otherwise go on with the rest of it.' : 'RESULT nothing on screen changed'].filter(Boolean).join('\n');
         wantPicture = still === 2;
         if (still >= MAX_STILL) note += '. Tell them what is in the way.';
         if (still > MAX_STILL) break;
       } else {
         still = 0;
-        note ||= `RESULT ok, the screen changed after: ${lines.filter((line) => !/^(?:title|say)\b/iu.test(line)).join('; ').slice(0, 300)}. If that is all they asked, done. Otherwise the next step.`;
+        note ||= `RESULT ok, the screen changed after: ${lines.filter((line) => !/^(?:title|say)\b/iu.test(line)).join('; ').slice(0, 300)}. If that is all they asked, done. Never do it again for the same request. Otherwise go on with the rest of it.`;
       }
     }
     if (live()) {
