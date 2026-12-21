@@ -1,4 +1,3 @@
-import { retryStandalone } from "./desktop-transaction.js";
 import crypto from "crypto";
 import type { ChannelEnvelope } from "@stella/contracts/local-chat";
 
@@ -88,7 +87,6 @@ export type SqliteDriverDatabase = {
 const MAX_CACHED_STATEMENTS = 512;
 
 const requireBoundParams = (
-  db: SqliteDatabase,
   sql: string,
   statement: SqliteDriverStatement,
 ): SqliteStatement => {
@@ -103,11 +101,7 @@ const requireBoundParams = (
   return {
     run: (...params) => {
       check(params);
-      try {
-        return statement.run(...params);
-      } catch (error) {
-        return retryStandalone(db, error, () => statement.run(...params));
-      }
+      return statement.run(...params);
     },
     get: (...params) => {
       check(params);
@@ -137,7 +131,7 @@ export class SqliteConnection implements SqliteDatabase {
       const existing = this.bound.get(sql);
       if (existing) return existing;
       const statement = this.driver.prepare(sql);
-      const bound = requireBoundParams(this, sql, statement);
+      const bound = requireBoundParams(sql, statement);
       if (this.bound.size < MAX_CACHED_STATEMENTS) {
         this.compiled.set(sql, statement);
         this.bound.set(sql, bound);

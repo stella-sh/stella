@@ -1,4 +1,3 @@
-import { removeAntigravitySession } from "../../kernel/integrations/antigravity-session-fork.js";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -157,7 +156,6 @@ const transportFor = (session: OpenSession, runtime: ReturnType<typeof createAnt
     },
     close: (ref) => runtime.close(ref.sessionKey),
     release: (ref) => runtime.release(ref.sessionKey),
-    discard: async ({ sessionId }) => await removeAntigravitySession(antigravityCliConfigFor(session).home(), sessionId),
     wakeUsageLimitHolds: (sessionKeys, choice) => runtime.wakeUsageLimitHolds((sessionKey) => sessionKeys.has(sessionKey), choice),
   };
 };

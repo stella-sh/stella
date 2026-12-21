@@ -35,8 +35,6 @@ export type ClaudeSessionSyncSink = {
   consumeRestored(args: { threadId: string; sessionId: string }): void;
   /** The sessions so far hold what was erased from this thread: none is sent or picked up again. */
   forgetThread(threadId: string): void;
-  /** Deletes the files on this computer of every session marked so. */
-  removeForgotten(): Promise<void>;
   restoreForResume(args: {
     threadId: string;
     configDir: string | null;

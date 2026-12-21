@@ -1469,28 +1469,12 @@ const signalProcessGroup = (child: ChildProcess, signal: NodeJS.Signals) => {
       reason: "stopping a Claude Code session",
       group: true,
     });
-    if (outcome === "sent" || outcome === "gone") return;
+    if (outcome !== "failed") return;
   }
-  // Safe even when the parent couldn't be read: a child that hasn't been reaped keeps its pid.
   child.kill(signal);
-};
-const endingProcesses = new Set<Promise<void>>();
-/** Resolves once the processes being stopped have exited: each writes closing lines to its session's file on the way out. */
-export const claudeCodeProcessesEnded = async (): Promise<void> => {
-  if (endingProcesses.size === 0) return;
-  await new Promise<void>((resolve) => {
-    const cancel = forkTimeoutFiber(SIGKILL_TIMEOUT_MS + 2_000, resolve);
-    void Promise.all(endingProcesses).then(() => {
-      cancel();
-      resolve();
-    });
-  });
 };
 const killProcess = (child: ChildProcess) => {
   if (processIsDead(child)) return;
-  const ended = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-  endingProcesses.add(ended);
-  void ended.then(() => endingProcesses.delete(ended));
   try {
     signalProcessGroup(child, "SIGTERM");
   } catch {}

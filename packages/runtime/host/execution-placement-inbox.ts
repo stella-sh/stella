@@ -1,4 +1,3 @@
-import { desktopTransaction } from "@stella/node-shared/storage/desktop-transaction.js";
 import { randomUUID } from "node:crypto";
 import type {
   DispatchSummary,
@@ -182,7 +181,8 @@ export class ExecutionPlacementInbox {
       return { presenceSessionId: current.presence_session_id, reused: true };
     }
     const presenceSessionId = `presence:${randomUUID()}`;
-    desktopTransaction(this.database, () => {
+    this.database.exec("BEGIN IMMEDIATE;");
+    try {
       this.database.statements
         .prepare(
           `UPDATE execution_placement_inbox
@@ -217,7 +217,14 @@ export class ExecutionPlacementInbox {
              updated_at = excluded.updated_at`,
         )
         .run(args.ownerId, args.ownerGeneration, presenceSessionId, args.now);
-    });
+      this.database.exec("COMMIT;");
+    } catch (error) {
+      try {
+        this.database.exec("ROLLBACK;");
+      } catch {
+      }
+      throw error;
+    }
     return { presenceSessionId, reused: false };
   }
 
@@ -245,7 +252,8 @@ export class ExecutionPlacementInbox {
       }
       return { replayed: true };
     }
-    desktopTransaction(this.database, () => {
+    this.database.exec("BEGIN IMMEDIATE;");
+    try {
       this.database.statements
         .prepare(
           `INSERT INTO execution_placement_inbox (
@@ -268,7 +276,14 @@ export class ExecutionPlacementInbox {
           args.now,
           args.now,
         );
-    });
+      this.database.exec("COMMIT;");
+    } catch (error) {
+      try {
+        this.database.exec("ROLLBACK;");
+      } catch {
+      }
+      throw error;
+    }
     return { replayed: false };
   }
 

@@ -1,4 +1,3 @@
-import { desktopTransaction } from "@stella/node-shared/storage/desktop-transaction.js";
 import type { SqliteDatabase } from "@stella/node-shared/storage/shared.js";
 
 export const LEGACY_RUN_EVENT_ENTRY_TYPE = "run_event";
@@ -10,6 +9,22 @@ export type LegacyRunEventBatchResult = {
   deleted: number;
   resumeFrom: string | null;
 };
+
+const immediateTransaction =
+  (db: SqliteDatabase): Transaction =>
+  (work) => {
+    db.exec("BEGIN IMMEDIATE;");
+    try {
+      const result = work();
+      db.exec("COMMIT;");
+      return result;
+    } catch (error) {
+      try {
+        db.exec("ROLLBACK;");
+      } catch {}
+      throw error;
+    }
+  };
 
 export const deleteLegacyRunEventBatch = (
   db: SqliteDatabase,
@@ -23,7 +38,7 @@ export const deleteLegacyRunEventBatch = (
     1,
     Math.floor(options.batchSize ?? LEGACY_RUN_EVENT_SWEEP_BATCH),
   );
-  const transaction: Transaction = options.transaction ?? ((work) => desktopTransaction(db, work));
+  const transaction = options.transaction ?? immediateTransaction(db);
   return transaction(() => {
     const firstConversation = db.prepare(
       `SELECT conversation_id AS conversationId FROM entry

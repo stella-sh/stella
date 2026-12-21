@@ -1,4 +1,3 @@
-import { desktopTransaction } from "@stella/node-shared/storage/desktop-transaction.js";
 import crypto from "node:crypto";
 import { promises as fs } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
@@ -37,7 +36,6 @@ import {
   claudeSessionReplyHashes,
   claudeRestoreBackupPath,
   listClaudeSessionFiles,
-  removeClaudeSession,
   resolveClaudeWorkingFolder,
   writeFileAtomically,
 } from "../integrations/claude-code-session-files.js";
@@ -46,7 +44,7 @@ import type {
   ClaudeSessionSyncSink,
   RestoredClaudeSession,
 } from "../integrations/claude-code-session-sync-sink.js";
-import type { SqliteConnection, SqliteStatement } from "@stella/node-shared/storage/shared.js";
+import type { SqliteDatabase, SqliteStatement } from "@stella/node-shared/storage/shared.js";
 import { forkDelayedCall, raceWithTimeoutError } from "./cloud-effect-runtime.js";
 import { createOutboxDrain, firstDue } from "./cloud-outbox.js";
 import { resolveJwtOwnerScope } from "@stella/node-shared/shared/jwt-owner-scope.js";
@@ -174,10 +172,17 @@ const SESSION_COLUMNS = `
   next_attempt_at AS nextAttemptAt`;
 
 class ClaudeSessionSyncRepo {
-  constructor(private readonly db: SqliteConnection) {}
+  private readonly statements = new Map<string, SqliteStatement>();
+
+  constructor(private readonly db: SqliteDatabase) {}
 
   private statement(sql: string): SqliteStatement {
-    return this.db.statements.prepare(sql);
+    let statement = this.statements.get(sql);
+    if (!statement) {
+      statement = this.db.prepare(sql);
+      this.statements.set(sql, statement);
+    }
+    return statement;
   }
 
   otherThreadOwner(threadId: string, ownerScope: string): string | null {
@@ -240,7 +245,17 @@ class ClaudeSessionSyncRepo {
   }
 
   noteCheckpoints(batch: ReadonlyArray<ClaudeSessionCheckpoint>, now: number): ClaudeSessionCheckpoint[] {
-    return desktopTransaction(this.db, () => batch.filter((checkpoint) => !this.noteCheckpoint(checkpoint, now)));
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const refused = batch.filter((checkpoint) => !this.noteCheckpoint(checkpoint, now));
+      this.db.exec("COMMIT");
+      return refused;
+    } catch (error) {
+      try {
+        this.db.exec("ROLLBACK");
+      } catch {}
+      throw error;
+    }
   }
 
   listPending(ownerScope: string, limit: number): SessionRow[] {
@@ -507,13 +522,6 @@ class ClaudeSessionSyncRepo {
     return row ?? null;
   }
 
-  erasedSessions(): Array<{ sessionId: string; configDir: string | null; cwd: string }> {
-    return this.statement(
-        "SELECT session_id AS sessionId, config_dir AS configDir, cwd FROM claude_session_sync_sessions WHERE last_error = 'erased'",
-      )
-      .all() as Array<{ sessionId: string; configDir: string | null; cwd: string }>;
-  }
-
   /** Marked by `forgetThread`; nothing an upload under way still writes here takes the mark off. */
   isErased(threadId: string, sessionId: string): boolean {
     return !!this.statement(
@@ -609,7 +617,7 @@ const appendChunkEnd = async (
 
 export const createClaudeSessionSync = (options: {
   deviceId: string;
-  db: SqliteConnection;
+  db: SqliteDatabase;
   getAuthToken: () => string | null;
   getBackend: (ownerScope: string) => ClaudeSessionSyncBackend | null;
   leaseSuperseded?: (conversationId: string, epoch: number) => boolean;
@@ -1305,13 +1313,6 @@ export const createClaudeSessionSync = (options: {
     forgetThread: (threadId) => {
       writeCheckpoints();
       repo.forgetThread(threadId, Date.now());
-    },
-    removeForgotten: async () => {
-      for (const { sessionId, configDir, cwd } of repo.erasedSessions()) {
-        await removeClaudeSession(claudeSessionProjectDir(configDir, cwd), sessionId).catch((error: unknown) =>
-          logger.warn("claude-session-sync.erased-files-left", { sessionId, error: errorMessage(error) }),
-        );
-      }
     },
     consumeRestored: ({ threadId, sessionId }) => {
       try {

@@ -7,7 +7,6 @@ import {
   CLAUDE_SESSION_MAX_FILES,
   claudeProjectSlot,
   isClaudeSessionFilePath,
-  isClaudeSessionId,
 } from "@stella/contracts/backend/claude-sessions";
 import { isStandInActive } from "@stella/contracts/stand-in";
 import { selectClaudeCli, type ClaudeCliLaunch } from "./claude-cli-launch.js";
@@ -91,18 +90,6 @@ export const listClaudeSessionFiles = async (
     ...(hasMain ? [main] : []),
     ...sidecar.filter((entry) => isClaudeSessionFilePath(sessionId, entry)),
   ];
-};
-
-/** Deletes a session Stella started, with its subagents' files and the copies set aside before a restore. */
-export const removeClaudeSession = async (projectDir: string, sessionId: string): Promise<void> => {
-  if (!isClaudeSessionId(sessionId)) return;
-  const names = await fs.readdir(projectDir).catch(() => [] as string[]);
-  const main = `${sessionId}.jsonl`;
-  for (const name of names) {
-    if (name !== sessionId && name !== main && !(name.startsWith(main) && CLAUDE_RESTORE_BACKUP.test(name))) continue;
-    // Windows can hold a file a moment after the process that had it open exits.
-    await fs.rm(path.join(projectDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  }
 };
 
 type SelectedCli = Pick<ClaudeCliLaunch, "executable" | "identity" | "version">;
