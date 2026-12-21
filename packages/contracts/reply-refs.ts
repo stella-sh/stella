@@ -1,3 +1,4 @@
+import { drawnPartsAsText } from "@stella/contracts/inline-views";
 import { RGI_EMOJI } from "@stella/contracts/rgi-emoji-data";
 import { SYSTEM_REMINDER_TAG } from "@stella/contracts/system-reminders";
 
@@ -328,7 +329,7 @@ export type ReplyCounts = {
 const PREVIEW_MAX_CHARS = 160;
 
 export const toReplyPreview = (text: string): string => {
-  const compact = text
+  const compact = drawnPartsAsText(text)
     .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/gi, " ")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/[#>*_`~]/g, "")

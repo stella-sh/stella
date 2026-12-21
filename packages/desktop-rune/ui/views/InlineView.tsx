@@ -38,7 +38,10 @@ export function InlineFixedView({ filePath, title, source }: { filePath: string;
   return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={null} maxHeight={UNCAPPED_H} />;
 }
 
-function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE_MAX_H, onDropped, onCompact }: { filePath: string; title: string; source: string; driveOwner: string | null; maxHeight?: number; onDropped?: (problem: { phase: string; message: string }) => void; onCompact?: (compact: boolean) => void }) {
+export type InlineProblem = { phase: string; message: string; line?: number };
+
+/** Starts a reply's view when its row is seen, measures it, and keeps what it last drew until it draws again. */
+export function useInlineRun({ filePath, title, source, maxHeight }: { filePath: string; title: string; source: string; maxHeight: number }) {
   const t = useT();
   const tk = useTokens();
   const views = globalThis.stella.views!;
@@ -142,13 +145,20 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
     setTries((n) => n + 1);
     restart();
   }, [restart]);
-  const openDrive = useMemo(() => viewDriveOpener(driveOwner), [driveOwner]);
   const scope = useMemo(() => `inline-view-${filePath.replace(/[^\w-]/gu, "_").slice(-48)}`, [filePath]);
-  const onDrawn = useCallback((r: { h: number }) => rememberHeight(filePath, r.h), [filePath]);
-
   const problem = snapshot?.problem ?? null;
   // Until its run draws (the chat just opened, the row was let go), the tree it last drew stands in, still (inline-view-memory.ts).
   const tree = live ? snapshot!.tree : problem ? null : rememberedTree(filePath, tk.dark);
+  const keys = live && snapshot!.keys.length ? { focusable: true, keys: [...snapshot!.keys], onKey: (e: { chord: string }) => views.key(filePath, e.chord) } : {};
+  return { snapshot, live, problem, tree, keys, undrawn, retry, restart, rune, measure, onSize, dispatch, subscribeCanvas, bindCanvas, front, onHover, bodyText, scope };
+}
+
+function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE_MAX_H, onDropped, onCompact }: { filePath: string; title: string; source: string; driveOwner: string | null; maxHeight?: number; onDropped?: (problem: InlineProblem) => void; onCompact?: (compact: boolean) => void }) {
+  const t = useT();
+  const tk = useTokens();
+  const { snapshot, problem, tree, keys, undrawn, retry, restart, rune, measure, onSize, dispatch, subscribeCanvas, bindCanvas, front, onHover, bodyText, scope } = useInlineRun({ filePath, title, source, maxHeight });
+  const openDrive = useMemo(() => viewDriveOpener(driveOwner), [driveOwner]);
+  const onDrawn = useCallback((r: { h: number }) => rememberHeight(filePath, r.h), [filePath]);
   const dropped = problem && !tree ? problem : null;
   useEffect(() => {
     if (dropped) onDropped?.(dropped);
@@ -165,7 +175,6 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
     if (undrawn) return <InlineViewNote text={t("app.chat.inlineView.didNotLoad")} onRetry={retry} scope={scope} onSize={rune ? measure : undefined} />;
     return <InlineViewHold h={rememberedHeight(filePath) ?? PENDING_H} onSize={rune ? measure : undefined} />;
   }
-  const keys = live && snapshot!.keys.length ? { focusable: true, keys: [...snapshot!.keys], onKey: (e: { chord: string }) => views.key(filePath, e.chord) } : {};
   return (
     <col id={scope} w="full" py={4} gap={6} onHover={onHover} onSize={onDrawn} {...keys}>
       <SurfaceScope fill={assistantBubbleSurface(tk)}>
@@ -177,7 +186,7 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
 }
 
 /** Holds an inline view's place while it streams in or starts: empty space at its size, nothing drawn. */
-function InlineViewHold({ h, onSize }: { h: number; onSize?: (r: { w: number; h: number }) => void }) {
+export function InlineViewHold({ h, onSize }: { h: number; onSize?: (r: { w: number; h: number }) => void }) {
   return <box w="full" h={h} onSize={onSize} inert />;
 }
 
@@ -192,7 +201,7 @@ export function InlineViewStreaming({ source }: { source: string }) {
   return stalled ? <InlineViewNote text={t("app.chat.inlineView.unfinished")} /> : <InlineViewHold h={PENDING_H} />;
 }
 
-function InlineViewNote({ text, onRetry, scope, onSize }: { text: string; onRetry?: () => void; scope?: string; onSize?: (r: { w: number; h: number }) => void }) {
+export function InlineViewNote({ text, onRetry, scope, onSize }: { text: string; onRetry?: () => void; scope?: string; onSize?: (r: { w: number; h: number }) => void }) {
   const t = useT();
   const tk = useTokens();
   return (

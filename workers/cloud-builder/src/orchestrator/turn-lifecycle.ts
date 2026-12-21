@@ -1,3 +1,4 @@
+import { messageForSyncedHistory } from "@stella/contracts/inline-views";
 import { publishCloudFiles } from "../publish-cloud-files.js";
 import type { StellaUsageLimitReason } from "@stella/contracts/stella-usage-limit";
 import type { SafeguardBlockInfo } from "@stella/contracts/safeguard-block";
@@ -387,10 +388,11 @@ export abstract class OrchestratorTurnLifecycle extends OrchestratorOwner {
 
   protected appendProduced(
     turn: ChatTurnRequest,
-    message: AgentMessage,
+    produced: AgentMessage,
     target: { writer: string; writerKey: string; streamId: string | null },
   ): ReturnType<Journal["appendMessage"]> | null {
     const { streamId } = target;
+    const message = messageForSyncedHistory(produced);
     const role = (message as { role?: string }).role;
     if (role !== "user" && role !== "assistant" && role !== "toolResult")
       return null;

@@ -11,6 +11,7 @@
     "./shorthand": "./src/shorthand.ts",
     "./session": "./src/session.ts",
     "./rune-source": "./src/rune-source.ts",
+    "./rune-contract": "./src/rune-contract.ts",
     "./rune-bridge": "./src/rune-bridge.ts",
     "./html-view": "./src/html-view.ts",
     "./runtime": "./src/runtime.gen.ts",

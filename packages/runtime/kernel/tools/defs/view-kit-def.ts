@@ -34,6 +34,12 @@ export async function viewKitAnswer(args: Record<string, unknown>): Promise<{ ok
   const entry = viewKitEntry(name);
   return entry.ok ? { ok: true, text: entry.text } : { ok: false, error: entry.error };
 }
+/** The same for one part drawn straight in a reply's prose; a tag Rune doesn't have fails only when it draws, so it is named here. */
+export async function drawnPartProblems(source: string): Promise<string[]> {
+  const [{ RUNE_TAGS }, problems] = await Promise.all([import("@stella/views/rune-contract"), replyViewBlockProblems(source)]);
+  const tags = new Set([...source.matchAll(/<\/([a-z]\w*)\s*>|<([a-z]\w*)\b[^<>]*\/>/gu)].map((match) => match[1] ?? match[2]!));
+  return [...problems, ...[...tags].filter((tag) => !RUNE_TAGS.includes(tag)).map((tag) => `<${tag}> is not a Rune tag. Rune has ${RUNE_TAGS.join(", ")}.`)];
+}
 /** What would keep a reply's ```view block from drawing, as the chat compiles it (no props check). */
 export async function replyViewBlockProblems(source: string): Promise<string[]> {
   const { checkInlineView } = await import("@stella/views/kit-lookup");
