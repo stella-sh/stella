@@ -17,7 +17,6 @@ import type { createDriveKeepApi } from "./drive-keep.js";
 import type { createDisplayApi } from "./display.js";
 import type { createExternalOpenerApi } from "./external-opener.js";
 import type { createInAppBrowserApi } from "./in-app-browser.js";
-import type { createLiveControlApi } from "./live-control.js";
 import type { createLocalChatApi } from "./local-chat.js";
 import type { createMeetingCaptureApi } from "./meeting-capture.js";
 import type { createMemorySyncApi } from "./memory-sync.js";
@@ -59,7 +58,6 @@ export type DesktopModules = {
   display: ApiOf<typeof createDisplayApi>;
   externalOpener: ApiOf<typeof createExternalOpenerApi>;
   inAppBrowser: ApiOf<typeof createInAppBrowserApi>;
-  liveControl: ApiOf<typeof createLiveControlApi>;
   localChat: ApiOf<typeof createLocalChatApi>;
   meetingCapture: ApiOf<typeof createMeetingCaptureApi>;
   memorySync: ApiOf<typeof createMemorySyncApi>;

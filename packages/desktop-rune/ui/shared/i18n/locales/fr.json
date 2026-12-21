@@ -75,8 +75,7 @@
         "add": "Ajouter",
         "attachFiles": "Joindre des fichiers…",
         "capture": "Capture d’écran",
-        "showStella": "Enregistrer l’écran",
-        "liveControl": "Contrôle en direct"
+        "showStella": "Enregistrer l’écran"
       },
       "agentCompletion": {
         "openNamedThread": "Ouvrir la tâche : {title}",
@@ -1097,61 +1096,6 @@
       "sendPrompt": {
         "capture": "Regarde cette capture.",
         "attachedContext": "Aide-moi avec le contexte joint."
-      },
-      "liveControl": {
-        "title": "Contrôle en direct",
-        "disclosure": {
-          "window": "Stella agit dans une fenêtre que vous choisissez, via ses boutons, menus et champs. Votre écran n'est jamais enregistré.",
-          "ai": "Les consignes plus complexes envoient vos mots et les noms des commandes de la fenêtre à Stella AI, jamais le contenu de ses champs.",
-          "takeOver": "Touchez la souris ou le clavier pour reprendre la main. Échap arrête."
-        },
-        "turnOn": "Activer",
-        "notNow": "Pas maintenant",
-        "pickWindow": "Choisissez une fenêtre",
-        "refresh": "Actualiser",
-        "noWindows": "Aucune fenêtre à contrôler",
-        "change": "Changer",
-        "stopAndClose": "Arrêter et fermer",
-        "directPlaceholder": "Que doit faire Stella dans {app} ?",
-        "steerPlaceholder": "Réorientez, ou dites ce qu'il faut changer",
-        "pausedPlaceholder": "En pause. Dites ou tapez la suite",
-        "listening": "À l'écoute…",
-        "directionLabel": "Consigne",
-        "voiceOn": "Consignes à la voix",
-        "voiceOff": "Arrêter l'écoute",
-        "send": "Lancer",
-        "steer": "Réorienter",
-        "pause": "Pause",
-        "stop": "Arrêter",
-        "takeOverHint": "La souris ou le clavier reprend la main · Échap arrête",
-        "confirmTitle": "Stella veut",
-        "allow": "Autoriser",
-        "deny": "Non",
-        "actions": {
-          "one": "{count} action",
-          "many": "{count} actions",
-          "other": "{count} actions"
-        },
-        "latency": "{ms} ms",
-        "failed": "Le contrôle en direct n'a pas pu le faire",
-        "voiceFailed": "Le micro s'est arrêté",
-        "phase": {
-          "idle": "Prêt",
-          "watching": "Observe",
-          "acting": "Au travail",
-          "confirm": "Vous attend",
-          "paused": "En pause",
-          "done": "Terminé",
-          "error": "Un problème est survenu"
-        },
-        "fireworks": {
-          "label": "Utiliser mes crédits Fireworks",
-          "disclosure": "Vos consignes et les noms des commandes de la fenêtre vont à DeepSeek 1214 Ultra-fast sur votre compte Fireworks, jamais le contenu de ses champs.",
-          "forget": "Oublier la clé",
-          "forgetTitle": "Oublier votre clé Fireworks ?",
-          "forgetBody": "Stella supprime la clé enregistrée de ce Mac. Vous pourrez la rajouter à tout moment.",
-          "forgetConfirm": "Oublier"
-        }
       }
     },
     "media": {

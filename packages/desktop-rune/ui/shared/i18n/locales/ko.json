@@ -71,8 +71,7 @@
         "add": "추가",
         "attachFiles": "파일 첨부…",
         "capture": "스크린샷",
-        "showStella": "화면 녹화",
-        "liveControl": "실시간 제어"
+        "showStella": "화면 녹화"
       },
       "agentCompletion": {
         "openNamedThread": "작업 열기: {title}",
@@ -1074,59 +1073,6 @@
       "sendPrompt": {
         "capture": "이 캡처 좀 봐줘.",
         "attachedContext": "첨부한 컨텍스트 관련해서 도와줘."
-      },
-      "liveControl": {
-        "title": "실시간 제어",
-        "disclosure": {
-          "window": "Stella는 선택한 창 하나에서 버튼, 메뉴, 입력란을 사용해 작업합니다. 화면은 절대 녹화되지 않습니다.",
-          "ai": "복잡한 지시는 말씀하신 내용과 창의 컨트롤 이름만 Stella AI로 보내며, 입력란 내용은 절대 보내지 않습니다.",
-          "takeOver": "마우스나 키보드를 건드리면 바로 제어가 돌아옵니다. Esc를 누르면 멈춥니다."
-        },
-        "turnOn": "켜기",
-        "notNow": "나중에",
-        "pickWindow": "창 선택",
-        "refresh": "새로 고침",
-        "noWindows": "제어할 창이 없습니다",
-        "change": "변경",
-        "stopAndClose": "중지하고 닫기",
-        "directPlaceholder": "{app}에서 Stella가 무엇을 할까요?",
-        "steerPlaceholder": "방향을 바꾸거나 바꿀 점을 말하세요",
-        "pausedPlaceholder": "일시 정지됨. 다음 할 일을 말하거나 입력하세요",
-        "listening": "듣는 중…",
-        "directionLabel": "지시",
-        "voiceOn": "음성으로 지시",
-        "voiceOff": "듣기 중지",
-        "send": "실행",
-        "steer": "방향 수정",
-        "pause": "일시 정지",
-        "stop": "중지",
-        "takeOverHint": "마우스나 키보드로 제어 전환 · Esc로 중지",
-        "confirmTitle": "Stella가 하려는 작업",
-        "allow": "허용",
-        "deny": "안 함",
-        "actions": {
-          "other": "작업 {count}개"
-        },
-        "latency": "{ms}ms",
-        "failed": "실시간 제어로 할 수 없었습니다",
-        "voiceFailed": "마이크가 멈췄습니다",
-        "phase": {
-          "idle": "준비됨",
-          "watching": "지켜보는 중",
-          "acting": "작업 중",
-          "confirm": "확인 대기 중",
-          "paused": "일시 정지됨",
-          "done": "완료",
-          "error": "문제가 발생했습니다"
-        },
-        "fireworks": {
-          "label": "내 Fireworks 크레딧 사용",
-          "disclosure": "지시와 창의 컨트롤 이름은 내 Fireworks 계정의 DeepSeek 1214 Ultra-fast로 전송되며, 입력란 내용은 절대 전송되지 않습니다.",
-          "forget": "키 삭제",
-          "forgetTitle": "Fireworks 키를 삭제할까요?",
-          "forgetBody": "Stella가 이 Mac에서 저장된 키를 삭제합니다. 언제든 다시 추가할 수 있습니다.",
-          "forgetConfirm": "삭제"
-        }
       }
     },
     "media": {

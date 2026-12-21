@@ -22,7 +22,6 @@ import type { CompanionActivity, CompanionLayout, CompanionSendRequest, Companio
 import type { ViewerWindowClosed } from "@stella/contracts/desktop/viewer-window";
 import type { MemorySyncStatus } from "@stella/contracts/desktop/memory-sync";
 import type { UiState } from "@stella/contracts/desktop/ui";
-import type { LiveState } from "@stella/contracts/desktop/live-control";
 import type { MeetingLevels, MeetingsChanged } from "@stella/contracts/desktop/meetings";
 import type { IpcRect, WindowHighlightTone, VoiceOrchestratorActivity, DictationCaptureEvent, DictationToggle, RuntimeAvailabilitySnapshot, ConnectorConnectRequest, ConnectorConnectUpdate, WakeWordAction } from "@stella/contracts/desktop/desktop-types";
 
@@ -58,7 +57,6 @@ export const voiceSessionError = uiEvent<VoiceSessionFailure>("voiceSessionError
 export const voiceSessionErrorState = uiEvent<string>("voiceSessionErrorState");
 export const voicePreferencesChanged = uiEvent<RealtimeVoicePreferences>("voicePreferencesChanged");
 export const dictationToggle = uiEvent<DictationToggle>("dictationToggle");
-export const liveControlChanged = uiEvent<LiveState>("liveControlChanged");
 export const meetingsChanged = uiEvent<MeetingsChanged>("meetingsChanged");
 export const meetingLevels = uiEvent<MeetingLevels>("meetingLevels");
 export const dictationCaptureAudio = uiEvent<{ captureId: string; pcm: ArrayBuffer }>("dictationCaptureAudio");

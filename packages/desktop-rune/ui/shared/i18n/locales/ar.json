@@ -81,8 +81,7 @@
         "add": "إضافة",
         "attachFiles": "أرفق ملفات…",
         "capture": "لقطة شاشة",
-        "showStella": "تسجيل الشاشة",
-        "liveControl": "التحكم المباشر"
+        "showStella": "تسجيل الشاشة"
       },
       "agentCompletion": {
         "openNamedThread": "افتح المهمة: {title}",
@@ -1149,64 +1148,6 @@
       "sendPrompt": {
         "capture": "انظري إلى هذه اللقطة.",
         "attachedContext": "ساعديني في السياق المرفق."
-      },
-      "liveControl": {
-        "title": "التحكم المباشر",
-        "disclosure": {
-          "window": "تعمل Stella في نافذة واحدة تختارها، عبر أزرارها وقوائمها وحقولها. لا تُسجَّل شاشتك أبدًا.",
-          "ai": "التوجيهات الأصعب ترسل كلماتك وأسماء عناصر التحكم في النافذة إلى Stella AI، ولا ترسل أبدًا محتوى حقولها.",
-          "takeOver": "المس الماوس أو لوحة المفاتيح لتتولى التحكم. يوقف Esc العمل."
-        },
-        "turnOn": "تشغيل",
-        "notNow": "ليس الآن",
-        "pickWindow": "اختر نافذة",
-        "refresh": "تحديث",
-        "noWindows": "لا توجد نوافذ للتحكم بها",
-        "change": "تغيير",
-        "stopAndClose": "إيقاف وإغلاق",
-        "directPlaceholder": "ماذا تفعل Stella في {app}؟",
-        "steerPlaceholder": "وجّه، أو قل ما الذي يتغير",
-        "pausedPlaceholder": "متوقف مؤقتًا. قل أو اكتب الخطوة التالية",
-        "listening": "جارٍ الاستماع…",
-        "directionLabel": "التوجيه",
-        "voiceOn": "التوجيه بالصوت",
-        "voiceOff": "إيقاف الاستماع",
-        "send": "انطلق",
-        "steer": "وجّه",
-        "pause": "إيقاف مؤقت",
-        "stop": "إيقاف",
-        "takeOverHint": "الماوس أو لوحة المفاتيح يتولى التحكم · Esc يوقف",
-        "confirmTitle": "تريد Stella أن",
-        "allow": "السماح",
-        "deny": "لا",
-        "actions": {
-          "zero": "{count} إجراء",
-          "one": "إجراء واحد",
-          "two": "إجراءان",
-          "few": "{count} إجراءات",
-          "many": "{count} إجراءً",
-          "other": "{count} إجراء"
-        },
-        "latency": "{ms} مللي ثانية",
-        "failed": "تعذّر على التحكم المباشر فعل ذلك",
-        "voiceFailed": "توقف الميكروفون",
-        "phase": {
-          "idle": "جاهز",
-          "watching": "يراقب",
-          "acting": "يعمل",
-          "confirm": "بانتظارك",
-          "paused": "متوقف مؤقتًا",
-          "done": "تم",
-          "error": "حدث خطأ ما"
-        },
-        "fireworks": {
-          "label": "استخدم رصيدي في Fireworks",
-          "disclosure": "تُرسَل توجيهاتك وأسماء عناصر التحكم في النافذة إلى DeepSeek 1214 Ultra-fast على حسابك في Fireworks، ولا يُرسَل أبدًا محتوى حقولها.",
-          "forget": "نسيان المفتاح",
-          "forgetTitle": "هل تريد نسيان مفتاح Fireworks؟",
-          "forgetBody": "ستزيل Stella المفتاح المحفوظ من هذا الـ Mac. يمكنك إضافته مرة أخرى في أي وقت.",
-          "forgetConfirm": "نسيان"
-        }
       }
     },
     "media": {

@@ -75,8 +75,7 @@
         "add": "Aggiungi",
         "attachFiles": "Allega file…",
         "capture": "Screenshot",
-        "showStella": "Registra schermo",
-        "liveControl": "Controllo dal vivo"
+        "showStella": "Registra schermo"
       },
       "agentCompletion": {
         "openNamedThread": "Apri attività: {title}",
@@ -1095,61 +1094,6 @@
       "sendPrompt": {
         "capture": "Guarda questa cattura.",
         "attachedContext": "Aiutami con il contesto allegato."
-      },
-      "liveControl": {
-        "title": "Controllo dal vivo",
-        "disclosure": {
-          "window": "Stella lavora in una finestra che scegli tu, tramite i suoi pulsanti, menu e campi. Il tuo schermo non viene mai registrato.",
-          "ai": "Le indicazioni più complesse inviano le tue parole e i nomi dei controlli della finestra a Stella AI, mai il contenuto dei campi.",
-          "takeOver": "Tocca mouse o tastiera per riprendere il controllo. Esc interrompe."
-        },
-        "turnOn": "Attiva",
-        "notNow": "Non ora",
-        "pickWindow": "Scegli una finestra",
-        "refresh": "Aggiorna",
-        "noWindows": "Nessuna finestra da controllare",
-        "change": "Cambia",
-        "stopAndClose": "Interrompi e chiudi",
-        "directPlaceholder": "Cosa deve fare Stella in {app}?",
-        "steerPlaceholder": "Correggi la rotta o di' cosa cambiare",
-        "pausedPlaceholder": "In pausa. Di' o scrivi cosa fare ora",
-        "listening": "In ascolto…",
-        "directionLabel": "Indicazione",
-        "voiceOn": "Indicazioni a voce",
-        "voiceOff": "Smetti di ascoltare",
-        "send": "Vai",
-        "steer": "Correggi",
-        "pause": "Pausa",
-        "stop": "Interrompi",
-        "takeOverHint": "Mouse o tastiera riprendono il controllo · Esc interrompe",
-        "confirmTitle": "Stella vuole",
-        "allow": "Consenti",
-        "deny": "No",
-        "actions": {
-          "one": "{count} azione",
-          "many": "{count} azioni",
-          "other": "{count} azioni"
-        },
-        "latency": "{ms} ms",
-        "failed": "Il controllo dal vivo non è riuscito",
-        "voiceFailed": "Il microfono si è fermato",
-        "phase": {
-          "idle": "Pronto",
-          "watching": "Osserva",
-          "acting": "Al lavoro",
-          "confirm": "Ti aspetta",
-          "paused": "In pausa",
-          "done": "Fatto",
-          "error": "Qualcosa è andato storto"
-        },
-        "fireworks": {
-          "label": "Usa i miei crediti Fireworks",
-          "disclosure": "Le tue indicazioni e i nomi dei controlli della finestra vanno a DeepSeek 1214 Ultra-fast sul tuo account Fireworks, mai il contenuto dei campi.",
-          "forget": "Dimentica chiave",
-          "forgetTitle": "Dimenticare la chiave Fireworks?",
-          "forgetBody": "Stella rimuove la chiave salvata da questo Mac. Puoi aggiungerla di nuovo quando vuoi.",
-          "forgetConfirm": "Dimentica"
-        }
       }
     },
     "media": {

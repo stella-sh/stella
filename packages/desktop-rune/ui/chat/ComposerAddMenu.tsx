@@ -5,17 +5,15 @@ import { useT } from "@/shared/i18n";
 import { DropdownMenu, Icons, MenuItem, withStroke } from "../kit";
 import { ComposerAddButton } from "./ComposerPrimitives";
 import { attachPathsToContext } from "./attach-paths";
-import { liveControlBridge } from "@/features/live-control/live-control-bridge";
 import { rune } from "./engine";
 
 type ComposerAddMenuProps = {
   setChatContext: Dispatch<SetStateAction<ChatContext | null>>;
   title?: string;
   allowCapture?: boolean;
-  onLiveControl?: () => void;
 };
 
-export const ComposerAddMenu = memo(function ComposerAddMenu({ setChatContext, title, allowCapture = true, onLiveControl }: ComposerAddMenuProps) {
+export const ComposerAddMenu = memo(function ComposerAddMenu({ setChatContext, title, allowCapture = true }: ComposerAddMenuProps) {
   const t = useT();
   const id = `composer-add:${useId()}`;
   const [menuOpen, setMenuOpen] = useState(false);
@@ -55,11 +53,6 @@ export const ComposerAddMenu = memo(function ComposerAddMenu({ setChatContext, t
       {allowCapture ? (
         <MenuItem icon={withStroke(Icons.stella.Camera, 1.75)} onSelect={() => void capture()}>
           {t("app.chat.addMenu.capture")}
-        </MenuItem>
-      ) : null}
-      {onLiveControl && liveControlBridge() ? (
-        <MenuItem icon={withStroke(Icons.stella.AppWindowMac, 1.75)} onSelect={onLiveControl}>
-          {t("app.chat.addMenu.liveControl")}
         </MenuItem>
       ) : null}
     </DropdownMenu>

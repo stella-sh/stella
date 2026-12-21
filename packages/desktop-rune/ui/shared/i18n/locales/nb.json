@@ -73,8 +73,7 @@
         "add": "Legg til",
         "attachFiles": "Legg ved filer…",
         "capture": "Skjermbilde",
-        "showStella": "Ta opp skjermen",
-        "liveControl": "Live-styring"
+        "showStella": "Ta opp skjermen"
       },
       "agentCompletion": {
         "openNamedThread": "Åpne oppgave: {title}",
@@ -1089,60 +1088,6 @@
       "sendPrompt": {
         "capture": "Se på dette opptaket.",
         "attachedContext": "Hjelp meg med den vedlagte konteksten."
-      },
-      "liveControl": {
-        "title": "Live-styring",
-        "disclosure": {
-          "window": "Stella jobber i ett vindu du velger, via knappene, menyene og feltene. Skjermen din blir aldri tatt opp.",
-          "ai": "Vanskeligere instrukser sender ordene dine og navnene på vinduets kontroller til Stella AI, aldri innholdet i feltene.",
-          "takeOver": "Rør musen eller tastaturet for å ta over. Esc stopper."
-        },
-        "turnOn": "Slå på",
-        "notNow": "Ikke nå",
-        "pickWindow": "Velg et vindu",
-        "refresh": "Oppdater",
-        "noWindows": "Ingen vinduer å styre",
-        "change": "Bytt",
-        "stopAndClose": "Stopp og lukk",
-        "directPlaceholder": "Hva skal Stella gjøre i {app}?",
-        "steerPlaceholder": "Styr, eller si hva som skal endres",
-        "pausedPlaceholder": "Satt på pause. Si eller skriv hva nå",
-        "listening": "Lytter…",
-        "directionLabel": "Instruks",
-        "voiceOn": "Snakk instrukser",
-        "voiceOff": "Slutt å lytte",
-        "send": "Kjør",
-        "steer": "Styr",
-        "pause": "Pause",
-        "stop": "Stopp",
-        "takeOverHint": "Mus eller tastatur tar over · Esc stopper",
-        "confirmTitle": "Stella vil",
-        "allow": "Tillat",
-        "deny": "Nei",
-        "actions": {
-          "one": "{count} handling",
-          "other": "{count} handlinger"
-        },
-        "latency": "{ms} ms",
-        "failed": "Live-styring klarte ikke det",
-        "voiceFailed": "Mikrofonen stoppet",
-        "phase": {
-          "idle": "Klar",
-          "watching": "Følger med",
-          "acting": "Jobber",
-          "confirm": "Venter på deg",
-          "paused": "Satt på pause",
-          "done": "Ferdig",
-          "error": "Noe gikk galt"
-        },
-        "fireworks": {
-          "label": "Bruk Fireworks-kredittene mine",
-          "disclosure": "Instruksene dine og navnene på vinduets kontroller går til DeepSeek 1214 Ultra-fast på Fireworks-kontoen din, aldri innholdet i feltene.",
-          "forget": "Glem nøkkel",
-          "forgetTitle": "Glemme Fireworks-nøkkelen din?",
-          "forgetBody": "Stella fjerner den lagrede nøkkelen fra denne Macen. Du kan legge den til igjen når som helst.",
-          "forgetConfirm": "Glem"
-        }
       }
     },
     "media": {

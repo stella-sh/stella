@@ -2,7 +2,6 @@ import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { isForbiddenMacBundle } from "@stella/node-shared/computer-use/mac-policy.js";
 import { screenshotPixelToScreenPoint } from "../cli/screenshot-coordinates.js";
 import {
   cleanupWindowsStellaComputerSessionDaemon,
@@ -937,6 +936,25 @@ export type StellaComputerExecutionOptions = ComputerExecutionContextOptions & {
   timeoutMs?: number;
 };
 
+const macForbiddenBundleIdentifiers = new Set([
+  "com.stella.desktop",
+  "com.stella.app",
+  "com.stella.app.dev",
+  "com.stella.runtime",
+  "com.apple.systempreferences",
+  "com.apple.systemsettings",
+  "com.apple.keychainaccess",
+  "com.apple.security.keychain-access",
+  "com.apple.securityagent",
+  "com.apple.localauthentication.uiagent",
+  "com.1password.1password",
+  "com.1password.1password7",
+  "com.agilebits.onepassword7",
+  "com.lastpass.lastpassmacdesktop",
+  "com.bitwarden.desktop",
+  "com.dashlane.dashlane",
+]);
+
 const typedResponseEnvelope = (request: ComputerUseRequest) => ({
   schemaVersion: COMPUTER_USE_SCHEMA_VERSION,
   protocolVersion: COMPUTER_USE_PROTOCOL_VERSION,
@@ -1033,11 +1051,19 @@ const typedTargetKey = (target: TypedAutomationTarget) => {
 
 const policyForMacTarget = (app: ListedAppPayload): ComputerUseAppPolicy => {
   const bundleIdentifier = app.bundleId?.trim() || `pid:${app.pid}`;
+  const canonical = bundleIdentifier.toLocaleLowerCase();
+  const configuredForbidden = new Set(
+    (process.env.STELLA_COMPUTER_FORBIDDEN_BUNDLES ?? "")
+      .split(",")
+      .map((value) => value.trim().toLocaleLowerCase())
+      .filter(Boolean),
+  );
   return {
     bundleIdentifier,
     displayName: app.name,
     decision:
-      isForbiddenMacBundle(bundleIdentifier)
+      macForbiddenBundleIdentifiers.has(canonical) ||
+      configuredForbidden.has(canonical)
         ? "forbidden"
         : "allowed",
     allowPersistentApproval: Boolean(app.bundleId),

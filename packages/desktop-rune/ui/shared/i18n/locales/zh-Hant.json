@@ -71,8 +71,7 @@
         "add": "新增",
         "attachFiles": "附加檔案…",
         "capture": "截圖",
-        "showStella": "錄製螢幕",
-        "liveControl": "即時控制"
+        "showStella": "錄製螢幕"
       },
       "agentCompletion": {
         "openNamedThread": "開啟任務：{title}",
@@ -1074,59 +1073,6 @@
       "sendPrompt": {
         "capture": "看看這段螢幕錄製。",
         "attachedContext": "請根據附帶的情境幫幫我。"
-      },
-      "liveControl": {
-        "title": "即時控制",
-        "disclosure": {
-          "window": "Stella 只在你選擇的一個視窗中工作，使用它的按鈕、選單和輸入欄位。你的螢幕絕不會被錄製。",
-          "ai": "較複雜的指示會把你的話和該視窗的控制項名稱傳送給 Stella AI，絕不傳送輸入欄位中的內容。",
-          "takeOver": "碰一下滑鼠或鍵盤即可立即接手。按 Esc 停止。"
-        },
-        "turnOn": "開啟",
-        "notNow": "暫不",
-        "pickWindow": "選擇視窗",
-        "refresh": "重新整理",
-        "noWindows": "沒有可控制的視窗",
-        "change": "更換",
-        "stopAndClose": "停止並關閉",
-        "directPlaceholder": "要讓 Stella 在 {app} 中做什麼？",
-        "steerPlaceholder": "調整方向，或說出要改什麼",
-        "pausedPlaceholder": "已暫停。說出或輸入下一步",
-        "listening": "正在聆聽…",
-        "directionLabel": "指示",
-        "voiceOn": "語音指示",
-        "voiceOff": "停止聆聽",
-        "send": "開始",
-        "steer": "調整",
-        "pause": "暫停",
-        "stop": "停止",
-        "takeOverHint": "滑鼠或鍵盤可立即接手 · 按 Esc 停止",
-        "confirmTitle": "Stella 想要",
-        "allow": "允許",
-        "deny": "不允許",
-        "actions": {
-          "other": "{count} 個操作"
-        },
-        "latency": "{ms} 毫秒",
-        "failed": "即時控制無法完成此操作",
-        "voiceFailed": "麥克風已停止",
-        "phase": {
-          "idle": "就緒",
-          "watching": "觀察中",
-          "acting": "執行中",
-          "confirm": "等待你確認",
-          "paused": "已暫停",
-          "done": "完成",
-          "error": "發生問題"
-        },
-        "fireworks": {
-          "label": "使用我的 Fireworks 額度",
-          "disclosure": "你的指示和該視窗的控制項名稱會傳送到你 Fireworks 帳戶上的 DeepSeek 1214 Ultra-fast，絕不傳送輸入欄位中的內容。",
-          "forget": "移除金鑰",
-          "forgetTitle": "移除你的 Fireworks 金鑰？",
-          "forgetBody": "Stella 會從這台 Mac 上刪除已儲存的金鑰。你隨時可以重新加入。",
-          "forgetConfirm": "移除"
-        }
       }
     },
     "media": {
