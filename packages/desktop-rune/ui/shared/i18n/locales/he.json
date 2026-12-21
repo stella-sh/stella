@@ -75,7 +75,8 @@
         "add": "הוסף",
         "attachFiles": "צרף קבצים…",
         "capture": "צילום מסך",
-        "showStella": "הקלטת מסך"
+        "showStella": "הקלטת מסך",
+        "liveControl": "שליטה חיה"
       },
       "agentCompletion": {
         "openNamedThread": "פתיחת המשימה: {title}",
@@ -1103,6 +1104,61 @@
       "sendPrompt": {
         "capture": "תסתכלי על הצילום הזה.",
         "attachedContext": "תעזרי לי עם ההקשר המצורף."
+      },
+      "liveControl": {
+        "title": "שליטה חיה",
+        "disclosure": {
+          "window": "Stella פועלת בחלון אחד שתבחרו, דרך הכפתורים, התפריטים והשדות שלו. המסך שלכם אף פעם לא מוקלט.",
+          "ai": "הנחיות מורכבות יותר שולחות ל-Stella AI את המילים שלכם ואת שמות הפקדים בחלון, אף פעם לא את תוכן השדות.",
+          "takeOver": "געו בעכבר או במקלדת כדי להשתלט. Esc עוצר."
+        },
+        "turnOn": "הפעלה",
+        "notNow": "לא עכשיו",
+        "pickWindow": "בחרו חלון",
+        "refresh": "רענון",
+        "noWindows": "אין חלונות לשליטה",
+        "change": "שינוי",
+        "stopAndClose": "עצירה וסגירה",
+        "directPlaceholder": "מה Stella צריכה לעשות ב-{app}?",
+        "steerPlaceholder": "כוונו, או אמרו מה לשנות",
+        "pausedPlaceholder": "מושהה. אמרו או הקלידו מה הלאה",
+        "listening": "מקשיבה…",
+        "directionLabel": "הנחיה",
+        "voiceOn": "הנחיות בקול",
+        "voiceOff": "הפסקת הקשבה",
+        "send": "קדימה",
+        "steer": "כוונון",
+        "pause": "השהיה",
+        "stop": "עצירה",
+        "takeOverHint": "העכבר או המקלדת משתלטים · Esc עוצר",
+        "confirmTitle": "Stella רוצה",
+        "allow": "לאשר",
+        "deny": "לא",
+        "actions": {
+          "one": "פעולה אחת",
+          "two": "שתי פעולות",
+          "other": "{count} פעולות"
+        },
+        "latency": "{ms} אלפיות שנייה",
+        "failed": "השליטה החיה לא הצליחה לעשות זאת",
+        "voiceFailed": "המיקרופון הפסיק",
+        "phase": {
+          "idle": "מוכנה",
+          "watching": "צופה",
+          "acting": "עובדת",
+          "confirm": "ממתינה לך",
+          "paused": "מושהה",
+          "done": "בוצע",
+          "error": "משהו השתבש"
+        },
+        "fireworks": {
+          "label": "שימוש בקרדיטים שלי ב-Fireworks",
+          "disclosure": "ההנחיות שלכם ושמות הפקדים בחלון נשלחים ל-DeepSeek 1214 Ultra-fast בחשבון ה-Fireworks שלכם, אף פעם לא תוכן השדות.",
+          "forget": "שכחת המפתח",
+          "forgetTitle": "לשכוח את מפתח ה-Fireworks?",
+          "forgetBody": "Stella תסיר את המפתח השמור מה-Mac הזה. אפשר להוסיף אותו שוב בכל עת.",
+          "forgetConfirm": "לשכוח"
+        }
       }
     },
     "media": {

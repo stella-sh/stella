@@ -73,7 +73,8 @@
         "add": "Ekle",
         "attachFiles": "Dosya ekle…",
         "capture": "Ekran görüntüsü",
-        "showStella": "Ekranı kaydet"
+        "showStella": "Ekranı kaydet",
+        "liveControl": "Canlı kontrol"
       },
       "agentCompletion": {
         "openNamedThread": "Görevi aç: {title}",
@@ -1088,6 +1089,60 @@
       "sendPrompt": {
         "capture": "Bu ekran kaydına bak.",
         "attachedContext": "Eklediğim bağlamla ilgili bana yardım et."
+      },
+      "liveControl": {
+        "title": "Canlı kontrol",
+        "disclosure": {
+          "window": "Stella seçtiğiniz tek bir pencerede, düğmeleri, menüleri ve alanları üzerinden çalışır. Ekranınız asla kaydedilmez.",
+          "ai": "Zor yönergeler sözlerinizi ve pencerenin denetim adlarını Stella AI'ya gönderir, alanların içeriğini asla göndermez.",
+          "takeOver": "Kontrolü almak için fareye veya klavyeye dokunun. Esc durdurur."
+        },
+        "turnOn": "Aç",
+        "notNow": "Şimdi değil",
+        "pickWindow": "Bir pencere seçin",
+        "refresh": "Yenile",
+        "noWindows": "Kontrol edilecek pencere yok",
+        "change": "Değiştir",
+        "stopAndClose": "Durdur ve kapat",
+        "directPlaceholder": "Stella {app} içinde ne yapsın?",
+        "steerPlaceholder": "Yön verin veya neyin değişeceğini söyleyin",
+        "pausedPlaceholder": "Duraklatıldı. Sırada ne olduğunu söyleyin veya yazın",
+        "listening": "Dinliyor…",
+        "directionLabel": "Yönerge",
+        "voiceOn": "Sesle yönerge ver",
+        "voiceOff": "Dinlemeyi durdur",
+        "send": "Başlat",
+        "steer": "Yön ver",
+        "pause": "Duraklat",
+        "stop": "Durdur",
+        "takeOverHint": "Fare veya klavye kontrolü alır · Esc durdurur",
+        "confirmTitle": "Stella şunu yapmak istiyor",
+        "allow": "İzin ver",
+        "deny": "Hayır",
+        "actions": {
+          "one": "{count} işlem",
+          "other": "{count} işlem"
+        },
+        "latency": "{ms} ms",
+        "failed": "Canlı kontrol bunu yapamadı",
+        "voiceFailed": "Mikrofon durdu",
+        "phase": {
+          "idle": "Hazır",
+          "watching": "İzliyor",
+          "acting": "Çalışıyor",
+          "confirm": "Sizi bekliyor",
+          "paused": "Duraklatıldı",
+          "done": "Bitti",
+          "error": "Bir şeyler ters gitti"
+        },
+        "fireworks": {
+          "label": "Fireworks kredilerimi kullan",
+          "disclosure": "Yönergeleriniz ve pencerenin denetim adları Fireworks hesabınızdaki DeepSeek 1214 Ultra-fast'e gider, alanların içeriği asla gitmez.",
+          "forget": "Anahtarı unut",
+          "forgetTitle": "Fireworks anahtarınız unutulsun mu?",
+          "forgetBody": "Stella kayıtlı anahtarı bu Mac'ten kaldırır. İstediğiniz zaman yeniden ekleyebilirsiniz.",
+          "forgetConfirm": "Unut"
+        }
       }
     },
     "media": {

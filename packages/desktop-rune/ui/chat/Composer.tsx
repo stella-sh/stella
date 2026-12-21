@@ -29,6 +29,7 @@ import { ComposerContextRow } from "./ComposerContextRow";
 import { ComposerLeadRow } from "./ComposerLeadRow";
 import type { AssistantReplyPeekProps } from "./AssistantReplyPeek";
 import { ComposerAddMenu } from "./ComposerAddMenu";
+import { LiveControlCard } from "./LiveControlCard";
 import { ComposerMicButton, ComposerRealtimeVoiceButton, ComposerSubmitButton, ComposerTextarea } from "./ComposerPrimitives";
 import { useSidePaneSnap } from "../shell/workspace-stage/page-state";
 import { ScreenshotPreviewOverlay, useScreenshotPreview } from "./ScreenshotPreview";
@@ -410,6 +411,12 @@ function ComposerImpl({
   const canSubmitRef = useRef(canSubmit);
   canSubmitRef.current = canSubmit;
   const focusInput = useCallback(() => void rune().focus(inputId), [inputId]);
+  const [liveControlOpen, setLiveControlOpen] = useState(false);
+  const openLiveControl = useCallback(() => setLiveControlOpen(true), []);
+  const closeLiveControl = useCallback(() => {
+    setLiveControlOpen(false);
+    focusInput();
+  }, [focusInput]);
 
   const dictation = useDictation({
     setMessage,
@@ -628,7 +635,7 @@ function ComposerImpl({
   const dockReach = underDock && !rounded ? DOCK_HELD_REACH : 0;
   const dockPillDrawn = useDockPillDrawn(underDock && rounded);
   const addTitle = t("app.chat.composer.add");
-  const addMenu = <ComposerAddMenu title={addTitle} setChatContext={setChatContext} />;
+  const addMenu = <ComposerAddMenu title={addTitle} setChatContext={setChatContext} onLiveControl={openLiveControl} />;
   const dictationErrorTitle = dictation.error ? t("app.chat.composer.dictationError", { error: dictation.error }) : undefined;
   // Where the field's first line of text starts, for a sent message's lift out of it (send-lift.tsx).
   const liftHolding = useSendLiftHolding(inputId);
@@ -695,6 +702,11 @@ function ComposerImpl({
   return (
     <col w="full" shrink={false} align="center" justify="end" {...column} onSize={onColumnSize}>
       <ComposerLeadRow replyPeek={replyPeek} maxW={shellMaxW} />
+      {liveControlOpen ? (
+        <row w="full" maxW={shellMaxW}>
+          <LiveControlCard onClose={closeLiveControl} />
+        </row>
+      ) : null}
       <row w="full" maxW={shellMaxW} align="end" gap={10}>
         <Surface slot="composer" as="col"
           id={COMPOSER_GLASS_ID}

@@ -57,6 +57,7 @@ export const LLM_PROVIDERS: readonly LlmProviderEntry[] = [
 export const PROVIDER_CREDENTIALS: readonly LlmProviderEntry[] = [
   ...LLM_PROVIDERS,
   { key: "fal", label: "fal", placeholder: "fal-..." },
+  { key: "fireworks", label: "Fireworks", placeholder: "fw_..." },
 ];
 
 export const LOCAL_MODEL_PROVIDER_KEYS = new Set(

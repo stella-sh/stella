@@ -75,7 +75,8 @@
         "add": "Adaugă",
         "attachFiles": "Atașează fișiere…",
         "capture": "Captură de ecran",
-        "showStella": "Înregistrează ecranul"
+        "showStella": "Înregistrează ecranul",
+        "liveControl": "Control live"
       },
       "agentCompletion": {
         "openNamedThread": "Deschide sarcina: {title}",
@@ -1103,6 +1104,61 @@
       "sendPrompt": {
         "capture": "Uită-te la această captură.",
         "attachedContext": "Ajută-mă cu contextul atașat."
+      },
+      "liveControl": {
+        "title": "Control live",
+        "disclosure": {
+          "window": "Stella lucrează într-o fereastră aleasă de tine, prin butoanele, meniurile și câmpurile ei. Ecranul tău nu este înregistrat niciodată.",
+          "ai": "Indicațiile mai dificile trimit cuvintele tale și numele controalelor ferestrei către Stella AI, niciodată conținutul câmpurilor.",
+          "takeOver": "Atinge mouse-ul sau tastatura ca să preiei controlul. Esc oprește."
+        },
+        "turnOn": "Activează",
+        "notNow": "Nu acum",
+        "pickWindow": "Alege o fereastră",
+        "refresh": "Reîmprospătează",
+        "noWindows": "Nicio fereastră de controlat",
+        "change": "Schimbă",
+        "stopAndClose": "Oprește și închide",
+        "directPlaceholder": "Ce să facă Stella în {app}?",
+        "steerPlaceholder": "Corectează direcția sau spune ce să schimbe",
+        "pausedPlaceholder": "Pe pauză. Spune sau scrie ce urmează",
+        "listening": "Ascultă…",
+        "directionLabel": "Indicație",
+        "voiceOn": "Indicații vocale",
+        "voiceOff": "Nu mai asculta",
+        "send": "Pornește",
+        "steer": "Corectează",
+        "pause": "Pauză",
+        "stop": "Oprește",
+        "takeOverHint": "Mouse-ul sau tastatura preia controlul · Esc oprește",
+        "confirmTitle": "Stella vrea să",
+        "allow": "Permite",
+        "deny": "Nu",
+        "actions": {
+          "one": "{count} acțiune",
+          "few": "{count} acțiuni",
+          "other": "{count} de acțiuni"
+        },
+        "latency": "{ms} ms",
+        "failed": "Controlul live nu a putut face asta",
+        "voiceFailed": "Microfonul s-a oprit",
+        "phase": {
+          "idle": "Gata",
+          "watching": "Urmărește",
+          "acting": "Lucrează",
+          "confirm": "Te așteaptă",
+          "paused": "Pe pauză",
+          "done": "Gata",
+          "error": "Ceva n-a mers"
+        },
+        "fireworks": {
+          "label": "Folosește creditele mele Fireworks",
+          "disclosure": "Indicațiile tale și numele controalelor ferestrei ajung la DeepSeek 1214 Ultra-fast în contul tău Fireworks, niciodată conținutul câmpurilor.",
+          "forget": "Uită cheia",
+          "forgetTitle": "Uiți cheia Fireworks?",
+          "forgetBody": "Stella elimină cheia salvată de pe acest Mac. O poți adăuga din nou oricând.",
+          "forgetConfirm": "Uită"
+        }
       }
     },
     "media": {

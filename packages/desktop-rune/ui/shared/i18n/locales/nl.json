@@ -73,7 +73,8 @@
         "add": "Toevoegen",
         "attachFiles": "Bestanden bijvoegen…",
         "capture": "Schermafbeelding",
-        "showStella": "Scherm opnemen"
+        "showStella": "Scherm opnemen",
+        "liveControl": "Live besturing"
       },
       "agentCompletion": {
         "openNamedThread": "Taak openen: {title}",
@@ -1088,6 +1089,60 @@
       "sendPrompt": {
         "capture": "Bekijk deze opname.",
         "attachedContext": "Help me met de bijgevoegde context."
+      },
+      "liveControl": {
+        "title": "Live besturing",
+        "disclosure": {
+          "window": "Stella werkt in één venster dat je kiest, via de knoppen, menu's en velden. Je scherm wordt nooit opgenomen.",
+          "ai": "Lastigere opdrachten sturen je woorden en de namen van de bedieningselementen naar Stella AI, nooit de inhoud van de velden.",
+          "takeOver": "Raak de muis of het toetsenbord aan om over te nemen. Esc stopt."
+        },
+        "turnOn": "Inschakelen",
+        "notNow": "Niet nu",
+        "pickWindow": "Kies een venster",
+        "refresh": "Vernieuwen",
+        "noWindows": "Geen vensters om te besturen",
+        "change": "Wijzigen",
+        "stopAndClose": "Stoppen en sluiten",
+        "directPlaceholder": "Wat moet Stella doen in {app}?",
+        "steerPlaceholder": "Stuur bij, of zeg wat er anders moet",
+        "pausedPlaceholder": "Gepauzeerd. Zeg of typ wat nu",
+        "listening": "Luistert…",
+        "directionLabel": "Opdracht",
+        "voiceOn": "Opdrachten inspreken",
+        "voiceOff": "Stop met luisteren",
+        "send": "Start",
+        "steer": "Bijsturen",
+        "pause": "Pauzeren",
+        "stop": "Stoppen",
+        "takeOverHint": "Muis of toetsenbord neemt over · Esc stopt",
+        "confirmTitle": "Stella wil",
+        "allow": "Toestaan",
+        "deny": "Niet",
+        "actions": {
+          "one": "{count} actie",
+          "other": "{count} acties"
+        },
+        "latency": "{ms} ms",
+        "failed": "Live besturing kon dat niet",
+        "voiceFailed": "De microfoon is gestopt",
+        "phase": {
+          "idle": "Klaar",
+          "watching": "Kijkt mee",
+          "acting": "Bezig",
+          "confirm": "Wacht op jou",
+          "paused": "Gepauzeerd",
+          "done": "Klaar",
+          "error": "Er ging iets mis"
+        },
+        "fireworks": {
+          "label": "Mijn Fireworks-tegoed gebruiken",
+          "disclosure": "Je opdrachten en de namen van de bedieningselementen gaan naar DeepSeek 1214 Ultra-fast op je Fireworks-account, nooit de inhoud van de velden.",
+          "forget": "Sleutel vergeten",
+          "forgetTitle": "Je Fireworks-sleutel vergeten?",
+          "forgetBody": "Stella verwijdert de opgeslagen sleutel van deze Mac. Je kunt hem altijd opnieuw toevoegen.",
+          "forgetConfirm": "Vergeten"
+        }
       }
     },
     "media": {

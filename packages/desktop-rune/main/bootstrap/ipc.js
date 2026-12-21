@@ -11,6 +11,7 @@ import { createRemoteExecutionConsentApi } from "../api/remote-execution-consent
 import { createCaptureApi } from "../api/capture.js";
 import { createCloudHomeSyncApi } from "../api/cloud-home-sync.js";
 import { createMemorySyncApi } from "../api/memory-sync.js";
+import { createLiveControlApi } from "../api/live-control.js";
 import { createMeetingCaptureApi } from "../api/meeting-capture.js";
 import { createDisplayApi } from "../api/display.js";
 import { createLocalChatApi } from "../api/local-chat.js";
@@ -381,6 +382,12 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
     const memorySyncApi = createMemorySyncApi({
         service: services.memorySync,
     });
+    const liveControl = createLiveControlApi({
+        getDataDir: lifecycle.getStellaDataDir,
+        getFullWindow: () => state.windowManager?.getFullWindow() ?? null,
+        getRunner: () => lifecycle.getRunner(),
+    });
+    state.processRuntime.registerCleanup("before-quit", "live-control", liveControl.dispose);
     const meetingCaptureApi = createMeetingCaptureApi({
         getStellaDataDir: lifecycle.getStellaDataDir,
         getController: () => state.meetingCaptureController,
@@ -925,6 +932,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         externalOpener: externalOpenerApi,
         inAppBrowser: inAppBrowser.api,
         localChat: localChatApi,
+        liveControl: liveControl.api,
         meetingCapture: meetingCaptureApi,
         memorySync: memorySyncApi,
         nativeIntegration: nativeIntegrationApi,

@@ -73,7 +73,8 @@
         "add": "Add",
         "attachFiles": "Attach files…",
         "capture": "Screenshot",
-        "showStella": "Record screen"
+        "showStella": "Record screen",
+        "liveControl": "Live control"
       },
       "agentCompletion": {
         "openNamedThread": "Open task: {title}",
@@ -1088,6 +1089,60 @@
       "sendPrompt": {
         "capture": "Look at this capture.",
         "attachedContext": "Help me with the attached context."
+      },
+      "liveControl": {
+        "title": "Live control",
+        "disclosure": {
+          "window": "Stella works in one window you pick, through its buttons, menus and fields. Your screen is never recorded.",
+          "ai": "Harder directions send your words and the window's control names to Stella AI, never what's in its fields.",
+          "takeOver": "Touch the mouse or keyboard to take over. Esc stops."
+        },
+        "turnOn": "Turn on",
+        "notNow": "Not now",
+        "pickWindow": "Pick a window",
+        "refresh": "Refresh",
+        "noWindows": "No windows to control",
+        "change": "Change",
+        "stopAndClose": "Stop and close",
+        "directPlaceholder": "What should Stella do in {app}?",
+        "steerPlaceholder": "Steer, or say what to change",
+        "pausedPlaceholder": "Paused. Say or type what next",
+        "listening": "Listening…",
+        "directionLabel": "Direction",
+        "voiceOn": "Speak directions",
+        "voiceOff": "Stop listening",
+        "send": "Go",
+        "steer": "Steer",
+        "pause": "Pause",
+        "stop": "Stop",
+        "takeOverHint": "Mouse or keyboard takes over · Esc stops",
+        "confirmTitle": "Stella wants to",
+        "allow": "Allow",
+        "deny": "Don't",
+        "actions": {
+          "one": "{count} action",
+          "other": "{count} actions"
+        },
+        "latency": "{ms} ms",
+        "failed": "Live control couldn't do that",
+        "voiceFailed": "The microphone stopped",
+        "phase": {
+          "idle": "Ready",
+          "watching": "Watching",
+          "acting": "Working",
+          "confirm": "Waiting for you",
+          "paused": "Paused",
+          "done": "Done",
+          "error": "Something went wrong"
+        },
+        "fireworks": {
+          "label": "Use my Fireworks credits",
+          "disclosure": "Your directions and the window's control names go to DeepSeek 1214 Ultra-fast on your Fireworks account, never what's in its fields.",
+          "forget": "Forget key",
+          "forgetTitle": "Forget your Fireworks key?",
+          "forgetBody": "Stella removes the saved key from this Mac. You can add it again anytime.",
+          "forgetConfirm": "Forget"
+        }
       }
     },
     "media": {

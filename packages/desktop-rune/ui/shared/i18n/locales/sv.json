@@ -73,7 +73,8 @@
         "add": "Lägg till",
         "attachFiles": "Bifoga filer…",
         "capture": "Skärmbild",
-        "showStella": "Spela in skärmen"
+        "showStella": "Spela in skärmen",
+        "liveControl": "Livestyrning"
       },
       "agentCompletion": {
         "openNamedThread": "Öppna uppgift: {title}",
@@ -1088,6 +1089,60 @@
       "sendPrompt": {
         "capture": "Titta på den här inspelningen.",
         "attachedContext": "Hjälp mig med den bifogade kontexten."
+      },
+      "liveControl": {
+        "title": "Livestyrning",
+        "disclosure": {
+          "window": "Stella arbetar i ett fönster du väljer, via dess knappar, menyer och fält. Din skärm spelas aldrig in.",
+          "ai": "Svårare instruktioner skickar dina ord och fönstrets kontrollnamn till Stella AI, aldrig innehållet i fälten.",
+          "takeOver": "Rör musen eller tangentbordet för att ta över. Esc stoppar."
+        },
+        "turnOn": "Slå på",
+        "notNow": "Inte nu",
+        "pickWindow": "Välj ett fönster",
+        "refresh": "Uppdatera",
+        "noWindows": "Inga fönster att styra",
+        "change": "Byt",
+        "stopAndClose": "Stoppa och stäng",
+        "directPlaceholder": "Vad ska Stella göra i {app}?",
+        "steerPlaceholder": "Styr, eller säg vad som ska ändras",
+        "pausedPlaceholder": "Pausad. Säg eller skriv vad som händer nu",
+        "listening": "Lyssnar…",
+        "directionLabel": "Instruktion",
+        "voiceOn": "Tala instruktioner",
+        "voiceOff": "Sluta lyssna",
+        "send": "Kör",
+        "steer": "Styr",
+        "pause": "Pausa",
+        "stop": "Stoppa",
+        "takeOverHint": "Mus eller tangentbord tar över · Esc stoppar",
+        "confirmTitle": "Stella vill",
+        "allow": "Tillåt",
+        "deny": "Nej",
+        "actions": {
+          "one": "{count} åtgärd",
+          "other": "{count} åtgärder"
+        },
+        "latency": "{ms} ms",
+        "failed": "Livestyrningen kunde inte göra det",
+        "voiceFailed": "Mikrofonen stannade",
+        "phase": {
+          "idle": "Klar",
+          "watching": "Håller koll",
+          "acting": "Arbetar",
+          "confirm": "Väntar på dig",
+          "paused": "Pausad",
+          "done": "Klart",
+          "error": "Något gick fel"
+        },
+        "fireworks": {
+          "label": "Använd mina Fireworks-krediter",
+          "disclosure": "Dina instruktioner och fönstrets kontrollnamn skickas till DeepSeek 1214 Ultra-fast på ditt Fireworks-konto, aldrig innehållet i fälten.",
+          "forget": "Glöm nyckel",
+          "forgetTitle": "Glömma din Fireworks-nyckel?",
+          "forgetBody": "Stella tar bort den sparade nyckeln från den här Macen. Du kan lägga till den igen när som helst.",
+          "forgetConfirm": "Glöm"
+        }
       }
     },
     "media": {
