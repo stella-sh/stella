@@ -1808,7 +1808,9 @@
       "failedBody": "Aloita Googlen yhdistäminen uudelleen Stellasta.",
       "signInFirst": "Kirjaudu Stellaan ja yhdistä Google sitten uudelleen.",
       "checkConnection": "Tarkista yhteys ja yritä uudelleen.",
-      "codeRejected": "Koodi on vanhentunut, jo käytetty tai kuuluu toiselle Stella-tilille. Yhdistä Google uudelleen tältä tililtä."
+      "codeRejected": "Koodi on vanhentunut, jo käytetty tai kuuluu toiselle Stella-tilille. Yhdistä Google uudelleen tältä tililtä.",
+      "gmailNotAllowed": "Gmailia ei sallittu Googlen sivulla. Yhdistä uudelleen ja valitse Gmail.",
+      "nothingAllowed": "Google ei antanut Stellalle pääsyä mihinkään. Yhdistä uudelleen ja valitse se, mitä Stella pyytää."
     }
   },
   "common": {

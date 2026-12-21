@@ -1816,7 +1816,9 @@
       "failedBody": "Relancez la connexion à Google depuis Stella.",
       "signInFirst": "Connectez-vous à Stella, puis connectez à nouveau Google.",
       "checkConnection": "Vérifiez votre connexion et réessayez.",
-      "codeRejected": "Ce code a expiré, a déjà été utilisé ou appartient à un autre compte Stella. Reconnecte Google depuis ce compte."
+      "codeRejected": "Ce code a expiré, a déjà été utilisé ou appartient à un autre compte Stella. Reconnecte Google depuis ce compte.",
+      "gmailNotAllowed": "Gmail n'a pas été autorisé sur la page de Google. Reconnecte-toi et coche Gmail.",
+      "nothingAllowed": "Google n'a donné à Stella accès à rien. Reconnecte-toi et coche ce que Stella demande."
     }
   },
   "common": {

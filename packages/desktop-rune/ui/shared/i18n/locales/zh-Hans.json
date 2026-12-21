@@ -1795,7 +1795,9 @@
       "failedBody": "请在 Stella 中重新连接 Google。",
       "signInFirst": "请先登录 Stella，然后重新连接 Google。",
       "checkConnection": "请检查网络连接后重试。",
-      "codeRejected": "该代码已过期、已被使用，或属于另一个 Stella 账户。请从此账户重新连接 Google。"
+      "codeRejected": "该代码已过期、已被使用，或属于另一个 Stella 账户。请从此账户重新连接 Google。",
+      "gmailNotAllowed": "未在 Google 页面上允许 Gmail。请重新连接并勾选 Gmail。",
+      "nothingAllowed": "Google 没有授予 Stella 任何访问权限。请重新连接并勾选 Stella 请求的项目。"
     }
   },
   "common": {

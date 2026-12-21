@@ -1808,7 +1808,9 @@
       "failedBody": "Start forbindelsen til Google igen fra Stella.",
       "signInFirst": "Log ind på Stella, og forbind så Google igen.",
       "checkConnection": "Tjek din forbindelse, og prøv igen.",
-      "codeRejected": "Koden er udløbet, allerede brugt eller tilhører en anden Stella-konto. Forbind Google igen fra denne konto."
+      "codeRejected": "Koden er udløbet, allerede brugt eller tilhører en anden Stella-konto. Forbind Google igen fra denne konto.",
+      "gmailNotAllowed": "Gmail blev ikke tilladt på Googles side. Forbind igen, og sæt flueben ved Gmail.",
+      "nothingAllowed": "Google gav ikke Stella adgang til noget. Forbind igen, og sæt flueben ved det, Stella beder om."
     }
   },
   "common": {

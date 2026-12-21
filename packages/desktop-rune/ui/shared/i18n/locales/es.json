@@ -1814,7 +1814,9 @@
       "failedBody": "Vuelve a conectar Google desde Stella.",
       "signInFirst": "Inicia sesión en Stella y vuelve a conectar Google.",
       "checkConnection": "Comprueba tu conexión e inténtalo de nuevo.",
-      "codeRejected": "Ese código caducó, ya se usó o pertenece a otra cuenta de Stella. Vuelve a conectar Google desde esta cuenta."
+      "codeRejected": "Ese código caducó, ya se usó o pertenece a otra cuenta de Stella. Vuelve a conectar Google desde esta cuenta.",
+      "gmailNotAllowed": "Gmail no se permitió en la página de Google. Vuelve a conectar y marca Gmail.",
+      "nothingAllowed": "Google no le dio acceso a nada a Stella. Vuelve a conectar y marca lo que pide Stella."
     }
   },
   "common": {

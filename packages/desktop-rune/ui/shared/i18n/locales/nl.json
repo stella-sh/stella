@@ -1808,7 +1808,9 @@
       "failedBody": "Begin opnieuw met Google verbinden vanuit Stella.",
       "signInFirst": "Log in bij Stella en verbind Google daarna opnieuw.",
       "checkConnection": "Controleer je verbinding en probeer het opnieuw.",
-      "codeRejected": "Die code is verlopen, al gebruikt of hoort bij een ander Stella-account. Verbind Google opnieuw vanuit dit account."
+      "codeRejected": "Die code is verlopen, al gebruikt of hoort bij een ander Stella-account. Verbind Google opnieuw vanuit dit account.",
+      "gmailNotAllowed": "Gmail is niet toegestaan op de pagina van Google. Verbind opnieuw en vink Gmail aan.",
+      "nothingAllowed": "Google heeft Stella nergens toegang toe gegeven. Verbind opnieuw en vink aan waar Stella om vraagt."
     }
   },
   "common": {

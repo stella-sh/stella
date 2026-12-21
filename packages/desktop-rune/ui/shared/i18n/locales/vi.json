@@ -1795,7 +1795,9 @@
       "failedBody": "Hãy bắt đầu kết nối Google lại từ Stella.",
       "signInFirst": "Đăng nhập vào Stella, rồi kết nối lại Google.",
       "checkConnection": "Hãy kiểm tra kết nối rồi thử lại.",
-      "codeRejected": "Mã này đã hết hạn, đã được dùng hoặc thuộc về một tài khoản Stella khác. Hãy kết nối lại Google từ tài khoản này."
+      "codeRejected": "Mã này đã hết hạn, đã được dùng hoặc thuộc về một tài khoản Stella khác. Hãy kết nối lại Google từ tài khoản này.",
+      "gmailNotAllowed": "Gmail chưa được cho phép trên trang của Google. Hãy kết nối lại và đánh dấu Gmail.",
+      "nothingAllowed": "Google không cấp cho Stella quyền truy cập nào. Hãy kết nối lại và đánh dấu những gì Stella yêu cầu."
     }
   },
   "common": {

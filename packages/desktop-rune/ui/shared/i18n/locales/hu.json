@@ -1808,7 +1808,9 @@
       "failedBody": "Kezdd újra a Google csatlakoztatását a Stellából.",
       "signInFirst": "Jelentkezz be a Stellába, majd csatlakoztasd újra a Google-t.",
       "checkConnection": "Ellenőrizd a kapcsolatot, és próbáld újra.",
-      "codeRejected": "A kód lejárt, már felhasználták, vagy egy másik Stella-fiókhoz tartozik. Csatlakoztasd újra a Google-t ebből a fiókból."
+      "codeRejected": "A kód lejárt, már felhasználták, vagy egy másik Stella-fiókhoz tartozik. Csatlakoztasd újra a Google-t ebből a fiókból.",
+      "gmailNotAllowed": "A Gmail nem lett engedélyezve a Google oldalán. Csatlakozz újra, és jelöld be a Gmailt.",
+      "nothingAllowed": "A Google semmihez sem adott hozzáférést a Stellának. Csatlakozz újra, és jelöld be, amit a Stella kér."
     }
   },
   "common": {

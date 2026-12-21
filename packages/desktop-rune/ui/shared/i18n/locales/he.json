@@ -1821,7 +1821,9 @@
       "failedBody": "התחילו לחבר את Google מחדש מתוך Stella.",
       "signInFirst": "התחברו ל-Stella, ואז חברו שוב את Google.",
       "checkConnection": "בדקו את החיבור ונסו שוב.",
-      "codeRejected": "הקוד פג, כבר נוצל או שייך לחשבון Stella אחר. חברו שוב את Google מהחשבון הזה."
+      "codeRejected": "הקוד פג, כבר נוצל או שייך לחשבון Stella אחר. חברו שוב את Google מהחשבון הזה.",
+      "gmailNotAllowed": "Gmail לא אושר בדף של Google. התחברו שוב וסמנו את Gmail.",
+      "nothingAllowed": "Google לא נתן ל-Stella גישה לשום דבר. התחברו שוב וסמנו את מה ש-Stella מבקשת."
     }
   },
   "common": {
