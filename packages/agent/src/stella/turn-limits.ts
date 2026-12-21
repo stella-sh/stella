@@ -19,7 +19,7 @@ import {
   type Harness,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
-import { LOCAL_PROVIDER_ID } from "../provider/byok.ts";
+import { LOCAL_MODEL_PROVIDER_ID as LOCAL_PROVIDER_ID } from "@stella/contracts/local-model";
 import { STELLA_PROVIDER_ID } from "../provider/stella.ts";
 import { CLAUDE_CODE_PROVIDER_ID } from "../engine/selection.ts";
 import { isContextHandoffNotesRequest } from "@stella/contracts/context-handoff";

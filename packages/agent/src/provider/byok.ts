@@ -21,6 +21,7 @@ import {
   LOCAL_MODEL_PROVIDER_ID,
   describeLocalModelFailure,
 } from "@stella/contracts/local-model";
+import { withDirectResponses } from "./openai-socket.ts";
 import { loadUpstreamProvider } from "./lazy-upstream.ts";
 import { STELLA_PROVIDER_ID } from "./stella.ts";
 
@@ -126,13 +127,17 @@ export const storeOnlyAuthContext: AuthContext = {
 const RESERVED_UPSTREAM_IDS = new Set([STELLA_PROVIDER_ID, LOCAL_PROVIDER_ID, CHATGPT_PROVIDER_ID]);
 
 export function byokModels(
-  models: MutableModels,
+  registry: MutableModels,
   resolveDirect?: DirectModelResolver,
   chatGptSignIn?: {
     renewKey?: (refused: string) => Promise<string | null | undefined>;
     signInProblem?: () => string | undefined;
   },
 ) {
+  const models: Pick<MutableModels, "getModel" | "setProvider"> = {
+    getModel: (provider, id) => registry.getModel(provider, id),
+    setProvider: (provider) => registry.setProvider(withDirectResponses(provider)),
+  };
   const registeredUpstream = new Set<string>();
   const ensureUpstream = async (id: string): Promise<Provider | undefined> => {
     if (RESERVED_UPSTREAM_IDS.has(id)) return undefined;
