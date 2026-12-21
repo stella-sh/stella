@@ -11,7 +11,8 @@ import { VoiceRuntimeRoot } from "@/features/voice/runtime/VoiceRuntimeRoot";
 
 const CompanionMarkRoot = lazyScreen(() => import("../shell/companion/CompanionMarkRoot"), (module) => module.CompanionMarkRoot);
 const CompanionPanelRoot = lazyScreen(() => import("../shell/companion/CompanionPanelRoot"), (module) => module.CompanionPanelRoot);
-const LAZY_BODY: Record<string, LazyScreen<object>> = { companion: CompanionMarkRoot, "companion-panel": CompanionPanelRoot };
+const LiveOrbRoot = lazyScreen(() => import("../shell/live/LiveOrbRoot"), (module) => module.LiveOrbRoot);
+const LAZY_BODY: Record<string, LazyScreen<object>> = { companion: CompanionMarkRoot, "companion-panel": CompanionPanelRoot, live: LiveOrbRoot };
 
 function AuxProviders({ children }: { children: ReactNode }) {
   return (
@@ -29,6 +30,7 @@ const bodyFor = (mode: string | null) => {
   if (mode === "overlay") return <><VoiceRuntimeRoot /><OverlayRoot /></>;
   if (mode === "companion") return <CompanionMarkRoot />;
   if (mode === "companion-panel") return <CompanionPanelRoot />;
+  if (mode === "live") return <LiveOrbRoot />;
   return null;
 };
 

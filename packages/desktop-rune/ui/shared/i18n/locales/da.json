@@ -1092,57 +1092,31 @@
       },
       "liveControl": {
         "title": "Live-styring",
-        "disclosure": {
-          "window": "Stella arbejder i ét vindue, du vælger, via dets knapper, menuer og felter. Din skærm optages aldrig.",
-          "ai": "Sværere instruktioner sender dine ord og vinduets kontrolnavne til Stella AI, aldrig indholdet af dets felter.",
-          "takeOver": "Rør musen eller tastaturet for at tage over. Esc stopper."
-        },
         "turnOn": "Slå til",
         "notNow": "Ikke nu",
-        "pickWindow": "Vælg et vindue",
-        "refresh": "Opdater",
-        "noWindows": "Ingen vinduer at styre",
-        "change": "Skift",
-        "stopAndClose": "Stop og luk",
-        "directPlaceholder": "Hvad skal Stella gøre i {app}?",
-        "steerPlaceholder": "Styr, eller sig hvad der skal ændres",
-        "pausedPlaceholder": "Sat på pause. Sig eller skriv hvad nu",
-        "listening": "Lytter…",
+        "disclosure": {
+          "sees": "Stella ser appen forrest: et billede af dens vindue og teksten i det, også det, der står i felterne. Aldrig adgangskoder, koder eller kortnumre.",
+          "hears": "Mikrofonen forbliver åben, indtil du slår den fra eller stopper den.",
+          "sends": "Det, Stella ser og hører, sendes til Stellas AI eller til Fireworks, hvis du har gemt din egen nøgle. Tryk to gange på Esc for at stoppe."
+        },
+        "pill": {
+          "starting": "Starter…",
+          "listening": "Lytter",
+          "thinking": "Tænker…",
+          "asking": "Din tur",
+          "muted": "Mikrofon fra",
+          "typing": "Skriv til Stella"
+        },
+        "placeholder": "Tal eller skriv",
+        "typePlaceholder": "Skriv til Stella",
         "directionLabel": "Instruktion",
-        "voiceOn": "Tal instruktioner",
-        "voiceOff": "Stop med at lytte",
-        "send": "Kør",
-        "steer": "Styr",
-        "pause": "Pause",
+        "send": "Send",
+        "mute": "Slå mikrofon fra",
+        "unmute": "Slå mikrofon til",
         "stop": "Stop",
-        "takeOverHint": "Mus eller tastatur tager over · Esc stopper",
-        "confirmTitle": "Stella vil",
-        "allow": "Tillad",
-        "deny": "Nej",
-        "actions": {
-          "one": "{count} handling",
-          "other": "{count} handlinger"
-        },
-        "latency": "{ms} ms",
-        "failed": "Live-styring kunne ikke gøre det",
+        "micNeedsSetup": "Konfigurer diktering i Indstillinger for at tale. Du kan stadig skrive.",
         "voiceFailed": "Mikrofonen stoppede",
-        "phase": {
-          "idle": "Klar",
-          "watching": "Holder øje",
-          "acting": "Arbejder",
-          "confirm": "Venter på dig",
-          "paused": "Sat på pause",
-          "done": "Færdig",
-          "error": "Noget gik galt"
-        },
-        "fireworks": {
-          "label": "Brug mine Fireworks-kreditter",
-          "disclosure": "Dine instruktioner og vinduets kontrolnavne sendes til DeepSeek 1214 Ultra-fast på din Fireworks-konto, aldrig indholdet af dets felter.",
-          "forget": "Glem nøgle",
-          "forgetTitle": "Glem din Fireworks-nøgle?",
-          "forgetBody": "Stella fjerner den gemte nøgle fra denne Mac. Du kan altid tilføje den igen.",
-          "forgetConfirm": "Glem"
-        }
+        "needsAccess": "Tillad Stella i Systemindstillinger → Anonymitet & sikkerhed → Tilgængelighed, og prøv igen."
       }
     },
     "media": {

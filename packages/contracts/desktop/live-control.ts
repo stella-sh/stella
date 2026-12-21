@@ -1,13 +1,64 @@
-export type LiveWindow = { id: number; app: string; title: string };
+/** Live control: a running conversation in which Stella sees, answers on and works the apps on this Mac's screen. */
 
-/** Transient, local to the Mac running this session. Never journaled. */
+export type LiveRect = { x: number; y: number; width: number; height: number };
+
+/** What Stella has drawn on the screen for the person, in screen points. */
+export type LiveMark =
+  | { id: string; kind: 'point'; rect: LiveRect; text: string }
+  | { id: string; kind: 'box'; rect: LiveRect; text: string }
+  | { id: string; kind: 'label'; x: number; y: number; text: string; ink: LiveState['ink'] }
+  | { id: string; kind: 'list'; title: string; items: Array<{ text: string; done: boolean }> };
+
+export type LiveStatus =
+  /** Not running. */
+  | 'off'
+  /** Opening: the microphone and the helper are starting. */
+  | 'starting'
+  /** Nothing to do: waiting for the person. */
+  | 'ready'
+  /** Working out what to do. */
+  | 'thinking'
+  /** Doing it. */
+  | 'acting'
+  /** Asked something and waiting for the answer. */
+  | 'asking';
+
+export type LiveReply = { id: number; kind: 'say' | 'ask'; text: string; done: boolean };
+
+/** Stella's own pointer. `press` counts its clicks, so each one shows. */
+export type LiveCursor = { x: number; y: number; ms: number; press: number };
+
+/** Transient, local to the Mac running the session. Never journaled. */
 export type LiveState = {
   revision: number;
-  phase: 'idle' | 'watching' | 'acting' | 'confirm' | 'paused' | 'done' | 'error';
-  window?: LiveWindow;
-  message: string;
-  actions: number;
-  approval?: { ticket: string; description: string };
-  latencyMs?: number;
-  takenOver?: boolean;
+  status: LiveStatus;
+  /** Which running session this is; a new one starts from nothing. */
+  session: number;
+  /** What Stella is doing, in a few words. Null when idle. */
+  title: string | null;
+  reply: LiveReply | null;
+  cursor: LiveCursor | null;
+  /** The orb's middle, in screen points: replies hang under it until the pointer is out. */
+  home: { x: number; y: number };
+  marks: LiveMark[];
+  /** The colour and size the person asked Stella to write in. */
+  ink: { color: string | null; large: boolean };
+  /** Voice is on for this session (typing alone otherwise). */
+  mic: boolean;
+  muted: boolean;
+  /** The talk-or-type field is open. */
+  field: boolean;
+  /** The first-run explanation is showing; nothing is seen or heard until it is accepted. */
+  needsConsent: boolean;
+  problem: string | null;
+  /** Milliseconds from the last direction to Stella's first visible response, and to its first action. */
+  timing: { respondMs: number | null; actMs: number | null };
+};
+
+export type LiveHeard = {
+  text: string;
+  /** How the direction arrived. A spoken one may still turn out not to be for Stella. */
+  source: 'voice' | 'typed';
+  /** When the person stopped speaking (or pressed Return), on this computer's clock. */
+  endedAt: number;
 };

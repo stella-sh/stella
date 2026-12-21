@@ -3,6 +3,7 @@ import { mix, useTokens, radius } from "../../theme";
 import { useAuxWindow } from "../aux-window";
 import { RegionCapture } from "./RegionCapture";
 import { ShowStellaOverlay } from "./ShowStellaOverlay";
+import { LiveOverlay } from "../live/LiveOverlay";
 
 type WindowBounds = { x: number; y: number; width: number; height: number };
 type WindowHighlightTone = "default" | "subtle";
@@ -115,6 +116,7 @@ export function OverlayRoot() {
   return (
     <box w="full" h="full" clip={0}>
       {state.windowHighlightBounds ? <WindowRing bounds={state.windowHighlightBounds} tone={state.windowHighlightTone} /> : null}
+      <LiveOverlay />
       <ShowStellaOverlay />
       {state.regionCaptureActive ? <RegionCapture /> : null}
     </box>

@@ -40,6 +40,10 @@ export function testMicrophone(setting = process.env.RUNE_TEST_MIC?.trim()): Mic
   const silence = Buffer.alloc(CHUNK_BYTES);
   const listeners = new Set<(event: MicEvent) => void>();
   const emit = (event: MicEvent) => { for (const listener of listeners) listener(event); };
+  // RUNE_TEST_MIC_TAPE=1: the file is a room that goes on whether or not anyone records. It runs once, from the first
+  // time the microphone opens, and each opening hears it from where it is by then (an always-on microphone's turns).
+  const tape = process.env.RUNE_TEST_MIC_TAPE === "1";
+  let tapeStart = 0;
   let playing: { gen: number; timer: ReturnType<typeof setInterval> } | null = null;
 
   const halt = () => {
@@ -54,7 +58,8 @@ export function testMicrophone(setting = process.env.RUNE_TEST_MIC?.trim()): Mic
     start(gen) {
       const previous = halt();
       if (previous !== null) emit({ gen: previous, kind: "ended" });
-      let offset = 0;
+      if (tape) tapeStart ||= Date.now();
+      let offset = tape ? Math.floor((Date.now() - tapeStart) / CHUNK_MS) * CHUNK_BYTES : 0;
       const samples = read();
       const timer = setInterval(() => {
         const chunk = offset < samples.length ? samples.subarray(offset, offset + CHUNK_BYTES) : silence;
@@ -62,7 +67,8 @@ export function testMicrophone(setting = process.env.RUNE_TEST_MIC?.trim()): Mic
         emit({ gen, kind: "audio", pcm: chunk.toString("base64") });
       }, CHUNK_MS);
       playing = { gen, timer };
-      queueMicrotask(() => emit({ gen, kind: "live" }));
+      // "signal" too: a stand-in whose first seconds are silent is still a working microphone, never a reason to try another.
+      queueMicrotask(() => { emit({ gen, kind: "live" }); emit({ gen, kind: "signal" }); });
     },
     stop(gen) {
       if (playing?.gen !== gen) return;

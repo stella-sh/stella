@@ -1,72 +1,41 @@
-import { handsFreeMessage } from "@stella/contracts/dictation-hands-free";
 import { DictationSession } from "@/features/dictation/services/dictation-session";
 import { cachedDictationRoute, resolveDictationRoute } from "@/features/dictation/services/dictation-transcriber";
+import { pauseGate, spokenText, type TurnGate, type TurnSignal } from "./turn-gate";
 
 const TICK_MS = 40;
-const BARGE_IN_SPEECH_MS = 120;
-const MIN_TURN_SPEECH_MS = 300;
-const TURN_QUIET_MS = 800;
-const HELD_TURN_QUIET_MS = 1_800;
-const RECYCLE_SILENT_MS = 30_000;
-const RESTART_AFTER_ERROR_MS = 1_200;
-const MAX_ERRORS_IN_A_ROW = 2;
-const MAX_QUIET_TURNS_IN_A_ROW = 4;
-const MIN_CLEAR_LETTERS = 3;
-
-const FILLERS = new Set(["um", "umm", "uh", "uhh", "erm", "er", "hmm", "mm", "mhm", "ah", "oh"]);
-const TURN_HOLDERS = new Set(["and", "then", "but", "or", "so", "to", "the", "a", "an", "of", "with", "in", "on", "for", "into", "from", "my", "that", "because", "if", "after", "before", "like", "um", "uh", "erm"]);
-
-const wordsOf = (text: string): string[] =>
-  text
-    .toLowerCase()
-    .replace(/[’‘]/g, "'")
-    .replace(/[^\p{L}\p{N}' ]+/gu, " ")
-    .split(/\s+/)
-    .filter(Boolean);
-
-const holdsTurn = (partial: string): boolean => {
-  const trimmed = partial.trim();
-  if (!trimmed) return false;
-  if (/[,;:–—-]$/u.test(trimmed)) return true;
-  const last = wordsOf(trimmed).at(-1);
-  return last !== undefined && TURN_HOLDERS.has(last);
-};
-
-export type HeardDirection = { text: string; clear: boolean };
-
-export function heardDirection(transcript: string): HeardDirection | null {
-  const text = handsFreeMessage(transcript).trim();
-  if (!text) return null;
-  const meaningful = wordsOf(text).filter((word) => !FILLERS.has(word));
-  const letters = meaningful.join("").replace(/[^\p{L}\p{N}]/gu, "").length;
-  if (meaningful.length === 0) return null;
-  return { text, clear: letters >= MIN_CLEAR_LETTERS && !holdsTurn(text) };
-}
+const RECYCLE_SILENT_MS = 60_000;
+const RETRY_MS = 900;
+const MAX_FAILURES = 4;
 
 export type LiveVoiceEvents = {
   onListening: (listening: boolean) => void;
-  onPartial: (text: string) => void;
+  /** The first sound of speech in a turn. */
   onSpeech: () => void;
-  onHeard: (heard: HeardDirection) => void;
+  onPartial: (text: string) => void;
+  /** Probably finished: worth working out the answer already. */
+  onSoon: (text: string) => void;
+  onHeard: (text: string, endedAt: number) => void;
   onNeedsKey: () => void;
   onFailed: (message: string) => void;
+  context: () => Pick<TurnSignal, "asked" | "busy">;
 };
 
 /**
- * Hands-free directions: one dictation session per spoken turn, ended by a pause (held longer after a word that
- * leaves the sentence open), then the next session opens at once. Speech is reported as soon as it starts so a
- * running action can be paused before the words are transcribed.
+ * The open microphone. It listens until it is stopped: one dictation session per spoken turn, the next opening the
+ * moment the last one ends, so somebody who keeps talking is never cut off and silence never closes it.
  */
 export class LiveVoice {
   private on = false;
-  private generation = 0;
+  private run = 0;
   private session: DictationSession | null = null;
   private ticker: ReturnType<typeof setInterval> | null = null;
-  private restartTimer: ReturnType<typeof setTimeout> | null = null;
-  private errorsInARow = 0;
-  private quietTurnsInARow = 0;
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  private failures = 0;
 
-  constructor(private readonly events: LiveVoiceEvents) {}
+  constructor(
+    private readonly events: LiveVoiceEvents,
+    private readonly gate: TurnGate = pauseGate,
+  ) {}
 
   get active(): boolean {
     return this.on;
@@ -74,62 +43,45 @@ export class LiveVoice {
 
   start(): void {
     if (this.on) return;
-    this.release();
     this.on = true;
-    this.errorsInARow = 0;
-    this.quietTurnsInARow = 0;
-    void this.openTurn(this.generation);
+    this.failures = 0;
+    void this.listen(++this.run);
   }
 
   stop(): void {
-    const wasOn = this.on;
+    const was = this.on;
     this.on = false;
-    this.release();
-    if (wasOn) {
-      this.events.onPartial("");
-      this.events.onListening(false);
-    }
-  }
-
-  private release(): void {
-    this.generation += 1;
-    if (this.restartTimer) clearTimeout(this.restartTimer);
-    this.restartTimer = null;
-    this.clearTicker();
+    this.run += 1;
+    if (this.retry) clearTimeout(this.retry);
+    this.retry = null;
+    this.settle();
     const session = this.session;
     this.session = null;
     if (session) void session.cancel().catch(() => undefined);
+    if (!was) return;
+    this.events.onPartial("");
+    this.events.onListening(false);
   }
 
-  private end(failure?: string): void {
-    this.stop();
-    if (failure !== undefined) this.events.onFailed(failure);
-  }
-
-  private clearTicker(): void {
+  private settle(): void {
     if (this.ticker) clearInterval(this.ticker);
     this.ticker = null;
   }
 
-  private current(generation: number): boolean {
-    return this.on && this.generation === generation;
+  private again(run: number, wait: number): void {
+    if (!this.on || this.run !== run) return;
+    if (this.retry) clearTimeout(this.retry);
+    this.retry = setTimeout(() => {
+      this.retry = null;
+      void this.listen(run);
+    }, wait);
   }
 
-  private scheduleNextTurn(generation: number, delayMs: number): void {
-    if (!this.current(generation)) return;
-    if (this.restartTimer) clearTimeout(this.restartTimer);
-    this.restartTimer = setTimeout(() => {
-      this.restartTimer = null;
-      void this.openTurn(generation);
-    }, delayMs);
-  }
-
-  private async openTurn(generation: number): Promise<void> {
-    if (!this.current(generation) || this.session) return;
-    const cached = cachedDictationRoute();
-    const resolved = cached ?? (await resolveDictationRoute().catch(() => "needs-key" as const));
-    if (!this.current(generation) || this.session) return;
-    if (resolved === "needs-key") {
+  private async listen(run: number): Promise<void> {
+    if (!this.on || this.run !== run || this.session) return;
+    const route = cachedDictationRoute() ?? (await resolveDictationRoute().catch(() => "needs-key" as const));
+    if (!this.on || this.run !== run || this.session) return;
+    if (route === "needs-key") {
       this.stop();
       this.events.onNeedsKey();
       return;
@@ -137,29 +89,41 @@ export class LiveVoice {
 
     const session = new DictationSession({ handsFree: true });
     this.session = session;
-    const mine = () => this.session === session && this.current(generation);
+    const mine = () => this.session === session && this.on && this.run === run;
     let partial = "";
-    let spoke = false;
-    let ending = false;
-    let recycled = false;
     let final = "";
+    let spoke = false;
+    let endedAt = 0;
+    let soon = "";
+    let dropped = false;
 
-    const tick = () => {
-      if (!mine() || ending) return;
+    const speech = () => {
+      if (spoke) return;
+      spoke = true;
+      this.events.onSpeech();
+    };
+    const signal = (): TurnSignal => {
       const { audioMs, speechMs, lastSpeechEndMs } = session.speechSoFar();
-      if (!spoke && speechMs >= BARGE_IN_SPEECH_MS) {
-        spoke = true;
-        this.events.onSpeech();
-      }
-      if (speechMs >= MIN_TURN_SPEECH_MS) {
-        const quietMs = audioMs - lastSpeechEndMs;
-        if (quietMs >= (holdsTurn(partial) ? HELD_TURN_QUIET_MS : TURN_QUIET_MS)) {
-          ending = true;
-          void session.stop().catch(() => undefined);
+      return { partial, speechMs, quietMs: speechMs ? audioMs - lastSpeechEndMs : 0, ...this.events.context() };
+    };
+    const tick = () => {
+      if (!mine() || endedAt) return;
+      const now = signal();
+      if (now.speechMs >= 80) speech();
+      const verdict = this.gate.judge(now);
+      if (verdict === "done") {
+        endedAt = Date.now() - now.quietMs;
+        void session.stop().catch(() => undefined);
+      } else if (verdict === "soon") {
+        const text = spokenText(partial);
+        if (text && text !== soon) {
+          soon = text;
+          this.events.onSoon(text);
         }
-      } else if (audioMs >= RECYCLE_SILENT_MS) {
-        ending = true;
-        recycled = true;
+      } else if (!now.speechMs && session.speechSoFar().audioMs >= RECYCLE_SILENT_MS) {
+        // A silent stretch is let go of rather than transcribed: nothing is sent while nobody speaks.
+        dropped = true;
+        endedAt = Date.now();
         void session.cancel().catch(() => undefined);
       }
     };
@@ -175,11 +139,8 @@ export class LiveVoice {
           onPartialTranscript: (text) => {
             if (!mine()) return;
             partial = text;
-            if (!spoke && text.trim()) {
-              spoke = true;
-              this.events.onSpeech();
-            }
-            this.events.onPartial(text);
+            if (text.trim()) speech();
+            this.events.onPartial(spokenText(text));
           },
           onFinalTranscript: (text) => {
             final = text;
@@ -188,37 +149,45 @@ export class LiveVoice {
             if (!mine()) return;
             if (state === "listening") {
               this.events.onListening(true);
-              this.clearTicker();
+              this.settle();
               this.ticker = setInterval(tick, TICK_MS);
               return;
             }
             if (state !== "idle" && state !== "error") return;
-            this.clearTicker();
+            this.settle();
             this.session = null;
-            this.events.onPartial("");
             if (state === "error") {
-              this.errorsInARow += 1;
-              if (this.errorsInARow >= MAX_ERRORS_IN_A_ROW) return this.end(error ?? "");
-              return this.scheduleNextTurn(generation, RESTART_AFTER_ERROR_MS);
+              if (++this.failures >= MAX_FAILURES) {
+                this.stop();
+                this.events.onFailed(error ?? "");
+                return;
+              }
+              this.again(run, RETRY_MS);
+              return;
             }
-            const heard = recycled ? null : heardDirection(final);
-            if (heard) {
-              this.errorsInARow = 0;
-              this.quietTurnsInARow = 0;
-              this.events.onHeard(heard);
-            } else if (++this.quietTurnsInARow >= MAX_QUIET_TURNS_IN_A_ROW) {
-              return this.stop();
-            }
-            this.scheduleNextTurn(generation, 0);
+            // The next turn opens first: nothing said while this one is being handed over is lost.
+            void this.listen(run);
+            const text = dropped ? "" : spokenText(final || partial);
+            const context = signal();
+            this.events.onPartial("");
+            if (!text) return;
+            this.failures = 0;
+            void Promise.resolve(this.gate.forStella(text, context)).then(
+              (mineToHear) => {
+                if (mineToHear && this.on && this.run === run) this.events.onHeard(text, endedAt || Date.now());
+              },
+              () => undefined,
+            );
           },
         },
-        { route: Promise.resolve(resolved), captureId: crypto.randomUUID() },
+        { route: Promise.resolve(route), captureId: crypto.randomUUID() },
       );
     } catch (error) {
       if (!mine()) return;
       this.session = null;
-      this.clearTicker();
-      this.end((error as Error).message);
+      this.settle();
+      this.stop();
+      this.events.onFailed((error as Error).message);
     }
   }
 }

@@ -1,11 +1,9 @@
-import { randomUUID } from 'node:crypto';
-import { getLocalLlmCredential } from '@stella/node-shared/storage/llm-credentials';
-import type { PlanInput } from './planner.js';
+import type { Complete, Message } from './brain.js';
 
-const FIREWORKS_URL = 'https://api.fireworks.ai/inference/v1/chat/completions';
-const FIREWORKS_MODEL = 'accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast';
-const REQUEST_TIMEOUT_MS = 8_000;
-const MAX_TOKENS = 256;
+const URL = 'https://api.fireworks.ai/inference/v1/chat/completions';
+const MODEL = 'accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast';
+const FIRST_BYTE_MS = 9_000;
+const MAX_TOKENS = 700;
 
 export class FireworksError extends Error {
   constructor(message: string) {
@@ -14,98 +12,75 @@ export class FireworksError extends Error {
   }
 }
 
-function statusError(status: number): FireworksError {
-  if (status === 401 || status === 403) return new FireworksError('Fireworks API key was rejected.');
-  if (status === 429) return new FireworksError('Fireworks rate limit exceeded. Try again shortly.');
-  if (status >= 500) return new FireworksError('Fireworks service is temporarily unavailable.');
-  return new FireworksError('Fireworks request failed.');
-}
+const refused = (status: number) =>
+  new FireworksError(
+    status === 401 || status === 403
+      ? 'Fireworks didn’t accept the saved key.'
+      : status === 429
+        ? 'Fireworks is busy. Try again in a moment.'
+        : 'Fireworks isn’t answering. Try again in a moment.',
+  );
 
-function extractContent(payload: unknown): string | null {
-  if (typeof payload !== 'object' || payload === null) return null;
-  const choices = (payload as { choices?: unknown }).choices;
-  if (!Array.isArray(choices) || choices.length === 0) return null;
-  const first = choices[0];
-  if (typeof first !== 'object' || first === null) return null;
-  const message = (first as { message?: unknown }).message;
-  if (typeof message !== 'object' || message === null) return null;
-  const content = (message as { content?: unknown }).content;
-  return typeof content === 'string' && content.trim().length > 0 ? content : null;
-}
+const wire = ({ role, text, picture }: Message) => ({
+  role,
+  content: picture
+    ? [
+        { type: 'image_url', image_url: { url: picture } },
+        { type: 'text', text },
+      ]
+    : text,
+});
 
-export function createFireworksCompletion(dataDir: string): PlanInput['complete'] {
-  let activeDirectionKey: string | null = null;
-  let sessionAffinity = '';
-
-  return async (systemPrompt: string, userText: string, signal: AbortSignal): Promise<string> => {
-    signal.throwIfAborted();
-
-    const apiKey = dataDir ? getLocalLlmCredential(dataDir, 'fireworks')?.trim() : '';
-    if (!apiKey) {
-      throw new FireworksError('Fireworks API key is not configured.');
-    }
-
-    const directionKey = userText.split('\n', 1)[0] ?? '';
-    if (directionKey !== activeDirectionKey || !sessionAffinity) {
-      activeDirectionKey = directionKey;
-      sessionAffinity = randomUUID();
-    }
-
-    const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-    const requestSignal = AbortSignal.any([signal, timeoutSignal]);
-
+/** DeepSeek V4.1 Flash 1214 Ultra-fast at low reasoning, streamed. One session keeps to one replica, so its prompt stays cached. */
+export function fireworks(readKey: () => string | undefined): Complete {
+  const affinity = crypto.randomUUID();
+  return async function* (messages, signal) {
+    const key = readKey();
+    if (!key) throw new FireworksError('Add a Fireworks key to use Live control.');
+    const slow = new AbortController();
+    const timer = setTimeout(() => slow.abort(), FIRST_BYTE_MS);
     let response: Response;
     try {
-      response = await fetch(FIREWORKS_URL, {
+      response = await fetch(URL, {
         method: 'POST',
         redirect: 'error',
-        signal: requestSignal,
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${apiKey}`,
-          'x-session-affinity': sessionAffinity,
-        },
+        signal: AbortSignal.any([signal, slow.signal]),
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${key}`, 'x-session-affinity': affinity },
         body: JSON.stringify({
-          model: FIREWORKS_MODEL,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userText },
-          ],
+          model: MODEL,
+          messages: messages.map(wire),
           reasoning_effort: 'low',
           max_tokens: MAX_TOKENS,
           temperature: 0,
-          response_format: { type: 'json_object' },
+          stream: true,
         }),
       });
-    } catch {
+    } catch (error) {
       signal.throwIfAborted();
-      if (timeoutSignal.aborted) {
-        throw new FireworksError('Fireworks request timed out.');
-      }
-      throw new FireworksError('Could not reach Fireworks.');
+      throw slow.signal.aborted ? refused(504) : error instanceof Error ? new FireworksError('Couldn’t reach Fireworks.') : error;
+    } finally {
+      clearTimeout(timer);
     }
-
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => {});
-      throw statusError(response.status);
+    if (!response.ok || !response.body) {
+      await response.body?.cancel().catch(() => undefined);
+      throw refused(response.status);
     }
-
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch {
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for await (const chunk of response.body) {
       signal.throwIfAborted();
-      if (timeoutSignal.aborted) {
-        throw new FireworksError('Fireworks request timed out.');
+      buffer += decoder.decode(chunk, { stream: true });
+      let end = buffer.indexOf('\n');
+      while (end >= 0) {
+        const line = buffer.slice(0, end).trim();
+        buffer = buffer.slice(end + 1);
+        end = buffer.indexOf('\n');
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (data === '[DONE]') return;
+        const piece = (JSON.parse(data) as { choices?: Array<{ delta?: { content?: string | null } }> }).choices?.[0]?.delta?.content;
+        if (piece) yield piece;
       }
-      throw new FireworksError('Fireworks returned an invalid response.');
     }
-
-    signal.throwIfAborted();
-    const content = extractContent(payload);
-    if (!content) {
-      throw new FireworksError('Fireworks returned an empty response.');
-    }
-    return content;
   };
 }

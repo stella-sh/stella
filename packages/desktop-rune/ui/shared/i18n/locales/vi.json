@@ -1077,56 +1077,31 @@
       },
       "liveControl": {
         "title": "Điều khiển trực tiếp",
-        "disclosure": {
-          "window": "Stella làm việc trong một cửa sổ bạn chọn, qua các nút, menu và ô nhập của cửa sổ đó. Màn hình của bạn không bao giờ bị ghi lại.",
-          "ai": "Chỉ dẫn phức tạp hơn sẽ gửi lời bạn nói và tên các điều khiển của cửa sổ tới Stella AI, không bao giờ gửi nội dung trong các ô.",
-          "takeOver": "Chạm chuột hoặc bàn phím để giành lại quyền điều khiển. Esc để dừng."
-        },
         "turnOn": "Bật",
         "notNow": "Để sau",
-        "pickWindow": "Chọn một cửa sổ",
-        "refresh": "Làm mới",
-        "noWindows": "Không có cửa sổ nào để điều khiển",
-        "change": "Đổi",
-        "stopAndClose": "Dừng và đóng",
-        "directPlaceholder": "Stella nên làm gì trong {app}?",
-        "steerPlaceholder": "Điều chỉnh, hoặc nói điều cần thay đổi",
-        "pausedPlaceholder": "Đã tạm dừng. Nói hoặc nhập bước tiếp theo",
-        "listening": "Đang nghe…",
+        "disclosure": {
+          "sees": "Stella nhìn thấy ứng dụng ở phía trước: hình ảnh cửa sổ và văn bản trong đó, kể cả nội dung trong các ô nhập. Không bao giờ thấy mật khẩu, mã xác minh hay số thẻ.",
+          "hears": "Micrô vẫn mở cho đến khi bạn tắt tiếng hoặc dừng.",
+          "sends": "Những gì Stella thấy và nghe được gửi tới AI của Stella, hoặc tới Fireworks nếu bạn đã lưu khóa riêng. Nhấn Esc hai lần để dừng."
+        },
+        "pill": {
+          "starting": "Đang bắt đầu…",
+          "listening": "Đang nghe",
+          "thinking": "Đang suy nghĩ…",
+          "asking": "Đến lượt bạn",
+          "muted": "Đã tắt tiếng",
+          "typing": "Nhắn cho Stella"
+        },
+        "placeholder": "Nói hoặc nhập",
+        "typePlaceholder": "Nhắn cho Stella",
         "directionLabel": "Chỉ dẫn",
-        "voiceOn": "Nói chỉ dẫn",
-        "voiceOff": "Ngừng nghe",
-        "send": "Bắt đầu",
-        "steer": "Điều chỉnh",
-        "pause": "Tạm dừng",
+        "send": "Gửi",
+        "mute": "Tắt tiếng micrô",
+        "unmute": "Bật tiếng micrô",
         "stop": "Dừng",
-        "takeOverHint": "Chuột hoặc bàn phím sẽ giành quyền · Esc để dừng",
-        "confirmTitle": "Stella muốn",
-        "allow": "Cho phép",
-        "deny": "Không",
-        "actions": {
-          "other": "{count} thao tác"
-        },
-        "latency": "{ms} ms",
-        "failed": "Điều khiển trực tiếp không làm được việc đó",
+        "micNeedsSetup": "Hãy thiết lập Đọc chính tả trong Cài đặt để nói. Bạn vẫn có thể nhập chữ.",
         "voiceFailed": "Micrô đã dừng",
-        "phase": {
-          "idle": "Sẵn sàng",
-          "watching": "Đang theo dõi",
-          "acting": "Đang làm",
-          "confirm": "Đang chờ bạn",
-          "paused": "Đã tạm dừng",
-          "done": "Xong",
-          "error": "Đã xảy ra lỗi"
-        },
-        "fireworks": {
-          "label": "Dùng tín dụng Fireworks của tôi",
-          "disclosure": "Chỉ dẫn của bạn và tên các điều khiển của cửa sổ được gửi tới DeepSeek 1214 Ultra-fast trên tài khoản Fireworks của bạn, không bao giờ gửi nội dung trong các ô.",
-          "forget": "Quên khóa",
-          "forgetTitle": "Quên khóa Fireworks của bạn?",
-          "forgetBody": "Stella sẽ xóa khóa đã lưu khỏi máy Mac này. Bạn có thể thêm lại bất cứ lúc nào.",
-          "forgetConfirm": "Quên"
-        }
+        "needsAccess": "Cho phép Stella trong Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Trợ năng, rồi thử lại."
       }
     },
     "media": {

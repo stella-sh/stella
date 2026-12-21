@@ -1092,57 +1092,31 @@
       },
       "liveControl": {
         "title": "Livestyrning",
-        "disclosure": {
-          "window": "Stella arbetar i ett fönster du väljer, via dess knappar, menyer och fält. Din skärm spelas aldrig in.",
-          "ai": "Svårare instruktioner skickar dina ord och fönstrets kontrollnamn till Stella AI, aldrig innehållet i fälten.",
-          "takeOver": "Rör musen eller tangentbordet för att ta över. Esc stoppar."
-        },
         "turnOn": "Slå på",
         "notNow": "Inte nu",
-        "pickWindow": "Välj ett fönster",
-        "refresh": "Uppdatera",
-        "noWindows": "Inga fönster att styra",
-        "change": "Byt",
-        "stopAndClose": "Stoppa och stäng",
-        "directPlaceholder": "Vad ska Stella göra i {app}?",
-        "steerPlaceholder": "Styr, eller säg vad som ska ändras",
-        "pausedPlaceholder": "Pausad. Säg eller skriv vad som händer nu",
-        "listening": "Lyssnar…",
+        "disclosure": {
+          "sees": "Stella ser appen längst fram: en bild av dess fönster och texten i det, även det som står i fälten. Aldrig lösenord, koder eller kortnummer.",
+          "hears": "Mikrofonen är öppen tills du stänger av eller stoppar den.",
+          "sends": "Det Stella ser och hör skickas till Stellas AI, eller till Fireworks om du har sparat en egen nyckel. Tryck på Esc två gånger för att stoppa."
+        },
+        "pill": {
+          "starting": "Startar…",
+          "listening": "Lyssnar",
+          "thinking": "Tänker…",
+          "asking": "Din tur",
+          "muted": "Mikrofon av",
+          "typing": "Skriv till Stella"
+        },
+        "placeholder": "Prata eller skriv",
+        "typePlaceholder": "Skriv till Stella",
         "directionLabel": "Instruktion",
-        "voiceOn": "Tala instruktioner",
-        "voiceOff": "Sluta lyssna",
-        "send": "Kör",
-        "steer": "Styr",
-        "pause": "Pausa",
+        "send": "Skicka",
+        "mute": "Stäng av mikrofonen",
+        "unmute": "Slå på mikrofonen",
         "stop": "Stoppa",
-        "takeOverHint": "Mus eller tangentbord tar över · Esc stoppar",
-        "confirmTitle": "Stella vill",
-        "allow": "Tillåt",
-        "deny": "Nej",
-        "actions": {
-          "one": "{count} åtgärd",
-          "other": "{count} åtgärder"
-        },
-        "latency": "{ms} ms",
-        "failed": "Livestyrningen kunde inte göra det",
+        "micNeedsSetup": "Ställ in diktering i Inställningar för att prata. Du kan fortfarande skriva.",
         "voiceFailed": "Mikrofonen stannade",
-        "phase": {
-          "idle": "Klar",
-          "watching": "Håller koll",
-          "acting": "Arbetar",
-          "confirm": "Väntar på dig",
-          "paused": "Pausad",
-          "done": "Klart",
-          "error": "Något gick fel"
-        },
-        "fireworks": {
-          "label": "Använd mina Fireworks-krediter",
-          "disclosure": "Dina instruktioner och fönstrets kontrollnamn skickas till DeepSeek 1214 Ultra-fast på ditt Fireworks-konto, aldrig innehållet i fälten.",
-          "forget": "Glöm nyckel",
-          "forgetTitle": "Glömma din Fireworks-nyckel?",
-          "forgetBody": "Stella tar bort den sparade nyckeln från den här Macen. Du kan lägga till den igen när som helst.",
-          "forgetConfirm": "Glöm"
-        }
+        "needsAccess": "Tillåt Stella i Systeminställningar → Integritet och säkerhet → Hjälpmedel och försök sedan igen."
       }
     },
     "media": {

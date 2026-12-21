@@ -1,104 +1,182 @@
-import type { LiveState } from '@stella/contracts/desktop/live-control';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import type { LiveHeard, LiveState } from '@stella/contracts/desktop/live-control';
 import type { RuntimeOneShotCompletionRequest } from '@stella/contracts/protocol';
-import { powerMonitor, type BrowserWindow } from '../../host/platform/index.ts';
-import { createLiveControl } from '../services/live-control/controller.js';
+import { getLocalLlmCredential } from '@stella/node-shared/storage/llm-credentials';
+import { powerMonitor } from '../../host/platform/index.ts';
+import type { Complete } from '../services/live-control/brain.js';
+import { fireworks } from '../services/live-control/fireworks.js';
+import { onDoubleEscape } from '../services/live-control/keys.js';
+import { createLiveSession } from '../services/live-control/session.js';
 import { hasMacPermission, requestMacPermission } from '../utils/macos-permissions.js';
-import { fromWindow, subscribe, type Caller } from './define.js';
+import type { LiveWindow } from '../windows/live-window.js';
+import type { OverlayWindowController } from '../windows/overlay-window.js';
+import { fromWindow, notifyFromWindow, subscribe, type Caller } from './define.js';
 import { liveControlChanged } from './events.js';
+import { applyShortcutRegistration } from './shortcut-registration.js';
+import { t } from '../services/i18n-service.js';
 
 type Runner = {
   runOneShotCompletion(request: RuntimeOneShotCompletionRequest): Promise<{ text: string }>;
   cancelOneShotCompletion(request: { requestId: string }): Promise<unknown>;
 };
 
-export const createLiveControlApi = (options: {
+type Options = {
   getDataDir: () => string | null;
-  getFullWindow: () => BrowserWindow | null;
+  getMainContents: () => unknown;
   getRunner: () => Runner | null;
-}) => {
-  let owner: BrowserWindow | undefined;
-  let permissionRequest = 0;
-  const visible = () => !!owner && owner === options.getFullWindow() && !owner.isDestroyed() && owner.isVisible();
-  const changed = (state: LiveState) => {
-    if (owner && !owner.isDestroyed()) liveControlChanged.send(owner.webContents, state);
+  getOverlay: () => OverlayWindowController | null;
+  window: LiveWindow;
+};
+
+export const LIVE_CONTROL_SHORTCUT = 'Control+Shift+Space';
+
+/** Raised when what Live control may see or send changes, so people are told again. */
+const CONSENT = 2;
+const CONSENT_FILE = 'live-control.json';
+
+export const createLiveControlApi = (options: Options) => {
+  let unwatch: (() => void) | null = null;
+  let shown = false;
+
+  const consentPath = () => {
+    const dir = options.getDataDir();
+    return dir ? path.join(dir, CONSENT_FILE) : null;
   };
-  const session = createLiveControl({
-    changed,
-    getDataDir: options.getDataDir,
-    available: visible,
-    complete: async (systemPrompt, userText, signal) => {
-      signal.throwIfAborted();
+
+  /** The person's Fireworks key when they saved one, else Stella's own quick model. */
+  const complete = (): Complete => {
+    const dir = options.getDataDir();
+    const key = () => (dir ? getLocalLlmCredential(dir, 'fireworks')?.trim() || undefined : undefined);
+    if (key()) return fireworks(key);
+    return async function* (messages, signal) {
       const runner = options.getRunner();
       if (!runner) throw new Error('Stella isn’t ready yet.');
       const requestId = crypto.randomUUID();
-      const cancel = () => { void runner.cancelOneShotCompletion({ requestId }).catch(() => {}); };
+      const cancel = () => void runner.cancelOneShotCompletion({ requestId }).catch(() => undefined);
       signal.addEventListener('abort', cancel, { once: true });
       try {
-        const result = await runner.runOneShotCompletion({
-          agentType: 'general', systemPrompt, userText, requestId, reasoningEffort: 'low',
-          maxOutputTokens: 180, allowTrial: true,
+        const [system, ...rest] = messages;
+        const { text } = await runner.runOneShotCompletion({
+          agentType: 'general',
+          systemPrompt: system!.text,
+          userText: rest.map((m) => `${m.role === 'assistant' ? 'YOU ANSWERED' : 'THEN'}\n${m.text}`).join('\n\n'),
+          requestId,
+          reasoningEffort: 'low',
+          maxOutputTokens: 500,
+          allowTrial: true,
         });
-        return result.text;
+        yield `${text}\n`;
       } finally {
         signal.removeEventListener('abort', cancel);
       }
-    },
-  });
-  const end = () => {
-    ++permissionRequest;
-    owner?.off('hide', end);
-    owner?.off('closed', end);
-    owner?.off('minimize', end);
-    owner?.webContents.off('did-finish-load', end);
-    powerMonitor.off('lock-screen', end);
-    powerMonitor.off('suspend', end);
-    const cleanup = session.dispose();
-    owner = undefined;
-    return cleanup;
+    };
   };
-  // Never expose the window chooser, control capability, or confirmation
-  // tickets to a View, companion, task, web origin or another device.
-  function local(caller: Caller) {
-    const full = options.getFullWindow();
-    if (process.platform !== 'darwin' || !full || full.isDestroyed() || full.webContents !== caller.sender) {
-      throw new Error('Use Live control from Stella’s main window on this Mac.');
-    }
-    if (owner !== full) {
-      if (owner) void end();
-      owner = full;
-      owner.on('hide', end);
-      owner.on('closed', end);
-      owner.on('minimize', end);
-      owner.webContents.on('did-finish-load', end);
-      powerMonitor.on('lock-screen', end);
-      powerMonitor.on('suspend', end);
-    }
-    return session;
+
+  const changed = (state: LiveState) => {
+    options.window.send(state);
+    options.getOverlay()?.sendLive(state);
+    if (state.status !== 'off' || !shown) return;
+    shown = false;
+    unwatch?.();
+    unwatch = null;
+    powerMonitor.off('lock-screen', close);
+    powerMonitor.off('suspend', close);
+    // Long enough for the orb to leave.
+    setTimeout(() => {
+      if (shown) return;
+      options.window.hide();
+      options.getOverlay()?.endLive();
+    }, 420);
+  };
+
+  const session = createLiveSession({
+    changed,
+    complete,
+    consented: () => {
+      const file = consentPath();
+      try {
+        return !!file && existsSync(file) && (JSON.parse(readFileSync(file, 'utf8')) as { consent?: number }).consent === CONSENT;
+      } catch {
+        return false;
+      }
+    },
+    consent: () => {
+      const file = consentPath();
+      if (file) writeFileSync(file, `${JSON.stringify({ consent: CONSENT })}\n`);
+    },
+    home: () => options.window.home(),
+    only: process.env.RUNE_LIVE_CONTROL_ONLY || undefined,
+  });
+  function close() {
+    void session.close();
   }
+
+  const open = async () => {
+    if (process.platform !== 'darwin') return session.status();
+    if (session.status().status !== 'off') return session.status();
+    if (!hasMacPermission('accessibility') && !(await requestMacPermission('accessibility')).granted) {
+      throw new Error(t('app.chat.liveControl.needsAccess'));
+    }
+    shown = true;
+    await Promise.all([options.window.show(), options.getOverlay()?.startLive()]);
+    unwatch = onDoubleEscape(close);
+    powerMonitor.on('lock-screen', close);
+    powerMonitor.on('suspend', close);
+    return session.open({ mic: true, field: true });
+  };
+
+  /** One key in any app: starts Live control, and once it runs opens or closes the talk-or-type field. */
+  const summon = () => {
+    const state = session.status();
+    if (state.status === 'off') return void open().catch((error: unknown) => console.warn('[live-control]', error));
+    if (!state.needsConsent) session.set({ field: !state.field });
+  };
+
+  if (process.platform === 'darwin') {
+    applyShortcutRegistration({
+      label: 'live-control',
+      displayLabelKey: 'app.chat.liveControl.title',
+      requestedShortcut: LIVE_CONTROL_SHORTCUT,
+      currentShortcut: '',
+      callback: summon,
+    });
+  }
+
+  // Stella's own windows on this Mac only: never a View, a web page, a task or another device.
+  const own = <A extends unknown[], R>(run: (...args: A) => R) =>
+    (caller: Caller, ...args: A): R => {
+      if (caller.sender !== options.window.contents && caller.sender !== options.getOverlay()?.getWebContents() && caller.sender !== options.getMainContents()) {
+        throw new Error('Live control answers only Stella’s own windows.');
+      }
+      return run(...args);
+    };
+
   return {
-    dispose: end,
-    api: { liveControl: {
-      windows: fromWindow(async (caller) => {
-        local(caller);
-        const request = ++permissionRequest;
-        if (!hasMacPermission('accessibility') && !(await requestMacPermission('accessibility')).granted) {
-          throw new Error('Allow Stella in System Settings → Privacy & Security → Accessibility, then refresh.');
-        }
-        if (request !== permissionRequest || !visible()) return [];
-        return session.windows();
-      }),
-      listen: fromWindow((caller, data: { windowId: number }) => local(caller).listen(data?.windowId)),
-      unlisten: fromWindow((caller, data: { lease: string }) => local(caller).unlisten(data?.lease)),
-      direct: fromWindow((caller, data: { windowId: number; direction: string; fireworks?: boolean; voiceLease?: string }) =>
-        local(caller).direct(data?.windowId, data?.direction, data?.fireworks === true, data?.voiceLease)),
-      confirm: fromWindow((caller, data: { ticket: string }) => local(caller).confirm(data?.ticket)),
-      pause: fromWindow(caller => local(caller).pause()),
-      stop: fromWindow(caller => {
-        ++permissionRequest;
-        return local(caller).stop();
-      }),
-      status: fromWindow(caller => local(caller).status()),
-      onChanged: subscribe(liveControlChanged),
-    } },
+    dispose: async () => {
+      await session.close();
+      options.window.destroy();
+    },
+    api: {
+      liveControl: {
+        status: fromWindow(own(() => session.status())),
+        open: fromWindow(own(open)),
+        close: fromWindow(own(close)),
+        accept: notifyFromWindow(own(() => session.accept())),
+        hear: notifyFromWindow(own((heard: LiveHeard) => session.hear(heard))),
+        anticipate: notifyFromWindow(own((text: string) => session.anticipate(text))),
+        listening: notifyFromWindow(own(() => session.listening())),
+        set: notifyFromWindow(own((patch: { muted?: boolean; mic?: boolean; field?: boolean }) => session.set(patch))),
+        fail: notifyFromWindow(own((problem: string) => session.fail(problem))),
+        clearMarks: notifyFromWindow(own(() => session.clear())),
+        setInteractive: notifyFromWindow(own((on: boolean) => options.window.setInteractive(on))),
+        setTyping: notifyFromWindow(own((on: boolean) => options.window.setTyping(on))),
+        setOrb: notifyFromWindow(own((fraction: number) => {
+          options.window.setOrb(fraction);
+          session.moved();
+        })),
+        onChanged: subscribe(liveControlChanged),
+      },
+    },
   };
 };

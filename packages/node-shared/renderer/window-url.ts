@@ -1,11 +1,12 @@
 import { isLowMemoryWindowsDevice } from "../shared/resource-profile.js";
 import { RENDERER_ORIGIN } from "./origin.js";
 
-export type WindowLoadMode = "full" | "overlay" | "companion" | "companion-panel";
+export type WindowLoadMode = "full" | "overlay" | "companion" | "companion-panel" | "live";
 
 const getWindowEntryFile = (windowMode: WindowLoadMode) => {
   switch (windowMode) {
     case "overlay":
+    case "live":
       return "overlay.html";
     case "companion":
     case "companion-panel":

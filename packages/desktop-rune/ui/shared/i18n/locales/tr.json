@@ -1092,57 +1092,31 @@
       },
       "liveControl": {
         "title": "Canlı kontrol",
-        "disclosure": {
-          "window": "Stella seçtiğiniz tek bir pencerede, düğmeleri, menüleri ve alanları üzerinden çalışır. Ekranınız asla kaydedilmez.",
-          "ai": "Zor yönergeler sözlerinizi ve pencerenin denetim adlarını Stella AI'ya gönderir, alanların içeriğini asla göndermez.",
-          "takeOver": "Kontrolü almak için fareye veya klavyeye dokunun. Esc durdurur."
-        },
         "turnOn": "Aç",
         "notNow": "Şimdi değil",
-        "pickWindow": "Bir pencere seçin",
-        "refresh": "Yenile",
-        "noWindows": "Kontrol edilecek pencere yok",
-        "change": "Değiştir",
-        "stopAndClose": "Durdur ve kapat",
-        "directPlaceholder": "Stella {app} içinde ne yapsın?",
-        "steerPlaceholder": "Yön verin veya neyin değişeceğini söyleyin",
-        "pausedPlaceholder": "Duraklatıldı. Sırada ne olduğunu söyleyin veya yazın",
-        "listening": "Dinliyor…",
+        "disclosure": {
+          "sees": "Stella öndeki uygulamayı görür: penceresinin görüntüsünü ve alanlarında yazanlar dahil içindeki metni. Parolaları, kodları veya kart numaralarını asla görmez.",
+          "hears": "Mikrofon, siz kapatana veya durdurana kadar açık kalır.",
+          "sends": "Stella’nın gördükleri ve duydukları Stella’nın yapay zekâsına, kendi anahtarınızı kaydettiyseniz Fireworks’e gider. Durdurmak için Esc’ye iki kez basın."
+        },
+        "pill": {
+          "starting": "Başlatılıyor…",
+          "listening": "Dinliyor",
+          "thinking": "Düşünüyor…",
+          "asking": "Sıra sizde",
+          "muted": "Mikrofon kapalı",
+          "typing": "Stella’ya yazın"
+        },
+        "placeholder": "Konuşun veya yazın",
+        "typePlaceholder": "Stella’ya yazın",
         "directionLabel": "Yönerge",
-        "voiceOn": "Sesle yönerge ver",
-        "voiceOff": "Dinlemeyi durdur",
-        "send": "Başlat",
-        "steer": "Yön ver",
-        "pause": "Duraklat",
+        "send": "Gönder",
+        "mute": "Mikrofonu kapat",
+        "unmute": "Mikrofonu aç",
         "stop": "Durdur",
-        "takeOverHint": "Fare veya klavye kontrolü alır · Esc durdurur",
-        "confirmTitle": "Stella şunu yapmak istiyor",
-        "allow": "İzin ver",
-        "deny": "Hayır",
-        "actions": {
-          "one": "{count} işlem",
-          "other": "{count} işlem"
-        },
-        "latency": "{ms} ms",
-        "failed": "Canlı kontrol bunu yapamadı",
+        "micNeedsSetup": "Konuşmak için Ayarlar’dan Dikte’yi ayarlayın. Yine de yazabilirsiniz.",
         "voiceFailed": "Mikrofon durdu",
-        "phase": {
-          "idle": "Hazır",
-          "watching": "İzliyor",
-          "acting": "Çalışıyor",
-          "confirm": "Sizi bekliyor",
-          "paused": "Duraklatıldı",
-          "done": "Bitti",
-          "error": "Bir şeyler ters gitti"
-        },
-        "fireworks": {
-          "label": "Fireworks kredilerimi kullan",
-          "disclosure": "Yönergeleriniz ve pencerenin denetim adları Fireworks hesabınızdaki DeepSeek 1214 Ultra-fast'e gider, alanların içeriği asla gitmez.",
-          "forget": "Anahtarı unut",
-          "forgetTitle": "Fireworks anahtarınız unutulsun mu?",
-          "forgetBody": "Stella kayıtlı anahtarı bu Mac'ten kaldırır. İstediğiniz zaman yeniden ekleyebilirsiniz.",
-          "forgetConfirm": "Unut"
-        }
+        "needsAccess": "Sistem Ayarları → Gizlilik ve Güvenlik → Erişilebilirlik bölümünde Stella’ya izin verin, ardından tekrar deneyin."
       }
     },
     "media": {

@@ -1122,59 +1122,31 @@
       },
       "liveControl": {
         "title": "Sterowanie na żywo",
-        "disclosure": {
-          "window": "Stella działa w jednym wybranym oknie, za pomocą jego przycisków, menu i pól. Twój ekran nigdy nie jest nagrywany.",
-          "ai": "Trudniejsze polecenia wysyłają do Stella AI Twoje słowa i nazwy kontrolek okna, nigdy zawartość pól.",
-          "takeOver": "Dotknij myszy lub klawiatury, aby przejąć sterowanie. Esc zatrzymuje."
-        },
         "turnOn": "Włącz",
         "notNow": "Nie teraz",
-        "pickWindow": "Wybierz okno",
-        "refresh": "Odśwież",
-        "noWindows": "Brak okien do sterowania",
-        "change": "Zmień",
-        "stopAndClose": "Zatrzymaj i zamknij",
-        "directPlaceholder": "Co Stella ma zrobić w {app}?",
-        "steerPlaceholder": "Pokieruj albo powiedz, co zmienić",
-        "pausedPlaceholder": "Wstrzymano. Powiedz lub wpisz, co dalej",
-        "listening": "Słucham…",
+        "disclosure": {
+          "sees": "Stella widzi aplikację na pierwszym planie: obraz jej okna i tekst w nim, także zawartość pól. Nigdy haseł, kodów ani numerów kart.",
+          "hears": "Mikrofon pozostaje włączony, dopóki go nie wyciszysz lub nie zatrzymasz.",
+          "sends": "To, co Stella widzi i słyszy, trafia do AI Stelli albo do Fireworks, jeśli masz zapisany własny klucz. Naciśnij dwukrotnie Esc, aby zatrzymać."
+        },
+        "pill": {
+          "starting": "Uruchamianie…",
+          "listening": "Słucham",
+          "thinking": "Myślę…",
+          "asking": "Twoja kolej",
+          "muted": "Wyciszono",
+          "typing": "Napisz do Stelli"
+        },
+        "placeholder": "Mów lub pisz",
+        "typePlaceholder": "Napisz do Stelli",
         "directionLabel": "Polecenie",
-        "voiceOn": "Mów polecenia",
-        "voiceOff": "Przestań słuchać",
-        "send": "Wykonaj",
-        "steer": "Pokieruj",
-        "pause": "Wstrzymaj",
+        "send": "Wyślij",
+        "mute": "Wycisz",
+        "unmute": "Wyłącz wyciszenie",
         "stop": "Zatrzymaj",
-        "takeOverHint": "Mysz lub klawiatura przejmuje sterowanie · Esc zatrzymuje",
-        "confirmTitle": "Stella chce",
-        "allow": "Zezwól",
-        "deny": "Nie",
-        "actions": {
-          "one": "{count} działanie",
-          "few": "{count} działania",
-          "many": "{count} działań",
-          "other": "{count} działania"
-        },
-        "latency": "{ms} ms",
-        "failed": "Sterowanie na żywo nie mogło tego zrobić",
+        "micNeedsSetup": "Aby mówić, skonfiguruj dyktowanie w Ustawieniach. Nadal możesz pisać.",
         "voiceFailed": "Mikrofon się zatrzymał",
-        "phase": {
-          "idle": "Gotowe",
-          "watching": "Obserwuje",
-          "acting": "Pracuje",
-          "confirm": "Czeka na Ciebie",
-          "paused": "Wstrzymano",
-          "done": "Gotowe",
-          "error": "Coś poszło nie tak"
-        },
-        "fireworks": {
-          "label": "Użyj moich kredytów Fireworks",
-          "disclosure": "Twoje polecenia i nazwy kontrolek okna trafiają do DeepSeek 1214 Ultra-fast na Twoim koncie Fireworks, nigdy zawartość pól.",
-          "forget": "Zapomnij klucz",
-          "forgetTitle": "Zapomnieć klucz Fireworks?",
-          "forgetBody": "Stella usunie zapisany klucz z tego Maca. W każdej chwili możesz dodać go ponownie.",
-          "forgetConfirm": "Zapomnij"
-        }
+        "needsAccess": "Zezwól Stelli na dostęp: Ustawienia systemowe → Prywatność i ochrona → Dostępność, a potem spróbuj ponownie."
       }
     },
     "media": {

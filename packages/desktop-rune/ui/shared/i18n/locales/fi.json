@@ -1092,57 +1092,31 @@
       },
       "liveControl": {
         "title": "Live-ohjaus",
-        "disclosure": {
-          "window": "Stella toimii yhdessä valitsemassasi ikkunassa sen painikkeiden, valikoiden ja kenttien kautta. Näyttöäsi ei koskaan tallenneta.",
-          "ai": "Vaikeammat ohjeet lähettävät sanasi ja ikkunan säädinten nimet Stella AI:lle, ei koskaan kenttien sisältöä.",
-          "takeOver": "Kosketa hiirtä tai näppäimistöä ottaaksesi ohjat. Esc pysäyttää."
-        },
         "turnOn": "Ota käyttöön",
         "notNow": "Ei nyt",
-        "pickWindow": "Valitse ikkuna",
-        "refresh": "Päivitä",
-        "noWindows": "Ei ohjattavia ikkunoita",
-        "change": "Vaihda",
-        "stopAndClose": "Pysäytä ja sulje",
-        "directPlaceholder": "Mitä Stellan pitäisi tehdä sovelluksessa {app}?",
-        "steerPlaceholder": "Ohjaa tai kerro, mitä muutetaan",
-        "pausedPlaceholder": "Tauolla. Sano tai kirjoita, mitä seuraavaksi",
-        "listening": "Kuuntelee…",
+        "disclosure": {
+          "sees": "Stella näkee etualalla olevan sovelluksen: kuvan sen ikkunasta ja ikkunassa olevan tekstin, myös kenttien sisällön. Ei koskaan salasanoja, koodeja tai korttien numeroita.",
+          "hears": "Mikrofoni pysyy auki, kunnes mykistät tai pysäytät sen.",
+          "sends": "Se, mitä Stella näkee ja kuulee, menee Stellan tekoälylle tai Fireworksille, jos olet tallentanut oman avaimesi. Pysäytä painamalla Esc kahdesti."
+        },
+        "pill": {
+          "starting": "Aloitetaan…",
+          "listening": "Kuuntelee",
+          "thinking": "Miettii…",
+          "asking": "Sinun vuorosi",
+          "muted": "Mykistetty",
+          "typing": "Kirjoita Stellalle"
+        },
+        "placeholder": "Puhu tai kirjoita",
+        "typePlaceholder": "Kirjoita Stellalle",
         "directionLabel": "Ohje",
-        "voiceOn": "Puhu ohjeet",
-        "voiceOff": "Lopeta kuuntelu",
-        "send": "Aloita",
-        "steer": "Ohjaa",
-        "pause": "Tauko",
+        "send": "Lähetä",
+        "mute": "Mykistä",
+        "unmute": "Poista mykistys",
         "stop": "Pysäytä",
-        "takeOverHint": "Hiiri tai näppäimistö ottaa ohjat · Esc pysäyttää",
-        "confirmTitle": "Stella haluaa",
-        "allow": "Salli",
-        "deny": "Ei",
-        "actions": {
-          "one": "{count} toiminto",
-          "other": "{count} toimintoa"
-        },
-        "latency": "{ms} ms",
-        "failed": "Live-ohjaus ei pystynyt siihen",
+        "micNeedsSetup": "Ota sanelu käyttöön Asetuksissa, jos haluat puhua. Voit silti kirjoittaa.",
         "voiceFailed": "Mikrofoni pysähtyi",
-        "phase": {
-          "idle": "Valmiina",
-          "watching": "Seuraa",
-          "acting": "Työskentelee",
-          "confirm": "Odottaa sinua",
-          "paused": "Tauolla",
-          "done": "Valmis",
-          "error": "Jokin meni pieleen"
-        },
-        "fireworks": {
-          "label": "Käytä Fireworks-krediittejäni",
-          "disclosure": "Ohjeesi ja ikkunan säädinten nimet menevät DeepSeek 1214 Ultra-fastille Fireworks-tililläsi, ei koskaan kenttien sisältöä.",
-          "forget": "Unohda avain",
-          "forgetTitle": "Unohdetaanko Fireworks-avaimesi?",
-          "forgetBody": "Stella poistaa tallennetun avaimen tästä Macista. Voit lisätä sen uudelleen milloin tahansa.",
-          "forgetConfirm": "Unohda"
-        }
+        "needsAccess": "Salli Stella kohdassa Järjestelmäasetukset → Tietosuoja ja suojaus → Käyttöapu ja yritä sitten uudelleen."
       }
     },
     "media": {

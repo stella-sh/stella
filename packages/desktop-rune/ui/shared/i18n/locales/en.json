@@ -1092,57 +1092,31 @@
       },
       "liveControl": {
         "title": "Live control",
-        "disclosure": {
-          "window": "Stella works in one window you pick, through its buttons, menus and fields. Your screen is never recorded.",
-          "ai": "Harder directions send your words and the window's control names to Stella AI, never what's in its fields.",
-          "takeOver": "Touch the mouse or keyboard to take over. Esc stops."
-        },
         "turnOn": "Turn on",
         "notNow": "Not now",
-        "pickWindow": "Pick a window",
-        "refresh": "Refresh",
-        "noWindows": "No windows to control",
-        "change": "Change",
-        "stopAndClose": "Stop and close",
-        "directPlaceholder": "What should Stella do in {app}?",
-        "steerPlaceholder": "Steer, or say what to change",
-        "pausedPlaceholder": "Paused. Say or type what next",
-        "listening": "Listening…",
+        "disclosure": {
+          "sees": "Stella sees the app in front: a picture of its window and the text in it, including what’s in its fields. Never passwords, codes or card numbers.",
+          "hears": "The microphone stays open until you mute or stop it.",
+          "sends": "What Stella sees and hears goes to Stella’s AI, or to Fireworks when you’ve saved your own key. Press Esc twice to stop."
+        },
+        "pill": {
+          "starting": "Starting…",
+          "listening": "Listening",
+          "thinking": "Thinking…",
+          "asking": "Your turn",
+          "muted": "Muted",
+          "typing": "Type to Stella"
+        },
+        "placeholder": "Talk or type",
+        "typePlaceholder": "Type to Stella",
         "directionLabel": "Direction",
-        "voiceOn": "Speak directions",
-        "voiceOff": "Stop listening",
-        "send": "Go",
-        "steer": "Steer",
-        "pause": "Pause",
+        "send": "Send",
+        "mute": "Mute",
+        "unmute": "Unmute",
         "stop": "Stop",
-        "takeOverHint": "Mouse or keyboard takes over · Esc stops",
-        "confirmTitle": "Stella wants to",
-        "allow": "Allow",
-        "deny": "Don't",
-        "actions": {
-          "one": "{count} action",
-          "other": "{count} actions"
-        },
-        "latency": "{ms} ms",
-        "failed": "Live control couldn't do that",
+        "micNeedsSetup": "Set up dictation in Settings to talk. You can still type.",
         "voiceFailed": "The microphone stopped",
-        "phase": {
-          "idle": "Ready",
-          "watching": "Watching",
-          "acting": "Working",
-          "confirm": "Waiting for you",
-          "paused": "Paused",
-          "done": "Done",
-          "error": "Something went wrong"
-        },
-        "fireworks": {
-          "label": "Use my Fireworks credits",
-          "disclosure": "Your directions and the window's control names go to DeepSeek 1214 Ultra-fast on your Fireworks account, never what's in its fields.",
-          "forget": "Forget key",
-          "forgetTitle": "Forget your Fireworks key?",
-          "forgetBody": "Stella removes the saved key from this Mac. You can add it again anytime.",
-          "forgetConfirm": "Forget"
-        }
+        "needsAccess": "Allow Stella in System Settings → Privacy & Security → Accessibility, then try again."
       }
     },
     "media": {

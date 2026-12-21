@@ -1122,59 +1122,31 @@
       },
       "liveControl": {
         "title": "Živé ovládání",
-        "disclosure": {
-          "window": "Stella pracuje v jednom okně, které vyberete, pomocí jeho tlačítek, nabídek a polí. Vaše obrazovka se nikdy nenahrává.",
-          "ai": "Složitější pokyny posílají Stella AI vaše slova a názvy ovládacích prvků okna, nikdy obsah jeho polí.",
-          "takeOver": "Dotkněte se myši nebo klávesnice a převezmete řízení. Esc zastaví."
-        },
         "turnOn": "Zapnout",
         "notNow": "Teď ne",
-        "pickWindow": "Vyberte okno",
-        "refresh": "Obnovit",
-        "noWindows": "Žádná okna k ovládání",
-        "change": "Změnit",
-        "stopAndClose": "Zastavit a zavřít",
-        "directPlaceholder": "Co má Stella udělat v {app}?",
-        "steerPlaceholder": "Usměrněte ji, nebo řekněte, co změnit",
-        "pausedPlaceholder": "Pozastaveno. Řekněte nebo napište, co dál",
-        "listening": "Poslouchám…",
+        "disclosure": {
+          "sees": "Stella vidí aplikaci v popředí: obrázek jejího okna a text v něm, včetně obsahu polí. Nikdy hesla, kódy ani čísla karet.",
+          "hears": "Mikrofon zůstává zapnutý, dokud ho neztlumíte nebo nezastavíte.",
+          "sends": "Co Stella vidí a slyší, jde do AI Stelly, nebo do Fireworks, pokud máte uložený vlastní klíč. Zastavíte dvojím stisknutím Esc."
+        },
+        "pill": {
+          "starting": "Spouštím…",
+          "listening": "Poslouchám",
+          "thinking": "Přemýšlím…",
+          "asking": "Jste na řadě",
+          "muted": "Ztlumeno",
+          "typing": "Napište Stelle"
+        },
+        "placeholder": "Mluvte nebo pište",
+        "typePlaceholder": "Napište Stelle",
         "directionLabel": "Pokyn",
-        "voiceOn": "Mluvené pokyny",
-        "voiceOff": "Přestat poslouchat",
-        "send": "Spustit",
-        "steer": "Usměrnit",
-        "pause": "Pozastavit",
+        "send": "Odeslat",
+        "mute": "Ztlumit",
+        "unmute": "Zrušit ztlumení",
         "stop": "Zastavit",
-        "takeOverHint": "Myš nebo klávesnice převezme řízení · Esc zastaví",
-        "confirmTitle": "Stella chce",
-        "allow": "Povolit",
-        "deny": "Ne",
-        "actions": {
-          "one": "{count} akce",
-          "few": "{count} akce",
-          "many": "{count} akce",
-          "other": "{count} akcí"
-        },
-        "latency": "{ms} ms",
-        "failed": "Živé ovládání to nedokázalo",
+        "micNeedsSetup": "Chcete-li mluvit, nastavte v Nastavení diktování. Psát můžete i tak.",
         "voiceFailed": "Mikrofon se zastavil",
-        "phase": {
-          "idle": "Připraveno",
-          "watching": "Sleduje",
-          "acting": "Pracuje",
-          "confirm": "Čeká na vás",
-          "paused": "Pozastaveno",
-          "done": "Hotovo",
-          "error": "Něco se pokazilo"
-        },
-        "fireworks": {
-          "label": "Použít můj kredit Fireworks",
-          "disclosure": "Vaše pokyny a názvy ovládacích prvků okna jdou do DeepSeek 1214 Ultra-fast na vašem účtu Fireworks, nikdy obsah jeho polí.",
-          "forget": "Zapomenout klíč",
-          "forgetTitle": "Zapomenout klíč Fireworks?",
-          "forgetBody": "Stella odstraní uložený klíč z tohoto Macu. Kdykoli ho můžete přidat znovu.",
-          "forgetConfirm": "Zapomenout"
-        }
+        "needsAccess": "Povolte Stellu v Nastavení systému → Soukromí a zabezpečení → Zpřístupnění a zkuste to znovu."
       }
     },
     "media": {

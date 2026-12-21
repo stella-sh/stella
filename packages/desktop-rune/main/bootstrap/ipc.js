@@ -12,6 +12,7 @@ import { createCaptureApi } from "../api/capture.js";
 import { createCloudHomeSyncApi } from "../api/cloud-home-sync.js";
 import { createMemorySyncApi } from "../api/memory-sync.js";
 import { createLiveControlApi } from "../api/live-control.js";
+import { LiveWindow } from "../windows/live-window.js";
 import { createMeetingCaptureApi } from "../api/meeting-capture.js";
 import { createDisplayApi } from "../api/display.js";
 import { createLocalChatApi } from "../api/local-chat.js";
@@ -384,8 +385,13 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
     });
     const liveControl = createLiveControlApi({
         getDataDir: lifecycle.getStellaDataDir,
-        getFullWindow: () => state.windowManager?.getFullWindow() ?? null,
+        getMainContents: () => state.windowManager?.getFullWindow()?.webContents ?? null,
         getRunner: () => lifecycle.getRunner(),
+        getOverlay: () => state.overlayController ?? null,
+        window: new LiveWindow({
+            sessionPartition: config.sessionPartition,
+            setupExternalLinkHandlers: (window) => services.externalLinkService.setupExternalLinkHandlers(window),
+        }),
     });
     state.processRuntime.registerCleanup("before-quit", "live-control", liveControl.dispose);
     const meetingCaptureApi = createMeetingCaptureApi({

@@ -1107,58 +1107,31 @@
       },
       "liveControl": {
         "title": "Control live",
-        "disclosure": {
-          "window": "Stella lucrează într-o fereastră aleasă de tine, prin butoanele, meniurile și câmpurile ei. Ecranul tău nu este înregistrat niciodată.",
-          "ai": "Indicațiile mai dificile trimit cuvintele tale și numele controalelor ferestrei către Stella AI, niciodată conținutul câmpurilor.",
-          "takeOver": "Atinge mouse-ul sau tastatura ca să preiei controlul. Esc oprește."
-        },
         "turnOn": "Activează",
         "notNow": "Nu acum",
-        "pickWindow": "Alege o fereastră",
-        "refresh": "Reîmprospătează",
-        "noWindows": "Nicio fereastră de controlat",
-        "change": "Schimbă",
-        "stopAndClose": "Oprește și închide",
-        "directPlaceholder": "Ce să facă Stella în {app}?",
-        "steerPlaceholder": "Corectează direcția sau spune ce să schimbe",
-        "pausedPlaceholder": "Pe pauză. Spune sau scrie ce urmează",
-        "listening": "Ascultă…",
+        "disclosure": {
+          "sees": "Stella vede aplicația din prim-plan: o imagine a ferestrei și textul din ea, inclusiv ce se află în câmpuri. Niciodată parole, coduri sau numere de card.",
+          "hears": "Microfonul rămâne deschis până când îl dezactivezi sau îl oprești.",
+          "sends": "Ce vede și aude Stella ajunge la AI-ul Stellei sau la Fireworks, dacă ți-ai salvat propria cheie. Apasă Esc de două ori ca să oprești."
+        },
+        "pill": {
+          "starting": "Se pornește…",
+          "listening": "Ascultă",
+          "thinking": "Se gândește…",
+          "asking": "Rândul tău",
+          "muted": "Microfon dezactivat",
+          "typing": "Scrie-i Stellei"
+        },
+        "placeholder": "Vorbește sau scrie",
+        "typePlaceholder": "Scrie-i Stellei",
         "directionLabel": "Indicație",
-        "voiceOn": "Indicații vocale",
-        "voiceOff": "Nu mai asculta",
-        "send": "Pornește",
-        "steer": "Corectează",
-        "pause": "Pauză",
+        "send": "Trimite",
+        "mute": "Dezactivează microfonul",
+        "unmute": "Activează microfonul",
         "stop": "Oprește",
-        "takeOverHint": "Mouse-ul sau tastatura preia controlul · Esc oprește",
-        "confirmTitle": "Stella vrea să",
-        "allow": "Permite",
-        "deny": "Nu",
-        "actions": {
-          "one": "{count} acțiune",
-          "few": "{count} acțiuni",
-          "other": "{count} de acțiuni"
-        },
-        "latency": "{ms} ms",
-        "failed": "Controlul live nu a putut face asta",
+        "micNeedsSetup": "Ca să vorbești, configurează dictarea în Setări. Poți scrie în continuare.",
         "voiceFailed": "Microfonul s-a oprit",
-        "phase": {
-          "idle": "Gata",
-          "watching": "Urmărește",
-          "acting": "Lucrează",
-          "confirm": "Te așteaptă",
-          "paused": "Pe pauză",
-          "done": "Gata",
-          "error": "Ceva n-a mers"
-        },
-        "fireworks": {
-          "label": "Folosește creditele mele Fireworks",
-          "disclosure": "Indicațiile tale și numele controalelor ferestrei ajung la DeepSeek 1214 Ultra-fast în contul tău Fireworks, niciodată conținutul câmpurilor.",
-          "forget": "Uită cheia",
-          "forgetTitle": "Uiți cheia Fireworks?",
-          "forgetBody": "Stella elimină cheia salvată de pe acest Mac. O poți adăuga din nou oricând.",
-          "forgetConfirm": "Uită"
-        }
+        "needsAccess": "Permite accesul pentru Stella în Configurări sistem → Intimitate și securitate → Accesibilitate, apoi încearcă din nou."
       }
     },
     "media": {

@@ -1077,56 +1077,31 @@
       },
       "liveControl": {
         "title": "ライブ操作",
-        "disclosure": {
-          "window": "Stella は選んだウィンドウ 1 つの中で、ボタン・メニュー・入力欄を使って操作します。画面が録画されることはありません。",
-          "ai": "複雑な指示では、あなたの言葉とウィンドウのコントロール名が Stella AI に送られます。入力欄の内容は送られません。",
-          "takeOver": "マウスかキーボードに触れるとすぐに操作が戻ります。Esc で停止します。"
-        },
         "turnOn": "オンにする",
         "notNow": "今はしない",
-        "pickWindow": "ウィンドウを選択",
-        "refresh": "更新",
-        "noWindows": "操作できるウィンドウがありません",
-        "change": "変更",
-        "stopAndClose": "停止して閉じる",
-        "directPlaceholder": "{app} で Stella に何をさせますか?",
-        "steerPlaceholder": "軌道修正するか、変えたいことを伝えてください",
-        "pausedPlaceholder": "一時停止中。次の指示を話すか入力してください",
-        "listening": "聞き取り中…",
+        "disclosure": {
+          "sees": "Stella には最前面のアプリが見えます。ウィンドウの画像と、入力欄の内容を含むその中のテキストです。パスワード、確認コード、カード番号を見ることはありません。",
+          "hears": "マイクは、ミュートするか停止するまでオンのままです。",
+          "sends": "Stella が見聞きした内容は Stella の AI に送られます。自分のキーを保存している場合は Fireworks に送られます。Esc を 2 回押すと停止します。"
+        },
+        "pill": {
+          "starting": "開始中…",
+          "listening": "聞き取り中",
+          "thinking": "考え中…",
+          "asking": "あなたの番",
+          "muted": "ミュート中",
+          "typing": "Stella に入力"
+        },
+        "placeholder": "話すか入力",
+        "typePlaceholder": "Stella に入力",
         "directionLabel": "指示",
-        "voiceOn": "声で指示",
-        "voiceOff": "聞き取りを停止",
-        "send": "実行",
-        "steer": "修正",
-        "pause": "一時停止",
+        "send": "送信",
+        "mute": "ミュート",
+        "unmute": "ミュート解除",
         "stop": "停止",
-        "takeOverHint": "マウスかキーボードで操作が戻ります · Esc で停止",
-        "confirmTitle": "Stella が実行したい操作",
-        "allow": "許可",
-        "deny": "しない",
-        "actions": {
-          "other": "{count} 件の操作"
-        },
-        "latency": "{ms} ms",
-        "failed": "ライブ操作で実行できませんでした",
+        "micNeedsSetup": "話しかけるには、設定で音声入力を設定してください。入力はそのまま使えます。",
         "voiceFailed": "マイクが停止しました",
-        "phase": {
-          "idle": "準備完了",
-          "watching": "監視中",
-          "acting": "作業中",
-          "confirm": "確認待ち",
-          "paused": "一時停止中",
-          "done": "完了",
-          "error": "問題が発生しました"
-        },
-        "fireworks": {
-          "label": "自分の Fireworks クレジットを使う",
-          "disclosure": "指示とウィンドウのコントロール名は、あなたの Fireworks アカウントの DeepSeek 1214 Ultra-fast に送られます。入力欄の内容は送られません。",
-          "forget": "キーを削除",
-          "forgetTitle": "Fireworks のキーを削除しますか?",
-          "forgetBody": "保存されたキーをこの Mac から削除します。いつでも再度追加できます。",
-          "forgetConfirm": "削除"
-        }
+        "needsAccess": "「システム設定」→「プライバシーとセキュリティ」→「アクセシビリティ」で Stella を許可してから、もう一度お試しください。"
       }
     },
     "media": {

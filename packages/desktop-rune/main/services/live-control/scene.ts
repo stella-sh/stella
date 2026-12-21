@@ -1,0 +1,157 @@
+import type { SnapshotDocument, SnapshotNode } from '@stella/node-shared/computer-use/mac-ax';
+import type { LiveRect } from '@stella/contracts/desktop/live-control';
+
+/** One thing on screen the model can name by number. */
+export type Control = {
+  ref: string;
+  role: string;
+  label: string;
+  frame: LiveRect;
+  editable: boolean;
+  focused: boolean;
+  secret: boolean;
+  actions: string[];
+};
+
+export type Scene = {
+  snapshot: SnapshotDocument;
+  app: string;
+  title: string;
+  text: string;
+  controls: Control[];
+  /** Whether the picture says more than the text does (a game, a canvas, a video). */
+  thin: boolean;
+  stamp: string;
+};
+
+const MAX_TEXT = 12_000;
+const MAX_CONTROLS = 170;
+
+const SECRET_FIELD =
+  /passw(?:or)?d|passphrase|passcode|passkey|one.?time.?code|security.?code|verification.?code|recovery.?(?:key|phrase|code)|seed.?phrase|private.?key|api.?key|\b(?:pin|otp|2fa|mfa|cvv|cvc|ssn)\b|card.?number|密码|验证码|パスワード|contraseña|mot de passe|passwort|senha|парол/iu;
+const SECRET_VALUE = /\b(?:sk-|gh[pousr]_|xox[baprs]-|AKIA)[\w-]{12,}|-----BEGIN [A-Z ]*PRIVATE KEY|\b(?:\d[ -]?){13,19}\b/u;
+
+const ROLES: Record<string, string> = {
+  AXButton: 'button',
+  AXLink: 'link',
+  AXTextField: 'field',
+  AXTextArea: 'text area',
+  AXSearchField: 'search',
+  AXComboBox: 'combo',
+  AXPopUpButton: 'popup',
+  AXMenuButton: 'menu button',
+  AXMenuItem: 'menu item',
+  AXMenuBarItem: 'menu',
+  AXCheckBox: 'checkbox',
+  AXRadioButton: 'option',
+  AXTabGroup: 'tabs',
+  AXSlider: 'slider',
+  AXDisclosureTriangle: 'disclosure',
+  AXImage: 'image',
+  AXRow: 'row',
+  AXCell: 'cell',
+  AXScrollArea: 'scroll area',
+  AXWebArea: 'page',
+  AXTable: 'table',
+  AXOutline: 'list',
+  AXList: 'list',
+  AXIncrementor: 'stepper',
+};
+
+// Characters that could hide or reorder text (bidi controls, zero-width) never reach the model.
+const HIDDEN = /[\u0000-\u001F\u007F\u061C\u200B-\u200F\u2028-\u202E\u2060-\u2069\uFEFF]+/gu;
+export const clean = (value: string | null | undefined, max: number): string => {
+  const text = (value ?? '').replace(HIDDEN, ' ').replace(/\s+/gu, ' ').trim();
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+};
+
+const inside = (frame: LiveRect, area: LiveRect | null | undefined) =>
+  !area ||
+  (frame.x < area.x + area.width && frame.x + frame.width > area.x && frame.y < area.y + area.height && frame.y + frame.height > area.y);
+
+/**
+ * What a window says, for the model: its controls numbered in reading order with the text around them. Fields come with
+ * what is in them, except secure ones, whose contents never leave this function.
+ */
+export function readScene(snapshot: SnapshotDocument): Scene {
+  const controls: Control[] = [];
+  const lines: string[] = [];
+  let size = 0;
+  let full = false;
+  let words = 0;
+  const area = snapshot.windowFrame;
+
+  const push = (line: string) => {
+    if (full) return;
+    size += line.length + 1;
+    if (size > MAX_TEXT) {
+      full = true;
+      lines.push('(more below)');
+      return;
+    }
+    lines.push(line);
+  };
+
+  const visit = (node: SnapshotNode, labelled: string) => {
+    const { role, frame } = node;
+    if (/^AX(?:Close|Minimize|Zoom|FullScreen)Button$/u.test(node.subrole ?? '')) return;
+    const visible = !frame || (frame.width > 1 && frame.height > 1 && inside(frame, area));
+    if (!visible && role !== 'AXWindow') return;
+    const name = clean(node.title || node.description || node.placeholder || node.help, 110);
+    const secret =
+      node.subrole === 'AXSecureTextField' ||
+      role === 'AXSecureTextField' ||
+      SECRET_FIELD.test([node.title, node.description, node.placeholder, node.identifier].filter(Boolean).join(' '));
+    const editable = /^AX(?:TextField|TextArea|SearchField|ComboBox)$/u.test(role) || (node.settable === true && node.valueType === 'string');
+    const pressable = node.actions.some((action) => /^AX(?:Press|ShowMenu|Confirm|Pick|Increment|Open)$/u.test(action));
+    const scrolls = node.actions.some((action) => action.startsWith('AXScroll'));
+    const value = secret && editable ? (node.value ? '(hidden)' : '') : SECRET_VALUE.test(node.value ?? '') ? '(hidden)' : clean(node.value, editable ? 900 : 260);
+
+    let label = name;
+    if (frame && node.ref && node.enabled !== false && (editable || pressable || scrolls) && controls.length < MAX_CONTROLS && !full) {
+      if (!label && !editable) label = clean(firstText(node), 90);
+      const kind = ROLES[role] ?? role.replace(/^AX/u, '').toLowerCase();
+      controls.push({ ref: node.ref, role, label, frame, editable, focused: node.focused === true, secret, actions: node.actions });
+      const flags = [
+        node.focused ? 'focused' : '',
+        node.selected ? 'selected' : '',
+        node.expanded === true ? 'open' : '',
+        /CheckBox|RadioButton|Switch/u.test(role) ? (node.value === '1' ? 'on' : 'off') : '',
+      ].filter(Boolean);
+      const said = value && !/CheckBox|RadioButton/u.test(role) && value !== label ? ` = "${value}"` : '';
+      push(`${controls.length} ${kind}${label ? ` "${label}"` : ''}${said}${flags.length ? ` (${flags.join(', ')})` : ''}`);
+      words += label.length + said.length;
+    } else if (role === 'AXStaticText' || role === 'AXHeading') {
+      const text = value || name;
+      if (text && !labelled.includes(text)) {
+        push(`- ${text}`);
+        words += text.length;
+      }
+    }
+    for (const child of node.children) visit(child, label || labelled);
+  };
+  for (const node of snapshot.nodes) visit(node, '');
+
+  const title = clean(snapshot.windowTitle, 120);
+  const selected = clean(snapshot.selectedText, 400);
+  const text = [`APP ${clean(snapshot.appName, 60)}${title ? ` · window "${title}"` : ''}`, ...lines, selected ? `SELECTED "${selected}"` : ''].filter(Boolean).join('\n');
+  return {
+    snapshot,
+    app: snapshot.appName,
+    title,
+    text,
+    controls,
+    thin: controls.length < 5 || words < 60,
+    stamp: Bun.hash(text).toString(36),
+  };
+}
+
+const firstText = (node: SnapshotNode): string => {
+  for (const child of node.children) {
+    const own = child.title || child.description || (child.role === 'AXStaticText' ? child.value : '');
+    if (own) return own;
+    const below = firstText(child);
+    if (below) return below;
+  }
+  return '';
+};

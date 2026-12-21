@@ -1077,56 +1077,31 @@
       },
       "liveControl": {
         "title": "实时控制",
-        "disclosure": {
-          "window": "Stella 只在你选择的一个窗口中工作，使用它的按钮、菜单和输入框。你的屏幕绝不会被录制。",
-          "ai": "较复杂的指令会把你的话和该窗口的控件名称发送给 Stella AI，绝不发送输入框中的内容。",
-          "takeOver": "碰一下鼠标或键盘即可立即接管。按 Esc 停止。"
-        },
         "turnOn": "开启",
         "notNow": "暂不",
-        "pickWindow": "选择窗口",
-        "refresh": "刷新",
-        "noWindows": "没有可控制的窗口",
-        "change": "更换",
-        "stopAndClose": "停止并关闭",
-        "directPlaceholder": "要让 Stella 在 {app} 中做什么？",
-        "steerPlaceholder": "调整方向，或说出要改什么",
-        "pausedPlaceholder": "已暂停。说出或输入下一步",
-        "listening": "正在聆听…",
+        "disclosure": {
+          "sees": "Stella 能看到最前面的应用：其窗口的画面和其中的文字，包括输入框中的内容。绝不包括密码、验证码或银行卡号。",
+          "hears": "麦克风会一直开启，直到你静音或停止。",
+          "sends": "Stella 看到和听到的内容会发送给 Stella 的 AI；如果你保存了自己的密钥，则会发送给 Fireworks。按两次 Esc 即可停止。"
+        },
+        "pill": {
+          "starting": "正在开始…",
+          "listening": "正在聆听",
+          "thinking": "正在思考…",
+          "asking": "轮到你了",
+          "muted": "已静音",
+          "typing": "给 Stella 打字"
+        },
+        "placeholder": "说话或打字",
+        "typePlaceholder": "给 Stella 打字",
         "directionLabel": "指令",
-        "voiceOn": "语音指令",
-        "voiceOff": "停止聆听",
-        "send": "开始",
-        "steer": "调整",
-        "pause": "暂停",
+        "send": "发送",
+        "mute": "静音",
+        "unmute": "取消静音",
         "stop": "停止",
-        "takeOverHint": "鼠标或键盘可立即接管 · 按 Esc 停止",
-        "confirmTitle": "Stella 想要",
-        "allow": "允许",
-        "deny": "不允许",
-        "actions": {
-          "other": "{count} 个操作"
-        },
-        "latency": "{ms} 毫秒",
-        "failed": "实时控制无法完成此操作",
+        "micNeedsSetup": "要用语音，请先在设置中设置听写。你仍然可以打字。",
         "voiceFailed": "麦克风已停止",
-        "phase": {
-          "idle": "就绪",
-          "watching": "观察中",
-          "acting": "执行中",
-          "confirm": "等待你确认",
-          "paused": "已暂停",
-          "done": "完成",
-          "error": "出了点问题"
-        },
-        "fireworks": {
-          "label": "使用我的 Fireworks 额度",
-          "disclosure": "你的指令和该窗口的控件名称会发送到你 Fireworks 账户上的 DeepSeek 1214 Ultra-fast，绝不发送输入框中的内容。",
-          "forget": "移除密钥",
-          "forgetTitle": "移除你的 Fireworks 密钥？",
-          "forgetBody": "Stella 会从这台 Mac 上删除已保存的密钥。你随时可以重新添加。",
-          "forgetConfirm": "移除"
-        }
+        "needsAccess": "请在“系统设置 → 隐私与安全性 → 辅助功能”中允许 Stella，然后重试。"
       }
     },
     "media": {

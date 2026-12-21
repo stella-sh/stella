@@ -1100,58 +1100,31 @@
       },
       "liveControl": {
         "title": "Contrôle en direct",
-        "disclosure": {
-          "window": "Stella agit dans une fenêtre que vous choisissez, via ses boutons, menus et champs. Votre écran n'est jamais enregistré.",
-          "ai": "Les consignes plus complexes envoient vos mots et les noms des commandes de la fenêtre à Stella AI, jamais le contenu de ses champs.",
-          "takeOver": "Touchez la souris ou le clavier pour reprendre la main. Échap arrête."
-        },
         "turnOn": "Activer",
         "notNow": "Pas maintenant",
-        "pickWindow": "Choisissez une fenêtre",
-        "refresh": "Actualiser",
-        "noWindows": "Aucune fenêtre à contrôler",
-        "change": "Changer",
-        "stopAndClose": "Arrêter et fermer",
-        "directPlaceholder": "Que doit faire Stella dans {app} ?",
-        "steerPlaceholder": "Réorientez, ou dites ce qu'il faut changer",
-        "pausedPlaceholder": "En pause. Dites ou tapez la suite",
-        "listening": "À l'écoute…",
+        "disclosure": {
+          "sees": "Stella voit l’app au premier plan : une image de sa fenêtre et le texte qu’elle contient, y compris dans ses champs. Jamais les mots de passe, les codes ni les numéros de carte.",
+          "hears": "Le micro reste ouvert jusqu’à ce que vous le coupiez ou l’arrêtiez.",
+          "sends": "Ce que Stella voit et entend est envoyé à l’IA de Stella, ou à Fireworks si vous avez enregistré votre propre clé. Appuyez deux fois sur Échap pour arrêter."
+        },
+        "pill": {
+          "starting": "Démarrage…",
+          "listening": "À l’écoute",
+          "thinking": "Je réfléchis…",
+          "asking": "À vous",
+          "muted": "Micro coupé",
+          "typing": "Écrivez à Stella"
+        },
+        "placeholder": "Parlez ou écrivez",
+        "typePlaceholder": "Écrivez à Stella",
         "directionLabel": "Consigne",
-        "voiceOn": "Consignes à la voix",
-        "voiceOff": "Arrêter l'écoute",
-        "send": "Lancer",
-        "steer": "Réorienter",
-        "pause": "Pause",
+        "send": "Envoyer",
+        "mute": "Couper le micro",
+        "unmute": "Réactiver le micro",
         "stop": "Arrêter",
-        "takeOverHint": "La souris ou le clavier reprend la main · Échap arrête",
-        "confirmTitle": "Stella veut",
-        "allow": "Autoriser",
-        "deny": "Non",
-        "actions": {
-          "one": "{count} action",
-          "many": "{count} actions",
-          "other": "{count} actions"
-        },
-        "latency": "{ms} ms",
-        "failed": "Le contrôle en direct n'a pas pu le faire",
-        "voiceFailed": "Le micro s'est arrêté",
-        "phase": {
-          "idle": "Prêt",
-          "watching": "Observe",
-          "acting": "Au travail",
-          "confirm": "Vous attend",
-          "paused": "En pause",
-          "done": "Terminé",
-          "error": "Un problème est survenu"
-        },
-        "fireworks": {
-          "label": "Utiliser mes crédits Fireworks",
-          "disclosure": "Vos consignes et les noms des commandes de la fenêtre vont à DeepSeek 1214 Ultra-fast sur votre compte Fireworks, jamais le contenu de ses champs.",
-          "forget": "Oublier la clé",
-          "forgetTitle": "Oublier votre clé Fireworks ?",
-          "forgetBody": "Stella supprime la clé enregistrée de ce Mac. Vous pourrez la rajouter à tout moment.",
-          "forgetConfirm": "Oublier"
-        }
+        "micNeedsSetup": "Pour parler, configurez la dictée dans les Paramètres. Vous pouvez toujours écrire.",
+        "voiceFailed": "Le micro s’est arrêté",
+        "needsAccess": "Autorisez Stella dans Réglages Système → Confidentialité et sécurité → Accessibilité, puis réessayez."
       }
     },
     "media": {

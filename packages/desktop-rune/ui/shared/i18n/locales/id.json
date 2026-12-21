@@ -1077,56 +1077,31 @@
       },
       "liveControl": {
         "title": "Kontrol langsung",
-        "disclosure": {
-          "window": "Stella bekerja di satu jendela yang Anda pilih, lewat tombol, menu, dan kolomnya. Layar Anda tidak pernah direkam.",
-          "ai": "Arahan yang lebih rumit mengirim kata-kata Anda dan nama kontrol jendela ke Stella AI, tidak pernah isi kolomnya.",
-          "takeOver": "Sentuh mouse atau keyboard untuk mengambil alih. Esc menghentikan."
-        },
         "turnOn": "Aktifkan",
         "notNow": "Nanti saja",
-        "pickWindow": "Pilih jendela",
-        "refresh": "Segarkan",
-        "noWindows": "Tidak ada jendela untuk dikontrol",
-        "change": "Ganti",
-        "stopAndClose": "Hentikan dan tutup",
-        "directPlaceholder": "Apa yang harus Stella lakukan di {app}?",
-        "steerPlaceholder": "Arahkan, atau katakan apa yang diubah",
-        "pausedPlaceholder": "Dijeda. Ucapkan atau ketik langkah berikutnya",
-        "listening": "Mendengarkan…",
+        "disclosure": {
+          "sees": "Stella melihat aplikasi yang ada di depan: gambar jendelanya dan teks di dalamnya, termasuk isi kolomnya. Tidak pernah kata sandi, kode, atau nomor kartu.",
+          "hears": "Mikrofon tetap terbuka sampai Anda membisukan atau menghentikannya.",
+          "sends": "Yang dilihat dan didengar Stella dikirim ke AI Stella, atau ke Fireworks jika Anda telah menyimpan kunci sendiri. Tekan Esc dua kali untuk menghentikan."
+        },
+        "pill": {
+          "starting": "Memulai…",
+          "listening": "Mendengarkan",
+          "thinking": "Berpikir…",
+          "asking": "Giliran Anda",
+          "muted": "Dibisukan",
+          "typing": "Ketik ke Stella"
+        },
+        "placeholder": "Bicara atau ketik",
+        "typePlaceholder": "Ketik ke Stella",
         "directionLabel": "Arahan",
-        "voiceOn": "Ucapkan arahan",
-        "voiceOff": "Berhenti mendengarkan",
-        "send": "Jalankan",
-        "steer": "Arahkan",
-        "pause": "Jeda",
+        "send": "Kirim",
+        "mute": "Bisukan",
+        "unmute": "Bunyikan",
         "stop": "Hentikan",
-        "takeOverHint": "Mouse atau keyboard mengambil alih · Esc menghentikan",
-        "confirmTitle": "Stella ingin",
-        "allow": "Izinkan",
-        "deny": "Jangan",
-        "actions": {
-          "other": "{count} tindakan"
-        },
-        "latency": "{ms} md",
-        "failed": "Kontrol langsung tidak bisa melakukannya",
+        "micNeedsSetup": "Siapkan dikte di Pengaturan untuk berbicara. Anda tetap bisa mengetik.",
         "voiceFailed": "Mikrofon berhenti",
-        "phase": {
-          "idle": "Siap",
-          "watching": "Mengamati",
-          "acting": "Bekerja",
-          "confirm": "Menunggu Anda",
-          "paused": "Dijeda",
-          "done": "Selesai",
-          "error": "Terjadi kesalahan"
-        },
-        "fireworks": {
-          "label": "Gunakan kredit Fireworks saya",
-          "disclosure": "Arahan Anda dan nama kontrol jendela dikirim ke DeepSeek 1214 Ultra-fast di akun Fireworks Anda, tidak pernah isi kolomnya.",
-          "forget": "Lupakan kunci",
-          "forgetTitle": "Lupakan kunci Fireworks Anda?",
-          "forgetBody": "Stella menghapus kunci yang tersimpan dari Mac ini. Anda bisa menambahkannya lagi kapan saja.",
-          "forgetConfirm": "Lupakan"
-        }
+        "needsAccess": "Izinkan Stella di Pengaturan Sistem → Privasi & Keamanan → Aksesibilitas, lalu coba lagi."
       }
     },
     "media": {

@@ -2,6 +2,7 @@ import { BrowserWindow, screen } from '../../host/platform/index.ts';
 import { loadWindow } from './window-load.js';
 import { STELLA_CAPTURE_EXCLUDED_TITLE_PREFIXES, getWindowInfoAtPoint, } from '../window-capture.js';
 import {
+  liveControlChanged,
   overlayEndRegionCapture,
   overlayStartRegionCapture,
   overlayWindowHighlight,
@@ -382,6 +383,7 @@ export class OverlayWindowController {
     activeRegionCapture = false;
     activeWindowHighlight = false;
     activeShowStella = false;
+    activeLive = false;
     windowHighlightRequestId = 0;
     idleDestroyTimer = null;
     handleOverlaySetInteractive = (interactive) => {
@@ -457,7 +459,8 @@ export class OverlayWindowController {
     get isAnyActive() {
         return (this.activeRegionCapture ||
             this.activeWindowHighlight ||
-            this.activeShowStella);
+            this.activeShowStella ||
+            this.activeLive);
     }
     async setWindowHighlight(bounds, tone = 'default') {
         if (!bounds) {
@@ -622,6 +625,21 @@ export class OverlayWindowController {
             restoreIgnoreMouseEvents: true,
             focusable: false,
         });
+    }
+    /** Live control's pointer, words and drawings: always click-through. */
+    async startLive() {
+        this.activeLive = true;
+        if (!(await this.ensureReady()) || !this.activeLive) return;
+        this.overlayWindow.show({ inactive: true });
+        this.overlayWindow.setIgnoreMouseEvents(true);
+    }
+    sendLive(state) {
+        this.overlayWindow.send(liveControlChanged, state);
+    }
+    endLive() {
+        if (!this.activeLive) return;
+        this.activeLive = false;
+        this.hideOverlayIfIdle();
     }
     getWebContents() {
         return this.overlayWindow.getWindow()?.webContents ?? null;
