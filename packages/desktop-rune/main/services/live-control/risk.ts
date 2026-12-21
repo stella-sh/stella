@@ -38,6 +38,9 @@ const refuses = (said: string): boolean => REFUSES.test(said);
 const YES = /^(?:yes|yeah|yep|yup|sure|ok|okay|absolutely|definitely|correct|right|perfect|great|good|go|do|si|sí|oui|ja|da|да|sim|claro|vale|genau|はい|お願いします|是|是的|好|好的|네|예)$/iu;
 const WITH_YES = /^(?:ahead|for|it|that|this|please|now|thanks|thank|you|stella|hey|um|uh|to|looks|sounds|the|first|second|one|is|that's|all|them|both|por|favor|bitte|merci)$/iu;
 
+/** Clearing things away may take several presses for one word. Anything that reaches other people or costs money gets one. */
+export const repeats = (kind: string): boolean => /^(?:delete|erase|remove|discard|trash|eliminar|borrar|supprimer|löschen|elimina|excluir|apagar|удалить|削除|删除|刪除|삭제)$/iu.test(kind);
+
 /** The kind of thing an action is, so a yes to "Send it to Andrew?" covers the Send button and nothing else. */
 export const kindOf = (action: string): string | null => FINAL.exec(action)?.[0].toLowerCase() ?? (/\brun\b/iu.test(action) ? 'run' : null);
 

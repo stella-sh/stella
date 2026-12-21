@@ -111,6 +111,44 @@ const Pointing = memo(function Pointing({ rect, text, family, area }: { rect: Li
   );
 });
 
+const STROKE_MS = 260;
+
+/** A stroke drawn from its first point to its last, as a hand would. Many points make a curve, a few keep their corners. */
+const Stroke = memo(function Stroke({ points, color, ox, oy }: { points: Array<{ x: number; y: number }>; color: string | null; ox: number; oy: number }) {
+  const [drawn, setDrawn] = useState(0);
+  useEffect(() => {
+    const started = performance.now();
+    const timer = setInterval(() => {
+      const now = Math.min(1, (performance.now() - started) / STROKE_MS);
+      setDrawn(now);
+      if (now === 1) clearInterval(timer);
+    }, 16);
+    return () => clearInterval(timer);
+  }, []);
+  const left = Math.min(...points.map((at) => at.x)) - 8;
+  const top = Math.min(...points.map((at) => at.y)) - 8;
+  const w = Math.max(...points.map((at) => at.x)) - left + 8;
+  const h = Math.max(...points.map((at) => at.y)) - top + 8;
+  const reach = drawn * (points.length - 1);
+  const whole = Math.floor(reach);
+  const shown = points.slice(0, whole + 1).map((at) => ({ x: at.x - left, y: at.y - top }));
+  const next = points[whole + 1];
+  const last = points[whole]!;
+  if (next) shown.push({ x: last.x + (next.x - last.x) * (reach - whole) - left, y: last.y + (next.y - last.y) * (reach - whole) - top });
+  const spot = (at: { x: number; y: number }) => `${at.x.toFixed(1)} ${at.y.toFixed(1)}`;
+  const curved = points.length > 5;
+  const d = shown.reduce((path, at, i) => {
+    if (i === 0) return `M${spot(at)}`;
+    const after = shown[i + 1];
+    if (!curved || !after) return `${path} L${spot(at)}`;
+    return `${path} Q${spot(at)} ${spot({ x: (at.x + after.x) / 2, y: (at.y + after.y) / 2 })}`;
+  }, "");
+  return (
+    <vector absolute={{ left: left - ox, top: top - oy }} w={w} h={h} viewBox={[w, h]} inert exit={{ opacity: 0, dur: 0.18, bounce: 0 }}
+      paths={[{ d, stroke: LIVE.casing, strokeWidth: 7, cap: "round" }, { d, stroke: color ?? LIVE.blue, strokeWidth: 3.6, cap: "round" }]} />
+  );
+});
+
 const Checklist = memo(function Checklist({ mark, family }: { mark: Extract<LiveMark, { kind: "list" }>; family: string }) {
   return (
     <col absolute={{ right: 28, top: 120 }} w={290} px={18} py={15} gap={10} radius={radius["3xl"]} fill={LIVE.surface} border={LIVE.line} shadows={LIVE.shadow} inert enter={{ opacity: 0, x: 26, dur: 0.34, bounce: 0.12 }} role="list" label={mark.title}>
@@ -167,6 +205,7 @@ export const LiveOverlay = memo(function LiveOverlay() {
             mark.text ? <col key={`${mark.id}t`} absolute={{ left: Math.max(8, rect.x - 6), top: rect.y + rect.height + 14 }} inert><Note text={mark.text} family={family} /></col> : null,
           ];
         }
+        if (mark.kind === "stroke") return <Stroke key={mark.id} points={mark.points} color={mark.color} ox={ox} oy={oy} />;
         if (mark.kind === "label") {
           return (
             <row key={mark.id} absolute={{ left: mark.x - ox - NOTE_W / 2, top: mark.y - oy - 20 }} w={NOTE_W} justify="center" inert enter={{ opacity: 0, scale: 0.8, dur: 0.24, bounce: 0.25 }}>

@@ -6,7 +6,7 @@ import type { Command, Point, Target } from './commands.js';
 import { FireworksError } from './fireworks.js';
 import { LiveHelperError, openHelper, type HelperAction, type LiveHelper } from './helper.js';
 import { clickAt, dragBetween, typeInto, type MouseTarget } from './keys.js';
-import { agrees, gaveWord, kindOf, needsWord, offLimits } from './risk.js';
+import { agrees, gaveWord, kindOf, needsWord, offLimits, repeats } from './risk.js';
 import { readScene, type Control, type Scene } from './scene.js';
 
 export type LiveSessionOptions = {
@@ -31,6 +31,8 @@ const MAX_STILL = 5;
 const FRESH_MS = 1_600;
 const SETTLE_MS = 420;
 const PRESS_MS = 110;
+const PICTURE_MS = 900;
+const BLIND_MS = 20_000;
 const IDLE_CLOSE_MS = 30 * 60_000;
 
 const OFF: LiveState = {
@@ -92,6 +94,9 @@ export function createLiveSession(options: LiveSessionOptions) {
   let state: LiveState = OFF;
   let hands: LiveHelper | null = null;
   let eyes: LiveHelper | null = null;
+  let lens: LiveHelper | null = null;
+  /** An app whose picture didn't come in time, and until when it is left alone. */
+  let blind = { pid: 0, until: 0 };
   /** An action that failed after the session had moved on from waiting for it. */
   let late: unknown = null;
   let brain: ReturnType<typeof createBrain> | null = null;
@@ -108,8 +113,12 @@ export function createLiveSession(options: LiveSessionOptions) {
   /** Kinds of final action the person was just asked about, and those they agreed to. An agreement is good for one. */
   let asked = new Set<string>();
   let granted = new Set<string>();
+  /** What the person's latest words were already used for. */
+  let spent = new Set<string>();
   let markIds = 0;
   let replyIds = 0;
+  /** The colour in use was asked for one drawing, not for everything Stella writes. */
+  let inkSpent = false;
   let idle: ReturnType<typeof setTimeout> | null = null;
 
   const emit = (patch: Partial<LiveState>) => {
@@ -118,15 +127,25 @@ export function createLiveSession(options: LiveSessionOptions) {
   };
   const live = () => state.status !== 'off' && !life.signal.aborted;
 
-  const helpers = (): { hands: LiveHelper; eyes: LiveHelper } => {
-    if (!hands?.alive() || !eyes?.alive()) {
+  const helpers = (): { hands: LiveHelper; eyes: LiveHelper; lens: LiveHelper } => {
+    if (!hands?.alive() || !eyes?.alive() || !lens?.alive()) {
+      void lens?.close();
       void eyes?.close();
       void hands?.close();
       hands = openHelper();
-      eyes = openHelper(hands.dir);
+      eyes = openHelper(hands.dir, 'eyes');
+      lens = openHelper(hands.dir, 'lens');
     }
-    return { hands, eyes };
+    return { hands, eyes, lens };
   };
+
+  /** The window's picture, or nothing: an answer without one beats a wait for one. */
+  async function photograph(pid: number): Promise<string | undefined> {
+    if (blind.pid === pid && performance.now() < blind.until) return undefined;
+    const data = await Promise.race([helpers().lens.picture(pid).catch(() => undefined), delay(PICTURE_MS, undefined)]);
+    if (!data) blind = { pid, until: performance.now() + BLIND_MS };
+    return data ? toPicture(data) : undefined;
+  }
 
   /** The window the person is in, or the one Stella just opened for them. Never Stella's own, never a password manager. */
   async function look(picture: boolean): Promise<Seen> {
@@ -139,10 +158,11 @@ export function createLiveSession(options: LiveSessionOptions) {
     if (!window) return { scene: nothing('No app window is open.'), at: performance.now() };
     if (offLimits(window.bundleId!, window.appName)) return { scene: nothing(`${window.appName} is in front. It holds private information, so you can't see or work it.`), at: performance.now() };
     const others = [...new Set(open.filter((w) => w.pid !== window.pid && !offLimits(w.bundleId!, w.appName)).map((w) => w.appName))].slice(0, 12);
-    const snapshot = await eyes.snapshot(window.pid, { picture });
+    const shot = picture ? photograph(window.pid) : undefined;
+    const snapshot = await eyes.snapshot(window.pid);
     const scene = readScene(snapshot);
     if (others.length) scene.text += `\nALSO OPEN ${others.join(', ')}`;
-    return { scene, picture: picture ? await toPicture(snapshot) : undefined, at: performance.now() };
+    return { scene, picture: await shot, at: performance.now() };
   }
 
   const nothing = (text: string): Scene => ({ snapshot: { pid: 0, nodes: [], warnings: [] } as unknown as SnapshotDocument, app: '', title: '', text, controls: [], thin: false, stamp: text });
@@ -225,7 +245,7 @@ export function createLiveSession(options: LiveSessionOptions) {
     const { pid, windowId, windowFrame } = scene.snapshot;
     return windowId && windowFrame ? { pid, windowId, frame: windowFrame } : null;
   };
-  const mark = (next: LiveMark) => emit({ marks: [...state.marks.filter((m) => m.id !== next.id), next].slice(-14) });
+  const mark = (next: LiveMark) => emit({ marks: [...state.marks.filter((m) => m.id !== next.id), next].slice(-60) });
 
   /** An arrow or an outline is about the screen as it was; what is kept in view (scores, lists) stays. */
   const lasting = () => (state.marks.some((m) => m.kind === 'point' || m.kind === 'box') ? state.marks.filter((m) => m.kind !== 'point' && m.kind !== 'box') : state.marks);
@@ -234,7 +254,12 @@ export function createLiveSession(options: LiveSessionOptions) {
     const what = needsWord(scene, control, key);
     if (!what) return null;
     const kind = kindOf(what) ?? what;
-    if (granted.delete(kind) || gaveWord(lastSaid, what)) return null;
+    if (spent.has(kind) && !repeats(kind)) return `not done: you already did "${what}" once for what they said. If the screen doesn't show it worked, tell them and ask before trying again.`;
+    if (granted.has(kind) || gaveWord(lastSaid, what)) {
+      if (!repeats(kind)) granted.delete(kind);
+      spent.add(kind);
+      return null;
+    }
     asked.add(kind);
     return `not done: "${what}" can't be undone or reaches other people. Ask them first, naming exactly what will happen.`;
   };
@@ -327,11 +352,19 @@ export function createLiveSession(options: LiveSessionOptions) {
         return null;
       }
       case 'label': {
+        inkSpent = true;
         const at = place(scene, command.at);
         if (!at) return 'no window to write on';
         // A label written again near the same place replaces it: a score counting up, a caption.
         const near = state.marks.find((m) => m.kind === 'label' && Math.hypot(m.x - at.x, m.y - at.y) < 36);
         mark({ id: near?.id ?? `m${++markIds}`, kind: 'label', x: at.x, y: at.y, text: command.text, ink: state.ink });
+        return null;
+      }
+      case 'draw': {
+        inkSpent = true;
+        const points = command.points.map((at) => place(scene, at)).filter((at) => at !== null);
+        if (points.length < 2) return 'no window to draw on';
+        mark({ id: `m${++markIds}`, kind: 'stroke', points, color: state.ink.color });
         return null;
       }
       case 'list':
@@ -344,6 +377,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         return null;
       }
       case 'ink':
+        inkSpent = false;
         emit({ ink: { color: command.color, large: command.large } });
         return null;
       case 'clear':
@@ -400,12 +434,15 @@ export function createLiveSession(options: LiveSessionOptions) {
         const words = heard.map((h) => `${h.source === 'typed' ? 'TYPED' : 'HEARD'} "${h.text}"`).join('\n');
         note = [note, words, running && state.title ? `(you were in the middle of: ${state.title})` : ''].filter(Boolean).join('\n');
         lastSaid = heard.map((h) => h.text).join(' ');
+        spent = new Set();
         if (asked.size) {
           for (const kind of asked) if (agrees(lastSaid, kind)) granted.add(kind);
           asked = new Set();
         }
         steps = 0;
         still = 0;
+        if (inkSpent) emit({ ink: OFF.ink });
+        inkSpent = false;
       }
       if (++steps > MAX_STEPS) {
         note += '\nYou have been at this for a long time: tell them where it stands and ask whether to go on.';
@@ -435,6 +472,7 @@ export function createLiveSession(options: LiveSessionOptions) {
           ready?.abort.abort();
           emit({ status: state.status === 'acting' ? 'acting' : 'thinking' });
           view = wantPicture ? await see(true) : await current();
+          if (wantPicture && !view.picture) note = [note, 'RESULT no picture of this window is available; go by SCREEN'].filter(Boolean).join('\n');
           if (view.scene.thin && !view.picture) view = await see(true);
           wantPicture = false;
           signal.throwIfAborted();
@@ -492,7 +530,7 @@ export function createLiveSession(options: LiveSessionOptions) {
             break;
           }
           if (shift && !/^(?:key|type)$/u.test(command.verb)) await delay(shift, undefined, { signal });
-          const draws = /^(?:point|box|label|list|tick|ink|clear)$/u.test(command.verb);
+          const draws = /^(?:point|box|label|draw|list|tick|ink|clear)$/u.test(command.verb);
           if (!draws) emit({ status: 'acting', marks: lasting() });
           byEye = 'at' in command && command.at !== null && typeof command.at === 'object' && !isControl(command.at) && !draws;
           typed = command.verb === 'type';
@@ -630,7 +668,8 @@ export function createLiveSession(options: LiveSessionOptions) {
     life.abort();
     if (idle) clearTimeout(idle);
     idle = null;
-    const old = [eyes, hands];
+    const old = [lens, eyes, hands];
+    lens = null;
     eyes = null;
     hands = null;
     late = null;
@@ -728,9 +767,7 @@ export function createLiveSession(options: LiveSessionOptions) {
 }
 
 /** The window as a small JPEG: a full-size PNG of a browser takes longer to upload than the model takes to answer. */
-async function toPicture(snapshot: SnapshotDocument): Promise<string | undefined> {
-  const data = snapshot.screenshot?.data;
-  if (!data) return undefined;
+async function toPicture(data: string): Promise<string> {
   const jpeg = await new Bun.Image(Buffer.from(data, 'base64')).jpeg({ quality: 68 }).bytes();
   return `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`;
 }

@@ -22,8 +22,9 @@ drag <x> <y> <x> <y>
 point <n> <note>              draw an arrow to it with a short note, to show or teach
 box <n> <note>                outline it
 label @x,y <text>             write text on the screen (a score, a name, a translation)
+draw x,y x,y x,y …            a freehand stroke through those places; one line per stroke, up to 12 for a sketch
 list <title> | <item> | …     keep a checklist on the screen;  tick <item number> ticks one off
-ink #rrggbb [large]           the colour or size your on-screen text uses, when they ask for one: send it before the label or say it is for, then ink alone to go back
+ink #rrggbb [large]           the colour or size your on-screen text and strokes use, when they ask for one: send it before the label or say it is for, then ink alone to go back
 clear                         remove your drawings
 look                          you need a picture of the window before deciding
 wait                          the app is still loading

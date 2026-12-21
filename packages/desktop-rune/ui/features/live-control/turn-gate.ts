@@ -45,6 +45,7 @@ const holds = (partial: string): boolean => {
   const text = partial.trim();
   if (!text) return false;
   if (/[,;:–—-]$/u.test(text)) return true;
+  if (/[?!。？！]$/u.test(text)) return false;
   const last = wordsOf(text).at(-1);
   return last !== undefined && HOLDERS.has(last);
 };

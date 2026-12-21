@@ -40,12 +40,12 @@ type Reply<T> = {
 
 export type LiveHelper = ReturnType<typeof openHelper>;
 
-export function openHelper(shared?: string) {
+export function openHelper(shared?: string, name: 'hands' | 'eyes' | 'lens' = shared ? 'eyes' : 'hands') {
   const binary = process.platform === 'darwin' && resolveNativeHelperPath('desktop_automation');
   if (!binary) throw new LiveHelperError('missing', 'Live control isn’t available on this Mac.');
   // A private 0700 folder, short enough for a socket path.
   const dir = shared ?? mkdtempSync('/tmp/stella-live-');
-  const socketPath = `${dir}/${shared ? 'eyes' : 'hands'}.sock`;
+  const socketPath = `${dir}/${name}.sock`;
   const child = Bun.spawn([binary, 'daemon', '--socket-path', socketPath, '--pid-file', `${socketPath}.pid`], {
     env: {
       HOME: process.env.HOME,
@@ -122,7 +122,7 @@ export function openHelper(shared?: string) {
     close,
     windows: () => request<ListWindowsPayload>({ type: 'list_windows' }),
     /** A fresh read every time: the helper would otherwise answer an identical request from a two-second cache. */
-    snapshot: (pid: number, options: { picture?: boolean; nodes?: number } = {}) => {
+    snapshot: (pid: number) => {
       budget ^= 1;
       return request<SnapshotDocument>({
         type: 'snapshot',
@@ -130,11 +130,21 @@ export function openHelper(shared?: string) {
         state: {
           path: `${dir}/state-${pid}`,
           raise: false,
-          maxNodes: (options.nodes ?? 1400) + budget,
-          screenshotPolicy: options.picture ? 'always' : 'never',
-          inlineScreenshot: options.picture === true,
+          maxNodes: 1400 + budget,
+          screenshotPolicy: 'never',
+          inlineScreenshot: false,
         },
       });
+    },
+    /** Only the window's picture. macOS can take seconds over one, so it is asked for apart from everything else. */
+    picture: async (pid: number): Promise<string | undefined> => {
+      budget ^= 1;
+      const { screenshot } = await request<SnapshotDocument>({
+        type: 'snapshot',
+        target: { pid },
+        state: { path: `${dir}/${name}-${pid}`, raise: false, maxNodes: 25 + budget, screenshotPolicy: 'always', inlineScreenshot: true },
+      });
+      return screenshot?.data ?? undefined;
     },
     act: (snapshot: SnapshotDocument, action: HelperAction) =>
       request<ActionPayload>({

@@ -13,6 +13,7 @@ export type Command =
   | { verb: 'open'; name: string }
   | { verb: 'point' | 'box'; at: Target; text: string }
   | { verb: 'label'; at: Point; text: string }
+  | { verb: 'draw'; points: Point[] }
   | { verb: 'list'; title: string; items: string[] }
   | { verb: 'tick'; item: number }
   | { verb: 'ink'; color: string | null; large: boolean }
@@ -98,6 +99,10 @@ export function parseCommand(line: string): Command | null {
     case 'label': {
       const found = target(words);
       return found && 'x' in found.at && found.rest ? { verb, at: found.at, text: unquote(found.rest).slice(0, 120) } : null;
+    }
+    case 'draw': {
+      const points = [...rest.matchAll(/(\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?)/gu)].map((pair) => point(pair[1], pair[2])).filter((at) => at !== null);
+      return points.length > 1 ? { verb, points: points.slice(0, 80) } : null;
     }
     case 'list': {
       const [title, ...items] = rest.split('|').map((part) => unquote(part));

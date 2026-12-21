@@ -7,6 +7,7 @@ export type LiveMark =
   | { id: string; kind: 'point'; rect: LiveRect; text: string }
   | { id: string; kind: 'box'; rect: LiveRect; text: string }
   | { id: string; kind: 'label'; x: number; y: number; text: string; ink: LiveState['ink'] }
+  | { id: string; kind: 'stroke'; points: Array<{ x: number; y: number }>; color: string | null }
   | { id: string; kind: 'list'; title: string; items: Array<{ text: string; done: boolean }> };
 
 export type LiveStatus =
