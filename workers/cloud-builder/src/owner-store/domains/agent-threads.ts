@@ -2815,7 +2815,7 @@ export const deliverScheduledMessage = async (
  * A task that finished (sent its done report), failed or was stopped is not reopened by work it left behind: a background
  * command ending, or a notice that a restart stopped it. NOT_FOUND tells the sandbox to settle that work as told.
  */
-const endedForBackgroundWake = (thread: Pick<ThreadRow, "status" | "result_json">): boolean =>
+const endedForBackgroundWake = (thread: ThreadRow): boolean =>
   thread.status === "failed" ||
   thread.status === "canceled" ||
   thread.status === "paused" ||
@@ -7435,18 +7435,6 @@ export const agentThreadsDomain = {
           turnId: optional(id(256)),
         })(raw),
       ),
-    // A completed task may just be waiting for its command. Use the same decision as wake delivery,
-    // without returning the task result to the sandbox or loading it in ordinary status batches.
-    "agentThreads.backgroundEnded": async (ctx, raw) => {
-      const args = object({ ownerGeneration: generation, threadId: id(256) })(raw);
-      await assertGeneration(ctx, args.ownerGeneration);
-      const to = isPlacementThreadId(args.threadId) ? (placementAliasThreadId(ctx.db, args.threadId) ?? args.threadId) : args.threadId;
-      const thread = ctx.db.one<Pick<ThreadRow, "status" | "result_json">>(
-        "SELECT status, result_json FROM agent_threads WHERE thread_id = ?",
-        to,
-      );
-      return !thread || endedForBackgroundWake(thread);
-    },
     "agentThreads.backgroundWake": async (ctx, raw) =>
       await deliverBackgroundWake(
         ctx,

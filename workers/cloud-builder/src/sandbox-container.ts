@@ -2376,8 +2376,7 @@ export class Sandbox extends DurableObject<Env> {
       ...work,
       since: now,
       until: now + BACKGROUND_HOLD_MAX_MS,
-      // Check at the first release alarm, then periodically for tasks that are still waiting.
-      checkAt: now + RELEASE_DELAY_MS,
+      checkAt: now + BACKGROUND_HOLD_CHECK_MS,
     } satisfies StoredBackgroundHold);
     return true;
   }
@@ -2413,7 +2412,7 @@ export class Sandbox extends DurableObject<Env> {
 
   #releaseAfterBackground(): void {
     const kv = this.ctx.storage.kv;
-    if (!kv.get<boolean>(STOP_PENDING_KEY) || !this.ctx.container?.running || this.#held()) return;
+    if (!kv.get<boolean>(STOP_PENDING_KEY) || !this.ctx.container?.running) return;
     const snapshotDue = Date.now() + RELEASE_DELAY_MS;
     kv.delete(RELEASE_ATTEMPTS_KEY);
     kv.delete(STOP_ATTEMPTS_KEY);
@@ -2466,23 +2465,17 @@ export class Sandbox extends DurableObject<Env> {
       }
       return;
     }
-    const ended = (await this.#gate(hold.ownerId).ownerInternal({
-      name: "agentThreads.backgroundEnded",
-      args: { ownerGeneration: hold.ownerGeneration, threadId: hold.threadId },
+    const statuses = (await this.#gate(hold.ownerId).ownerInternal({
+      name: "agentThreads.statuses",
+      args: { ownerGeneration: hold.ownerGeneration, threadIds: [hold.threadId] },
       ownerGeneration: hold.ownerGeneration,
-    })) as RpcResponse<boolean>;
+    })) as RpcResponse<Array<{ threadId?: string; status?: string }>>;
     if (!this.#holdIsCurrent(hold)) return;
-    if (!ended.ok && ended.error.code !== "CONFLICT") {
-      retry();
-      return;
-    }
-    if (!ended.ok || ended.value) {
-      // putSession must not adopt this keeper between the ownership check and the stop.
-      if (this.#agentStop.current) {
-        retry();
-        return;
-      }
-      await this.#agentStop.hold(this.#stopKeeperWork(hold.threadId));
+    const gone = statuses.ok
+      ? !statuses.value.some((row) => row.status !== undefined && row.status !== "canceled")
+      : statuses.error.code === "NOT_FOUND" || statuses.error.code === "CONFLICT";
+    if (gone) {
+      await this.#stopKeeperWork(hold.threadId);
       if (!this.#holdIsCurrent(hold)) return;
       await this.#endBackgroundHold(hold);
       this.#releaseAfterBackground();
@@ -2494,10 +2487,9 @@ export class Sandbox extends DurableObject<Env> {
 
   async #stopKeeperWork(threadId: string): Promise<void> {
     if (!this.ctx.container?.running) return;
-    const result = await withInfrastructureDeadline(
-      this.#run([...timeoutArgv(20_000), CODE_KEEPER_CONTROL, "--code-keeper-control", "stop", threadId], { cwd: "/" }),
-      30_000,
-      "The background command stop did not finish.",
+    const result = await this.#run(
+      [...timeoutArgv(30_000), CODE_KEEPER_CONTROL, "--code-keeper-control", "stop", threadId],
+      { cwd: "/" },
     ).catch((error: unknown) => ({ success: false, stderr: errorText(error) }) as const);
     if (!result.success) {
       console.log(
