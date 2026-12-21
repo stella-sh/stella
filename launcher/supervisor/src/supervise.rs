@@ -350,24 +350,42 @@ fn live_slot(ctx: &Ctx, active: &Slots, live: u64, staged: bool) -> Option<Slots
     slots::update(&ctx.paths, |_| Ok(None)).ok()?.filter(changed)
 }
 
-fn record_checkout(ctx: &Ctx, commit: &str) -> Result<(), String> {
-    let Some(git) = ctx.git.as_ref() else { return Ok(()) };
-    if !ctx.paths.app().join(".git").exists() {
-        return Ok(());
-    }
-    use std::process::{Command, Stdio};
-    let mut child = Command::new(git).args(["update-ref", "--stdin"]).current_dir(ctx.paths.app())
-        .stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
-    let sent = writeln!(child.stdin.take().unwrap(), "verify HEAD {commit}\nupdate refs/stella/known-good {commit}");
-    let result = child.wait_with_output().map_err(|e| e.to_string())?;
-    if sent.is_err() || !result.status.success() {
-        return Err(format!("checkout no longer at {} or busy: {}", short(commit), String::from_utf8_lossy(&result.stderr).trim()));
-    }
-    Ok(())
+/// Whether `head` is `started` with history added and not one file changed: Stella moves the checkout onto such a merge
+/// without a restart, as when another computer took the same update.
+fn same_files(git: &std::path::Path, app: &std::path::Path, started: &str, head: &str) -> bool {
+    let run = |args: &[&str]| {
+        let mut c = std::process::Command::new(git);
+        platform::hide_window(&mut c);
+        c.args(args).current_dir(app).stdin(std::process::Stdio::null()).output().ok().filter(|o| o.status.success())
+    };
+    let tree = |commit: &str| run(&["rev-parse", "--verify", "--quiet", &format!("{commit}^{{tree}}")]).map(|o| o.stdout);
+    matches!((tree(started), tree(head)), (Some(a), Some(b)) if a == b) && run(&["merge-base", "--is-ancestor", started, head]).is_some()
 }
 
-fn promote_known_good(ctx: &Ctx, expected: &Slots, live: u64) -> Result<bool, String> {
-    let mut matched = false;
+/// Points refs/stella/known-good at the checkout's HEAD while that holds what `commit` started with, and names it.
+fn record_checkout(ctx: &Ctx, commit: &str) -> Result<String, String> {
+    let app = ctx.paths.app();
+    let Some(git) = ctx.git.as_ref().filter(|_| app.join(".git").exists()) else { return Ok(commit.into()) };
+    let head = slots::read_head_plain(&app).or_else(|| slots::git_head(git, &app)).ok_or("the checkout's HEAD can't be read")?;
+    if head != commit && !same_files(git, &app, commit, &head) {
+        return Err(format!("the checkout is at {}, which isn't what {} started with", short(&head), short(commit)));
+    }
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(git);
+    platform::hide_window(&mut child);
+    let mut child = child.args(["update-ref", "--stdin"]).current_dir(&app)
+        .stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    let sent = writeln!(child.stdin.take().unwrap(), "verify HEAD {head}\nupdate refs/stella/known-good {head}");
+    let result = child.wait_with_output().map_err(|e| e.to_string())?;
+    if sent.is_err() || !result.status.success() {
+        return Err(format!("checkout no longer at {} or busy: {}", short(&head), String::from_utf8_lossy(&result.stderr).trim()));
+    }
+    Ok(head)
+}
+
+/// The version that reached stable, as slots.json names it now; None when slots.json chose another meanwhile.
+fn promote_known_good(ctx: &Ctx, expected: &Slots, live: u64) -> Result<Option<Slots>, String> {
+    let mut marked = None;
     slots::update(&ctx.paths, |cur| {
         let Some(mut s) = cur else { return Ok(None) };
         if s.pending_host.is_some() || s.active != expected.active || s.active_path != expected.active_path || s.live_id(&ctx.instance, ctx.gen) != live {
@@ -377,20 +395,27 @@ fn promote_known_good(ctx: &Ctx, expected: &Slots, live: u64) -> Result<bool, St
             if live > 0 && (ctx.git.is_none() || !ctx.paths.app().join(".git").exists()) {
                 return Err("cannot confirm a live checkout without git".into());
             }
-            record_checkout(ctx, &s.active)?;
+            s.active = record_checkout(ctx, &s.active)?;
+            if let (true, Some(v)) = (live > 0, s.live.as_mut()) {
+                v["commit"] = s.active.clone().into();
+            }
         }
-        matched = true;
         s.known_good = Some(s.active.clone());
         s.known_good_path = Some(s.active_path.clone());
+        marked = Some(s.clone());
         Ok(Some(s))
     })?;
-    if matched {
-        log!("supervisor: {}s stable with ready; knownGood = {} ({})", ctx.opts.stable_seconds as i64, short(&expected.active), expected.active_path);
+    if let Some(s) = &marked {
+        if s.active != expected.active {
+            log!("supervisor: the checkout moved from {} to {}, which holds the same files; slots.json follows it", short(&expected.active), short(&s.active));
+        }
+        log!("supervisor: {}s stable with ready; knownGood = {} ({})", ctx.opts.stable_seconds as i64, short(&s.active), s.active_path);
         let mut rec = crate::recovery::Recovery::load(&ctx.paths);
         rec.reached_stable(&expected.active);
+        rec.reached_stable(&s.active);
         let _ = rec.save(&ctx.paths);
     }
-    Ok(matched)
+    Ok(marked)
 }
 
 pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome {
@@ -509,6 +534,8 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
     let mut extended = false;
     let mut ready_at: Option<f64> = None;
     let mut stable_at: Option<f64> = None;
+    let mut mark_retry = 1.0f64;
+    let mut mark_error = String::new();
     let mut channel_phase = String::new();
     let mut status_phase = String::new();
     let mut pending: Option<String> = None;
@@ -580,6 +607,8 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
                     status_file = initial_status.with_extension(format!("g{live}.json"));
                     ready_at = None;
                     stable_at = None;
+                    mark_retry = 1.0;
+                    mark_error.clear();
                     out.stable = false;
                     channel_phase.clear();
                     status_phase.clear();
@@ -797,8 +826,20 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
                     next_status = 0.0;
                 } else if live == 0 || evidence.is_some_and(|st| st.phase == "ready") {
                     match promote_known_good(ctx, active, live) {
-                        Ok(stable) => out.stable = stable,
-                        Err(e) => log!("supervisor: could not mark known-good: {e}"),
+                        Ok(Some(s)) => {
+                            *active = s;
+                            out.stable = true;
+                        }
+                        Ok(None) => {}
+                        // A git at work is gone in seconds; a checkout with other files stays until the next start.
+                        Err(e) => {
+                            mark_retry = (mark_retry * 2.0).min(60.0);
+                            stable_at = Some(now + mark_retry);
+                            if e != mark_error {
+                                log!("supervisor: could not mark known-good: {e}; trying again at most once a minute");
+                                mark_error = e;
+                            }
+                        }
                     }
                 }
             }

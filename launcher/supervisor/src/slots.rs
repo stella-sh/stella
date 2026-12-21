@@ -193,7 +193,10 @@ pub fn update(paths: &Paths, change: impl FnOnce(Option<Slots>) -> Result<Option
     if Some(&next) == current.as_ref() {
         return Ok(current);
     }
-    if current.as_ref().is_some_and(|s| s.active != next.active || s.active_path != next.active_path) {
+    // A live record belongs to the version it names: another one selected here starts without it.
+    if current.as_ref().is_some_and(|s| s.active != next.active || s.active_path != next.active_path)
+        && !next.live.as_ref().is_some_and(|v| v["commit"] == next.active && v["path"] == next.active_path)
+    {
         next.live = None;
     }
     next.format = 1;
