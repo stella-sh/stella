@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useT } from "@/shared/i18n";
 import { backendClient } from "@/platform/backend/backend-client";
-import { openExternalUrl } from "@/platform/desktop/open-external";
 import { Icon } from "../../../../../desktop-rune/ui/kit";
 import { glyph } from "../../icons";
 import { rt, Button } from "../../kit";
 import { notifySuccess, tapLight } from "../../kit";
 import { Actions, Card, CARD_TEXT, SettledCard, useOnboardingColors } from "../card";
 import { useAppVisible } from "../use-app-visible";
+import { connectGoogleInApp } from "../../connect-claim";
 
 const STATUS_POLL_MS = 3000;
 
@@ -64,8 +64,16 @@ export function GmailCard({ active, answered, onAnswer }: { active: boolean; ans
     setPhase("opening");
     try {
       const { url } = await backendClient.call("integrations.connectLink", { id: "gmail" });
-      openExternalUrl(url);
       setPhase("waiting");
+      // Google's sign-in runs over the app; closing it (or a failure, already explained in a toast)
+      // puts the card back as it was.
+      const outcome = await connectGoogleInApp(url, { service: "gmail" });
+      if (outcome === "connected") {
+        notifySuccess();
+        setPhase("connected");
+      } else {
+        setPhase((current) => (current === "waiting" ? "idle" : current));
+      }
     } catch {
       setPhase("error");
     }

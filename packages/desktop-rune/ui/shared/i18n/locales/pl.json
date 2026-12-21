@@ -1833,7 +1833,9 @@
       "failedBody": "Zacznij łączyć Google ponownie w Stelli.",
       "signInFirst": "Zaloguj się do Stelli, a potem połącz Google ponownie.",
       "checkConnection": "Sprawdź połączenie i spróbuj ponownie.",
-      "codeRejected": "Ten kod wygasł, został już użyty lub należy do innego konta Stella. Połącz Google ponownie z tego konta."
+      "codeRejected": "Ten kod wygasł, został już użyty lub należy do innego konta Stella. Połącz Google ponownie z tego konta.",
+      "gmailNotAllowed": "Gmail nie został dozwolony na stronie Google. Połącz ponownie i zaznacz Gmaila.",
+      "nothingAllowed": "Google nie dał Stelli dostępu do niczego. Połącz ponownie i zaznacz to, o co prosi Stella."
     }
   },
   "common": {

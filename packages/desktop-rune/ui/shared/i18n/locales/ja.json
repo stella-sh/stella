@@ -1794,7 +1794,9 @@
       "failedBody": "Stella から Google の接続をやり直してください。",
       "signInFirst": "Stella にサインインしてから、もう一度 Google を接続してください。",
       "checkConnection": "接続を確認して、もう一度お試しください。",
-      "codeRejected": "このコードは期限切れか、使用済みか、別の Stella アカウントのものです。このアカウントからもう一度 Google を接続してください。"
+      "codeRejected": "このコードは期限切れか、使用済みか、別の Stella アカウントのものです。このアカウントからもう一度 Google を接続してください。",
+      "gmailNotAllowed": "Google のページで Gmail が許可されませんでした。もう一度接続して Gmail にチェックを入れてください。",
+      "nothingAllowed": "Google は Stella に何へのアクセスも許可しませんでした。もう一度接続して、Stella が求める項目にチェックを入れてください。"
     }
   },
   "common": {

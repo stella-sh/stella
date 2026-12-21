@@ -1859,7 +1859,9 @@
       "failedBody": "ابدأ ربط Google من جديد من Stella.",
       "signInFirst": "سجّل الدخول إلى Stella، ثم اربط Google من جديد.",
       "checkConnection": "تحقّق من اتصالك وحاول مرة أخرى.",
-      "codeRejected": "انتهت صلاحية هذا الرمز أو استُخدم من قبل أو يخص حساب Stella آخر. اربط Google مرة أخرى من هذا الحساب."
+      "codeRejected": "انتهت صلاحية هذا الرمز أو استُخدم من قبل أو يخص حساب Stella آخر. اربط Google مرة أخرى من هذا الحساب.",
+      "gmailNotAllowed": "لم يُسمح بـ Gmail في صفحة Google. اتصل مرة أخرى وحدد Gmail.",
+      "nothingAllowed": "لم يمنح Google ‏Stella إذنًا بالوصول إلى أي شيء. اتصل مرة أخرى وحدد ما تطلبه Stella."
     }
   },
   "common": {

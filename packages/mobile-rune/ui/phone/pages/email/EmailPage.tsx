@@ -3,9 +3,9 @@ import { markEmailSeen } from "@/features/email/email-unseen";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { backendClient } from "@/platform/backend/backend-client";
 import { useBackendView } from "@/platform/backend/use-backend-view";
-import { openExternalUrl } from "@/platform/desktop/open-external";
 import { useT } from "@/shared/i18n";
 import { GUTTER } from "../../kit";
+import { connectGoogleInApp } from "../../connect-claim";
 import { EmptyState } from "../EmptyState";
 import { EmailView } from "./EmailView";
 import { Spinner, useEmailColors } from "./parts";
@@ -51,8 +51,10 @@ export function EmailPage({ active, bottom }: { active: boolean; bottom: number 
     setConnectFailed(false);
     try {
       const { url } = await backendClient.call("integrations.connectLink", { id: "gmail" });
-      openExternalUrl(url);
       setWaiting(true);
+      // Google's sign-in runs over the app: closing it, or a failure (explained in a toast), leaves
+      // the Connect button as it was; a connection clears it when the page sees Gmail.
+      if ((await connectGoogleInApp(url, { service: "gmail" })) !== "connected") setWaiting(false);
     } catch {
       setConnectFailed(true);
     }

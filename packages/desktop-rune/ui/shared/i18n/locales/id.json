@@ -1794,7 +1794,9 @@
       "failedBody": "Mulai hubungkan Google lagi dari Stella.",
       "signInFirst": "Masuk ke Stella, lalu hubungkan Google lagi.",
       "checkConnection": "Periksa koneksi Anda dan coba lagi.",
-      "codeRejected": "Kode itu sudah kedaluwarsa, sudah dipakai, atau milik akun Stella lain. Hubungkan Google lagi dari akun ini."
+      "codeRejected": "Kode itu sudah kedaluwarsa, sudah dipakai, atau milik akun Stella lain. Hubungkan Google lagi dari akun ini.",
+      "gmailNotAllowed": "Gmail tidak diizinkan di halaman Google. Hubungkan lagi dan centang Gmail.",
+      "nothingAllowed": "Google tidak memberi Stella akses ke apa pun. Hubungkan lagi dan centang yang diminta Stella."
     }
   },
   "common": {

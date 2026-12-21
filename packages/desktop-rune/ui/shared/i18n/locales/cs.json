@@ -1833,7 +1833,9 @@
       "failedBody": "Začněte připojovat Google znovu ze Stelly.",
       "signInFirst": "Přihlaste se ke Stelle a pak Google připojte znovu.",
       "checkConnection": "Zkontrolujte připojení a zkuste to znovu.",
-      "codeRejected": "Kód vypršel, už byl použit nebo patří jinému účtu Stella. Připojte Google znovu z tohoto účtu."
+      "codeRejected": "Kód vypršel, už byl použit nebo patří jinému účtu Stella. Připojte Google znovu z tohoto účtu.",
+      "gmailNotAllowed": "Gmail nebyl na stránce Googlu povolen. Připojte se znovu a zaškrtněte Gmail.",
+      "nothingAllowed": "Google nedal Stelle přístup k ničemu. Připojte se znovu a zaškrtněte, o co Stella žádá."
     }
   },
   "common": {
