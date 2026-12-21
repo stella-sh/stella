@@ -1198,6 +1198,7 @@ export class Journal {
             `SELECT seq, turn_id, role, created_at, hidden, payload_json, spill_key
                FROM journal
               WHERE kind = 'message' AND seq > ? AND seq <= ?
+                AND NOT EXISTS (SELECT 1 FROM journal_fts_text t WHERE t.seq = journal.seq)
               ORDER BY seq ASC
               LIMIT ?`,
             indexedThrough,
@@ -1211,7 +1212,7 @@ export class Journal {
             break;
           }
           bytes += row.payload_json.length;
-          this.indexStoredMessage(row, { fresh: true });
+          this.indexStoredMessage(row);
           advanced = row.seq;
           batchIndexed += 1;
         }
