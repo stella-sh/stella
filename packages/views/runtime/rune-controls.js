@@ -101,7 +101,8 @@ function runeControls(ui, stella) {
       const all = [top[i] || "", ...cells];
       const wide = Math.max(...all.map((s) => s.length));
       const word = Math.max(...all.map((s) => Math.max(...s.split(/\s+/).map((part) => part.length))));
-      cols.push({ end: i > 0 && cells.some((s) => s && number(s)) && cells.every(number), need: Math.max(5, Math.min(26, wide), Math.min(18, word * 1.2)) });
+      const end = i > 0 && cells.some((s) => s && number(s)) && cells.every(number);
+      cols.push({ end, need: Math.max(5, Math.min(26, wide), Math.min(18, word * (end ? 1.45 : 1.2))) });
     }
     const sum = cols.reduce((a, c) => a + c.need, 0);
     const line = (cells, key, head, last) => row({ key, w: "full", gap: 14, py: head ? 0 : 7, pb: 7, align: "start" }, cols.map((c, i) =>
