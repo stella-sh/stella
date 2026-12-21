@@ -54,6 +54,9 @@ export const RUNE_CONTROLS = {
   Slider: '(props: { label: string; value: number; onChange: (n: number) => void; min?: number; max?: number; step?: number }): JSX.Element',
   Checklist: '(props: { id: string; items: readonly string[] }): JSX.Element',
   Bars: '(props: { data: Record<string, number>; prefix?: string; suffix?: string; color?: string }): JSX.Element',
+  Pie: '(props: { data: Record<string, number>; prefix?: string; suffix?: string }): JSX.Element',
+  Line: '(props: { data: Record<string, number>; prefix?: string; suffix?: string }): JSX.Element',
+  Flow: '(props: { steps: readonly (string | readonly (string | number | null)[])[] }): JSX.Element',
   Table: '(props: { rows: readonly (readonly (string | number | boolean | null)[])[]; head?: readonly string[]; total?: boolean }): JSX.Element',
   value: '<T>(id: string, initial: T): [T, (next: T) => Promise<void>]',
 };

@@ -693,7 +693,7 @@ function lines(v: Value): string[] {
     const said = squash(flat.map((child) => (isRecord(child) ? cell(child) : typeof child === "string" || typeof child === "number" ? String(child) : "")).join(""));
     return said ? [said] : [];
   }
-  if (tag === "ui.Bars") {
+  if (tag === "ui.Bars" || tag === "ui.Pie" || tag === "ui.Line") {
     const suffix = typeof props.suffix === "string" ? props.suffix : "";
     const sign = /^\s?[$€£¥]$/u.test(suffix);
     const before = sign ? suffix.trim() : typeof props.prefix === "string" ? props.prefix : "";
@@ -703,6 +703,7 @@ function lines(v: Value): string[] {
   if (tag === "ui.Slider") return typeof props.label === "string" && props.value !== undefined && props.value !== null ? [`${props.label}: ${cell(props.value)}`] : [];
   if (tag === "ui.Choices") return Array.isArray(props.options) ? [props.options.map(cell).filter(Boolean).join(" / ")] : [];
   if (tag === "ui.Checklist") return Array.isArray(props.items) ? props.items.map(cell).filter(Boolean) : [];
+  if (tag === "ui.Flow") return Array.isArray(props.steps) ? props.steps.map((step) => (Array.isArray(step) ? step.map(cell).map(squash).filter(Boolean).join(": ") : squash(cell(step)))).filter(Boolean) : [];
   if (tag.startsWith("ui.")) return tableLines(props);
   if (tag === "input") return [];
   const inner = children.flatMap((child) => (Array.isArray(child) ? child.flatMap((c) => [lines(c)]) : [lines(child)]));
