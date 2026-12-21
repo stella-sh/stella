@@ -41,7 +41,12 @@ type AnswerRead = {
 export type CloudAskUserToolContext = Readonly<{
   conversationId: string;
   ownerInternal: OwnerInternalCall;
+  /** When the reply must be answering: a question's defaults apply before it, so the reply still answers. */
+  replyDeadline?: () => Promise<number | undefined>;
 }>;
+
+// Time kept after a question's defaults apply for the reply to answer.
+const ASK_REPLY_MARGIN_MS = 15_000;
 
 const sleep = (milliseconds: number, signal?: AbortSignal): Promise<void> =>
   runToolEffect(
@@ -75,7 +80,12 @@ const askOnOwner = async (
   toolCallId: string,
   signal: AbortSignal | undefined,
 ): Promise<UserAskResolution> => {
-  const timeoutMs = clampUserAskTimeoutMs(request.timeoutMs);
+  const replyDeadline = await context.replyDeadline?.().catch(() => undefined);
+  const timeoutMs = clampUserAskTimeoutMs(
+    replyDeadline === undefined
+      ? request.timeoutMs
+      : Math.max(1, Math.min(clampUserAskTimeoutMs(request.timeoutMs), replyDeadline - ASK_REPLY_MARGIN_MS - Date.now())),
+  );
   const detail: UserAskDetail = { kind: "question", questions: request.questions, ...(request.card ? { card: request.card } : {}) };
   const askId = crypto.randomUUID();
   const registered = (await context.ownerInternal("userAsks.turnRegister", {
