@@ -3,7 +3,7 @@ import { CLIENT_CAPABILITIES_HEADER, parseClientCapabilities } from "@stella/con
 import {
   FINISH_CONNECT_PATH,
   GOOGLE_OAUTH_CALLBACK_PATH,
-  connectClaimLink,
+  connectClaimLinkFor,
   X_FINISH_CONNECT_PATH,
   X_OAUTH_CALLBACK_PATH,
 } from "@stella/contracts/backend/integrations";
@@ -258,7 +258,7 @@ const googleCallback = async (request: Request, env: RouteEnv): Promise<Response
   }
   const { email, connectCode } = outcome;
   const claimCode = formatConnectCode(connectCode);
-  return googleConnectCodePage(email, claimCode, connectClaimLink(claimCode));
+  return googleConnectCodePage(email, claimCode, connectClaimLinkFor(request.headers.get("user-agent"), claimCode));
 };
 
 const methodNotAllowed = () => fail(405, "Method not allowed.");
