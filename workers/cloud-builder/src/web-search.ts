@@ -306,11 +306,18 @@ const searchParallel = async (
   category: string | undefined,
   callerSignal: AbortSignal,
 ): Promise<WebSearchOutcome> => {
-  const key = configured(env, "PARALLEL_API_KEY");
-  if (!key) return failed(PARALLEL_UNAVAILABLE);
-  const signal = AbortSignal.any([callerSignal, AbortSignal.timeout(12_000)]);
-  if (signal.aborted) return failed(PARALLEL_TIMEOUT);
   const { provider, sku, maxCostMicroCents: costMicroCents } = route;
+  const startedAt = Date.now();
+  let status: number | undefined;
+  const fail = (reason: "no_key" | "http" | "timeout" | "bad_response", ...args: Parameters<typeof failed>) => {
+    // Neither upstream errors nor the request are safe to log.
+    console.warn(JSON.stringify({ event: "web_search_failed", provider, reason, status, elapsedMs: Date.now() - startedAt }));
+    return failed(...args);
+  };
+  const key = configured(env, "PARALLEL_API_KEY");
+  if (!key) return fail("no_key", PARALLEL_UNAVAILABLE);
+  const signal = AbortSignal.any([callerSignal, AbortSignal.timeout(12_000)]);
+  if (signal.aborted) return fail("timeout", PARALLEL_TIMEOUT);
   let answered = false;
   try {
     const keywords = query.slice(0, MAX_QUERY_CHARS);
@@ -328,10 +335,11 @@ const searchParallel = async (
       }),
       signal,
     });
+    status = response.status;
     answered = response.ok;
     if (!answered) {
       await response.body?.cancel().catch(() => undefined);
-      return failed(response.status === 429 ? "Web search is busy. Try again in a minute." : PARALLEL_UNAVAILABLE);
+      return fail("http", response.status === 429 ? "Web search is busy. Try again in a minute." : PARALLEL_UNAVAILABLE);
     }
     const data = JSON.parse(await readBody(response)) as { results: ParallelHit[] };
     const terms = queryTerms(query);
@@ -351,8 +359,8 @@ const searchParallel = async (
       billing: { provider, sku, basis: "estimated", outcome: "succeeded" },
     };
   } catch {
-    if (signal.aborted) return failed(PARALLEL_TIMEOUT, { provider, sku, costMicroCents, outcome: "aborted" });
-    return failed(PARALLEL_UNAVAILABLE, answered ? { provider, sku, costMicroCents, outcome: "failed" } : undefined);
+    if (signal.aborted) return fail("timeout", PARALLEL_TIMEOUT, { provider, sku, costMicroCents, outcome: "aborted" });
+    return fail(answered ? "bad_response" : "http", PARALLEL_UNAVAILABLE, answered ? { provider, sku, costMicroCents, outcome: "failed" } : undefined);
   }
 };
 
