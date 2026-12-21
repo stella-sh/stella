@@ -47,6 +47,8 @@ import { ComposerStackPeek } from "./ComposerLeadRow";
 import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
 import { COMPOSER_STACK_BOTTOM as COMPOSER_BOTTOM } from "../shell/dock/composer-dock-metrics";
 import { CHAT_FULL_W, usePage } from "../shell/workspace-stage/page-state";
+import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "@/shared/lib/stella-send-message";
+import { isInlineViewPath } from "./inline-views";
 
 export type { ChatColumnProps };
 
@@ -361,6 +363,16 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
   }, []);
 
   const focusComposer = useCallback(() => replyComposerRef.current.requestFocus?.(), []);
+  // A choice pressed inside a reply kept the keyboard, so the next words typed pressed it (and sent it) again. Not on a
+  // touch screen, where this would raise the on-screen keyboard.
+  useEffect(() => {
+    const onSent = (event: Event) => {
+      const { viewPath } = (event as CustomEvent<StellaSendMessageDetail>).detail ?? {};
+      if (viewPath && isInlineViewPath(viewPath) && !window.matchMedia?.("(pointer: coarse)").matches) focusComposer();
+    };
+    window.addEventListener(STELLA_SEND_MESSAGE_EVENT, onSent);
+    return () => window.removeEventListener(STELLA_SEND_MESSAGE_EVENT, onSent);
+  }, [focusComposer]);
 
   const page = usePage();
   // An App or a place filling Stella: the chat steps out of sight (kept, scroll and all) so it doesn't show around or

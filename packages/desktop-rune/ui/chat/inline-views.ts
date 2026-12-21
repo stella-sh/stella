@@ -1,1 +1,1 @@
-export { hasDrawnParts, hasInlineBlocks, hasInlineViews, hasResultCards, inlineViewPath, inlineViewTitles, inlineViewsAsText, splitReply, stripInlineViews, type ReplySegment } from "@stella/contracts/inline-views";
+export { hasDrawnParts, hasInlineBlocks, hasInlineViews, hasResultCards, inlineViewPath, isInlineViewPath, inlineViewTitles, inlineViewsAsText, splitReply, stripInlineViews, type ReplySegment } from "@stella/contracts/inline-views";
