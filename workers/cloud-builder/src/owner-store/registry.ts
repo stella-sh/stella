@@ -119,7 +119,8 @@ export type OwnerHost = {
     ownerGeneration: string;
     noteId: string;
     text: string;
-  }): Promise<void>;
+    /** "busy": the chat is mid-reply and took nothing. */
+  }): Promise<"taken" | "busy">;
   conversationBackgroundTurns(input: {
     conversationId: string;
     ownerGeneration: string;
