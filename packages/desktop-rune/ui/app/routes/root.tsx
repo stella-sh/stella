@@ -423,10 +423,7 @@ export function RootLayout() {
   return (
     <>
       <SignOutDialog />
-      <TelemetryOptInDialog />
-      <UpkeepOptInDialog />
       <ShowStellaIntroDialog />
-      <AlwaysOnOptInDialog />
       <AccountSwitchGuard />
       <SignedOutLocalSync
         signedIn={authBootstrapStatus === "ready"}
@@ -438,6 +435,10 @@ export function RootLayout() {
         cloudSelectionUnconfirmed={cloudSelectionUnconfirmed}
         isOnChatRoute={isOnChatRoute}
       >
+        {/* Inside the chat's provider: once answered, they put the keyboard in the composer. */}
+        <TelemetryOptInDialog />
+        <UpkeepOptInDialog />
+        <AlwaysOnOptInDialog />
         {platformCapabilities.nativeBridges ? (
           <ChatMessageAlerts conversationId={confirmedConversationId} isOnChatRoute={isOnChatRoute} />
         ) : null}

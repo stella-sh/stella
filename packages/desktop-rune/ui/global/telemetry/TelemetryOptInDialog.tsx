@@ -2,6 +2,7 @@ import { Button, Dialog, DialogBody, DialogHeader, DialogTitle } from "../../kit
 import { useLocalMode } from "../local-mode/local-mode.styles";
 import { useEffect, useState } from "react";
 import { useT } from "@/shared/i18n";
+import { useComposerFocusOnClose } from "@/chat/composer-focus-return";
 import { wakeTelemetryAccountSync } from "@/features/cloud/TelemetryPreferenceBridge";
 import { backendClient } from "@/platform/backend/backend-client";
 
@@ -29,6 +30,7 @@ export function TelemetryOptInDialog() {
     };
   }, []);
 
+  useComposerFocusOnClose(open);
   if (!open) return null;
   const answer = async (allow: boolean) => {
     setBusy(true);

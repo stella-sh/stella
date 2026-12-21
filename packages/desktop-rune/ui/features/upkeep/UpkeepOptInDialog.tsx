@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, Dialog, MotifIllustration } from "@/kit";
 import { font, fontSize, look, useTokens } from "@/theme";
 import { useT } from "@/shared/i18n";
+import { useComposerFocusOnClose } from "@/chat/composer-focus-return";
 import { useUpkeepChoice } from "./use-upkeep-choice";
 
 const TITLE = look(fontSize["2xl"], 600, { lh: 1.2, em: -0.03, family: font.display });
@@ -13,7 +14,9 @@ export function UpkeepOptInDialog() {
   const [answered, setAnswered] = useState(false);
   const t = useT();
   const tokens = useTokens();
-  if (loading || choice !== "ask" || answered) return null;
+  const open = !loading && choice === "ask" && !answered;
+  useComposerFocusOnClose(open);
+  if (!open) return null;
   const decide = async (next: "on" | "off") => {
     if (busy) return;
     setBusy(next);

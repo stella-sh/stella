@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, type MutableRefObject } from "react";
+import { ChatComposerContext } from "@/context/chat-runtime-context";
+import { isMobileRuneHost } from "@/platform/capabilities";
 
 /** Puts the keyboard in the chat's composer. Null where no composer sits under the cards. */
 export const ComposerFocusContext = createContext<(() => void) | null>(null);
@@ -20,6 +22,24 @@ export function useComposerFocusReturn(): (within: boolean) => void {
 export function ReturnFocusWhenGone({ within }: { within: MutableRefObject<boolean> }) {
   useReturnWhenGone(within);
   return null;
+}
+
+/**
+ * For a question that opens by itself over the chat, often at launch before the composer has the keyboard: once it
+ * closes, the composer gets it. The engine would return it to what had it, which was nothing, and the next words typed
+ * were lost. Not on a touch screen, where this would raise the on-screen keyboard.
+ */
+export function useComposerFocusOnClose(open: boolean) {
+  const focusComposer = useContext(ChatComposerContext)?.requestFocus;
+  const focusRef = useRef(focusComposer);
+  focusRef.current = focusComposer;
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open === wasOpen.current) return;
+    wasOpen.current = open;
+    if (open || isMobileRuneHost() || window.matchMedia?.("(pointer: coarse)").matches) return;
+    focusRef.current?.();
+  }, [open]);
 }
 
 function useReturnWhenGone(within: MutableRefObject<boolean>) {

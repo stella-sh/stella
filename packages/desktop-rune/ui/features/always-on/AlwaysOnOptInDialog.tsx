@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Dialog, MotifIllustration } from "@/kit";
 import { font, fontSize, look, useTokens } from "@/theme";
 import { useT } from "@/shared/i18n";
+import { useComposerFocusOnClose } from "@/chat/composer-focus-return";
 import { useUpkeepChoice } from "@/features/upkeep/use-upkeep-choice";
 import { useAlwaysOn, useAlwaysOnPlansText } from "./use-always-on";
 
@@ -22,17 +23,14 @@ export function AlwaysOnOptInDialog() {
   useEffect(() => {
     if (upkeep.choice === "ask") upkeepAskedThisRun = true;
   }, [upkeep.choice]);
-  if (
-    !status ||
-    !status.eligible ||
-    status.choice !== null ||
-    answered ||
-    upkeep.loading ||
-    upkeep.choice === "ask" ||
-    upkeepAskedThisRun
-  ) {
-    return null;
-  }
+  const open =
+    Boolean(status?.eligible && status.choice === null) &&
+    !answered &&
+    !upkeep.loading &&
+    upkeep.choice !== "ask" &&
+    !upkeepAskedThisRun;
+  useComposerFocusOnClose(open);
+  if (!open) return null;
   const decide = async (next: "on" | "off") => {
     if (busy) return;
     setBusy(next);
