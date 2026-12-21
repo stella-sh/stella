@@ -217,6 +217,291 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-21",
+    release: 125,
+    title: "The newest models, ready to go",
+    summary: "Stella now starts with the newest models from Claude, OpenAI, Google, xAI and Meta.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      { title: "Claude Opus 5.6", text: "With your Claude plan or key, Stella now uses Claude Opus 5.6 unless you choose another model." },
+      { title: "Faster replies from Stella's AI", text: "In long chats, follow-up replies from Stella's own AI, Muse Ember, now come about 30% faster." },
+      { title: "Newest models for your keys", text: "With your own OpenAI, Google, xAI or Meta key, Stella now starts on GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 or Muse Spark 1.3. @grok asks Grok 4.7." },
+    ],
+    more: ["In long chats, replies through your ChatGPT plan or OpenAI key start sooner.", "When the voice service won't read a reply aloud, Stella now tells you in your language."],
+    translations: {
+      es: {
+        title: "Los modelos más nuevos, listos para usar",
+        summary: "Stella ahora empieza con los modelos más nuevos de Claude, OpenAI, Google, xAI y Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Con tu plan o clave de Claude, Stella ahora usa Claude Opus 5.6, a menos que elijas otro modelo." },
+          { title: "Respuestas más rápidas de la IA de Stella", text: "En los chats largos, las respuestas siguientes de la propia IA de Stella, Muse Ember, ahora llegan cerca de un 30 % más rápido." },
+          { title: "Los modelos más nuevos para tus claves", text: "Con tu propia clave de OpenAI, Google, xAI o Meta, Stella ahora empieza con GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 o Muse Spark 1.3. @grok pregunta a Grok 4.7." },
+        ],
+        more: ["En los chats largos, las respuestas con tu plan de ChatGPT o tu clave de OpenAI empiezan antes.", "Cuando el servicio de voz no quiere leer una respuesta en voz alta, Stella ahora te lo dice en tu idioma."],
+      },
+      fr: {
+        title: "Les tout derniers modèles, prêts à l’emploi",
+        summary: "Stella démarre maintenant avec les tout derniers modèles de Claude, OpenAI, Google, xAI et Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Avec votre abonnement ou votre clé Claude, Stella utilise maintenant Claude Opus 5.6, sauf si vous choisissez un autre modèle." },
+          { title: "Des réponses plus rapides de l’IA de Stella", text: "Dans les longs chats, les réponses suivantes de l’IA de Stella, Muse Ember, arrivent maintenant environ 30 % plus vite." },
+          { title: "Les tout derniers modèles pour vos clés", text: "Avec votre propre clé OpenAI, Google, xAI ou Meta, Stella démarre maintenant avec GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 ou Muse Spark 1.3. @grok interroge Grok 4.7." },
+        ],
+        more: ["Dans les longs chats, les réponses via votre abonnement ChatGPT ou votre clé OpenAI commencent plus tôt.", "Quand le service vocal refuse de lire une réponse à voix haute, Stella vous le dit maintenant dans votre langue."],
+      },
+      de: {
+        title: "Die neuesten Modelle, sofort startklar",
+        summary: "Stella startet jetzt mit den neuesten Modellen von Claude, OpenAI, Google, xAI und Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Mit deinem Claude-Abo oder -Schlüssel nutzt Stella jetzt Claude Opus 5.6, sofern du kein anderes Modell wählst." },
+          { title: "Schnellere Antworten von Stellas KI", text: "In langen Chats kommen Folgeantworten von Stellas eigener KI, Muse Ember, jetzt etwa 30 % schneller." },
+          { title: "Die neuesten Modelle für deine Schlüssel", text: "Mit deinem eigenen Schlüssel von OpenAI, Google, xAI oder Meta startet Stella jetzt mit GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 oder Muse Spark 1.3. @grok fragt Grok 4.7." },
+        ],
+        more: ["In langen Chats beginnen Antworten über dein ChatGPT-Abo oder deinen OpenAI-Schlüssel früher.", "Wenn der Sprachdienst eine Antwort nicht vorlesen will, sagt Stella dir das jetzt in deiner Sprache."],
+      },
+      it: {
+        title: "I modelli più recenti, pronti all’uso",
+        summary: "Ora Stella parte con i modelli più recenti di Claude, OpenAI, Google, xAI e Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Con il tuo piano o la tua chiave Claude, ora Stella usa Claude Opus 5.6, a meno che tu non scelga un altro modello." },
+          { title: "Risposte più rapide dall’IA di Stella", text: "Nelle chat lunghe, le risposte successive dell’IA di Stella, Muse Ember, ora arrivano circa il 30% più in fretta." },
+          { title: "I modelli più recenti per le tue chiavi", text: "Con la tua chiave OpenAI, Google, xAI o Meta, ora Stella parte con GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 o Muse Spark 1.3. @grok chiede a Grok 4.7." },
+        ],
+        more: ["Nelle chat lunghe, le risposte tramite il tuo piano ChatGPT o la tua chiave OpenAI iniziano prima.", "Quando il servizio vocale non vuole leggere una risposta ad alta voce, ora Stella te lo dice nella tua lingua."],
+      },
+      pt: {
+        title: "Os modelos mais novos, prontos para usar",
+        summary: "A Stella agora começa com os modelos mais novos de Claude, OpenAI, Google, xAI e Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Com seu plano ou chave do Claude, a Stella agora usa o Claude Opus 5.6, a menos que você escolha outro modelo." },
+          { title: "Respostas mais rápidas da IA da Stella", text: "Em chats longos, as respostas seguintes da IA da própria Stella, Muse Ember, agora chegam cerca de 30% mais rápido." },
+          { title: "Os modelos mais novos para suas chaves", text: "Com sua própria chave da OpenAI, Google, xAI ou Meta, a Stella agora começa com GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 ou Muse Spark 1.3. @grok pergunta ao Grok 4.7." },
+        ],
+        more: ["Em chats longos, as respostas pelo seu plano do ChatGPT ou pela sua chave da OpenAI começam mais cedo.", "Quando o serviço de voz se recusa a ler uma resposta em voz alta, a Stella agora avisa você no seu idioma."],
+      },
+      nl: {
+        title: "De nieuwste modellen, klaar voor gebruik",
+        summary: "Stella start nu met de nieuwste modellen van Claude, OpenAI, Google, xAI en Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Met je Claude-abonnement of -sleutel gebruikt Stella nu Claude Opus 5.6, tenzij je een ander model kiest." },
+          { title: "Snellere antwoorden van Stella’s AI", text: "In lange chats komen vervolgantwoorden van Stella’s eigen AI, Muse Ember, nu ongeveer 30% sneller." },
+          { title: "De nieuwste modellen voor je sleutels", text: "Met je eigen sleutel van OpenAI, Google, xAI of Meta start Stella nu met GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 of Muse Spark 1.3. @grok vraagt het aan Grok 4.7." },
+        ],
+        more: ["In lange chats beginnen antwoorden via je ChatGPT-abonnement of OpenAI-sleutel eerder.", "Als de spraakdienst een antwoord niet wil voorlezen, vertelt Stella je dat nu in je eigen taal."],
+      },
+      ru: {
+        title: "Новейшие модели уже готовы к работе",
+        summary: "Stella теперь сразу использует новейшие модели Claude, OpenAI, Google, xAI и Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "С вашей подпиской или ключом Claude Stella теперь использует Claude Opus 5.6, если вы не выберете другую модель." },
+          { title: "ИИ Stella отвечает быстрее", text: "В длинных чатах последующие ответы собственного ИИ Stella, Muse Ember, теперь приходят примерно на 30 % быстрее." },
+          { title: "Новейшие модели для ваших ключей", text: "С вашим собственным ключом OpenAI, Google, xAI или Meta Stella теперь начинает с GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 или Muse Spark 1.3. @grok обращается к Grok 4.7." },
+        ],
+        more: ["В длинных чатах ответы через вашу подписку ChatGPT или ключ OpenAI начинаются раньше.", "Если голосовой сервис отказывается прочитать ответ вслух, Stella теперь сообщает об этом на вашем языке."],
+      },
+      ja: {
+        title: "最新モデルがすぐ使えます",
+        summary: "StellaがClaude、OpenAI、Google、xAI、Metaの最新モデルで始まるようになりました。",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Claudeのプランまたはキーを使うと、別のモデルを選ばない限り、StellaはClaude Opus 5.6を使うようになりました。" },
+          { title: "StellaのAIの返信がより速く", text: "長いチャットで、Stella独自のAI、Muse Emberの2回目以降の返信が約30%速く届くようになりました。" },
+          { title: "お使いのキーで最新モデルを", text: "ご自身のOpenAI、Google、xAI、Metaのキーを使うと、StellaはGPT 6.2 Sol、Gemini 4 Neon、Grok 4.7、Muse Spark 1.3で始まるようになりました。@grokはGrok 4.7に質問します。" },
+        ],
+        more: ["長いチャットで、ChatGPTのプランやOpenAIのキーを使った返信が早く始まるようになりました。", "音声サービスが返信を読み上げないとき、Stellaがお使いの言語でお知らせするようになりました。"],
+      },
+      "zh-Hans": {
+        title: "最新模型，开箱即用",
+        summary: "Stella 现在默认使用 Claude、OpenAI、Google、xAI 和 Meta 的最新模型。",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "使用你的 Claude 套餐或密钥时，除非你选择其他模型，Stella 现在会使用 Claude Opus 5.6。" },
+          { title: "Stella 的 AI 回复更快", text: "在较长的聊天中，Stella 自己的 AI Muse Ember 的后续回复现在快了约 30%。" },
+          { title: "你的密钥也能用上最新模型", text: "使用你自己的 OpenAI、Google、xAI 或 Meta 密钥时，Stella 现在默认使用 GPT 6.2 Sol、Gemini 4 Neon、Grok 4.7 或 Muse Spark 1.3。@grok 会向 Grok 4.7 提问。" },
+        ],
+        more: ["在较长的聊天中，通过 ChatGPT 套餐或 OpenAI 密钥生成的回复会更早开始。", "语音服务不肯朗读某条回复时，Stella 现在会用你的语言告诉你。"],
+      },
+      "zh-Hant": {
+        title: "最新模型，立即可用",
+        summary: "Stella 現在預設使用 Claude、OpenAI、Google、xAI 和 Meta 的最新模型。",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "使用你的 Claude 方案或金鑰時，除非你選擇其他模型，Stella 現在會使用 Claude Opus 5.6。" },
+          { title: "Stella 的 AI 回覆更快", text: "在較長的聊天中，Stella 自己的 AI Muse Ember 的後續回覆現在快了約 30%。" },
+          { title: "你的金鑰也能用上最新模型", text: "使用你自己的 OpenAI、Google、xAI 或 Meta 金鑰時，Stella 現在預設使用 GPT 6.2 Sol、Gemini 4 Neon、Grok 4.7 或 Muse Spark 1.3。@grok 會向 Grok 4.7 提問。" },
+        ],
+        more: ["在較長的聊天中，透過 ChatGPT 方案或 OpenAI 金鑰產生的回覆會更早開始。", "語音服務不肯朗讀某則回覆時，Stella 現在會用你的語言告訴你。"],
+      },
+      ko: {
+        title: "바로 쓸 수 있는 최신 모델",
+        summary: "이제 Stella가 Claude, OpenAI, Google, xAI, Meta의 최신 모델로 시작합니다.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Claude 요금제나 키를 사용하면 다른 모델을 고르지 않는 한 이제 Stella가 Claude Opus 5.6을 사용합니다." },
+          { title: "더 빨라진 Stella AI의 답변", text: "이제 긴 채팅에서 Stella의 자체 AI인 Muse Ember의 후속 답변이 약 30% 더 빨리 나옵니다." },
+          { title: "내 키로 쓰는 최신 모델", text: "내 OpenAI, Google, xAI 또는 Meta 키를 사용하면 이제 Stella가 GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 또는 Muse Spark 1.3으로 시작합니다. @grok은 Grok 4.7에게 물어봅니다." },
+        ],
+        more: ["긴 채팅에서 ChatGPT 요금제나 OpenAI 키를 통한 답변이 더 빨리 시작됩니다.", "음성 서비스가 답변을 소리 내어 읽지 않으려 할 때 이제 Stella가 사용자의 언어로 알려 줍니다."],
+      },
+      pl: {
+        title: "Najnowsze modele, gotowe do użycia",
+        summary: "Stella zaczyna teraz od najnowszych modeli Claude, OpenAI, Google, xAI i Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Z Twoim planem lub kluczem Claude Stella używa teraz Claude Opus 5.6, chyba że wybierzesz inny model." },
+          { title: "Szybsze odpowiedzi od AI Stelli", text: "W długich czatach kolejne odpowiedzi własnej AI Stelli, Muse Ember, przychodzą teraz o około 30% szybciej." },
+          { title: "Najnowsze modele dla Twoich kluczy", text: "Z Twoim własnym kluczem OpenAI, Google, xAI lub Meta Stella zaczyna teraz od GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 lub Muse Spark 1.3. @grok pyta Grok 4.7." },
+        ],
+        more: ["W długich czatach odpowiedzi przez Twój plan ChatGPT lub klucz OpenAI zaczynają się szybciej.", "Gdy usługa głosowa nie chce przeczytać odpowiedzi na głos, Stella mówi Ci o tym teraz w Twoim języku."],
+      },
+      sv: {
+        title: "De nyaste modellerna, redo att använda",
+        summary: "Stella börjar nu med de nyaste modellerna från Claude, OpenAI, Google, xAI och Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Med ditt Claude-abonnemang eller din Claude-nyckel använder Stella nu Claude Opus 5.6, om du inte väljer en annan modell." },
+          { title: "Snabbare svar från Stellas AI", text: "I långa chattar kommer följdsvar från Stellas egen AI, Muse Ember, nu ungefär 30 % snabbare." },
+          { title: "De nyaste modellerna för dina nycklar", text: "Med din egen nyckel från OpenAI, Google, xAI eller Meta börjar Stella nu med GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 eller Muse Spark 1.3. @grok frågar Grok 4.7." },
+        ],
+        more: ["I långa chattar börjar svar via ditt ChatGPT-abonnemang eller din OpenAI-nyckel tidigare.", "När rösttjänsten inte vill läsa upp ett svar säger Stella nu till på ditt språk."],
+      },
+      nb: {
+        title: "De nyeste modellene, klare til bruk",
+        summary: "Stella starter nå med de nyeste modellene fra Claude, OpenAI, Google, xAI og Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Med Claude-abonnementet eller -nøkkelen din bruker Stella nå Claude Opus 5.6, med mindre du velger en annen modell." },
+          { title: "Raskere svar fra Stellas KI", text: "I lange chatter kommer oppfølgingssvar fra Stellas egen KI, Muse Ember, nå omtrent 30 % raskere." },
+          { title: "De nyeste modellene for nøklene dine", text: "Med din egen nøkkel fra OpenAI, Google, xAI eller Meta starter Stella nå med GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 eller Muse Spark 1.3. @grok spør Grok 4.7." },
+        ],
+        more: ["I lange chatter starter svar via ChatGPT-abonnementet eller OpenAI-nøkkelen din tidligere.", "Når taletjenesten ikke vil lese opp et svar, sier Stella nå fra på språket ditt."],
+      },
+      da: {
+        title: "De nyeste modeller, klar til brug",
+        summary: "Stella starter nu med de nyeste modeller fra Claude, OpenAI, Google, xAI og Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Med dit Claude-abonnement eller din Claude-nøgle bruger Stella nu Claude Opus 5.6, medmindre du vælger en anden model." },
+          { title: "Hurtigere svar fra Stellas AI", text: "I lange chats kommer opfølgende svar fra Stellas egen AI, Muse Ember, nu cirka 30 % hurtigere." },
+          { title: "De nyeste modeller til dine nøgler", text: "Med din egen nøgle fra OpenAI, Google, xAI eller Meta starter Stella nu med GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 eller Muse Spark 1.3. @grok spørger Grok 4.7." },
+        ],
+        more: ["I lange chats begynder svar via dit ChatGPT-abonnement eller din OpenAI-nøgle tidligere.", "Når stemmetjenesten ikke vil læse et svar højt, siger Stella det nu til dig på dit sprog."],
+      },
+      fi: {
+        title: "Uusimmat mallit heti käytössä",
+        summary: "Stella käyttää nyt aluksi Clauden, OpenAI:n, Googlen, xAI:n ja Metan uusimpia malleja.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Claude-tilauksellasi tai -avaimellasi Stella käyttää nyt mallia Claude Opus 5.6, ellet valitse toista mallia." },
+          { title: "Nopeampia vastauksia Stellan tekoälyltä", text: "Pitkissä chateissa Stellan oman tekoälyn, Muse Emberin, jatkovastaukset tulevat nyt noin 30 % nopeammin." },
+          { title: "Uusimmat mallit avaimillesi", text: "Omalla OpenAI-, Google-, xAI- tai Meta-avaimellasi Stella käyttää nyt aluksi mallia GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 tai Muse Spark 1.3. @grok kysyy mallilta Grok 4.7." },
+        ],
+        more: ["Pitkissä chateissa vastaukset ChatGPT-tilauksesi tai OpenAI-avaimesi kautta alkavat nopeammin.", "Kun äänipalvelu ei suostu lukemaan vastausta ääneen, Stella kertoo siitä nyt omalla kielelläsi."],
+      },
+      cs: {
+        title: "Nejnovější modely, hned připravené",
+        summary: "Stella teď začíná s nejnovějšími modely od Claude, OpenAI, Google, xAI a Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "S vaším předplatným nebo klíčem Claude teď Stella používá Claude Opus 5.6, pokud nevyberete jiný model." },
+          { title: "Rychlejší odpovědi od AI Stelly", text: "V dlouhých chatech teď další odpovědi od vlastní AI Stelly, Muse Ember, přicházejí asi o 30 % rychleji." },
+          { title: "Nejnovější modely pro vaše klíče", text: "S vaším vlastním klíčem OpenAI, Google, xAI nebo Meta teď Stella začíná s GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 nebo Muse Spark 1.3. @grok se zeptá Grok 4.7." },
+        ],
+        more: ["V dlouhých chatech začínají odpovědi přes vaše předplatné ChatGPT nebo klíč OpenAI dřív.", "Když hlasová služba odmítne přečíst odpověď nahlas, Stella vám to teď řekne ve vašem jazyce."],
+      },
+      el: {
+        title: "Τα νεότερα μοντέλα, έτοιμα για χρήση",
+        summary: "Η Stella ξεκινά πλέον με τα νεότερα μοντέλα των Claude, OpenAI, Google, xAI και Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Με τη συνδρομή ή το κλειδί σας Claude, η Stella χρησιμοποιεί πλέον το Claude Opus 5.6, εκτός αν επιλέξετε άλλο μοντέλο." },
+          { title: "Πιο γρήγορες απαντήσεις από την AI της Stella", text: "Σε μεγάλες συνομιλίες, οι επόμενες απαντήσεις από την AI της ίδιας της Stella, το Muse Ember, έρχονται πλέον περίπου 30% πιο γρήγορα." },
+          { title: "Τα νεότερα μοντέλα για τα κλειδιά σας", text: "Με το δικό σας κλειδί OpenAI, Google, xAI ή Meta, η Stella ξεκινά πλέον με GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 ή Muse Spark 1.3. Το @grok ρωτά το Grok 4.7." },
+        ],
+        more: ["Σε μεγάλες συνομιλίες, οι απαντήσεις μέσω της συνδρομής σας ChatGPT ή του κλειδιού σας OpenAI ξεκινούν νωρίτερα.", "Όταν η υπηρεσία φωνής αρνείται να διαβάσει μια απάντηση, η Stella σάς το λέει πλέον στη γλώσσα σας."],
+      },
+      tr: {
+        title: "En yeni modeller kullanıma hazır",
+        summary: "Stella artık Claude, OpenAI, Google, xAI ve Meta’nın en yeni modelleriyle başlıyor.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Claude planınız veya anahtarınızla Stella, başka bir model seçmediğiniz sürece artık Claude Opus 5.6 kullanıyor." },
+          { title: "Stella’nın yapay zekâsından daha hızlı yanıtlar", text: "Uzun sohbetlerde Stella’nın kendi yapay zekâsı Muse Ember’in sonraki yanıtları artık yaklaşık %30 daha hızlı geliyor." },
+          { title: "Anahtarlarınız için en yeni modeller", text: "Kendi OpenAI, Google, xAI veya Meta anahtarınızla Stella artık GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 veya Muse Spark 1.3 ile başlıyor. @grok, Grok 4.7’ye sorar." },
+        ],
+        more: ["Uzun sohbetlerde ChatGPT planınız veya OpenAI anahtarınız üzerinden gelen yanıtlar daha erken başlıyor.", "Ses hizmeti bir yanıtı sesli okumayı reddettiğinde Stella artık bunu size kendi dilinizde söylüyor."],
+      },
+      ro: {
+        title: "Cele mai noi modele, gata de folosit",
+        summary: "Stella pornește acum cu cele mai noi modele de la Claude, OpenAI, Google, xAI și Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Cu abonamentul sau cheia ta Claude, Stella folosește acum Claude Opus 5.6, dacă nu alegi alt model." },
+          { title: "Răspunsuri mai rapide de la AI-ul Stellei", text: "În chaturile lungi, răspunsurile următoare de la AI-ul propriu al Stellei, Muse Ember, vin acum cu aproximativ 30% mai repede." },
+          { title: "Cele mai noi modele pentru cheile tale", text: "Cu propria ta cheie OpenAI, Google, xAI sau Meta, Stella pornește acum cu GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 sau Muse Spark 1.3. @grok întreabă Grok 4.7." },
+        ],
+        more: ["În chaturile lungi, răspunsurile prin abonamentul tău ChatGPT sau cheia ta OpenAI încep mai devreme.", "Când serviciul de voce refuză să citească un răspuns cu voce tare, Stella îți spune acum asta în limba ta."],
+      },
+      hu: {
+        title: "A legújabb modellek, használatra készen",
+        summary: "Stella mostantól a Claude, az OpenAI, a Google, az xAI és a Meta legújabb modelljeivel indul.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "A Claude-előfizetéseddel vagy -kulcsoddal Stella mostantól a Claude Opus 5.6 modellt használja, hacsak nem választasz másikat." },
+          { title: "Gyorsabb válaszok Stella MI-jétől", text: "Hosszú csevegésekben Stella saját MI-je, a Muse Ember további válaszai mostantól körülbelül 30%-kal gyorsabban érkeznek." },
+          { title: "A legújabb modellek a kulcsaidhoz", text: "A saját OpenAI-, Google-, xAI- vagy Meta-kulcsoddal Stella mostantól a GPT 6.2 Sol, a Gemini 4 Neon, a Grok 4.7 vagy a Muse Spark 1.3 modellel indul. A @grok a Grok 4.7 modellt kérdezi." },
+        ],
+        more: ["Hosszú csevegésekben hamarabb elkezdődnek a ChatGPT-előfizetéseden vagy OpenAI-kulcsodon keresztül érkező válaszok.", "Ha a hangszolgáltatás nem hajlandó felolvasni egy választ, Stella ezt mostantól a saját nyelveden jelzi."],
+      },
+      ar: {
+        title: "أحدث النماذج جاهزة للاستخدام",
+        summary: "تبدأ Stella الآن بأحدث النماذج من Claude وOpenAI وGoogle وxAI وMeta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "مع اشتراكك في Claude أو مفتاحك، تستخدم Stella الآن Claude Opus 5.6 ما لم تختر نموذجًا آخر." },
+          { title: "ردود أسرع من الذكاء الاصطناعي في Stella", text: "في المحادثات الطويلة، تصل الآن الردود اللاحقة من Muse Ember، الذكاء الاصطناعي الخاص بـ Stella، أسرع بنحو 30%." },
+          { title: "أحدث النماذج لمفاتيحك", text: "مع مفتاحك الخاص من OpenAI أو Google أو xAI أو Meta، تبدأ Stella الآن بنموذج GPT 6.2 Sol أو Gemini 4 Neon أو Grok 4.7 أو Muse Spark 1.3. ويسأل @grok نموذج Grok 4.7." },
+        ],
+        more: ["في المحادثات الطويلة، تبدأ الردود عبر اشتراكك في ChatGPT أو مفتاح OpenAI في وقت أقرب.", "عندما ترفض خدمة الصوت قراءة رد بصوت عالٍ، تخبرك Stella بذلك الآن بلغتك."],
+      },
+      he: {
+        title: "המודלים החדשים ביותר, מוכנים לשימוש",
+        summary: "Stella מתחילה עכשיו עם המודלים החדשים ביותר של Claude, OpenAI, Google, xAI ו-Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "עם מינוי או מפתח Claude שלך, Stella משתמשת עכשיו ב-Claude Opus 5.6, אלא אם בוחרים מודל אחר." },
+          { title: "תשובות מהירות יותר מה-AI של Stella", text: "בצ׳אטים ארוכים, תשובות המשך מה-AI של Stella עצמה, Muse Ember, מגיעות עכשיו מהר יותר בכ-30%." },
+          { title: "המודלים החדשים ביותר למפתחות שלך", text: "עם מפתח משלך של OpenAI, Google, xAI או Meta, Stella מתחילה עכשיו עם GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 או Muse Spark 1.3. @grok שואל את Grok 4.7." },
+        ],
+        more: ["בצ׳אטים ארוכים, תשובות דרך מינוי ChatGPT או מפתח OpenAI שלך מתחילות מוקדם יותר.", "כששירות הקול מסרב להקריא תשובה, Stella אומרת לך את זה עכשיו בשפה שלך."],
+      },
+      hi: {
+        title: "सबसे नए मॉडल, इस्तेमाल के लिए तैयार",
+        summary: "Stella अब Claude, OpenAI, Google, xAI और Meta के सबसे नए मॉडल से शुरू होती है।",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "आपके Claude प्लान या कुंजी के साथ Stella अब Claude Opus 5.6 इस्तेमाल करती है, जब तक आप कोई दूसरा मॉडल न चुनें।" },
+          { title: "Stella के AI से तेज़ जवाब", text: "लंबी चैट में Stella के अपने AI, Muse Ember, के आगे के जवाब अब करीब 30% तेज़ी से आते हैं।" },
+          { title: "आपकी अपनी कुंजियों के लिए सबसे नए मॉडल", text: "आपकी अपनी OpenAI, Google, xAI या Meta कुंजी के साथ Stella अब GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 या Muse Spark 1.3 से शुरू होती है। @grok, Grok 4.7 से पूछता है।" },
+        ],
+        more: ["लंबी चैट में आपके ChatGPT प्लान या OpenAI कुंजी से आने वाले जवाब जल्दी शुरू होते हैं।", "जब आवाज़ सेवा कोई जवाब पढ़कर सुनाने से मना करती है, तो Stella अब आपको आपकी भाषा में बताती है।"],
+      },
+      id: {
+        title: "Model terbaru, siap dipakai",
+        summary: "Stella kini mulai dengan model terbaru dari Claude, OpenAI, Google, xAI, dan Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Dengan paket atau kunci Claude Anda, Stella kini memakai Claude Opus 5.6, kecuali Anda memilih model lain." },
+          { title: "Balasan lebih cepat dari AI Stella", text: "Di chat yang panjang, balasan lanjutan dari AI milik Stella sendiri, Muse Ember, kini datang sekitar 30% lebih cepat." },
+          { title: "Model terbaru untuk kunci Anda", text: "Dengan kunci OpenAI, Google, xAI, atau Meta milik Anda sendiri, Stella kini mulai dengan GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7, atau Muse Spark 1.3. @grok bertanya ke Grok 4.7." },
+        ],
+        more: ["Di chat yang panjang, balasan lewat paket ChatGPT atau kunci OpenAI Anda dimulai lebih cepat.", "Saat layanan suara menolak membacakan balasan, Stella kini memberi tahu Anda dalam bahasa Anda."],
+      },
+      th: {
+        title: "โมเดลใหม่ล่าสุด พร้อมใช้งาน",
+        summary: "ตอนนี้ Stella เริ่มต้นด้วยโมเดลใหม่ล่าสุดจาก Claude, OpenAI, Google, xAI และ Meta",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "เมื่อใช้แพ็กเกจหรือคีย์ Claude ของคุณ ตอนนี้ Stella จะใช้ Claude Opus 5.6 เว้นแต่คุณจะเลือกโมเดลอื่น" },
+          { title: "AI ของ Stella ตอบเร็วขึ้น", text: "ในแชตที่ยาว คำตอบถัดๆ ไปจาก Muse Ember ซึ่งเป็น AI ของ Stella เอง ตอนนี้มาเร็วขึ้นราว 30%" },
+          { title: "โมเดลใหม่ล่าสุดสำหรับคีย์ของคุณ", text: "เมื่อใช้คีย์ OpenAI, Google, xAI หรือ Meta ของคุณเอง ตอนนี้ Stella จะเริ่มต้นด้วย GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 หรือ Muse Spark 1.3 ส่วน @grok จะถาม Grok 4.7" },
+        ],
+        more: ["ในแชตที่ยาว คำตอบผ่านแพ็กเกจ ChatGPT หรือคีย์ OpenAI ของคุณจะเริ่มเร็วขึ้น", "เมื่อบริการเสียงไม่ยอมอ่านคำตอบออกเสียง ตอนนี้ Stella จะบอกคุณเป็นภาษาของคุณ"],
+      },
+      vi: {
+        title: "Các mô hình mới nhất, sẵn sàng để dùng",
+        summary: "Stella giờ bắt đầu với các mô hình mới nhất từ Claude, OpenAI, Google, xAI và Meta.",
+        highlights: [
+          { title: "Claude Opus 5.6", text: "Với gói hoặc khóa Claude của bạn, Stella giờ dùng Claude Opus 5.6, trừ khi bạn chọn mô hình khác." },
+          { title: "AI của Stella trả lời nhanh hơn", text: "Trong các cuộc trò chuyện dài, các câu trả lời tiếp theo từ AI của riêng Stella, Muse Ember, giờ đến nhanh hơn khoảng 30%." },
+          { title: "Mô hình mới nhất cho khóa của bạn", text: "Với khóa OpenAI, Google, xAI hoặc Meta của riêng bạn, Stella giờ bắt đầu với GPT 6.2 Sol, Gemini 4 Neon, Grok 4.7 hoặc Muse Spark 1.3. @grok sẽ hỏi Grok 4.7." },
+        ],
+        more: ["Trong các cuộc trò chuyện dài, câu trả lời qua gói ChatGPT hoặc khóa OpenAI của bạn bắt đầu sớm hơn.", "Khi dịch vụ giọng nói từ chối đọc to một câu trả lời, Stella giờ báo cho bạn bằng ngôn ngữ của bạn."],
+      },
+    },
+  },
+  {
+    date: "2026-12-21",
     at: "2026-12-21T05:38:54.217Z",
     release: 124,
     title: "Apps and files beside your chat",
