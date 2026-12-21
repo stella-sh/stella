@@ -1,5 +1,5 @@
 diff --git a/cjs/react-reconciler.development.js b/cjs/react-reconciler.development.js
-index bf1f625b6872f9e7647dea747c9df012e2e30533..4dd2804e9cef9366456b53422db8887e53f576a7 100644
+index bf1f625b6872f9e7647dea747c9df012e2e30533..ed7753e41e7cc687810d5392cbf943d50b613cc3 100644
 --- a/cjs/react-reconciler.development.js
 +++ b/cjs/react-reconciler.development.js
 @@ -9258,6 +9258,24 @@
@@ -46,8 +46,65 @@ index bf1f625b6872f9e7647dea747c9df012e2e30533..4dd2804e9cef9366456b53422db8887e
        if (null !== current && workInProgress.child !== current.child)
          throw Error("Resuming work not yet implemented.");
        if (null !== workInProgress.child) {
+@@ -11668,6 +11682,21 @@
+         4 === fiber.tag
+       );
+     }
++    // Consecutive placements share the next stable host sibling. Remember that anchor
++    // per level (a sibling can have placements of its own before it's placed).
++    // Adapted from ReactFiberCommitHostEffects.getInsertionPoint, sebmck/react 4879e55.
++    var nextInsertions = [];
++    function getInsertionPoint(finishedWork) {
++      var before;
++      if (nextInsertions[nextInsertions.length - 2] === finishedWork) {
++        before = nextInsertions.pop();
++        nextInsertions.pop();
++      } else before = getHostSibling(finishedWork);
++      var sibling = finishedWork.sibling;
++      if (null !== sibling && sibling.flags & 2)
++        nextInsertions.push(sibling, before);
++      return before;
++    }
+     function getHostSibling(fiber) {
+       a: for (;;) {
+         for (; null === fiber.sibling; ) {
+@@ -11810,7 +11839,7 @@
+           case 27:
+             if (supportsSingletons) {
+               hostParentFiber = hostParentFiber.stateNode;
+-              parent = getHostSibling(finishedWork);
++              parent = getInsertionPoint(finishedWork);
+               insertOrAppendPlacementNode(
+                 finishedWork,
+                 parent,
+@@ -11823,7 +11852,7 @@
+             parent = hostParentFiber.stateNode;
+             hostParentFiber.flags & 32 &&
+               (resetTextContent(parent), (hostParentFiber.flags &= -33));
+-            hostParentFiber = getHostSibling(finishedWork);
++            hostParentFiber = getInsertionPoint(finishedWork);
+             insertOrAppendPlacementNode(
+               finishedWork,
+               hostParentFiber,
+@@ -11834,7 +11863,7 @@
+           case 3:
+           case 4:
+             hostParentFiber = hostParentFiber.stateNode.containerInfo;
+-            parent = getHostSibling(finishedWork);
++            parent = getInsertionPoint(finishedWork);
+             insertOrAppendPlacementNodeIntoContainer(
+               finishedWork,
+               parent,
+@@ -17180,6 +17209,7 @@
+               (inProgressRoot = inProgressLanes = null),
+               resetAfterCommit(root.containerInfo);
+           } finally {
++            nextInsertions.length = 0;
+             (executionContext = prevExecutionContext),
+               setCurrentUpdatePriority(previousPriority),
+               (ReactSharedInternals.T = rootMutationHasEffect);
 diff --git a/cjs/react-reconciler.production.js b/cjs/react-reconciler.production.js
-index f0ec175577b071a676ca90e07e9911400b17d4c0..91597feffc7ed78f9b5cdb72cc8364d00bb92fb5 100644
+index f0ec175577b071a676ca90e07e9911400b17d4c0..ad0a37492fa1c06229823311cc12f661e050db14 100644
 --- a/cjs/react-reconciler.production.js
 +++ b/cjs/react-reconciler.production.js
 @@ -5380,22 +5380,36 @@ module.exports = function ($$$config) {
@@ -93,8 +150,65 @@ index f0ec175577b071a676ca90e07e9911400b17d4c0..91597feffc7ed78f9b5cdb72cc8364d0
      if (null !== current && workInProgress.child !== current.child)
        throw Error(formatProdErrorMessage(153));
      if (null !== workInProgress.child) {
+@@ -7181,6 +7195,21 @@ module.exports = function ($$$config) {
+       4 === fiber.tag
+     );
+   }
++  // Consecutive placements share the next stable host sibling. Remember that anchor
++  // per level (a sibling can have placements of its own before it's placed).
++  // Adapted from ReactFiberCommitHostEffects.getInsertionPoint, sebmck/react 4879e55.
++  var nextInsertions = [];
++  function getInsertionPoint(finishedWork) {
++    var before;
++    if (nextInsertions[nextInsertions.length - 2] === finishedWork) {
++      before = nextInsertions.pop();
++      nextInsertions.pop();
++    } else before = getHostSibling(finishedWork);
++    var sibling = finishedWork.sibling;
++    if (null !== sibling && sibling.flags & 2)
++      nextInsertions.push(sibling, before);
++    return before;
++  }
+   function getHostSibling(fiber) {
+     a: for (;;) {
+       for (; null === fiber.sibling; ) {
+@@ -8797,7 +8826,7 @@ module.exports = function ($$$config) {
+             case 27:
+               if (supportsSingletons) {
+                 var parent$jscomp$0 = hostParentFiber.stateNode,
+-                  before = getHostSibling(finishedWork);
++                  before = getInsertionPoint(finishedWork);
+                 insertOrAppendPlacementNode(
+                   finishedWork,
+                   before,
+@@ -8810,7 +8839,7 @@ module.exports = function ($$$config) {
+               var parent$131 = hostParentFiber.stateNode;
+               hostParentFiber.flags & 32 &&
+                 (resetTextContent(parent$131), (hostParentFiber.flags &= -33));
+-              var before$132 = getHostSibling(finishedWork);
++              var before$132 = getInsertionPoint(finishedWork);
+               insertOrAppendPlacementNode(
+                 finishedWork,
+                 before$132,
+@@ -8821,7 +8850,7 @@ module.exports = function ($$$config) {
+             case 3:
+             case 4:
+               var parent$133 = hostParentFiber.stateNode.containerInfo,
+-                before$134 = getHostSibling(finishedWork);
++                before$134 = getInsertionPoint(finishedWork);
+               insertOrAppendPlacementNodeIntoContainer(
+                 finishedWork,
+                 before$134,
+@@ -10938,6 +10967,7 @@ module.exports = function ($$$config) {
+             commitMutationEffectsOnFiber(finishedWork, root, lanes),
+             resetAfterCommit(root.containerInfo);
+         } finally {
++          nextInsertions.length = 0;
+           (executionContext = prevExecutionContext),
+             setCurrentUpdatePriority(previousPriority),
+             (ReactSharedInternals.T = rootMutationHasEffect);
 diff --git a/cjs/react-reconciler.profiling.js b/cjs/react-reconciler.profiling.js
-index 328e8964c03e8efe9aded3fc12f0fd5a2cc6969b..9dd9ab95f5e7f4a8acffefb6b1293eae750e1dd2 100644
+index 328e8964c03e8efe9aded3fc12f0fd5a2cc6969b..7fb98c5e436a95d9771c99889f370d8a0bb21a52 100644
 --- a/cjs/react-reconciler.profiling.js
 +++ b/cjs/react-reconciler.profiling.js
 @@ -5809,6 +5809,24 @@ module.exports = function ($$$config) {
@@ -141,3 +255,60 @@ index 328e8964c03e8efe9aded3fc12f0fd5a2cc6969b..9dd9ab95f5e7f4a8acffefb6b1293eae
      if (null !== current && workInProgress.child !== current.child)
        throw Error(formatProdErrorMessage(153));
      if (null !== workInProgress.child) {
+@@ -7816,6 +7830,21 @@ module.exports = function ($$$config) {
+       4 === fiber.tag
+     );
+   }
++  // Consecutive placements share the next stable host sibling. Remember that anchor
++  // per level (a sibling can have placements of its own before it's placed).
++  // Adapted from ReactFiberCommitHostEffects.getInsertionPoint, sebmck/react 4879e55.
++  var nextInsertions = [];
++  function getInsertionPoint(finishedWork) {
++    var before;
++    if (nextInsertions[nextInsertions.length - 2] === finishedWork) {
++      before = nextInsertions.pop();
++      nextInsertions.pop();
++    } else before = getHostSibling(finishedWork);
++    var sibling = finishedWork.sibling;
++    if (null !== sibling && sibling.flags & 2)
++      nextInsertions.push(sibling, before);
++    return before;
++  }
+   function getHostSibling(fiber) {
+     a: for (;;) {
+       for (; null === fiber.sibling; ) {
+@@ -9636,7 +9665,7 @@ module.exports = function ($$$config) {
+             case 27:
+               if (supportsSingletons) {
+                 var parent$jscomp$0 = hostParentFiber.stateNode,
+-                  before = getHostSibling(finishedWork);
++                  before = getInsertionPoint(finishedWork);
+                 insertOrAppendPlacementNode(
+                   finishedWork,
+                   before,
+@@ -9649,7 +9678,7 @@ module.exports = function ($$$config) {
+               var parent$151 = hostParentFiber.stateNode;
+               hostParentFiber.flags & 32 &&
+                 (resetTextContent(parent$151), (hostParentFiber.flags &= -33));
+-              var before$152 = getHostSibling(finishedWork);
++              var before$152 = getInsertionPoint(finishedWork);
+               insertOrAppendPlacementNode(
+                 finishedWork,
+                 before$152,
+@@ -9660,7 +9689,7 @@ module.exports = function ($$$config) {
+             case 3:
+             case 4:
+               var parent$153 = hostParentFiber.stateNode.containerInfo,
+-                before$154 = getHostSibling(finishedWork);
++                before$154 = getInsertionPoint(finishedWork);
+               insertOrAppendPlacementNodeIntoContainer(
+                 finishedWork,
+                 before$154,
+@@ -12605,6 +12634,7 @@ module.exports = function ($$$config) {
+             (inProgressRoot = inProgressLanes = null),
+             resetAfterCommit(root.containerInfo);
+         } finally {
++          nextInsertions.length = 0;
+           (executionContext = prevExecutionContext),
+             setCurrentUpdatePriority(previousPriority),
+             (ReactSharedInternals.T = rootMutationHasEffect);

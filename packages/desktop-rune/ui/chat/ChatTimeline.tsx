@@ -255,6 +255,7 @@ function WorkingIndicatorRow({ indicator, onVacated }: { indicator: InlineWorkin
 type TimelineRowProps = {
   item: TimelineListItem;
   conversationId: string | null | undefined;
+  last: boolean;
   latestMedia: boolean;
   liveViews: string;
   indicator: InlineWorkingIndicatorMountProps | undefined;
@@ -282,7 +283,7 @@ const estimatedRowHeight = (item: TimelineListItem): number => {
 };
 
 const TimelineRow = memo(
-  function TimelineRow({ item, conversationId, latestMedia, liveViews, indicator, onVacated, followStop, onPlaced }: TimelineRowProps) {
+  function TimelineRow({ item, conversationId, last, latestMedia, liveViews, indicator, onVacated, followStop, onPlaced }: TimelineRowProps) {
     const underGlass = useContext(UnderGlassContext);
     const eager = item.type !== "message" || followStop !== undefined || onPlaced !== undefined;
     const hydrated = useChatRowHydrated(item.id, eager);
@@ -291,36 +292,41 @@ const TimelineRow = memo(
     }
     const leaving = item.type === "message" && item.row.kind === "user" && item.row.voice === "leaving";
     return (
-      <col
-        id={`chat-row:${item.id}`}
-        w="full"
-        arrivesWhole={item.type === "message"}
-        followStop={followStop}
-        onLayout={onPlaced}
-        h={leaving ? 0 : undefined}
-      >
-        {item.type === "ask-record" ? (
-          <UserAskRecordCard record={item.record} />
-        ) : item.type === "working-indicator" ? (
-          indicator ? <WorkingIndicatorRow indicator={indicator} onVacated={onVacated} /> : null
-        ) : (
-          <>
-            {item.timeHeaderMs === undefined ? null : <ChatTimeDivider timestampMs={item.timeHeaderMs} underGlass={underGlass} />}
-            <box w="full">
-              {item.row.kind === "user" ? (
-                <UserMessageRow row={item.row} />
-              ) : (
-                <AssistantMessageRow row={item.row} conversationId={conversationId} latestMedia={latestMedia} liveViews={liveViews} />
-              )}
-            </box>
-          </>
-        )}
-        {item.gapAfter > 0 ? <box h={item.gapAfter} /> : null}
-      </col>
+      <ChatRowIdContext.Provider value={item.id}>
+        <ChatRowLastContext.Provider value={last}>
+          <col
+            id={`chat-row:${item.id}`}
+            w="full"
+            arrivesWhole={item.type === "message"}
+            followStop={followStop}
+            onLayout={onPlaced}
+            h={leaving ? 0 : undefined}
+          >
+            {item.type === "ask-record" ? (
+              <UserAskRecordCard record={item.record} />
+            ) : item.type === "working-indicator" ? (
+              indicator ? <WorkingIndicatorRow indicator={indicator} onVacated={onVacated} /> : null
+            ) : (
+              <>
+                {item.timeHeaderMs === undefined ? null : <ChatTimeDivider timestampMs={item.timeHeaderMs} underGlass={underGlass} />}
+                <box w="full">
+                  {item.row.kind === "user" ? (
+                    <UserMessageRow row={item.row} />
+                  ) : (
+                    <AssistantMessageRow row={item.row} conversationId={conversationId} latestMedia={latestMedia} liveViews={liveViews} />
+                  )}
+                </box>
+              </>
+            )}
+            {item.gapAfter > 0 ? <box h={item.gapAfter} /> : null}
+          </col>
+        </ChatRowLastContext.Provider>
+      </ChatRowIdContext.Provider>
     );
   },
   (a, b) =>
     a.conversationId === b.conversationId &&
+    a.last === b.last &&
     a.latestMedia === b.latestMedia &&
     a.liveViews === b.liveViews &&
     a.indicator === b.indicator &&
@@ -368,10 +374,11 @@ export const ChatTimeline = memo(function ChatTimeline({
   const [tailFilled, setTailFilled] = useState(false);
   const tailPulledUp = Boolean(indicator && indicatorVacated && extraTail);
   const prevListItemsRef = useRef<Map<string, TimelineListItem>>(new Map());
+  const includeWorkingIndicator = Boolean(indicator) && !newerPending;
   const listItems = useMemo<TimelineListItem[]>(() => {
     const items = buildChatTimelineItems({
       rows,
-      includeWorkingIndicator: Boolean(indicator) && !newerPending,
+      includeWorkingIndicator,
       askRecords,
       olderHidden: Boolean(hasOlderEvents) || pending,
     });
@@ -409,7 +416,7 @@ export const ChatTimeline = memo(function ChatTimeline({
     });
     prevListItemsRef.current = nextById;
     return out;
-  }, [askRecords, hasOlderEvents, indicator, newerPending, pending, rows, tailPulledUp]);
+  }, [askRecords, hasOlderEvents, includeWorkingIndicator, pending, rows, tailPulledUp]);
   const lastMessageId = rows.length > 0 ? rows[rows.length - 1]!.id : null;
   const latestMediaRowId = useMemo(() => {
     for (let index = rows.length - 1; index >= 0; index -= 1) {
@@ -701,6 +708,33 @@ export const ChatTimeline = memo(function ChatTimeline({
     [columnMaxW, columnWidthStore, markReady, padding.pl, padding.pr],
   );
 
+  const renderRow = useCallback(
+    (item: TimelineListItem, working?: InlineWorkingIndicatorMountProps) => (
+      <TimelineRow
+        key={item.id}
+        item={item}
+        conversationId={conversationId}
+        last={item.type === "message" && item.row.id === lastMessageId}
+        latestMedia={item.type === "message" && item.row.id === latestMediaRowId}
+        liveViews={item.type === "message" ? (liveViewsByRow.get(item.row.id) ?? "") : ""}
+        indicator={working}
+        onVacated={setIndicatorVacated}
+        followStop={item.id === unseenId ? unseenStop : undefined}
+        onPlaced={item.id === landingId ? onLandingPlaced : undefined}
+      />
+    ),
+    [conversationId, lastMessageId, latestMediaRowId, liveViewsByRow, unseenId, unseenStop, landingId, onLandingPlaced],
+  );
+  // buildChatTimelineItems always puts the working indicator last. Keep it in
+  // the native list at that index, but outside React's message fragment so a
+  // tool/status change can reuse the entire fragment, not just each row's body.
+  const lastItem = shownItems.at(-1);
+  const workingItem = lastItem?.type === "working-indicator" ? lastItem : null;
+  const messageRows = useMemo(() => {
+    const messages = workingItem ? shownItems.slice(0, -1) : shownItems;
+    return messages.map((item) => renderRow(item));
+  }, [shownItems, workingItem, renderRow]);
+
   const fallback = (children: ReactNode, status?: { role: "status"; label: string }) => (
     <col
       id={scrollId}
@@ -794,24 +828,8 @@ export const ChatTimeline = memo(function ChatTimeline({
                 </col>
               ) : null}
               <list {...column} estimate={estimatedItemSize} growth={landingId !== null ? false : MESSAGE_GROWTH} onVisibleRows={onVisibleRows}>
-                {/* Keep the row index outside the memoized content. Any nested View (a card or a fenced
-                    widget in reply text) can then pause offscreen without redrawing ordinary rows. */}
-                {shownItems.map((item) => (
-                  <ChatRowIdContext.Provider key={item.id} value={item.id}>
-                    <ChatRowLastContext.Provider value={item.type === "message" && item.row.id === lastMessageId}>
-                    <TimelineRow
-                      item={item}
-                      conversationId={conversationId}
-                      latestMedia={item.type === "message" && item.row.id === latestMediaRowId}
-                      liveViews={item.type === "message" ? (liveViewsByRow.get(item.row.id) ?? "") : ""}
-                      indicator={item.type === "working-indicator" ? indicator : undefined}
-                      onVacated={setIndicatorVacated}
-                      followStop={item.id === unseenId ? unseenStop : undefined}
-                      onPlaced={item.id === landingId ? onLandingPlaced : undefined}
-                    />
-                    </ChatRowLastContext.Provider>
-                  </ChatRowIdContext.Provider>
-                ))}
+                {messageRows}
+                {workingItem ? renderRow(workingItem, indicator) : null}
                 {tail ? (
                   <col key={TAIL_ROW_KEY} id={TAIL_ROW_KEY} w="full" arrivesWhole>
                     {tail}
