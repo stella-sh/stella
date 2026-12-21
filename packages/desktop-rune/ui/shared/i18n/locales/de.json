@@ -73,7 +73,8 @@
         "add": "Hinzufügen",
         "attachFiles": "Dateien anhängen…",
         "capture": "Bildschirmfoto",
-        "showStella": "Bildschirm aufnehmen"
+        "showStella": "Bildschirm aufnehmen",
+        "liveControl": "Live-Steuerung"
       },
       "agentCompletion": {
         "openNamedThread": "Aufgabe öffnen: {title}",
@@ -1088,6 +1089,60 @@
       "sendPrompt": {
         "capture": "Sieh dir diese Aufnahme an.",
         "attachedContext": "Hilf mir mit dem angehängten Kontext."
+      },
+      "liveControl": {
+        "title": "Live-Steuerung",
+        "disclosure": {
+          "window": "Stella arbeitet in einem Fenster deiner Wahl, über dessen Tasten, Menüs und Felder. Dein Bildschirm wird nie aufgezeichnet.",
+          "ai": "Schwierigere Anweisungen senden deine Worte und die Namen der Bedienelemente an Stella AI, nie den Inhalt der Felder.",
+          "takeOver": "Berühre Maus oder Tastatur, um zu übernehmen. Esc stoppt."
+        },
+        "turnOn": "Einschalten",
+        "notNow": "Nicht jetzt",
+        "pickWindow": "Fenster wählen",
+        "refresh": "Aktualisieren",
+        "noWindows": "Keine Fenster zum Steuern",
+        "change": "Ändern",
+        "stopAndClose": "Stoppen und schließen",
+        "directPlaceholder": "Was soll Stella in {app} tun?",
+        "steerPlaceholder": "Lenken oder sagen, was sich ändern soll",
+        "pausedPlaceholder": "Pausiert. Sag oder tippe, wie es weitergeht",
+        "listening": "Hört zu…",
+        "directionLabel": "Anweisung",
+        "voiceOn": "Anweisungen sprechen",
+        "voiceOff": "Zuhören beenden",
+        "send": "Los",
+        "steer": "Lenken",
+        "pause": "Pausieren",
+        "stop": "Stoppen",
+        "takeOverHint": "Maus oder Tastatur übernimmt · Esc stoppt",
+        "confirmTitle": "Stella möchte",
+        "allow": "Erlauben",
+        "deny": "Nicht",
+        "actions": {
+          "one": "{count} Aktion",
+          "other": "{count} Aktionen"
+        },
+        "latency": "{ms} ms",
+        "failed": "Die Live-Steuerung konnte das nicht",
+        "voiceFailed": "Das Mikrofon wurde beendet",
+        "phase": {
+          "idle": "Bereit",
+          "watching": "Beobachtet",
+          "acting": "Arbeitet",
+          "confirm": "Wartet auf dich",
+          "paused": "Pausiert",
+          "done": "Fertig",
+          "error": "Etwas ist schiefgelaufen"
+        },
+        "fireworks": {
+          "label": "Mein Fireworks-Guthaben nutzen",
+          "disclosure": "Deine Anweisungen und die Namen der Bedienelemente gehen an DeepSeek 1214 Ultra-fast über dein Fireworks-Konto, nie der Inhalt der Felder.",
+          "forget": "Schlüssel entfernen",
+          "forgetTitle": "Fireworks-Schlüssel entfernen?",
+          "forgetBody": "Stella entfernt den gespeicherten Schlüssel von diesem Mac. Du kannst ihn jederzeit wieder hinzufügen.",
+          "forgetConfirm": "Entfernen"
+        }
       }
     },
     "media": {

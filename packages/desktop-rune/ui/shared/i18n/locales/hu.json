@@ -73,7 +73,8 @@
         "add": "Hozzáadás",
         "attachFiles": "Fájlok csatolása…",
         "capture": "Képernyőkép",
-        "showStella": "Képernyő rögzítése"
+        "showStella": "Képernyő rögzítése",
+        "liveControl": "Élő vezérlés"
       },
       "agentCompletion": {
         "openNamedThread": "Feladat megnyitása: {title}",
@@ -1088,6 +1089,60 @@
       "sendPrompt": {
         "capture": "Nézd meg ezt a felvételt.",
         "attachedContext": "Segíts a csatolt kontextus alapján."
+      },
+      "liveControl": {
+        "title": "Élő vezérlés",
+        "disclosure": {
+          "window": "A Stella egy általad választott ablakban dolgozik, annak gombjain, menüin és mezőin keresztül. A képernyődet soha nem rögzíti.",
+          "ai": "A bonyolultabb utasítások a szavaidat és az ablak vezérlőinek nevét küldik el a Stella AI-nak, a mezők tartalmát soha.",
+          "takeOver": "Érintsd meg az egeret vagy a billentyűzetet az átvételhez. Az Esc leállítja."
+        },
+        "turnOn": "Bekapcsolás",
+        "notNow": "Most nem",
+        "pickWindow": "Válassz ablakot",
+        "refresh": "Frissítés",
+        "noWindows": "Nincs vezérelhető ablak",
+        "change": "Csere",
+        "stopAndClose": "Leállítás és bezárás",
+        "directPlaceholder": "Mit tegyen a Stella itt: {app}?",
+        "steerPlaceholder": "Irányítsd, vagy mondd el, mi változzon",
+        "pausedPlaceholder": "Szüneteltetve. Mondd vagy írd be, mi következik",
+        "listening": "Figyel…",
+        "directionLabel": "Utasítás",
+        "voiceOn": "Hangos utasítások",
+        "voiceOff": "Figyelés leállítása",
+        "send": "Indítás",
+        "steer": "Irányítás",
+        "pause": "Szünet",
+        "stop": "Leállítás",
+        "takeOverHint": "Az egér vagy a billentyűzet átveszi · Az Esc leállítja",
+        "confirmTitle": "A Stella ezt szeretné:",
+        "allow": "Engedélyezés",
+        "deny": "Ne",
+        "actions": {
+          "one": "{count} művelet",
+          "other": "{count} művelet"
+        },
+        "latency": "{ms} ms",
+        "failed": "Az élő vezérlés ezt nem tudta megtenni",
+        "voiceFailed": "A mikrofon leállt",
+        "phase": {
+          "idle": "Kész",
+          "watching": "Figyel",
+          "acting": "Dolgozik",
+          "confirm": "Rád vár",
+          "paused": "Szüneteltetve",
+          "done": "Kész",
+          "error": "Hiba történt"
+        },
+        "fireworks": {
+          "label": "A Fireworks-kreditem használata",
+          "disclosure": "Az utasításaid és az ablak vezérlőinek nevei a Fireworks-fiókodon a DeepSeek 1214 Ultra-fasthoz kerülnek, a mezők tartalma soha.",
+          "forget": "Kulcs elfelejtése",
+          "forgetTitle": "Elfelejted a Fireworks-kulcsodat?",
+          "forgetBody": "A Stella eltávolítja a mentett kulcsot erről a Macről. Bármikor újra hozzáadhatod.",
+          "forgetConfirm": "Elfelejtés"
+        }
       }
     },
     "media": {

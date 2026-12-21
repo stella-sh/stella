@@ -77,7 +77,8 @@
         "add": "Dodaj",
         "attachFiles": "Załącz pliki…",
         "capture": "Zrzut ekranu",
-        "showStella": "Nagraj ekran"
+        "showStella": "Nagraj ekran",
+        "liveControl": "Sterowanie na żywo"
       },
       "agentCompletion": {
         "openNamedThread": "Otwórz zadanie: {title}",
@@ -1118,6 +1119,62 @@
       "sendPrompt": {
         "capture": "Spójrz na to nagranie.",
         "attachedContext": "Pomóż mi z załączonym kontekstem."
+      },
+      "liveControl": {
+        "title": "Sterowanie na żywo",
+        "disclosure": {
+          "window": "Stella działa w jednym wybranym oknie, za pomocą jego przycisków, menu i pól. Twój ekran nigdy nie jest nagrywany.",
+          "ai": "Trudniejsze polecenia wysyłają do Stella AI Twoje słowa i nazwy kontrolek okna, nigdy zawartość pól.",
+          "takeOver": "Dotknij myszy lub klawiatury, aby przejąć sterowanie. Esc zatrzymuje."
+        },
+        "turnOn": "Włącz",
+        "notNow": "Nie teraz",
+        "pickWindow": "Wybierz okno",
+        "refresh": "Odśwież",
+        "noWindows": "Brak okien do sterowania",
+        "change": "Zmień",
+        "stopAndClose": "Zatrzymaj i zamknij",
+        "directPlaceholder": "Co Stella ma zrobić w {app}?",
+        "steerPlaceholder": "Pokieruj albo powiedz, co zmienić",
+        "pausedPlaceholder": "Wstrzymano. Powiedz lub wpisz, co dalej",
+        "listening": "Słucham…",
+        "directionLabel": "Polecenie",
+        "voiceOn": "Mów polecenia",
+        "voiceOff": "Przestań słuchać",
+        "send": "Wykonaj",
+        "steer": "Pokieruj",
+        "pause": "Wstrzymaj",
+        "stop": "Zatrzymaj",
+        "takeOverHint": "Mysz lub klawiatura przejmuje sterowanie · Esc zatrzymuje",
+        "confirmTitle": "Stella chce",
+        "allow": "Zezwól",
+        "deny": "Nie",
+        "actions": {
+          "one": "{count} działanie",
+          "few": "{count} działania",
+          "many": "{count} działań",
+          "other": "{count} działania"
+        },
+        "latency": "{ms} ms",
+        "failed": "Sterowanie na żywo nie mogło tego zrobić",
+        "voiceFailed": "Mikrofon się zatrzymał",
+        "phase": {
+          "idle": "Gotowe",
+          "watching": "Obserwuje",
+          "acting": "Pracuje",
+          "confirm": "Czeka na Ciebie",
+          "paused": "Wstrzymano",
+          "done": "Gotowe",
+          "error": "Coś poszło nie tak"
+        },
+        "fireworks": {
+          "label": "Użyj moich kredytów Fireworks",
+          "disclosure": "Twoje polecenia i nazwy kontrolek okna trafiają do DeepSeek 1214 Ultra-fast na Twoim koncie Fireworks, nigdy zawartość pól.",
+          "forget": "Zapomnij klucz",
+          "forgetTitle": "Zapomnieć klucz Fireworks?",
+          "forgetBody": "Stella usunie zapisany klucz z tego Maca. W każdej chwili możesz dodać go ponownie.",
+          "forgetConfirm": "Zapomnij"
+        }
       }
     },
     "media": {

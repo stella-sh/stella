@@ -71,7 +71,8 @@
         "add": "追加",
         "attachFiles": "ファイルを添付…",
         "capture": "スクリーンショット",
-        "showStella": "画面を録画"
+        "showStella": "画面を録画",
+        "liveControl": "ライブ操作"
       },
       "agentCompletion": {
         "openNamedThread": "タスクを開く: {title}",
@@ -1073,6 +1074,59 @@
       "sendPrompt": {
         "capture": "このキャプチャを見て。",
         "attachedContext": "添付したコンテキストについて手伝って。"
+      },
+      "liveControl": {
+        "title": "ライブ操作",
+        "disclosure": {
+          "window": "Stella は選んだウィンドウ 1 つの中で、ボタン・メニュー・入力欄を使って操作します。画面が録画されることはありません。",
+          "ai": "複雑な指示では、あなたの言葉とウィンドウのコントロール名が Stella AI に送られます。入力欄の内容は送られません。",
+          "takeOver": "マウスかキーボードに触れるとすぐに操作が戻ります。Esc で停止します。"
+        },
+        "turnOn": "オンにする",
+        "notNow": "今はしない",
+        "pickWindow": "ウィンドウを選択",
+        "refresh": "更新",
+        "noWindows": "操作できるウィンドウがありません",
+        "change": "変更",
+        "stopAndClose": "停止して閉じる",
+        "directPlaceholder": "{app} で Stella に何をさせますか?",
+        "steerPlaceholder": "軌道修正するか、変えたいことを伝えてください",
+        "pausedPlaceholder": "一時停止中。次の指示を話すか入力してください",
+        "listening": "聞き取り中…",
+        "directionLabel": "指示",
+        "voiceOn": "声で指示",
+        "voiceOff": "聞き取りを停止",
+        "send": "実行",
+        "steer": "修正",
+        "pause": "一時停止",
+        "stop": "停止",
+        "takeOverHint": "マウスかキーボードで操作が戻ります · Esc で停止",
+        "confirmTitle": "Stella が実行したい操作",
+        "allow": "許可",
+        "deny": "しない",
+        "actions": {
+          "other": "{count} 件の操作"
+        },
+        "latency": "{ms} ms",
+        "failed": "ライブ操作で実行できませんでした",
+        "voiceFailed": "マイクが停止しました",
+        "phase": {
+          "idle": "準備完了",
+          "watching": "監視中",
+          "acting": "作業中",
+          "confirm": "確認待ち",
+          "paused": "一時停止中",
+          "done": "完了",
+          "error": "問題が発生しました"
+        },
+        "fireworks": {
+          "label": "自分の Fireworks クレジットを使う",
+          "disclosure": "指示とウィンドウのコントロール名は、あなたの Fireworks アカウントの DeepSeek 1214 Ultra-fast に送られます。入力欄の内容は送られません。",
+          "forget": "キーを削除",
+          "forgetTitle": "Fireworks のキーを削除しますか?",
+          "forgetBody": "保存されたキーをこの Mac から削除します。いつでも再度追加できます。",
+          "forgetConfirm": "削除"
+        }
       }
     },
     "media": {
