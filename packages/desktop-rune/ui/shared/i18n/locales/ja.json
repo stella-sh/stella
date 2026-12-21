@@ -1794,7 +1794,8 @@
       "failed": "Google を接続できませんでした",
       "failedBody": "Stella から Google の接続をやり直してください。",
       "signInFirst": "Stella にサインインしてから、もう一度 Google を接続してください。",
-      "checkConnection": "接続を確認して、もう一度お試しください。"
+      "checkConnection": "接続を確認して、もう一度お試しください。",
+      "codeRejected": "このコードは期限切れか、使用済みか、別の Stella アカウントのものです。このアカウントからもう一度 Google を接続してください。"
     }
   },
   "common": {

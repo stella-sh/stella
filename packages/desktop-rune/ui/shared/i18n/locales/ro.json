@@ -1820,7 +1820,8 @@
       "failed": "Google nu s-a conectat",
       "failedBody": "Reîncepe conectarea Google din Stella.",
       "signInFirst": "Conectează-te la Stella, apoi conectează din nou Google.",
-      "checkConnection": "Verifică conexiunea și încearcă din nou."
+      "checkConnection": "Verifică conexiunea și încearcă din nou.",
+      "codeRejected": "Codul a expirat, a fost deja folosit sau aparține altui cont Stella. Conectează din nou Google din acest cont."
     }
   },
   "common": {

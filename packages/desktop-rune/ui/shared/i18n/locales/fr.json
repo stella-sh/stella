@@ -1815,7 +1815,8 @@
       "failed": "Google ne s'est pas connecté",
       "failedBody": "Relancez la connexion à Google depuis Stella.",
       "signInFirst": "Connectez-vous à Stella, puis connectez à nouveau Google.",
-      "checkConnection": "Vérifiez votre connexion et réessayez."
+      "checkConnection": "Vérifiez votre connexion et réessayez.",
+      "codeRejected": "Ce code a expiré, a déjà été utilisé ou appartient à un autre compte Stella. Reconnecte Google depuis ce compte."
     }
   },
   "common": {

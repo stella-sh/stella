@@ -15,6 +15,17 @@ const CONNECT_CODE_PATTERN = /^[0-9A-Za-z]{4}(-?[0-9A-Za-z]{4}){2}$/u;
 export const connectClaimLink = (code: string): string =>
   `stella://${CONNECT_CLAIM_HOST}?code=${encodeURIComponent(code)}`;
 
+/**
+ * The link the "Finish in Stella" page opens, for the browser it is shown in. Android's phone app
+ * (1.3.0 and earlier Rune builds) routes `stella://` only for the hosts p2p and pair, and
+ * `stella-rune://` for any host, so an Android browser gets the `stella-rune` form; computers and
+ * iPhones keep `stella://`. Either way the code still has to be redeemed in the signed-in account.
+ */
+export const connectClaimLinkFor = (userAgent: string | null | undefined, code: string): string =>
+  /\bAndroid\b/u.test(userAgent ?? "")
+    ? `stella-rune://${CONNECT_CLAIM_HOST}?code=${encodeURIComponent(code)}`
+    : connectClaimLink(code);
+
 export const parseConnectClaimLink = (raw: string): string | null => {
   let url: URL;
   try {
@@ -23,7 +34,7 @@ export const parseConnectClaimLink = (raw: string): string | null => {
     return null;
   }
   const scheme = url.protocol.replace(/:$/u, "").toLowerCase();
-  if (scheme !== "stella" && scheme !== "stella-mobile") return null;
+  if (scheme !== "stella" && scheme !== "stella-mobile" && scheme !== "stella-rune") return null;
   const host = url.hostname || url.pathname.replace(/^\/+/u, "").split("/")[0];
   if (host?.toLowerCase() !== CONNECT_CLAIM_HOST) return null;
   const code = (url.searchParams.get("code") ?? "").trim();

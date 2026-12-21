@@ -1794,7 +1794,8 @@
       "failed": "Không kết nối được Google",
       "failedBody": "Hãy bắt đầu kết nối Google lại từ Stella.",
       "signInFirst": "Đăng nhập vào Stella, rồi kết nối lại Google.",
-      "checkConnection": "Hãy kiểm tra kết nối rồi thử lại."
+      "checkConnection": "Hãy kiểm tra kết nối rồi thử lại.",
+      "codeRejected": "Mã này đã hết hạn, đã được dùng hoặc thuộc về một tài khoản Stella khác. Hãy kết nối lại Google từ tài khoản này."
     }
   },
   "common": {

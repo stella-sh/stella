@@ -1833,7 +1833,8 @@
       "failed": "Nie połączono Google",
       "failedBody": "Zacznij łączyć Google ponownie w Stelli.",
       "signInFirst": "Zaloguj się do Stelli, a potem połącz Google ponownie.",
-      "checkConnection": "Sprawdź połączenie i spróbuj ponownie."
+      "checkConnection": "Sprawdź połączenie i spróbuj ponownie.",
+      "codeRejected": "Ten kod wygasł, został już użyty lub należy do innego konta Stella. Połącz Google ponownie z tego konta."
     }
   },
   "common": {

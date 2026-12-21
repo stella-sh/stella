@@ -1833,7 +1833,8 @@
       "failed": "Google se nepřipojil",
       "failedBody": "Začněte připojovat Google znovu ze Stelly.",
       "signInFirst": "Přihlaste se ke Stelle a pak Google připojte znovu.",
-      "checkConnection": "Zkontrolujte připojení a zkuste to znovu."
+      "checkConnection": "Zkontrolujte připojení a zkuste to znovu.",
+      "codeRejected": "Kód vypršel, už byl použit nebo patří jinému účtu Stella. Připojte Google znovu z tohoto účtu."
     }
   },
   "common": {

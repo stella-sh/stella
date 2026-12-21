@@ -1813,7 +1813,8 @@
       "failed": "Google non si è collegato",
       "failedBody": "Ricomincia a collegare Google da Stella.",
       "signInFirst": "Accedi a Stella, poi connetti di nuovo Google.",
-      "checkConnection": "Controlla la connessione e riprova."
+      "checkConnection": "Controlla la connessione e riprova.",
+      "codeRejected": "Il codice è scaduto, è già stato usato o appartiene a un altro account Stella. Collega di nuovo Google da questo account."
     }
   },
   "common": {

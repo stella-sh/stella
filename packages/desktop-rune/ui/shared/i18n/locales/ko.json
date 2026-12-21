@@ -1794,7 +1794,8 @@
       "failed": "Google이 연결되지 않았습니다",
       "failedBody": "Stella에서 Google 연결을 다시 시작하세요.",
       "signInFirst": "Stella에 로그인한 다음 Google을 다시 연결하세요.",
-      "checkConnection": "연결을 확인하고 다시 시도하세요."
+      "checkConnection": "연결을 확인하고 다시 시도하세요.",
+      "codeRejected": "이 코드는 만료되었거나 이미 사용되었거나 다른 Stella 계정의 코드입니다. 이 계정에서 Google을 다시 연결하세요."
     }
   },
   "common": {
