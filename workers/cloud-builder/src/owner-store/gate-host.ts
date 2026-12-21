@@ -296,10 +296,11 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
     );
     if (response.ok || response.status === 404 || response.status === 410) {
       await response.body?.cancel().catch(() => undefined);
-      return;
+      return "taken";
     }
     const body = (await response.json().catch(() => null)) as { code?: unknown; message?: unknown } | null;
-    if (body?.code === "idempotency_conflict" || body?.code === "owner_generation_stale") return;
+    if (body?.code === "idempotency_conflict" || body?.code === "owner_generation_stale") return "taken";
+    if (body?.code === "turn_in_progress") return "busy";
     throw new RpcError(
       "UNAVAILABLE",
       `The conversation did not take the note (${response.status}${typeof body?.code === "string" ? ` ${body.code}` : ""}).`,

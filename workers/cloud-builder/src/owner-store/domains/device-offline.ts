@@ -5,6 +5,7 @@ import type { OwnerContext, OwnerDomain } from "../registry.js";
 
 export const DEVICE_OFFLINE_JOB = "device-offline.check";
 export const DEVICE_OFFLINE_NOTE_AFTER_MS = 2 * 60_000;
+const CHAT_BUSY_AGAIN_MS = 30_000;
 const NOTED_MARKER_MS = 30 * 24 * 60 * 60_000;
 
 const jobId = (deviceId: string) => `device-offline:${deviceId}`;
@@ -18,7 +19,8 @@ type WaitingThread = {
   owner_generation: string | null;
 };
 
-type CheckPayload = { deviceId: string; lostAt: number; connectionId?: string; noted?: true };
+/** `waiting`: the leads were told, but a chat was mid-reply and still has to be. */
+type CheckPayload = { deviceId: string; lostAt: number; connectionId?: string; waiting?: true; noted?: true };
 
 const SAME_ABSENCE_MS = 3 * 60_000;
 
@@ -189,12 +191,13 @@ const check = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
     byConversation.set(thread.conversation, [...(byConversation.get(thread.conversation) ?? []), thread]);
   }
   const name = device.label?.trim() || deviceId;
-  const leadsNoted = await noteLeads(ctx, { deviceId, name, absence });
+  const leadsNoted = absence.waiting ? 0 : await noteLeads(ctx, { deviceId, name, absence });
   let conversationsNoted = 0;
+  let busy = false;
   for (const [conversationId, waiting] of byConversation) {
     const ownerGeneration = waiting.find((thread) => thread.owner_generation)?.owner_generation;
     if (!ownerGeneration) continue;
-    await ctx.host.appendConversationNote({
+    const answer = await ctx.host.appendConversationNote({
       conversationId,
       ownerGeneration,
       noteId: `offline-${deviceId.slice(0, 48)}-${absence.connectionId?.slice(0, 64) ?? lostAt ?? 0}`,
@@ -206,9 +209,10 @@ const check = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
         tasks: waiting.map((thread) => ({ threadId: thread.thread_id, description: thread.description })),
       }),
     });
-    conversationsNoted += 1;
+    if (answer === "busy") busy = true;
+    else conversationsNoted += 1;
   }
-  if (leadsNoted === 0 && conversationsNoted === 0) return;
+  if (!busy && leadsNoted === 0 && conversationsNoted === 0) return;
   const currentRow = ctx.db.one<{ payload: string }>(
     "SELECT payload FROM owner_jobs WHERE id = ?",
     jobId(deviceId),
@@ -217,6 +221,13 @@ const check = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
     ? (JSON.parse(currentRow.payload) as Partial<CheckPayload>)
     : undefined;
   if (!current || !sameAbsence(current, absence, ctx.now)) return;
+  if (busy) {
+    // A reply can run for hours: look again until it ends, and then only if the computer is still away. Not a failed try.
+    ctx.jobs.schedule(DEVICE_OFFLINE_JOB, ctx.now + CHAT_BUSY_AGAIN_MS, { ...absence, deviceId, lostAt: lostAt ?? ctx.now, waiting: true } satisfies CheckPayload, {
+      id: jobId(deviceId),
+    });
+    return;
+  }
   ctx.jobs.schedule(DEVICE_OFFLINE_JOB, ctx.now + NOTED_MARKER_MS, { ...absence, deviceId, lostAt: lostAt ?? ctx.now, noted: true } satisfies CheckPayload, {
     id: jobId(deviceId),
   });
