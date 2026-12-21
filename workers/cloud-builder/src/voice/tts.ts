@@ -105,6 +105,12 @@ export const estimateTtsUsage = (chars: number, audioSeconds: number): TtsUsage 
   estimatedUsd: Number(((chars / 1_000) * TTS_TARIFF.speechifySimbaUsdPerThousandChars).toFixed(6)),
 });
 
+export class TtsProviderError extends Error {
+  constructor(readonly status: number, readonly policyDenied: boolean) {
+    super(`OpenRouter TTS returned ${status}`);
+  }
+}
+
 const openRouterSpeech = async (
   apiKey: string,
   input: { text: string; voice: string; language: string | null },
@@ -129,8 +135,13 @@ const openRouterSpeech = async (
     signal,
   });
   if (!response.ok || !response.body) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`OpenRouter TTS returned ${response.status}: ${detail.slice(0, 300)}`);
+    // Classify only OpenRouter's explicit policy response. Other 403s can be
+    // transient. Never put the response body (which may echo input) in logs.
+    const detail = await response.json<{ success?: unknown; error?: unknown }>().catch(() => null);
+    throw new TtsProviderError(
+      response.status,
+      response.status === 403 && detail?.success === false && detail.error === "Access denied by security policy.",
+    );
   }
   return response.body;
 };
@@ -198,6 +209,7 @@ const chunkedAudio = (
           wake(audio);
         },
         (cause: unknown) => {
+          if (cause instanceof TtsProviderError && cause.policyDenied) next = chunks.length;
           audio.error = { cause };
           wake(audio);
         },
@@ -252,6 +264,8 @@ export const openTtsAudio = async (
   if (!picked) throw new Error("Read-aloud is not configured.");
   args.signal.throwIfAborted();
   const attribution = !ownerModeEnabled(env);
+  // A refusal also stops retries of the other chunk already in flight.
+  let policyDenial: TtsProviderError | undefined;
   // OpenRouter does not bill failed generations.
   const synthesize = (text: string, audio: ChunkAudio) =>
     Effect.tryPromise({
@@ -259,6 +273,7 @@ export const openTtsAudio = async (
         const signal = AbortSignal.any([args.signal, interrupted]);
         const input = { text, voice: args.voice, language: ttsLanguage(text, args.text) };
         for (let attempt = 0; ; attempt += 1) {
+          if (policyDenial) throw policyDenial;
           try {
             const reader = (await openRouterSpeech(picked.apiKey, input, signal, attribution)).getReader();
             const framer = createMp3Framer();
@@ -277,6 +292,8 @@ export const openTtsAudio = async (
               resume?.();
             }
           } catch (error) {
+            if (error instanceof TtsProviderError && error.policyDenied) policyDenial = error;
+            if (policyDenial) throw policyDenial;
             if (attempt > 0 || audio.emitted || signal.aborted) throw error;
           }
         }
