@@ -23,6 +23,7 @@ type WakeEntry = WakeOwner & {
   pendingDelivery: WakeBatch | null;
 };
 export type BackgroundExitWakeDeps = {
+  serializeExits?: boolean;
   watchShellExit: (sessionId: string, listener: () => void) => () => void;
   claimShellExit: (sessionId: string) => ShellExitSnapshot | null;
   releaseShellExit: (sessionId: string) => void;
@@ -377,11 +378,15 @@ export const createBackgroundExitWake = (deps: BackgroundExitWakeDeps) => {
       );
     }
   };
+  let exitTail = Promise.resolve();
   const flush = (key: string): Promise<void> => {
     const entry = armed.get(key);
     if (!entry) return Promise.resolve();
     if (entry.flushPromise) return entry.flushPromise;
-    const attempt = flushEntry(key, entry).finally(() => {
+    const run = () => flushEntry(key, entry);
+    const delivery = deps.serializeExits ? exitTail.then(run, run) : run();
+    if (deps.serializeExits) exitTail = delivery;
+    const attempt = delivery.finally(() => {
       if (entry.flushPromise === attempt) entry.flushPromise = null;
     });
     entry.flushPromise = attempt;

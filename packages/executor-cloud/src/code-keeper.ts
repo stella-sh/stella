@@ -443,6 +443,8 @@ const writeExitLog = (sessionId: string, contents: string): string | null => {
 const sessionOfWake = (wakeConversation: string): string => wakeConversation.split("\u0000")[1] ?? "";
 
 const exitWake = createBackgroundExitWake({
+  // Count remaining sessions only after the preceding exit is acknowledged, even when siblings finish together.
+  serializeExits: true,
   watchShellExit: (sessionId, listener) => host!.watchShellExit(sessionId, listener),
   claimShellExit: (sessionId) => {
     const claimed = host!.claimShellExit(sessionId);
