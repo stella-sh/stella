@@ -20,7 +20,7 @@ import { readBodyText, readJsonObject } from "../http/body.js";
 import { requireCaller } from "../http/caller.js";
 import type { OwnerCaller } from "../owner-store/registry.js";
 import { ttsText } from "../owner-store/domains/voice.js";
-import { estimateTtsUsage, openTtsAudio, resolveTtsVoice, ttsProvider } from "./tts.js";
+import { estimateTtsUsage, openTtsAudio, resolveTtsVoice, TtsProviderError, ttsProvider } from "./tts.js";
 import { buildHlsPlaylist, HLS_MANIFEST_FILE, type HlsManifest } from "./hls.js";
 import { readTtsTicket, ttsObjectKey } from "./ticket.js";
 import { ownerGateStub } from "../rpc-release.js";
@@ -214,13 +214,27 @@ const notConfigured = () => new RpcError("UNAVAILABLE", "Stella read-aloud is no
 const providerSignal = (request: Request): AbortSignal =>
   AbortSignal.any([request.signal, AbortSignal.timeout(PROVIDER_TIMEOUT_MS)]);
 
-const openAudio = async (env: VoiceEnv, text: string, voice: string, transport: string, signal: AbortSignal) => {
-  try {
-    return await openTtsAudio(env, { text, voice, signal });
-  } catch (error) {
-    log("error", "tts_provider_failed", { transport, message: error instanceof Error ? error.message : String(error) });
-    throw new RpcError("UNAVAILABLE", "Speech generation failed.");
-  }
+const audioFailure = (
+  request: Request,
+  transport: "stream" | "oneshot_stella",
+  requestChars: number,
+  error: unknown,
+  fallbackReason = "provider_open_failed",
+): RpcError => {
+  const failure = error instanceof TtsProviderError ? error : null;
+  const reason = failure?.policyDenied ? "provider_policy_denied" : fallbackReason;
+  log("error", "tts_provider_failed", {
+    transport,
+    provider: "openrouter",
+    status: failure?.status ?? 0,
+    reason,
+    country: request.cf?.country,
+    colo: request.cf?.colo,
+    requestChars,
+  });
+  return failure?.policyDenied
+    ? new RpcError("FORBIDDEN", "The speech provider declined this read-aloud request.", { retryable: false, reason })
+    : new RpcError("UNAVAILABLE", "Speech generation failed.");
 };
 
 const pcmBytesOf = (audioSeconds: number): number => Math.round(audioSeconds * 48_000);
@@ -234,9 +248,9 @@ const ttsStream = async (request: Request, env: VoiceEnv): Promise<Response> => 
   const voice = resolveTtsVoice(body.voice);
   const startedAt = Date.now();
   const signal = providerSignal(request);
-  const opened = await openAudio(env, text, voice, "stream", signal).catch(async (error: unknown) => {
+  const opened = await openTtsAudio(env, { text, voice, signal }).catch(async (error: unknown) => {
     await settle({ chars: 0, pcmBytes: 0, ...providerFailed("provider_open_failed") });
-    throw error;
+    throw audioFailure(request, "stream", text.length, error);
   });
   const reader = opened.mp3.getReader();
   let audioBytes = 0;
@@ -279,7 +293,9 @@ const ttsStream = async (request: Request, env: VoiceEnv): Promise<Response> => 
       } catch (error) {
         await reader.cancel(error).catch(() => undefined);
         await report("interrupted", interruption());
-        controller.error(error);
+        controller.error(error instanceof TtsProviderError
+          ? audioFailure(request, "stream", text.length, error, "provider_stream_error")
+          : error);
       }
     },
     async cancel(reason) {
@@ -310,11 +326,15 @@ const ttsOneShot = async (request: Request, env: VoiceEnv): Promise<Response> =>
 
   if (provider === "stella") {
     const voice = resolveTtsVoice(body.voice);
-    const opened = await openAudio(env, text, voice, "oneshot_stella", signal).catch(async (error: unknown) => {
+    const opened = await openTtsAudio(env, { text, voice, signal }).catch(async (error: unknown) => {
       await settle({ chars: 0, pcmBytes: 0, ...providerFailed("provider_open_failed") });
-      throw error;
+      throw audioFailure(request, "oneshot_stella", text.length, error);
     });
-    const audio = new Uint8Array(await new Response(opened.mp3).arrayBuffer().catch(() => new ArrayBuffer(0)));
+    let readError: unknown;
+    const audio = new Uint8Array(await new Response(opened.mp3).arrayBuffer().catch((error: unknown) => {
+      readError = error;
+      return new ArrayBuffer(0);
+    }));
     await settle({
       chars: opened.sentChars(),
       pcmBytes: pcmBytesOf(opened.audioSeconds()),
@@ -325,8 +345,7 @@ const ttsOneShot = async (request: Request, env: VoiceEnv): Promise<Response> =>
           : providerFailed("provider_no_audio")),
     });
     if (audio.byteLength === 0) {
-      log("error", "tts_provider_failed", { transport: "oneshot_stella", provider: opened.provider });
-      throw new RpcError("UNAVAILABLE", "Speech generation failed.");
+      throw audioFailure(request, "oneshot_stella", text.length, readError, "provider_no_audio");
     }
     logTtsUsage({
       transport: "oneshot_stella",
