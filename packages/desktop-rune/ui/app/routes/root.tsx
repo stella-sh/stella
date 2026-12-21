@@ -28,7 +28,6 @@ import { useDictationToggleBridge } from "@/shell/root-chrome/use-dictation-togg
 import { CompanionBridge } from "@/shell/companion/use-companion-bridge";
 import { AppSourceNotifications } from "../../features/app-source/AppSourceNotifications";
 import { EmailNotifications } from "@/features/email/EmailNotifications";
-import { MeetingTranscriber } from "@/features/meetings/MeetingTranscriber";
 import { MemorySyncNotifications } from "@/features/cloud/MemorySyncNotifications";
 import { DriveLocalOnlyNotifications } from "@/features/cloud/DriveLocalOnlyNotifications";
 import { SavedValuesNotifications } from "@/features/saved-values/SavedValuesNotifications";
@@ -594,7 +593,6 @@ function RootChrome({ conversationId, confirmedConversationId }: {
       <CompanionBridge conversationId={confirmedConversationId} />
       <AppSourceNotifications conversationId={confirmedConversationId} />
       <EmailNotifications />
-      <MeetingTranscriber />
       <MemorySyncNotifications />
       <DriveLocalOnlyNotifications />
       <SavedValuesNotifications />

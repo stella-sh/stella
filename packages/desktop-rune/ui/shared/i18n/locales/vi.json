@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "Tích hợp sẵn",
         "email": "Email",
-        "music": "Âm nhạc",
-        "meetings": "Cuộc họp"
+        "music": "Âm nhạc"
       },
       "sharedRun": {
         "title": "Chạy “{title}”?",
@@ -6516,8 +6515,6 @@
     "sourcesBoth": "Micrô và âm thanh máy tính",
     "sourcesMic": "Chỉ micrô",
     "sourcesSystem": "Chỉ âm thanh máy tính",
-    "micLost": "Micrô đã ngắt kết nối",
-    "systemLost": "Âm thanh máy tính đã dừng",
     "pause": "Tạm dừng",
     "resume": "Tiếp tục",
     "paused": "Đã tạm dừng",

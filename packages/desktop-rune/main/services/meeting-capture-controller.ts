@@ -170,9 +170,11 @@ export class MeetingCaptureController {
       return { ok: false, reason: daemon.reason ?? "daemon-failed" };
     }
 
-    // System audio needs Screen Recording; without it the helper records the microphone alone.
     if (!hasMacPermission("screen", false)) {
-      await requestMacPermission("screen").catch(() => undefined);
+      const result = await requestMacPermission("screen");
+      if (!result.granted) {
+        return { ok: false, reason: "needs-screen-permission" };
+      }
     }
 
     if (process.platform === "darwin" && !this.getMicPermission()) {
@@ -206,15 +208,6 @@ export class MeetingCaptureController {
       mic: parsed.mic === true,
       startedAtMs:
         typeof parsed.startedAtMs === "number" ? parsed.startedAtMs : undefined,
-    };
-  }
-
-  async probe(): Promise<{ recording: boolean; sessionId: string | null } | null> {
-    const parsed = this.parseJson(await this.runCommand(["status"]));
-    if (!parsed || parsed.running !== true) return null;
-    return {
-      recording: parsed.recording === true,
-      sessionId: typeof parsed.sessionId === "string" && parsed.sessionId.length > 0 ? parsed.sessionId : null,
     };
   }
 
