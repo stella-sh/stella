@@ -167,7 +167,7 @@ function skipElement(source: string, from: number, depth: number): number {
         continue;
       }
       const attribute = at(ATTRIBUTE_RE, source, i);
-      if (!attribute || (i === before && !/["'}]/u.test(source[i - 1]!))) return fail();
+      if (!attribute || (i === before && !/[\s"'}]/u.test(source[i - 1]!))) return fail();
       i = skipSpace(source, i + attribute.length);
       if (source[i] !== "=") continue;
       i = skipSpace(source, i + 1);
@@ -490,6 +490,9 @@ export function drawnPartsModule(parts: readonly DrawnPart[], without: ReadonlyS
 
 const LEAKED_RE = new RegExp(`^ {0,8}<${ROOT}(?:\\s+[\\w-]+=|[^<>]*\\/>|[^<>]*>\\s*(?:$|[<{]|.*<\\/))`, "u");
 
+/** A control's own tag is never prose, wherever it sits in the line (setup and JSX wrapped together in braces, say). */
+const CONTROL_RE = /<ui\.[A-Z][\w$]*[\s/>]/u;
+
 /**
  * Lines of a reply's prose (outside code) that look like the start of a drawn part but didn't read as one, so the chat
  * shows them as text. `prose` is what is left around the drawn parts.
@@ -503,7 +506,7 @@ export function leakedPartLines(prose: string): string[] {
     if (fence) {
       if (mark && mark[1]![0] === fence[0] && mark[1]!.length >= fence.length && !mark[2]!.trim()) fence = null;
     } else if (mark) fence = mark[1]!;
-    else if (LEAKED_RE.test(line)) out.push(line.trim().slice(0, 140));
+    else if (LEAKED_RE.test(line) || CONTROL_RE.test(line.replace(/`[^`]*`/gu, ""))) out.push(line.trim().slice(0, 140));
   }
   return out;
 }
