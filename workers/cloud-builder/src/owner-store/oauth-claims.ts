@@ -1,4 +1,4 @@
-import type { OwnerContext } from "./registry.js";
+import type { OwnerContext, OwnerDbReader } from "./registry.js";
 
 export type OAuthClaimKind = "x" | "slack_install" | "google";
 
@@ -53,4 +53,23 @@ export const redeemOAuthClaim = (
   if (row.expires_at <= ctx.now) return null;
   const data = JSON.parse(row.data ?? "null") as unknown;
   return data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
+};
+
+/**
+ * When the newest live claim of this kind was issued, if at or after `since`: a sign-in finished and its
+ * connect code is still waiting to be redeemed. Tells only the time, never the code or what it carries.
+ */
+export const oauthClaimWaitingSince = (
+  db: OwnerDbReader,
+  kind: OAuthClaimKind,
+  since: number,
+  now: number,
+): number | null => {
+  const row = db.one<{ expires_at: number | null }>(
+    "SELECT MAX(expires_at) AS expires_at FROM oauth_nonces WHERE kind = ? AND expires_at > ?",
+    claimKind(kind),
+    now,
+  );
+  const issuedAt = row?.expires_at == null ? null : row.expires_at - OAUTH_CLAIM_TTL_MS;
+  return issuedAt !== null && issuedAt >= since ? issuedAt : null;
 };

@@ -27,6 +27,22 @@ export type CloudMediaToolContext = {
   now?: () => number;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   timeoutMs?: number;
+  /** When the reply this call runs in must be answering; a wait ends before it with the job still running. */
+  replyDeadline?: () => Promise<number | undefined>;
+};
+
+// Time kept after a media wait for saving a just-finished job's files and answering.
+const MEDIA_REPLY_MARGIN_MS = 30_000;
+
+/**
+ * How long a media call may wait so it still answers inside its reply: past this it hands back the job id
+ * instead of being cut off, which would cancel the job.
+ */
+export const replyWaitCapMs = async (context: CloudMediaToolContext): Promise<number | undefined> => {
+  const deadline = await context.replyDeadline?.().catch(() => undefined);
+  return deadline === undefined
+    ? undefined
+    : Math.max(1_000, deadline - MEDIA_REPLY_MARGIN_MS - (context.now ?? Date.now)());
 };
 
 export type CloudMediaArtifact = {

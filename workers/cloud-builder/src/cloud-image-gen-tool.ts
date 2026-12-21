@@ -2,7 +2,7 @@ import type { TSchema } from "@sinclair/typebox";
 import { generatedImageFileName } from "@stella/contracts/generated-image-name";
 import { primaryOutputFiles, stellaImageRequest } from "@stella/contracts/media-models";
 import type { MediaJob } from "@stella/contracts/backend/media";
-import { asNonEmptyString, type CloudMediaArtifact, type CloudMediaFailure, type CloudMediaToolContext, type GeneratedFile, generatedDrivePath, openArtifact, runCloudMediaJob, saveGeneratedFiles, savedFilesText, throwIfAborted } from "./cloud-media-job.js";
+import { asNonEmptyString, type CloudMediaArtifact, type CloudMediaFailure, type CloudMediaToolContext, type GeneratedFile, generatedDrivePath, openArtifact, replyWaitCapMs, runCloudMediaJob, saveGeneratedFiles, savedFilesText, throwIfAborted } from "./cloud-media-job.js";
 import { MEDIA_IMAGE_SEARCH_TERMS, MEDIA_IMAGE_TOOL } from "@stella/contracts/native-api-tools";
 import type { CloudCodeSourceAgentTool } from "./cloud-code-tool.js";
 
@@ -236,9 +236,17 @@ export const createCloudImageGenTool = (
       imageUrls: [...referenceUrls, ...referenceDrivePaths.map((path) => `drive:${path}`)],
     });
     const fetchImpl = context.fetchImpl ?? fetch;
+    const replyCap = await replyWaitCapMs(context);
 
     return await runCloudMediaJob({
-      context,
+      context:
+        replyCap === undefined ? context : { ...context, timeoutMs: Math.min(context.timeoutMs ?? replyCap, replyCap) },
+      ...(replyCap === undefined
+        ? {}
+        : {
+            stillRunning: (jobId: string) =>
+              `The picture is still being made (job ${jobId}) and this reply can't wait longer. Don't call ${CLOUD_IMAGE_GEN_TOOL_NAME} again for it. Start one agent with spawn_agent whose brief says: "Call tools.media_job({ jobId: \"${jobId}\", waitSeconds: 900 }) in code, wait for it to finish, and report back in one line; its files are saved to the user's Drive." Then tell the user in one line that it is still being made and will arrive shortly.`,
+          }),
       noun: NOUN,
       keyPrefix: "stella-image-gen-v1-",
       keyNamespace: "stella-cloud-image-gen-v1",

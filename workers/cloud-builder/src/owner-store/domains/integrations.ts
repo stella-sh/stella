@@ -55,7 +55,7 @@ import {
 import { clientHas, clientUpgradeRequired } from "../writer-floor.js";
 import { ownerMigrationAppliedAt } from "../owner-schema.js";
 import { signOAuthState } from "../../oauth-state.js";
-import { issueOAuthClaim, redeemOAuthClaim } from "../oauth-claims.js";
+import { issueOAuthClaim, oauthClaimWaitingSince, redeemOAuthClaim } from "../oauth-claims.js";
 import {
   boolean,
   empty,
@@ -817,7 +817,7 @@ const parseRequestId = object({ requestId: string({ min: 1, max: 128 }) });
 const pollConnectRequest = async (
   ctx: OwnerContext,
   raw: unknown,
-): Promise<CloudConnectorConnectRequest | null> => {
+): Promise<(CloudConnectorConnectRequest & { signedInAt?: number }) | null> => {
   const { requestId } = parseRequestId(raw);
   const row = connectRow(ctx.db, requestId);
   if (!row) return null;
@@ -833,6 +833,12 @@ const pollConnectRequest = async (
         ? state.accounts.filter((account) => account.connected).length > row.baseline_accounts
         : state.connected;
     if (done) return settleConnect(ctx, requestId, "connected", LIVE_STATES);
+  }
+  // Google sign-in for this card finished (a connect code was issued after the user tapped Connect, which is
+  // when the card became "connecting") and nothing has redeemed it yet. Only the time is told.
+  if (current.state === "connecting") {
+    const signedInAt = oauthClaimWaitingSince(ctx.db, "google", row.updated_at, ctx.now);
+    if (signedInAt !== null) return { ...current, signedInAt };
   }
   return current;
 };

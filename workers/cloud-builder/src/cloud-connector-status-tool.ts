@@ -207,6 +207,12 @@ export const createCloudConnectorStatusTool = (
         { id: entry.id, status: "not_connected", reason: "turn_cancelled" },
       );
     }
+    if (outcome.reason === "unclaimed") {
+      return text(
+        `${connectorNotConnectedText(entry.name, "the user signed in to Google, but the connect code on the page they landed on hasn't reached Stella")} Ask them to paste that code into this chat, then call connector_status with connect_code set to it.`,
+        { id: entry.id, status: "not_connected", reason: "unclaimed" },
+      );
+    }
     if (outcome.reason === "unfinished") {
       return text(
         `${connectorNotConnectedText(entry.name, "the user opened Google sign-in but it hasn't reached Stella yet")} If they finished signing in, the page they landed on shows a connect code: ask them to paste it into this chat, then call connector_status with connect_code set to it.`,

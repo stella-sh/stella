@@ -69,6 +69,8 @@ const ORCHESTRATOR_MEDIA_WAIT_MS = 3.5 * 60_000;
 const REPLY_ANSWER_RESERVE_MS = 60_000;
 // A connect card stops waiting a little earlier still, so it answers with its own outcome instead of being cut off.
 const CONNECT_CARD_ANSWER_MARGIN_MS = 15_000;
+// How long a finished Google sign-in's connect code is left for an app on this account to redeem.
+const CONNECT_CLAIM_GRACE_MS = 10_000;
 
 export abstract class OrchestratorTools extends OrchestratorPi {
   private readonly viewReviews = new ViewReviews();
@@ -163,6 +165,7 @@ export abstract class OrchestratorTools extends OrchestratorPi {
       const tools: CloudCodeSourceAgentTool[] = [
         createCloudWebTool({ ownerInternal: toolContext.ownerInternal }),
         createCloudImageGenTool({
+          replyDeadline: () => this.replyDeadline(turn.turnId),
           ownerGeneration: turn.ownerGeneration,
           conversationId: turn.conversationId,
           turnId: turn.turnId,
@@ -172,6 +175,7 @@ export abstract class OrchestratorTools extends OrchestratorPi {
             this.publishTurnFilesCard(turn.turnId, writerKey, files),
         }),
         ...createCloudMediaTools({
+          replyDeadline: () => this.replyDeadline(turn.turnId),
           ownerGeneration: turn.ownerGeneration,
           conversationId: turn.conversationId,
           turnId: turn.turnId,
@@ -227,6 +231,7 @@ export abstract class OrchestratorTools extends OrchestratorPi {
     const tools: CloudCodeSourceAgentTool[] = [
       createCloudWebTool({ ownerInternal: toolContext.ownerInternal }),
       createCloudImageGenTool({
+          replyDeadline: () => this.replyDeadline(turn.turnId),
         ownerGeneration: turn.ownerGeneration,
         conversationId: turn.conversationId,
         turnId: turn.turnId,
@@ -235,6 +240,7 @@ export abstract class OrchestratorTools extends OrchestratorPi {
           this.publishTurnFilesCard(turn.turnId, writerKey, files),
       }),
       ...createCloudMediaTools({
+          replyDeadline: () => this.replyDeadline(turn.turnId),
         ownerGeneration: turn.ownerGeneration,
         conversationId: turn.conversationId,
         turnId: turn.turnId,
@@ -258,6 +264,7 @@ export abstract class OrchestratorTools extends OrchestratorPi {
         ownerInternal: toolContext.ownerInternal,
       }),
       createCloudAskUserTool({
+        replyDeadline: () => this.replyDeadline(turn.turnId),
         conversationId: turn.conversationId,
         ownerInternal: toolContext.ownerInternal,
       }),
@@ -397,6 +404,7 @@ export abstract class OrchestratorTools extends OrchestratorPi {
         requestId: typeof record.requestId === "string" ? record.requestId : "",
         state: typeof record.state === "string" ? record.state : "",
         expiresAt: typeof record.expiresAt === "number" ? record.expiresAt : 0,
+        signedIn: typeof record.signedInAt === "number",
       };
     };
     let created: ReturnType<typeof readRequest>;
@@ -427,6 +435,8 @@ export abstract class OrchestratorTools extends OrchestratorPi {
       replyDeadline === undefined ? Number.MAX_SAFE_INTEGER : replyDeadline - CONNECT_CARD_ANSWER_MARGIN_MS,
     );
     let lastState = created.state;
+    // Once Google sign-in has finished, an app on this account (the desktop) redeems its code within moments.
+    let claimGraceUntil: number | undefined;
     const cancel = async () => {
       await post({ action: "cancel", requestId: created.requestId }).catch(
         () => undefined,
@@ -438,10 +448,13 @@ export abstract class OrchestratorTools extends OrchestratorPi {
         return { ok: false, reason: "cancelled" };
       }
       let state: string;
+      let signedIn = false;
       try {
-        state = readRequest(
+        const polled = readRequest(
           await post({ action: "poll", requestId: created.requestId }),
-        ).state;
+        );
+        state = polled.state;
+        signedIn = polled.signedIn;
       } catch {
         state = "";
       }
@@ -449,6 +462,12 @@ export abstract class OrchestratorTools extends OrchestratorPi {
       if (state === "connected") return { ok: true, status: "connected" };
       if (state === "declined") return { ok: false, reason: "declined" };
       if (state === "canceled") return { ok: false, reason: "cancelled" };
+      if (signedIn) claimGraceUntil ??= Date.now() + CONNECT_CLAIM_GRACE_MS;
+      if (claimGraceUntil !== undefined && Date.now() >= claimGraceUntil) {
+        await cancel();
+        // Signed in, but the code on the landing page wasn't redeemed: only the user can bring it here now.
+        return { ok: false, reason: "unclaimed" };
+      }
       if (state === "expired" || Date.now() >= deadline) {
         await cancel();
         // Past the card, Google sign-in ends on a page whose connect code only a Stella app or this chat can

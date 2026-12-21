@@ -20,6 +20,7 @@ import {
   type GeneratedFile,
   generatedDrivePath,
   openArtifact,
+  replyWaitCapMs,
   runCloudMediaJob,
   saveGeneratedFiles,
   throwIfAborted,
@@ -92,6 +93,12 @@ const toolBase = (spec: NativeToolSpec) => ({
   replay: spec.replay,
   demoted: { searchTerms: spec.searchTerms, namespace: spec.namespace },
 });
+
+const capOf = async (context: CloudMediaToolsContext): Promise<number | undefined> => {
+  const reply = await replyWaitCapMs(context);
+  if (reply === undefined) return context.maxWaitMs;
+  return context.maxWaitMs === undefined ? reply : Math.min(context.maxWaitMs, reply);
+};
 
 const waitOf = (
   value: unknown,
@@ -363,7 +370,7 @@ export const createCloudMediaTools = (
       const wait = waitOf(
         args.waitSeconds,
         DEFAULT_GENERATE_WAIT_SECONDS,
-        context.maxWaitMs,
+        await capOf(context),
       );
       return runningResult(
         await runCloudMediaJob({
@@ -395,7 +402,7 @@ export const createCloudMediaTools = (
       const jobId = asNonEmptyString(args.jobId);
       if (!jobId)
         throw new Error("media_job needs the jobId media_generate returned.");
-      const wait = waitOf(args.waitSeconds, 0, context.maxWaitMs);
+      const wait = waitOf(args.waitSeconds, 0, await capOf(context));
       return runningResult(
         await runCloudMediaJob({
           context: { ...context, timeoutMs: wait.ms },
