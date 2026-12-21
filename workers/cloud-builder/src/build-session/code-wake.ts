@@ -45,7 +45,8 @@ export const serveCodeWake = async (request: Request, env: Env): Promise<Respons
     ownerGeneration: claims.g,
   })) as RpcResponse<unknown>;
   const gone = !response.ok && (response.error.code === "NOT_FOUND" || response.error.code === "CONFLICT");
-  if ((response.ok && body.remaining === 0) || gone) {
+  // A finished task rejects wakes even when the keeper still has a live sibling or sent an idle notice.
+  if (body.remaining === 0 && (response.ok || gone)) {
     await releasingStub(env.Sandbox.getByName(claims.s.toLowerCase()))
       .settleBackgroundHold(claims.t, { incarnation: body.incarnation!, revision: body.revision! })
       .catch(() => undefined);
