@@ -102,10 +102,17 @@ export const SETUP_STARTUP_TERMINATIONS = [
   "windows-stack-overflow", "windows-fast-fail", "windows-control-c", "windows-other-exception", "other",
 ] as const;
 
+/** One of the names above, or the exact code of an ending without one: exit-101, signal-31, windows-c000026b. */
+export type StartupTermination =
+  | (typeof SETUP_STARTUP_TERMINATIONS)[number]
+  | `exit-${number}`
+  | `signal-${number}`
+  | `windows-${string}`;
+
 export interface SetupStartup {
   appRelease: string;
   engineVersion: string;
-  termination: (typeof SETUP_STARTUP_TERMINATIONS)[number];
+  termination: StartupTermination;
   phase: (typeof SETUP_STARTUP_PHASES)[number];
 }
 
@@ -356,7 +363,7 @@ export interface UpdatePrepareFailure {
 export const UPDATE_START_PHASES = [...SETUP_STARTUP_PHASES, "ready"] as const;
 
 export interface UpdateStart {
-  termination: (typeof SETUP_STARTUP_TERMINATIONS)[number];
+  termination: StartupTermination;
   phase: (typeof UPDATE_START_PHASES)[number];
   engine: string;
 }
@@ -538,12 +545,15 @@ const hasOnlyKeys = (value: Record<string, unknown>, keys: readonly string[]) =>
 const SETUP_RELEASE = /^[0-9a-f]{12}$/;
 const isSetupRevision = (value: unknown) =>
   value === "none" || value === "other" || (typeof value === "string" && SETUP_RELEASE.test(value));
+const EXACT_TERMINATION = /^(?:exit-(?:0|[1-9][0-9]{0,9})|signal-[1-9][0-9]{0,2}|windows-[0-9a-f]{8})$/;
+export const isStartupTermination = (value: unknown): value is StartupTermination =>
+  isOneOf(value, SETUP_STARTUP_TERMINATIONS) || (typeof value === "string" && EXACT_TERMINATION.test(value));
 const isSetupStartup = (value: unknown): value is SetupStartup =>
   isRecord(value) &&
   hasOnlyKeys(value, ["appRelease", "engineVersion", "termination", "phase"]) &&
   isSetupRevision(value.appRelease) &&
   (value.engineVersion === "electron" || isSetupRevision(value.engineVersion)) &&
-  isOneOf(value.termination, SETUP_STARTUP_TERMINATIONS) &&
+  isStartupTermination(value.termination) &&
   isOneOf(value.phase, SETUP_STARTUP_PHASES) &&
   (value.phase === "not-started"
     ? value.appRelease === "none" && value.engineVersion === "none" && value.termination === "none"
@@ -582,7 +592,7 @@ export const isPublishedSource = (value: unknown): value is string =>
 export const isUpdateStart = (value: unknown): value is UpdateStart =>
   isRecord(value) &&
   hasOnlyKeys(value, ["termination", "phase", "engine"]) &&
-  isOneOf(value.termination, SETUP_STARTUP_TERMINATIONS) &&
+  isStartupTermination(value.termination) &&
   isOneOf(value.phase, UPDATE_START_PHASES) &&
   (value.engine === "electron" || isSetupRevision(value.engine)) &&
   (value.phase === "not-started") === (value.termination === "none") &&

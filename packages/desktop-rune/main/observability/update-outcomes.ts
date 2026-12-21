@@ -201,7 +201,7 @@ export class UpdateOutcomes {
     try {
       const note = JSON.parse(await readFile(path.join(gitDir, RETURNED_FROM_FILE), "utf8")) as Record<string, unknown>;
       if (note?.commit !== left) return null;
-      const start = { termination: note.termination, phase: note.phase, engine: note.engine };
+      const start = { termination: note.exact ?? note.termination, phase: note.phase, engine: note.engine };
       return isUpdateStart(start) ? start : null;
     } catch {
       return null;

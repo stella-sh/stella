@@ -156,13 +156,30 @@ pub fn step_name(step: &str) -> String {
     let m = cstr(step);
     borrowed(unsafe { ss_step_name(m.as_ptr()) })
 }
-/// The contract's name for how a start ended (exit-1, signal-segv, windows-access-violation, …).
+/// The contract's name for how a start ended (exit-1, signal-segv, windows-access-violation, …), or its exact code
+/// when it has none (exit-101, signal-31, windows-c000026b).
 pub fn exit_name(code: i64) -> String {
-    borrowed(unsafe { ss_exit_code(code as c_ulong) })
+    let name = borrowed(unsafe { ss_exit_code(code as c_ulong) });
+    match name.as_str() {
+        "exit-other" => format!("exit-{}", code as u32),
+        "windows-other-exception" => format!("windows-{:08x}", code as u32),
+        _ => name,
+    }
 }
 #[cfg(unix)]
 pub fn signal_name(sig: i32) -> String {
-    borrowed(unsafe { ss_signal(sig) })
+    let name = borrowed(unsafe { ss_signal(sig) });
+    if name == "signal-other" { format!("signal-{sig}") } else { name }
+}
+/// An exact code as versions of Stella from before exact codes know it.
+fn known_termination(exact: &str) -> &str {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    match exact.split_once('-') {
+        Some(("exit", code)) if digits(code) && !["0", "1", "126", "127"].contains(&code) => "exit-other",
+        Some(("signal", code)) if digits(code) => "signal-other",
+        Some(("windows", code)) if code.len() == 8 && code.bytes().all(|b| b.is_ascii_hexdigit()) => "windows-other-exception",
+        _ => exact,
+    }
 }
 #[cfg(not(unix))]
 pub fn signal_name(_sig: i32) -> String {
@@ -730,7 +747,7 @@ pub fn start_unready(relaunch_or_plain_quit: bool, shutdown: bool, reason: &str)
 pub fn returned_from_note(commit: &str) -> String {
     let st = s().startup.lock().unwrap_or_else(|e| e.into_inner()).clone();
     match st {
-        Some(st) => format!("{{\"commit\":\"{commit}\",\"termination\":\"{}\",\"phase\":\"{}\",\"engine\":\"{}\"}}\n", st.termination, st.phase, st.engine_version),
+        Some(st) => format!("{{\"commit\":\"{commit}\",\"termination\":\"{}\",\"exact\":\"{}\",\"phase\":\"{}\",\"engine\":\"{}\"}}\n", known_termination(&st.termination), st.termination, st.phase, st.engine_version),
         None => format!("{{\"commit\":\"{commit}\",\"termination\":\"none\",\"phase\":\"not-started\",\"engine\":\"none\"}}\n"),
     }
 }
