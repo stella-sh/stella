@@ -429,6 +429,12 @@ const STAND_IN_LINE_RE = /^if\(!ui\.(\w+)\)ui\.(\w+)=/u;
 // What each stand-in is for. ui.Bars is older than its prefix, and came by it together with ui.Table.
 const STAND_IN_USES: Record<string, RegExp> = { Bars: /\bui\.Bars\b[^]*\bprefix\b/u, Table: /\bui\.Table\b/u };
 
+// Bars first: ui.Table missing is what tells an older app.
+const standInLines = (code: string): string[] =>
+  Object.keys(STAND_IN_USES)
+    .filter((name) => STAND_IN_USES[name]!.test(code))
+    .map((name) => `if(!ui.Table)ui.${name}=${CONTROL_STAND_INS[name]!};`);
+
 const lineCount = (code: string): number => (code ? code.split("\n").length : 0);
 
 // Apps without this centre a small block (one figure, a few choices) in the bubble; a full-width column keeps it at the text's left edge.
@@ -439,21 +445,22 @@ const EDGE_CLOSE = "</col>";
 export function drawnPartSource(part: DrawnPart, earlier: readonly DrawnPart[]): string {
   const carried = carriedSetup(earlier.flatMap((other) => statementsOf(other.setup)), part);
   const code = [...carried, part.setup, part.jsx].join("\n");
-  // Bars first: ui.Table missing is what tells an older app.
-  const standIns = Object.keys(STAND_IN_USES).filter((name) => STAND_IN_USES[name]!.test(code));
-  const before = [...standIns.map((name) => `if(!ui.Table)ui.${name}=${CONTROL_STAND_INS[name]!};`), ...carried].join("\n");
+  const before = [...standInLines(code), ...carried].join("\n");
   return [RUNE_HEADER, `${PART_MARKER} carried=${lineCount(before)} setup=${lineCount(part.setup)}`, before, part.setup, EDGE_OPEN + part.jsx + EDGE_CLOSE].filter(Boolean).join("\n");
 }
 
 /** One part as the ```view block synced history carries: complete by itself, and marked so apps that know parts read it back. */
 export function drawnPartBlock(part: DrawnPart, earlier: readonly DrawnPart[]): string {
-  const body = drawnPartSource(part, earlier);
+  return viewBlock(drawnPartSource(part, earlier));
+}
+
+function viewBlock(body: string): string {
   const longest = Math.max(2, ...[...body.matchAll(/`{3,}/gu)].map((run) => run[0].length));
   const fence = "`".repeat(longest + 1);
   return `${fence}view\n${body}\n${fence}`;
 }
 
-export const hasDrawnPartMarker = (text: string): boolean => text.includes(PART_MARKER);
+export const hasDrawnPartMarker = (text: string): boolean => text.includes(PART_MARKER) || text.includes(LINKED_MARKER);
 
 /** The part a ```view block carries, when it is one of those. */
 export function drawnPartFromView(source: string): DrawnPart | null {
@@ -475,7 +482,7 @@ export const PART_PROBLEM_LABEL = "stella-part-problem:";
  * order. A part that throws leaves its column empty with the error as its label; the others still draw. Parts in
  * `without` (the ones that don't compile) are left out.
  */
-export function drawnPartsModule(parts: readonly DrawnPart[], without: ReadonlySet<number> = new Set()): { source: string; partAtLine: (line: number) => number } {
+export function drawnPartsModule(parts: readonly DrawnPart[], without: ReadonlySet<number> = new Set(), gap = 0): { source: string; partAtLine: (line: number) => number } {
   // A control newer than this app still draws, from the stand-in its block brought. One that tests for another control
   // goes first, before that control's own stand-in makes it look present.
   const standIns = [...new Set(parts.flatMap((part) => part.standIns ?? []))];
@@ -495,7 +502,7 @@ export function drawnPartsModule(parts: readonly DrawnPart[], without: ReadonlyS
   });
   lines.push(
     `${"}".repeat(parts.filter((_, i) => !without.has(i)).length)}}catch(e){for(let i=$at;i<${parts.length};i++)if(!$drawn[i]&&!$problems[i])$problems[i]=$said(e)}`,
-    `return ui.col({w:"full"},Array.from({length:${parts.length}},(_,i)=>ui.col({key:"part"+i,w:"full",label:$problems[i]?${JSON.stringify(PART_PROBLEM_LABEL)}+$problems[i]:undefined},($drawn[i]||[]).filter((c)=>c!=null&&typeof c!=="boolean"))))}};`,
+    `return ui.col({w:"full"${gap ? `,gap:${gap}` : ""}},Array.from({length:${parts.length}},(_,i)=>ui.col({key:"part"+i,w:"full",label:$problems[i]?${JSON.stringify(PART_PROBLEM_LABEL)}+$problems[i]:undefined},($drawn[i]||[]).filter((c)=>c!=null&&typeof c!=="boolean"))))}};`,
   );
   return { source: lines.join("\n"), partAtLine: (line) => starts.findLastIndex((start) => start <= line) };
 }
@@ -521,4 +528,109 @@ export function leakedPartLines(prose: string): string[] {
     else if (LEAKED_RE.test(line) || CONTROL_RE.test(line.replace(/`[^`]*`/gu, ""))) out.push(line.trim().slice(0, 140));
   }
   return out;
+}
+// Apps without drawn parts run each block by itself, so a slider in one could not move a figure in the next: the two then
+// disagreed on screen. Parts that share a ui.value travel as one block, with the prose between them drawn in it, and with
+// what Stella wrote on its marker line, which is all that apps with drawn parts read.
+const LINKED_MARKER = "// @stella/linked 1 ";
+const LINKED_BLOCK_RE = /(^|\n)(`{3,})view\n\/\/ @stella\/rune 1\n\/\/ @stella\/linked 1 (.*)\n([\s\S]*?)\n\2(?=\n|$)/gu;
+const VALUE_RE = /\bui\s*\.\s*value\s*\(\s*([^,()]+)/gu;
+const LINKED_MAX_PROSE = 1500;
+const LINKED_GAP = 14;
+
+/** The run of parts, first to last, tied together by values they share; null when every part stands alone. */
+export function linkedParts(parts: readonly DrawnPart[]): { from: number; to: number } | null {
+  const seen = new Map<string, number>();
+  let from = parts.length;
+  let to = -1;
+  parts.forEach((part, i) => {
+    const carried = carriedSetup(parts.slice(0, i).flatMap((other) => statementsOf(other.setup)), part);
+    for (const [, id] of [...carried, part.setup, part.jsx].join("\n").matchAll(VALUE_RE)) {
+      const first = seen.get(id!.trim());
+      if (first === undefined) seen.set(id!.trim(), i);
+      else if (first !== i) {
+        from = Math.min(from, first);
+        to = i;
+      }
+    }
+  });
+  return to < 0 ? null : { from, to };
+}
+
+type Run = string | { text: string; bold?: true; italic?: true; mono?: true; strike?: true };
+
+const INLINE_RE = /`([^`\n]+)`|\*\*(\S(?:[^*]*\S)?)\*\*|~~(\S(?:[^~]*\S)?)~~|(?<![\w*])\*(\S(?:[^*]*\S)?)\*(?![\w*])|(?<![\w_])_(\S(?:[^_]*\S)?)_(?![\w_])/gu;
+
+const proseRuns = (text: string): Run[] => {
+  const plain = (part: string) => part.replace(/\\([\\`*_{}[\]()#+\-.!~|$])/gu, "$1");
+  const out: Run[] = [];
+  let from = 0;
+  for (const found of text.matchAll(INLINE_RE)) {
+    if (found.index > from) out.push(plain(text.slice(from, found.index)));
+    from = found.index + found[0].length;
+    if (found[1] !== undefined) out.push({ text: found[1], mono: true });
+    else if (found[2] !== undefined) out.push({ text: plain(found[2]), bold: true });
+    else if (found[3] !== undefined) out.push({ text: plain(found[3]), strike: true });
+    else out.push({ text: plain((found[4] ?? found[5])!), italic: true });
+  }
+  if (from < text.length) out.push(plain(text.slice(from)));
+  return out;
+};
+
+/** Prose as Rune: paragraphs, headings and flat lists. Null for anything else (a link, table, quote or fence), which only Markdown draws. */
+function proseAsRune(text: string): string | null {
+  if (/^[ \t]*(?:```|~~~|>|\||<)|^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$|\]\(|https?:\/\/|\$\$|\n[ \t]+(?:[-*+]|\d+[.)])[ \t]/mu.test(text)) return null;
+  const rich = (said: string, props = "") => `<rich${props}>{${JSON.stringify(proseRuns(said.trim()))}}</rich>`;
+  const out: string[] = [];
+  let paragraph: string[] = [];
+  const flush = () => {
+    if (paragraph.length > 0) out.push(rich(paragraph.join(" ")));
+    paragraph = [];
+  };
+  for (const line of text.split("\n")) {
+    const heading = /^(#{1,6})[ \t]+(.*)$/u.exec(line);
+    const item = /^([-*+]|\d+[.)])[ \t]+(.*)$/u.exec(line);
+    if (!line.trim() || heading || item) flush();
+    if (heading) out.push(rich(heading[2]!, ` weight="semibold" size={${heading[1]!.length <= 2 ? 19 : 17}}`));
+    else if (item) out.push(`<row w="full" gap={8} align="start"><text>${/\d/u.test(item[1]!) ? item[1]! : "•"}</text><col grow={1} w={0}>${rich(item[2]!)}</col></row>`);
+    else if (line.trim()) paragraph.push(line.trim());
+  }
+  flush();
+  return `<col w="full" gap={8}>${out.join("")}</col>`;
+}
+
+/** One block for linked parts and the prose between them (`between[i]` comes before `parts[i]`; the first is empty). */
+export function linkedPartsBlock(written: string, parts: readonly DrawnPart[], between: readonly string[], earlier: readonly DrawnPart[]): string | null {
+  if (between.reduce((n, text) => n + text.length, 0) > LINKED_MAX_PROSE) return null;
+  const items: DrawnPart[] = [];
+  for (const [i, part] of parts.entries()) {
+    if (between[i]) {
+      const jsx = proseAsRune(between[i]!);
+      if (!jsx) return null;
+      items.push({ setup: "", jsx });
+    }
+    const carried = i === 0 ? carriedSetup(earlier.flatMap((other) => statementsOf(other.setup)), { setup: parts.map((p) => p.setup).join("\n"), jsx: parts.map((p) => p.jsx).join("\n") }) : [];
+    items.push({ setup: [...carried, part.setup].filter(Boolean).join("\n"), jsx: part.jsx });
+  }
+  const source = drawnPartsModule([{ ...items[0]!, standIns: standInLines(parts.map((part) => `${part.setup}\n${part.jsx}`).join("\n")) }, ...items.slice(1)], undefined, LINKED_GAP).source;
+  // A line separator inside the JSON would end the comment.
+  const kept = JSON.stringify(written).replace(/[\u2028\u2029]/gu, (ch) => `\\u${ch.charCodeAt(0).toString(16)}`);
+  return viewBlock(source.replace(`${RUNE_HEADER}\n`, () => `${RUNE_HEADER}\n${LINKED_MARKER}${kept}\n`));
+}
+
+/** Synced text with its linked parts back as Stella wrote them, and the stand-ins they brought. */
+export function unlinkParts(text: string): { text: string; standIns: string[] } {
+  const standIns: string[] = [];
+  if (!text.includes(LINKED_MARKER)) return { text, standIns };
+  const out = text.replace(LINKED_BLOCK_RE, (block, before: string, _fence, kept: string, body: string) => {
+    try {
+      const written: unknown = JSON.parse(kept);
+      if (typeof written !== "string") return block;
+      standIns.push(...body.split("\n").filter((line) => STAND_IN_LINE_RE.test(line)));
+      return before + written;
+    } catch {
+      return block;
+    }
+  });
+  return { text: out, standIns };
 }

@@ -1,6 +1,6 @@
 import { RESULTS_FENCE, RESULTS_VIEW_MARKER, readResultCard, resultCardFromViewSource, resultCardText, resultCardViewBlock, type ResultCard } from "./result-cards.js";
 import { drawnPartWords } from "./drawn-part-words.js";
-import { drawnPartBlock, drawnPartFromView, findDrawnParts, hasDrawnPartMarker, mayHaveDrawnParts, type DrawnPart } from "./drawn-parts.js";
+import { drawnPartBlock, drawnPartFromView, findDrawnParts, hasDrawnPartMarker, linkedParts, linkedPartsBlock, mayHaveDrawnParts, unlinkParts, type DrawnPart } from "./drawn-parts.js";
 import { wrapSystemReminder } from "./system-reminders.js";
 export type ReplySegment =
   | { kind: "markdown"; text: string }
@@ -43,7 +43,15 @@ const titleFrom = (info: string): string => {
 /** Prose beside a drawn part, without the blank lines around it. */
 const proseChunk = (text: string): string => text.replace(/^(?:[ \t]*\n)+|\s+$/gu, "");
 
-export function splitReply(text: string): ReplySegment[] {
+export function splitReply(stored: string): ReplySegment[] {
+  const { text, standIns } = unlinkParts(stored);
+  const segments = splitWritten(text);
+  const first = segments.findIndex((segment) => segment.kind === "part");
+  if (standIns.length > 0 && first >= 0) segments[first] = { ...(segments[first] as ReplySegment & { kind: "part" }), standIns };
+  return segments;
+}
+
+function splitWritten(text: string): ReplySegment[] {
   const parts = findDrawnParts(text);
   if (parts.length === 0) {
     const out = splitBlocks(text, { views: 0, results: 0 });
@@ -194,6 +202,17 @@ export const resultsForSyncedHistory = (text: string): string => {
   return out.join("\n");
 };
 
+/** What is prose from one place to another: not the setup lines that stand apart from their part. */
+const proseBetween = (text: string, ranges: ReadonlyArray<{ start: number; end: number; jsx: string }>, from: number, to: number): string => {
+  let out = "";
+  for (const loose of ranges) {
+    if (loose.jsx || loose.start < from || loose.start >= to) continue;
+    out += text.slice(from, loose.start);
+    from = loose.end;
+  }
+  return out + text.slice(from, to);
+};
+
 /**
  * The reply as synced history carries it: each part drawn in its prose becomes a ```view block complete by itself, which
  * apps without drawn parts draw on its own and apps with them read back into the same flowing reply.
@@ -208,7 +227,23 @@ const drawnPartsForSyncedHistory = (text: string): string => {
     const chunk = proseChunk(text.slice(from, to));
     if (chunk) out.push(chunk);
   };
-  for (const { start, end, setup, jsx } of ranges) {
+  const drawn = ranges.filter((part) => part.jsx);
+  const linked = linkedParts(drawn);
+  const group = linked ? drawn.slice(linked.from, linked.to + 1) : [];
+  const last = group.at(-1)?.end ?? 0;
+  const between = group.map((part, i) => (i === 0 ? "" : proseChunk(proseBetween(text, ranges, group[i - 1]!.end, part.start))));
+  const block = linked ? linkedPartsBlock(text.slice(group[0]!.start, last), group, between, drawn.slice(0, linked.from)) : null;
+  for (const range of ranges) {
+    const { start, end, setup, jsx } = range;
+    if (block && start >= group[0]!.start && start < last) {
+      if (range === group[0]) {
+        prose(start);
+        out.push(block);
+        earlier.push(...group);
+        from = last;
+      }
+      continue;
+    }
     prose(start);
     from = end;
     if (!jsx) continue;
@@ -226,7 +261,7 @@ const PART_BLOCK_RE = /(^|\n)(`{3,})view\n(\/\/ @stella\/rune 1\n\/\/ @stella\/p
 /** The other way around: a reply from synced history with its drawn parts as Stella wrote them, for her own context. */
 export const replyAsWritten = (text: string): string =>
   hasDrawnPartMarker(text)
-    ? text.replace(PART_BLOCK_RE, (block, before: string, _fence, source: string) => {
+    ? unlinkParts(text).text.replace(PART_BLOCK_RE, (block, before: string, _fence, source: string) => {
         const part = drawnPartFromView(source);
         return part ? `${before}${part.setup ? `${part.setup}\n` : ""}${part.jsx}` : block;
       })
