@@ -79,7 +79,7 @@ function useExtra(extra: Extra, wanted: boolean): Kept | null {
     return () => {
       live = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key says when the source changed
+    // The key says when the source changed.
   }, [extra?.key, wanted]);
   return extra && state?.key === extra.key ? state.value : null;
 }
@@ -89,7 +89,7 @@ const TextPage = memo(function TextPage({ text }: { text: string }) {
   const t = useTokens();
   return (
     <col absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} fill={t.dark ? fixed.page.dark : fixed.page.light} px={12} pt={11} clip={0}>
-      <text size={fontSize["2xs"]} lineHeight={13} color={t.dark ? t.c.textWeak : "#3a3a3c"} w="full" maxLines={14}>
+      <text size={fontSize["2xs"]} lineHeight={13} color={t.dark ? t.c.textWeak : fixed.page.ink} w="full" maxLines={14}>
         {text}
       </text>
     </col>

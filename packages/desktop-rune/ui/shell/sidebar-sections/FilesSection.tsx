@@ -812,9 +812,9 @@ const TileFrame = ({ width, children, label, title, onPress, onContextMenu, badg
   const h = Math.round(width * TILE_ASPECT);
   return (
     <col w={width} shrink={false} hoverGroup onContextMenu={onContextMenu}>
-      <box role="button" label={label} title={title} focusable w={width} h={h} radius={12} fill={g.frame} hoverFill={g.frameHover} clip={12} focusRing={{ width: 2, offset: 2, color: tk.c.ring, radius: 12 }} onPress={onPress}>
+      <box role="button" label={label} title={title} focusable w={width} h={h} radius={radius.xl} fill={g.frame} hoverFill={g.frameHover} clip={12} focusRing={{ width: 2, offset: 2, color: tk.c.ring, radius: radius.xl }} onPress={onPress}>
         {children}
-        {badge ? <row absolute={{ left: 8, bottom: 8 }} h={22} px={5} radius={11} align="center" fill={alpha(tk.c.background, 0.86)}>{badge}</row> : null}
+        {badge ? <row absolute={{ left: 8, bottom: 8 }} h={22} px={5} radius={radius.full} align="center" fill={alpha(tk.c.background, 0.86)}>{badge}</row> : null}
       </box>
       {action ? <row absolute={{ right: 6, top: 6 }} hoverOpacity={[0, 1]} motion={{ dur: 0.12 }}>{action}</row> : null}
     </col>
@@ -834,7 +834,7 @@ const TileCaption = ({ width, text, meta, metaTitle, onPress }: { width: number;
 const TileAction = ({ label, icon, onPress }: { label: string; icon: IconData; onPress: () => void }) => {
   const tk = useTokens();
   return (
-    <box role="button" label={label} title={label} focusable w={26} h={26} radius={13} center fill={alpha(tk.c.background, 0.88)} hover={tk.c.background} shadows={tk.shadow.sm} onPress={onPress}>
+    <box role="button" label={label} title={label} focusable w={26} h={26} radius={radius.full} center fill={alpha(tk.c.background, 0.88)} hover={tk.c.background} shadows={tk.shadow.sm} onPress={onPress}>
       <Icon icon={icon} size={12} strokeWidth={2} color={tk.c.textStrong} />
     </box>
   );
@@ -888,7 +888,7 @@ const FilterChip = ({ id, label, on, onPress }: { id: string; label: string; on:
   const tk = useTokens();
   const g = gridLook(tk);
   return (
-    <box id={id} role="button" label={label} selected={on} focusable h={30} px={13} radius={15} center shrink={false} fill={on ? g.chipOn : g.chip} hover={on ? g.chipOn : mixOklch(tk.c.foreground, 10, "transparent")} focusRing={{ width: 2, offset: 1, color: tk.c.ring, radius: 15 }} motion={{ dur: 0.12 }} onPress={onPress}>
+    <box id={id} role="button" label={label} selected={on} focusable h={30} px={13} radius={radius.full} center shrink={false} fill={on ? g.chipOn : g.chip} hover={on ? g.chipOn : mixOklch(tk.c.foreground, 10, "transparent")} focusRing={{ width: 2, offset: 1, color: tk.c.ring, radius: radius.full }} motion={{ dur: 0.12 }} onPress={onPress}>
       <text {...look(fontSize.sm, 500)} color={on ? g.chipOnText : tk.c.textBase} nowrap>{label}</text>
     </box>
   );
@@ -985,7 +985,7 @@ function FilesGrid({ entries, footer }: { entries: readonly WorkEntry[]; footer:
     >
       <DropOverlay visible={dragging} />
       <col id="files-grid-top" w="full" shrink={false} px={GRID_PAD_X} pt={14} pb={6} gap={10}>
-        <row id="files-grid-search" h={36} px={12} gap={8} align="center" radius={18} fill={g.field}>
+        <row id="files-grid-search" h={36} px={12} gap={8} align="center" radius={radius["3xl"]} fill={g.field}>
           <Icon icon={Icons.stella.Search} size={15} strokeWidth={1.75} color={tk.c.textMuted} />
           <input id="files-grid-search-input" enter="none" grow={1} minW={0} h={28} value={query} placeholder={t("mobile.activityHub.files.searchPlaceholder")} placeholderColor={tk.c.textWeak} label={t("mobile.activityHub.files.searchPlaceholder")} {...look(fontSize.base, 400)} color={tk.c.textStrong} keys={["Escape"]} onInput={setQuery} onKey={() => setQuery("")} />
         </row>

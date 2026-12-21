@@ -238,7 +238,6 @@ function usePillExpansion(message: string, forceExpanded: boolean, allowAsciiFas
 const WRAP_AHEAD = "MM";
 const WRAP_AHEAD_UPPER_W = upperBoundPrintableAsciiLineWidth(WRAP_AHEAD, fontSize.md)!;
 const FIELD_PAD_X = 16;
-const FIELD_PAD_TOP = 10;
 const FIELD_PAD_BOTTOM = 2;
 const FIELD_MIN_H = 36;
 

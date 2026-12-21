@@ -114,7 +114,7 @@ function TabStage({ visible, activeTab }: { visible: boolean; activeTab: Sidebar
   const appPageKey = JSON.stringify(appFrame.page);
   useEffect(() => {
     reportPage("stage", visible ? appFrame.page : null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- appFrame.page is new each render; its key says when it changed
+    // appFrame.page is new each render; its key says when it changed.
   }, [visible, appPageKey]);
   useEffect(() => () => reportPage("stage", null), []);
   const rest = visible ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 8, scale: 0.985 };
@@ -176,10 +176,10 @@ const errorText = (err: unknown, fallback: string): string => (err instanceof Er
 
 type Placement = FileViewerMode | "window";
 
-type ViewerActionOpts = { placement: Placement; onDetach: (() => void) | null; onClose: () => void; onDock?: () => void };
+type ViewerActionOpts = { placement: Placement; onClose: () => void; onDock?: () => void };
 
 /** What the viewer offers for an item (download, share, the More menu, delete) and the state behind it; drawn as the window's header or as the pill under the object. */
-function useViewerActions(item: DisplayTab, { placement, onDetach, onClose, onDock }: ViewerActionOpts) {
+function useViewerActions(item: DisplayTab, { placement, onClose, onDock }: ViewerActionOpts) {
   const t = useT();
   const stage = placement === "stage";
   const detached = placement === "window";
@@ -365,7 +365,7 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
   const t = useT();
   const tk = useTokens();
   const l = stageLook(tk);
-  const a = useViewerActions(item, { placement, onDetach, onClose, onDock });
+  const a = useViewerActions(item, { placement, onClose, onDock });
   const { stage, detached, idBase, path, meta, status, manualLink } = a;
   const title = path ? `${item.title}\n${path}` : (item.tooltip ?? item.title);
   return (
@@ -435,7 +435,7 @@ function ObjectChrome({ item, rect, onClose, nav, closeInPill = false, full, onT
   const t = useT();
   const tk = useTokens();
   const glass = chromeGlass(tk).controls;
-  const a = useViewerActions(item, { placement: "float", onDetach: null, onClose });
+  const a = useViewerActions(item, { placement: "float", onClose });
   // Filling Stella, the pill is all that stays: over the App's lower edge.
   const pillTop = full ? rect.y + rect.height - OBJECT_PILL_H - 16 : rect.y + rect.height + OBJECT_PILL_GAP;
   const centre = rect.x + rect.width / 2;
@@ -1042,7 +1042,7 @@ function DockedViewer({ item: docked, carried, bodies }: { item: DisplayTab | nu
     }
     // Beside the chat while there is room (the chat keeps its width); otherwise an App takes the window above the composer.
     reportPage("viewer", appOpen ? appFrame.page : { active: false, sidePane: pane, app: false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- appFrame.page is new each render; its key says when it changed
+    // appFrame.page is new each render; its key says when it changed.
   }, [hidden, appOpen, pane, appPageKey]);
   useEffect(() => () => reportPage("viewer", null), []);
 
