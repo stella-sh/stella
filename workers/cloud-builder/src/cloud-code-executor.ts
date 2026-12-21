@@ -33,6 +33,13 @@ import {
 
 export const CLOUD_CODE_DEFAULT_TIMEOUT_MS = 20_000;
 export const CLOUD_CODE_MAX_TIMEOUT_MS = 60_000;
+// Longest one nested call may take, above the slowest calls that do answer: a
+// media job waits 3.5 minutes, a question card 3. A reply's own deadline can
+// make it shorter (`deadlineAt`).
+export const CLOUD_CODE_NESTED_CALL_MAX_MS = 4 * 60_000;
+// A cell still running this long past its reply's deadline is stopped: by then its nested calls have all been cut off
+// at the deadline and it had time to handle that.
+const CELL_DEADLINE_GRACE_MS = 15_000;
 export const CLOUD_CODE_MAX_SOURCE_BYTES = 128 * 1024;
 export const CLOUD_CODE_MAX_TOOL_CALLS = 64;
 export const CLOUD_CODE_MAX_CONCURRENT_TOOL_CALLS = 8;
@@ -151,7 +158,104 @@ export type CloudCodeExecutionRequest = Readonly<{
     error: unknown,
     context: CloudCodeToolCallContext,
   ) => Promise<void> | void;
+  /** When the reply must have its answer back: no nested call, and no cell, runs past it. */
+  deadlineAt?: number;
+  /** Told once when a nested call is stopped for taking too long, or when the cell is stopped with calls in flight. */
+  onStop?: (stop: CloudCodeStop) => void;
 }>;
+
+export type CloudCodeStop = Readonly<{
+  reason: "nested_limit" | "timeout" | "deadline" | "aborted";
+  /** The nested calls this stop cut off, by name (`tools.web`, `history.read`), with how long each had run. */
+  calls: readonly Readonly<{ tool: string; elapsedMs: number }>[];
+  cleanup?: CloudCodeCleanupStatus;
+}>;
+
+type InFlightCalls = Map<number, Readonly<{ tool: string; startedAt: number }>>;
+
+export class CloudCodeNestedLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CloudCodeNestedLimitError";
+  }
+}
+
+const INTRINSIC_LABELS: Readonly<Record<string, string>> = {
+  $search: "tools.$search",
+  $describe: "tools.$describe",
+  $connect: "connect",
+  $history: "history",
+  $browser: "browser",
+  $memory: "memory",
+};
+
+// Names only: a method name the code passed (`history.read`), never its arguments.
+const intrinsicLabel = (name: string, input: unknown): string => {
+  const base = INTRINSIC_LABELS[name] ?? name;
+  if (base.startsWith("tools.") || !input || typeof input !== "object") return base;
+  const record = input as Record<string, unknown>;
+  const method = typeof record.method === "string" ? record.method : record.op;
+  return typeof method === "string" && /^[A-Za-z]{1,32}$/.test(method) ? `${base}.${method}` : base;
+};
+
+const nestedLimitMs = (deadlineAt: number | undefined): number =>
+  Math.max(
+    1,
+    Math.min(
+      CLOUD_CODE_NESTED_CALL_MAX_MS,
+      deadlineAt === undefined ? Number.POSITIVE_INFINITY : deadlineAt - Date.now(),
+    ),
+  );
+
+const inFlightList = (inflight: InFlightCalls): CloudCodeStop["calls"] => {
+  const now = Date.now();
+  return [...inflight.values()].map((call) => ({ tool: call.tool, elapsedMs: now - call.startedAt }));
+};
+
+/**
+ * Runs one nested call under its own limit. On the limit its signal aborts,
+ * so the tool's own work stops too, and the cell gets an error naming it.
+ */
+const runBounded = async <T>(
+  label: string,
+  parent: AbortSignal,
+  inflight: InFlightCalls,
+  id: number,
+  deadlineAt: number | undefined,
+  onStop: CloudCodeExecutionRequest["onStop"],
+  run: (signal: AbortSignal) => Promise<T> | T,
+): Promise<T> => {
+  const limitMs = nestedLimitMs(deadlineAt);
+  const startedAt = Date.now();
+  const limit = AbortSignal.timeout(limitMs);
+  const signal = AbortSignal.any([parent, limit]);
+  inflight.set(id, { tool: label, startedAt });
+  let onLimit: (() => void) | undefined;
+  const limited = new Promise<never>((_, reject) => {
+    onLimit = () => {
+      const elapsedMs = Date.now() - startedAt;
+      inflight.delete(id);
+      try {
+        onStop?.({ reason: "nested_limit", calls: [{ tool: label, elapsedMs }] });
+      } catch {
+      }
+      reject(
+        new CloudCodeNestedLimitError(
+          `${label} gave no answer within ${Math.max(1, Math.round(limitMs / 1000))} s, so it was stopped. Tell the user what didn't finish, or try another way.`,
+        ),
+      );
+    };
+    limit.addEventListener("abort", onLimit, { once: true });
+  });
+  try {
+    const running = Promise.resolve().then(() => run(signal));
+    running.catch(() => undefined);
+    return await Promise.race([running, limited]);
+  } finally {
+    if (onLimit) limit.removeEventListener("abort", onLimit);
+    inflight.delete(id);
+  }
+};
 
 type LockedDynamicWorkerOptions = Readonly<{
   loader: WorkerLoader;
@@ -597,7 +701,10 @@ const createProvider = (
   setDispatchFailure: (failure: DispatchFailure) => void,
   intrinsics: CloudCodeExecutionRequest["intrinsics"],
   clock: Pick<CodeClock, "pause" | "resume">,
-  dynamicTools?: CloudCodeExecutionRequest["dynamicTools"],
+  dynamicTools: CloudCodeExecutionRequest["dynamicTools"],
+  inflight: InFlightCalls,
+  deadlineAt: number | undefined,
+  onStop: CloudCodeExecutionRequest["onStop"],
 ): ResolvedProvider => {
   const fns: Record<string, (...args: unknown[]) => Promise<unknown>> =
     Object.create(null) as Record<
@@ -606,6 +713,12 @@ const createProvider = (
     >;
   let sequence = 0;
   let activeCalls = 0;
+  let callIds = 0;
+  const bounded = <T>(
+    label: string,
+    run: (signal: AbortSignal) => Promise<T> | T,
+  ): Promise<T> =>
+    runBounded(label, signalController.signal, inflight, (callIds += 1), deadlineAt, onStop, run);
 
   for (const [name, intrinsic] of Object.entries(intrinsics ?? {})) {
     if (!CLOUD_CODE_INTRINSIC_NAMES.has(name)) {
@@ -624,10 +737,9 @@ const createProvider = (
       let result: unknown;
       clock.pause();
       try {
-        result = await intrinsic(boundedInput.value, {
-          executionId,
-          signal: signalController.signal,
-        });
+        result = await bounded(intrinsicLabel(name, boundedInput.value), (signal) =>
+          intrinsic(boundedInput.value, { executionId, signal }),
+        );
       } catch (error) {
         if (signalController.signal.aborted) {
           throw new Error("Cloud code execution was canceled.");
@@ -669,10 +781,9 @@ const createProvider = (
       let result: unknown;
       clock.pause();
       try {
-        result = await run(boundedInput.value, {
-          executionId,
-          signal: signalController.signal,
-        });
+        result = await bounded(`tools.${name}`, (signal) =>
+          run(boundedInput.value, { executionId, signal }),
+        );
       } catch (error) {
         if (signalController.signal.aborted) {
           throw new Error("Cloud code execution was canceled.");
@@ -761,12 +872,15 @@ const createProvider = (
           approvalId = decision.approvalId;
         }
 
-        const context = Object.freeze({
+        let context: CloudCodeToolCallContext = Object.freeze({
           ...contextBase,
           ...(approvalId ? { approvalId } : {}),
         });
         try {
-          const result = await tool.execute(input, context);
+          const result = await bounded(`tools.${mapping.rawName}`, (signal) => {
+            context = Object.freeze({ ...context, signal });
+            return tool.execute(input, context);
+          });
           if (signalController.signal.aborted) {
             throw new Error("Cloud code execution was canceled.");
           }
@@ -781,7 +895,10 @@ const createProvider = (
           if (signalController.signal.aborted) {
             throw new Error("Cloud code execution was canceled.");
           }
-          if (error instanceof CloudCodeNestedToolError) {
+          if (
+            error instanceof CloudCodeNestedToolError ||
+            error instanceof CloudCodeNestedLimitError
+          ) {
             throw new Error(nestedErrorMessage(error));
           }
           try {
@@ -868,6 +985,8 @@ export const executeCloudCodeWithExecutorFactory = async (
   const signalController = new AbortController();
   let dispatchFailure: DispatchFailure | undefined;
   const clock = createCodeClock(timeout);
+  const inflight: InFlightCalls = new Map();
+  const { deadlineAt, onStop } = request;
   const provider = createProvider(
     definitions,
     request.tools.nameMappings,
@@ -881,6 +1000,9 @@ export const executeCloudCodeWithExecutorFactory = async (
     request.intrinsics,
     clock,
     request.dynamicTools,
+    inflight,
+    deadlineAt,
+    onStop,
   );
 
   const boundedExecution = Effect.scoped(
@@ -937,11 +1059,25 @@ export const executeCloudCodeWithExecutorFactory = async (
       const interrupt = (
         code: "aborted" | "timeout",
         error: string,
+        reason: CloudCodeStop["reason"] = code,
       ): Effect.Effect<CloudCodeExecutionResult> =>
         Effect.sync(() => {
+          const calls = inFlightList(inflight);
           if (!signalController.signal.aborted) signalController.abort();
+          return calls;
         }).pipe(
-          Effect.flatMap(awaitCleanup),
+          Effect.flatMap((calls) =>
+            awaitCleanup().pipe(
+              Effect.tap((cleanup) =>
+                Effect.sync(() => {
+                  try {
+                    onStop?.({ reason, calls, cleanup });
+                  } catch {
+                  }
+                }),
+              ),
+            ),
+          ),
           Effect.map((cleanup): CloudCodeExecutionResult => {
             if (
               cleanup === "dispose_failed" ||
@@ -977,13 +1113,28 @@ export const executeCloudCodeWithExecutorFactory = async (
 
       const abortLatch = yield* acquireAbortLatch(request.signal);
       yield* Effect.addFinalizer(() => Effect.sync(() => clock.dispose()));
+      const pastDeadline =
+        deadlineAt === undefined
+          ? Effect.never
+          : Effect.sleep(Math.max(0, deadlineAt + CELL_DEADLINE_GRACE_MS - Date.now())).pipe(
+              Effect.flatMap(() =>
+                interrupt(
+                  "timeout",
+                  "Cloud code execution was stopped: the reply has to be answered now.",
+                  "deadline",
+                ),
+              ),
+            );
       return yield* Effect.raceFirst(
         execution,
         Effect.raceFirst(
-          Effect.promise(() => clock.expired).pipe(
-            Effect.flatMap(() =>
-              interrupt("timeout", "Cloud code execution timed out."),
+          Effect.raceFirst(
+            Effect.promise(() => clock.expired).pipe(
+              Effect.flatMap(() =>
+                interrupt("timeout", "Cloud code execution timed out."),
+              ),
             ),
+            pastDeadline,
           ),
           Deferred.await(abortLatch).pipe(
             Effect.flatMap(() =>
