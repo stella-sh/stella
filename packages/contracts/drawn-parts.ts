@@ -9,6 +9,8 @@ export type DrawnPart = {
   /** The statements written with this part (not the ones it shares with earlier parts). */
   setup: string;
   jsx: string;
+  /** From synced history: the controls it brings for apps whose own @rune/ui lacks them (CONTROL_STAND_INS). */
+  standIns?: string[];
 };
 
 export type DrawnRange = DrawnPart & { start: number; end: number };
@@ -422,6 +424,8 @@ export const CONTROL_STAND_INS: Record<string, string> = {
   Bars: String.raw`p=>{const d=stella.theme.dark,k=Object.keys(p.data),m=Math.max(0,...k.map(n=>p.data[n]));return ui.col({w:"full",gap:12},k.map(n=>ui.row({key:n,w:"full",gap:10,minH:20,align:"center"},[ui.text(n,{w:"22%",size:14}),ui.row({grow:1,w:0,h:9,radius:5,fill:d?"#ffffff12":"#1523480d"},[ui.box({w:(m?p.data[n]/m*100:0)+"%",h:9,radius:5,fill:p.color||(d?"#87b4ff":"#245ecd")})]),ui.text((p.prefix||"")+String(Math.round(p.data[n]*100)/100).replace(/\B(?=(\d{3})+(?!\d))/g,",")+(p.suffix||""),{w:"22%",noWrap:true,textAlign:"end",weight:"medium",tabular:true,size:14})])))}`,
 };
 
+const STAND_IN_LINE_RE = /^if\(!ui\.(\w+)\)ui\.(\w+)=/u;
+
 // What each stand-in is for. ui.Bars is older than its prefix, and came by it together with ui.Table.
 const STAND_IN_USES: Record<string, RegExp> = { Bars: /\bui\.Bars\b[^]*\bprefix\b/u, Table: /\bui\.Table\b/u };
 
@@ -455,11 +459,13 @@ export const hasDrawnPartMarker = (text: string): boolean => text.includes(PART_
 export function drawnPartFromView(source: string): DrawnPart | null {
   const mark = PART_MARKER_RE.exec(source);
   if (!mark) return null;
-  const lines = source.slice(mark[0].length).split("\n").slice(Number(mark[1]));
+  const body = source.slice(mark[0].length).split("\n");
+  const standIns = body.slice(0, Number(mark[1])).filter((line) => STAND_IN_LINE_RE.test(line));
+  const lines = body.slice(Number(mark[1]));
   const setup = lines.slice(0, Number(mark[2])).join("\n");
   const drawn = lines.slice(Number(mark[2])).join("\n").trim();
   const jsx = drawn.startsWith(EDGE_OPEN) && drawn.endsWith(EDGE_CLOSE) ? drawn.slice(EDGE_OPEN.length, -EDGE_CLOSE.length) : drawn;
-  return jsx ? { setup, jsx } : null;
+  return jsx ? { setup, jsx, ...(standIns.length ? { standIns } : {}) } : null;
 }
 /** Marks the wrapper of a part that threw while drawing, in the tree drawnPartsModule's run draws. */
 export const PART_PROBLEM_LABEL = "stella-part-problem:";
@@ -470,9 +476,15 @@ export const PART_PROBLEM_LABEL = "stella-part-problem:";
  * `without` (the ones that don't compile) are left out.
  */
 export function drawnPartsModule(parts: readonly DrawnPart[], without: ReadonlySet<number> = new Set()): { source: string; partAtLine: (line: number) => number } {
+  // A control newer than this app still draws, from the stand-in its block brought. One that tests for another control
+  // goes first, before that control's own stand-in makes it look present.
+  const standIns = [...new Set(parts.flatMap((part) => part.standIns ?? []))];
+  const own = (line: string) => STAND_IN_LINE_RE.exec(line)?.[1] === STAND_IN_LINE_RE.exec(line)?.[2];
   const lines = [
     RUNE_HEADER,
     'const ui=require("@rune/ui"),stella=require("@stella/view");module.exports={render(view){const $drawn=[],$problems=[],$said=(e)=>String(e&&e.message||e),$part=(i,draw)=>{try{$drawn[i]=[].concat(draw())}catch(e){$problems[i]=$said(e)}};let $at=0;try{',
+    ...standIns.filter((line) => !own(line)),
+    ...standIns.filter(own),
   ];
   const starts: number[] = [];
   parts.forEach((part, i) => {
