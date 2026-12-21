@@ -61,6 +61,7 @@ import type { EffortTrail } from "../stable-prefix.js";
 import { relayBodyFromBytes, relayBodyFromCaller, type RelayBody } from "../relay-body.js";
 
 const MINUTE_MS = 60_000;
+const ADMISSION_BUCKET_MS = 5_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const OWNER_ENFORCEMENT_INITIALIZATION_VERSION = 2;
 
@@ -138,6 +139,10 @@ const SCHEMA = [
     started_at INTEGER NOT NULL,
     attempt TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS relay_admission_buckets (
+    bucket INTEGER PRIMARY KEY,
+    count INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS relay_admissions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     admitted_at INTEGER NOT NULL
@@ -212,6 +217,7 @@ const SCHEMA = [
 ];
 
 const SMART_CONVERSATION_TTL_MS = 24 * HOUR_MS;
+const SMART_CONVERSATION_TOUCH_MS = HOUR_MS;
 const SMART_CONVERSATIONS_MAX = 2_000;
 
 /** OpenAI drops every cached prompt within 24 hours, so a trail untouched for longer protects nothing. */
@@ -278,6 +284,32 @@ export class OwnerRelayGate extends DurableObject<Env> {
     string,
     { controller: AbortController; references: number }
   >();
+  private readonly managedInFlight = new Map<
+    string,
+    { startedAt: number; attempt: string | null }
+  >();
+  private lastAdmissionPruneAt = 0;
+  private lastExternalInFlightPruneAt = 0;
+  private readonly cachedInputs = new Map<
+    string,
+    {
+      host: string;
+      model: string;
+      inputTokens: number;
+      cachedTokens: number;
+      estimatedTokens: number;
+      seenAt: number;
+    }
+  >();
+  private readonly inputRatios = new Map<
+    string,
+    { ratio: number; seenAt: number }
+  >();
+  private readonly smartConversations = new Map<string, number>();
+  private readonly effortTrails = new Map<
+    string,
+    { trailJson: string; lastSeen: number }
+  >();
   private enforcementInitialization?: Promise<void>;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -295,6 +327,23 @@ export class OwnerRelayGate extends DurableObject<Env> {
       if (!inFlightColumns.some((column) => column.name === "instance")) {
         this.ctx.storage.sql.exec("ALTER TABLE in_flight ADD COLUMN instance TEXT");
       }
+      // Clean up any stale instance-scoped managed calls left by an earlier instance; keep external
+      // (instance IS NULL) calls durable across restarts.
+      this.ctx.storage.sql.exec("DELETE FROM in_flight WHERE instance IS NOT NULL");
+      // Migrate any in-window legacy relay_admissions into durable 5s buckets.
+      const cutoff = Date.now() - MINUTE_MS;
+      this.ctx.storage.sql.exec(
+        `INSERT INTO relay_admission_buckets (bucket, count)
+           SELECT CAST(admitted_at / ? AS INTEGER), COUNT(*)
+             FROM relay_admissions
+            WHERE admitted_at > ?
+            GROUP BY CAST(admitted_at / ? AS INTEGER)
+         ON CONFLICT(bucket) DO UPDATE SET count = relay_admission_buckets.count + excluded.count`,
+        ADMISSION_BUCKET_MS,
+        cutoff,
+        ADMISSION_BUCKET_MS,
+      );
+      this.ctx.storage.sql.exec("DELETE FROM relay_admissions");
     });
   }
 
@@ -696,59 +745,76 @@ export class OwnerRelayGate extends DurableObject<Env> {
     },
     now: number,
   ): RelayAdmissionCheck {
-    this.ctx.storage.sql.exec(
-      "DELETE FROM in_flight WHERE started_at <= ?",
-      now - RESERVATION_LEASE_MS,
-    );
-    // A call held by an earlier instance of this object died with it (a reset or a deploy), so it no
-    // longer takes one of the owner's places.
-    this.ctx.storage.sql.exec(
-      "DELETE FROM in_flight WHERE instance IS NOT NULL AND instance <> ?",
-      this.instanceId,
-    );
-    this.ctx.storage.sql.exec(
-      "DELETE FROM relay_admissions WHERE admitted_at <= ?",
-      now - MINUTE_MS,
-    );
+    const leaseCutoff = now - RESERVATION_LEASE_MS;
+    for (const [id, entry] of this.managedInFlight) {
+      if (entry.startedAt <= leaseCutoff) this.managedInFlight.delete(id);
+    }
+    if (now - this.lastExternalInFlightPruneAt >= MINUTE_MS) {
+      this.ctx.storage.sql.exec(
+        "DELETE FROM in_flight WHERE started_at <= ?",
+        leaseCutoff,
+      );
+      this.lastExternalInFlightPruneAt = now;
+    }
 
-    const existing = this.ctx.storage.sql
+    const minBucket = Math.floor((now - MINUTE_MS) / ADMISSION_BUCKET_MS);
+    if (now - this.lastAdmissionPruneAt >= MINUTE_MS) {
+      this.ctx.storage.sql.exec(
+        "DELETE FROM relay_admission_buckets WHERE bucket <= ?",
+        minBucket,
+      );
+      this.lastAdmissionPruneAt = now;
+    }
+
+    if (this.managedInFlight.has(args.requestId)) return { kind: "held" };
+    const existingExternal = this.ctx.storage.sql
       .exec<InFlightRow>(
-        "SELECT started_at FROM in_flight WHERE request_id = ?",
+        "SELECT started_at FROM in_flight WHERE request_id = ? AND started_at > ?",
         args.requestId,
+        leaseCutoff,
       )
       .toArray()[0];
-    if (existing) return { kind: "held" };
+    if (existingExternal) return { kind: "held" };
 
     const policy = GATEWAY_OWNER_RELAY_LIMITS[limitsAudienceFor(args.audience)];
     const inFlightLimit = scaledLimit(policy.inFlight, args.throttled);
-    const inFlight = this.ctx.storage.sql
-      .exec<CountRow>("SELECT COUNT(*) AS count FROM in_flight")
-      .one().count;
-    if (inFlight >= inFlightLimit) {
-      const oldest = this.ctx.storage.sql
-        .exec<OldestRow>("SELECT MIN(started_at) AS oldest FROM in_flight")
-        .one().oldest;
+    const externalRow = this.ctx.storage.sql
+      .exec<{ count: number; oldest: number | null }>(
+        "SELECT COUNT(*) AS count, MIN(started_at) AS oldest FROM in_flight WHERE started_at > ?",
+        leaseCutoff,
+      )
+      .one();
+    const totalInFlight = this.managedInFlight.size + externalRow.count;
+    if (totalInFlight >= inFlightLimit) {
+      let oldest = externalRow.oldest ?? now;
+      for (const entry of this.managedInFlight.values()) {
+        if (entry.startedAt < oldest) oldest = entry.startedAt;
+      }
       return {
         kind: "refused",
         refused: "concurrency_limit",
-        resetAt: (oldest ?? now) + RESERVATION_LEASE_MS,
+        resetAt: oldest + RESERVATION_LEASE_MS,
       };
     }
 
     const minuteLimit = scaledLimit(policy.perMinute, args.throttled);
-    const minuteAdmissions = this.ctx.storage.sql
-      .exec<CountRow>("SELECT COUNT(*) AS count FROM relay_admissions")
-      .one().count;
+    const bucketRows = this.ctx.storage.sql
+      .exec<{ bucket: number; count: number }>(
+        "SELECT bucket, count FROM relay_admission_buckets WHERE bucket > ? ORDER BY bucket ASC",
+        minBucket,
+      )
+      .toArray();
+    let minuteAdmissions = 0;
+    for (const row of bucketRows) minuteAdmissions += row.count;
     if (minuteAdmissions >= minuteLimit) {
-      const oldest = this.ctx.storage.sql
-        .exec<OldestRow>(
-          "SELECT MIN(admitted_at) AS oldest FROM relay_admissions",
-        )
-        .one().oldest;
+      const oldestBucket = bucketRows[0]?.bucket;
       return {
         kind: "refused",
         refused: "rate_limited",
-        resetAt: (oldest ?? now) + MINUTE_MS,
+        resetAt:
+          oldestBucket !== undefined
+            ? (oldestBucket + 1) * ADMISSION_BUCKET_MS + MINUTE_MS
+            : now + MINUTE_MS,
       };
     }
     return { kind: "free" };
@@ -760,14 +826,20 @@ export class OwnerRelayGate extends DurableObject<Env> {
     attempt: string | null,
     instance: string | null,
   ): void {
+    // Managed calls run inside this DO instance (instance !== null) and die with it on restart,
+    // so they are safe to track in memory. External calls (BYOK/ChatGPT, instance === null) run
+    // in the receiving Worker and must stay durable in SQLite across DO eviction/restart.
+    if (instance !== null) {
+      this.managedInFlight.set(requestId, { startedAt: now, attempt });
+      return;
+    }
     this.ctx.storage.sql.exec(
-      `INSERT INTO in_flight (request_id, started_at, attempt, instance) VALUES (?, ?, ?, ?)
+      `INSERT INTO in_flight (request_id, started_at, attempt, instance) VALUES (?, ?, ?, NULL)
        ON CONFLICT(request_id) DO UPDATE SET started_at = excluded.started_at, attempt = excluded.attempt,
-         instance = excluded.instance`,
+         instance = NULL`,
       requestId,
       now,
       attempt,
-      instance,
     );
   }
 
@@ -791,9 +863,11 @@ export class OwnerRelayGate extends DurableObject<Env> {
       );
       if (check.kind === "refused") return check;
       if (check.kind === "free") {
+        const bucket = Math.floor(now / ADMISSION_BUCKET_MS);
         this.ctx.storage.sql.exec(
-          "INSERT INTO relay_admissions (admitted_at) VALUES (?)",
-          now,
+          `INSERT INTO relay_admission_buckets (bucket, count) VALUES (?, 1)
+           ON CONFLICT(bucket) DO UPDATE SET count = relay_admission_buckets.count + 1`,
+          bucket,
         );
       }
       const reservation = this.ledger.reserveSync({
@@ -830,11 +904,17 @@ export class OwnerRelayGate extends DurableObject<Env> {
         ...args,
         jti: ownerLedgerJti(args.generation, args.jti),
       });
-      this.ctx.storage.sql.exec(
-        "DELETE FROM in_flight WHERE request_id = ? AND attempt = ?",
-        ownerAdmissionId(args.generation, args.jti, args.requestId),
-        args.attempt,
-      );
+      const id = ownerAdmissionId(args.generation, args.jti, args.requestId);
+      const held = this.managedInFlight.get(id);
+      if (held && held.attempt === args.attempt) {
+        this.managedInFlight.delete(id);
+      } else {
+        this.ctx.storage.sql.exec(
+          "DELETE FROM in_flight WHERE request_id = ? AND attempt = ?",
+          id,
+          args.attempt,
+        );
+      }
       return settled;
     });
     if (args.usage) await this.ledger.armAlarm();
@@ -1337,61 +1417,85 @@ export class OwnerRelayGate extends DurableObject<Env> {
   }): Promise<ConversationModel> {
     const sql = this.ctx.storage.sql;
     const near = args.lighterUntil !== undefined && args.lighterUntil > args.now;
-    const known =
-      sql
-        .exec<CountRow>(
-          "SELECT COUNT(*) AS count FROM smart_conversations WHERE key = ? AND last_seen > ?",
+    const cutoff = args.now - SMART_CONVERSATION_TTL_MS;
+    let lastSeen = this.smartConversations.get(args.key);
+    if (lastSeen === undefined) {
+      const row = sql
+        .exec<{ last_seen: number }>(
+          "SELECT last_seen FROM smart_conversations WHERE key = ? AND last_seen > ?",
           args.key,
-          args.now - SMART_CONVERSATION_TTL_MS,
+          cutoff,
         )
-        .one().count > 0;
+        .toArray()[0];
+      lastSeen = row?.last_seen;
+      if (lastSeen !== undefined) this.smartConversations.set(args.key, lastSeen);
+    }
+    const known = lastSeen !== undefined && lastSeen > cutoff;
     if (near && !known) return "lighter";
-    sql.exec(
-      `INSERT INTO smart_conversations (key, last_seen) VALUES (?, ?)
-       ON CONFLICT(key) DO UPDATE SET last_seen = excluded.last_seen`,
-      args.key,
-      args.now,
-    );
-    if (!known) {
-      sql.exec("DELETE FROM smart_conversations WHERE last_seen <= ?", args.now - SMART_CONVERSATION_TTL_MS);
+    if (!known || args.now - lastSeen! >= SMART_CONVERSATION_TOUCH_MS) {
       sql.exec(
-        `DELETE FROM smart_conversations WHERE key IN (
-           SELECT key FROM smart_conversations ORDER BY last_seen DESC LIMIT -1 OFFSET ?
-         )`,
-        SMART_CONVERSATIONS_MAX,
+        `INSERT INTO smart_conversations (key, last_seen) VALUES (?, ?)
+         ON CONFLICT(key) DO UPDATE SET last_seen = excluded.last_seen`,
+        args.key,
+        args.now,
       );
-      await this.armAlarmAt(this.nextConversationSweepAt(args.now));
+      this.smartConversations.set(args.key, args.now);
+      if (this.smartConversations.size > SMART_CONVERSATIONS_MAX) {
+        this.smartConversations.clear();
+      }
+      if (!known) {
+        await this.armAlarmAt(this.nextConversationSweepAt(args.now));
+      }
     }
     return "plan";
   }
 
   async effortTrail(args: { key: string; now: number }): Promise<EffortTrail | null> {
+    const cutoff = args.now - EFFORT_TRAIL_TTL_MS;
+    const cached = this.effortTrails.get(args.key);
+    if (cached && cached.lastSeen > cutoff) {
+      if (args.now - cached.lastSeen > EFFORT_TRAIL_TOUCH_MS) {
+        this.ctx.storage.sql.exec("UPDATE effort_trails SET last_seen = ? WHERE key = ?", args.now, args.key);
+        cached.lastSeen = args.now;
+      }
+      return JSON.parse(cached.trailJson) as EffortTrail;
+    }
     const sql = this.ctx.storage.sql;
     const row = sql
       .exec<{ trail: string; last_seen: number }>(
         "SELECT trail, last_seen FROM effort_trails WHERE key = ? AND last_seen > ?",
         args.key,
-        args.now - EFFORT_TRAIL_TTL_MS,
+        cutoff,
       )
       .toArray()[0];
     if (!row) return null;
-    if (args.now - row.last_seen > EFFORT_TRAIL_TOUCH_MS) {
+    let lastSeen = row.last_seen;
+    if (args.now - lastSeen > EFFORT_TRAIL_TOUCH_MS) {
       sql.exec("UPDATE effort_trails SET last_seen = ? WHERE key = ?", args.now, args.key);
+      lastSeen = args.now;
     }
+    if (this.effortTrails.size >= CACHED_INPUTS_MAX) this.effortTrails.clear();
+    this.effortTrails.set(args.key, { trailJson: row.trail, lastSeen });
     return JSON.parse(row.trail) as EffortTrail;
   }
 
   async keepEffortTrail(args: { key: string; trail: EffortTrail; now: number }): Promise<void> {
+    const trailJson = JSON.stringify(args.trail);
+    const cached = this.effortTrails.get(args.key);
+    if (cached && cached.trailJson === trailJson && args.now - cached.lastSeen < EFFORT_TRAIL_TOUCH_MS) {
+      return;
+    }
     const sql = this.ctx.storage.sql;
     sql.exec(
       `INSERT INTO effort_trails (key, trail, last_seen) VALUES (?, ?, ?)
        ON CONFLICT(key) DO UPDATE SET trail = excluded.trail, last_seen = excluded.last_seen`,
       args.key,
-      JSON.stringify(args.trail),
+      trailJson,
       args.now,
     );
-    sql.exec("DELETE FROM effort_trails WHERE last_seen <= ?", args.now - EFFORT_TRAIL_TTL_MS);
-    await this.armAlarmAt(this.nextConversationSweepAt(args.now));
+    if (this.effortTrails.size >= CACHED_INPUTS_MAX) this.effortTrails.clear();
+    this.effortTrails.set(args.key, { trailJson, lastSeen: args.now });
+    if (!cached) await this.armAlarmAt(this.nextConversationSweepAt(args.now));
   }
 
   /** What an aborted call's input is estimated from (managed-lane.ts decides how much of it to credit). */
@@ -1401,43 +1505,24 @@ export class OwnerRelayGate extends DurableObject<Env> {
     model: string;
     now: number;
   }): Promise<AbortedInputBasis> {
-    const sql = this.ctx.storage.sql;
-    const row =
-      args.key === null
-        ? undefined
-        : sql
-            .exec<{
-              host: string;
-              model: string;
-              input_tokens: number;
-              cached_tokens: number;
-              estimated_tokens: number;
-              seen_at: number;
-            }>(
-              "SELECT host, model, input_tokens, cached_tokens, estimated_tokens, seen_at FROM cached_inputs WHERE key = ? AND seen_at > ?",
-              args.key,
-              args.now - CACHED_INPUT_KEEP_MS,
-            )
-            .toArray()[0];
-    const ratio = sql
-      .exec<{ ratio: number }>(
-        "SELECT ratio FROM input_ratios WHERE host = ? AND model = ? AND seen_at > ?",
-        args.host,
-        args.model,
-        args.now - INPUT_RATIO_KEEP_MS,
-      )
-      .toArray()[0];
+    const cached = args.key === null ? undefined : this.cachedInputs.get(args.key);
+    const row = cached && cached.seenAt > args.now - CACHED_INPUT_KEEP_MS ? cached : undefined;
+    const ratioEntry = this.inputRatios.get(`${args.host}\0${args.model}`);
+    const ratio =
+      ratioEntry && ratioEntry.seenAt > args.now - INPUT_RATIO_KEEP_MS && Number.isFinite(ratioEntry.ratio)
+        ? ratioEntry.ratio
+        : null;
     return {
       previous:
         row && row.host === args.host && row.model === args.model
           ? {
-              inputTokens: row.input_tokens,
-              cachedInputTokens: row.cached_tokens,
-              estimatedInputTokens: row.estimated_tokens,
-              ageMs: Math.max(0, args.now - row.seen_at),
+              inputTokens: row.inputTokens,
+              cachedInputTokens: row.cachedTokens,
+              estimatedInputTokens: row.estimatedTokens,
+              ageMs: Math.max(0, args.now - row.seenAt),
             }
           : null,
-      inputRatio: ratio && Number.isFinite(ratio.ratio) ? ratio.ratio : null,
+      inputRatio: ratio,
     };
   }
 
@@ -1455,64 +1540,64 @@ export class OwnerRelayGate extends DurableObject<Env> {
     now: number;
   }): Promise<void> {
     const count = (value: number): number => (Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0);
-    const sql = this.ctx.storage.sql;
     if (args.key !== null) {
-      sql.exec(
-        `INSERT INTO cached_inputs (key, host, model, input_tokens, cached_tokens, estimated_tokens, seen_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET host = excluded.host, model = excluded.model,
-           input_tokens = excluded.input_tokens, cached_tokens = excluded.cached_tokens,
-           estimated_tokens = excluded.estimated_tokens, seen_at = excluded.seen_at`,
-        args.key,
-        args.host,
-        args.model,
-        count(args.inputTokens),
-        count(args.cachedInputTokens),
-        count(args.estimatedInputTokens),
-        args.now,
-      );
-      sql.exec(
-        `DELETE FROM cached_inputs WHERE key IN (
-           SELECT key FROM cached_inputs ORDER BY seen_at DESC LIMIT -1 OFFSET ?
-         )`,
-        CACHED_INPUTS_MAX,
-      );
+      this.cachedInputs.delete(args.key);
+      this.cachedInputs.set(args.key, {
+        host: args.host,
+        model: args.model,
+        inputTokens: count(args.inputTokens),
+        cachedTokens: count(args.cachedInputTokens),
+        estimatedTokens: count(args.estimatedInputTokens),
+        seenAt: args.now,
+      });
+      if (this.cachedInputs.size > CACHED_INPUTS_MAX) {
+        const oldestKey = this.cachedInputs.keys().next().value;
+        if (oldestKey !== undefined) this.cachedInputs.delete(oldestKey);
+      }
     }
     const estimated = count(args.estimatedInputTokens);
-    if (estimated > 0 && count(args.inputTokens) > 0) {
-      const sample = count(args.inputTokens) / estimated;
-      sql.exec(
-        `INSERT INTO input_ratios (host, model, ratio, seen_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT(host, model) DO UPDATE SET
-           ratio = CASE WHEN input_ratios.seen_at > ? THEN input_ratios.ratio * ? + excluded.ratio * ? ELSE excluded.ratio END,
-           seen_at = excluded.seen_at`,
-        args.host,
-        args.model,
-        sample,
-        args.now,
-        args.now - INPUT_RATIO_KEEP_MS,
-        1 - INPUT_RATIO_WEIGHT,
-        INPUT_RATIO_WEIGHT,
-      );
+    const input = count(args.inputTokens);
+    if (estimated > 0 && input > 0) {
+      const sample = input / estimated;
+      const ratioKey = `${args.host}\0${args.model}`;
+      const prev = this.inputRatios.get(ratioKey);
+      const ratio =
+        prev && prev.seenAt > args.now - INPUT_RATIO_KEEP_MS
+          ? prev.ratio * (1 - INPUT_RATIO_WEIGHT) + sample * INPUT_RATIO_WEIGHT
+          : sample;
+      this.inputRatios.set(ratioKey, { ratio, seenAt: args.now });
     }
-    await this.armAlarmAt(this.nextConversationSweepAt(args.now));
   }
 
   /** Drops per-chat rows past their lifetimes: cached inputs, effort trails, smart chats, input ratios. */
   private sweepConversationRows(now: number): void {
     const sql = this.ctx.storage.sql;
-    sql.exec("DELETE FROM cached_inputs WHERE seen_at <= ?", now - CACHED_INPUT_KEEP_MS);
-    sql.exec("DELETE FROM input_ratios WHERE seen_at <= ?", now - INPUT_RATIO_KEEP_MS);
+    for (const [k, v] of this.cachedInputs) {
+      if (v.seenAt <= now - CACHED_INPUT_KEEP_MS) this.cachedInputs.delete(k);
+    }
+    for (const [k, v] of this.inputRatios) {
+      if (v.seenAt <= now - INPUT_RATIO_KEEP_MS) this.inputRatios.delete(k);
+    }
+    for (const [k, v] of this.effortTrails) {
+      if (v.lastSeen <= now - EFFORT_TRAIL_TTL_MS) this.effortTrails.delete(k);
+    }
+    for (const [k, v] of this.smartConversations) {
+      if (v <= now - SMART_CONVERSATION_TTL_MS) this.smartConversations.delete(k);
+    }
     sql.exec("DELETE FROM effort_trails WHERE last_seen <= ?", now - EFFORT_TRAIL_TTL_MS);
     sql.exec("DELETE FROM smart_conversations WHERE last_seen <= ?", now - SMART_CONVERSATION_TTL_MS);
+    sql.exec(
+      `DELETE FROM smart_conversations WHERE key IN (
+         SELECT key FROM smart_conversations ORDER BY last_seen DESC LIMIT -1 OFFSET ?
+       )`,
+      SMART_CONVERSATIONS_MAX,
+    );
   }
 
   private nextConversationSweepAt(now: number): number | null {
     const sql = this.ctx.storage.sql;
     const oldest = (query: string): number | null => sql.exec<{ at: number | null }>(query).one().at;
     const due = [
-      [oldest("SELECT MIN(seen_at) AS at FROM cached_inputs"), CACHED_INPUT_KEEP_MS],
-      [oldest("SELECT MIN(seen_at) AS at FROM input_ratios"), INPUT_RATIO_KEEP_MS],
       [oldest("SELECT MIN(last_seen) AS at FROM effort_trails"), EFFORT_TRAIL_TTL_MS],
       [oldest("SELECT MIN(last_seen) AS at FROM smart_conversations"), SMART_CONVERSATION_TTL_MS],
     ]
@@ -1522,6 +1607,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
   }
 
   async releaseRelay(requestId: string): Promise<void> {
+    if (this.managedInFlight.delete(requestId)) return;
     this.ctx.storage.sql.exec(
       "DELETE FROM in_flight WHERE request_id = ?",
       requestId,
