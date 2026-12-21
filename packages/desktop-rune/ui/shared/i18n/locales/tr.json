@@ -1806,7 +1806,8 @@
       "failed": "Google bağlanamadı",
       "failedBody": "Google'ı Stella'dan yeniden bağlamaya başlayın.",
       "signInFirst": "Stella'da oturum açın, ardından Google'ı yeniden bağlayın.",
-      "checkConnection": "Bağlantınızı kontrol edip tekrar deneyin."
+      "checkConnection": "Bağlantınızı kontrol edip tekrar deneyin.",
+      "codeRejected": "Bu kodun süresi doldu, kod zaten kullanıldı ya da başka bir Stella hesabına ait. Google'ı bu hesaptan yeniden bağla."
     }
   },
   "common": {

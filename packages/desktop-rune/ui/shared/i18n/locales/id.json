@@ -1793,7 +1793,8 @@
       "failed": "Google tidak terhubung",
       "failedBody": "Mulai hubungkan Google lagi dari Stella.",
       "signInFirst": "Masuk ke Stella, lalu hubungkan Google lagi.",
-      "checkConnection": "Periksa koneksi Anda dan coba lagi."
+      "checkConnection": "Periksa koneksi Anda dan coba lagi.",
+      "codeRejected": "Kode itu sudah kedaluwarsa, sudah dipakai, atau milik akun Stella lain. Hubungkan Google lagi dari akun ini."
     }
   },
   "common": {

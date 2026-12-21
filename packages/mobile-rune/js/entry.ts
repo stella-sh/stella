@@ -18,6 +18,7 @@ import { restoreComputerMode } from "../ui/computer/computer-mode";
 import { listenForPairingLinks } from "../ui/computer/ConnectComputer";
 import { listenForServerPairingLinks } from "../ui/servers/ConnectServer";
 import { listenForWidgetLinks } from "../ui/phone/home-widget";
+import { listenForConnectClaimLinks } from "../ui/phone/connect-claim";
 import { installJsPerf } from "./jsperf";
 import { installTrace } from "./trace";
 import { installNetLedger } from "./net-ledger";
@@ -88,12 +89,14 @@ try {
   installBackButton();
   watchSignInAfterUpdate();
   importLegacyOutbox();
-  // The paired device link: a computer the phone was using opens again, and its links pair.
+  // The paired device link: a computer the phone was using opens again, and its links pair; a
+  // Google connect link finishes connecting in the signed-in account.
   if (env.env.STELLA_PHONE_UI !== "probe") {
     restoreComputerMode();
     listenForPairingLinks();
     listenForServerPairingLinks();
     listenForWidgetLinks();
+    listenForConnectClaimLinks();
   }
   // A render error anywhere shows what failed and a reload, instead of React leaving an empty screen;
   // an over-the-air bundle that fails so is dropped for the baked one (`bundle.failed`, Ota.swift / Ota.kt).

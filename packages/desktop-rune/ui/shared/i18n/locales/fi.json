@@ -1806,7 +1806,8 @@
       "failed": "Googlea ei yhdistetty",
       "failedBody": "Aloita Googlen yhdistäminen uudelleen Stellasta.",
       "signInFirst": "Kirjaudu Stellaan ja yhdistä Google sitten uudelleen.",
-      "checkConnection": "Tarkista yhteys ja yritä uudelleen."
+      "checkConnection": "Tarkista yhteys ja yritä uudelleen.",
+      "codeRejected": "Koodi on vanhentunut, jo käytetty tai kuuluu toiselle Stella-tilille. Yhdistä Google uudelleen tältä tililtä."
     }
   },
   "common": {

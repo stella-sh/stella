@@ -1808,7 +1808,8 @@
       "failed": "Google didn't connect",
       "failedBody": "Start connecting Google again from Stella.",
       "signInFirst": "Sign in to Stella, then connect Google again.",
-      "checkConnection": "Check your connection and try again."
+      "checkConnection": "Check your connection and try again.",
+      "codeRejected": "That code expired, was already used, or belongs to another Stella account. Connect Google again from this account."
     }
   },
   "common": {

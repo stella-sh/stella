@@ -1806,7 +1806,8 @@
       "failed": "Google ble ikke koblet til",
       "failedBody": "Start tilkoblingen til Google på nytt fra Stella.",
       "signInFirst": "Logg inn på Stella, og koble så til Google på nytt.",
-      "checkConnection": "Sjekk tilkoblingen og prøv igjen."
+      "checkConnection": "Sjekk tilkoblingen og prøv igjen.",
+      "codeRejected": "Koden har utløpt, er allerede brukt eller tilhører en annen Stella-konto. Koble til Google på nytt fra denne kontoen."
     }
   },
   "common": {

@@ -1819,7 +1819,8 @@
       "failed": "Google לא חובר",
       "failedBody": "התחילו לחבר את Google מחדש מתוך Stella.",
       "signInFirst": "התחברו ל-Stella, ואז חברו שוב את Google.",
-      "checkConnection": "בדקו את החיבור ונסו שוב."
+      "checkConnection": "בדקו את החיבור ונסו שוב.",
+      "codeRejected": "הקוד פג, כבר נוצל או שייך לחשבון Stella אחר. חברו שוב את Google מהחשבון הזה."
     }
   },
   "common": {

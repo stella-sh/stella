@@ -1793,7 +1793,8 @@
       "failed": "Google 未連線",
       "failedBody": "請在 Stella 中重新連線 Google。",
       "signInFirst": "請先登入 Stella，然後重新連接 Google。",
-      "checkConnection": "請檢查網路連線後再試一次。"
+      "checkConnection": "請檢查網路連線後再試一次。",
+      "codeRejected": "此代碼已過期、已被使用，或屬於另一個 Stella 帳戶。請從此帳戶重新連結 Google。"
     }
   },
   "common": {

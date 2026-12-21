@@ -1806,7 +1806,8 @@
       "failed": "Google is niet verbonden",
       "failedBody": "Begin opnieuw met Google verbinden vanuit Stella.",
       "signInFirst": "Log in bij Stella en verbind Google daarna opnieuw.",
-      "checkConnection": "Controleer je verbinding en probeer het opnieuw."
+      "checkConnection": "Controleer je verbinding en probeer het opnieuw.",
+      "codeRejected": "Die code is verlopen, al gebruikt of hoort bij een ander Stella-account. Verbind Google opnieuw vanuit dit account."
     }
   },
   "common": {

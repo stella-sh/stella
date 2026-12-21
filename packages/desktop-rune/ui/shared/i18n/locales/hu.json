@@ -1806,7 +1806,8 @@
       "failed": "A Google nem csatlakozott",
       "failedBody": "Kezdd újra a Google csatlakoztatását a Stellából.",
       "signInFirst": "Jelentkezz be a Stellába, majd csatlakoztasd újra a Google-t.",
-      "checkConnection": "Ellenőrizd a kapcsolatot, és próbáld újra."
+      "checkConnection": "Ellenőrizd a kapcsolatot, és próbáld újra.",
+      "codeRejected": "A kód lejárt, már felhasználták, vagy egy másik Stella-fiókhoz tartozik. Csatlakoztasd újra a Google-t ebből a fiókból."
     }
   },
   "common": {
