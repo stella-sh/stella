@@ -123,7 +123,7 @@ const SCHEMA = [
     closed INTEGER NOT NULL DEFAULT 0,
     expires_at INTEGER NOT NULL
   )`,
-  `CREATE INDEX IF NOT EXISTS ledger_expiry ON ledger(expires_at)`,
+  `DROP INDEX IF EXISTS ledger_expiry`,
   `CREATE TABLE IF NOT EXISTS results (
     jti TEXT NOT NULL,
     request_id TEXT NOT NULL,
@@ -142,7 +142,7 @@ const SCHEMA = [
     next_at INTEGER NOT NULL,
     tries INTEGER NOT NULL DEFAULT 0
   )`,
-  `CREATE INDEX IF NOT EXISTS usage_outbox_due ON usage_outbox(next_at)`,
+  `DROP INDEX IF EXISTS usage_outbox_due`,
 ];
 
 const SETTLED_UNREPLAYABLE = -1;
@@ -255,7 +255,7 @@ export class LedgerStore {
       );
       row = this.ledgerRow(args.jti);
       if (!row) throw new Error("ledger row vanished after insert");
-    } else if (Math.round(args.expiresAt) > row.expires_at) {
+    } else if (Math.round(args.expiresAt) > row.expires_at + 60_000) {
       this.storage.sql.exec("UPDATE ledger SET expires_at = ? WHERE jti = ?", Math.round(args.expiresAt), args.jti);
     }
 
