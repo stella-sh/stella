@@ -218,6 +218,7 @@ with the same variable and `bun run schema:check` in cloud-builder.
 The last storage stage, `dormant` (inactive helpers), must not start on any account
 until "An erase also reaches helpers and chats that were put to sleep" is live in
 cloud-builder. Before that an erase misses what is asleep.
+
 Order: **D1 migrations → cloud-builder → model-gateway → the rest.** The gateway
 refuses any model it has no price for, and it prices models from
 cloud-builder's catalog. When a release adds or changes a model, deploy
