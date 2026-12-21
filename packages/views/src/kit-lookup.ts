@@ -26,6 +26,9 @@ const EXAMPLES: Record<string, string> = {
   Checklist: '<ui.Checklist id="pack" items={["Passport","Charger","Adapter"]}/>',
   Slider: 'const [n,set] = ui.value("tip",18);\n<col gap={4} w="full"><ui.Slider label="Tip %" max={30} value={n} onChange={set}/><text>Total: ${(86*(1+n/100)).toFixed(2)}</text></col>',
   Bars: '<ui.Bars data={{North:48,South:32}} suffix=" min"/>',
+  Pie: '<ui.Pie data={{Rent:900,Food:420,Travel:180}} prefix="$"/>',
+  Line: '<ui.Line data={{Mon:61,Tue:58,Wed:66,Thu:72}} suffix=" kg"/>',
+  Flow: '<ui.Flow steps={[["Order","in the app"],["Kitchen","about 12 min"],["Your door"]]}/>',
   Table: '<ui.Table rows={[["plan","left","resets"],["ChatGPT","89%","Dec 26"],["Gemini","27%","tonight"]]}/>',
   value: 'const [n,set] = ui.value("laps",0);\n<row py={10} label="Add lap" onPress={()=>set(n+1)}><text>Laps: {n}</text></row>',
   stella: '<box pad={10} radius={12} fill="hover" label="Book" onPress={()=>stella.send("Book it")}><text>Book it</text></box>',
@@ -36,6 +39,9 @@ const NOTES: Record<string, string> = {
   Choices: "Wrapping buttons. The pressed option stays marked (saved with the message, on every device); pressing another moves it. onPick receives the pressed option; a reply is sent only if you explicitly call stella.send. Pass selected to own the mark yourself.",
   Checklist: "Checked labels are saved with the message. Use unique items and one stable id per list.",
   Bars: "Horizontal comparison. Map labels to non-negative numbers, e.g. minutes, in display order.",
+  Pie: "Shares of one whole, largest first; the percentages are worked out.",
+  Line: "A change over time, in order. The lowest, highest and latest figures are written on the line.",
+  Flow: "What leads to what. A step is its name or [name, detail]; side by side when they fit, else top to bottom. For branches, loops or nesting compose boxes.",
   Table: "Comparison or figures. The first row is the header (or pass head separately). Figures line up on the right, columns size to their words, long words wrap. total marks the last row as a sum.",
   Slider: "Drag to change a number. Defaults: min 0, max 100, step 1. Never send from onChange.",
   value: "A saved value and setter for a unique id; read during render. Not a React hook.",
@@ -127,7 +133,7 @@ export async function checkInlineView(source: string, options: { props?: boolean
   const module = compiled.view.source;
   for (const p of [...lintView(module), ...iconProblems(module)]) problems.push(`line ${p.line ?? "?"}: ${p.message}${lineOf(source, p.line)}`);
   for (const call of bareStellaCalls(module)) problems.push(`${call}() is stella.${call}(): call it as that, or the press fails.`);
-  for (const tag of unknownTags(module, rune)) problems.push(`<${tag}> is not defined. Use Rune's lowercase tags or ui.Table, ui.Bars, ui.Choices, ui.Slider or ui.Checklist.`);
+  for (const tag of unknownTags(module, rune)) problems.push(`<${tag}> is not defined. Use Rune's lowercase tags or ${CONTROL_NAMES.filter((name) => name !== "value").map((name) => "ui." + name).join(", ")}.`);
   if (rune) {
     for (const match of source.matchAll(/<ui\.([A-Za-z]\w*)\b/gu)) {
       if (!CONTROL_NAMES.includes(match[1]!) || match[1] === "value") problems.push(`Unknown Rune component <ui.${match[1]}>.`);

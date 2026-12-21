@@ -148,6 +148,56 @@ export function fitReplyView(tree: ViewChild | null): ViewChild | null {
   return out;
 }
 
+const BOXES = new Set(["row", "col", "box"]);
+const WORD_ROOM = 72;
+
+const saidBy = (node: ViewNode): string => (node.c ?? []).map((child) => (typeof child === "string" ? child : isNode(child) ? saidBy(child) : "")).join(" ");
+
+const holds = (node: ViewNode, test: (node: ViewNode) => boolean): boolean => (node.c ?? []).some((child) => isNode(child) && (test(child) || holds(child, test)));
+
+const isWords = (node: ViewNode): boolean => node.p?.runeTag === "text" || node.p?.runeTag === "rich";
+
+/** The room the longest word in a slice needs, so a narrow one never breaks it letter by letter. */
+const wordRoom = (node: ViewNode): number =>
+  Math.min(
+    WORD_ROOM,
+    Math.max(
+      0,
+      ...(node.c ?? []).map((child) => {
+        if (!isNode(child)) return 0;
+        if (child.p?.runeTag !== "text") return BOXES.has(String(child.p?.runeTag)) ? wordRoom(child) : 0;
+        const size = typeof child.p.size === "number" ? child.p.size : 15;
+        return Math.ceil(Math.max(0, ...saidBy(child).split(/\s+/u).map((word) => word.length)) * size * 0.64);
+      }),
+    ),
+  );
+
+/**
+ * A sketch is written without seeing how its words wrap on a phone: a fixed height around words is the least it takes
+ * rather than a limit they spill over, and a slice sized by its share still fits its longest word. A box that places
+ * its children itself (pins, a vector) keeps its size.
+ */
+function giveWordsRoom(node: ViewNode): ViewNode {
+  const { runeTag } = node.p ?? {};
+  if (node.t !== "Rune" || !BOXES.has(String(runeTag)) || !holds(node, isWords)) return node;
+  const p = { ...node.p };
+  const placed = holds(node, (child) => child.p?.pin != null || child.p?.runeTag === "vector");
+  if (typeof p.h === "number" && !placed) {
+    p.minH = Math.max(p.h, typeof p.minH === "number" ? p.minH : 0);
+    delete p.h;
+  }
+  if (p.w === 0 && p.grow && p.minW === undefined) p.minW = wordRoom(node);
+  return { ...node, p, c: (node.c ?? []).map((child) => (isNode(child) ? giveWordsRoom(child) : child)) };
+}
+
+/** An outer box written without a width takes the text column's, or its longest line would run past the bubble. */
+function boundWidth(node: ViewNode): ViewNode {
+  const p = node.p ?? {};
+  if (node.t !== "Rune" || !BOXES.has(String(p.runeTag)) || isCompact(node) || (p.w !== undefined && p.w !== "full") || p.pin) return node;
+  const only = (node.c ?? []).filter((child) => typeof child !== "string" || child.trim());
+  const inner = only.length === 1 && isNode(only[0]) ? boundWidth(only[0]) : null;
+  return { ...node, p: { ...p, w: "full" }, ...(inner ? { c: [inner] } : {}) };
+}
 const INSETS = ["pad", "px", "py", "pt", "pr", "pb", "pl", "m", "mx", "my", "mt", "mr", "mb", "ml"] as const;
 const SURFACES = ["fill", "border", "borderWidth", "outline", "outlineWidth", "shadow", "gradient", "hover", "press"] as const;
 const flowed = new WeakMap<ViewNode, ViewNode>();
@@ -165,7 +215,7 @@ export function fitDrawnPart(part: ViewNode): ViewNode {
     delete p.grow;
     if (p.h === "full" || p.h === "100%") delete p.h;
     if (p.runeTag !== "glass" && !child.h && !SURFACES.some((key) => p[key] != null && p[key] !== false)) for (const key of INSETS) delete p[key];
-    return { ...child, p };
+    return giveWordsRoom(boundWidth({ ...child, p }));
   });
   const out = { ...part, c };
   flowed.set(part, out);
