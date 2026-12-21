@@ -1,3 +1,4 @@
+import { sanitizeResponsesInputForUpstream } from "./responses-continuation";
 import {
   getManagedGatewayConfig,
   resolveManagedProtocol,
@@ -753,10 +754,16 @@ export const bodyForUpstreamWithMeta = (
       normalizeChatReasoning(body);
       delete body.reasoning_effort;
     }
-    if (provider !== "deepseek" && provider !== "openrouter") {
-      // DeepSeek is stateless and ignores `store`; OpenRouter's stateful behavior is
-      // unverified for this model.
-      body.store = true;
+    // Never store Responses state on shared managed provider keys: stateful continuation
+    // is terminated at the owner-isolated gateway and upstream runs statelessly.
+    body.store = false;
+    delete body.previous_response_id;
+    delete body.conversation;
+    delete body.background;
+    if (body.input !== undefined) {
+      body.input = sanitizeResponsesInputForUpstream(body.input, {
+        keepEncryptedReasoning: true,
+      });
     }
   }
 

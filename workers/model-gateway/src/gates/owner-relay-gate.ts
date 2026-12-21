@@ -59,6 +59,7 @@ import {
 } from "../managed-cancellation.js";
 import type { EffortTrail } from "../stable-prefix.js";
 import { relayBodyFromBytes, relayBodyFromCaller, type RelayBody } from "../relay-body.js";
+import { createResponsesContinuationCache } from "../responses-continuation.js";
 
 const MINUTE_MS = 60_000;
 const ADMISSION_BUCKET_MS = 5_000;
@@ -279,6 +280,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
   private readonly ledger: LedgerStore;
   private readonly followups: RelayFollowups;
   private readonly instanceId = crypto.randomUUID();
+  private readonly continuation = createResponsesContinuationCache();
   private readonly managedControllers = new Map<
     string,
     { controller: AbortController; references: number }
@@ -463,7 +465,15 @@ export class OwnerRelayGate extends DurableObject<Env> {
         accounting: this,
         instanceId: this.instanceId,
         configStorage: this.configStorage,
-        ...(this.env.STELLA_TEST_ACCOUNTS === "1" ? { testReset: () => this.ctx.abort("test reset") } : {}),
+        continuation: this.continuation,
+        ...(this.env.STELLA_TEST_ACCOUNTS === "1"
+          ? {
+              testReset: () => {
+                this.continuation.evictAll();
+                this.ctx.abort("test reset");
+              },
+            }
+          : {}),
         ...(preverified ? { preverified } : {}),
         ...(body ? { body } : {}),
         ...(summary ? { summary } : {}),

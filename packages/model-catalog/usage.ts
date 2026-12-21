@@ -321,8 +321,19 @@ export function createRelayUsageParser(
     });
   }
 
-  return createSseParser((event) => ({
-    model: typeof event.model === "string" ? event.model : undefined,
-    ...parseOpenAIUsage(event.usage),
-  }));
+  return createSseParser((event) => {
+    const response = asRecord(event.response);
+    const usage = asRecord(response?.usage ?? event.usage);
+    return {
+      model:
+        typeof response?.model === "string"
+          ? response.model
+          : typeof event.model === "string"
+            ? event.model
+            : undefined,
+      ...(usage?.input_tokens !== undefined
+        ? parseResponsesUsage(usage)
+        : parseOpenAIUsage(usage)),
+    };
+  });
 }

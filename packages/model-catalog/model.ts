@@ -151,7 +151,7 @@ export const MUSE_EMBER_1_1_MODEL = "meta/muse-ember-1.1";
 const MUSE_EMBER_1_1_MODEL_CONFIG: ModeConfig = {
   model: MUSE_EMBER_1_1_MODEL,
   managedGatewayProvider: "meta",
-  api: "openai-completions",
+  api: "openai-responses",
   maxOutputTokens: MUSE_EMBER_MAX_OUTPUT_TOKENS,
   providerOptions: { openai: { reasoningEffort: "high" } },
 };
@@ -299,7 +299,7 @@ export const MANAGED_MODEL_API_OVERRIDES: Readonly<
   [DEEPSEEK_V4_1_FLASH_MODEL]: "openai-completions",
   [GPT_6_LUNA_MODEL]: "openai-completions",
   [MUSE_EMBER_MODEL]: "openai-completions",
-  [MUSE_EMBER_1_1_MODEL]: "openai-completions",
+  [MUSE_EMBER_1_1_MODEL]: "openai-responses",
   [MUSE_SPARK_1_3_CONTRIBUTOR_MODEL]: "openai-completions",
   [MUSE_SPARK_1_3_MODEL]: "openai-completions",
   [GPT_6_1_TERRA_MODEL]: "openai-completions",

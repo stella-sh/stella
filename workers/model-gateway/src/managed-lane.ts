@@ -147,9 +147,27 @@ import {
 import type { SharedGatewayConfigStore } from "./shared-config.js";
 import { keepPrefixStable } from "./stable-prefix.js";
 import type { AbortedInputBasis } from "./gates/owner-relay-gate.js";
-import { parseBudgetState, parseRelayBody, relayBodyFromRequest, type RelayBody } from "./relay-body.js";
+import {
+  INLINE_BODY_MAX_BYTES,
+  parseBudgetState,
+  parseRelayBody,
+  relayBodyFromBytes,
+  relayBodyFromRequest,
+  type RelayBody,
+} from "./relay-body.js";
+import {
+  responseOutputToReplayItems,
+  sanitizeResponsesInputForUpstream,
+} from "@stella/model-catalog/responses-continuation";
+import {
+  appendEncodedInputItems,
+  encodeContinuationRequestBase,
+  expandContinuationDelta,
+  rawBytesMayHaveContinuation,
+  type ResponsesContinuationCache,
+} from "./responses-continuation.js";
 import { logUnreconciled } from "./usage-outbox.js";
-import { chatBodyToVertexResponses, vertexAccessToken, vertexResponseAsChat, vertexResponsesUrl } from "./vertex.js";
+import { chatBodyToVertexResponses, responsesBodyToVertexResponses, vertexAccessToken, vertexResponseAsChat, vertexResponsesUrl } from "./vertex.js";
 
 export const GATEWAY_REPLAY_HEADER = "x-stella-gateway-replay" as const;
 
@@ -392,7 +410,7 @@ const managedUpstreams = (args: {
   ].filter(
     (route, index) =>
       index === 0 ||
-      (route.protocol === args.protocol && PROTOCOLS_BY_PROVIDER[route.provider].includes(args.protocol)),
+      PROTOCOLS_BY_PROVIDER[route.provider].includes(args.protocol),
   );
   const candidatesFor = (route: ManagedRoute): Array<Omit<ManagedUpstream, "apiKey">> =>
     [
@@ -441,10 +459,27 @@ const managedUpstreams = (args: {
  * Meta asks for one stable key per shared prefix, since per-user keys lower the hit rate. A
  * cached prefix is served only to a request that repeats it exactly, so nothing crosses owners.
  */
-const sharedPromptCacheKey = async (json: Record<string, unknown>): Promise<string> => {
+const openingPromptForCacheKey = (json: Record<string, unknown>): unknown => {
+  if (typeof json.instructions === "string" && json.instructions.length > 0) {
+    return json.instructions;
+  }
+  if (Array.isArray(json.input)) {
+    for (const raw of json.input) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+      const item = raw as { role?: unknown; content?: unknown };
+      if (item.role === "system" || item.role === "developer") {
+        return item.content ?? "";
+      }
+      break;
+    }
+  }
   const messages = Array.isArray(json.messages) ? (json.messages as unknown[]) : [];
   const first = messages[0] as { content?: unknown } | undefined;
-  const opening = JSON.stringify(first?.content ?? "").slice(0, 4_096);
+  return first?.content ?? "";
+};
+
+const sharedPromptCacheKey = async (json: Record<string, unknown>): Promise<string> => {
+  const opening = JSON.stringify(openingPromptForCacheKey(json)).slice(0, 4_096);
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(`${String(json.model ?? "")}\n${opening}`),
@@ -461,7 +496,10 @@ const sharedPromptCacheKey = async (json: Record<string, unknown>): Promise<stri
  * evicts it after a few idle minutes). OpenRouter's encrypted reasoning can be read only by the
  * endpoint that wrote it, so it is dropped.
  */
-const shapeForMetaDirect = async (body: string): Promise<string> => {
+const shapeForMetaDirect = async (
+  body: string,
+  options?: { forceSharedCacheKey?: boolean; stripForeignReasoning?: boolean },
+): Promise<string> => {
   const json = JSON.parse(body) as Record<string, unknown>;
   const messages = Array.isArray(json.messages) ? (json.messages as unknown[]) : [];
   for (const message of messages) {
@@ -469,16 +507,34 @@ const shapeForMetaDirect = async (body: string): Promise<string> => {
       delete (message as Record<string, unknown>).reasoning_details;
     }
   }
-  if (typeof json.prompt_cache_key !== "string") json.prompt_cache_key = await sharedPromptCacheKey(json);
+  if (options?.stripForeignReasoning && json.input !== undefined) {
+    json.input = sanitizeResponsesInputForUpstream(json.input, { keepEncryptedReasoning: false });
+  }
+  if (options?.forceSharedCacheKey || typeof json.prompt_cache_key !== "string") {
+    json.prompt_cache_key = await sharedPromptCacheKey(json);
+  }
   json.prompt_cache_retention = "24h";
   return JSON.stringify(json);
 };
 
 /** OpenRouter sends a Meta model's calls with one `prompt_cache_key` to the endpoint replica that holds it. */
-const shapeForOpenRouterMeta = async (body: string): Promise<string> => {
+const shapeForOpenRouterMeta = async (
+  body: string,
+  options?: { forceSharedCacheKey?: boolean; stripForeignReasoning?: boolean },
+): Promise<string> => {
   const json = JSON.parse(body) as Record<string, unknown>;
-  if (typeof json.prompt_cache_key === "string") return body;
-  json.prompt_cache_key = await sharedPromptCacheKey(json);
+  if (options?.stripForeignReasoning) {
+    delete json.include;
+    if (json.input !== undefined) {
+      json.input = sanitizeResponsesInputForUpstream(json.input, { keepEncryptedReasoning: false });
+    }
+  }
+  if (!options?.forceSharedCacheKey && typeof json.prompt_cache_key === "string" && !options?.stripForeignReasoning) {
+    return body;
+  }
+  if (options?.forceSharedCacheKey || typeof json.prompt_cache_key !== "string") {
+    json.prompt_cache_key = await sharedPromptCacheKey(json);
+  }
   return JSON.stringify(json);
 };
 
@@ -1272,6 +1328,8 @@ export type RequestSummary = {
    * nothing and the gate streams nothing, so the text goes out exactly as written.
    */
   markerPrefixInText?: boolean;
+  /** Whether the Responses request body sets `previous_response_id` or `conversation`. */
+  hasContinuationField?: boolean;
 };
 
 const CONVERSATION_FIELDS = [
@@ -1302,6 +1360,9 @@ export const summarizeRelayBody = async (
       topLevel,
       conversationKey: agentType ? await conversationKeyFor(json, agentType, conversationId) : null,
       markerPrefixInText: holdsMarkerPrefix(json),
+      hasContinuationField:
+        (json.previous_response_id !== undefined && json.previous_response_id !== null) ||
+        (json.conversation !== undefined && json.conversation !== null),
     };
   } finally {
     lease.release();
@@ -1336,6 +1397,8 @@ type ManagedRelayArgs = {
   body?: RelayBody;
   /** The body's summary, made by the Worker that received it; without it the summary is made here. */
   summary?: RequestSummary;
+  /** Owner-isolated in-memory Responses continuation cache. */
+  continuation?: ResponsesContinuationCache;
 };
 
 export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Response> => {
@@ -1377,7 +1440,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       (value) => ({ ok: true as const, value }),
       (error) => ({ ok: false as const, error }),
     );
-  const relayBody = args.body ?? relayBodyFromRequest(request);
+  let relayBody = args.body ?? relayBodyFromRequest(request);
   let summarized: Promise<RequestSummary> | undefined = args.summary ? Promise.resolve(args.summary) : undefined;
   const summarizeRequest = (): Promise<RequestSummary> =>
     (summarized ??= timing.measure("bodyParseMs", () =>
@@ -1392,8 +1455,92 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
   );
   const registerInlineData = (key: string, base64: string): Promise<string | null> => inlineData.add(key, base64);
   /** About what each request sends: the body as received, its lifted payloads included. */
-  const uploadBytes =
+  let uploadBytes =
     (relayBody.byteLength ?? 0) + (relayBody.inlineData?.items ?? []).reduce((sum, [, bytes]) => sum + bytes, 0);
+  let hop1Bytes = uploadBytes;
+  let hop2Bytes = uploadBytes;
+  let continued = false;
+
+  if (protocol === "openai-responses") {
+    let mayHaveContinuation = false;
+    if (
+      (relayBody.byteLength !== null && relayBody.byteLength <= INLINE_BODY_MAX_BYTES) ||
+      (args.summary === undefined && relayBody.byteLength === null)
+    ) {
+      const rawBytes = await relayBody.read();
+      if (hop1Bytes === 0 && rawBytes.byteLength > 0) {
+        hop1Bytes = rawBytes.byteLength;
+        uploadBytes = rawBytes.byteLength;
+        hop2Bytes = rawBytes.byteLength;
+      }
+      mayHaveContinuation = rawBytesMayHaveContinuation(rawBytes);
+    } else if (args.summary) {
+      mayHaveContinuation = args.summary.hasContinuationField === true;
+    } else {
+      mayHaveContinuation = (await summarizeRequest()).hasContinuationField === true;
+    }
+    if (mayHaveContinuation) {
+      let deltaJson: Record<string, unknown> | null = null;
+      try {
+        const parsed = await timing.measure("bodyParseMs", () => parseRelayBody(relayBody, request.signal));
+        try {
+          deltaJson = parsed.json;
+        } finally {
+          parsed.lease.release();
+        }
+      } catch (error) {
+        if (isGatewayError(error)) throw error;
+        deltaJson = null;
+      }
+      if (deltaJson) {
+        const hasConversation = deltaJson.conversation !== undefined && deltaJson.conversation !== null;
+        const prevId =
+          typeof deltaJson.previous_response_id === "string" && deltaJson.previous_response_id.length > 0
+            ? deltaJson.previous_response_id
+            : null;
+        if (hasConversation) {
+          return jsonResponse(
+            400,
+            {
+              error: {
+                message: "The conversation parameter is not supported; resend full input.",
+                type: "invalid_request_error",
+                param: "conversation",
+                code: "conversation_not_supported",
+              },
+            },
+            traceId,
+          );
+        }
+        if (prevId !== null) {
+          const snapshot =
+            args.continuation && Array.isArray(deltaJson.input) && deltaJson.input.length > 0
+              ? args.continuation.get(claims.sub, claims.gen, prevId, deps.now())
+              : null;
+          if (!snapshot) {
+            return jsonResponse(
+              400,
+              {
+                error: {
+                  message: "Previous response was not found; resend full input.",
+                  type: "invalid_request_error",
+                  param: "previous_response_id",
+                  code: "previous_response_not_found",
+                },
+              },
+              traceId,
+            );
+          }
+          const expanded = expandContinuationDelta(snapshot, deltaJson);
+          continued = true;
+          hop2Bytes = expanded.byteLength;
+          uploadBytes = expanded.byteLength;
+          relayBody = relayBodyFromBytes(expanded);
+          summarized = undefined;
+        }
+      }
+    }
+  }
   const predictedRevision = request.headers.get(GATEWAY_MODEL_REVISION_HEADER);
   if (predictedRevision !== null) {
     const predicted = await summarizeRequest();
@@ -1899,25 +2046,54 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           : {}),
       });
       sentEfforts.set(upstream, shapedRequest.reasoningEffort);
-      if (protocol !== "openai-completions") return shapedRequest;
+      const stellaPicked = isStellaPickedModel(route.requestedModel);
+      const stripForeignReasoning =
+        protocol === "openai-responses" &&
+        (upstream.provider !== "meta" || upstream.route.resolvedModel !== route.resolvedModel);
+      if (protocol !== "openai-completions" && protocol !== "openai-responses") return shapedRequest;
       if (upstream.provider === "meta") {
-        return { ...shapedRequest, body: await shapeForMetaDirect(shapedRequest.body) };
+        return {
+          ...shapedRequest,
+          body: await shapeForMetaDirect(shapedRequest.body, {
+            forceSharedCacheKey: stellaPicked,
+            stripForeignReasoning,
+          }),
+        };
       }
       if (upstream.provider === "vertex") {
+        const metaShaped = await shapeForMetaDirect(shapedRequest.body, {
+          forceSharedCacheKey: stellaPicked,
+          stripForeignReasoning: true,
+        });
+        const vertexModel = toProviderNativeModel(upstream.route.resolvedModel, "vertex");
         return {
           ...shapedRequest,
           url: vertexResponsesUrl(getManagedGatewayConfig("vertex").baseURL, upstream.apiKey),
           headers: new Headers({ "content-type": "application/json", accept: "text/event-stream" }),
-          body: chatBodyToVertexResponses(
-            await shapeForMetaDirect(shapedRequest.body),
-            toProviderNativeModel(upstream.route.resolvedModel, "vertex"),
-          ),
+          body:
+            protocol === "openai-responses"
+              ? responsesBodyToVertexResponses(metaShaped, vertexModel)
+              : chatBodyToVertexResponses(metaShaped, vertexModel),
         };
       }
       if (upstream.provider === "openrouter" && upstream.route.resolvedModel.startsWith("meta/")) {
-        return { ...shapedRequest, body: await shapeForOpenRouterMeta(shapedRequest.body) };
+        return {
+          ...shapedRequest,
+          body: await shapeForOpenRouterMeta(shapedRequest.body, {
+            forceSharedCacheKey: stellaPicked,
+            stripForeignReasoning,
+          }),
+        };
       }
-      if (upstream.provider === "openrouter" && upstream.route.resolvedModel === GPT_6_1_TERRA_MODEL) {
+      if (protocol === "openai-responses" && stripForeignReasoning) {
+        const body = JSON.parse(shapedRequest.body) as Record<string, unknown>;
+        delete body.include;
+        if (body.input !== undefined) {
+          body.input = sanitizeResponsesInputForUpstream(body.input, { keepEncryptedReasoning: false });
+        }
+        return { ...shapedRequest, body: JSON.stringify(body) };
+      }
+      if (protocol === "openai-completions" && upstream.provider === "openrouter" && upstream.route.resolvedModel === GPT_6_1_TERRA_MODEL) {
         const body = JSON.parse(shapedRequest.body) as Record<string, unknown>;
         stablePrefix ??= stablePrefixFor(body);
         return { ...shapedRequest, body: JSON.stringify({ ...body, ...(await stablePrefix) }) };
@@ -1926,6 +2102,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     };
     let served = upstreams[0]!;
     let fellBackFrom: string | undefined;
+    let capturedContinuationBase: { baseSettingsBytes: Uint8Array; inputBytes: Uint8Array } | null | undefined;
     type Shaping = { shaped: ShapedUpstreamRequest; release: () => void };
     const shapings = new Map<ManagedUpstream, Promise<Shaping>>();
     // Parses the body again for each host: the parsed copy and shaped string live only until the
@@ -1937,6 +2114,16 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         console.warn(
           JSON.stringify({ event: "gateway_parse_budget_wait", traceId, waitedMs: lease.waitedMs, bodyBytes: relayBody.byteLength, inUseBytes: budget.inUseBytes, waiting: budget.waiting }),
         );
+      }
+      if (
+        protocol === "openai-responses" &&
+        args.continuation &&
+        capturedContinuationBase === undefined
+      ) {
+        capturedContinuationBase =
+          (relayBody.inlineData?.items.length ?? 0) === 0 && !holdsMarkerPrefix(json)
+            ? encodeContinuationRequestBase(json)
+            : null;
       }
       try {
         return { shaped: await shapeFor(upstream, json), release: lease.release };
@@ -2488,11 +2675,11 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       }
       if (candidate.provider === "vertex") {
         const response = await deps.fetch(await outgoingRequest(candidate, signal));
-        return withNoServingHostMark(
-          await vertexResponseAsChat(response, toProviderNativeModel(candidate.route.resolvedModel, "vertex")),
-          candidate.provider,
-          noServingHost,
-        );
+        const adapted =
+          protocol === "openai-completions"
+            ? await vertexResponseAsChat(response, toProviderNativeModel(candidate.route.resolvedModel, "vertex"))
+            : response;
+        return withNoServingHostMark(adapted, candidate.provider, noServingHost);
       }
       const response = await deps.fetch(await outgoingRequest(candidate, signal));
       return withNoServingHostMark(response, candidate.provider, noServingHost);
@@ -3225,6 +3412,28 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       }
     }
 
+    if (
+      protocol === "openai-responses" &&
+      args.continuation &&
+      capturedContinuationBase &&
+      typeof assembled.id === "string" &&
+      assembled.id.length > 0 &&
+      Array.isArray(assembled.output)
+    ) {
+      const replayItems = responseOutputToReplayItems(assembled.output);
+      const combinedItemsBytes = appendEncodedInputItems(capturedContinuationBase.inputBytes, replayItems);
+      if (combinedItemsBytes) {
+        args.continuation.setFromEncoded(
+          claims.sub,
+          claims.gen,
+          assembled.id,
+          capturedContinuationBase.baseSettingsBytes,
+          combinedItemsBytes,
+          deps.now(),
+        );
+      }
+    }
+
     const bodyText = JSON.stringify(assembled);
     timing.mark("assemblyComplete");
     const cost = costOf(usage, true);
@@ -3257,7 +3466,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       );
     }
     console.log(
-      `[model-gateway] trace=${traceId} agent=${agentType} requested=${route.requestedModel} resolved=${route.resolvedModel} provider=${served.provider}${usage?.host ? ` host=${JSON.stringify(usage.host)}` : ""}${fellBackFrom ? ` fallback_from=${fellBackFrom}` : ""}${served.route.resolvedModel !== route.resolvedModel ? ` fallback_model=${served.route.resolvedModel}` : ""}${hedged > 0 ? ` hedged=${hedged}` : ""} protocol=${protocol} effort=${sentEfforts.get(served) ?? "-"} in=${usage?.inputTokens ?? "-"} cached=${usage?.cachedInputTokens ?? "-"} written=${usage?.cacheWriteInputTokens ?? "-"} out=${usage?.outputTokens ?? "-"} status=${upstream.status} ratelimit=${upstreamRateLimit(upstream.headers)} charged=${cost.chargedMicroCents} basis=${cost.basis} attempt=${attemptNumber} max_output=${upstreamMaxOutputTokens ?? "-"} held=${heldMicroCents} reported=${usage ? 1 : 0} ledger_settled=${settlement ? (settlement.ok ? 1 : 0) : "-"} ledger_spent=${settlement?.spentMicroCents ?? "-"} ledger_reserved=${settlement?.reservedMicroCents ?? "-"} ms=${deps.now() - startedAt}`,
+      `[model-gateway] trace=${traceId} agent=${agentType} requested=${route.requestedModel} resolved=${route.resolvedModel} provider=${served.provider}${usage?.host ? ` host=${JSON.stringify(usage.host)}` : ""}${fellBackFrom ? ` fallback_from=${fellBackFrom}` : ""}${served.route.resolvedModel !== route.resolvedModel ? ` fallback_model=${served.route.resolvedModel}` : ""}${hedged > 0 ? ` hedged=${hedged}` : ""} protocol=${protocol} effort=${sentEfforts.get(served) ?? "-"} in=${usage?.inputTokens ?? "-"} cached=${usage?.cachedInputTokens ?? "-"} written=${usage?.cacheWriteInputTokens ?? "-"} out=${usage?.outputTokens ?? "-"} status=${upstream.status} ratelimit=${upstreamRateLimit(upstream.headers)} charged=${cost.chargedMicroCents} basis=${cost.basis} attempt=${attemptNumber} max_output=${upstreamMaxOutputTokens ?? "-"} held=${heldMicroCents} reported=${usage ? 1 : 0} ledger_settled=${settlement ? (settlement.ok ? 1 : 0) : "-"} ledger_spent=${settlement?.spentMicroCents ?? "-"} ledger_reserved=${settlement?.reservedMicroCents ?? "-"} hop1_bytes=${hop1Bytes}${continued ? ` continued=1 hop2_bytes=${hop2Bytes}` : ""} ms=${deps.now() - startedAt}`,
     );
     return new Response(bodyText, {
       status: upstream.status,
