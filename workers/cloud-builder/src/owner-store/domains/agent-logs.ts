@@ -907,16 +907,27 @@ const searchLog = async (ctx: OwnerContext, threadId: string, text: string, opti
     stopped ||= Date.now() - started > SEARCH_MAX_MS;
   }
   const hits = rankHistoryMatches(plan, found.map(tokenized), corpus);
-  if (!stopped || !ctx.db.one("SELECT 1 FROM agent_log_records WHERE thread_id = ? AND seq < ? AND role IN ('user', 'assistant') LIMIT 1", threadId, before)) return hits;
-  log("info", "agent_log_search_stopped", { documents: corpus.documents, chars, ms: Date.now() - started });
-  // An entry like the others, so that every computer and helper that shows results also shows this.
+  const older = stopped && !!ctx.db.one("SELECT 1 FROM agent_log_records WHERE thread_id = ? AND seq < ? AND role IN ('user', 'assistant') LIMIT 1", threadId, before);
+  // Whoever goes on from here, or came here that way, skips these for good, so they have to know. Newest first never leaves any.
+  const unshown = found.length - hits.length;
+  const explain = unshown > 0 && (older || plan.beforeSeq !== undefined);
+  if (!older && !explain) return hits;
+  if (older) log("info", "agent_log_search_stopped", { documents: corpus.documents, chars, ms: Date.now() - started });
   const day = new Date(at).toISOString();
+  const reached = older
+    ? `This search looked back to ${day} and stopped there. To look further back, search again with the option beforeSeq: ${before}.`
+    : "This search reached the start of the log.";
+  const from = plan.beforeSeq === undefined ? "" : ` and beforeSeq: ${plan.beforeSeq}`;
+  const rest = explain
+    ? ` The part it looked at has ${unshown} more ${unshown === 1 ? "match" : "matches"} than shown here. To list them all, search with order: "newest"${from}, then again with beforeSeq set to the seq of the last match.`
+    : "";
+  // An entry like the others, so that every computer and helper that shows results also shows this.
   return [...hits, {
     seq: before,
     kind: "note",
     at: day,
     turnId: "",
-    snippet: `This search looked back to ${day} and stopped there. To look further back, search again with the option beforeSeq: ${before}.`,
+    snippet: reached + rest,
     archived: false,
   }];
 };
