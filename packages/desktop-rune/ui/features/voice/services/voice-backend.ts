@@ -6,6 +6,17 @@ import {
   REQUEST_BUDGET_MS,
 } from "@stella/contracts/request-deadline";
 
+export class VoiceBackendError extends Error {
+  constructor(message: string, readonly policyDenied: boolean) {
+    super(message);
+    this.name = "VoiceBackendError";
+  }
+}
+
+// Only the backend's explicit, non-retryable refusal: anything else stays an ordinary failure.
+export const isProviderPolicyDenied = (error: unknown): boolean =>
+  error instanceof VoiceBackendError && error.policyDenied;
+
 export const voiceBackendFetch = async (
   path: string,
   init: { body: BodyInit; contentType: string; headers?: Record<string, string>; signal?: AbortSignal },
@@ -30,11 +41,16 @@ export const voiceBackendFetch = async (
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
     let message = detail.trim();
+    let policyDenied = false;
     try {
-      const parsed = JSON.parse(detail) as { error?: { message?: unknown } };
+      const parsed = JSON.parse(detail) as { error?: { message?: unknown; reason?: unknown; retryable?: unknown } };
       if (typeof parsed.error?.message === "string") message = parsed.error.message;
+      policyDenied = parsed.error?.reason === "provider_policy_denied" && parsed.error.retryable === false;
     } catch {}
-    throw new Error(message ? translateNow("features.voice.errors.requestFailedDetail", { status: response.status, message }) : translateNow("features.voice.errors.requestFailed", { status: response.status }));
+    throw new VoiceBackendError(
+      message ? translateNow("features.voice.errors.requestFailedDetail", { status: response.status, message }) : translateNow("features.voice.errors.requestFailed", { status: response.status }),
+      policyDenied,
+    );
   }
   return response;
 };

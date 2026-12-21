@@ -2564,7 +2564,8 @@
       },
       "readAloud": {
         "codeBlock": "(blok kodu)",
-        "link": "(link)"
+        "link": "(link)",
+        "providerDeclined": "Dostawca mowy odmówił odczytania tej odpowiedzi na głos."
       }
     },
     "showStella": {

@@ -2504,7 +2504,8 @@
       },
       "readAloud": {
         "codeBlock": "（コードブロック）",
-        "link": "（リンク）"
+        "link": "（リンク）",
+        "providerDeclined": "音声プロバイダーがこの返信の読み上げを拒否しました。"
       }
     },
     "showStella": {

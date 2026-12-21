@@ -14,6 +14,8 @@ import {
 } from "./read-aloud-player";
 import { readAloudPrefStore } from "./read-aloud-pref";
 import { resolveReadAloudVoicePrefs } from "./read-aloud-voice-prefs";
+import { isProviderPolicyDenied } from "../voice-backend";
+import { showReadAloudDeclined } from "./read-aloud-failure";
 
 const spokenTurnKeys = new Set<string>();
 
@@ -94,6 +96,7 @@ export function useReadAloud(messages: readonly MessageRecord[]): void {
                 voice: prefs.voice,
               });
             } catch (streamErr) {
+              if (isProviderPolicyDenied(streamErr)) throw streamErr;
               console.warn(
                 "[read-aloud] streaming failed, falling back:",
                 streamErr,
@@ -118,6 +121,11 @@ export function useReadAloud(messages: readonly MessageRecord[]): void {
           if (!enabledRef.current) return;
           await playReadAloud(audio);
         } catch (err) {
+          if (isProviderPolicyDenied(err)) {
+            console.warn("[read-aloud] the speech provider declined this request");
+            if (enabledRef.current) showReadAloudDeclined();
+            return;
+          }
           console.warn("[read-aloud] playback failed:", err);
         }
       })();

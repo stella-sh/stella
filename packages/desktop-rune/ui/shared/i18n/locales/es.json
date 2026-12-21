@@ -2533,7 +2533,8 @@
       },
       "readAloud": {
         "codeBlock": "(bloque de código)",
-        "link": "(enlace)"
+        "link": "(enlace)",
+        "providerDeclined": "El proveedor de voz se negó a leer esta respuesta en voz alta."
       }
     },
     "showStella": {

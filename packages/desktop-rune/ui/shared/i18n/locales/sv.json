@@ -2524,7 +2524,8 @@
       },
       "readAloud": {
         "codeBlock": "(kodblock)",
-        "link": "(länk)"
+        "link": "(länk)",
+        "providerDeclined": "Talleverantören avböjde att läsa upp det här svaret."
       }
     },
     "showStella": {

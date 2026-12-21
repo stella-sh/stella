@@ -2533,7 +2533,8 @@
       },
       "readAloud": {
         "codeBlock": "(blocco di codice)",
-        "link": "(link)"
+        "link": "(link)",
+        "providerDeclined": "Il fornitore vocale ha rifiutato di leggere ad alta voce questa risposta."
       }
     },
     "showStella": {

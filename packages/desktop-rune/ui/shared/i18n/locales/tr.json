@@ -2524,7 +2524,8 @@
       },
       "readAloud": {
         "codeBlock": "(kod bloğu)",
-        "link": "(bağlantı)"
+        "link": "(bağlantı)",
+        "providerDeclined": "Ses sağlayıcısı bu yanıtı sesli okumayı reddetti."
       }
     },
     "showStella": {

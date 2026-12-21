@@ -2524,7 +2524,8 @@
       },
       "readAloud": {
         "codeBlock": "(codeblok)",
-        "link": "(link)"
+        "link": "(link)",
+        "providerDeclined": "De spraakprovider weigerde dit antwoord voor te lezen."
       }
     },
     "showStella": {

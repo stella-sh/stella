@@ -11,6 +11,8 @@ import {
   stopReadAloud,
 } from "./read-aloud-player";
 import { resolveReadAloudVoicePrefs } from "./read-aloud-voice-prefs";
+import { isProviderPolicyDenied } from "../voice-backend";
+import { showReadAloudDeclined } from "./read-aloud-failure";
 
 export type ManualReadAloudStatus = "idle" | "loading" | "playing";
 
@@ -73,6 +75,7 @@ export async function toggleManualReadAloud(
           voice: prefs.voice,
         });
       } catch (streamErr) {
+        if (isProviderPolicyDenied(streamErr)) throw streamErr;
         console.warn(
           "[manual-read-aloud] streaming failed, falling back:",
           streamErr,
@@ -99,8 +102,12 @@ export async function toggleManualReadAloud(
     setState({ key, status: "playing" });
     await playReadAloud(audio, { onEnded });
   } catch (err) {
-    console.warn("[manual-read-aloud] playback failed:", err);
-    if (token === requestToken) goIdle();
+    const denied = isProviderPolicyDenied(err);
+    if (denied) console.warn("[manual-read-aloud] the speech provider declined this request");
+    else console.warn("[manual-read-aloud] playback failed:", err);
+    if (token !== requestToken) return;
+    goIdle();
+    if (denied) showReadAloudDeclined();
   }
 }
 

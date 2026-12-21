@@ -2544,7 +2544,8 @@
       },
       "readAloud": {
         "codeBlock": "(בלוק קוד)",
-        "link": "(קישור)"
+        "link": "(קישור)",
+        "providerDeclined": "ספק הדיבור סירב להקריא את התשובה הזו."
       }
     },
     "showStella": {

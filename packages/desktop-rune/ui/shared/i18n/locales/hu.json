@@ -2524,7 +2524,8 @@
       },
       "readAloud": {
         "codeBlock": "(kódblokk)",
-        "link": "(hivatkozás)"
+        "link": "(hivatkozás)",
+        "providerDeclined": "A beszédszolgáltató elutasította a válasz felolvasását."
       }
     },
     "showStella": {

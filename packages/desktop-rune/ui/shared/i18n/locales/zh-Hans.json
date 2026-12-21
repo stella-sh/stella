@@ -2504,7 +2504,8 @@
       },
       "readAloud": {
         "codeBlock": "（代码块）",
-        "link": "（链接）"
+        "link": "（链接）",
+        "providerDeclined": "语音服务商拒绝朗读这条回复。"
       }
     },
     "showStella": {

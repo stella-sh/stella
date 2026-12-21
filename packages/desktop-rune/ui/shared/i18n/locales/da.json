@@ -2524,7 +2524,8 @@
       },
       "readAloud": {
         "codeBlock": "(kodeblok)",
-        "link": "(link)"
+        "link": "(link)",
+        "providerDeclined": "Taleudbyderen afviste at læse dette svar højt."
       }
     },
     "showStella": {

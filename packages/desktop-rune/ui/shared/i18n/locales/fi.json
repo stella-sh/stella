@@ -2524,7 +2524,8 @@
       },
       "readAloud": {
         "codeBlock": "(koodilohko)",
-        "link": "(linkki)"
+        "link": "(linkki)",
+        "providerDeclined": "Puhepalvelu kieltäytyi lukemasta tätä vastausta ääneen."
       }
     },
     "showStella": {

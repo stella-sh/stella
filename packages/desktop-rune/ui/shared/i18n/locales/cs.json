@@ -2564,7 +2564,8 @@
       },
       "readAloud": {
         "codeBlock": "(blok kódu)",
-        "link": "(odkaz)"
+        "link": "(odkaz)",
+        "providerDeclined": "Poskytovatel řeči odmítl tuto odpověď přečíst nahlas."
       }
     },
     "showStella": {

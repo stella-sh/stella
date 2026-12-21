@@ -2537,7 +2537,8 @@
       },
       "readAloud": {
         "codeBlock": "(bloc de code)",
-        "link": "(lien)"
+        "link": "(lien)",
+        "providerDeclined": "Le fournisseur vocal a refusé de lire cette réponse à voix haute."
       }
     },
     "showStella": {

@@ -2604,7 +2604,8 @@
       },
       "readAloud": {
         "codeBlock": "(مقطع برمجي)",
-        "link": "(رابط)"
+        "link": "(رابط)",
+        "providerDeclined": "رفض مزوّد الصوت قراءة هذا الرد بصوت عالٍ."
       }
     },
     "showStella": {

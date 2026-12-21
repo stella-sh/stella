@@ -2524,7 +2524,8 @@
       },
       "readAloud": {
         "codeBlock": "(code block)",
-        "link": "(link)"
+        "link": "(link)",
+        "providerDeclined": "The speech provider declined to read this reply aloud."
       }
     },
     "showStella": {

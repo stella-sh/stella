@@ -2504,7 +2504,8 @@
       },
       "readAloud": {
         "codeBlock": "(khối mã)",
-        "link": "(liên kết)"
+        "link": "(liên kết)",
+        "providerDeclined": "Nhà cung cấp giọng nói đã từ chối đọc to câu trả lời này."
       }
     },
     "showStella": {

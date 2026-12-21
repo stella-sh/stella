@@ -2544,7 +2544,8 @@
       },
       "readAloud": {
         "codeBlock": "(bloc de cod)",
-        "link": "(link)"
+        "link": "(link)",
+        "providerDeclined": "Furnizorul de voce a refuzat să citească acest răspuns cu voce tare."
       }
     },
     "showStella": {

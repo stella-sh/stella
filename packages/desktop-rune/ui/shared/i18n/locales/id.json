@@ -2504,7 +2504,8 @@
       },
       "readAloud": {
         "codeBlock": "(blok kode)",
-        "link": "(tautan)"
+        "link": "(tautan)",
+        "providerDeclined": "Penyedia suara menolak membacakan balasan ini."
       }
     },
     "showStella": {
