@@ -38,6 +38,7 @@ import {
   CLOUD_CODE_MAX_SOURCE_BYTES,
   CLOUD_CODE_MAX_TIMEOUT_MS,
   CLOUD_CODE_MAX_TOOL_CALLS,
+  CLOUD_CODE_NESTED_CALL_MAX_MS,
   CloudCodeNestedToolError,
   executeCloudCode,
   prepareCloudCodeTools,
@@ -55,6 +56,7 @@ import {
   CLOUD_CODE_SEARCH_INTRINSIC,
 } from "./cloud-code-worker-executor.js";
 import { sha256Hex } from "./hash.js";
+import { forkAbortTimer } from "@stella/runtime/kernel/tools/effect-runtime.js";
 import { codeAgentToolBridge, orchestratorBridgeThread, type CodeAgentToolSpec } from "@stella/contracts/worker-code-mode";
 import type {
   CloudBrowserClient,
@@ -84,7 +86,7 @@ const CODE_EXCLUDED_TOOL_NAMES: ReadonlySet<string> = new Set([
 const cloudCodeToolDescription = (browser: boolean): string =>
   `Run JavaScript with top-level await in Stella's cloud code runtime — a fresh isolated sandbox per call. Call the immutable globals directly: connect, history, tools${browser ? ", and browser" : ""}. End with an expression to return its value; console.log lines come back in a [console] section. Bindings do not persist between calls and there is no cell_id, codeRuntime, or sky${browser ? "" : ", or browser"} in this session, so do the whole computation in one call and return a structured-cloneable value. The sandbox has no network and no secrets of its own; reach the outside world only through tools${browser ? ", connect, and browser" : " and connect"}. ${browser ? `${CLOUD_CODE_BROWSER_SENTENCE} ` : ""}tools exposes allowed Stella tools. tools.$list() returns every exact name (ALL_TOOLS holds each with its access expression); non-identifier names require bracket notation such as tools[\"mcp.server/tool\"](...). A wrong name fails with the closest real ones. Use tools.$search({ query: \"<capability>\" }) for ranked signatures, and tools.$describe(name) for a complete unfamiliar schema. Use Promise.all for independent calls. Nested tools retain permissions, cancellation, and route artifacts, and a failing nested call rejects with the tool's own error so you can catch it; tools requiring explicit approval are unavailable inside code and must be called directly. Every action of a connected service is a tool here too, named <service>_<action> (tools.gmail_send_email) and found with tools.$search; connect manages the connections themselves (connect.documentation()). ` +
   `${CODE_TOOL_HISTORY_SENTENCE} ` +
-  `One execution may make at most ${CLOUD_CODE_MAX_TOOL_CALLS} nested tool calls, with at most ${CLOUD_CODE_MAX_CONCURRENT_TOOL_CALLS} running concurrently, and runs for at most ${Math.round(CLOUD_CODE_MAX_TIMEOUT_MS / 1000)} seconds.`;
+  `One execution may make at most ${CLOUD_CODE_MAX_TOOL_CALLS} nested tool calls, with at most ${CLOUD_CODE_MAX_CONCURRENT_TOOL_CALLS} running concurrently, and runs its own code for at most ${Math.round(CLOUD_CODE_MAX_TIMEOUT_MS / 1000)} seconds; time spent waiting on a nested call doesn't count, but a nested call that hasn't answered within ${Math.round(CLOUD_CODE_NESTED_CALL_MAX_MS / 60_000)} minutes (less when the reply is running out of time) is stopped and rejects with an error naming it.`;
 
 const CLOUD_CODE_BROWSER_SENTENCE = cloudBrowserCodeSentence({
   screenshots: `attaches a picture to this code call's result (up to ${MAX_LIFTED_SCREENSHOTS} per call)`,
@@ -164,7 +166,29 @@ export type CreateCloudCodeAgentToolOptions = Readonly<{
   executeCode?: CloudCodeExecute;
   agentTools?: readonly CodeAgentToolSpec[];
   bridgeScope?: string;
+  /** When this reply must be answering: nested calls and cells stop by then. */
+  deadline?: () => Promise<number | undefined>;
+  /** Structured log line: names and times only, never code, arguments or chat text. */
+  log?: (event: string, fields: Record<string, unknown>) => void;
 }>;
+
+// Listing connected services' tools waits on outside servers; a cell must not wait on it forever.
+const CONNECTOR_TOOLS_WAIT_MS = 10_000;
+
+const withinMs = <T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
+  new Promise<T>((resolve) => {
+    const cancel = forkAbortTimer(ms, () => resolve(fallback));
+    promise.then(
+      (value) => {
+        cancel();
+        resolve(value);
+      },
+      () => {
+        cancel();
+        resolve(fallback);
+      },
+    );
+  });
 
 const NESTED_RESULT_LIMITS: BoundedJsonLimits = Object.freeze({
   maxBytes: CLOUD_CODE_NESTED_RESULT_MAX_BYTES,
@@ -659,9 +683,10 @@ export const createCloudCodeAgentTool = async (
       lifted.set(executionId, sink);
       const screenshots: LiftedScreenshot[] = [];
       liftedScreenshots.set(executionId, screenshots);
+      const deadlineAt = await options.deadline?.().catch(() => undefined);
       const connectorTools =
         connect && /\btools\b|\bALL_TOOLS\b/u.test(args.code)
-          ? await connect.tools(reservedNames).catch(() => [])
+          ? await withinMs(connect.tools(reservedNames), CONNECTOR_TOOLS_WAIT_MS, [])
           : [];
       const liveCatalog = [
         ...catalog.filter((entry) => !withheld.has(entry.name)),
@@ -694,6 +719,14 @@ export const createCloudCodeAgentTool = async (
             ? {}
             : { timeoutMs: args.timeout_ms }),
           ...(signal ? { signal } : {}),
+          ...(deadlineAt !== undefined ? { deadlineAt } : {}),
+          onStop: (stop) =>
+            options.log?.("cloud_code_stopped", {
+              callId: toolCallId,
+              reason: stop.reason,
+              calls: stop.calls,
+              ...(stop.cleanup ? { cleanup: stop.cleanup } : {}),
+            }),
         });
       } finally {
         lifted.delete(executionId);

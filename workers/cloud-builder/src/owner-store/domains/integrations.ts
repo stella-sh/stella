@@ -825,13 +825,14 @@ const pollConnectRequest = async (
   if (current.state === "expired" && row.state !== "expired") {
     return settleConnect(ctx, requestId, "expired", LIVE_STATES);
   }
-  if (current.state === "connecting") {
+  // A card still pending settles too when the service got connected another way (Settings, a link).
+  if (LIVE_STATES.includes(current.state)) {
     const state = connectionState(ctx, row.integration_id);
     const done =
       row.add_account === 1
         ? state.accounts.filter((account) => account.connected).length > row.baseline_accounts
         : state.connected;
-    if (done) return settleConnect(ctx, requestId, "connected", ["connecting"]);
+    if (done) return settleConnect(ctx, requestId, "connected", LIVE_STATES);
   }
   return current;
 };

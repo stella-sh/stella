@@ -48,6 +48,7 @@ import { createCloudAskUserTool } from "../cloud-ask-user-tool.js";
 import { mapsServerKey } from "../maps/google-resolve.js";
 import { sleepWithAbort } from "@stella/runtime/kernel/tools/effect-runtime.js";
 import { BACKFILL_BATCH_RECORDS } from "../conversation-types.js";
+import { log } from "./support.js";
 import type { ChatTurnRequest } from "./types.js";
 import {
   CONNECT_CARD_WAIT_MS,
@@ -64,6 +65,10 @@ import { createSlackRepoTool } from "../slack/repo-tool.js";
 import { conversationWorldName, crewScopeForConversation } from "../slack/scope.js";
 
 const ORCHESTRATOR_MEDIA_WAIT_MS = 3.5 * 60_000;
+// Time a reply keeps for answering after its code: nested calls and cells stop this long before the turn's watchdog.
+const REPLY_ANSWER_RESERVE_MS = 60_000;
+// A connect card stops waiting a little earlier still, so it answers with its own outcome instead of being cut off.
+const CONNECT_CARD_ANSWER_MARGIN_MS = 15_000;
 
 export abstract class OrchestratorTools extends OrchestratorPi {
   private readonly viewReviews = new ViewReviews();
@@ -213,6 +218,8 @@ export abstract class OrchestratorTools extends OrchestratorPi {
           new CloudConnectorDirectory({ source: SLACK_CONNECTOR_SOURCE }),
         ),
         history: this.historyClient(),
+        deadline: () => this.replyDeadline(turn.turnId),
+        log: (event, fields) => log("info", event, { turnId: turn.turnId, ...fields }),
       });
       return { catalog: [codeTool, ...tools] };
     }
@@ -305,8 +312,18 @@ export abstract class OrchestratorTools extends OrchestratorPi {
       history: memoryEnabled ? this.historyClient() : this.tasksHistoryClient(),
       agentTools: [REACT_TOOL_SPEC],
       bridgeScope: this.ctx.id.toString(),
+      deadline: () => this.replyDeadline(turn.turnId),
+      log: (event, fields) => log("info", event, { turnId: turn.turnId, ...fields }),
     });
     return { catalog: [codeTool, ...orchestratorTools] };
+  }
+
+  /** When this turn's reply has to be answering, or undefined when it isn't the running turn. */
+  private async replyDeadline(turnId: string): Promise<number | undefined> {
+    const phase = await this.turnPhase();
+    return phase?.s === "running" && phase.turnId === turnId
+      ? phase.watchdogAt - REPLY_ANSWER_RESERVE_MS
+      : undefined;
   }
 
   private tasksHistoryClient() {
@@ -403,10 +420,13 @@ export abstract class OrchestratorTools extends OrchestratorPi {
       };
     }
     if (!created.requestId) return { ok: false, reason: "unsupported" };
+    const replyDeadline = await this.replyDeadline(turn.turnId).catch(() => undefined);
     const deadline = Math.min(
       created.expiresAt || Number.MAX_SAFE_INTEGER,
       Date.now() + CONNECT_CARD_WAIT_MS,
+      replyDeadline === undefined ? Number.MAX_SAFE_INTEGER : replyDeadline - CONNECT_CARD_ANSWER_MARGIN_MS,
     );
+    let lastState = created.state;
     const cancel = async () => {
       await post({ action: "cancel", requestId: created.requestId }).catch(
         () => undefined,
@@ -425,12 +445,15 @@ export abstract class OrchestratorTools extends OrchestratorPi {
       } catch {
         state = "";
       }
+      if (state) lastState = state;
       if (state === "connected") return { ok: true, status: "connected" };
       if (state === "declined") return { ok: false, reason: "declined" };
       if (state === "canceled") return { ok: false, reason: "cancelled" };
       if (state === "expired" || Date.now() >= deadline) {
         await cancel();
-        return { ok: false, reason: "timeout" };
+        // Past the card, Google sign-in ends on a page whose connect code only a Stella app or this chat can
+        // redeem, and this chat can't read it while the card holds the reply.
+        return { ok: false, reason: lastState === "connecting" ? "unfinished" : "timeout" };
       }
       await sleepWithAbort(
         CONNECT_CARD_POLL_MS,
