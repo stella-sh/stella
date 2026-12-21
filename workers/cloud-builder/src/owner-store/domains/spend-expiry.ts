@@ -34,11 +34,12 @@ const runExpiry = (ctx: OwnerContext, raw: unknown): void => {
   const held = reservationHeld(ctx, target.id);
   if (held <= 0) return;
   const now = Date.now();
+  const chargedMicroCents = target.category === "search" && target.provider === "parallel" ? 0 : held;
   settleSpend(
     { ...ctx, now },
     {
       receiptId: `${target.id}:expired`,
-      chargeMicroCents: held,
+      chargeMicroCents: chargedMicroCents,
       reservationId: target.id,
       release: true,
       cost: {
@@ -53,7 +54,7 @@ const runExpiry = (ctx: OwnerContext, raw: unknown): void => {
       },
     },
   );
-  console.log(JSON.stringify({ event: "spend_expired_unsettled", id: target.id, chargedMicroCents: held }));
+  console.log(JSON.stringify({ event: "spend_expired_unsettled", id: target.id, chargedMicroCents }));
 };
 
 export const spendExpiryJobs = {

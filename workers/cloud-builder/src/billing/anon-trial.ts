@@ -35,7 +35,7 @@ import { capabilitySigningKey } from "../capability-signer.js";
 import { admitDeviceKey } from "../devices/device-key-pins.js";
 import { clientIp, rateKeyForIp } from "../http/client-ip.js";
 import { ownerModeEnabled } from "../selfhost/owner-mode.js";
-import { searchWeb, webSearchRoute } from "../web-search.js";
+import { searchWeb, webSearchChargeMicroCents, webSearchRoute } from "../web-search.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Apps stop waiting for a trial after 15 seconds. */
@@ -352,7 +352,8 @@ export async function handleAnonTrialSearchRoute(
         .run();
       throw error;
     }
-    const charged = microCents(outcome.costMicroCents);
+    const providerCost = microCents(outcome.costMicroCents);
+    const charged = microCents(webSearchChargeMicroCents(outcome));
     const at = Date.now();
     await db.batch([
       db
@@ -360,7 +361,7 @@ export async function handleAnonTrialSearchRoute(
           `INSERT INTO anon_trial_usage (id, device_key_hash, charged_micro_cents, provider_cost_micro_cents, model, created_at)
            VALUES (?, ?, ?, ?, ?, ?)`,
         )
-        .bind(`search:${crypto.randomUUID()}`, trialKey, charged, charged, SEARCH_MODEL, at),
+        .bind(`search:${crypto.randomUUID()}`, trialKey, charged, providerCost, SEARCH_MODEL, at),
       db
         .prepare(
           "UPDATE anon_trials SET spent_micro_cents = MAX(0, spent_micro_cents - ? + ?), last_used_at = ? WHERE device_key_hash = ?",
@@ -368,9 +369,9 @@ export async function handleAnonTrialSearchRoute(
         .bind(maxCost, charged, at, trialKey),
       db
         .prepare("UPDATE anon_trial_totals SET provider_cost_micro_cents = provider_cost_micro_cents + ? WHERE id = 1")
-        .bind(charged),
+        .bind(providerCost),
     ]);
-    if (charged > 0) await alertIfCrossed(env, db, at);
+    if (providerCost > 0) await alertIfCrossed(env, db, at);
     return json(200, outcome.result);
   } catch (error) {
     console.error(
