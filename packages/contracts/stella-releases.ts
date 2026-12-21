@@ -217,6 +217,7 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-21",
+    at: "2026-12-21T20:21:29.602Z",
     release: 125,
     title: "The newest models, ready to go",
     summary: "Stella now starts with the newest models from Claude, OpenAI, Google, xAI and Meta.",
