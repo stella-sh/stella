@@ -15,6 +15,7 @@ import { browserGuardrailDomains } from "./network-policy.js";
 import { sha256Hex, stableJson, type LiveViewViewport } from "./protocol.js";
 import {
   SENSITIVE_OBSERVATION_SELECTOR,
+  UNRENDERED_OBSERVATION_SELECTOR,
   redactVisibleText,
   sanitizePageUrl,
 } from "./safe-observation.js";
@@ -360,11 +361,11 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
               innerText?: string;
               textContent?: string | null;
             };
-            for (const sensitive of clone.querySelectorAll(selector)) {
-              sensitive.remove();
+            for (const left of clone.querySelectorAll(selector)) {
+              left.remove();
             }
             return clone.innerText || clone.textContent || "";
-          }, SENSITIVE_OBSERVATION_SELECTOR)
+          }, `${UNRENDERED_OBSERVATION_SELECTOR},${SENSITIVE_OBSERVATION_SELECTOR}`)
           .catch(() => ""),
         page
           .locator("body")
