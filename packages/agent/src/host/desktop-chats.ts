@@ -3016,7 +3016,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           } else if (entry.kind === "pi.assistant" && message.role === "assistant") {
             const content = message.content.filter((part) => part.type === "text" && part.text.trim());
             if (content.length === 0) continue;
-            const payloadJson = JSON.stringify({ ...message, content });
+            const payloadJson = JSON.stringify(messageForSyncedHistory({ ...message, content }));
             if (payloadJson.length > IMPORT_RECORD_MAX_BYTES) continue;
             records.push({ role: "assistant", payloadJson });
           }

@@ -1,0 +1,499 @@
+// A reply's drawn parts: ordinary Markdown with Rune JSX written straight into it, no fences. A line that starts at
+// column 0 with a Rune tag (or <ui.Something>) starts a part, which runs to where its JSX closes; the `const` lines
+// directly before it are its setup, and later parts see them too. Everything that doesn't parse as that stays prose.
+//
+// The chat draws all the parts of one reply from one run (flowModule), so they share their state. In synced history each
+// part travels as a standalone ```view block (drawnPartBlock) that apps without this draw by itself.
+
+export type DrawnPart = {
+  /** The statements written with this part (not the ones it shares with earlier parts). */
+  setup: string;
+  jsx: string;
+};
+
+export type DrawnRange = DrawnPart & { start: number; end: number };
+
+/** The tags a part can start with. Everything else a part holds is ordinary Rune. */
+export const DRAWN_ROOT_TAGS = ["col", "row", "box", "text", "rich", "vector", "icon", "input", "glass", "spacer"] as const;
+
+const ROOT = `(?:${DRAWN_ROOT_TAGS.join("|")}|ui\\.[A-Z][\\w$]*)(?=[\\s/>])`;
+const ROOT_RE = new RegExp(`<${ROOT}`, "uy");
+const QUICK_ROOT_RE = new RegExp(`(?:^|\\n)<${ROOT}`, "u");
+const STATEMENT_RE = /(?:(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*\s*(?::[^=\n]+)?=(?!=)|[[{])|(?:async\s+)?function\s+[A-Za-z_$][\w$]*\s*\()/uy;
+const HEADER_RE = /\/\/ @stella\/rune 1[ \t]*(?=\n|$)/uy;
+const FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/u;
+const NAME_RE = /[A-Za-z_$][\w$-]*(?:[.:][A-Za-z_$][\w$-]*)*/uy;
+const ATTRIBUTE_RE = /[A-Za-z_$][\w$-]*(?::[\w$-]+)?/uy;
+const WORD_RE = /[A-Za-z_$][\w$]*/uy;
+const MAX_DEPTH = 200;
+/** Starts that turn out not to close are each read once to the end; past this many the rest of the reply is prose. */
+const MAX_MISSES = 40;
+
+/** Words an expression can follow, so a `<` or `/` after them opens JSX or a regular expression. */
+const BEFORE_EXPRESSION = new Set(["return", "typeof", "case", "in", "of", "void", "delete", "await", "yield", "default", "else", "do", "new"]);
+const CLOSER: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+
+class NotJsx extends Error {}
+const fail = (): never => {
+  throw new NotJsx();
+};
+
+const at = (re: RegExp, source: string, i: number): string | null => {
+  re.lastIndex = i;
+  return re.exec(source)?.[0] ?? null;
+};
+
+const skipSpace = (source: string, from: number): number => {
+  let i = from;
+  for (;;) {
+    while (i < source.length && /\s/u.test(source[i]!)) i++;
+    if (source.startsWith("//", i)) {
+      const end = source.indexOf("\n", i);
+      i = end < 0 ? source.length : end;
+    } else if (source.startsWith("/*", i)) {
+      const end = source.indexOf("*/", i + 2);
+      if (end < 0) return fail();
+      i = end + 2;
+    } else return i;
+  }
+};
+
+const skipString = (source: string, from: number): number => {
+  const quote = source[from]!;
+  for (let i = from + 1; i < source.length; i++) {
+    if (source[i] === "\\") i++;
+    else if (source[i] === quote) return i + 1;
+    else if (source[i] === "\n") break;
+  }
+  return fail();
+};
+
+const skipTemplate = (source: string, from: number, depth: number): number => {
+  for (let i = from + 1; i < source.length; i++) {
+    if (source[i] === "\\") i++;
+    else if (source[i] === "`") return i + 1;
+    else if (source[i] === "$" && source[i + 1] === "{") i = skipGroup(source, i + 1, depth + 1) - 1;
+  }
+  return fail();
+};
+
+const skipRegex = (source: string, from: number): number => {
+  let set = false;
+  for (let i = from + 1; i < source.length && source[i] !== "\n"; i++) {
+    const c = source[i];
+    if (c === "\\") i++;
+    else if (c === "[") set = true;
+    else if (c === "]") set = false;
+    else if (c === "/" && !set) {
+      i++;
+      while (i < source.length && /[a-z]/u.test(source[i]!)) i++;
+      return i;
+    }
+  }
+  return fail();
+};
+
+/**
+ * Reads JavaScript from `from`, over nested groups, strings, templates, comments, regular expressions and JSX, until
+ * `stops` answers true at depth 0 (or the source ends). Returns where it stopped.
+ */
+function skipCode(source: string, from: number, depth: number, stops: (i: number, operand: boolean) => boolean): number {
+  if (depth > MAX_DEPTH) return fail();
+  let i = from;
+  // Whether the last token was a value, so a `<` after it compares and a `/` divides.
+  let operand = false;
+  while (i < source.length) {
+    if (stops(i, operand)) return i;
+    const c = source[i]!;
+    if (c === "/" && (source[i + 1] === "/" || source[i + 1] === "*")) i = skipSpace(source, i);
+    else if (/\s/u.test(c)) i++;
+    else if (c === '"' || c === "'") {
+      i = skipString(source, i);
+      operand = true;
+    } else if (c === "`") {
+      i = skipTemplate(source, i, depth);
+      operand = true;
+    } else if (c === "(" || c === "[" || c === "{") {
+      i = skipGroup(source, i, depth + 1);
+      operand = true;
+    } else if (c === ")" || c === "]" || c === "}") return fail();
+    else if (c === "<" && !operand && /[A-Za-z_$>]/u.test(source[i + 1] ?? "")) {
+      i = skipElement(source, i, depth + 1);
+      operand = true;
+    } else if (c === "/" && !operand) {
+      i = skipRegex(source, i);
+      operand = true;
+    } else {
+      const word = at(WORD_RE, source, i);
+      if (word) {
+        i += word.length;
+        operand = !BEFORE_EXPRESSION.has(word);
+      } else {
+        operand = /[\d.]/u.test(c) || !/[-+*/%=<>!&|^~?:;,@#\\]/u.test(c);
+        i++;
+      }
+    }
+  }
+  return i;
+}
+
+/** From an opening bracket to just past the one that closes it. */
+function skipGroup(source: string, from: number, depth: number): number {
+  const close = CLOSER[source[from]!]!;
+  const end = skipCode(source, from + 1, depth, (i) => source[i] === close);
+  return end < source.length ? end + 1 : fail();
+}
+
+/** From the `<` of a JSX element (or fragment) to just past where it closes; throws when it isn't one. */
+function skipElement(source: string, from: number, depth: number): number {
+  if (depth > MAX_DEPTH) return fail();
+  let i = from + 1;
+  let name = "";
+  if (source[i] === ">") i++;
+  else {
+    name = at(NAME_RE, source, i) ?? fail();
+    i += name.length;
+    for (;;) {
+      const before = i;
+      i = skipSpace(source, i);
+      if (source.startsWith("/>", i)) return i + 2;
+      if (source[i] === ">") {
+        i++;
+        break;
+      }
+      if (source[i] === "{") {
+        if (!source.startsWith("...", skipSpace(source, i + 1))) return fail();
+        i = skipGroup(source, i, depth + 1);
+        continue;
+      }
+      const attribute = at(ATTRIBUTE_RE, source, i);
+      if (!attribute || (i === before && !/["'}]/u.test(source[i - 1]!))) return fail();
+      i = skipSpace(source, i + attribute.length);
+      if (source[i] !== "=") continue;
+      i = skipSpace(source, i + 1);
+      const c = source[i];
+      if (c === '"' || c === "'") {
+        const end = source.indexOf(c, i + 1);
+        if (end < 0) return fail();
+        i = end + 1;
+      } else if (c === "{") {
+        if (source[skipSpace(source, i + 1)] === "}") return fail();
+        i = skipGroup(source, i, depth + 1);
+      } else return fail();
+    }
+  }
+  while (i < source.length) {
+    if (source[i] === "{") i = skipGroup(source, i, depth + 1);
+    else if (source[i] !== "<") i++;
+    else if (source[i + 1] === "/") {
+      const closing = /<\/\s*([\w$.:-]*)\s*>/uy;
+      closing.lastIndex = i;
+      const match = closing.exec(source);
+      return match && match[1] === name ? closing.lastIndex : fail();
+    } else i = skipElement(source, i, depth + 1);
+  }
+  return fail();
+}
+
+const CONTINUES_AFTER = /(?:[-+*/%=<>&|^~?:,.([{]|\b(?:return|typeof|new|in|of))$/u;
+const CONTINUES_BEFORE = /^(?:[.?:&|*%=,)\]}]|[-+](?![-+])|\/(?![/*]))/u;
+
+/** From a `const`, `let` or `function` to its end (past its `;`), the way a new line ends one. */
+function skipStatement(source: string, from: number): number {
+  if (/^(?:async\s+)?function\b/u.test(source.slice(from, from + 20))) {
+    const params = source.indexOf("(", from);
+    const body = skipSpace(source, skipGroup(source, params, 0));
+    return source[body] === "{" ? skipGroup(source, body, 0) : fail();
+  }
+  const end = skipCode(source, from, 0, (i) => {
+    if (source[i] === ";") return true;
+    if (source[i] !== "\n") return false;
+    if (CONTINUES_AFTER.test(source.slice(Math.max(from, i - 40), i).replace(/\/\/[^\n]*$/u, "").trimEnd())) return false;
+    return !CONTINUES_BEFORE.test(source.slice(skipSpace(source, i), skipSpace(source, i) + 2));
+  });
+  if (!source.slice(from, end).includes("=")) return fail();
+  return source[end] === ";" ? end + 1 : end;
+}
+
+/** Splits setup code into its statements. */
+function statementsOf(code: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  try {
+    for (;;) {
+      i = skipSpace(code, i);
+      if (i >= code.length) return out;
+      const end = skipStatement(code, i);
+      out.push(code.slice(i, end));
+      i = end;
+    }
+  } catch {
+    return [...out, code.slice(i)];
+  }
+}
+
+const bindingNames = (pattern: string): string[] => {
+  const p = pattern.trim();
+  if (!p) return [];
+  if (p.startsWith("...")) return bindingNames(p.slice(3));
+  if (p[0] !== "[" && p[0] !== "{") return at(WORD_RE, p, 0) ? [at(WORD_RE, p, 0)!] : [];
+  const inner = p.slice(1, skipGroup(p, 0, 0) - 1);
+  return topLevelParts(inner, ",").flatMap((item) => {
+    if (p[0] === "[") return bindingNames(item);
+    const [key, alias] = topLevelParts(item, ":");
+    return bindingNames(alias ?? key ?? "");
+  });
+};
+
+const topLevelParts = (code: string, separator: string): string[] => {
+  const out: string[] = [];
+  let from = 0;
+  while (from <= code.length) {
+    const end = skipCode(code, from, 0, (i) => code[i] === separator);
+    out.push(code.slice(from, end));
+    from = end + 1;
+  }
+  return out;
+};
+
+/** The names one statement declares. */
+export const declaredNames = (statement: string): string[] => {
+  const fn = /^(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/u.exec(statement);
+  if (fn) return [fn[1]!];
+  try {
+    return topLevelParts(statement.replace(/^(?:const|let|var)\s+/u, "").replace(/;\s*$/u, ""), ",").flatMap(bindingNames);
+  } catch {
+    return [];
+  }
+};
+
+const usedNames = (code: string): Set<string> => new Set(code.match(/[A-Za-z_$][\w$]*/gu) ?? []);
+
+type Setup = { start: number; end: number; code: string; names: string[] };
+
+/** The run of statements (with blank lines and comments between them) at `from`, a line's start. */
+function setupAt(source: string, from: number): Setup | null {
+  const statements: string[] = [];
+  let i = from;
+  let end = from;
+  try {
+    for (;;) {
+      i = skipSpace(source, i);
+      if (at(STATEMENT_RE, source, i) === null) break;
+      const next = skipStatement(source, i);
+      statements.push(source.slice(i, next));
+      i = end = next;
+      // Only more code, or a comment, may share a statement's last line.
+      const rest = source.slice(i, source.indexOf("\n", i) < 0 ? source.length : source.indexOf("\n", i)).trim();
+      if (rest && !rest.startsWith("//") && !rest.startsWith("/*") && at(STATEMENT_RE, source, skipSpace(source, i)) === null) break;
+    }
+  } catch {
+    return null;
+  }
+  return statements.length > 0 ? { start: from, end, code: statements.join("\n"), names: statements.flatMap(declaredNames) } : null;
+}
+
+/** Whether `i` sits in an inline code span that opened earlier in its paragraph and closes later in it. */
+function inCodeSpan(source: string, paragraph: number, i: number): boolean {
+  const before = source.slice(paragraph, i);
+  if (!before.includes("`")) return false;
+  let open = 0;
+  for (const run of before.matchAll(/`+/gu)) {
+    if (open === 0) open = run[0].length;
+    else if (run[0].length === open) open = 0;
+  }
+  if (open === 0) return false;
+  const end = source.slice(i).search(/\n[ \t]*(?:\n|$)/u);
+  const rest = source.slice(i, end < 0 ? source.length : i + end);
+  return [...rest.matchAll(/`+/gu)].some((run) => run[0].length === open);
+}
+
+/** Whether a reply may hold drawn parts; findDrawnParts says which. */
+export const mayHaveDrawnParts = (text: string): boolean => text.includes("<") && QUICK_ROOT_RE.test(text);
+
+/** The drawn parts written straight into a reply, in order, with the range each one takes up. */
+export function findDrawnParts(text: string): DrawnRange[] {
+  if (!mayHaveDrawnParts(text)) return [];
+  const found: DrawnRange[] = [];
+  // Setup with prose between it and the part that uses it.
+  const loose: Setup[] = [];
+  let fence: string | null = null;
+  let misses = 0;
+  let paragraph = 0;
+  let i = 0;
+  const lineEnd = (from: number) => {
+    const end = text.indexOf("\n", from);
+    return end < 0 ? text.length : end;
+  };
+  const elementAt = (from: number): number | null => {
+    if (misses >= MAX_MISSES || at(ROOT_RE, text, from) === null) return null;
+    try {
+      return skipElement(text, from, 0);
+    } catch {
+      misses++;
+      return null;
+    }
+  };
+  while (i < text.length) {
+    const end = lineEnd(i);
+    const line = text.slice(i, end);
+    const mark = FENCE_RE.exec(line);
+    if (fence) {
+      if (mark && mark[1]![0] === fence[0] && mark[1]!.length >= fence.length && !mark[2]!.trim()) fence = null;
+    } else if (mark && !(mark[1]![0] === "`" && mark[2]!.includes("`"))) fence = mark[1]!;
+    else if (!line.trim()) paragraph = end + 1;
+    else if ((line[0] === "<" || line[0] === "c" || line[0] === "l" || line[0] === "v" || line[0] === "f" || line[0] === "a" || line[0] === "/") && !inCodeSpan(text, paragraph, i)) {
+      const header = at(HEADER_RE, text, i);
+      let from = i;
+      if (header) from = Math.min(text.length, end + 1);
+      const setup = setupAt(text, from);
+      let root = from;
+      try {
+        root = skipSpace(text, setup ? setup.end : from);
+      } catch {
+        root = text.length;
+      }
+      let close = root === i || setup || header ? elementAt(root) : null;
+      if (close !== null) {
+        let start = i;
+        let code = setup?.code ?? "";
+        while (close !== null) {
+          const jsx: string = text.slice(root, close);
+          found.push({ setup: code, jsx, start, end: close });
+          // `</col>;`, or another part on the same line.
+          let after: number = close;
+          while (text[after] === " " || text[after] === "\t" || text[after] === ";") after++;
+          found[found.length - 1]!.end = after >= text.length || text[after] === "\n" ? after : close;
+          i = after;
+          close = text[after] === "<" ? elementAt(after) : null;
+          start = root = after;
+          code = "";
+        }
+        paragraph = i;
+        if (text[i] === "\n") i++;
+        continue;
+      }
+      if (setup) {
+        loose.push(setup);
+        i = Math.min(text.length, lineEnd(Math.max(i, setup.end - 1)) + 1);
+        continue;
+      }
+    }
+    i = end + 1;
+  }
+  if (found.length === 0) return [];
+  // A run of statements further up belongs to the first later part, when a later part uses what it declares.
+  const taken: DrawnRange[] = [];
+  for (const setup of loose.reverse()) {
+    const later = found.filter((part) => part.start >= setup.end);
+    const uses = (code: string) => setup.names.some((name) => usedNames(code).has(name));
+    if (later.length === 0 || !later.some((part) => uses(part.setup) || uses(part.jsx))) continue;
+    later[0]!.setup = [setup.code, later[0]!.setup].filter(Boolean).join("\n");
+    taken.push({ setup: "", jsx: "", start: setup.start, end: setup.end });
+  }
+  return taken.length === 0 ? found : [...found, ...taken].sort((a, b) => a.start - b.start);
+}
+
+/** The part of earlier setup a part needs, so it stands alone: what it uses, what that uses, the latest of each name. */
+function carriedSetup(earlier: readonly string[], part: DrawnPart): string[] {
+  const needed = usedNames(`${part.setup}\n${part.jsx}`);
+  for (const name of statementsOf(part.setup).flatMap(declaredNames)) needed.delete(name);
+  const out: string[] = [];
+  for (const statement of [...earlier].reverse()) {
+    const names = declaredNames(statement);
+    if (!names.some((name) => needed.has(name))) continue;
+    for (const name of usedNames(statement)) needed.add(name);
+    for (const name of names) needed.delete(name);
+    out.unshift(statement);
+  }
+  return out;
+}
+
+const RUNE_HEADER = "// @stella/rune 1";
+const PART_MARKER = "// @stella/part 1";
+const PART_MARKER_RE = /^\uFEFF?\/\/ @stella\/rune 1[ \t]*\n\/\/ @stella\/part 1 carried=(\d+) setup=(\d+)[ \t]*(?:\n|$)/u;
+
+/**
+ * Controls newer than an app that draws parts one by one, each as a plain stand-in it can run: the block defines it
+ * when the app's own @rune/ui has none.
+ */
+export const CONTROL_STAND_INS: Record<string, string> = {
+  Table: `p=>{const s=v=>v==null?"":v===true?"yes":v===false?"no":String(v),h=p.head||p.rows[0]||[],b=p.head?p.rows:p.rows.slice(1),f=v=>/^[^a-z]*\\d[^a-z]*[a-z%°×]{0,3}$/i.test(s(v)),e=h.map((_,i)=>i>0&&b.length>0&&b.every(r=>f(r[i]))),l=(r,k,t,z)=>ui.row({key:k,w:"full",gap:14,py:7,align:"start"},h.map((_,i)=>ui.text(s(r[i]),{key:i,w:0,grow:1,minW:0,size:t?13:15,tabular:true,textAlign:e[i]?"end":"start",weight:z?"semibold":"regular",color:t?"text-secondary":"text"})));return ui.col({w:"full"},[l(h,"h",true,false),...b.flatMap((r,i)=>[ui.box({key:"l"+i,w:"full",h:1,fill:"separator"}),l(r,"r"+i,false,!!p.total&&i===b.length-1)])])}`,
+};
+
+const lineCount = (code: string): number => (code ? code.split("\n").length : 0);
+
+/** One part as a block of Rune complete by itself: what it carries from earlier parts, its own setup, its JSX. */
+export function drawnPartSource(part: DrawnPart, earlier: readonly DrawnPart[]): string {
+  const carried = carriedSetup(earlier.flatMap((other) => statementsOf(other.setup)), part);
+  const code = [...carried, part.setup, part.jsx].join("\n");
+  const standIns = Object.keys(CONTROL_STAND_INS).filter((name) => new RegExp(`\\bui\\.${name}\\b`, "u").test(code));
+  const before = [...standIns.map((name) => `if(!ui.${name})ui.${name}=${CONTROL_STAND_INS[name]!};`), ...carried].join("\n");
+  return [RUNE_HEADER, `${PART_MARKER} carried=${lineCount(before)} setup=${lineCount(part.setup)}`, before, part.setup, part.jsx].filter(Boolean).join("\n");
+}
+
+/** One part as the ```view block synced history carries: complete by itself, and marked so apps that know parts read it back. */
+export function drawnPartBlock(part: DrawnPart, earlier: readonly DrawnPart[]): string {
+  const body = drawnPartSource(part, earlier);
+  const longest = Math.max(2, ...[...body.matchAll(/`{3,}/gu)].map((run) => run[0].length));
+  const fence = "`".repeat(longest + 1);
+  return `${fence}view\n${body}\n${fence}`;
+}
+
+export const hasDrawnPartMarker = (text: string): boolean => text.includes(PART_MARKER);
+
+/** The part a ```view block carries, when it is one of those. */
+export function drawnPartFromView(source: string): DrawnPart | null {
+  const mark = PART_MARKER_RE.exec(source);
+  if (!mark) return null;
+  const lines = source.slice(mark[0].length).split("\n").slice(Number(mark[1]));
+  const setup = lines.slice(0, Number(mark[2])).join("\n");
+  const jsx = lines.slice(Number(mark[2])).join("\n").trim();
+  return jsx ? { setup, jsx } : null;
+}
+/** Marks the wrapper of a part that threw while drawing, in the tree drawnPartsModule's run draws. */
+export const PART_PROBLEM_LABEL = "stella-part-problem:";
+
+/**
+ * All of a reply's parts as one Rune module, so they share state and setup: its root holds one column per part, in
+ * order. A part that throws leaves its column empty with the error as its label; the others still draw. Parts in
+ * `without` (the ones that don't compile) are left out.
+ */
+export function drawnPartsModule(parts: readonly DrawnPart[], without: ReadonlySet<number> = new Set()): { source: string; partAtLine: (line: number) => number } {
+  const lines = [
+    RUNE_HEADER,
+    'const ui=require("@rune/ui"),stella=require("@stella/view");module.exports={render(view){const $drawn=[],$problems=[],$said=(e)=>String(e&&e.message||e),$part=(i,draw)=>{try{$drawn[i]=[].concat(draw())}catch(e){$problems[i]=$said(e)}};let $at=0;try{',
+  ];
+  const starts: number[] = [];
+  parts.forEach((part, i) => {
+    starts.push(lines.length + 1);
+    if (without.has(i)) return;
+    // Each part's setup opens a scope inside the last one: later parts see it, and may declare a name again.
+    lines.push(`{$at=${i};`, ...(part.setup ? part.setup.split("\n") : []), `;$part(${i},()=>(`, ...part.jsx.split("\n"), "));");
+  });
+  lines.push(
+    `${"}".repeat(parts.filter((_, i) => !without.has(i)).length)}}catch(e){for(let i=$at;i<${parts.length};i++)if(!$drawn[i]&&!$problems[i])$problems[i]=$said(e)}`,
+    `return ui.col({w:"full"},Array.from({length:${parts.length}},(_,i)=>ui.col({key:"part"+i,w:"full",label:$problems[i]?${JSON.stringify(PART_PROBLEM_LABEL)}+$problems[i]:undefined},($drawn[i]||[]).filter((c)=>c!=null&&typeof c!=="boolean"))))}};`,
+  );
+  return { source: lines.join("\n"), partAtLine: (line) => starts.findLastIndex((start) => start <= line) };
+}
+
+const LEAKED_RE = new RegExp(`^ {0,8}<${ROOT}(?:\\s+[\\w-]+=|[^<>]*\\/>|[^<>]*>\\s*(?:$|[<{]|.*<\\/))`, "u");
+
+/**
+ * Lines of a reply's prose (outside code) that look like the start of a drawn part but didn't read as one, so the chat
+ * shows them as text. `prose` is what is left around the drawn parts.
+ */
+export function leakedPartLines(prose: string): string[] {
+  if (!prose.includes("<")) return [];
+  const out: string[] = [];
+  let fence: string | null = null;
+  for (const line of prose.split("\n")) {
+    const mark = /^\s*(`{3,}|~{3,})(.*)$/u.exec(line);
+    if (fence) {
+      if (mark && mark[1]![0] === fence[0] && mark[1]!.length >= fence.length && !mark[2]!.trim()) fence = null;
+    } else if (mark) fence = mark[1]!;
+    else if (LEAKED_RE.test(line)) out.push(line.trim().slice(0, 140));
+  }
+  return out;
+}

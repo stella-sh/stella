@@ -1,4 +1,4 @@
-import { inlineViewFixNote, replyGuardSeesProblem } from "@stella/contracts/inline-views";
+import { drawnPartsFixNote, inlineViewFixNote, replyGuardSeesProblem } from "@stella/contracts/inline-views";
 import { isRemoteConversation } from "@stella/contracts/remote-conversations";
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "@/shared/lib/stella-send-message";
 import { isMobileRuneHost, stellaHostKind } from "@/platform/capabilities";
@@ -23,7 +23,7 @@ let recent: number[] = [];
  * back what it can see before the answer stood, so this reports only the rest, once per block, and at most twice in ten
  * minutes so a fix that fails too never loops.
  */
-export function reportInlineViewFailure(messageKey: string, block: { index: number; title: string; source: string; problem: { phase: string; message: string } }): void {
+export function reportInlineViewFailure(messageKey: string, block: { index: number; title: string; source: string; jsx?: string; problem: { phase: string; message: string } }): void {
   if (replyGuardSeesProblem(block.problem, block.source)) return;
   const key = `${messageKey}:${block.index}`;
   if (reported.has(key)) return;
@@ -32,8 +32,9 @@ export function reportInlineViewFailure(messageKey: string, block: { index: numb
   if (recent.length >= MAX_REPORTS) return;
   reported.add(key);
   recent.push(now);
+  const failed = `it failed when it drew (${block.problem.phase}): ${block.problem.message}`;
   const detail: StellaSendMessageDetail = {
-    text: inlineViewFixNote([{ title: block.title, problems: [`it failed when it drew (${block.problem.phase}): ${block.problem.message}`] }]),
+    text: block.jsx ? drawnPartsFixNote({ broken: [{ jsx: block.jsx, problems: [failed] }], leaked: [] }) : inlineViewFixNote([{ title: block.title, problems: [failed] }]),
     uiVisibility: "hidden",
     triggerKind: "inline-view-error",
   };

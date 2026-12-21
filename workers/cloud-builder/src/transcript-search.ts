@@ -5,6 +5,7 @@ const INDEXED_TEXT_MAX_BYTES = 64 * 1024;
 import { Buffer } from "node:buffer";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { historySearchKind } from "@stella/contracts/history-search";
+import { drawnPartsAsText } from "@stella/contracts/inline-views";
 import { journalPastedTexts } from "@stella/contracts/pasted-text";
 import { PLAIN_BYTES_V1, SEALED_BYTES_V1 } from "./journal-crypto.js";
 import { dictationJoins, type TranscriptVocab } from "./transcript-vocab.js";
@@ -100,7 +101,7 @@ export const extractMessageText = (message: unknown): string => {
       content?: unknown;
     };
     if (record.type === "toolCall") continue;
-    if (typeof record.text === "string") parts.push(record.text);
+    if (typeof record.text === "string") parts.push((message as { role?: unknown }).role === "assistant" ? drawnPartsAsText(record.text) : record.text);
     else if (typeof record.content === "string") parts.push(record.content);
   }
   return parts.join("\n");

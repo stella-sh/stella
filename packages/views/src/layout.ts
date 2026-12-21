@@ -147,3 +147,30 @@ export function fitReplyView(tree: ViewChild | null): ViewChild | null {
   fitted.set(tree, out);
   return out;
 }
+
+const INSETS = ["pad", "px", "py", "pt", "pr", "pb", "pl", "m", "mx", "my", "mt", "mr", "mb", "ml"] as const;
+const SURFACES = ["fill", "border", "borderWidth", "outline", "outlineWidth", "shadow", "gradient", "hover", "press"] as const;
+const flowed = new WeakMap<ViewNode, ViewNode>();
+
+/**
+ * A part drawn between a reply's paragraphs stands in the text's own column: a root that only pads (nothing painted
+ * behind it) loses its inset, and one written for a page its height.
+ */
+export function fitDrawnPart(part: ViewNode): ViewNode {
+  const cached = flowed.get(part);
+  if (cached) return cached;
+  const c = (part.c ?? []).map((child) => {
+    if (!isNode(child) || child.t !== "Rune") return child;
+    const p = { ...child.p };
+    delete p.grow;
+    if (p.h === "full" || p.h === "100%") delete p.h;
+    if (p.runeTag !== "glass" && !child.h && !SURFACES.some((key) => p[key] != null && p[key] !== false)) for (const key of INSETS) delete p[key];
+    return { ...child, p };
+  });
+  const out = { ...part, c };
+  flowed.set(part, out);
+  return out;
+}
+
+/** Whether every element of a drawn part is something small (see isCompactView). */
+export const isCompactPart = (part: ViewNode): boolean => (part.c ?? []).every((child) => typeof child === "string" || isCompactView(child));

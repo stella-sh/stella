@@ -15,6 +15,7 @@ import {
   LiveDoc,
   ResetEntry,
 } from "@earendil-works/pi-durable";
+import { messageAsWritten } from "@stella/contracts/inline-views";
 import { isContextHandoffText } from "@stella/contracts/context-handoff";
 import { isErasedMessage } from "@stella/contracts/erased-message";
 import { REACTION_ENTRY_KIND, reactionOfReply, type ReactionEntryData } from "@stella/contracts/reply-refs";
@@ -523,7 +524,8 @@ export async function importJournal(
   seed?: JournalSeed,
   extraMessageIds?: ReadonlyArray<readonly [clientMsgId: string, seq: number]>,
 ): Promise<number> {
-  const messages = journalMessages.filter((record) => !isErasedMessage(record.message));
+  // Stella reads her earlier replies the way she writes them, not the form they sync in.
+  const messages = journalMessages.filter((record) => !isErasedMessage(record.message)).map((record) => ({ ...record, message: messageAsWritten(record.message) }));
   const initial = await harness.snapshot(JournalSyncDoc, root.id, context);
   const checkpoint = seed?.checkpoint;
   const hasMessageIds = Boolean(extraMessageIds && extraMessageIds.length > 0);
