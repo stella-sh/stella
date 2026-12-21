@@ -223,6 +223,7 @@ export const stellaReleases: readonly StellaRelease[] = [
     tags: ["New", "Improvements", "Fixes"],
     highlights: [
       { title: "Beside your chat", text: "When the window is wide enough, apps and files open beside the chat. In a smaller window they open over it, and you can still type to Stella." },
+      { title: "See your files at a glance", text: "Files now has a page of its own, with your pictures, videos and documents in a grid. Search them, or choose a type along the top." },
       { title: "A smaller message box", text: "The message box is about half as tall, with the + button next to your text." },
     ],
     more: ["If a tip opens while you start typing, your first words now stay in the message box.", "In very long chats, earlier messages load faster."],
@@ -232,6 +233,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Las apps y los archivos ahora se abren junto al chat, y el cuadro de mensaje ocupa menos espacio.",
         highlights: [
           { title: "Junto a tu chat", text: "Si la ventana es lo bastante ancha, las apps y los archivos se abren junto al chat. En una ventana más pequeña se abren encima, y puedes seguir escribiendo a Stella." },
+          { title: "Tus archivos de un vistazo", text: "Archivos ahora tiene su propia página, con tus imágenes, vídeos y documentos en una cuadrícula. Búscalos o elige un tipo en la parte superior." },
           { title: "Un cuadro de mensaje más pequeño", text: "El cuadro de mensaje mide cerca de la mitad de alto, con el botón + junto al texto." },
         ],
         more: ["Si se abre un consejo cuando empiezas a escribir, tus primeras palabras ahora se quedan en el cuadro de mensaje.", "En los chats muy largos, los mensajes anteriores se cargan más rápido."],
@@ -241,6 +243,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Les apps et les fichiers s’ouvrent maintenant à côté du chat, et la zone de message prend moins de place.",
         highlights: [
           { title: "À côté de votre chat", text: "Si la fenêtre est assez large, les apps et les fichiers s’ouvrent à côté du chat. Dans une fenêtre plus petite, ils s’ouvrent par-dessus, et vous pouvez toujours écrire à Stella." },
+          { title: "Vos fichiers en un coup d’œil", text: "Fichiers a maintenant sa propre page, avec vos images, vidéos et documents dans une grille. Recherchez-les ou choisissez un type en haut." },
           { title: "Une zone de message plus petite", text: "La zone de message est environ deux fois moins haute, avec le bouton + à côté du texte." },
         ],
         more: ["Si une astuce s’ouvre quand vous commencez à écrire, vos premiers mots restent maintenant dans la zone de message.", "Dans les très longs chats, les messages précédents se chargent plus vite."],
@@ -250,6 +253,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Apps und Dateien öffnen sich jetzt neben dem Chat, und das Nachrichtenfeld braucht weniger Platz.",
         highlights: [
           { title: "Neben deinem Chat", text: "Ist das Fenster breit genug, öffnen sich Apps und Dateien neben dem Chat. In einem kleineren Fenster öffnen sie sich darüber, und du kannst Stella weiterhin schreiben." },
+          { title: "Deine Dateien auf einen Blick", text: "Dateien hat jetzt eine eigene Seite mit deinen Bildern, Videos und Dokumenten in einem Raster. Durchsuche sie oder wähle oben eine Art aus." },
           { title: "Ein kleineres Nachrichtenfeld", text: "Das Nachrichtenfeld ist etwa halb so hoch, mit der +-Taste neben deinem Text." },
         ],
         more: ["Öffnet sich ein Tipp, während du zu tippen beginnst, bleiben deine ersten Wörter jetzt im Nachrichtenfeld.", "In sehr langen Chats laden frühere Nachrichten schneller."],
@@ -259,6 +263,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Ora app e file si aprono accanto alla chat e la casella del messaggio occupa meno spazio.",
         highlights: [
           { title: "Accanto alla chat", text: "Se la finestra è abbastanza larga, app e file si aprono accanto alla chat. In una finestra più piccola si aprono sopra, e puoi continuare a scrivere a Stella." },
+          { title: "I tuoi file a colpo d’occhio", text: "File ora ha una pagina tutta sua, con immagini, video e documenti in una griglia. Cercali o scegli un tipo in alto." },
           { title: "Una casella del messaggio più piccola", text: "La casella del messaggio è alta circa la metà, con il pulsante + accanto al testo." },
         ],
         more: ["Se si apre un suggerimento mentre inizi a scrivere, le prime parole ora restano nella casella del messaggio.", "Nelle chat molto lunghe i messaggi precedenti si caricano più in fretta."],
@@ -268,6 +273,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Apps e arquivos agora abrem ao lado do chat, e a caixa de mensagem ocupa menos espaço.",
         highlights: [
           { title: "Ao lado do chat", text: "Se a janela for larga o bastante, apps e arquivos abrem ao lado do chat. Em uma janela menor, abrem por cima dele, e você ainda pode escrever para a Stella." },
+          { title: "Seus arquivos em um relance", text: "Arquivos agora tem uma página própria, com suas imagens, vídeos e documentos em uma grade. Pesquise ou escolha um tipo na parte de cima." },
           { title: "Uma caixa de mensagem menor", text: "A caixa de mensagem tem cerca de metade da altura, com o botão + ao lado do texto." },
         ],
         more: ["Se uma dica abrir quando você começar a digitar, suas primeiras palavras agora ficam na caixa de mensagem.", "Em chats muito longos, as mensagens anteriores carregam mais rápido."],
@@ -277,6 +283,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Apps en bestanden openen nu naast de chat, en het berichtvak neemt minder ruimte in.",
         highlights: [
           { title: "Naast je chat", text: "Als het venster breed genoeg is, openen apps en bestanden naast de chat. In een kleiner venster openen ze eroverheen, en je kunt nog steeds naar Stella typen." },
+          { title: "Je bestanden in één oogopslag", text: "Bestanden heeft nu een eigen pagina, met je foto’s, video’s en documenten in een raster. Doorzoek ze of kies bovenaan een type." },
           { title: "Een kleiner berichtvak", text: "Het berichtvak is ongeveer half zo hoog, met de +-knop naast je tekst." },
         ],
         more: ["Als er een tip opent terwijl je begint te typen, blijven je eerste woorden nu in het berichtvak staan.", "In heel lange chats laden eerdere berichten sneller."],
@@ -286,6 +293,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Приложения и файлы теперь открываются рядом с чатом, а поле сообщения занимает меньше места.",
         highlights: [
           { title: "Рядом с чатом", text: "Если окно достаточно широкое, приложения и файлы открываются рядом с чатом. В окне поменьше они открываются поверх него, и вы по-прежнему можете писать Stella." },
+          { title: "Все файлы сразу на виду", text: "У раздела «Файлы» теперь своя страница: изображения, видео и документы показаны сеткой. Ищите среди них или выберите тип вверху." },
           { title: "Поле сообщения стало меньше", text: "Поле сообщения примерно вдвое ниже, а кнопка + находится рядом с текстом." },
         ],
         more: ["Если подсказка открывается, когда вы начинаете печатать, первые слова теперь остаются в поле сообщения.", "В очень длинных чатах предыдущие сообщения загружаются быстрее."],
@@ -295,6 +303,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "アプリやファイルがチャットの横に開くようになり、メッセージ欄も小さくなりました。",
         highlights: [
           { title: "チャットの横に", text: "ウィンドウに十分な幅があるときは、アプリやファイルがチャットの横に開きます。小さいウィンドウではチャットの上に開き、そのままStellaに入力できます。" },
+          { title: "ファイルをひと目で", text: "ファイルが専用のページになり、画像、動画、書類がグリッドで並びます。検索したり、上部で種類を選んだりできます。" },
           { title: "小さくなったメッセージ欄", text: "メッセージ欄の高さが約半分になり、+ボタンは文字の横に移りました。" },
         ],
         more: ["入力し始めたときにヒントが開いても、最初の言葉がメッセージ欄に残るようになりました。", "とても長いチャットで、以前のメッセージが速く読み込まれます。"],
@@ -304,6 +313,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "应用和文件现在会在聊天旁边打开，消息框占用的空间也更小。",
         highlights: [
           { title: "就在聊天旁边", text: "窗口足够宽时，应用和文件会在聊天旁边打开。窗口较小时，它们会在聊天上方打开，你仍然可以给 Stella 输入消息。" },
+          { title: "文件一目了然", text: "文件现在有了自己的页面，图片、视频和文档以网格显示。你可以搜索，也可以在顶部选择类型。" },
           { title: "更小的消息框", text: "消息框的高度约为原来的一半，+ 按钮就在文字旁边。" },
         ],
         more: ["开始输入时如果弹出提示，你最先输入的内容现在会留在消息框里。", "在很长的聊天中，较早的消息加载得更快。"],
@@ -313,6 +323,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "應用程式和檔案現在會在聊天旁邊開啟，訊息框佔用的空間也更小。",
         highlights: [
           { title: "就在聊天旁邊", text: "視窗夠寬時，應用程式和檔案會在聊天旁邊開啟。視窗較小時，它們會在聊天上方開啟，你仍然可以輸入訊息給 Stella。" },
+          { title: "檔案一目了然", text: "檔案現在有了自己的頁面，圖片、影片和文件以格狀顯示。你可以搜尋，也可以在頂端選擇類型。" },
           { title: "更小的訊息框", text: "訊息框的高度約為原來的一半，+ 按鈕就在文字旁邊。" },
         ],
         more: ["開始輸入時如果跳出提示，你最先輸入的內容現在會留在訊息框裡。", "在很長的聊天中，較早的訊息載入得更快。"],
@@ -322,6 +333,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "이제 앱과 파일이 채팅 옆에 열리고, 메시지 입력창이 차지하는 공간도 줄었습니다.",
         highlights: [
           { title: "채팅 바로 옆에", text: "창이 충분히 넓으면 앱과 파일이 채팅 옆에 열립니다. 창이 작으면 채팅 위에 열리며, 그대로 Stella에게 입력할 수 있습니다." },
+          { title: "한눈에 보는 파일", text: "이제 파일에 전용 페이지가 생겨 사진, 동영상, 문서가 격자로 표시됩니다. 검색하거나 위쪽에서 종류를 고르세요." },
           { title: "더 작아진 메시지 입력창", text: "메시지 입력창의 높이가 절반 정도로 줄었고, + 버튼은 글 옆에 있습니다." },
         ],
         more: ["입력을 시작할 때 팁이 열려도 이제 처음 입력한 말이 메시지 입력창에 남습니다.", "아주 긴 채팅에서 이전 메시지가 더 빨리 불러와집니다."],
@@ -331,6 +343,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Aplikacje i pliki otwierają się teraz obok czatu, a pole wiadomości zajmuje mniej miejsca.",
         highlights: [
           { title: "Obok czatu", text: "Gdy okno jest wystarczająco szerokie, aplikacje i pliki otwierają się obok czatu. W mniejszym oknie otwierają się nad nim, a Ty nadal możesz pisać do Stelli." },
+          { title: "Twoje pliki na pierwszy rzut oka", text: "Pliki mają teraz własną stronę, na której zdjęcia, filmy i dokumenty są ułożone w siatkę. Przeszukuj je lub wybierz typ u góry." },
           { title: "Mniejsze pole wiadomości", text: "Pole wiadomości jest o mniej więcej połowę niższe, a przycisk + znajduje się obok tekstu." },
         ],
         more: ["Jeśli wskazówka otworzy się, gdy zaczynasz pisać, pierwsze słowa zostają teraz w polu wiadomości.", "W bardzo długich czatach wcześniejsze wiadomości wczytują się szybciej."],
@@ -340,6 +353,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Appar och filer öppnas nu bredvid chatten, och meddelanderutan tar mindre plats.",
         highlights: [
           { title: "Bredvid chatten", text: "När fönstret är tillräckligt brett öppnas appar och filer bredvid chatten. I ett mindre fönster öppnas de ovanpå den, och du kan fortfarande skriva till Stella." },
+          { title: "Dina filer i en överblick", text: "Filer har nu en egen sida med dina bilder, videor och dokument i ett rutnät. Sök bland dem eller välj en typ högst upp." },
           { title: "En mindre meddelanderuta", text: "Meddelanderutan är ungefär hälften så hög, med +-knappen bredvid texten." },
         ],
         more: ["Om ett tips öppnas när du börjar skriva stannar dina första ord nu kvar i meddelanderutan.", "I mycket långa chattar läses tidigare meddelanden in snabbare."],
@@ -349,6 +363,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Apper og filer åpnes nå ved siden av chatten, og meldingsfeltet tar mindre plass.",
         highlights: [
           { title: "Ved siden av chatten", text: "Når vinduet er bredt nok, åpnes apper og filer ved siden av chatten. I et mindre vindu åpnes de over den, og du kan fortsatt skrive til Stella." },
+          { title: "Filene dine med ett blikk", text: "Filer har nå sin egen side, med bildene, videoene og dokumentene dine i et rutenett. Søk i dem, eller velg en type øverst." },
           { title: "Et mindre meldingsfelt", text: "Meldingsfeltet er omtrent halvparten så høyt, med +-knappen ved siden av teksten." },
         ],
         more: ["Hvis et tips åpnes når du begynner å skrive, blir de første ordene nå stående i meldingsfeltet.", "I svært lange chatter lastes tidligere meldinger inn raskere."],
@@ -358,6 +373,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Apps og filer åbner nu ved siden af chatten, og beskedfeltet fylder mindre.",
         highlights: [
           { title: "Ved siden af chatten", text: "Når vinduet er bredt nok, åbner apps og filer ved siden af chatten. I et mindre vindue åbner de oven på den, og du kan stadig skrive til Stella." },
+          { title: "Dine filer på et øjeblik", text: "Filer har nu sin egen side med dine billeder, videoer og dokumenter i et gitter. Søg i dem, eller vælg en type øverst." },
           { title: "Et mindre beskedfelt", text: "Beskedfeltet er cirka halvt så højt, med +-knappen ved siden af teksten." },
         ],
         more: ["Hvis et tip åbner, når du begynder at skrive, bliver dine første ord nu i beskedfeltet.", "I meget lange chats indlæses tidligere beskeder hurtigere."],
@@ -367,6 +383,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Apit ja tiedostot avautuvat nyt chatin viereen, ja viestikenttä vie vähemmän tilaa.",
         highlights: [
           { title: "Chatin vieressä", text: "Kun ikkuna on tarpeeksi leveä, apit ja tiedostot avautuvat chatin viereen. Pienemmässä ikkunassa ne avautuvat sen päälle, ja voit silti kirjoittaa Stellalle." },
+          { title: "Tiedostosi yhdellä silmäyksellä", text: "Tiedostoilla on nyt oma sivu, jolla kuvasi, videosi ja asiakirjasi näkyvät ruudukossa. Hae niistä tai valitse tyyppi yläreunasta." },
           { title: "Pienempi viestikenttä", text: "Viestikenttä on noin puolet matalampi, ja +-painike on tekstin vieressä." },
         ],
         more: ["Jos vinkki avautuu, kun alat kirjoittaa, ensimmäiset sanasi jäävät nyt viestikenttään.", "Hyvin pitkissä chateissa aiemmat viestit latautuvat nopeammin."],
@@ -376,6 +393,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Aplikace a soubory se teď otevírají vedle chatu a pole pro zprávu zabírá méně místa.",
         highlights: [
           { title: "Vedle chatu", text: "Když je okno dost široké, aplikace a soubory se otevřou vedle chatu. V menším okně se otevřou přes něj a Stelle můžete psát dál." },
+          { title: "Vaše soubory na první pohled", text: "Soubory teď mají vlastní stránku, kde jsou vaše obrázky, videa a dokumenty v mřížce. Hledejte v nich, nebo nahoře vyberte typ." },
           { title: "Menší pole pro zprávu", text: "Pole pro zprávu je zhruba poloviční na výšku a tlačítko + je vedle textu." },
         ],
         more: ["Když se při začátku psaní otevře tip, první slova teď zůstanou v poli pro zprávu.", "Ve velmi dlouhých chatech se dřívější zprávy načítají rychleji."],
@@ -385,6 +403,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Οι εφαρμογές και τα αρχεία ανοίγουν πλέον δίπλα στη συνομιλία και το πλαίσιο μηνύματος πιάνει λιγότερο χώρο.",
         highlights: [
           { title: "Δίπλα στη συνομιλία", text: "Όταν το παράθυρο είναι αρκετά πλατύ, οι εφαρμογές και τα αρχεία ανοίγουν δίπλα στη συνομιλία. Σε μικρότερο παράθυρο ανοίγουν πάνω της, και μπορείτε ακόμη να γράφετε στη Stella." },
+          { title: "Τα αρχεία σας με μια ματιά", text: "Τα Αρχεία έχουν πλέον δική τους σελίδα, με τις εικόνες, τα βίντεο και τα έγγραφά σας σε πλέγμα. Αναζητήστε ή επιλέξτε έναν τύπο στο επάνω μέρος." },
           { title: "Μικρότερο πλαίσιο μηνύματος", text: "Το πλαίσιο μηνύματος έχει περίπου το μισό ύψος, με το κουμπί + δίπλα στο κείμενο." },
         ],
         more: ["Αν ανοίξει μια συμβουλή την ώρα που αρχίζετε να γράφετε, οι πρώτες λέξεις μένουν πλέον στο πλαίσιο μηνύματος.", "Σε πολύ μεγάλες συνομιλίες, τα παλαιότερα μηνύματα φορτώνουν πιο γρήγορα."],
@@ -394,6 +413,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Uygulamalar ve dosyalar artık sohbetin yanında açılıyor, mesaj kutusu da daha az yer kaplıyor.",
         highlights: [
           { title: "Sohbetin yanında", text: "Pencere yeterince genişse uygulamalar ve dosyalar sohbetin yanında açılır. Daha küçük bir pencerede sohbetin üzerinde açılırlar ve Stella’ya yazmaya devam edebilirsiniz." },
+          { title: "Dosyalarınız bir bakışta", text: "Dosyalar’ın artık kendi sayfası var; resimleriniz, videolarınız ve belgeleriniz ızgara halinde görünüyor. Arama yapın ya da üstten bir tür seçin." },
           { title: "Daha küçük mesaj kutusu", text: "Mesaj kutusunun yüksekliği yaklaşık yarıya indi, + düğmesi de metnin yanında." },
         ],
         more: ["Yazmaya başladığınızda bir ipucu açılırsa ilk kelimeleriniz artık mesaj kutusunda kalıyor.", "Çok uzun sohbetlerde önceki mesajlar daha hızlı yükleniyor."],
@@ -403,6 +423,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Aplicațiile și fișierele se deschid acum lângă chat, iar caseta de mesaj ocupă mai puțin loc.",
         highlights: [
           { title: "Lângă chat", text: "Când fereastra e destul de lată, aplicațiile și fișierele se deschid lângă chat. Într-o fereastră mai mică se deschid peste el, iar tu poți scrie în continuare Stellei." },
+          { title: "Fișierele tale dintr-o privire", text: "Fișiere are acum propria pagină, cu imaginile, videoclipurile și documentele tale într-o grilă. Caută printre ele sau alege un tip în partea de sus." },
           { title: "O casetă de mesaj mai mică", text: "Caseta de mesaj are cam jumătate din înălțime, cu butonul + lângă text." },
         ],
         more: ["Dacă se deschide un sfat când începi să scrii, primele cuvinte rămân acum în caseta de mesaj.", "În chaturile foarte lungi, mesajele anterioare se încarcă mai repede."],
@@ -412,6 +433,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Az appok és a fájlok mostantól a csevegés mellett nyílnak meg, az üzenetmező pedig kevesebb helyet foglal.",
         highlights: [
           { title: "A csevegés mellett", text: "Ha az ablak elég széles, az appok és a fájlok a csevegés mellett nyílnak meg. Kisebb ablakban fölötte jelennek meg, és továbbra is írhatsz Stellának." },
+          { title: "A fájljaid egy pillantásra", text: "A Fájlok mostantól külön oldalt kapott, ahol a képeid, videóid és dokumentumaid rácsban láthatók. Keress köztük, vagy válassz típust felül." },
           { title: "Kisebb üzenetmező", text: "Az üzenetmező nagyjából fele olyan magas, a + gomb pedig a szöveg mellett van." },
         ],
         more: ["Ha gépelés kezdetén megnyílik egy tipp, az első szavaid mostantól az üzenetmezőben maradnak.", "A nagyon hosszú csevegésekben gyorsabban töltődnek be a korábbi üzenetek."],
@@ -421,6 +443,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "تُفتح التطبيقات والملفات الآن بجانب المحادثة، ويشغل مربع الرسالة مساحة أقل.",
         highlights: [
           { title: "بجانب محادثتك", text: "عندما تكون النافذة عريضة بما يكفي، تُفتح التطبيقات والملفات بجانب المحادثة. وفي نافذة أصغر تُفتح فوقها، ويمكنك مواصلة الكتابة إلى Stella." },
+          { title: "ملفاتك في لمحة", text: "أصبح للملفات صفحة خاصة بها، تعرض صورك ومقاطع الفيديو والمستندات في شبكة. ابحث فيها أو اختر نوعًا من الأعلى." },
           { title: "مربع رسالة أصغر", text: "أصبح ارتفاع مربع الرسالة نحو النصف، والزر + بجانب النص." },
         ],
         more: ["إذا ظهرت نصيحة عند بدء الكتابة، تبقى كلماتك الأولى الآن في مربع الرسالة.", "في المحادثات الطويلة جدًا، تُحمَّل الرسائل السابقة أسرع."],
@@ -430,6 +453,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "אפליקציות וקבצים נפתחים עכשיו לצד הצ׳אט, ותיבת ההודעה תופסת פחות מקום.",
         highlights: [
           { title: "לצד הצ׳אט", text: "כשהחלון רחב מספיק, אפליקציות וקבצים נפתחים לצד הצ׳אט. בחלון קטן יותר הם נפתחים מעליו, ועדיין אפשר לכתוב ל-Stella." },
+          { title: "הקבצים שלך במבט אחד", text: "לקבצים יש עכשיו עמוד משלהם, עם התמונות, הסרטונים והמסמכים שלך ברשת. אפשר לחפש בהם או לבחור סוג בחלק העליון." },
           { title: "תיבת הודעה קטנה יותר", text: "גובה תיבת ההודעה הוא בערך חצי, והכפתור + נמצא לצד הטקסט." },
         ],
         more: ["אם נפתח טיפ כשמתחילים להקליד, המילים הראשונות נשארות עכשיו בתיבת ההודעה.", "בצ׳אטים ארוכים מאוד, הודעות קודמות נטענות מהר יותר."],
@@ -439,6 +463,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "ऐप और फ़ाइलें अब चैट के बगल में खुलती हैं, और संदेश बॉक्स कम जगह लेता है।",
         highlights: [
           { title: "आपकी चैट के बगल में", text: "विंडो काफ़ी चौड़ी हो तो ऐप और फ़ाइलें चैट के बगल में खुलती हैं। छोटी विंडो में वे चैट के ऊपर खुलती हैं, और आप तब भी Stella को लिख सकते हैं।" },
+          { title: "आपकी फ़ाइलें एक नज़र में", text: "फ़ाइलों का अब अपना पेज है, जहाँ आपकी तस्वीरें, वीडियो और दस्तावेज़ ग्रिड में दिखते हैं। उनमें खोजें या ऊपर से कोई प्रकार चुनें।" },
           { title: "छोटा संदेश बॉक्स", text: "संदेश बॉक्स की ऊँचाई अब लगभग आधी है, और + बटन आपके टेक्स्ट के बगल में है।" },
         ],
         more: ["टाइप करना शुरू करते समय कोई सुझाव खुले, तो आपके पहले शब्द अब संदेश बॉक्स में बने रहते हैं।", "बहुत लंबी चैट में पुराने संदेश तेज़ी से लोड होते हैं।"],
@@ -448,6 +473,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Aplikasi dan file kini terbuka di samping chat, dan kotak pesan memakai lebih sedikit ruang.",
         highlights: [
           { title: "Di samping chat", text: "Jika jendela cukup lebar, aplikasi dan file terbuka di samping chat. Di jendela yang lebih kecil, keduanya terbuka di atas chat, dan Anda tetap bisa mengetik ke Stella." },
+          { title: "File Anda sekilas pandang", text: "File kini punya halaman sendiri, dengan gambar, video, dan dokumen Anda dalam bentuk kisi. Cari di dalamnya, atau pilih jenis di bagian atas." },
           { title: "Kotak pesan yang lebih kecil", text: "Tinggi kotak pesan kini sekitar setengahnya, dengan tombol + di samping teks." },
         ],
         more: ["Jika tips terbuka saat Anda mulai mengetik, kata-kata pertama Anda kini tetap ada di kotak pesan.", "Di chat yang sangat panjang, pesan sebelumnya dimuat lebih cepat."],
@@ -457,6 +483,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "ตอนนี้แอปและไฟล์จะเปิดข้างแชต และช่องข้อความใช้พื้นที่น้อยลง",
         highlights: [
           { title: "ข้างแชตของคุณ", text: "เมื่อหน้าต่างกว้างพอ แอปและไฟล์จะเปิดข้างแชต ในหน้าต่างที่เล็กกว่าจะเปิดทับบนแชต และคุณยังพิมพ์ถึง Stella ได้" },
+          { title: "เห็นไฟล์ของคุณได้ในพริบตา", text: "ตอนนี้ไฟล์มีหน้าของตัวเอง แสดงรูปภาพ วิดีโอ และเอกสารของคุณเป็นตาราง ค้นหาหรือเลือกประเภทที่ด้านบนได้" },
           { title: "ช่องข้อความเล็กลง", text: "ช่องข้อความเตี้ยลงราวครึ่งหนึ่ง โดยมีปุ่ม + อยู่ข้างข้อความ" },
         ],
         more: ["หากมีเคล็ดลับเปิดขึ้นตอนคุณเริ่มพิมพ์ คำแรกๆ ของคุณจะยังอยู่ในช่องข้อความ", "ในแชตที่ยาวมาก ข้อความก่อนหน้าจะโหลดเร็วขึ้น"],
@@ -466,6 +493,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Ứng dụng và tệp giờ mở cạnh cuộc trò chuyện, và ô tin nhắn chiếm ít chỗ hơn.",
         highlights: [
           { title: "Ngay cạnh cuộc trò chuyện", text: "Khi cửa sổ đủ rộng, ứng dụng và tệp mở cạnh cuộc trò chuyện. Trong cửa sổ nhỏ hơn, chúng mở đè lên trên, và bạn vẫn có thể nhắn cho Stella." },
+          { title: "Xem nhanh các tệp của bạn", text: "Tệp giờ có trang riêng, hiển thị ảnh, video và tài liệu của bạn dạng lưới. Hãy tìm kiếm hoặc chọn một loại ở phía trên." },
           { title: "Ô tin nhắn nhỏ hơn", text: "Ô tin nhắn chỉ còn cao khoảng một nửa, với nút + nằm cạnh phần chữ." },
         ],
         more: ["Nếu một mẹo hiện ra khi bạn bắt đầu gõ, những từ đầu tiên giờ vẫn nằm trong ô tin nhắn.", "Trong các cuộc trò chuyện rất dài, tin nhắn cũ tải nhanh hơn."],
