@@ -135,7 +135,8 @@ export type IntegrationCalls = {
   };
   "integrations.finishConnect": {
     args: { connectCode: string };
-    result: { email: string };
+    /** `services`: ids of the Google services this account can use (`gmail`, `googlecalendar`, …). Added later; older servers omit it. */
+    result: { email: string; services?: string[] };
   };
   "integrations.setPrimaryAccount": {
     args: { id: string; account: string };

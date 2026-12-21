@@ -241,7 +241,22 @@ const googleCallback = async (request: Request, env: RouteEnv): Promise<Response
     return failed("Something went wrong. Try connecting again.", 500);
   }
   if (!response.ok) return failed(response.error.message, rpcErrorStatus(response.error.code));
-  const { email, connectCode } = response.value as { email: string; connectCode: string };
+  const outcome = response.value as
+    | { email: string; connectCode: string }
+    | { email: string; missing: { name?: string }; retryUrl: string };
+  if ("retryUrl" in outcome) {
+    const name = outcome.missing.name;
+    return googleResultPage(
+      false,
+      name ? `${name} wasn't ticked` : "Nothing was ticked",
+      name
+        ? `Google didn't give Stella access to ${name}, so nothing was connected. Sign in again and tick the ${name} box on Google's page.`
+        : "Google didn't give Stella access to any service, so nothing was connected. Sign in again and tick the boxes for what you want Stella to use.",
+      409,
+      { label: "Sign in again", href: outcome.retryUrl },
+    );
+  }
+  const { email, connectCode } = outcome;
   const claimCode = formatConnectCode(connectCode);
   return googleConnectCodePage(email, claimCode, connectClaimLinkFor(request.headers.get("user-agent"), claimCode));
 };

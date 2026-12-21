@@ -61,6 +61,8 @@ export const buildGoogleAuthorizationUrl = (args: {
   url.searchParams.set("scope", GOOGLE_OAUTH_SCOPES.join(" "));
   url.searchParams.set("state", args.state);
   url.searchParams.set("access_type", "offline");
+  // A returning account keeps what it granted before: the new token carries those scopes too.
+  url.searchParams.set("include_granted_scopes", "true");
   url.searchParams.set("prompt", "consent select_account");
   if (args.loginHint) url.searchParams.set("login_hint", args.loginHint);
   return url.toString();
@@ -1440,7 +1442,13 @@ export const gmailMessageText = messageBody;
 const escapeHtml = (value: string): string =>
   value.replace(/[&<>"']/gu, (char) => `&#${char.charCodeAt(0)};`);
 
-export const googleResultPage = (success: boolean, title: string, message: string, status: number): Response =>
+export const googleResultPage = (
+  success: boolean,
+  title: string,
+  message: string,
+  status: number,
+  action?: { label: string; href: string },
+): Response =>
   new Response(
     `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title>
@@ -1450,8 +1458,9 @@ export const googleResultPage = (success: boolean, title: string, message: strin
   .icon { font-size: 4rem; color: ${success ? "#22c55e" : "#ef4444"}; margin-bottom: 1rem; }
   h1 { font-size: 1.5rem; margin-bottom: 0.5rem; }
   p { color: #a3a3a3; line-height: 1.6; margin: 0; }
+  a.open { display: inline-block; margin-top: 1.5rem; padding: .75rem 1.8rem; border-radius: 999px; background: #e5e5e5; color: #0a0a0a; font-weight: 600; text-decoration: none; }
 </style></head>
-<body><div class="card"><div class="icon">${success ? "&#10003;" : "&#10007;"}</div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p></div></body></html>`,
+<body><div class="card"><div class="icon">${success ? "&#10003;" : "&#10007;"}</div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${action ? `<a class="open" href="${escapeHtml(action.href)}">${escapeHtml(action.label)}</a>` : ""}</div></body></html>`,
     {
       status,
       headers: {
