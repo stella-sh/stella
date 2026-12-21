@@ -242,12 +242,18 @@ export class ThreadHistory extends DurableObject<Cloudflare.Env> {
         if (!internal && call?.scope !== "owner") throw unknownOperation(name);
         const value = call?.scope === "owner" ? await call.handler(ctx, args as never) : await internal!(ctx, args);
         if (adding || (moved && id.epoch > 0)) {
-          const at = pressed
-            ? Date.now() + 1_000
-            : append && !moved
-              ? packAt(ctx, ctx.now, Infinity)
-              : Date.now() + TAIL_MS;
-          if (((await ctx.storage.getAlarm()) ?? Infinity) > at) await ctx.storage.setAlarm(at);
+          const needsPack =
+            this.db.one("SELECT 1 FROM agent_log_records WHERE segment IS NULL AND revision IS NULL LIMIT 1") !== null ||
+            this.db.one("SELECT 1 FROM session_tail LIMIT 1") !== null ||
+            this.db.one("SELECT 1 FROM session_retired LIMIT 1") !== null;
+          if (needsPack) {
+            const at = pressed
+              ? Date.now() + 1_000
+              : append && !moved
+                ? packAt(ctx, ctx.now, Infinity)
+                : Date.now() + TAIL_MS;
+            if (((await ctx.storage.getAlarm()) ?? Infinity) > at) await ctx.storage.setAlarm(at);
+          }
         }
         const response: RpcResponse = { ok: true, value: value ?? null };
         if (!append) return { response };

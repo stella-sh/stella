@@ -16,10 +16,12 @@ import {
 } from "@stella/contracts/backend/agent-logs";
 import {
   answerOwnHistory,
+  HISTORY_SEARCH_LIMIT_MAX,
   historyReadFromEnd,
   historyReadRange,
   OWN_READ_RECORDS_MAX,
   withoutThinking,
+  type HistorySearchHit,
   type OwnHistoryRow,
 } from "@stella/contracts/history-search";
 import { array, json, literal, number, object, optional, string } from "../args.js";
@@ -520,6 +522,31 @@ type AppendResult = AgentLogCalls["agentLogs.append"]["result"];
 const isLarge = (record: AppendArgs["records"][number]): boolean =>
   record.role !== "checkpoint" && record.payloadJson.length > AGENT_LOG_RECORD_MAX_BYTES;
 
+/**
+ * Sealed non-checkpoint records go straight into R2 segments when doing so is strictly net-positive
+ * on Cloudflare billing (1 R2 PUT costs $4.50/M = 4.5 DO SQLite rows; skipping the later 4-row/record
+ * archive rewrite saves 4*N DO rows, so N >= 4 records is 3.5x net-positive, and >= 32 KB prevents
+ * SQLite bloat). Tiny 1-3 record batches stay inline to be packed up to 200-at-a-time by the archiver.
+ */
+const R2_DIRECT_MIN_RECORDS = 4;
+const R2_DIRECT_MIN_BYTES = 32 * 1024;
+
+const shouldPackToR2 = (record: AppendArgs["records"][number]): boolean =>
+  record.role !== "checkpoint" && record.revision === undefined;
+
+const shouldBatchToR2 = (records: AppendArgs["records"]): boolean => {
+  let sealedCount = 0;
+  let sealedBytes = 0;
+  for (const record of records) {
+    if (isLarge(record)) return true;
+    if (!shouldPackToR2(record)) continue;
+    sealedCount += 1;
+    sealedBytes += record.payloadJson.length;
+    if (sealedCount >= R2_DIRECT_MIN_RECORDS || sealedBytes >= R2_DIRECT_MIN_BYTES) return true;
+  }
+  return false;
+};
+
 const STAGE_ATTEMPTS = 3;
 
 const refuseMoved = (): never => {
@@ -671,39 +698,69 @@ const commitAppend = (
   return ctx.db.transaction ? ctx.db.transaction(write) : write();
 };
 
-const appendLarge = async (ctx: OwnerContext, args: AppendArgs): Promise<AppendResult> => {
+const appendWithR2 = async (ctx: OwnerContext, args: AppendArgs): Promise<AppendResult> => {
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
-  if (!bucket) throw new RpcError("UNAVAILABLE", "Agent sync can't store a large record right now. It will retry shortly.");
-  const prefix = ctx.historyPrefix ?? await agentLogsPrefix(ctx.ownerId);
+  if (!bucket) {
+    if (args.records.some(isLarge)) {
+      throw new RpcError("UNAVAILABLE", "Agent sync can't store a large record right now. It will retry shortly.");
+    }
+    return commitAppend(ctx, args)!;
+  }
+  const prefix = ctx.historyPrefix ?? (await agentLogsPrefix(ctx.ownerId));
   for (let attempt = 0; attempt < STAGE_ATTEMPTS; attempt += 1) {
     const held = readHolder(ctx.db, args.threadId);
     if (held && held.holder !== args.holder) refuseMoved();
     const plan = plannedSeqs(ctx.db, args.threadId, args.records);
     const keys = new Map<number, string>();
+    const uploadedKeys: string[] = [];
     let result: AppendResult | undefined;
     try {
+      // Pack all sealed non-checkpoint records in this append batch into ONE gzipped R2 segment
+      // (splitting only if a batch exceeds SEGMENT_MAX_BYTES, e.g. multiple >128KB records).
+      let batchRecords: Array<[number, string]> = [];
+      let batchIndices: number[] = [];
+      let batchBytes = 0;
+      const flushBatch = async (): Promise<void> => {
+        if (batchRecords.length === 0) return;
+        const first = batchRecords[0]![0];
+        const last = batchRecords[batchRecords.length - 1]![0];
+        const key = await segmentKey(prefix, args.threadId, first, last);
+        await verifiedSegment(bucket, key, { threadId: args.threadId, records: batchRecords });
+        uploadedKeys.push(key);
+        for (const idx of batchIndices) keys.set(idx, key);
+        batchRecords = [];
+        batchIndices = [];
+        batchBytes = 0;
+      };
       for (const [index, record] of args.records.entries()) {
         const seq = plan[index];
-        if (seq === undefined || !isLarge(record)) continue;
-        const key = await segmentKey(prefix, args.threadId, seq, seq);
-        keys.set(index, key);
-        await verifiedSegment(bucket, key, { threadId: args.threadId, records: [[seq, record.payloadJson]] });
+        if (seq === undefined || !shouldPackToR2(record)) continue;
+        if (batchRecords.length > 0 && batchBytes + record.payloadJson.length > SEGMENT_MAX_BYTES) {
+          await flushBatch();
+        }
+        batchRecords.push([seq, record.payloadJson]);
+        batchIndices.push(index);
+        batchBytes += record.payloadJson.length;
       }
+      await flushBatch();
       result = commitAppend(ctx, args, { plan, keys });
     } catch (error) {
-      if (keys.size > 0) await bucket.delete([...keys.values()]).catch(() => undefined);
+      if (uploadedKeys.length > 0) await bucket.delete(uploadedKeys).catch(() => undefined);
       throw error;
     }
     if (result) {
-      if (keys.size > 0) {
+      const largeCount = [...keys.keys()].filter((index) => isLarge(args.records[index]!)).length;
+      if (largeCount > 0) {
         log("info", "agent_log_large_records", {
-          records: keys.size,
-          chars: [...keys.keys()].reduce((sum, index) => sum + args.records[index]!.payloadJson.length, 0),
+          records: largeCount,
+          chars: [...keys.keys()]
+            .filter((index) => isLarge(args.records[index]!))
+            .reduce((sum, index) => sum + args.records[index]!.payloadJson.length, 0),
         });
       }
       return result;
     }
-    if (keys.size > 0) await bucket.delete([...keys.values()]).catch(() => undefined);
+    if (uploadedKeys.length > 0) await bucket.delete(uploadedKeys).catch(() => undefined);
   }
   throw new RpcError("UNAVAILABLE", "Agent sync is busy. It will retry shortly.");
 };
@@ -722,8 +779,15 @@ const append = async (ctx: OwnerContext, sent: AppendArgs): Promise<AppendResult
     { count: 1_200, windowMs: 60_000 },
     "Agent sync is going too fast. It will retry shortly.",
   );
-  const result = args.records.some(isLarge) ? await appendLarge(ctx, args) : commitAppend(ctx, args)!;
-  if (!ctx.historyPrefix) scheduleArchive(ctx, ctx.now + Math.min(AGENT_LOG_ARCHIVE_EVERY_MS, inlineMs(ctx) + AGENT_LOG_ARCHIVE_CONTINUE_MS));
+  const packToR2 = shouldBatchToR2(args.records);
+  const result = packToR2 ? await appendWithR2(ctx, args) : commitAppend(ctx, args)!;
+  const wroteInline =
+    !packToR2 ||
+    !ctx.env.CONVERSATION_ARCHIVE ||
+    args.records.some((r) => !shouldPackToR2(r) && r.role !== "checkpoint");
+  if (!ctx.historyPrefix && wroteInline) {
+    scheduleArchive(ctx, ctx.now + Math.min(AGENT_LOG_ARCHIVE_EVERY_MS, inlineMs(ctx) + AGENT_LOG_ARCHIVE_CONTINUE_MS));
+  }
   return result;
 };
 
@@ -738,10 +802,29 @@ const asRecord = (row: RecordRow): AgentLogRecord => ({
 
 type ReadArgs = AgentLogCalls["agentLogs.read"]["args"];
 
+const SEGMENT_PREFETCH_CONCURRENCY = 8;
+
+const prefetchSegments = async (
+  ctx: OwnerContext,
+  threadId: string,
+  keys: readonly string[],
+  cache: Map<string, Map<number, string>>,
+): Promise<void> => {
+  const missing = keys.filter((key) => !cache.has(key));
+  for (let i = 0; i < missing.length; i += SEGMENT_PREFETCH_CONCURRENCY) {
+    const slice = missing.slice(i, i + SEGMENT_PREFETCH_CONCURRENCY);
+    const loaded = await Promise.all(
+      slice.map(async (key) => [key, await segmentPayloads(ctx, threadId, key)] as const),
+    );
+    for (const [key, payloads] of loaded) cache.set(key, payloads);
+  }
+};
+
 const read = async (
   ctx: OwnerContext,
   args: ReadArgs,
   exact = false,
+  roles?: readonly string[],
 ): Promise<AgentLogCalls["agentLogs.read"]["result"]> => {
   const held = readHolder(ctx.db, args.threadId);
   let after = args.afterSeq;
@@ -763,25 +846,34 @@ const read = async (
     }
   }
   const limit = Math.min(args.limit ?? AGENT_LOG_READ_MAX_RECORDS, AGENT_LOG_READ_MAX_RECORDS);
-  const rows = ctx.db.all<RecordRow>(
-    `SELECT seq, record_key, role, payload_json, created_at, segment, revision FROM agent_log_records
-      WHERE thread_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?`,
-    args.threadId,
-    after,
-    limit + 1,
-  );
+  const rows =
+    roles && roles.length > 0
+      ? ctx.db.all<RecordRow>(
+          `SELECT seq, record_key, role, payload_json, created_at, segment, revision FROM agent_log_records
+            WHERE thread_id = ? AND seq > ? AND role IN (${roles.map(() => "?").join(", ")}) ORDER BY seq ASC LIMIT ?`, // sql-binds: roles is fixed 2-item literal
+          args.threadId,
+          after,
+          ...roles,
+          limit + 1,
+        )
+      : ctx.db.all<RecordRow>(
+          `SELECT seq, record_key, role, payload_json, created_at, segment, revision FROM agent_log_records
+            WHERE thread_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?`,
+          args.threadId,
+          after,
+          limit + 1,
+        );
   const page = rows.slice(0, limit);
   const segments = new Map<string, Map<number, string>>();
+  const uniqueSegments = [...new Set(page.flatMap((row) => (row.segment !== null ? [row.segment] : [])))];
+  if (uniqueSegments.length > 0) {
+    await prefetchSegments(ctx, args.threadId, uniqueSegments, segments);
+  }
   const records: AgentLogRecord[] = [];
   let bytes = 0;
   for (const row of page) {
     if (row.segment !== null) {
-      let payloads = segments.get(row.segment);
-      if (!payloads) {
-        payloads = await segmentPayloads(ctx, args.threadId, row.segment);
-        segments.set(row.segment, payloads);
-      }
-      const payload = payloads.get(row.seq);
+      const payload = segments.get(row.segment)?.get(row.seq);
       if (payload === undefined) throw historyMissing();
       row.payload_json = payload;
     }
@@ -798,7 +890,7 @@ const read = async (
   };
 };
 
-const HISTORY_RECORDS_MAX = 5_000;
+const SEARCHABLE_LOG_ROLES = ["user", "assistant"] as const;
 
 const historyRow = (record: AgentLogRecord): OwnHistoryRow | undefined => {
   if (record.role === "checkpoint") return undefined;
@@ -843,24 +935,55 @@ const threadHistory = async (
     : [];
   const query = historyReadRange(args.query, newest);
   const reading = query.op === "read" && typeof query.fromSeq === "number" && typeof query.toSeq === "number";
-  const total = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM agent_log_records WHERE thread_id = ?", args.threadId)?.n ?? 0;
-  let after = reading
-    ? Math.max(-1, (query.fromSeq as number) - 1)
-    : total > HISTORY_RECORDS_MAX
-      ? (ctx.db.one<{ seq: number }>(
-          "SELECT seq FROM agent_log_records WHERE thread_id = ? ORDER BY seq DESC LIMIT 1 OFFSET ?",
-          args.threadId,
-          HISTORY_RECORDS_MAX,
-        )?.seq ?? -1)
-      : -1;
+  // Search ALL messages of all time without silent truncation, keeping memory strictly bounded
+  // to one 2 MB page + at most 400 matched rows across pages (no unbounded full-thread RAM buffer).
+  let after = reading ? Math.max(-1, (query.fromSeq as number) - 1) : -1;
+  const SEARCH_MATCH_BUFFER_MAX = HISTORY_SEARCH_LIMIT_MAX * 4;
   const rows: OwnHistoryRow[] = [];
+  const exactMatches: OwnHistoryRow[] = [];
+  const relatedMatches: OwnHistoryRow[] = [];
+  const pageSearchQuery = reading
+    ? null
+    : {
+        ...query,
+        options: {
+          ...(query.options && typeof query.options === "object" ? (query.options as Record<string, unknown>) : {}),
+          limit: HISTORY_SEARCH_LIMIT_MAX,
+        },
+      };
   for (;;) {
-    const page = await read(ctx, { threadId: args.threadId, afterSeq: after }, true);
+    const page = await read(
+      ctx,
+      { threadId: args.threadId, afterSeq: after },
+      true,
+      reading ? undefined : SEARCHABLE_LOG_ROLES,
+    );
+    const pageRows: OwnHistoryRow[] = [];
     for (const record of page.records) {
       if (reading && record.seq > (query.toSeq as number)) break;
       if (!reading && record.role === "toolResult") continue;
       const row = historyRow(record);
-      if (row) rows.push(row);
+      if (row) pageRows.push(row);
+    }
+    if (reading) {
+      rows.push(...pageRows);
+    } else if (pageRows.length > 0 && pageSearchQuery) {
+      const hits = answerOwnHistory(pageRows, pageSearchQuery) as HistorySearchHit[];
+      if (hits.length > 0) {
+        const bySeq = new Map(pageRows.map((row) => [row.seq, row]));
+        for (const hit of hits) {
+          const row = bySeq.get(hit.seq);
+          if (!row) continue;
+          const target = hit.related ? relatedMatches : exactMatches;
+          if (target.length < SEARCH_MATCH_BUFFER_MAX) {
+            target.push(row);
+          } else {
+            // Keep both early and recent matches bounded without unbounded growth.
+            target.splice(Math.floor(SEARCH_MATCH_BUFFER_MAX / 2), 1);
+            target.push(row);
+          }
+        }
+      }
     }
     const last = page.records.at(-1)?.seq;
     if (page.complete || last === undefined || (reading && (last >= (query.toSeq as number) || rows.length > OWN_READ_RECORDS_MAX))) break;
@@ -870,8 +993,13 @@ const threadHistory = async (
     "SELECT MAX(created_at) AS at FROM agent_log_records WHERE thread_id = ?",
     args.threadId,
   )?.at;
+  const finalRows = reading
+    ? rows
+    : exactMatches.length >= HISTORY_SEARCH_LIMIT_MAX
+      ? exactMatches
+      : [...exactMatches, ...relatedMatches.slice(0, SEARCH_MATCH_BUFFER_MAX - exactMatches.length)];
   return {
-    result: answerOwnHistory(rows, query),
+    result: answerOwnHistory(finalRows, query),
     ...(held ? { holder: held.holder } : {}),
     ...(typeof syncedAt === "number" ? { syncedAt } : {}),
   };
