@@ -10,6 +10,7 @@ const CATCH_UP_QUIET_MS = 100;
 const CAUGHT_UP_MS = 250;
 const WORDS_BEHIND_MS = 900;
 const RETRY_MS = 900;
+const HUSH_MS = 60;
 const MAX_FAILURES = 4;
 
 const wordCount = (text: string): number => text.trim().split(/\s+/u).filter(Boolean).length;
@@ -183,7 +184,14 @@ export class LiveVoice {
             const words = unheard();
             if (words.trim()) speech();
             this.events.onPartial(spokenText(words));
-            if (this.gate.keepsListening) tick();
+            if (!this.gate.keepsListening) return;
+            // The last word lands after the person has already gone quiet: answer it while the gate is still deciding.
+            const said = spokenText(words);
+            if (said && said !== soon && signal().quietMs >= HUSH_MS) {
+              soon = said;
+              this.events.onSoon(said);
+            }
+            tick();
           },
           onFinalTranscript: (text) => {
             final = text;

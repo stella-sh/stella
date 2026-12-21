@@ -76,7 +76,8 @@ function Orb({ live }: { live: LiveState }) {
         },
         onPartial: (text) => {
           setPartial(text);
-          if (!text) setSpeaking(false);
+          if (text) control?.listening();
+          else setSpeaking(false);
         },
         onSoon: (text) => control?.anticipate(text),
         onHeard: (text, endedAt) => {

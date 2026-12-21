@@ -14,7 +14,7 @@ const FINAL =
 const TERMINAL = /terminal|iterm|warp|kitty|ghostty|alacritty/iu;
 
 /** Why an action needs the person's word first, as the thing they would be agreeing to. Null when it doesn't. */
-export function needsWord(scene: Scene, control: Control | null, key: string | null): string | null {
+export function needsWord(scene: Scene, control: Pick<Control, 'label' | 'editable'> | null, key: string | null): string | null {
   if (control && !control.editable) {
     const word = FINAL.exec(control.label);
     // A long label is a headline or a message that happens to hold the word, not the button that does it.

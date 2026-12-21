@@ -1082,7 +1082,7 @@
         "disclosure": {
           "sees": "Stella 能看到最前面的应用：其窗口的画面和其中的文字，包括输入框中的内容。绝不包括密码、验证码或银行卡号。",
           "hears": "麦克风会一直开启，直到你静音或停止。",
-          "sends": "Stella 看到和听到的内容会发送给 Stella 的 AI；如果你保存了自己的密钥，则会发送给 Fireworks。按两次 Esc 即可停止。"
+          "sends": "Stella 看到和听到的内容会发送给 Stella 的 AI；如果你保存了自己的密钥，则会发送给 Fireworks 或 OpenRouter。按两次 Esc 即可停止。"
         },
         "pill": {
           "starting": "正在开始…",

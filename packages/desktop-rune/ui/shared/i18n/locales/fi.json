@@ -1097,7 +1097,7 @@
         "disclosure": {
           "sees": "Stella näkee etualalla olevan sovelluksen: kuvan sen ikkunasta ja ikkunassa olevan tekstin, myös kenttien sisällön. Ei koskaan salasanoja, koodeja tai korttien numeroita.",
           "hears": "Mikrofoni pysyy auki, kunnes mykistät tai pysäytät sen.",
-          "sends": "Se, mitä Stella näkee ja kuulee, menee Stellan tekoälylle tai Fireworksille, jos olet tallentanut oman avaimesi. Pysäytä painamalla Esc kahdesti."
+          "sends": "Se, mitä Stella näkee ja kuulee, menee Stellan tekoälylle tai Fireworksille tai OpenRouterille, jos olet tallentanut oman avaimesi. Pysäytä painamalla Esc kahdesti."
         },
         "pill": {
           "starting": "Aloitetaan…",

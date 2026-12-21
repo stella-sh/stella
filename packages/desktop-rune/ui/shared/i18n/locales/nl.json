@@ -1097,7 +1097,7 @@
         "disclosure": {
           "sees": "Stella ziet de app op de voorgrond: een afbeelding van het venster en de tekst erin, ook wat er in de velden staat. Nooit wachtwoorden, codes of kaartnummers.",
           "hears": "De microfoon blijft open tot je hem dempt of stopt.",
-          "sends": "Wat Stella ziet en hoort gaat naar de AI van Stella, of naar Fireworks als je je eigen sleutel hebt bewaard. Druk twee keer op Esc om te stoppen."
+          "sends": "Wat Stella ziet en hoort gaat naar de AI van Stella, of naar Fireworks of OpenRouter als je je eigen sleutel hebt bewaard. Druk twee keer op Esc om te stoppen."
         },
         "pill": {
           "starting": "Starten…",

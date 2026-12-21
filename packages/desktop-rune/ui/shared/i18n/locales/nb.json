@@ -1097,7 +1097,7 @@
         "disclosure": {
           "sees": "Stella ser appen som ligger fremst: et bilde av vinduet og teksten i det, også det som står i feltene. Aldri passord, koder eller kortnumre.",
           "hears": "Mikrofonen er åpen til du demper eller stopper den.",
-          "sends": "Det Stella ser og hører, går til Stellas AI, eller til Fireworks hvis du har lagret din egen nøkkel. Trykk to ganger på Esc for å stoppe."
+          "sends": "Det Stella ser og hører, går til Stellas AI, eller til Fireworks eller OpenRouter hvis du har lagret din egen nøkkel. Trykk to ganger på Esc for å stoppe."
         },
         "pill": {
           "starting": "Starter…",

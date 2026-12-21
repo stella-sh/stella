@@ -141,7 +141,7 @@ export function readScene(snapshot: SnapshotDocument): Scene {
     title,
     text,
     controls,
-    thin: controls.length < 5 || words < 60,
+    thin: controls.length < 5 || (words < 60 && controls.length < 9),
     stamp: Bun.hash(text).toString(36),
   };
 }

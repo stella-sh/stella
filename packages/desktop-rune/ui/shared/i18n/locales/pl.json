@@ -1127,7 +1127,7 @@
         "disclosure": {
           "sees": "Stella widzi aplikację na pierwszym planie: obraz jej okna i tekst w nim, także zawartość pól. Nigdy haseł, kodów ani numerów kart.",
           "hears": "Mikrofon pozostaje włączony, dopóki go nie wyciszysz lub nie zatrzymasz.",
-          "sends": "To, co Stella widzi i słyszy, trafia do AI Stelli albo do Fireworks, jeśli masz zapisany własny klucz. Naciśnij dwukrotnie Esc, aby zatrzymać."
+          "sends": "To, co Stella widzi i słyszy, trafia do AI Stelli albo do Fireworks lub OpenRouter, jeśli masz zapisany własny klucz. Naciśnij dwukrotnie Esc, aby zatrzymać."
         },
         "pill": {
           "starting": "Uruchamianie…",

@@ -1103,7 +1103,7 @@
         "disclosure": {
           "sees": "Stella ve la app que está delante: una imagen de su ventana y el texto que contiene, incluido el de sus campos. Nunca contraseñas, códigos ni números de tarjeta.",
           "hears": "El micrófono sigue abierto hasta que lo silencies o lo detengas.",
-          "sends": "Lo que Stella ve y oye va a la IA de Stella, o a Fireworks si has guardado tu propia clave. Pulsa Esc dos veces para detener."
+          "sends": "Lo que Stella ve y oye va a la IA de Stella, o a Fireworks u OpenRouter si has guardado tu propia clave. Pulsa Esc dos veces para detener."
         },
         "pill": {
           "starting": "Iniciando…",

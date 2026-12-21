@@ -1097,7 +1097,7 @@
         "disclosure": {
           "sees": "Stella öndeki uygulamayı görür: penceresinin görüntüsünü ve alanlarında yazanlar dahil içindeki metni. Parolaları, kodları veya kart numaralarını asla görmez.",
           "hears": "Mikrofon, siz kapatana veya durdurana kadar açık kalır.",
-          "sends": "Stella’nın gördükleri ve duydukları Stella’nın yapay zekâsına, kendi anahtarınızı kaydettiyseniz Fireworks’e gider. Durdurmak için Esc’ye iki kez basın."
+          "sends": "Stella’nın gördükleri ve duydukları Stella’nın yapay zekâsına, kendi anahtarınızı kaydettiyseniz Fireworks veya OpenRouter’a gider. Durdurmak için Esc’ye iki kez basın."
         },
         "pill": {
           "starting": "Başlatılıyor…",

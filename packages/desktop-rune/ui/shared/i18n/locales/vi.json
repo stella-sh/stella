@@ -1082,7 +1082,7 @@
         "disclosure": {
           "sees": "Stella nhìn thấy ứng dụng ở phía trước: hình ảnh cửa sổ và văn bản trong đó, kể cả nội dung trong các ô nhập. Không bao giờ thấy mật khẩu, mã xác minh hay số thẻ.",
           "hears": "Micrô vẫn mở cho đến khi bạn tắt tiếng hoặc dừng.",
-          "sends": "Những gì Stella thấy và nghe được gửi tới AI của Stella, hoặc tới Fireworks nếu bạn đã lưu khóa riêng. Nhấn Esc hai lần để dừng."
+          "sends": "Những gì Stella thấy và nghe được gửi tới AI của Stella, hoặc tới Fireworks hoặc OpenRouter nếu bạn đã lưu khóa riêng. Nhấn Esc hai lần để dừng."
         },
         "pill": {
           "starting": "Đang bắt đầu…",

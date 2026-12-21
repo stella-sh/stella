@@ -1097,7 +1097,7 @@
         "disclosure": {
           "sees": "Stella sieht die App im Vordergrund: ein Bild ihres Fensters und den Text darin, auch den Inhalt der Felder. Niemals Passwörter, Codes oder Kartennummern.",
           "hears": "Das Mikrofon bleibt offen, bis du es stummschaltest oder stoppst.",
-          "sends": "Was Stella sieht und hört, geht an die KI von Stella oder an Fireworks, wenn du deinen eigenen Schlüssel gespeichert hast. Drücke zweimal Esc, um zu stoppen."
+          "sends": "Was Stella sieht und hört, geht an die KI von Stella oder an Fireworks oder OpenRouter, wenn du deinen eigenen Schlüssel gespeichert hast. Drücke zweimal Esc, um zu stoppen."
         },
         "pill": {
           "starting": "Wird gestartet…",

@@ -5,6 +5,7 @@ import { createBrain, type Answer, type Complete } from './brain.js';
 import type { Command, Point, Target } from './commands.js';
 import { FireworksError } from './fireworks.js';
 import { LiveHelperError, openHelper, type HelperAction, type LiveHelper } from './helper.js';
+import { locate } from './locate.js';
 import { clickAt, dragBetween, typeInto, type MouseTarget } from './keys.js';
 import { agrees, gaveWord, kindOf, needsWord, offLimits, repeats } from './risk.js';
 import { readScene, type Control, type Scene } from './scene.js';
@@ -29,6 +30,7 @@ type Ahead = { text: string; seen: Seen; abort: AbortController; answer: Answer 
 const MAX_STEPS = 240;
 const MAX_STILL = 5;
 const FRESH_MS = 1_600;
+const REFRESH_MS = 700;
 const SETTLE_MS = 420;
 const PRESS_MS = 110;
 const PICTURE_MS = 900;
@@ -56,6 +58,7 @@ const OFF: LiveState = {
 const STOP = /^(?:(?:stella|hey stella|ok|okay|please|no)[, ]+)*(?:stop|stop it|stop that|stop now|stop stop|pause|cancel|cancel that|never ?mind|hold on|wait|wait wait)[.!… ]*$/iu;
 const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const middle = (r: LiveRect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+const isSeen = (at: Target): at is { seen: string } => 'seen' in at;
 const isControl = (at: Target): at is { control: number } => 'control' in at;
 
 /** A stream that can be read from its start after it began. */
@@ -204,7 +207,7 @@ export function createLiveSession(options: LiveSessionOptions) {
   // ---- Carrying out ----
 
   const controlAt = (scene: Scene, at: Target): Control | null => (isControl(at) ? (scene.controls[at.control - 1] ?? null) : null);
-  const spot = (scene: Scene, at: Target): { x: number; y: number } | null => {
+  const spot = (scene: Scene, at: Exclude<Target, { seen: string }>): { x: number; y: number } | null => {
     if (isControl(at)) {
       const control = scene.controls[at.control - 1];
       if (!control) return null;
@@ -250,7 +253,7 @@ export function createLiveSession(options: LiveSessionOptions) {
   /** An arrow or an outline is about the screen as it was; what is kept in view (scores, lists) stays. */
   const lasting = () => (state.marks.some((m) => m.kind === 'point' || m.kind === 'box') ? state.marks.filter((m) => m.kind !== 'point' && m.kind !== 'box') : state.marks);
 
-  const held = (scene: Scene, control: Control | null, key: string | null): string | null => {
+  const held = (scene: Scene, control: Pick<Control, 'label' | 'editable'> | null, key: string | null): string | null => {
     const what = needsWord(scene, control, key);
     if (!what) return null;
     const kind = kindOf(what) ?? what;
@@ -264,21 +267,32 @@ export function createLiveSession(options: LiveSessionOptions) {
     return `not done: "${what}" can't be undone or reaches other people. Ask them first, naming exactly what will happen.`;
   };
 
+  /** Turns "the green circle" into its place in the window as it looks now. */
+  async function settleOn(at: Target, scene: Scene, picture: string | undefined): Promise<{ at: Exclude<Target, { seen: string }>; words: string } | null> {
+    if (!isSeen(at)) return { at, words: '' };
+    const shown = picture ?? (await photograph(scene.snapshot.pid));
+    return shown ? locate(options.complete(), at.seen, shown, life.signal) : null;
+  }
+
   /** Does one command. Gives back what the model should know about it, or null when it simply worked. */
-  async function perform(command: Command, scene: Scene): Promise<string | null> {
+  async function perform(command: Command, scene: Scene, picture?: string): Promise<string | null> {
     switch (command.verb) {
       case 'click':
       case 'double':
       case 'right': {
-        const to = spot(scene, command.at);
-        if (!to) return 'no such control';
+        const placed = await settleOn(command.at, scene, picture);
+        const to = placed && spot(scene, placed.at);
+        if (!to) return isSeen(command.at) ? `can't see ${command.at.seen} in this window` : 'no such control';
         const control = controlAt(scene, command.at) ?? under(scene, to);
-        const stop = command.verb === 'right' ? null : held(scene, control, null);
+        // Something painted has no label of its own, so what is written on it and what it was called stand in for one.
+        const labels = isSeen(command.at) ? [placed.words, command.at.seen].map((label) => ({ label, editable: false })) : [];
+        const final = [control, ...labels].find((named) => named && needsWord(scene, named, null)) ?? null;
+        const stop = command.verb === 'right' ? null : held(scene, final, null);
         if (stop) return stop;
         await glide(to, true);
         const how = { clickCount: command.verb === 'double' ? 2 : 1, mouseButton: command.verb === 'right' ? ('right' as const) : ('left' as const) };
-        const named = controlAt(scene, command.at);
-        if (named) await act(scene, { kind: 'click', ref: named.ref, ...how }, named.editable);
+        const known = controlAt(scene, command.at);
+        if (known) await act(scene, { kind: 'click', ref: known.ref, ...how }, known.editable);
         else {
           const window = mouseIn(scene);
           if (!window) return 'no window to click in';
@@ -346,8 +360,9 @@ export function createLiveSession(options: LiveSessionOptions) {
       case 'point':
       case 'box': {
         const control = controlAt(scene, command.at);
-        const at = spot(scene, command.at);
-        if (!at) return 'no such control';
+        const placed = await settleOn(command.at, scene, picture);
+        const at = placed && spot(scene, placed.at);
+        if (!at) return isSeen(command.at) ? `can't see ${command.at.seen} in this window` : 'no such control';
         mark({ id: `m${++markIds}`, kind: command.verb, rect: control?.frame ?? { x: at.x - 14, y: at.y - 14, width: 28, height: 28 }, text: command.text });
         return null;
       }
@@ -534,7 +549,7 @@ export function createLiveSession(options: LiveSessionOptions) {
           if (!draws) emit({ status: 'acting', marks: lasting() });
           byEye = 'at' in command && command.at !== null && typeof command.at === 'object' && !isControl(command.at) && !draws;
           typed = command.verb === 'type';
-          const problem = await perform(command, view.scene);
+          const problem = await perform(command, view.scene, acted ? undefined : view.picture);
           if (problem) {
             results.push(`${line}: ${problem}`);
             acted++;
@@ -576,7 +591,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         emit({ status: 'asking' });
         return;
       }
-      if (ended) break;
+      if (ended && !late) break;
       if (wantPicture) {
         running = true;
         continue;
@@ -610,7 +625,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         if (still > MAX_STILL) break;
       } else {
         still = 0;
-        note ||= 'RESULT ok';
+        note ||= `RESULT ok, the screen changed after: ${lines.filter((line) => !/^(?:title|say)\b/iu.test(line)).join('; ').slice(0, 300)}. If that is all they asked, done. Otherwise the next step.`;
       }
     }
     if (live()) {
@@ -728,7 +743,9 @@ export function createLiveSession(options: LiveSessionOptions) {
     /** The person started talking: look now, so the picture is ready with their last word. */
     listening() {
       if (!live() || state.needsConsent || working || looking) return;
-      if (!seen?.picture || performance.now() - seen.at > FRESH_MS) void see(true).catch(() => undefined);
+      // Words about the controls are enough for most windows, and an answer without a picture starts sooner.
+      const blank = !seen || seen.scene.thin;
+      if (!seen || performance.now() - seen.at > REFRESH_MS || (blank && !seen.picture)) void see(blank).catch(() => undefined);
     },
     hear(heard: LiveHeard) {
       const text = heard.text.trim().slice(0, 1_200);

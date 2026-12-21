@@ -1082,7 +1082,7 @@
         "disclosure": {
           "sees": "Stella 能看到最前面的 App：其視窗的畫面和其中的文字，包括輸入欄位中的內容。絕不包括密碼、驗證碼或卡號。",
           "hears": "麥克風會一直開啟，直到你靜音或停止。",
-          "sends": "Stella 看到和聽到的內容會傳送給 Stella 的 AI；如果你儲存了自己的金鑰，則會傳送給 Fireworks。按兩次 Esc 即可停止。"
+          "sends": "Stella 看到和聽到的內容會傳送給 Stella 的 AI；如果你儲存了自己的金鑰，則會傳送給 Fireworks 或 OpenRouter。按兩次 Esc 即可停止。"
         },
         "pill": {
           "starting": "正在開始…",

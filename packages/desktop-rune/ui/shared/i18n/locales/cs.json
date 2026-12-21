@@ -1127,7 +1127,7 @@
         "disclosure": {
           "sees": "Stella vidí aplikaci v popředí: obrázek jejího okna a text v něm, včetně obsahu polí. Nikdy hesla, kódy ani čísla karet.",
           "hears": "Mikrofon zůstává zapnutý, dokud ho neztlumíte nebo nezastavíte.",
-          "sends": "Co Stella vidí a slyší, jde do AI Stelly, nebo do Fireworks, pokud máte uložený vlastní klíč. Zastavíte dvojím stisknutím Esc."
+          "sends": "Co Stella vidí a slyší, jde do AI Stelly, nebo do Fireworks či OpenRouter, pokud máte uložený vlastní klíč. Zastavíte dvojím stisknutím Esc."
         },
         "pill": {
           "starting": "Spouštím…",

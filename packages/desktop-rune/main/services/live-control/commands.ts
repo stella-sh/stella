@@ -21,7 +21,8 @@ export type Command =
 
 /** A place in the picture of the window, 0..1000 on each side. */
 export type Point = { x: number; y: number };
-export type Target = { control: number } | Point;
+/** A control by number, a place, or something only the picture shows, by what it looks like. */
+export type Target = { control: number } | Point | { seen: string };
 
 const point = (x: string | undefined, y: string | undefined): Point | null => {
   const px = Number(x);
@@ -35,7 +36,10 @@ const target = (words: string[]): { at: Target; rest: string } | null => {
   if (first.startsWith('@')) {
     const joined = first.includes(',') ? { pair: at.exec(first), used: 1 } : { pair: at.exec(`${first} ${words[1] ?? ''}`), used: 2 };
     const place = joined.pair ? point(joined.pair[1], joined.pair[2]) : null;
-    return place ? { at: place, rest: words.slice(joined.used).join(' ') } : null;
+    if (place) return { at: place, rest: words.slice(joined.used).join(' ') };
+    const [seen, ...note] = words.join(' ').slice(1).split('|');
+    const named = unquote(seen ?? '').slice(0, 120);
+    return /\p{L}/u.test(named) ? { at: { seen: named }, rest: note.join('|').trim() } : null;
   }
   const control = Number(first);
   return Number.isInteger(control) && control > 0 ? { at: { control }, rest: words.slice(1).join(' ') } : null;

@@ -1112,7 +1112,7 @@
         "disclosure": {
           "sees": "Stella vede aplicația din prim-plan: o imagine a ferestrei și textul din ea, inclusiv ce se află în câmpuri. Niciodată parole, coduri sau numere de card.",
           "hears": "Microfonul rămâne deschis până când îl dezactivezi sau îl oprești.",
-          "sends": "Ce vede și aude Stella ajunge la AI-ul Stellei sau la Fireworks, dacă ți-ai salvat propria cheie. Apasă Esc de două ori ca să oprești."
+          "sends": "Ce vede și aude Stella ajunge la AI-ul Stellei sau la Fireworks ori OpenRouter, dacă ți-ai salvat propria cheie. Apasă Esc de două ori ca să oprești."
         },
         "pill": {
           "starting": "Se pornește…",
