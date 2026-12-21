@@ -1629,20 +1629,6 @@ export class Journal {
         },
         input.writerKey,
       );
-      if (result.inserted) {
-        this.transcriptSearch.index(
-          {
-            seq: result.seq,
-            turnId: input.turnId,
-            role: input.role,
-            createdAt,
-            hidden: input.hidden === true,
-            spillKey: input.spillKey ?? null,
-            payload: input.message,
-          },
-          { fresh: true },
-        );
-      }
       return result;
     });
     return {
