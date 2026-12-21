@@ -423,13 +423,17 @@ export const CONTROL_STAND_INS: Record<string, string> = {
 
 const lineCount = (code: string): number => (code ? code.split("\n").length : 0);
 
+// Apps without this centre a small block (one figure, a few choices) in the bubble; a full-width column keeps it at the text's left edge.
+const EDGE_OPEN = '<col w="full">';
+const EDGE_CLOSE = "</col>";
+
 /** One part as a block of Rune complete by itself: what it carries from earlier parts, its own setup, its JSX. */
 export function drawnPartSource(part: DrawnPart, earlier: readonly DrawnPart[]): string {
   const carried = carriedSetup(earlier.flatMap((other) => statementsOf(other.setup)), part);
   const code = [...carried, part.setup, part.jsx].join("\n");
   const standIns = Object.keys(CONTROL_STAND_INS).filter((name) => new RegExp(`\\bui\\.${name}\\b`, "u").test(code));
   const before = [...standIns.map((name) => `if(!ui.${name})ui.${name}=${CONTROL_STAND_INS[name]!};`), ...carried].join("\n");
-  return [RUNE_HEADER, `${PART_MARKER} carried=${lineCount(before)} setup=${lineCount(part.setup)}`, before, part.setup, part.jsx].filter(Boolean).join("\n");
+  return [RUNE_HEADER, `${PART_MARKER} carried=${lineCount(before)} setup=${lineCount(part.setup)}`, before, part.setup, EDGE_OPEN + part.jsx + EDGE_CLOSE].filter(Boolean).join("\n");
 }
 
 /** One part as the ```view block synced history carries: complete by itself, and marked so apps that know parts read it back. */
@@ -448,7 +452,8 @@ export function drawnPartFromView(source: string): DrawnPart | null {
   if (!mark) return null;
   const lines = source.slice(mark[0].length).split("\n").slice(Number(mark[1]));
   const setup = lines.slice(0, Number(mark[2])).join("\n");
-  const jsx = lines.slice(Number(mark[2])).join("\n").trim();
+  const drawn = lines.slice(Number(mark[2])).join("\n").trim();
+  const jsx = drawn.startsWith(EDGE_OPEN) && drawn.endsWith(EDGE_CLOSE) ? drawn.slice(EDGE_OPEN.length, -EDGE_CLOSE.length) : drawn;
   return jsx ? { setup, jsx } : null;
 }
 /** Marks the wrapper of a part that threw while drawing, in the tree drawnPartsModule's run draws. */
