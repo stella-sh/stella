@@ -20,6 +20,8 @@ pub struct Win {
     pub pdfs: HashMap<u32, crate::pdf_view::Slot>,
     /// Whether a screen reader is on while a PDF is open: its lines are then in the accessibility tree.
     pub spoken: bool,
+    /// What `Tx::watch_uncover` was last told.
+    pub watching: bool,
     pub bg: Option<rune::Color>,
 }
 
@@ -856,7 +858,7 @@ fn open(node: u32, p: &Props) {
     let props = p.clone();
     let spec = WindowSpec::new(format!("w{node}"), app_spec(p))
         .options(options(p))
-        .state(Win { node, main: false, inputs: HashMap::new(), rune_fields: Default::default(), pdfs: HashMap::new(), spoken: false, bg: None })
+        .state(Win { node, main: false, inputs: HashMap::new(), rune_fields: Default::default(), pdfs: HashMap::new(), spoken: false, watching: false, bg: None })
         .map_app(move |a| decorate(a, &props, Some(node)).on_key_capture(crate::dormant_input::key_capture).on_frame_encoded(crate::html_page::on_frame));
     let handle = rune::open_window(spec);
     engine::with(|e| {
@@ -1785,6 +1787,11 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     crate::html_page::poll(node, tx);
     changed |= crate::pdf_view::poll(s, tx);
     changed |= crate::rune_page::poll(s, tx);
+    let watching = crate::html_page::live(node) || crate::rune_page::live(node);
+    if s.watching != watching {
+        s.watching = watching;
+        tx.watch_uncover(watching);
+    }
     crate::control::tick(s, tx);
     crate::dormant_input::poll(s, tx);
     if s.main {

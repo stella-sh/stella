@@ -206,6 +206,11 @@ pub fn poll(window: u32, tx: &mut Tx) {
     }
 }
 
+/// Whether `window` holds a live page that would be drawing or running timers if the window weren't covered.
+pub fn live(window: u32) -> bool {
+    PAGES.with(|m| m.borrow().values().any(|slot| slot.window == Some(window) && slot.host.is_some() && slot.on_screen && slot.drawn && !slot.still))
+}
+
 pub fn note_commit(window: u32) {
     PAGES.with(|m| {
         for slot in m.borrow_mut().values_mut() {

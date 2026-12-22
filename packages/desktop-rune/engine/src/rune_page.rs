@@ -342,6 +342,21 @@ pub fn post(window: u32, n: u32, session: &str, message: &str) -> Result<Value, 
     })
 }
 
+/// Whether `window` shows a live page with a timer or frame due that waits while the window is covered.
+pub fn live(window: u32) -> bool {
+    PAGES.with_borrow(|pages| {
+        pages.values().any(|page| {
+            let b = &page.bridge;
+            b.window == window
+                && !b.still
+                && !b.failed.get()
+                && b.drawn.get()
+                && b.intersecting.get()
+                && page.script.as_ref().is_some_and(|script| script.next_deadline().is_some())
+        })
+    })
+}
+
 pub fn poll(s: &mut Win, tx: &mut Tx) -> bool {
     s.rune_fields.prune();
     let visible = tx.window_visible();
