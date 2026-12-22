@@ -1138,7 +1138,14 @@ export const createDisplayApi = (options: DisplayApiOptions) => {
             ...(options?.forceRefresh ? { forceRefresh: true } : {}),
           }),
         /** Whether this computer's Drive folder holds all of an account Drive file, so viewers can read it from disk. */
-        driveLocalCopy: async (drivePath: string) => await driveLocalCopy(drivePath),
+        driveLocalCopy: async (drivePath: string, options?: { download?: boolean }) => {
+          const local = await driveLocalCopy(drivePath);
+          if (options?.download && local?.state === "online-only") {
+            const notReady = await readyDriveFile(local.path);
+            if (!notReady) return await driveLocalCopy(drivePath);
+          }
+          return local;
+        },
         listTrash: async (): Promise<{ items: DisplayTrashItem[]; errors: string[] }> =>
           await listDeferredDeletes({ stellaDataDir: requireStellaDataDir() }),
         forceDeleteTrash: async (payload: {

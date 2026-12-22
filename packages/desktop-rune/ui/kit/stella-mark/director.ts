@@ -47,6 +47,10 @@ export class MarkDirector {
     return this.sim.shapeName;
   }
 
+  still(): MarkScene {
+    return { layers: stillLayers(this.cfg, this.sim, 0), eyes: null, burst: null };
+  }
+
   start(onChange: () => void) {
     this.onChange = onChange;
     if (this.paused || this.reduced) return;

@@ -3,7 +3,9 @@ import { flushSync } from "react-dom";
 import { type DisplayTabPayload, normalizeDisplayPayload } from "@stella/contracts/desktop/display-payload";
 import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
 import { DRIVE_TRASH_RETENTION_DAYS } from "@stella/contracts/backend/drive";
+import { htmlViewBundle } from "@stella/views/html-view";
 import { isViewPath } from "@stella/views/paths";
+import { readIndexedViewAlias } from "../../views/view-drive-access";
 import { ViewKindMenuItem } from "../../apps/ViewKindMenuItem";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useChatComposer } from "@/context/use-chat-runtime";
@@ -896,6 +898,7 @@ type PlacedBody = { item: DisplayTab; surface: ViewerSurface; active: boolean };
 const NO_IDS: readonly string[] = [];
 
 const MAX_WARM_VIEWERS = 8;
+const MAX_WARM_STELLA_APPS = 6;
 const MAX_WARM_FRAMES = 3;
 const MAX_WARM_PDFS = 1;
 const MAX_WARM_IMAGES = 2;
@@ -904,8 +907,19 @@ const MAX_WARM_MEDIA = 2;
 
 const isStellaView = (tab: DisplayTab): boolean => tab.payload?.kind === "canvas-html" && isViewPath(tab.payload.filePath);
 
-const warmBucketOf = (tab: DisplayTab): "skip" | "frame" | "pdf" | "image" | "media" | "light" => {
-  if (isStellaView(tab)) return "skip";
+const isWarmableStellaView = (tab: DisplayTab): boolean => {
+  if (!isStellaView(tab) || tab.payload?.kind !== "canvas-html") return false;
+  const rawPath = tab.payload.filePath;
+  const resolvedPath = readIndexedViewAlias(rawPath)?.filePath ?? rawPath;
+  const snapshot = globalThis.stella.views?.snapshot(resolvedPath) ?? globalThis.stella.views?.snapshot(rawPath) ?? null;
+  if (!snapshot || snapshot.status === "failed") return false;
+  if (snapshot.game !== undefined || snapshot.runeGameBundle !== undefined) return false;
+  if (typeof snapshot.html === "string" && htmlViewBundle(snapshot.html) !== null) return false;
+  return true;
+};
+
+const warmBucketOf = (tab: DisplayTab): "skip" | "stella-app" | "frame" | "pdf" | "image" | "media" | "light" => {
+  if (isStellaView(tab)) return isWarmableStellaView(tab) ? "stella-app" : "skip";
   switch (tab.kind) {
     case "trash":
       return "skip";
@@ -939,6 +953,7 @@ const sameBodiesList = (a: readonly PlacedBody[] | undefined, b: readonly Placed
 const trimWarmPool = (recent: readonly string[], keepPreviewsWarm: boolean, trayIds: ReadonlySet<string>, tabOf: (id: string) => DisplayTab | null): readonly string[] => {
   const kept: string[] = [];
   let warmCount = 0;
+  let stellaApps = 0;
   let frames = 0;
   let pdfs = 0;
   let images = 0;
@@ -951,7 +966,13 @@ const trimWarmPool = (recent: readonly string[], keepPreviewsWarm: boolean, tray
       kept.push(id);
       continue;
     }
-    if (isStellaView(tab)) continue;
+    if (isStellaView(tab)) {
+      if (isWarmableStellaView(tab) && stellaApps < MAX_WARM_STELLA_APPS) {
+        kept.push(id);
+        stellaApps += 1;
+      }
+      continue;
+    }
     if (!keepPreviewsWarm) continue;
     const bucket = warmBucketOf(tab);
     if (bucket === "skip" || warmCount >= MAX_WARM_VIEWERS) continue;

@@ -7,7 +7,7 @@ import { Button } from "./Button";
 import { Segmented } from "./Segmented";
 import { Icon, Icons, type IconData } from "./icons";
 import type { Frame, Loop } from "../rune";
-import { MotifArt, type EmptyStateMotif } from "./empty-state/MotifArt";
+import { GAME_MARK_X, gameHopLoop, gameHopStill, MotifArt, type EmptyStateMotif } from "./empty-state/MotifArt";
 import { StellaCharacter } from "./StellaCharacter";
 import { useMarkInk } from "./mark-ink";
 
@@ -195,7 +195,10 @@ const MARK_SPOT: Partial<Record<EmptyStateMotif, [number, number]>> = {
   changes: [17, 16],
   trash: [0, 6],
   tidy: [0, 17],
+  game: [(GAME_MARK_X / 148) * 100, -10],
 };
+
+const MARK_SCALE: Partial<Record<EmptyStateMotif, number>> = { search: 0.78, game: 0.72 };
 
 function makeMarkSweep(art: number): Loop {
   return {
@@ -251,12 +254,13 @@ export function MotifIllustration({
   const animate = live && shown && !covered && windowVisible && !reducedMotion;
   const compact = size === "compact";
   const art = compact ? 96 : 140;
-  const mark = Math.round((compact ? 38 : 54) * (motif === "search" ? 0.78 : 1));
+  const mark = Math.round((compact ? 38 : 54) * (MARK_SCALE[motif] ?? 1));
   const spot = MARK_SPOT[motif] ?? [0, 0];
   const markLoop = useMemo(() => {
     if (!animate) return undefined;
     if (motif === "search") return makeMarkSweep(art);
     if (motif === "trash") return makeMarkPeek(art);
+    if (motif === "game") return gameHopLoop(art);
     return undefined;
   }, [animate, art, motif]);
   return (
@@ -267,9 +271,10 @@ export function MotifIllustration({
         w={art}
         h={art}
         center
+        {...(motif === "game" && !animate ? gameHopStill(art) : {})}
         loop={markLoop}
       >
-        <StellaCharacter size={mark} state={searching ? "searching" : "idle"} eyeColor={t.c.surfaceBase} paused={!animate} />
+        <StellaCharacter size={mark} state={searching ? "searching" : "idle"} eyeColor={t.c.surfaceBase} paused={!animate} stillFirst={motif === "game"} />
       </box>
       <MotifArt id={`${id}-front`} motif={motif} layer="front" art={art} live={animate} />
     </box>

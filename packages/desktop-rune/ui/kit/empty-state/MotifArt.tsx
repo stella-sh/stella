@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { derive, hex, mixOklch, type Gradient, type Shadow, type Tokens, useTokens } from "../../theme";
 import type { Frame, Loop } from "../../rune";
 
@@ -6,6 +6,7 @@ export type EmptyStateMotif =
   | "files"
   | "apps"
   | "views"
+  | "game"
   | "search"
   | "inbox"
   | "working"
@@ -56,6 +57,8 @@ type Paint = {
   ghostBorder: string;
   insetFill: string;
   rimFill: string;
+  screenFill: string;
+  groundFill: string;
   line: string;
   lineSoft: string;
   ring: string;
@@ -82,6 +85,8 @@ function makePaint(t: Tokens): Paint {
     ghostBorder: weak(44),
     insetFill: mixOklch(c.foreground, dark ? 10 : 7, cardFill),
     rimFill: mixOklch(c.foreground, dark ? 5 : 3, cardFill),
+    screenFill: dark ? mixOklch(c.background, 84, "#000000") : mixOklch(c.foreground, 5, cardFill),
+    groundFill: mixOklch(c.foreground, dark ? 15 : 13, cardFill),
     line: weak(32),
     lineSoft: weak(18),
     ring: mixOklch(c.foreground, dark ? 14 : 11, "transparent"),
@@ -942,6 +947,152 @@ function TidyBack(ctx: Ctx) {
   );
 }
 
+const GAME_PERIOD = 3.8;
+const GAME_WORLD = 208;
+const GAME_HOP = 19;
+const GAME_HOP_HALF = 0.1;
+const GAME_STILL = 0.26;
+const GAME_STEPS = 10;
+export const GAME_MARK_X = -15;
+const GAME_GROUND_Y = 5;
+const GAME_BLOCKS = [
+  { x: 39, w: 13, h: 10, coin: false },
+  { x: 118, w: 13, h: 15, coin: true },
+] as const;
+
+const gameBeat = (x: number) => (x - GAME_MARK_X) / GAME_WORLD;
+
+const gameLift = (t: number) => {
+  for (const block of GAME_BLOCKS) {
+    const d = (t - gameBeat(block.x)) / GAME_HOP_HALF;
+    if (Math.abs(d) < 1) return { up: 1 - d * d, lean: d };
+  }
+  return { up: 0, lean: 0 };
+};
+
+const gameHopPose = (s: number, t: number) => {
+  const { up, lean } = gameLift(t);
+  const land = Math.max(...GAME_BLOCKS.map((block) => {
+    const after = (t - gameBeat(block.x) - GAME_HOP_HALF) / 0.05;
+    return after > 0 && after < 1 ? Math.sin(Math.PI * after) : 0;
+  }));
+  const step = Math.abs(Math.sin(Math.PI * GAME_STEPS * t)) * (1 - up);
+  return { y: (-GAME_HOP * up - 1.3 * step + 1.6 * land) * s, rotate: 14 * DEG * lean * up, scale: 1 + 0.03 * up - 0.05 * land };
+};
+
+// A resting window lands each loop on the first pose that matches its start or holds still, and wakes it from there. The
+// drift (0.01 pt a cycle) keeps every pose its own, so the whole scene lands on the cycle's start and wakes in step.
+const gameLoop = (frame: (t: number) => Omit<Frame, "at">): Loop =>
+  sampledRaw(GAME_PERIOD, (t) => {
+    const pose = frame(t);
+    return { ...pose, x: (pose.x ?? 0) + 0.01 * t };
+  }, 114);
+
+/** Stella's hop, on the same clock as the level that scrolls under it in `GameBack`. */
+export const gameHopLoop = (art: number): Loop =>
+  cachedLoop(`gh:${art}`, () => gameLoop((t) => gameHopPose(art / 148, t)));
+
+export const gameHopStill = (art: number) => gameHopPose(art / 148, GAME_STILL);
+
+function gameScrollLoop(s: number, distance: number): Loop {
+  return cachedLoop(`gs:${s.toFixed(3)}:${distance}`, () => gameLoop((t) => ({ x: -distance * s * t })));
+}
+
+function gameCoinLoop(s: number, beat: number): Loop {
+  return cachedLoop(`gc:${s.toFixed(3)}:${beat.toFixed(3)}`, () =>
+    gameLoop((t) => {
+      const taken = smoothstep(beat - 0.03, beat + 0.03, t);
+      return { y: (1.2 * Math.sin(TAU * 3 * t) - 7 * taken) * s, scale: 1 + 0.25 * taken, opacity: 1 - taken };
+    }),
+  );
+}
+
+function gameButtonLoop(): Loop {
+  return cachedLoop("gb", () =>
+    gameLoop((t) => {
+      const press = Math.max(...GAME_BLOCKS.map((block) => {
+        const d = (t - gameBeat(block.x) + GAME_HOP_HALF) / 0.045;
+        return Math.abs(d) < 1 ? Math.cos((d * Math.PI) / 2) : 0;
+      }));
+      return { scale: 1 - 0.2 * press };
+    }),
+  );
+}
+
+function GameBack(ctx: Ctx) {
+  const { art, s, p, live } = ctx;
+  const screenW = 104;
+  const screenH = 74;
+  const left = -screenW / 2;
+  const top = GAME_GROUND_Y + 14 - screenH;
+  const ground = GAME_GROUND_Y - top;
+  const at = (x: number) => (x - left) * s;
+  const world = (distance: number) => ({
+    x: live ? undefined : -distance * GAME_STILL * s,
+    loop: live ? gameScrollLoop(s, distance) : undefined,
+  });
+  const padSvg = `<path d="M9.4 3.6 H14.6 Q15.6 3.6 15.6 4.6 V8.4 H19.4 Q20.4 8.4 20.4 9.4 V14.6 Q20.4 15.6 19.4 15.6 H15.6 V19.4 Q15.6 20.4 14.6 20.4 H9.4 Q8.4 20.4 8.4 19.4 V15.6 H4.6 Q3.6 15.6 3.6 14.6 V9.4 Q3.6 8.4 4.6 8.4 H8.4 V4.6 Q8.4 3.6 9.4 3.6 Z" ${svgColor("fill", p.tickMajor)}/>`;
+  return (
+    <box
+      absolute={{ left: art / 2 - 60 * s, top: art / 2 - 64 * s }}
+      w={120 * s}
+      h={128 * s}
+      corners={[16 * s, 16 * s, 34 * s, 16 * s]}
+      fill={p.cardFill}
+      border={p.cardBorder}
+      borderWidth={Math.max(1, 1.15 * s)}
+      shadows={p.cardShadow}
+    >
+      <box absolute={{ left: 8 * s, top: 9 * s }} w={screenW * s} h={screenH * s} radius={10 * s} clip={10 * s} fill={p.screenFill}>
+        <box absolute={ZERO_ABS} w={screenW * 3 * s} h={ground * s} {...world(screenW)}>
+          {[0, 1, 2].map((copy) => (
+            <box key={copy} absolute={{ left: copy * screenW * s, top: 0 }} w={screenW * s} h={ground * s}>
+              <box absolute={{ left: 12 * s, top: 13 * s }} w={24 * s} h={5 * s} radius={2.5 * s} fill={p.lineSoft} />
+              <box absolute={{ left: 70 * s, top: 22 * s }} w={17 * s} h={5 * s} radius={2.5 * s} fill={p.lineSoft} />
+            </box>
+          ))}
+        </box>
+        <box absolute={{ left: 0, top: ground * s }} w={screenW * s} h={(screenH - ground) * s} fill={p.groundFill} />
+        <box absolute={ZERO_ABS} w={GAME_WORLD * 2 * s} h={screenH * s} {...world(GAME_WORLD)}>
+          {[0, 1].map((copy) => (
+            <box key={copy} absolute={{ left: copy * GAME_WORLD * s, top: 0 }} w={GAME_WORLD * s} h={screenH * s}>
+              {[8, 47, 86, 125, 164].map((x, i) => (
+                <box key={x} absolute={{ left: x * s, top: (ground + (i % 2 ? 8 : 4.5)) * s }} w={(i % 2 ? 9 : 14) * s} h={2.4 * s} radius={1.2 * s} fill={p.line} />
+              ))}
+              {GAME_BLOCKS.map((block, i) => (
+                <Fragment key={block.x}>
+                  <box
+                    absolute={{ left: at(block.x - block.w / 2), top: (ground - block.h) * s }}
+                    w={block.w * s}
+                    h={block.h * s}
+                    corners={[3 * s, 3 * s, 0, 0]}
+                    fill={i === 0 ? BRAND[1] : BRAND[3]}
+                  />
+                  {block.coin ? (
+                    <box
+                      absolute={{ left: at(block.x - 3.75), top: (ground - block.h - 20) * s }}
+                      w={7.5 * s}
+                      h={7.5 * s}
+                      radius={3.75 * s}
+                      fill={BRAND[4]}
+                      loop={live ? gameCoinLoop(s, copy === 0 ? gameBeat(block.x) : 2) : undefined}
+                    />
+                  ) : null}
+                </Fragment>
+              ))}
+            </box>
+          ))}
+        </box>
+      </box>
+      <box absolute={{ left: 11 * s, bottom: 9 * s }} w={28 * s} h={28 * s}>
+        <icon svg={padSvg} name={`es-v2/game-pad/${p.themeKey}`} view={24} size={28 * s} />
+      </box>
+      <box absolute={{ right: 33 * s, bottom: 10 * s }} w={12 * s} h={12 * s} radius={6 * s} fill={p.tickMajor} />
+      <box absolute={{ right: 15 * s, bottom: 18 * s }} w={12 * s} h={12 * s} radius={6 * s} fill={BRAND[2]} loop={live ? gameButtonLoop() : undefined} />
+    </box>
+  );
+}
+
 export function MotifArt({ id, motif, layer, art, live }: { id: string; motif: EmptyStateMotif; layer: "back" | "front"; art: number; live: boolean }) {
   const t = useTokens();
   const p = derive(t, "es-rune-paint", makePaint);
@@ -961,6 +1112,9 @@ export function MotifArt({ id, motif, layer, art, live }: { id: string; motif: E
         break;
       case "views":
         content = ViewsBack(ctx);
+        break;
+      case "game":
+        content = GameBack(ctx);
         break;
       case "search":
         content = SearchBack(ctx);

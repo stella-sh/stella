@@ -11,6 +11,7 @@ const TokensContext = createContext<Tokens | null>(null);
 const AppTokensContext = createContext<Tokens | null>(null);
 
 let windowDarkMode: boolean | undefined;
+let windowViewTheme: { dark: boolean; accent: string } = { dark: true, accent: "" };
 const windowDarkListeners = new Set<() => void>();
 const publishWindowDarkMode = (dark: boolean) => {
   if (windowDarkMode === dark) return;
@@ -24,6 +25,8 @@ const subscribeWindowDarkMode = (cb: () => void) => {
 };
 const readWindowDarkMode = () => windowDarkMode;
 
+export const readWindowViewTheme = (): { dark: boolean; accent: string } => windowViewTheme;
+
 export function useWindowDarkMode(): boolean | undefined {
   return useSyncExternalStore(subscribeWindowDarkMode, readWindowDarkMode, readWindowDarkMode);
 }
@@ -33,6 +36,7 @@ export const THEME_SPRING = 0.3;
 function useSpringOnChange(tokens: Tokens, windowRoot = false) {
   const last = useRef<Tokens | null>(null);
   if (last.current !== tokens) {
+    if (windowRoot) windowViewTheme = { dark: tokens.dark, accent: tokens.c.interactive };
     if (last.current) engine.colorMotion(THEME_SPRING);
     if (windowRoot && last.current?.c.background !== tokens.c.background) engine.background(tokens.c.background);
     if (windowRoot && last.current?.dark !== tokens.dark) engine.webviewColorScheme(tokens.dark);

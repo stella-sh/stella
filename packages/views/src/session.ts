@@ -42,6 +42,7 @@ export interface ViewVm {
 
 export interface ViewStorage {
   load(): Promise<Record<string, unknown>>;
+  loadSync?(): Record<string, unknown> | null;
   /** `from`: the value the App was showing when it made this change. */
   set(key: string, value: unknown, from?: unknown): Promise<void>;
   remove(key: string): Promise<void>;
@@ -540,6 +541,10 @@ export class ViewSession {
       if (this.pageMode && this.snapshot.rune && this.source === source && this.fileName === fileName) {
         return this.loadPage(source, fileName, { rune: this.snapshot.rune });
       }
+      if (!this.storageCache) {
+        const syncValues = this.options.storage.loadSync?.();
+        if (syncValues !== null && syncValues !== undefined) this.storageCache = syncValues;
+      }
       const storage = this.storageCache ? null : this.options.storage.load().catch(() => ({}));
       const result = compileRuneViewSource(source);
       if (!result.ok) {
@@ -583,6 +588,13 @@ export class ViewSession {
     if (this.disposed || this.source !== source) return;
     this.view = compiled.view;
     this.freshIfStateBreaks = Boolean(options.freshIfStateBreaks && restore);
+    if (!this.options.inline) {
+      const earlyBundle = runeGameBundle(source) ?? undefined;
+      const earlyKind = this.options.kind ?? "view";
+      if (earlyBundle !== this.snapshot.runeGameBundle || (earlyBundle && this.snapshot.kind !== earlyKind)) {
+        this.publish({ runeGameBundle: earlyBundle, kind: earlyKind, sourceHash: sourceHashOf(compiled.view) });
+      }
+    }
     await this.start(compiled.view, restore ?? undefined);
   }
 
@@ -604,7 +616,10 @@ export class ViewSession {
     this.refMap.clear();
     this.canvasNodes.clear();
     this.latestCanvas.clear();
-    if (!this.storageCache) this.storageCache = await this.options.storage.load().catch(() => ({}));
+    if (!this.storageCache) {
+      const syncValues = this.options.storage.loadSync?.();
+      this.storageCache = syncValues !== null && syncValues !== undefined ? syncValues : await this.options.storage.load().catch(() => ({}));
+    }
     if (this.disposed || this.source !== source) return;
     for (const [key, value] of this.storageWhileStarting) {
       if (value === undefined || value === null) delete this.storageCache[key];
@@ -707,7 +722,10 @@ export class ViewSession {
     this.latestCanvas.clear();
     this.latestCanvasRev = 0;
     this.cancelCanvasSettle();
-    if (!this.storageCache) this.storageCache = await this.options.storage.load().catch(() => ({}));
+    if (!this.storageCache) {
+      const syncValues = this.options.storage.loadSync?.();
+      this.storageCache = syncValues !== null && syncValues !== undefined ? syncValues : await this.options.storage.load().catch(() => ({}));
+    }
     const input: ViewInput = {
       protocol: VIEW_PROTOCOL,
       ...(this.options.kind ? { kind: this.options.kind } : {}),
