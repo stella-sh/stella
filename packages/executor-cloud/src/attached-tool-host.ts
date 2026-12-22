@@ -56,10 +56,7 @@ import {
 import type { AgentBackgroundWork, CodeWakeAccess } from "./code-wake-protocol.js";
 import { cloudGeneralToolNames } from "./cloud-general-tools.js";
 import { CODE_AGENT_TOOLS } from "@stella/contracts/worker-code-mode";
-import {
-  prepareTurnDrive,
-  resolveOfficeBinPath,
-} from "./cloud-tool-workspace.js";
+import { prepareTurnDrive } from "./cloud-tool-workspace.js";
 import { toDriveFile } from "./produced-files.js";
 import { writeBackDrive } from "./drive-writeback.js";
 import {
@@ -716,7 +713,6 @@ export const runAttachedToolHost = (
         return bootNotices;
       };
 
-      const officeBinPath = resolveOfficeBinPath();
       const toolHost: AttachedWorkspaceToolHost = yield* Effect.acquireRelease(
         Effect.sync(() =>
           createAttachedToolHost({
@@ -724,7 +720,6 @@ export const runAttachedToolHost = (
             stellaDataDir: CLOUD_HOST_STATE,
             enableShellShims: false,
             shellsEndWithTurn: true,
-            ...(officeBinPath ? { stellaOfficeBinPath: officeBinPath } : {}),
           }),
         ),
         (host) =>

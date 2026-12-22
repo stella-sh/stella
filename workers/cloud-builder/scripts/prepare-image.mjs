@@ -62,24 +62,7 @@ if (customOutput && !generatedRefreshRoot) {
 } else {
   await rm(imageRoot, { recursive: true, force: true });
 }
-await mkdir(path.join(imageRoot, "packages"), { recursive: true });
-
-const OFFICE_PACKAGE = "stella-office";
-
-const officeRoot = path.join(repoRoot, "packages", OFFICE_PACKAGE);
-
-const isExcluded = (source) => {
-  const segments = path.relative(officeRoot, source).split(path.sep);
-  const name = segments.at(-1) ?? "";
-  return (
-    segments.includes("node_modules") ||
-    segments.includes(".git") ||
-    segments.includes("tests") ||
-    segments[0] === "vendor" ||
-    name.startsWith("stella-office-") ||
-    name === ".stella-office.json"
-  );
-};
+await mkdir(imageRoot, { recursive: true });
 
 const rootPackage = JSON.parse(
   await readFile(path.join(repoRoot, "package.json"), "utf8"),
@@ -221,10 +204,6 @@ await writeFile(
   `${JSON.stringify(imagePackage, null, 2)}\n`,
 );
 
-await cp(officeRoot, path.join(imageRoot, "packages", OFFICE_PACKAGE), {
-  recursive: true,
-  filter: (source) => !isExcluded(source),
-});
 await cp(path.join(workerRoot, "sandbox-bin"), path.join(imageRoot, "bin"), {
   recursive: true,
 });

@@ -4,12 +4,10 @@
 //
 // To move to a newer release, change VERSION and the checksums (the release's SHA256SUMS) together,
 // and check the commands SKILL.md and pdf.md name.
-import { spawn } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
+import { download, fail, place, removeOtherVersions, run, toolFolder } from "./fetch-tool.mjs";
 
 const VERSION = "1.5.0";
 const FILES = "https://anoma.ly/release/darkline/files";
@@ -30,53 +28,6 @@ const OCR_MODELS = [
   ["PP-OCRv6_small_rec", "yml", "ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1"],
 ];
 
-// Stella's data folder, or the home folder's where tools may not write there (Stella's cloud).
-const cacheRoot = () => {
-  const home = path.join(homedir(), ".stella");
-  for (const data of [process.env.STELLA_DATA_DIR?.trim(), home]) {
-    if (!data) continue;
-    const folder = path.join(data, "cache", "darkline");
-    try {
-      mkdirSync(folder, { recursive: true });
-      accessSync(folder, constants.W_OK);
-      return folder;
-    } catch (error) {
-      if (data === home) throw error;
-    }
-  }
-};
-const root = cacheRoot();
-
-const download = async (urls, sha256) => {
-  let failure;
-  for (const url of urls) {
-    try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const bytes = Buffer.from(await response.arrayBuffer());
-      if (createHash("sha256").update(bytes).digest("hex") !== sha256) throw new Error("checksum mismatch");
-      return bytes;
-    } catch (error) {
-      failure = `${url}: ${error.cause?.message ?? error.message}`;
-    }
-  }
-  throw new Error(`could not download ${failure}`);
-};
-
-// Written beside its place and renamed, so a parallel or interrupted run never leaves half a file there.
-const place = (file, bytes, mode) => {
-  mkdirSync(path.dirname(file), { recursive: true });
-  const part = `${file}.${randomUUID()}.part`;
-  try {
-    writeFileSync(part, bytes);
-    if (mode) chmodSync(part, mode);
-    renameSync(part, file);
-  } catch (error) {
-    rmSync(part, { force: true });
-    if (!existsSync(file)) throw error;
-  }
-};
-
 const fileFromTar = (tar, name) => {
   for (let at = 0; at + 512 <= tar.length && tar[at] !== 0; ) {
     const entry = tar.toString("utf8", at, at + 100).split("\0")[0];
@@ -87,7 +38,7 @@ const fileFromTar = (tar, name) => {
   throw new Error(`${name} is missing from the download`);
 };
 
-const ensureDarkline = async () => {
+const ensureDarkline = async (root) => {
   const windows = process.platform === "win32";
   const binary = path.join(root, VERSION, windows ? "darkline.exe" : "darkline");
   if (existsSync(binary)) return binary;
@@ -98,18 +49,11 @@ const ensureDarkline = async () => {
   console.error(`Downloading Darkline ${VERSION} (once)...`);
   const bytes = await download([`${RELEASE}/${name}`, `${FILES}/${sha256}/${name}`], sha256);
   place(binary, windows ? bytes : fileFromTar(gunzipSync(bytes), "darkline"), 0o755);
-  for (const other of readdirSync(root)) {
-    if (other === VERSION || !/^\d/u.test(other)) continue;
-    try {
-      rmSync(path.join(root, other), { recursive: true, force: true });
-    } catch {
-      // Another task is still running it.
-    }
-  }
+  removeOtherVersions(root, VERSION);
   return binary;
 };
 
-const ensureOcrModels = async () => {
+const ensureOcrModels = async (root) => {
   const models = path.join(root, "ocr-models");
   const missing = OCR_MODELS.filter(([model, type]) => !existsSync(path.join(models, model, `inference.${type}`)));
   if (missing.length > 0) console.error("Downloading the text recognition models (31 MB, once)...");
@@ -144,23 +88,15 @@ const refuseByteOrderMarks = (args) => {
 try {
   const args = process.argv.slice(2);
   refuseByteOrderMarks(args);
-  const binary = await ensureDarkline();
+  const root = toolFolder("darkline");
+  const binary = await ensureDarkline(root);
   const env = { ...process.env };
   if (wantsOcr(args)) {
     // Otherwise Darkline keeps the text it recognised, private scans included, in a cache folder of its own.
     if (!args.includes("--no-cache")) args.splice(commandAt(args) + 1, 0, "--no-cache");
-    if (process.platform === "linux" && !env.READER_OCR_MODELS) env.READER_OCR_MODELS = await ensureOcrModels();
+    if (process.platform === "linux" && !env.READER_OCR_MODELS) env.READER_OCR_MODELS = await ensureOcrModels(root);
   }
-  const child = spawn(binary, args, { stdio: "inherit", windowsHide: true, env });
-  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
-  child.on("error", (error) => {
-    console.error(`pdf: ${error.message}`);
-    process.exitCode = 1;
-  });
-  child.on("close", (code) => {
-    process.exitCode = code ?? 1;
-  });
+  run("pdf", binary, args, env);
 } catch (error) {
-  console.error(`pdf: ${error.message}`);
-  process.exitCode = 1;
+  fail("pdf", error);
 }

@@ -212,11 +212,6 @@ export const buildSandboxCode = async ({
         )}\n`,
       ),
     },
-    {
-      kind: "symlink",
-      path: "packages/stella-office",
-      target: "/opt/stella/packages/stella-office",
-    },
   ];
 
   for (const output of bundled.outputFiles) {

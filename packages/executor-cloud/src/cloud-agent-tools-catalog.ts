@@ -16,7 +16,6 @@ import { cloudAgentHandoffTool } from "./cloud-agent-handoff.js";
 import { cloudAgentMoveTool } from "./cloud-agent-move.js";
 import { CLOUD_AGENT_HELPER_TOOLS, cloudAgentHelperTools } from "./cloud-agent-helpers.js";
 import { CLOUD_HOST_STATE } from "./cloud-process-isolation.js";
-import { resolveOfficeBinPath } from "./cloud-tool-workspace.js";
 import { WORLD_ROOT } from "./workspace-paths.js";
 
 const notHere = (): never => {
@@ -24,7 +23,6 @@ const notHere = (): never => {
 };
 
 export const cloudCatalogToolHost = (conversationId: string): ToolHost => {
-  const officeBinPath = resolveOfficeBinPath();
   return createToolHost({
     stellaAppDir: WORLD_ROOT,
     stellaDataDir: CLOUD_HOST_STATE,
@@ -40,7 +38,6 @@ export const cloudCatalogToolHost = (conversationId: string): ToolHost => {
       tools: async () => notHere(),
       callTool: async () => notHere(),
     },
-    ...(officeBinPath ? { stellaOfficeBinPath: officeBinPath } : {}),
     askUser: async () => notHere(),
     requestSecureInput: async () => notHere(),
     useSecureValue: async () => notHere(),

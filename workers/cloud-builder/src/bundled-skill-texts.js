@@ -10,6 +10,8 @@ import f12 from "../../../packages/home-seed/skills/stella-llm/SKILL.md" with { 
 import f14 from "../../../packages/home-seed/skills/stella-office/SKILL.md" with { type: "text" };
 import f21 from "../../../packages/home-seed/skills/stella-office/pdf.md" with { type: "text" };
 import f22 from "../../../packages/home-seed/skills/stella-office/scripts/pdf.mjs" with { type: "text" };
+import f23 from "../../../packages/home-seed/skills/stella-office/scripts/office.mjs" with { type: "text" };
+import f24 from "../../../packages/home-seed/skills/stella-office/scripts/fetch-tool.mjs" with { type: "text" };
 import f15 from "../../../packages/home-seed/skills/stella-views/SKILL.md" with { type: "text" };
 import f20 from "../../../packages/home-seed/skills/stella-views/GAME.md" with { type: "text" };
 import f19 from "../../../packages/home-seed/skills/stella-views/HTML.md" with { type: "text" };
@@ -39,6 +41,8 @@ export const BUNDLED_SKILL_FILES = {
   "stella-office": {
     "SKILL.md": f14,
     "pdf.md": f21,
+    "scripts/fetch-tool.mjs": f24,
+    "scripts/office.mjs": f23,
     "scripts/pdf.mjs": f22,
   },
   "stella-views": {
