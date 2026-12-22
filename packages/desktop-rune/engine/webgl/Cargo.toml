@@ -9,7 +9,7 @@ publish = false
 desktop = ["dep:rune-gpu", "dep:mach2", "dep:objc2-core-foundation", "dep:objc2-io-surface", "dep:rune-objc"]
 
 [dependencies]
-rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "bc10ee801e16fca898b57e8960b0222a9a533750", optional = true }
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "2f1735758bf442f3b0186e9cadc20ac39bd65d4b", optional = true }
 serde_json = "1"
 libc = "0.2"
 bytemuck = "1"
@@ -21,7 +21,7 @@ half = "2"
 mach2 = { version = "0.4", optional = true }
 objc2-core-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "CFDictionary", "CFNumber", "CFString"] }
 objc2-io-surface = { version = "0.3", optional = true, default-features = false, features = ["std", "IOSurfaceRef", "IOSurfaceTypes", "objc2-core-foundation", "libc"] }
-rune-objc = { git = "https://github.com/stella-sh/rune", rev = "bc10ee801e16fca898b57e8960b0222a9a533750", optional = true, features = ["metal"] }
+rune-objc = { git = "https://github.com/stella-sh/rune", rev = "2f1735758bf442f3b0186e9cadc20ac39bd65d4b", optional = true, features = ["metal"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ash = "0.38"

@@ -1443,6 +1443,7 @@ impl Compositor<Win> for Comp {
     fn render(&mut self, f: &mut Frame<'_, Win>) {
         let (device, queue, size) = (f.device, f.queue, f.size);
         let t = f.rt.t as f32;
+        let resting = f.rt.loops_resting();
         let reduced = crate::motion::reduced(f.rt.system_reduced_motion());
         let mut layers: Vec<FxLayer> = Vec::new();
         let mut slots: Vec<FxSlot> = Vec::new();
@@ -1855,7 +1856,7 @@ impl Compositor<Win> for Comp {
                             }
                             Effect::Fill(fill) => Fx::fill(*fill),
                         };
-                        let mut l = fx.on(shape).at(t).seed(s.seed).reduced(reduced).opacity(s.opacity * alpha * i.fill[3].clamp(0.0, 1.0));
+                        let mut l = fx.on(shape).at(if resting { 0.0 } else { t }).seed(s.seed).reduced(reduced || resting).opacity(s.opacity * alpha * i.fill[3].clamp(0.0, 1.0));
                         l.place = rune_fx::Place::Over;
                         if is_glass {
                             glass_layer_nodes.push((layers.len(), node));
@@ -1881,7 +1882,7 @@ impl Compositor<Win> for Comp {
                     }
                     CONTENT_LENS => {
                         let Some(&(shape, bulge)) = lensing.get(&node) else { continue };
-                        let mut l = Fx::lens(content_lens(bulge)).on(shape).at(t).reduced(reduced);
+                        let mut l = Fx::lens(content_lens(bulge)).on(shape).at(if resting { 0.0 } else { t }).reduced(reduced || resting);
                         l.place = rune_fx::Place::Over;
                         shown.push(OnScreen { instance: n as u32, layer: layers.len() });
                         reaches.push(None);
@@ -2057,7 +2058,7 @@ impl Compositor<Win> for Comp {
                 }
             }
         }
-        let layer_animating = layers.iter().any(FxLayer::is_animating);
+        let layer_animating = !resting && layers.iter().any(FxLayer::is_animating);
         self.animating = moving || press_moving || layer_animating;
         let key = f.device_key();
         if self.gpu.as_ref().is_none_or(|g| g.key != key || g.format != f.format) {
@@ -2176,7 +2177,7 @@ impl Compositor<Win> for Comp {
                 let below_same = self.order.get(order.len()) == Some(&key) && self.order[..order.len()] == order[..];
                 order.push(key);
                 let mut layer = layers[o.layer].clone();
-                if !layer.is_animating() {
+                if resting || !layer.is_animating() {
                     layer.time = 0.0;
                 }
                 let extent = paint_extent(&layer, reaches[o.layer].as_ref(), i);
