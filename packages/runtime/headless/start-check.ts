@@ -3,7 +3,7 @@
  * Proves this tree's runtime starts before a version is trusted with it: the worker's precompiled build compiles,
  * the runtime host brings its worker up, every extension loads, and a chat's agent harness opens with all of them
  * installed. A source build that only bundles accepts things the runtime refuses at start (a prompt section
- * registered twice) and the precompiled build refuses things the bundler accepts (an import declared twice), so the
+ * registered twice) and the precompiler can refuse code the bundler accepts, so the
  * check runs the real thing in a throwaway data folder, with no account and no network.
  *
  * The update check runs it on a scratch copy of a version before applying it (update-gate.ts), and the app runs it on

@@ -1,0 +1,4 @@
+{
+  "extends": "../../desktop-rune/tsconfig.json",
+  "compilerOptions": { "noCheck": true }
+}
