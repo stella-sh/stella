@@ -1774,6 +1774,11 @@
         "title": "Gemini este deconectat pe acest computer",
         "description": "Conectează-te cu Google din meniul contului sau alege alt model."
       },
+      "geminiVerify": {
+        "title": "Google îți cere să îți verifici contul",
+        "description": "Gemini poate răspunde după ce îți verifici contul Google în browser. Apoi trimite din nou mesajul.",
+        "action": "Verifică la Google"
+      },
       "providerUsageLimit": {
         "title": "Limita furnizorului tău de modele a fost atinsă",
         "description": "Furnizorul modelului selectat spune că abonamentul, cota sau creditele tale s-au epuizat. Alege alt model sau verifică acel cont."

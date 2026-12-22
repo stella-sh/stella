@@ -1759,6 +1759,11 @@
         "title": "Gemini on kirjattu ulos tällä tietokoneella",
         "description": "Kirjaudu Googlella tilivalikosta tai valitse toinen malli."
       },
+      "geminiVerify": {
+        "title": "Google pyytää sinua vahvistamaan tilisi",
+        "description": "Gemini voi vastata, kun olet vahvistanut Google-tilisi selaimessa. Lähetä sitten viestisi uudelleen.",
+        "action": "Vahvista Googlessa"
+      },
       "providerUsageLimit": {
         "title": "Mallin palveluntarjoajan raja on saavutettu",
         "description": "Valitun mallin palveluntarjoajan mukaan tilauksesi, kiintiösi tai krediittisi ovat loppuneet. Valitse toinen malli tai tarkista kyseinen tili."

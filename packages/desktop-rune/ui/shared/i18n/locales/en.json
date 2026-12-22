@@ -1759,6 +1759,11 @@
         "title": "Gemini is signed out on this computer",
         "description": "Sign in with Google from the Account menu, or choose another model."
       },
+      "geminiVerify": {
+        "title": "Google wants you to verify your account",
+        "description": "Gemini can answer once you verify your Google account in your browser. Then send your message again.",
+        "action": "Verify with Google"
+      },
       "providerUsageLimit": {
         "title": "Your model provider's limit was reached",
         "description": "The selected model's provider says your plan, quota or credits ran out. Choose another model, or check that account."

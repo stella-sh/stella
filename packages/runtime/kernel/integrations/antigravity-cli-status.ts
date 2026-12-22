@@ -214,7 +214,7 @@ const readRecord = (home: string): SignInRecord | undefined => {
   }
 };
 
-const writeJson = (file: string, value: unknown): void => {
+export const writeAntigravityJson = (file: string, value: unknown): void => {
   try {
     mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     const temp = `${file}.${process.pid}.tmp`;
@@ -231,7 +231,7 @@ const versionFile = (home: string): string => path.join(home, "stella-cli-versio
 export const noteAntigravityVersion = (home: string, result: unknown): void => {
   const version = (result as { agentInfo?: { version?: unknown } } | undefined)?.agentInfo?.version;
   const release = typeof version === "string" ? /^v?(\d{1,2}\.\d{1,3}\.\d{1,4})(?:[-+].*)?$/u.exec(version)?.[1] : undefined;
-  writeJson(versionFile(home), release ?? null);
+  writeAntigravityJson(versionFile(home), release ?? null);
 };
 
 export const knownAntigravityVersion = (home: string): string | undefined => {
@@ -243,7 +243,7 @@ export const knownAntigravityVersion = (home: string): string | undefined => {
   }
 };
 
-const writeRecord = (home: string, record: SignInRecord): void => writeJson(antigravitySignInRecordFile(home), record);
+const writeRecord = (home: string, record: SignInRecord): void => writeAntigravityJson(antigravitySignInRecordFile(home), record);
 
 type ModelsRecord = {
   models: string[];
@@ -316,7 +316,7 @@ export const noteAntigravityTier = (home: string, result: unknown, since?: numbe
   if (!plan?.tier) return;
   const last = readPlan(home);
   if (last?.tier === plan.tier && last.at >= antigravityAccountEpoch(home) && savedAgeMs(last.at) < TIER_NOTED_MS) return;
-  writeJson(planFile(home), { tier: plan.tier, ...(plan.name ? { name: plan.name } : {}), at: Date.now() });
+  writeAntigravityJson(planFile(home), { tier: plan.tier, ...(plan.name ? { name: plan.name } : {}), at: Date.now() });
 };
 
 const antigravityTierDue = (home: string): boolean => {
@@ -333,7 +333,7 @@ const askAntigravityTier = async (executable: string, home: string): Promise<voi
   if (!antigravityTierDue(home)) return;
   const started = Date.now();
   const last = readPlan(home);
-  writeJson(planFile(home), { ...(last ?? {}), at: last?.at ?? 0, asked: started });
+  writeAntigravityJson(planFile(home), { ...(last ?? {}), at: last?.at ?? 0, asked: started });
   const { replies, problem } = await callAntigravityAcp(executable, home, [
     { method: "initialize", params: ACP_INITIALIZE },
     { method: "session/new", params: { cwd: home, mcpServers: [] } },
@@ -351,7 +351,7 @@ const askAntigravityTier = async (executable: string, home: string): Promise<voi
   noteAntigravityTier(home, opened, started);
   const listed = (opened as { models?: { availableModels?: unknown } }).models?.availableModels;
   if (Array.isArray(listed)) noteAntigravityModels(home, listed.map((model) => String((model as { modelId?: unknown })?.modelId ?? "")).filter(Boolean));
-  if (!knownAntigravityTier(home)) writeJson(planFile(home), { at: Date.now() });
+  if (!knownAntigravityTier(home)) writeAntigravityJson(planFile(home), { at: Date.now() });
 };
 
 const planAsks = new Map<string, Promise<void>>();
@@ -393,13 +393,13 @@ export const noteAntigravityModels = (home: string, reported: readonly string[])
   const models = antigravityReportedOf(reported);
   const last = readModels(home);
   if (models.length === 0 || models.join() === last.models.join()) return;
-  writeJson(modelsFile(home), { ...last, models });
+  writeAntigravityJson(modelsFile(home), { ...last, models });
 };
 
 export const claimAntigravityRemovalNotice = (home: string, model: string): boolean => {
   const last = readModels(home);
   if (last.told.includes(model)) return false;
-  writeJson(modelsFile(home), { ...last, told: [...last.told, model].slice(-50) });
+  writeAntigravityJson(modelsFile(home), { ...last, told: [...last.told, model].slice(-50) });
   return true;
 };
 
@@ -435,7 +435,7 @@ export const noteAntigravitySignIn = (home: string, signedIn: boolean): void => 
 export const noteAntigravitySignedOut = (home: string): void => {
   writeRecord(home, { signedIn: false, at: Date.now(), signedOutAt: Date.now(), signedOutBy: "user" });
   const last = readModels(home);
-  if (last.models.length > 0) writeJson(modelsFile(home), { ...last, models: [] });
+  if (last.models.length > 0) writeAntigravityJson(modelsFile(home), { ...last, models: [] });
 };
 
 export const antigravityAccountEpoch = (home: string): number => readRecord(home)?.signedOutAt ?? 0;

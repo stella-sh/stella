@@ -1765,6 +1765,11 @@
         "title": "La sesión de Gemini está cerrada en este ordenador",
         "description": "Inicia sesión con Google desde el menú de la cuenta o elige otro modelo."
       },
+      "geminiVerify": {
+        "title": "Google quiere que verifiques tu cuenta",
+        "description": "Gemini podrá responder cuando verifiques tu cuenta de Google en el navegador. Después, vuelve a enviar tu mensaje.",
+        "action": "Verificar con Google"
+      },
       "providerUsageLimit": {
         "title": "Se alcanzó el límite de tu proveedor de modelos",
         "description": "El proveedor del modelo seleccionado indica que se agotaron tu plan, tu cuota o tus créditos. Elige otro modelo o revisa esa cuenta."

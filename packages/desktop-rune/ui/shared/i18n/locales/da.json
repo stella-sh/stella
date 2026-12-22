@@ -1759,6 +1759,11 @@
         "title": "Gemini er logget ud på denne computer",
         "description": "Log ind med Google fra kontomenuen, eller vælg en anden model."
       },
+      "geminiVerify": {
+        "title": "Google vil have dig til at bekræfte din konto",
+        "description": "Gemini kan svare, når du har bekræftet din Google-konto i browseren. Send derefter din besked igen.",
+        "action": "Bekræft hos Google"
+      },
       "providerUsageLimit": {
         "title": "Din modeludbyders grænse er nået",
         "description": "Udbyderen af den valgte model oplyser, at dit abonnement, din kvote eller dine kreditter er brugt op. Vælg en anden model, eller tjek den konto."

@@ -1759,6 +1759,11 @@
         "title": "Gemini is uitgelogd op deze computer",
         "description": "Log in met Google via het accountmenu of kies een ander model."
       },
+      "geminiVerify": {
+        "title": "Google wil dat je je account verifieert",
+        "description": "Gemini kan antwoorden zodra je je Google-account in je browser hebt geverifieerd. Stuur daarna je bericht opnieuw.",
+        "action": "Verifiëren bij Google"
+      },
       "providerUsageLimit": {
         "title": "De limiet van je modelprovider is bereikt",
         "description": "Volgens de provider van het gekozen model is je abonnement, quotum of tegoed op. Kies een ander model of controleer dat account."

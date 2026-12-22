@@ -1759,6 +1759,11 @@
         "title": "Gemini ist auf diesem Computer abgemeldet",
         "description": "Melde dich über das Kontomenü mit Google an oder wähle ein anderes Modell."
       },
+      "geminiVerify": {
+        "title": "Google möchte, dass du dein Konto bestätigst",
+        "description": "Gemini kann antworten, sobald du dein Google-Konto im Browser bestätigt hast. Sende deine Nachricht danach noch einmal.",
+        "action": "Bei Google bestätigen"
+      },
       "providerUsageLimit": {
         "title": "Das Limit deines Modellanbieters ist erreicht",
         "description": "Laut dem Anbieter des ausgewählten Modells ist dein Abo, Kontingent oder Guthaben aufgebraucht. Wähle ein anderes Modell oder prüf das Konto dort."

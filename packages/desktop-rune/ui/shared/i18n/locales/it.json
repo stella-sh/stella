@@ -1765,6 +1765,11 @@
         "title": "Gemini è disconnesso su questo computer",
         "description": "Accedi con Google dal menu dell'account oppure scegli un altro modello."
       },
+      "geminiVerify": {
+        "title": "Google ti chiede di verificare il tuo account",
+        "description": "Gemini potrà rispondere dopo che avrai verificato il tuo account Google nel browser. Poi invia di nuovo il messaggio.",
+        "action": "Verifica con Google"
+      },
       "providerUsageLimit": {
         "title": "Limite del tuo provider di modelli raggiunto",
         "description": "Il provider del modello selezionato segnala che il tuo piano, la quota o i crediti sono esauriti. Scegli un altro modello oppure controlla quell'account."

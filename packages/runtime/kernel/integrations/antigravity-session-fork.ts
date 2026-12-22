@@ -8,7 +8,7 @@ const FORKS_DIR = path.join("stella", "forks");
 const STALE_FORK_MS = 6 * 60 * 60_000;
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/u;
 
-type SnapshotDatabase = { exec(sql: string): unknown; close(): unknown };
+type SnapshotDatabase = { exec(sql: string): unknown; prepare(sql: string): { all(): unknown[] }; close(): unknown };
 type SnapshotDatabaseCtor = new (file: string, options: Record<string, boolean>) => SnapshotDatabase;
 
 const requireRuntime = createRequire(import.meta.url);
@@ -49,6 +49,19 @@ const sweepStale = async (home: string) => {
 
 export const antigravitySessionOnDisk = async (home: string, sessionId: string): Promise<boolean> =>
   SESSION_ID.test(sessionId) && (await stat(conversationFile(home, sessionId)).then((info) => info.isFile(), () => false));
+
+/** What the CLI recorded in a conversation's last steps, as text. */
+export const antigravityRecentSteps = (home: string, sessionId: string): string => {
+  if (!SESSION_ID.test(sessionId)) return "";
+  const db = openReadOnly(conversationFile(home, sessionId));
+  try {
+    db.exec("PRAGMA busy_timeout = 2000");
+    const rows = db.prepare("SELECT step_payload FROM steps ORDER BY idx DESC LIMIT 3").all() as { step_payload: Uint8Array | null }[];
+    return rows.reverse().map((row) => (row.step_payload ? Buffer.from(row.step_payload).toString("utf8") : "")).join("\n");
+  } finally {
+    db.close();
+  }
+};
 
 export const forkAntigravitySession = async (home: string, sessionId: string): Promise<string | undefined> => {
   if (!(await antigravitySessionOnDisk(home, sessionId))) return undefined;

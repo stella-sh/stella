@@ -1759,6 +1759,11 @@
         "title": "A Gemini ki van jelentkezve ezen a számítógépen",
         "description": "Jelentkezz be Google-lel a fiókmenüből, vagy válassz másik modellt."
       },
+      "geminiVerify": {
+        "title": "A Google a fiókod igazolását kéri",
+        "description": "A Gemini akkor tud válaszolni, ha a böngészőben igazoltad a Google-fiókodat. Ezután küldd el újra az üzeneted.",
+        "action": "Igazolás a Google-nál"
+      },
       "providerUsageLimit": {
         "title": "Elérted a modellszolgáltatód korlátját",
         "description": "A kiválasztott modell szolgáltatója szerint elfogyott az előfizetésed kerete, a kvótád vagy a kredited. Válassz másik modellt, vagy ellenőrizd azt a fiókot."

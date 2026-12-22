@@ -1744,6 +1744,11 @@
         "title": "這台電腦上的 Gemini 已登出",
         "description": "請在帳戶選單中使用 Google 登入，或選擇其他模型。"
       },
+      "geminiVerify": {
+        "title": "Google 要求你驗證帳戶",
+        "description": "在瀏覽器中驗證 Google 帳戶後，Gemini 就能回答。接著請重新傳送訊息。",
+        "action": "前往 Google 驗證"
+      },
       "providerUsageLimit": {
         "title": "已達到模型供應商的限制",
         "description": "所選模型的供應商表示你的方案、配額或額度已用完。請選擇其他模型，或檢查該帳號。"
