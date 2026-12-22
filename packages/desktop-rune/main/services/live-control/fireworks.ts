@@ -3,7 +3,10 @@ import type { Complete, Message } from './brain.js';
 const URL = 'https://api.fireworks.ai/inference/v1/chat/completions';
 const MODEL = 'accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast';
 const FIRST_BYTE_MS = 9_000;
-const MAX_TOKENS = 700;
+/** Room for the thinking a picture takes as well as the answer: cut short, there is no answer at all. */
+const MAX_TOKENS = 2_400;
+/** Now and then it thinks in circles and never answers. Past this many characters of thinking it is asked again to just answer. */
+const MAX_THOUGHT = 2_200;
 
 export class FireworksError extends Error {
   constructor(message: string) {
@@ -35,6 +38,17 @@ const wire = ({ role, text, picture }: Message) => ({
 export function fireworks(readKey: () => string | undefined): Complete {
   const affinity = crypto.randomUUID();
   return async function* (messages, signal) {
+    for (const effort of ['low', 'none'] as const) {
+      let said = false;
+      for await (const piece of ask(messages, effort, signal)) {
+        said ||= piece.trim() !== '';
+        yield piece;
+      }
+      if (said) return;
+    }
+  };
+
+  async function* ask(messages: Message[], effort: 'low' | 'none', signal: AbortSignal): AsyncGenerator<string> {
     const key = readKey();
     if (!key) throw new FireworksError('Add a Fireworks key to use Live control.');
     const slow = new AbortController();
@@ -49,7 +63,7 @@ export function fireworks(readKey: () => string | undefined): Complete {
         body: JSON.stringify({
           model: MODEL,
           messages: messages.map(wire),
-          reasoning_effort: 'low',
+          reasoning_effort: effort,
           max_tokens: MAX_TOKENS,
           temperature: 0,
           stream: true,
@@ -67,6 +81,8 @@ export function fireworks(readKey: () => string | undefined): Complete {
     }
     const decoder = new TextDecoder();
     let buffer = '';
+    let said = false;
+    let thought = 0;
     for await (const chunk of response.body) {
       signal.throwIfAborted();
       buffer += decoder.decode(chunk, { stream: true });
@@ -78,9 +94,16 @@ export function fireworks(readKey: () => string | undefined): Complete {
         if (!line.startsWith('data:')) continue;
         const data = line.slice(5).trim();
         if (data === '[DONE]') return;
-        const piece = (JSON.parse(data) as { choices?: Array<{ delta?: { content?: string | null } }> }).choices?.[0]?.delta?.content;
-        if (piece) yield piece;
+        const delta = (JSON.parse(data) as { choices?: Array<{ delta?: { content?: string | null; reasoning_content?: string | null } }> }).choices?.[0]?.delta;
+        thought += delta?.reasoning_content?.length ?? 0;
+        // Leaving the loop closes the stream.
+        if (!said && thought > MAX_THOUGHT) return;
+        const piece = delta?.content;
+        if (piece) {
+          said ||= piece.trim() !== '';
+          yield piece;
+        }
       }
     }
-  };
+  }
 }

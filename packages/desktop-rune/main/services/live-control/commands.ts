@@ -104,9 +104,10 @@ export function parseCommand(line: string): Command | null {
       const found = target(words);
       return found && 'x' in found.at && found.at.seen ? { verb, at: found.at, text: found.at.seen } : null;
     }
+    case 'overlay':
     case 'draw': {
       const points = pairs(rest);
-      return points.length > 1 ? { verb, points } : null;
+      return points.length > 1 ? { verb: 'draw', points } : null;
     }
     case 'list': {
       const [title, ...items] = rest.split('|').map((part) => unquote(part));

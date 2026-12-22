@@ -9,9 +9,9 @@ import { FireworksError } from './fireworks.js';
 import { realHands, windowHands, type Hands } from './hands.js';
 import { LiveHelperError, openHelper, type LiveHelper } from './helper.js';
 import type { LiveTrace } from './trace.js';
-import { agrees, gaveWord, kindOf, needsWord, offLimits, repeats } from './risk.js';
-import { readScene, type Control, type Scene } from './scene.js';
-import { openSight, sameShot, type Shot, type Sight, type Under } from './sight.js';
+import { agrees, gaveWord, keepsSecrets, kindOf, needsWord, offLimits, repeats } from './risk.js';
+import { addPopup, readScene, type Control, type Scene } from './scene.js';
+import { openSight, sameShot, type ScreenWindow, type Shot, type Sight, type Under } from './sight.js';
 
 export type LiveSessionOptions = {
   changed: (state: LiveState) => void;
@@ -24,6 +24,8 @@ export type LiveSessionOptions = {
   /** Test copies only: the app to work on without bringing it to the front of somebody's screen. */
   only?: string;
   trace?: LiveTrace;
+  /** Test copies only: a folder that keeps the pictures the log speaks of. */
+  pictures?: () => string | null;
   logging?: () => boolean | null;
   /** Gives the keyboard back to the app in front, if Stella's own field has it. */
   yieldKeys?: () => void;
@@ -37,12 +39,16 @@ const sameView = (a: Seen, b: Seen) => {
   const places = [a, b].flatMap(({ scene, shot }) => shot!.windows.filter((w) => w.pid === scene.snapshot.pid).map((w) => w.frame));
   return sameShot(a.shot, b.shot, places.length ? places : null);
 };
+const inFront = (shot: Shot, window: ScreenWindow, other: number | null | undefined) =>
+  shot.windows.findIndex((w) => w.windowId === window.windowId) < shot.windows.findIndex((w) => w.windowId === other);
 type Ahead = { text: string; seen: Seen; abort: AbortController; answer: Answer };
 
 type ListedWindow = ListWindowsPayload['windows'][number];
 
 const MAC = process.platform === 'darwin';
 const MAX_STEPS = 240;
+/** Tools an app usually keeps together, behind one button. */
+const DRAWING = /\b(?:pens?|pencil|brush|marker|markup|draw(?:ing)?|ink|sketch(?:ing)?|squiggle)\b/iu;
 const MAX_STILL = 5;
 /** Presses that got nowhere before she stops and asks. */
 const MAX_TRIES = 2;
@@ -81,7 +87,7 @@ const STOP = /^(?:(?:stella|hey stella|ok|okay|please|no)[, ]+)*(?:stop|stop it|
 const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const middle = (r: LiveRect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 const isSeen = (at: Target): at is Point & { seen: string } => 'seen' in at;
-const wordsOf = (text: string) => plain(text).split(' ').filter((word) => word.length > 2 && !/^(?:the|and|icon|button|with|that|this|its|left|right|top|bottom|corner|small|menu|tab)$/u.test(word));
+const wordsOf = (text: string) => plain(text).split(' ').filter((word) => (word.length > 2 || /\d/u.test(word)) && !/^(?:the|and|icon|button|with|that|this|its|left|right|top|bottom|corner|small|menu|tab)$/u.test(word));
 /** Whether two names could be for one thing: "the pen tool" and "Draw with Pen". */
 const akin = (a: string, b: string) => {
   const other = wordsOf(b);
@@ -192,6 +198,7 @@ export function createLiveSession(options: LiveSessionOptions) {
     const eyes = reader();
     const { windows } = await eyes.windows();
     const open = windows.filter((w) => w.bundleId && w.pid !== process.pid && !/^com\.stella\./iu.test(w.bundleId) && w.frame.width > 60 && w.frame.height > 40);
+    barred = new Set(windows.filter((w) => w.bundleId && offLimits(w.bundleId, w.appName)).map((w) => w.pid));
     const front = open.find((w) => w.isActive);
     if (target && front && front.pid !== target.pid && front.pid !== target.since) target = null;
     const window = (options.only ? open.find((w) => w.appName === options.only) : null) ?? (target && open.find((w) => w.pid === target!.pid)) ?? front ?? open.find((w) => !offLimits(w.bundleId!, w.appName));
@@ -200,8 +207,12 @@ export function createLiveSession(options: LiveSessionOptions) {
     if (offLimits(window.bundleId!, window.appName)) return { scene: nothing(`${window.appName} is in front. It keeps passwords or decides who gets in, so you can't work it.`), shot: await taken, at: performance.now() };
     const others = [...new Set(open.filter((w) => w.pid !== window.pid && !offLimits(w.bundleId!, w.appName)).map((w) => w.appName))].slice(0, 12);
     const scene = readScene(await eyes.snapshot(window.pid));
+    const shot = await taken;
+    // Pop-ups, menus and sheets are windows of their own, in front of the one that was read.
+    const popups = (shot?.windows ?? []).filter((w) => w.pid === window.pid && w.windowId !== scene.snapshot.windowId && w.frame.width > 60 && w.frame.height > 40 && (w.layer > 0 || inFront(shot!, w, scene.snapshot.windowId)));
+    for (const popup of popups.slice(0, 2)) addPopup(scene, (await sight?.inside(middle(popup.frame)).catch(() => [])) ?? []);
     if (others.length) scene.text += `\nALSO OPEN ${others.join(', ')}`;
-    return { scene, shot: await taken, at: performance.now() };
+    return { scene, shot, at: performance.now() };
   }
 
   const nothing = (text: string): Scene => ({ snapshot: { pid: 0, nodes: [], warnings: [] } as unknown as SnapshotDocument, app: '', title: '', text, controls: [], thin: false, stamp: text });
@@ -232,7 +243,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       sent: !!shot,
       app: scene.app,
       ...(shot ? { size: `${shot.width}x${shot.height}`, kB: shot.kB, takenInMs: shot.ms, ageMs: Math.round(performance.now() - at), shows: [...new Set(shot.windows.filter((w) => w.layer === 0).map((w) => w.owner))].slice(0, 12) } : {}),
-      ...(process.env.RUNE_LIVE_TRACE_PICTURES && shot ? { file: keepPicture(process.env.RUNE_LIVE_TRACE_PICTURES, shot.picture) } : {}),
+      ...(options.pictures?.() && shot ? { file: keepPicture(options.pictures()!, shot.picture) } : {}),
     });
 
   // ---- Pointer ----
@@ -276,6 +287,25 @@ export function createLiveSession(options: LiveSessionOptions) {
   /** The window a press would really land in. */
   const windowUnder = (shot: Shot | null, at: { x: number; y: number }) =>
     shot?.windows.find(({ layer, pid, frame: f }) => layer >= 0 && layer < 1_000 && pid !== process.pid && !(layer > 0 && f.width >= shot.area.width && f.height >= shot.area.height * 0.9) && at.x >= f.x && at.x < f.x + f.width && at.y >= f.y && at.y < f.y + f.height) ?? null;
+  /**
+   * What to do about something that isn't where it seemed to be. Drawing tools hide behind one button in most apps, so
+   * that one is opened for her; otherwise she hears which menus there are.
+   */
+  async function elsewhere(scene: Scene, seen: string): Promise<string> {
+    const named = scene.controls.flatMap((c, i) => (c.label ? [{ n: i + 1, control: c, label: c.label.slice(0, 40), menu: /MenuButton|PopUpButton/u.test(c.role) }] : []));
+    const likely = DRAWING.test(seen) ? (named.find((c) => /\b(?:draw|markup|brush|pen|tools?)\b/iu.test(c.label)) ?? named.find((c) => /\bshapes?\b/iu.test(c.label))) : undefined;
+    if (likely && likely.label !== peeked) {
+      peeked = likely.label;
+      const at = middle(likely.control.frame);
+      await glide(at, true);
+      acting();
+      await body().click(scene, at, likely.control, 'left', 1);
+      return `"${likely.label}" was opened instead: look for it in there. Marks on top of the screen are no substitute.`;
+    }
+    const menus = named.filter((c) => c.menu).slice(0, 8);
+    return `It may be inside a menu or panel you have not opened${menus.length ? `, such as ${menus.map((c) => `${c.n} "${c.label}"`).join(', ')}` : ''}. Look there, or ask.`;
+  }
+  let peeked = '';
   const mark = (next: LiveMark) => emit({ marks: [...state.marks.filter((m) => m.id !== next.id), next].slice(-60) });
 
   /** An arrow or an outline is about the screen as it was; what is kept in view (scores, lists) stays. */
@@ -296,8 +326,8 @@ export function createLiveSession(options: LiveSessionOptions) {
     return `not done: "${what}" can't be undone or reaches other people. Ask them first, naming exactly what will happen.`;
   };
 
-  /** What the app calls the thing there, once she has been told so, is what she asked for if she asks again. */
-  let told = '';
+  /** The processes of apps Stella never works. */
+  let barred = new Set<number>();
 
   /** Does one command. Gives back what the model should know about it, or null when it simply worked. */
   async function perform(command: Command, view: Seen): Promise<string | null> {
@@ -309,7 +339,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         let to = spot(view, command.at);
         if (!to) return isSeen(command.at) ? 'no picture to press in' : 'no such control';
         const over = windowUnder(shot, to);
-        if (over && offLimits('', over.owner)) return `that is ${over.owner}, which you can't work`;
+        if (over && (barred.has(over.pid) || keepsSecrets(over.owner))) return `that is ${over.owner}, which you can't work`;
         const known = controlAt(scene, command.at);
         let there: Under | null = null;
         if (isSeen(command.at)) {
@@ -321,14 +351,18 @@ export function createLiveSession(options: LiveSessionOptions) {
           if (meant && !(there?.label && akin(there.label, seen))) {
             there = meant;
             to = middle(meant.frame);
-          } else if (there?.label && seen && there.label !== told && !akin(there.label, seen) && /Button|MenuItem|Link|CheckBox|Tab$/u.test(there.role)) {
-            told = there.label;
+          } else if (!there && over && (parts.length || (over.pid === scene.snapshot.pid && scene.controls.length > 8)) && /\b(?:button|icon|tool|menu|tab|link|field|switch|checkbox|pen|pencil|brush)\b/iu.test(seen)) {
+            // Bare canvas beside the app's controls: whatever she took for a button is not one.
+            return `not pressed: there is nothing to press at that place, so ${seen} is not there. ${await elsewhere(scene, seen)}`;
+          } else if (there?.label && !seen && /Button|MenuItem|Link|CheckBox|Tab$/u.test(there.role)) {
+            return `not pressed: say what is there too, as in click @x,y ${there.label.slice(0, 60)}`;
+          } else if (there?.label && !akin(there.label, seen) && /Button|MenuItem|Link|CheckBox|Tab$/u.test(there.role)) {
             const name = there.label.slice(0, 80);
-            return `not pressed: the app calls what is there "${name}". If that is the one you want, click it again by that name. If not, what you want may not be on screen`;
+            return `not pressed: that is "${name}", not ${seen}. ${await elsewhere(scene, seen)} (Only if "${name}" is what you meant all along: click it by that name.)`;
           }
         }
         // Something painted has no label of its own, so what it was called stands in for one.
-        const names = [there?.label ?? '', isSeen(command.at) ? command.at.seen : ''];
+        const names = [there?.label ?? '', isSeen(command.at) ? command.at.seen.replace(/\b(?:empty|blank) (?=\w)/giu, '') : ''];
         const control = known ?? (there ? null : under(scene, to));
         const final = [control, ...names.map((label) => ({ label, editable: false }))].find((named) => named && needsWord(scene, named, null)) ?? null;
         const stop = command.verb === 'right' ? null : held(scene, final, null);
@@ -389,7 +423,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         const places = command.points.map((at) => place(shot, at)).filter((at) => at !== null);
         if (places.length < 2) return 'no picture to drag in';
         const over = windowUnder(shot, places[0]!);
-        if (over && offLimits('', over.owner)) return `that is ${over.owner}, which you can't work`;
+        if (over && (barred.has(over.pid) || keepsSecrets(over.owner))) return `that is ${over.owner}, which you can't work`;
         const length = places.slice(1).reduce((sum, to, i) => sum + Math.hypot(to.x - places[i]!.x, to.y - places[i]!.y), 0);
         const ms = Math.min(1_400, 160 + length * 0.5);
         await glide(places[0]!, true);
@@ -525,7 +559,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         still = 0;
         tries = 0;
         been = [];
-        told = '';
+        peeked = '';
         if (inkSpent) emit({ ink: OFF.ink });
         inkSpent = false;
       }
@@ -550,6 +584,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       let pressed = false;
       const askNow = tries >= MAX_TRIES;
       const began = performance.now();
+      const peekedBefore = peeked;
       let firstMs: number | null = null;
       try {
         const ready = ahead;
@@ -615,12 +650,12 @@ export function createLiveSession(options: LiveSessionOptions) {
             break;
           }
           if (command.verb === 'wait') {
-            waited = true;
             acted++;
             if (command.seconds <= 1) {
-              await delay(500, undefined, { signal });
+              await delay(400, undefined, { signal });
               break;
             }
+            waited = true;
             // Her own look, later: nothing is sent while what is on screen stays as it was.
             watching = { until: command.until.replace(/^(?:until|for)\s+/iu, '') || (watching?.until ?? ''), since: watching?.since ?? Date.now() };
             emit({ status: 'acting' });
@@ -645,7 +680,8 @@ export function createLiveSession(options: LiveSessionOptions) {
           if (!draws) emit({ status: 'acting', marks: lasting() });
           // A place in the picture is only good until something changes: after a press she looks again first.
           const byEye = 'at' in command && command.at !== null && typeof command.at === 'object' && 'seen' in command.at && !draws;
-          if (byEye && pressed) break;
+          // Bare places one after another are points on a canvas, not things to find.
+          if (byEye && pressed && 'at' in command && command.at !== null && typeof command.at === 'object' && 'seen' in command.at && command.at.seen) break;
           pressed ||= /^(?:click|double|right|drag)$/u.test(command.verb);
           typed = command.verb === 'type';
           const problem = await perform(command, view);
@@ -722,7 +758,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         continue;
       }
       if (!acted) {
-        if (!running && lines.length) break;
+        if (!running && lines.some((line) => !/^title\b/iu.test(line))) break;
         // It only talked while a task was open, or came back empty: let it go on from there, once.
         if (++still > 1) break;
         note = 'Carry on, or done.';
@@ -738,7 +774,8 @@ export function createLiveSession(options: LiveSessionOptions) {
       // Back where it was before: a menu opened and closed again is not a step forward.
       const back = !quiet && been.some((old) => sameView(old, after));
       if (!been.some((old) => sameView(old, before))) been.push(before);
-      if (results.length || (pressed && (quiet || back))) tries++;
+      if (peeked !== peekedBefore) tries = 0;
+      else if (results.length || (pressed && (quiet || back))) tries++;
       else if (!quiet) tries = 0;
       if (quiet) {
         still++;
@@ -747,10 +784,14 @@ export function createLiveSession(options: LiveSessionOptions) {
         if (still > MAX_STILL) break;
       } else {
         still = 0;
-        const done = lines.filter((line) => !/^(?:title|say)\b/iu.test(line)).join('; ').slice(0, 300);
+        const done = lines
+          .filter((line) => !/^(?:title|say)\b/iu.test(line))
+          .map((line) => line.replace(/^(?:click|double|right) (\d+)$/u, (all, n: string) => (before.scene.controls[Number(n) - 1]?.label ? `${all} ("${before.scene.controls[Number(n) - 1]!.label}")` : all)))
+          .join('; ')
+          .slice(0, 400);
         note ||= back
           ? `RESULT after ${done} the app looks the way it did earlier: that did not get you further.`
-          : `RESULT the screen changed after: ${done}. Check in the picture that it is what you meant. If that is all they asked, done. Never do it again for the same request. Otherwise go on with the rest of it.`;
+          : `RESULT the screen changed after: ${done}. Check in the picture that it is what you meant. If that is all they asked, done. Never do it again for the same request. Otherwise go on with the rest of it.${DRAWING.test(done) || /\btool\b/iu.test(done) ? ' A tool you picked stays on, often with only a small hint to show for it: read the hint, then use the tool on the canvas (click from point to point, or drag).' : ''}`;
       }
       if (tries >= MAX_TRIES) note += '\nThat is two tries that got nowhere. Stop: ask them, saying in a few plain words what you were after and what you see instead. No more presses.';
     }
@@ -917,9 +958,13 @@ export function createLiveSession(options: LiveSessionOptions) {
 /** Test copies only: the pictures themselves, for looking at what was sent. */
 function keepPicture(dir: string, picture: string): string {
   const name = `${Date.now()}.jpg`;
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  writeFileSync(path.join(dir, name), Buffer.from(picture.slice(picture.indexOf(',') + 1), 'base64'), { mode: 0o600 });
-  return name;
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(path.join(dir, name), Buffer.from(picture.slice(picture.indexOf(',') + 1), 'base64'), { mode: 0o600 });
+    return name;
+  } catch {
+    return 'not kept';
+  }
 }
 
 /** How a JPEG begins, in base64. */

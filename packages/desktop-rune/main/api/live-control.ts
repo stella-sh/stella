@@ -104,6 +104,10 @@ export const createLiveControlApi = (options: Options) => {
   let toldOfLog = false;
   const session = createLiveSession({
     trace: log?.write,
+    pictures: () => {
+      const dir = process.env.RUNE_LIVE_TRACE_PICTURES === '1' && log?.on ? options.getDataDir() : null;
+      return dir ? path.join(dir, 'live-pictures') : null;
+    },
     logging: () => (log ? log.on : null),
     changed,
     complete,

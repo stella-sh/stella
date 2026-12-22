@@ -4,8 +4,9 @@ import type { Control, Scene } from './scene.js';
 
 /** Apps that hold secrets or decide who gets in. Stella neither reads nor works these. */
 export const offLimits = (bundle: string, app: string): boolean =>
-  (process.platform === 'win32' ? isForbiddenWindowsApp(bundle) : isForbiddenMacBundle(bundle)) ||
-  /password|passkey|keychain|securityagent|bitwarden|dashlane|lastpass|keepass|authenticator|localauthentication|loginwindow|proton.?pass|enpass|accessibilityauthwarn|universalaccessauthwarn/iu.test(`${bundle} ${app}`);
+  (process.platform === 'win32' ? isForbiddenWindowsApp(bundle) : isForbiddenMacBundle(bundle)) || keepsSecrets(`${bundle} ${app}`);
+export const keepsSecrets = (name: string): boolean =>
+  /password|passkey|keychain|securityagent|bitwarden|dashlane|lastpass|keepass|authenticator|localauthentication|loginwindow|proton.?pass|enpass|accessibilityauthwarn|universalaccessauthwarn/iu.test(name);
 
 // Words on a control that finishes something for good or tells somebody else. Checked against what the person asked,
 // never left to the model alone: a page can talk a model into pressing its button.

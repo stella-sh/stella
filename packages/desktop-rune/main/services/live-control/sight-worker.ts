@@ -32,6 +32,7 @@ const { symbols: cf } = dlopen('/System/Library/Frameworks/CoreFoundation.framew
   CFGetTypeID: { args: [F.u64], returns: F.u64 },
   CFStringGetTypeID: { args: [], returns: F.u64 },
   CFArrayCreate: { args: [F.u64, F.ptr, F.i64, F.u64], returns: F.u64 },
+  CFArrayGetTypeID: { args: [], returns: F.u64 },
   CFArrayGetCount: { args: [F.u64], returns: F.i64 },
   CFArrayGetValueAtIndex: { args: [F.u64, F.i64], returns: F.u64 },
   CFDictionaryGetValue: { args: [F.u64, F.u64], returns: F.u64 },
@@ -63,6 +64,8 @@ const QUALITY = 0.68;
 const TILE = 8;
 const ANSWER_S = 0.25;
 const AROUND_MS = 120;
+const INSIDE_MS = 160;
+const MOST_INSIDE = 90;
 
 const strings = new Map<string, bigint>();
 /** Core Foundation strings for names used over and over: made once and kept. */
@@ -238,6 +241,44 @@ function under(x: number, y: number): Under[] {
   return parts;
 }
 
+const labelOf = (element: bigint) => said(element, 'AXTitle') || said(element, 'AXDescription') || said(element, 'AXHelp');
+
+/** What can be pressed in the pop-up, menu or sheet at a point: windows of their own that the app in front leaves out. */
+function inside(x: number, y: number): Under[] {
+  const until = performance.now() + INSIDE_MS;
+  const system = ax.AXUIElementCreateSystemWide();
+  ax.AXUIElementSetMessagingTimeout(system, ANSWER_S);
+  const out = new BigUint64Array(1);
+  const failed = ax.AXUIElementCopyElementAtPosition(system, x, y, ptr(out));
+  cf.CFRelease(system);
+  let root = failed ? 0n : out[0]!;
+  for (let up = 0; root && up < 14 && !/^AX(?:Popover|Menu|Sheet|Window|Drawer)$/u.test(said(root, 'AXRole')); up++) {
+    const parent = attribute(root, 'AXParent');
+    cf.CFRelease(root);
+    root = parent;
+  }
+  if (!root) return [];
+  const parts: Under[] = [];
+  const walk = (element: bigint, depth: number) => {
+    if (depth > 12 || parts.length >= MOST_INSIDE || performance.now() > until) return;
+    const role = said(element, 'AXRole');
+    if (depth && (presses(element) || /^AX(?:TextField|SearchField|Row)$/u.test(role))) {
+      const frame = frameOf(element);
+      const label = labelOf(element);
+      if (frame && frame.width > 2 && frame.height > 2) parts.push({ role, label, frame, away: 0 });
+    }
+    const children = attribute(element, 'AXChildren');
+    if (!children) return;
+    if (cf.CFGetTypeID(children) === cf.CFArrayGetTypeID()) {
+      for (let i = 0n; i < cf.CFArrayGetCount(children); i++) walk(cf.CFArrayGetValueAtIndex(children, i), depth + 1);
+    }
+    cf.CFRelease(children);
+  };
+  walk(root, 0);
+  cf.CFRelease(root);
+  return parts;
+}
+
 self.onmessage = ({ data }: MessageEvent<SightAsk>) => {
   const answer = (): SightReply['result'] => {
     switch (data.op) {
@@ -245,6 +286,8 @@ self.onmessage = ({ data }: MessageEvent<SightAsk>) => {
         return shoot(data.at, data.area, data.only);
       case 'windows':
         return windows();
+      case 'inside':
+        return inside(data.at.x, data.at.y);
       case 'under':
         return under(data.at.x, data.at.y);
     }

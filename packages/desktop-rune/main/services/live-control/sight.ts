@@ -20,7 +20,7 @@ export type Shot = {
 /** Something that can be pressed at or near a place, as its app describes it, and how far off it was found. */
 export type Under = { role: string; label: string; frame: LiveRect; away: number };
 
-type Ask = { op: 'shoot'; area: LiveRect; at: Place; only: number[] | null } | { op: 'windows' } | { op: 'under'; at: Place };
+type Ask = { op: 'shoot'; area: LiveRect; at: Place; only: number[] | null } | { op: 'windows' } | { op: 'under' | 'inside'; at: Place };
 export type SightAsk = Ask & { id: number };
 export type SightReply = { id: number; result: Shot | ScreenWindow[] | Under[] | null; error?: string };
 
@@ -67,6 +67,8 @@ export function openSight() {
     shoot: (at: Place, only: number[] | null = null) => ask<Shot>({ op: 'shoot', at, only, area: screen.getDisplayNearestPoint(at).bounds }),
     windows: async () => (await ask<ScreenWindow[]>({ op: 'windows' })) ?? [],
     under: async (at: Place) => (await ask<Under[]>({ op: 'under', at })) ?? [],
+    /** What can be pressed in the pop-up or menu at a place. */
+    inside: async (at: Place) => (await ask<Under[]>({ op: 'inside', at })) ?? [],
     close: () => {
       if (!gone) worker.terminate();
       lost();
