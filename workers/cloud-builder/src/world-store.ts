@@ -577,10 +577,15 @@ export class WorldStore extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     if (this.closing) return this.finishWorkspaceDeletion();
-    await this.reading(() => this.maintain(), WORLD_READ_LANES);
+    const settled = await this.reading(() => this.maintain(), WORLD_READ_LANES);
+    if (!settled || this.closing) return;
+    // Beside reads, which a pack's download and upload would otherwise hold up.
+    await this.writing((world) => world.rewritePack());
+    await this.scheduleGcAlarm(this.store.nextGcAlarmAt());
   }
 
-  private async maintain(): Promise<void> {
+  /** Returns false when it failed and will be tried again. */
+  private async maintain(): Promise<boolean> {
     const now = Date.now();
     const swept = this.ctx.storage.kv.get<number>(SAVES_SWEEP_KEY) ?? 0;
     if (now - swept >= SAVES_SWEEP_EVERY_MS) {
@@ -594,12 +599,13 @@ export class WorldStore extends DurableObject<Env> {
       // Retain durable work past the platform's limited alarm retry budget.
       log("error", "world_storage_retry", { reason: String(error).slice(0, 200) });
       await this.scheduleGcAlarm(Date.now() + 30_000);
-      return;
+      return false;
     }
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
     if (this.world.hasSaves() || this.world.hasBlobParts() || this.world.hasR2Uploads() || this.world.hasR2Garbage() || this.#containerStateKeys().length > 0) {
       await this.scheduleGcAlarm(now + SAVES_SWEEP_EVERY_MS);
     }
+    return true;
   }
 
   async #sweepSaves(now: number): Promise<void> {
