@@ -74,6 +74,20 @@ function findTopLevelMarkupStart(body: string): number {
     return next === 62 || (next >= 65 && next <= 90) || (next >= 97 && next <= 122) || next === 95 || next === 36;
   };
 
+  /** Where the regular expression that opens at `pos` ends, or -1 when nothing closes it on its line. */
+  const regexEnd = (pos: number): number => {
+    let inClass = false;
+    for (let at = pos + 1; at < n; at++) {
+      const ch = body.charCodeAt(at);
+      if (ch === 10) return -1;
+      if (ch === 92) at++;
+      else if (ch === 91) inClass = true;
+      else if (ch === 93) inClass = false;
+      else if (ch === 47 && !inClass) return at + 1;
+    }
+    return -1;
+  };
+
   let lastExprCandidate = -1;
 
   while (i < n) {
@@ -151,6 +165,14 @@ function findTopLevelMarkupStart(body: string): number {
         while (i + 1 < n && !(body.charCodeAt(i) === 42 && body.charCodeAt(i + 1) === 47)) i++;
         i = Math.min(n, i + 2);
         continue;
+      }
+      // A regular expression: a slash where a value starts. Its quotes and brackets are its own.
+      if (next !== 62 && next !== 32 && /(?:^|[=(,:;[!&|?{}+\-*%~^]|\breturn|\btypeof)$/u.test(body.slice(Math.max(0, i - 24), i).trimEnd())) {
+        const end = regexEnd(i);
+        if (end > 0) {
+          i = end;
+          continue;
+        }
       }
     }
 

@@ -1,5 +1,6 @@
 
 import { memo, useCallback, useEffect, useContext, useMemo, useState } from "react";
+import { drewSmall, type ReplyAhead } from "../views/drawn-ahead";
 import { InlineView, InlineViewStreaming } from "../views/InlineView";
 import { Markdown } from "./Markdown";
 import { NextStepButton } from "./NextStepButton";
@@ -21,14 +22,16 @@ type ReplyBodyProps = {
   onBlank?: (text: string) => void;
   /** A closed block that never drew, with what went wrong. */
   onBlockFailed?: (block: { index: number; title: string; source: string; problem: { phase: string; message: string } }) => void;
+  /** What is already known of its drawings as it mounts (drawn-ahead.ts). */
+  ahead?: ReplyAhead;
   /** Whether every block drew as something small (a couple of buttons, one figure). */
   onSmallOnly?: (small: boolean) => void;
 };
 
-export const ReplyBody = memo(function ReplyBody({ text, conversationId, messageKey, cacheKey, hiddenFilePaths, onContextMenu, textWidth, driveOwner, onBlank, onBlockFailed, onSmallOnly }: ReplyBodyProps) {
+export const ReplyBody = memo(function ReplyBody({ text, conversationId, messageKey, cacheKey, hiddenFilePaths, onContextMenu, textWidth, driveOwner, onBlank, onBlockFailed, ahead, onSmallOnly }: ReplyBodyProps) {
   const segments = useMemo(() => splitInlineViews(text), [text]);
   const last = useContext(ChatRowLastContext);
-  const [dropped, setDropped] = useState<{ text: string; views: ReadonlySet<number> }>({ text, views: new Set() });
+  const [dropped, setDropped] = useState<{ text: string; views: ReadonlySet<number> }>(() => ({ text, views: ahead?.dropped ?? new Set() }));
   const drop = useCallback(
     (index: number, problem: { phase: string; message: string }) => {
       const segment = segments.find((s) => s.kind === "view" && s.index === index);
@@ -37,14 +40,13 @@ export const ReplyBody = memo(function ReplyBody({ text, conversationId, message
     },
     [text, segments, onBlockFailed],
   );
-  const [compact, setCompact] = useState<{ text: string; views: ReadonlyMap<number, boolean> }>({ text, views: new Map() });
+  const [compact, setCompact] = useState<{ text: string; views: ReadonlyMap<number, boolean> }>(() => ({ text, views: ahead?.compact ?? new Map() }));
   const noteCompact = useCallback(
     (index: number, small: boolean) =>
       setCompact((prev) => (prev.text === text ? (prev.views.get(index) === small ? prev : { text, views: new Map(prev.views).set(index, small) }) : { text, views: new Map([[index, small]]) })),
     [text],
   );
-  const views = segments.filter((segment) => segment.kind === "view");
-  const smallOnly = compact.text === text && views.length > 0 && views.every((segment) => segment.kind === "view" && segment.closed && compact.views.get(segment.index) === true);
+  const smallOnly = compact.text === text && drewSmall(segments, compact.views);
   useEffect(() => {
     onSmallOnly?.(smallOnly);
   }, [smallOnly, onSmallOnly]);
