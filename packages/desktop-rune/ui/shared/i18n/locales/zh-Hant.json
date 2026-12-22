@@ -4944,6 +4944,18 @@
         "restoreFailed": "無法還原此版本"
       },
       "viewShare": {
+        "useTogether": "一起使用",
+        "useTogetherHint": "所有人看到並變更同一個",
+        "sendCopy": "傳送副本",
+        "sendCopyHint": "對方得到自己的一份，你的保持不變",
+        "togetherRefused": "此應用程式不支援：它會用到你的檔案或你的 Stella",
+        "you": "你",
+        "owner": "擁有者",
+        "guest": "訪客 {n}",
+        "addName": "加入你的名字",
+        "reconnecting": "正在重新連線，你的變更會保留。",
+        "togetherEnded": "此應用程式已不再分享",
+        "togetherFull": "現在人太多了，請稍後再試。",
         "notSynced": "此檢視尚未同步到你的帳戶。請稍後再試。",
         "madeWithStella": "以 Stella 製作",
         "openInStella": "在 Stella 中開啟",

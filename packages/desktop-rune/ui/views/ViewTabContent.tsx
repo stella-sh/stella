@@ -7,7 +7,8 @@ import { useTokens } from "../theme";
 import { PreviewProblem } from "../shell/display/preview-states";
 import { ViewHistoryButton, ViewPreviewBar, useViewHistory } from "./ViewHistory";
 import { useRegisterViewerShare } from "../shell/workspace-stage/viewer-share";
-import { ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
+import { useViewId, ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
+import { OwnerTogetherBar } from "./OwnerTogetherBar";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { RunePageFrame } from "./RunePageFrame";
 import { ViewRoot } from "./ViewRenderer";
@@ -122,6 +123,7 @@ function ViewSurface({ filePath, shareable = true }: ViewTabProps) {
   const scope = useMemo(() => `view-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);
   const helperAway = useHelperAway(filePath);
   const openDrive = useOwnViewDriveOpener(filePath);
+  const viewId = useViewId(filePath);
 
   if (!views) return <PreviewProblem error={t("shell.display.preview.unavailable")} />;
   const snapshot = preview ? (previewed?.id === preview.id ? previewed.snapshot : null) : live;
@@ -138,6 +140,7 @@ function ViewSurface({ filePath, shareable = true }: ViewTabProps) {
   const frame = (body: ReactNode) => (
     <col grow={1} minH={0} w="full" fill={tk.c.background} onHover={onHover}>
       {bar ?? (shareable && !inViewer && (versions.length > 1 || canShare) ? <ViewPanelActions filePath={filePath} scope={scope} /> : null)}
+      {canShare && !preview && shown ? <OwnerTogetherBar id={`${scope}-together`} viewId={viewId} /> : null}
       {helperAway ? <ViewHelperAwayNote id={`${scope}-helper-away`} message={helperAway} /> : null}
       {desktop && snapshot?.runeGameBundle && (snapshot.rune || snapshot.tree) ? bundled(body, snapshot.runeGameBundle, true) : body}
     </col>

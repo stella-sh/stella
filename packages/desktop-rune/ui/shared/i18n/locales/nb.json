@@ -4979,6 +4979,18 @@
         "restoreFailed": "Kunne ikke gjenopprette denne versjonen"
       },
       "viewShare": {
+        "useTogether": "Bruk sammen",
+        "useTogetherHint": "Alle ser og endrer den samme",
+        "sendCopy": "Send en kopi",
+        "sendCopyHint": "De får sin egen, din forblir som den er",
+        "togetherRefused": "Ikke for denne appen: den bruker filene dine eller din Stella",
+        "you": "Du",
+        "owner": "Eier",
+        "guest": "Gjest {n}",
+        "addName": "Legg til navnet ditt",
+        "reconnecting": "Kobler til på nytt. Endringene dine beholdes.",
+        "togetherEnded": "Denne appen deles ikke lenger",
+        "togetherFull": "Det er for mange her akkurat nå. Prøv igjen senere.",
         "notSynced": "Denne visningen har ikke kommet til kontoen din ennå. Prøv igjen om et øyeblikk.",
         "madeWithStella": "Laget med Stella",
         "openInStella": "Åpne i Stella",

@@ -10,6 +10,18 @@ export const INLINE_VIEW_METHODS: ReadonlySet<ViewCallMethod> = new Set<ViewCall
 export const inlineViewRefusal = (method: ViewCallMethod): string =>
   `${method} isn't available in a view inside a reply: those only draw and answer presses (a View made with the view tool can use it)`;
 
+/**
+ * What reaches the owner's Stella, computer or files. An App other people have used together never gets these, on any
+ * of the owner's devices: its saved values can hold what a guest typed, and nothing a guest typed may set them off or be handed what is the owner's alone.
+ */
+export const OWNER_ONLY_METHODS: ReadonlySet<ViewCallMethod> = new Set<ViewCallMethod>([
+  "ask", "send", "helper.url", "keepFile", "removeFile", "pickFolder", "folders", "folder", "transcribe",
+  "record", "record.control", "location", "clipboard.readText",
+]);
+
+export const guestsRefusal = (method: ViewCallMethod): string =>
+  `${method} isn't available in an App that other people use or used through a link: nothing they typed may reach the owner's Stella, computer or files`;
+
 export type ViewGestureRule = { needs: "press" | "pressed"; perMinute: number; withinMs?: number };
 
 export const GESTURE_MS = 10_000;

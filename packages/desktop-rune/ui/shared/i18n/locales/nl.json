@@ -4979,6 +4979,18 @@
         "restoreFailed": "Kon deze versie niet herstellen"
       },
       "viewShare": {
+        "useTogether": "Samen gebruiken",
+        "useTogetherHint": "Iedereen ziet en wijzigt dezelfde",
+        "sendCopy": "Een kopie sturen",
+        "sendCopyHint": "Zij krijgen hun eigen, die van jou blijft zoals hij is",
+        "togetherRefused": "Niet voor deze app: die gebruikt je bestanden of je Stella",
+        "you": "Jij",
+        "owner": "Eigenaar",
+        "guest": "Gast {n}",
+        "addName": "Voeg je naam toe",
+        "reconnecting": "Opnieuw verbinden. Je wijzigingen blijven bewaard.",
+        "togetherEnded": "Deze app wordt niet meer gedeeld",
+        "togetherFull": "Er zijn nu te veel mensen. Probeer het later opnieuw.",
         "notSynced": "Deze weergave is nog niet in je account aangekomen. Probeer het zo opnieuw.",
         "madeWithStella": "Gemaakt met Stella",
         "openInStella": "Openen in Stella",

@@ -11,6 +11,7 @@ export { ThreadHistory } from "./thread-history.js";
 export { ArchiveCatalog } from "./archive-catalog.js";
 export { D1ReplicaReader } from "./d1-replica.js";
 export { GpuFleet } from "./gpu/fleet.js";
+export { AppRoom } from "./together/room.js";
 export { AuthKeys } from "./auth/auth-keys.js";
 export { BillingControl } from "./billing/control.js";
 export { ComputeBilling } from "./billing/compute-billing.js";

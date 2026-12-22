@@ -281,6 +281,10 @@
         "class_name": "GpuFleet",
       },
       {
+        "name": "APP_ROOMS",
+        "class_name": "AppRoom",
+      },
+      {
         "name": "SLACK_PREVIEW_DATA",
         "class_name": "SlackPreviewData",
       },
@@ -362,6 +366,10 @@
     {
       "tag": "v19",
       "new_sqlite_classes": ["D1ReplicaReader"],
+    },
+    {
+      "tag": "v20",
+      "new_sqlite_classes": ["AppRoom"],
     },
   ],
   "previews": {
@@ -566,6 +574,10 @@
           "class_name": "GpuFleet",
         },
         {
+          "name": "APP_ROOMS",
+          "class_name": "AppRoom",
+        },
+        {
           "name": "SLACK_PREVIEW_DATA",
           "class_name": "SlackPreviewData",
         },
@@ -751,6 +763,10 @@
             "class_name": "GpuFleet",
           },
           {
+            "name": "APP_ROOMS",
+            "class_name": "AppRoom",
+          },
+          {
             "name": "SLACK_PREVIEW_DATA",
             "class_name": "SlackPreviewData",
           },
@@ -832,6 +848,10 @@
         {
           "tag": "v19",
           "new_sqlite_classes": ["D1ReplicaReader"],
+        },
+        {
+          "tag": "v20",
+          "new_sqlite_classes": ["AppRoom"],
         },
       ],
     },
@@ -1080,6 +1100,10 @@
             "class_name": "GpuFleet",
           },
           {
+            "name": "APP_ROOMS",
+            "class_name": "AppRoom",
+          },
+          {
             "name": "SLACK_PREVIEW_DATA",
             "class_name": "SlackPreviewData",
           },
@@ -1161,6 +1185,10 @@
         {
           "tag": "v19",
           "new_sqlite_classes": ["D1ReplicaReader"],
+        },
+        {
+          "tag": "v20",
+          "new_sqlite_classes": ["AppRoom"],
         },
       ],
     },

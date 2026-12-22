@@ -225,11 +225,11 @@ const parseCanvasPath = (pathname: string): CanvasPath | null => {
 // PsychoScript's WebAssembly inside a worker, so the page itself isn't sandboxed (it needs its
 // origin's IndexedDB for the view's storage, and module workers). The view reaches only what the
 // page's capabilities give it; fetch goes to the public internet.
-const VIEW_CSP = [
+const viewCsp = (socket?: string): string => [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
   "worker-src 'self'",
-  "connect-src 'self' https:",
+  `connect-src 'self' https:${socket ? ` ${new URL(socket).origin}` : ""}`,
   "img-src 'self' https: data: blob:",
   "media-src 'self' https: blob:",
   "style-src 'self' 'unsafe-inline'",
@@ -263,8 +263,8 @@ const serveView = async (
     "x-content-type-options": "nosniff",
     "x-robots-tag": "noindex, nofollow",
     "referrer-policy": "no-referrer",
-    "cache-control": isPrivate ? "private, no-store" : "public, max-age=60",
-    "content-security-policy": VIEW_CSP,
+    "cache-control": isPrivate ? "private, no-store" : payload.together ? "no-store" : "public, max-age=60",
+    "content-security-policy": viewCsp(payload.together?.socket),
   });
   if (object.httpEtag) headers.set("etag", object.httpEtag);
   return new Response(request.method === "HEAD" ? null : html, { status: 200, headers });
@@ -309,7 +309,8 @@ const readViewPayload = async (object: R2ObjectBody): Promise<SharedViewPayload 
 
 const serveViewJson = async (request: Request, env: Env, object: R2ObjectBody, slug: string): Promise<Response> => {
   const payload = await readViewPayload(object);
-  if (!payload) return notFound();
+  // An App used together is joined on its page, never taken as a copy.
+  if (!payload || payload.together) return notFound();
   if (request.method === "GET") countFork(env, request, "fork/take", payload.kind, slug, "app");
   const headers = new Headers({
     "content-type": "application/json; charset=utf-8",
@@ -447,7 +448,7 @@ const withRef = (target: string, from: URL): string => {
 
 const serveViewOpen = async (request: Request, env: Env, object: R2ObjectBody, url: URL, slug: string): Promise<Response> => {
   const payload = await readViewPayload(object);
-  if (!payload) return notFound();
+  if (!payload || payload.together) return notFound();
   const ua = request.headers.get("user-agent") ?? "";
   const device = siteVisitorDevice(ua);
   if (request.method === "GET") countFork(env, request, "fork/open", payload.kind, slug);

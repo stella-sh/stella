@@ -4979,6 +4979,18 @@
         "restoreFailed": "Tätä versiota ei voitu palauttaa"
       },
       "viewShare": {
+        "useTogether": "Käytä yhdessä",
+        "useTogetherHint": "Kaikki näkevät saman ja muuttavat samaa",
+        "sendCopy": "Lähetä kopio",
+        "sendCopyHint": "He saavat omansa, sinun pysyy ennallaan",
+        "togetherRefused": "Ei tälle sovellukselle: se käyttää tiedostojasi tai Stellaasi",
+        "you": "Sinä",
+        "owner": "Omistaja",
+        "guest": "Vieras {n}",
+        "addName": "Lisää nimesi",
+        "reconnecting": "Yhdistetään uudelleen. Muutoksesi säilyvät.",
+        "togetherEnded": "Tätä sovellusta ei enää jaeta",
+        "togetherFull": "Täällä on nyt liikaa ihmisiä. Yritä myöhemmin uudelleen.",
         "notSynced": "Tämä näkymä ei ole vielä tullut tilillesi. Yritä hetken kuluttua uudelleen.",
         "madeWithStella": "Tehty Stellalla",
         "openInStella": "Avaa Stellassa",

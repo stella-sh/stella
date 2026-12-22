@@ -13,8 +13,10 @@ import { deviceFileMissingText } from "@stella/contracts/device-files";
 import { driveLinkPath } from "@stella/contracts/cloud-world-paths";
 import { SHARE_MAX_HTML_BYTES } from "@stella/contracts/backend/shares";
 import { DisplayFileSourceContext, type DisplayFileSource } from "@/shared/hooks/display-file-source";
-import { ConfirmDialog, DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuSeparator, Popover, withStroke, type IconButtonVariant } from "../../../kit";
+import { Button, ConfirmDialog, DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuSeparator, Popover, withStroke, type IconButtonVariant } from "../../../kit";
 import { derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../../theme";
+import { useTogetherStatus } from "../../../views/OwnerTogetherBar";
+import { ShareChoice } from "./ShareChoice";
 import type { ViewerShareTarget } from "../../workspace-stage/viewer-share";
 
 const decoder = new TextDecoder("utf-8");
@@ -145,6 +147,8 @@ export type ShareControl = {
   copyLink: () => void;
   openInBrowser: () => void;
   stopSharing: () => void;
+  /** Set for an App that can also be used together. */
+  together?: ShareControl;
 };
 
 type LiveLink = { slug: string; url: string; public: boolean };
@@ -329,17 +333,31 @@ function CanvasShareMenu({ item, source, ...props }: ShareMenuProps & { item: Ca
   return <ShareMenuButton {...props} control={useCanvasShareControl(item, source)} />;
 }
 
+function useTogetherControl(filePath: string): { control: ShareControl; offered: boolean; refused: boolean } {
+  const viewId = useViewId(filePath);
+  const status = useTogetherStatus(viewId);
+  const link = status.value?.link;
+  const live = status.value === undefined ? undefined : link ? { slug: link.slug, url: link.url, public: true } : null;
+  const publish = useCallback(async () => {
+    if (!viewId) throw new ShareUnavailableError(translateNow("shell.display.viewShare.notSynced"));
+    return await backendClient.call("together.start", { viewId });
+  }, [viewId]);
+  const unpublish = useCallback(async (slug: string) => {
+    await backendClient.call("together.stop", { slug });
+  }, []);
+  const control = useShareControl(live, publish, unpublish);
+  const refusal = status.value?.refusal ?? null;
+  return { control, offered: status.value !== undefined && refusal !== "not_app", refused: refusal !== null };
+}
+
 function ViewShareMenu({ filePath, ...props }: ShareMenuProps & { filePath: string }) {
-  return <ShareMenuButton {...props} control={useViewShareControl(filePath)} />;
+  const copy = useViewShareControl(filePath);
+  const together = useTogetherControl(filePath);
+  if (!together.offered) return <ShareMenuButton {...props} control={copy} />;
+  return <AppShareButton {...props} control={{ ...copy, together: together.refused ? undefined : together.control }} together={together.control} refused={together.refused} />;
 }
 
-function FileShareMenu({ target, ...props }: ShareMenuProps & { target: FileShareTarget }) {
-  return <ShareMenuButton {...props} control={useFileShareControl(target)} />;
-}
-
-function ShareMenuButton({ id, variant, onAllLinks, controlRef, control }: ShareMenuProps & { control: ShareControl }) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
+const useControlRef = (controlRef: ShareMenuProps["controlRef"], control: ShareControl) => {
   useLayoutEffect(() => {
     if (!controlRef) return;
     controlRef.current = control;
@@ -350,6 +368,52 @@ function ShareMenuButton({ id, variant, onAllLinks, controlRef, control }: Share
     },
     [controlRef],
   );
+};
+
+function AppShareButton({ id, variant, onAllLinks, controlRef, control, together, refused }: ShareMenuProps & { control: ShareControl; together: ShareControl; refused: boolean }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  useControlRef(controlRef, control);
+  return (
+    <Popover
+      id={id}
+      open={open}
+      onOpenChange={setOpen}
+      align="end"
+      sideOffset={6}
+      width={448}
+      pad={8}
+      label={t("shell.display.canvasShare.share")}
+      trigger={(p) => <IconButton noWindowDrag id={p.id} variant={variant} icon={withStroke(Icons.stella.Share, 1.75)} label={t("shell.display.canvasShare.share")} active={p.open} expanded={p.open} busy={control.busy || together.busy} onPress={p.toggle} />}
+    >
+      <ShareChoice id={`${id}-choice`} together={together} copy={control} refused={refused} />
+      {onAllLinks ? (
+        <row px={10} pt={6}>
+          <Button
+            id={`${id}-all-links`}
+            variant="ghost"
+            size="sm"
+            onPress={() => {
+              setOpen(false);
+              onAllLinks();
+            }}
+          >
+            {t("shell.display.canvasShare.allSharedLinks")}
+          </Button>
+        </row>
+      ) : null}
+    </Popover>
+  );
+}
+
+function FileShareMenu({ target, ...props }: ShareMenuProps & { target: FileShareTarget }) {
+  return <ShareMenuButton {...props} control={useFileShareControl(target)} />;
+}
+
+function ShareMenuButton({ id, variant, onAllLinks, controlRef, control }: ShareMenuProps & { control: ShareControl }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  useControlRef(controlRef, control);
   return (
     <DropdownMenu
       id={id}
@@ -393,6 +457,14 @@ function ShareMenuButton({ id, variant, onAllLinks, controlRef, control }: Share
 /** Right-click entries matching the Share menu. */
 export const shareMenuSection = (control: ShareControl | null, t: (key: string) => string) => {
   if (!control || control.status === "loading") return null;
+  const { together } = control;
+  if (together && together.status !== "loading") {
+    const shared = (way: ShareControl) => way.status === "public";
+    return [
+      { label: t("shell.display.viewShare.useTogether"), run: shared(together) ? together.copyLink : together.copyPublicLink },
+      { label: t("shell.display.viewShare.sendCopy"), run: shared(control) ? control.copyLink : control.copyPublicLink },
+    ];
+  }
   if (control.status === "public") {
     return [
       { label: t("shell.display.canvasShare.copyLink"), run: control.copyLink },
@@ -461,6 +533,7 @@ function SharedLinksPanel() {
                     {link.url}
                   </text>
                   <text {...META} color={tk.c.textWeak}>
+                    {link.together ? `${t("shell.display.viewShare.useTogether")} · ` : ""}
                     {link.expiresAt
                       ? t("shell.display.canvasShare.sharedWithExpiry", { shared: formatDate(link.createdAt), expires: formatDate(link.expiresAt) })
                       : t("shell.display.canvasShare.shared", { date: formatDate(link.createdAt) })}

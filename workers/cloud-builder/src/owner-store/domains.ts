@@ -40,6 +40,7 @@ import { viewsDomain } from "./domains/views.js";
 import { deviceOfflineDomain } from "./domains/device-offline.js";
 import { savedValuesDomain } from "./domains/saved-values.js";
 import { viewStorageDomain } from "./domains/view-storage.js";
+import { togetherDomain } from "./domains/together.js";
 import { viewIndexDomain } from "./domains/view-index.js";
 import { activityDomain } from "./domains/activity.js";
 import { presenceDomain } from "./domains/presence.js";
@@ -98,6 +99,7 @@ export const ownerDomains: OwnerDomain[] = [
   deviceOfflineDomain,
   savedValuesDomain,
   viewStorageDomain,
+  togetherDomain,
   viewsDomain,
   viewIndexDomain,
   activityDomain,

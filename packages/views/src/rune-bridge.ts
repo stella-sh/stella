@@ -161,8 +161,9 @@ const RUNE_REQUIRE = `
       set(key, value) {
         if (value == null) return remove(key);
         const k = String(key);
+        const prev = storage[k];
         storage[k] = value;
-        return call("storage.set", [k, value]);
+        return call("storage.set", [k, value, prev]);
       },
       remove,
       keys: () => Object.keys(storage),

@@ -5049,6 +5049,18 @@
         "restoreFailed": "Nie udało się przywrócić tej wersji"
       },
       "viewShare": {
+        "useTogether": "Używajcie razem",
+        "useTogetherHint": "Wszyscy widzą i zmieniają to samo",
+        "sendCopy": "Wyślij kopię",
+        "sendCopyHint": "Dostaną własną, Twoja zostanie bez zmian",
+        "togetherRefused": "Nie dla tej aplikacji: używa Twoich plików lub Twojej Stelli",
+        "you": "Ty",
+        "owner": "Właściciel",
+        "guest": "Gość {n}",
+        "addName": "Dodaj swoje imię",
+        "reconnecting": "Ponowne łączenie. Twoje zmiany są zachowane.",
+        "togetherEnded": "Ta aplikacja nie jest już udostępniana",
+        "togetherFull": "Jest tu teraz za dużo osób. Spróbuj później.",
         "notSynced": "Ten widok nie dotarł jeszcze do Twojego konta. Spróbuj ponownie za chwilę.",
         "madeWithStella": "Stworzone w Stelli",
         "openInStella": "Otwórz w Stelli",

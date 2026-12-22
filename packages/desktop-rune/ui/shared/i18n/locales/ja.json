@@ -4944,6 +4944,18 @@
         "restoreFailed": "このバージョンを復元できませんでした"
       },
       "viewShare": {
+        "useTogether": "一緒に使う",
+        "useTogetherHint": "全員が同じものを見て変更します",
+        "sendCopy": "コピーを送る",
+        "sendCopyHint": "相手には専用のコピーが届き、あなたのものは変わりません",
+        "togetherRefused": "このアプリでは使えません。あなたのファイルやStellaを使うためです",
+        "you": "あなた",
+        "owner": "オーナー",
+        "guest": "ゲスト {n}",
+        "addName": "名前を追加",
+        "reconnecting": "再接続中です。変更は保持されています。",
+        "togetherEnded": "このアプリはもう共有されていません",
+        "togetherFull": "現在、参加者が多すぎます。後でもう一度お試しください。",
         "notSynced": "このビューはまだアカウントに届いていません。少ししてからもう一度お試しください。",
         "madeWithStella": "Stella で作成",
         "openInStella": "Stellaで開く",

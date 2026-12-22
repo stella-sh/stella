@@ -5014,6 +5014,18 @@
         "restoreFailed": "לא ניתן היה לשחזר את הגרסה הזו"
       },
       "viewShare": {
+        "useTogether": "שימוש משותף",
+        "useTogetherHint": "כולם רואים ומשנים את אותו הדבר",
+        "sendCopy": "שליחת עותק",
+        "sendCopyHint": "הם מקבלים עותק משלהם, שלך נשאר כמו שהוא",
+        "togetherRefused": "לא לאפליקציה הזו: היא משתמשת בקבצים שלך או ב-Stella שלך",
+        "you": "את/ה",
+        "owner": "בעלים",
+        "guest": "אורח {n}",
+        "addName": "הוספת שם",
+        "reconnecting": "מתחבר מחדש. השינויים שלך נשמרים.",
+        "togetherEnded": "האפליקציה הזו כבר לא משותפת",
+        "togetherFull": "יש כאן יותר מדי אנשים כרגע. אפשר לנסות מאוחר יותר.",
         "notSynced": "התצוגה הזו עדיין לא הגיעה לחשבון שלך. אפשר לנסות שוב בעוד רגע.",
         "madeWithStella": "נוצר עם Stella",
         "openInStella": "פתיחה ב-Stella",

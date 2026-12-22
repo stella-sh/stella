@@ -4999,6 +4999,18 @@
         "restoreFailed": "Impossibile ripristinare questa versione"
       },
       "viewShare": {
+        "useTogether": "Usa insieme",
+        "useTogetherHint": "Tutti vedono e modificano la stessa",
+        "sendCopy": "Invia una copia",
+        "sendCopyHint": "Ricevono la loro, la tua resta com'è",
+        "togetherRefused": "Non per questa app: usa i tuoi file o la tua Stella",
+        "you": "Tu",
+        "owner": "Proprietario",
+        "guest": "Ospite {n}",
+        "addName": "Aggiungi il tuo nome",
+        "reconnecting": "Riconnessione in corso. Le tue modifiche sono al sicuro.",
+        "togetherEnded": "Questa app non è più condivisa",
+        "togetherFull": "Ci sono troppe persone qui adesso. Riprova più tardi.",
         "notSynced": "Questa vista non è ancora arrivata sul tuo account. Riprova tra un attimo.",
         "madeWithStella": "Creato con Stella",
         "openInStella": "Apri in Stella",

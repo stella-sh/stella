@@ -4944,6 +4944,18 @@
         "restoreFailed": "Không thể khôi phục phiên bản này"
       },
       "viewShare": {
+        "useTogether": "Dùng chung",
+        "useTogetherHint": "Mọi người cùng xem và thay đổi một bản",
+        "sendCopy": "Gửi bản sao",
+        "sendCopyHint": "Họ có bản riêng, bản của bạn giữ nguyên",
+        "togetherRefused": "Không dùng được cho ứng dụng này: nó dùng tệp hoặc Stella của bạn",
+        "you": "Bạn",
+        "owner": "Chủ sở hữu",
+        "guest": "Khách {n}",
+        "addName": "Thêm tên của bạn",
+        "reconnecting": "Đang kết nối lại. Thay đổi của bạn vẫn được giữ.",
+        "togetherEnded": "Ứng dụng này không còn được chia sẻ",
+        "togetherFull": "Hiện có quá nhiều người ở đây. Hãy thử lại sau.",
         "notSynced": "Chế độ xem này chưa đến tài khoản của bạn. Hãy thử lại sau giây lát.",
         "madeWithStella": "Tạo bằng Stella",
         "openInStella": "Mở trong Stella",

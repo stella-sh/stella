@@ -65,6 +65,8 @@ export type ShareLink = {
   file?: string | null;
   view?: string | null;
   document?: string | null;
+  /** People on this link use the one App together; the others open a copy. */
+  together?: true;
 };
 
 export type SavedDriveDocumentShare = SavedCanvasShare & {

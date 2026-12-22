@@ -960,10 +960,10 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     storage: {
       get: function (key) { return storage[String(key)]; },
       set: function (key, value) {
-        var k = String(key);
+        var k = String(key), prev = storage[k];
         if (value === undefined || value === null) delete storage[k];
         else storage[k] = value;
-        return call(value === undefined || value === null ? "storage.remove" : "storage.set", value === undefined || value === null ? [k] : [k, value]);
+        return call(value === undefined || value === null ? "storage.remove" : "storage.set", value === undefined || value === null ? [k] : [k, value, prev]);
       },
       remove: function (key) {
         var k = String(key);

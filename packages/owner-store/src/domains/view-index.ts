@@ -332,6 +332,19 @@ export const deleteConversationViewIndex = (db: OwnerDb, conversationId: string)
  * by that slug across the account (more than one is refused, naming them). Out of Apps and Views on every device, kept
  * (source, data, saved values, helper) until the user restores it or deletes it for good.
  */
+/** This chat's view with the slug, else the account's only one with it. */
+export const findViewBySlug = (db: OwnerDbReader, args: { conversationId: string; slug: string }): { id: string; title: string; kind: ViewKind } => {
+  const own = db.one<ListRow>(`SELECT ${META} ${VISIBLE} AND v.id = ?`, viewIndexId(args.conversationId, args.slug));
+  const matches = own ? [own] : db.all<ListRow>(`SELECT ${META} ${VISIBLE} AND v.slug = ? ORDER BY v.updated_at DESC LIMIT 6`, args.slug);
+  if (matches.length > 1) {
+    const named = matches.map((m) => `"${m.title}"${m.conversation_title?.trim() ? ` (chat "${m.conversation_title.trim()}")` : ""}`);
+    throw new RpcError("CONFLICT", `More than one view has the slug "${args.slug}": ${named.join(", ")}. Use it from the chat it was made in.`);
+  }
+  const row = matches[0];
+  if (!row) throw new RpcError("NOT_FOUND", `There's no view or App with the slug "${args.slug}" in the user's Apps or Views.`);
+  return { id: row.id, title: row.title, kind: indexedViewKind(row) };
+};
+
 export const removeViewBySlug = (db: OwnerDb, now: number, args: ViewIndexRemoveViewArgs): RemovedViewResult => {
   const own = db.one<TrashRow>(`SELECT ${META}, v.removed_at FROM view_index v LEFT JOIN conversations c ON c.conversation_id = v.conversation_id LEFT JOIN view_helpers h ON h.id = v.id
      WHERE v.id = ? AND (c.conversation_id IS NULL OR c.deleted_at IS NULL)`, viewIndexId(args.conversationId, args.slug));

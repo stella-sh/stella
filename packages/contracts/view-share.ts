@@ -15,6 +15,14 @@ export type SharedViewPayload = {
   data?: unknown;
   kind?: "app" | "view";
   createdAt: number;
+  /** Set on a link people use together: where the page joins the App's one shared copy. */
+  together?: { socket: string };
+};
+
+const togetherOf = (raw: unknown): { together?: { socket: string } } => {
+  if (!raw || typeof raw !== "object") return {};
+  const { socket } = raw as { socket?: unknown };
+  return typeof socket === "string" && /^wss?:\/\//u.test(socket) ? { together: { socket } } : {};
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -31,6 +39,7 @@ export const parseSharedViewPayload = (raw: unknown): SharedViewPayload | null =
     ...(raw.data !== undefined ? { data: raw.data } : {}),
     ...(raw.kind === "app" || raw.kind === "view" ? { kind: raw.kind } : {}),
     createdAt,
+    ...togetherOf(raw.together),
   };
 };
 
@@ -75,13 +84,13 @@ export const sharedViewSummary = (source: string, title: string): string | null 
 export const isPrivateSharedViewPage = (raw: unknown): boolean => isRecord(raw) && raw.private === true;
 
 export const sharedViewMetaTags = (
-  payload: Pick<SharedViewPayload, "title" | "source" | "kind">,
+  payload: Pick<SharedViewPayload, "title" | "source" | "kind" | "together">,
   pageUrl: string,
   imageUrl: string | null,
 ): string => {
   const title = payload.title.trim() || "Stella View";
   const what = payload.kind === "app" ? "An app" : "A view";
-  const description = sharedViewSummary(payload.source, title) ?? `${what} made with Stella. Open it in any browser, no sign-up needed.`;
+  const description = sharedViewSummary(payload.source, title) ?? (payload.together ? "Use this app together: everyone with the link sees and changes the same one. No sign-up needed." : `${what} made with Stella. Open it in any browser, no sign-up needed.`);
   const tags: Array<[string, string, string]> = [
     ["name", "description", description],
     ["property", "og:type", "website"],

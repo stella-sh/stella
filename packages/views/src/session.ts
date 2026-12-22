@@ -4,7 +4,7 @@ import { utf8Length } from "./head-measure";
 import { shareTree } from "./share";
 import { viewSourceHash } from "./paths";
 import { isHtmlViewSource } from "./html-view";
-import { GESTURE_MS, INLINE_VIEW_METHODS, VIEW_GESTURE_RULES, containCanvasCommands, containTree, gestureRefusal, inlineViewRefusal } from "./call-policy";
+import { GESTURE_MS, INLINE_VIEW_METHODS, OWNER_ONLY_METHODS, VIEW_GESTURE_RULES, containCanvasCommands, containTree, gestureRefusal, guestsRefusal, inlineViewRefusal } from "./call-policy";
 import { isRuneGameSource, isRuneViewSource, runeGameBundle, type RuneGameBundle } from "./rune-source";
 import {
   VIEW_LIMITS,
@@ -42,11 +42,14 @@ export interface ViewVm {
 
 export interface ViewStorage {
   load(): Promise<Record<string, unknown>>;
-  set(key: string, value: unknown): Promise<void>;
+  /** `from`: the value the App was showing when it made this change. */
+  set(key: string, value: unknown, from?: unknown): Promise<void>;
   remove(key: string): Promise<void>;
   clear(): Promise<void>;
   subscribe?(listener: (key: string, value: unknown) => void): () => void;
   onProblem?(listener: (message: string) => void): () => void;
+  /** Whether other people write these values through a link ("live"), or did once ("past"). */
+  guests?(): "live" | "past" | undefined;
 }
 
 export type ViewCallContext = {
@@ -639,6 +642,13 @@ export class ViewSession {
     this.publish({ storage: { ...(this.storageCache ?? {}) }, data: this.data, rev: this.snapshot.rev + 1 });
   }
 
+  private capability(method: ViewCallMethod): ViewCapability {
+    if (OWNER_ONLY_METHODS.has(method) && this.options.storage.guests?.()) throw new Error(guestsRefusal(method));
+    const capability = this.options.capabilities[method];
+    if (!capability) throw new Error(`${method} isn't available here`);
+    return capability;
+  }
+
   /** A call from a native Rune, game or HTML page: the same rules and capabilities a TSX view's calls have. */
   async call(method: ViewCallMethod, args: unknown[], progress?: (value: unknown) => void): Promise<unknown> {
     if (!this.pageMode) throw new Error("only a running page calls the session directly");
@@ -649,8 +659,7 @@ export class ViewSession {
       this.publishPageState();
       return undefined;
     }
-    const capability = this.options.capabilities[method];
-    if (!capability) throw new Error(`${method} isn't available here`);
+    const capability = this.capability(method);
     this.takeGesture(method);
     return await capability(list, { viewId: this.id, title: this.options.title, progress: (v) => progress?.(v) });
   }
@@ -932,8 +941,7 @@ export class ViewSession {
         value = await this.changeStorage(method, args);
       } else {
         if (this.options.inline && !INLINE_VIEW_METHODS.has(method)) throw new Error(inlineViewRefusal(method));
-        const capability = this.options.capabilities[method];
-        if (!capability) throw new Error(`${method} isn't available here`);
+        const capability = this.capability(method);
         const label = this.takeGesture(method, press);
         value = await capability(method === "send" ? [args[0], label] : args, context);
       }
@@ -959,7 +967,7 @@ export class ViewSession {
       }
     }
     try {
-      if (method === "storage.set") await storage.set(key!, args[1]);
+      if (method === "storage.set") await storage.set(key!, args[1], args[2]);
       else if (method === "storage.remove") await storage.remove(key!);
       else await storage.clear();
     } catch (caught) {

@@ -4944,6 +4944,18 @@
         "restoreFailed": "이 버전을 복원할 수 없어요"
       },
       "viewShare": {
+        "useTogether": "함께 사용",
+        "useTogetherHint": "모두가 같은 앱을 보고 바꿔요",
+        "sendCopy": "사본 보내기",
+        "sendCopyHint": "상대방은 자기 사본을 받고, 내 앱은 그대로예요",
+        "togetherRefused": "이 앱은 안 돼요. 내 파일이나 내 Stella를 사용해요",
+        "you": "나",
+        "owner": "소유자",
+        "guest": "게스트 {n}",
+        "addName": "이름 추가",
+        "reconnecting": "다시 연결하는 중이에요. 변경 내용은 유지돼요.",
+        "togetherEnded": "이 앱은 더 이상 공유되지 않아요",
+        "togetherFull": "지금은 사람이 너무 많아요. 나중에 다시 시도하세요.",
         "notSynced": "이 뷰가 아직 계정에 도착하지 않았습니다. 잠시 후 다시 시도하세요.",
         "madeWithStella": "Stella로 제작",
         "openInStella": "Stella에서 열기",

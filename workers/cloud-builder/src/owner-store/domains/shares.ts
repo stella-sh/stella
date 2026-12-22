@@ -39,6 +39,7 @@ import { enforceOwnerRateLimit } from "../rate-limit.js";
 import { catalogRoute } from "../drive-format.js";
 import { checkDriveAccess, readCatalog } from "../drive-transport.js";
 import { getFile, normalizeDrivePath, PERSONAL_DRIVE_SPACE } from "./drive.js";
+import { endTogether, listTogetherLinks } from "./together.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
 
 const SHARE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
@@ -125,12 +126,12 @@ const unavailable = () =>
     retryAfterMs: 5_000,
   });
 
-const bucketOf = (env: Cloudflare.Env): R2Bucket => {
+export const bucketOf = (env: Cloudflare.Env): R2Bucket => {
   if (!env.CANVAS_SHARES) throw unavailable();
   return env.CANVAS_SHARES;
 };
 
-const baseUrlOf = (env: Cloudflare.Env): string => {
+export const baseUrlOf = (env: Cloudflare.Env): string => {
   const base = readCanvasShareBaseUrl(env.CANVAS_SHARE_BASE_URL);
   if (!base) throw unavailable();
   return base;
@@ -152,7 +153,7 @@ const viewSecretOf = (env: Cloudflare.Env): string | null => {
   return trimmed || null;
 };
 
-const keyForSlug = (slug: string): string => `shares/${slug}.html`;
+export const keyForSlug = (slug: string): string => `shares/${slug}.html`;
 
 const assetPrefixForSlug = (slug: string): string => `shares/${slug}/`;
 
@@ -171,7 +172,7 @@ const deleteAssets = async (
   } while (cursor);
 };
 
-const deleteShareObjects = async (
+export const deleteShareObjects = async (
   bucket: R2Bucket,
   row: Pick<ShareRow, "slug" | "r2_key" | "asset_count">,
 ): Promise<void> => {
@@ -258,7 +259,7 @@ const validateDocument = (html: string, rawTitle: string | undefined) => {
   return { bytes, title };
 };
 
-const putObject = async (
+export const putObject = async (
   ctx: OwnerContext,
   key: string,
   body: Uint8Array | ArrayBuffer,
@@ -323,7 +324,7 @@ const canvasAliasFor = (db: OwnerDbReader, identity: ShareIdentity): string | nu
     ? identity.document.slug
     : null;
 
-const generateSlug = (): string => {
+export const generateSlug = (): string => {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, "-")
@@ -369,13 +370,15 @@ const dropRow = (ctx: OwnerContext, slug: string): void => {
 
 const listShares = (db: OwnerDbReader, env: Cloudflare.Env, now: number): ShareLink[] => {
   const base = baseUrlOf(env);
-  return db
+  const together = listTogetherLinks(db, env, now).map((link): ShareLink => ({ ...link, visibility: "public", together: true }));
+  const copies = db
     .all<ShareRow>(
       "SELECT * FROM shares WHERE expires_at > ? AND visibility = 'public' ORDER BY created_at DESC LIMIT ?",
       now,
       LIST_LIMIT,
     )
     .map((row) => toLink(base, row));
+  return [...together, ...copies].sort((a, b) => b.createdAt - a.createdAt).slice(0, LIST_LIMIT);
 };
 
 const readCanvasShare = (
@@ -946,9 +949,9 @@ type ViewIndexRow = {
   updated_at: number;
 };
 
-type ShareableView = Pick<IndexedViewSource, "id" | "title" | "source" | "data" | "updatedAt"> & Partial<Pick<IndexedViewSource, "kind">>;
+export type ShareableView = Pick<IndexedViewSource, "id" | "title" | "source" | "data" | "updatedAt"> & Partial<Pick<IndexedViewSource, "kind">>;
 
-const readIndexedViewRow = (db: OwnerDbReader, viewId: string): ShareableView | null => {
+export const readIndexedViewRow = (db: OwnerDbReader, viewId: string): ShareableView | null => {
   const row = db.one<ViewIndexRow>(
     "SELECT id, kind, title, source, data_json, updated_at FROM view_index WHERE id = ?",
     viewId,
@@ -967,7 +970,7 @@ const readIndexedViewRow = (db: OwnerDbReader, viewId: string): ShareableView | 
   return { id: row.id, kind: indexedViewKind(row), title: row.title, source: row.source, updatedAt: row.updated_at, ...(hasData ? { data } : {}) };
 };
 
-const viewPayloadBytes = (view: ShareableView): Uint8Array => {
+export const viewPayloadBytes = (view: ShareableView, together?: SharedViewPayload["together"]): Uint8Array => {
   const payload: SharedViewPayload = {
     v: 1,
     title: view.title,
@@ -975,6 +978,7 @@ const viewPayloadBytes = (view: ShareableView): Uint8Array => {
     ...(view.data !== undefined ? { data: view.data } : {}),
     ...(view.kind ? { kind: view.kind } : {}),
     createdAt: view.updatedAt,
+    ...(together ? { together } : {}),
   };
   return new TextEncoder().encode(JSON.stringify(payload));
 };
@@ -1105,7 +1109,10 @@ const revoke = async (ctx: OwnerContext, args: { slug: string }): Promise<{ revo
   );
   return await exclusive(ctx, async () => {
     const row = ctx.db.one<ShareRow>("SELECT * FROM shares WHERE slug = ?", args.slug);
-    if (!row) throw new RpcError("NOT_FOUND", "Share not found.");
+    if (!row) {
+      if (await endTogether(ctx, args.slug)) return { revoked: true as const };
+      throw new RpcError("NOT_FOUND", "Share not found.");
+    }
     await deleteShareObjects(bucketOf(ctx.env), row);
     dropRow(ctx, args.slug);
     return { revoked: true as const };
