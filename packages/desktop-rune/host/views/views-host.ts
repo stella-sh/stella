@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync, type Stats } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { ViewLiveDataSync, newestViewData, sameViewData, type TimedViewData, type ViewDataBackend } from "@stella/views/live-data";
 import { homedir } from "node:os";
@@ -11,6 +11,7 @@ import { hostWindows } from "../platform/browser-window";
 import { VIEW_HOST_FEATURES } from "@stella/views/protocol";
 import { latestConversationViews, supersedesConversationView, viewOwnedBy, type ConversationView, type ViewToolEvent } from "@stella/views/conversation";
 import {
+  VIEW_FILE_RE,
   applyViewRestore,
   conversationViewRelPath,
   isViewPath,
@@ -747,8 +748,51 @@ export function createViewsHost(engine: Engine, on: On) {
   });
   const entriesBySessionId = new Map<string, Entry>();
   const known = new Map<string, ConversationView>();
+  /** The kind of views the chat has only a shortened copy of so far. */
+  const cutKinds = new Map<string, ConversationView["kind"]>();
   let currentAccount: string | null | undefined = undefined;
   const indexedCacheTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const MAX_REPLACED_BACKUPS_PER_VIEW = 5;
+  let replacedBackupSeq = 0;
+  const backupReplacedSource = (filePath: string, oldStat: Stats | null): string => {
+    const replacedDir = join(dataDir(), "views", "replaced");
+    mkdirSync(replacedDir, { recursive: true });
+    const rawName = basename(filePath);
+    const ext = VIEW_FILE_RE.exec(rawName)?.[0] ?? "";
+    const stem = (ext ? rawName.slice(0, -ext.length) : rawName).replace(/[^\w.-]+/gu, "_") || "view";
+    const prefix = `${stem}--${hash(filePath)}--`;
+    const stamp = new Date().toISOString().replace(/[:.]/gu, "-");
+    let backupPath = join(replacedDir, `${prefix}${stamp}${ext}`);
+    if (existsSync(backupPath)) {
+      const seq = String(++replacedBackupSeq).padStart(4, "0");
+      backupPath = join(replacedDir, `${prefix}${stamp}~${seq}${ext}`);
+    }
+    copyFileSync(filePath, backupPath);
+    if (oldStat) {
+      try {
+        utimesSync(backupPath, oldStat.atime, oldStat.mtime);
+      } catch {
+        // Preserving the replaced file's mtime is best-effort once the copy succeeded.
+      }
+    }
+    try {
+      const siblings = readdirSync(replacedDir)
+        .filter((name) => name.startsWith(prefix) && !name.slice(prefix.length).includes("--"))
+        .sort();
+      if (siblings.length > MAX_REPLACED_BACKUPS_PER_VIEW) {
+        for (const old of siblings.slice(0, siblings.length - MAX_REPLACED_BACKUPS_PER_VIEW)) {
+          try {
+            rmSync(join(replacedDir, old), { force: true });
+          } catch {
+            // Best-effort pruning.
+          }
+        }
+      }
+    } catch {
+      // Best-effort pruning.
+    }
+    return backupPath;
+  };
   const indexedCacheRoot = (account: string | null | undefined) =>
     join(dataDir(), "cache", "views", "indexed", !account ? "local" : `a-${hash(account)}`);
   const writeAtomicJson = (file: string, value: unknown) => {
@@ -1130,7 +1174,7 @@ export function createViewsHost(engine: Engine, on: On) {
       title: titleFor(filePath),
       vm: vmFor(() => (self && entries.get(filePath) === self ? self : null)),
       nativeRune: ENGINE_FEATURES.has("rune-page-v1"),
-      kind: known.get(filePath)?.kind,
+      kind: known.get(filePath)?.kind ?? cutKinds.get(filePath),
       features: FEATURES,
       memoCheck: MEMO_CHECK,
       storage,
@@ -1555,6 +1599,14 @@ export function createViewsHost(engine: Engine, on: On) {
         for (const view of views.values()) {
           if (!viewOwnedBy(view, conversationId)) continue;
           if (onComputer) elsewhere.add(view.filePath);
+          if (view.cut) {
+            if (view.kind && !known.get(view.filePath)?.kind) {
+              cutKinds.set(view.filePath, view.kind);
+              entries.get(view.filePath)?.session.setKind(view.kind);
+            }
+            continue;
+          }
+          cutKinds.delete(view.filePath);
           const previous = known.get(view.filePath);
           const stored = view.kind || !previous?.kind ? view : { ...view, kind: previous.kind };
           const fromChat = conversationId ? syncedViewId(conversationId, view.slug ?? viewSlugFromPath(view.filePath)) : null;
@@ -1575,44 +1627,77 @@ export function createViewsHost(engine: Engine, on: On) {
           entry?.session.setKind(view.kind);
           if (entry?.remote) {
             readSource(entry);
-          } else if (view.source !== (entry?.lastSource ?? null) && isLocalViewFile(view.filePath)) {
-            let localMtimeMs = Number.POSITIVE_INFINITY;
+          } else if (view.indexed === true && isLocalViewFile(view.filePath)) {
+            let localStat: Stats | null = null;
+            let localDiskSource: string | null = null;
             try {
-              localMtimeMs = statSync(view.filePath).mtimeMs;
+              localStat = statSync(view.filePath);
+              localDiskSource = readFileSync(view.filePath, "utf8");
             } catch {
-              localMtimeMs = Number.POSITIVE_INFINITY;
+              localStat = null;
             }
-            if (typeof view.createdAt === "number" && view.createdAt > Math.ceil(localMtimeMs) + 50) {
+            const sourceNewer =
+              localStat !== null &&
+              localDiskSource !== null &&
+              localDiskSource !== view.source &&
+              typeof view.createdAt === "number" &&
+              view.createdAt > Math.ceil(localStat.mtimeMs) + 50;
+            const dataPath = dataPathFor(view.filePath);
+            const dataMissing = view.data !== undefined && !existsSync(dataPath);
+            const nextDataText = dataMissing ? JSON.stringify(view.data, null, 2) : null;
+            if (sourceNewer || dataMissing) {
               if (view.filePath.startsWith(outputs + sep)) {
-                try {
+                let wroteSource = false;
+                let wroteData = false;
+                if (sourceNewer) {
                   const tmp = `${view.filePath}.${process.pid}.tmp`;
-                  writeFileSync(tmp, view.source);
-                  const at = view.createdAt / 1000;
-                  utimesSync(tmp, at, at);
-                  renameSync(tmp, view.filePath);
-                  if (view.data !== undefined) {
-                    const dataPath = dataPathFor(view.filePath);
-                    const dataTmp = `${dataPath}.${process.pid}.tmp`;
-                    writeFileSync(dataTmp, JSON.stringify(view.data, null, 2));
-                    const dataAt = (view.dataAt ?? view.createdAt) / 1000;
-                    utimesSync(dataTmp, dataAt, dataAt);
-                    renameSync(dataTmp, dataPath);
+                  try {
+                    backupReplacedSource(view.filePath, localStat);
+                    writeFileSync(tmp, view.source);
+                    const at = view.createdAt / 1000;
+                    utimesSync(tmp, at, at);
+                    renameSync(tmp, view.filePath);
+                    wroteSource = true;
+                  } catch (error) {
+                    try {
+                      rmSync(tmp, { force: true });
+                    } catch {}
+                    console.error(`[views] couldn't update local view ${basename(view.filePath)}:`, error);
                   }
-                  if (entry) {
-                    readData(entry);
-                    readSource(entry, view.source);
+                }
+                if (dataMissing && nextDataText !== null && (!sourceNewer || wroteSource)) {
+                  const dataTmp = `${dataPath}.${process.pid}.tmp`;
+                  try {
+                    writeFileSync(dataTmp, nextDataText);
+                    // viewIndex.get carries no data_at (only code updatedAt); mtime 0 lets liveData's real dataAt win until edited locally.
+                    utimesSync(dataTmp, 0, 0);
+                    if (!existsSync(dataPath)) {
+                      renameSync(dataTmp, dataPath);
+                      wroteData = true;
+                    } else {
+                      rmSync(dataTmp, { force: true });
+                    }
+                  } catch (error) {
+                    try {
+                      rmSync(dataTmp, { force: true });
+                    } catch {}
+                    console.error(`[views] couldn't write missing data for ${basename(view.filePath)}:`, error);
                   }
-                } catch (error) {
-                  console.error(`[views] couldn't update local view ${basename(view.filePath)}:`, error);
+                }
+                if (entry) {
+                  if (wroteData) readData(entry);
+                  if (wroteSource) readSource(entry, view.source);
                 }
               } else if (entry) {
-                entry.lastSource = view.source;
-                entry.sourceHash = viewSourceHash(view.source);
-                if (view.data !== undefined) {
-                  entry.lastData = JSON.stringify(view.data);
+                if (dataMissing && nextDataText !== null && entry.lastData === null) {
+                  entry.lastData = nextDataText;
                   entry.session.setData(view.data);
                 }
-                void entry.session.load(view.source, basename(entry.filePath), { freshIfStateBreaks: view.by?.kind === "restore" });
+                if (sourceNewer) {
+                  entry.lastSource = view.source;
+                  entry.sourceHash = viewSourceHash(view.source);
+                  void entry.session.load(view.source, basename(entry.filePath), { freshIfStateBreaks: view.by?.kind === "restore" });
+                }
               }
             }
           }
@@ -1630,7 +1715,7 @@ export function createViewsHost(engine: Engine, on: On) {
           const viewId = isRemoteConversationId(conversationId) ? fromChat : (viewIdFromPath(view.filePath) ?? fromChat);
           if (!viewId) continue;
           const entry = entries.get(view.filePath);
-          identities.remember(view.filePath, viewId, entry?.lastSource ?? view.source);
+          identities.remember(view.filePath, viewId, entry?.lastSource ?? (view.cut ? null : view.source));
           if (entry) bind(entry, viewId);
         }
       }
@@ -1654,6 +1739,7 @@ export function createViewsHost(engine: Engine, on: On) {
         currentAccount = nextAccount;
         if (changedAccount) {
           known.clear();
+          cutKinds.clear();
           elsewhere.clear();
           lastOfferedMessages = null;
           lastOfferedLength = -1;

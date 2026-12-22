@@ -291,6 +291,7 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
   };
 
   const offer = (view: ConversationView) => {
+    if (view.cut) return;
     const previous = known.get(view.filePath);
     if (previous && !supersedesConversationView(view, previous)) return;
     if (previous && previous.source === view.source && previous.data === view.data && previous.problems === view.problems && previous.kind === (view.kind ?? previous.kind)) return;
