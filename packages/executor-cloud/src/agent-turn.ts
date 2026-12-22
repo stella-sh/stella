@@ -152,12 +152,10 @@ const ADMITTED_RESULT_MAX = 200;
 import {
   prepareCloudToolFilesystem,
   prepareTurnDrive,
-  resolveOfficeBinPath,
   type TurnDrive,
 } from "./cloud-tool-workspace.js";
 export {
   prepareCloudToolFilesystem,
-  resolveOfficeBinPath,
 };
 export { cloudGeneralToolNames };
 

@@ -1,6 +1,4 @@
-import { existsSync } from "node:fs";
 import { constants as fsConstants, mkdir, open } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import {
   assertCloudMountedDirectoryBoundary,
   assertToolOwnedDirectory,
@@ -68,15 +66,6 @@ export const prepareCloudToolFilesystem = async (args: {
     await ensureToolDirectory(args.workspaceStateDir);
   }
   await proveStrictCloudProcessIsolation();
-};
-
-export const resolveOfficeBinPath = (): string | undefined => {
-  const candidate =
-    process.env.STELLA_OFFICE_BIN?.trim() ||
-    fileURLToPath(
-      new URL("../../stella-office/bin/stella-office.js", import.meta.url),
-    );
-  return existsSync(candidate) ? candidate : undefined;
 };
 
 export type TurnDrive = {
