@@ -11,7 +11,7 @@ import { LiveHelperError, openHelper, type LiveHelper } from './helper.js';
 import type { LiveTrace } from './trace.js';
 import { WIPE, agrees, asksToClear, gaveWord, keepsSecrets, kindOf, needsWord, offLimits, repeats } from './risk.js';
 import { addPopup, readScene, type Control, type Scene } from './scene.js';
-import { defaultBrowser, lendClipboard, quitApp } from './apps.js';
+import { bringUp, defaultBrowser, lendClipboard, quitApp } from './apps.js';
 import { run, weigh as weighScript } from './shell.js';
 import { openSight, samePlace, sameShot, type ScreenWindow, type Shot, type Sight, type Under } from './sight.js';
 
@@ -86,6 +86,8 @@ const REFRESH_MS = 500;
 const SAME_BREATH_MS = 1_500;
 /** Stella's own windows belong to the app that started this process, not to this process. */
 const own = (pid: number) => pid === process.pid || pid === process.ppid;
+/** Her orb, her words and her field float over everything. Stella's main window is an app window like any other. */
+const floats = (w: { pid: number; layer: number }) => own(w.pid) && w.layer !== 0;
 const BROWSERS = /^(?:Google Chrome|Safari|Arc|Firefox|Brave Browser|Microsoft Edge|Opera|Vivaldi|Dia|Zen|Comet|Chromium|Orion)/u;
 const ANY_BROWSER = /^(?:the |my |a |web |current |default )*(?:web )?browser$/iu;
 const SETTLE_MS = 420;
@@ -254,17 +256,21 @@ export function createLiveSession(options: LiveSessionOptions) {
   async function look(): Promise<Seen> {
     const eyes = reader();
     const { windows } = await eyes.windows();
-    const open = windows.filter((w) => w.bundleId && !own(w.pid) && !/^com\.stella\./iu.test(w.bundleId) && allowed(w.appName) && w.frame.width > 60 && w.frame.height > 40);
+    const drawn = windows.some((w) => own(w.pid)) ? ((await sight?.windows()) ?? []) : [];
+    const hers = new Set(drawn.filter(floats).map((w) => w.windowId));
+    const topmost = drawn.find((w) => w.layer === 0)?.windowId;
+    const open = windows.filter((w) => (own(w.pid) ? MAC && !hers.has(w.windowId) : w.bundleId) && allowed(w.appName) && w.frame.width > 60 && w.frame.height > 40);
     barred = new Set(windows.filter((w) => w.bundleId && offLimits(w.bundleId, w.appName)).map((w) => w.pid));
-    const front = open.find((w) => w.isActive);
+    // Her field can have the keyboard while another app is the one in front.
+    const front = open.find((w) => w.isActive && (!own(w.pid) || w.windowId === topmost));
     // What was in front before may still be for a moment after opening another app; later than that, they went back to it.
     if (target && front && front.pid !== target.pid && (front.pid !== target.since || performance.now() - target.at > 2_600)) target = null;
-    const window = (target && open.find((w) => w.pid === target!.pid)) ?? front ?? open.find((w) => !offLimits(w.bundleId!, w.appName));
+    const window = (target && open.find((w) => w.pid === target!.pid)) ?? front ?? open.find((w) => !offLimits(w.bundleId ?? '', w.appName));
     if (!window) return { scene: nothing('No app window is open.'), shot: null, at: performance.now() };
     const taken = photograph(window, open);
-    if (offLimits(window.bundleId!, window.appName)) return { scene: nothing(`${window.appName} is in front. It keeps passwords or decides who gets in, so you can't work it: tell them so.${MAC ? ` If they want it closed, quit ${window.appName} does that.` : ''}`), shot: await taken, at: performance.now() };
+    if (offLimits(window.bundleId ?? '', window.appName)) return { scene: nothing(`${window.appName} is in front. It keeps passwords or decides who gets in, so you can't work it: tell them so.${MAC ? ` If they want it closed, quit ${window.appName} does that.` : ''}`), shot: await taken, at: performance.now() };
     if (MAC && window.pid !== menusOf.pid) menusOf = { pid: window.pid, names: ((await sight?.menu(window.pid, [], false).catch(() => null))?.choices ?? []).slice(0, 14) };
-    const others = [...new Set(open.filter((w) => w.pid !== window.pid && !offLimits(w.bundleId!, w.appName)).map((w) => w.appName))].slice(0, 12);
+    const others = [...new Set(open.filter((w) => w.pid !== window.pid && !offLimits(w.bundleId ?? '', w.appName)).map((w) => w.appName))].slice(0, 12);
     const scene = readScene(await eyes.snapshot(window.pid));
     const shot = await taken;
     // Pop-ups, menus and sheets are windows of their own, in front of the one that was read.
@@ -272,9 +278,7 @@ export function createLiveSession(options: LiveSessionOptions) {
     for (const popup of popups.slice(0, 2)) addPopup(scene, (await sight?.inside(middle(popup.frame)).catch(() => [])) ?? []);
     if (menusOf.names.length) scene.text += `\nMENUS ${menusOf.names.join(', ')}`;
     if (others.length) scene.text += `\nALSO OPEN ${others.join(', ')}`;
-    const closed = [...new Set(open.filter((w) => w.pid !== window.pid && offLimits(w.bundleId!, w.appName)).map((w) => w.appName))].slice(0, 6);
-    // The installed Stella is an app like any other on their screen, and one she is kept out of: a player or a chat in it is hers to name, not to work.
-    if (!options.only && windows.some((w) => w.pid !== process.ppid && /^com\.stella\./iu.test(w.bundleId ?? '') && w.frame.width > 200)) scene.text += "\nSTELLA'S OWN WINDOW IS OPEN TOO. Anything in it (a chat, a music player, an app inside Stella) you can't work, close or quit: say that at once and that they can close it there.";
+    const closed = [...new Set(open.filter((w) => w.pid !== window.pid && offLimits(w.bundleId ?? '', w.appName)).map((w) => w.appName))].slice(0, 6);
     if (closed.length) scene.text += `\nOPEN BUT NOT FOR YOU TO WORK ${closed.join(', ')} ${MAC ? ' (quit <app name> still works)' : ''}`;
     return { scene, shot, at: performance.now() };
   }
@@ -363,7 +367,7 @@ export function createLiveSession(options: LiveSessionOptions) {
   };
   /** The window a press would really land in. */
   const windowUnder = (shot: Shot | null, at: { x: number; y: number }, windows = shot?.windows) =>
-    windows?.find(({ layer, pid, frame: f }) => layer >= 0 && layer < 1_000 && !own(pid) && !(layer > 0 && f.width >= shot!.area.width && f.height >= shot!.area.height * 0.9) && at.x >= f.x && at.x < f.x + f.width && at.y >= f.y && at.y < f.y + f.height) ?? null;
+    windows?.find(({ layer, pid, frame: f }) => layer >= 0 && layer < 1_000 && !floats({ pid, layer }) && !(layer > 0 && f.width >= shot!.area.width && f.height >= shot!.area.height * 0.9) && at.x >= f.x && at.x < f.x + f.width && at.y >= f.y && at.y < f.y + f.height) ?? null;
   /**
    * Why these places are not in the app being worked on, going by what is on screen this instant. The first press into
    * another app brings that one forward, and every key after it would go there.
@@ -386,7 +390,7 @@ export function createLiveSession(options: LiveSessionOptions) {
   /** Why keys would not reach the app being worked on. */
   async function keysAstray({ scene }: Seen): Promise<string | null> {
     if (!MAC) return null;
-    const front = (await sight?.windows())?.find((w) => w.layer === 0 && !own(w.pid));
+    const front = (await sight?.windows())?.find((w) => w.layer === 0);
     if (front && (barred.has(front.pid) || keepsSecrets(front.owner))) return closed(front.owner);
     if (!scene.snapshot.pid) return options.only ? 'no app is in front' : null;
     return front?.pid === scene.snapshot.pid ? null : `not done: ${front?.owner ?? 'another app'} is in front, so the keys would go there. "open ${scene.app}" brings it forward`;
@@ -396,7 +400,8 @@ export function createLiveSession(options: LiveSessionOptions) {
     const astray = await keysAstray(view);
     if (!astray || !MAC || !view.scene.snapshot.pid || !view.scene.app) return astray;
     acting();
-    const child = Bun.spawn(['/usr/bin/open', '-a', view.scene.app], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
+    if (own(view.scene.snapshot.pid)) bringUp(view.scene.snapshot.pid);
+    const child = own(view.scene.snapshot.pid) ? { exited: Promise.resolve(0) } : Bun.spawn(['/usr/bin/open', '-a', view.scene.app], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
     if ((await child.exited) !== 0) return astray;
     const until = performance.now() + 1_500;
     while (performance.now() < until) {
@@ -800,9 +805,8 @@ export function createLiveSession(options: LiveSessionOptions) {
   }
 
   const allowed = (name: string) => !options.only || options.only.split(',').some((one) => plain(one) === plain(name));
-  const closed = (name: string) => /^stella\b/iu.test(name)
-    ? 'that is Stella\'s own window, which you can\'t work. If it is not what you were after, the place was wrong: check it against the picture'
-    : `that is ${name}, which you can't work: tell them${MAC ? `. If they want it closed, "quit ${name}" does that` : ''}`;
+  const closed = (name: string) =>
+    `that is ${name}, which you can't work: tell them${MAC ? `. If they want it closed, "quit ${name}" does that` : ''}`;
 
   let runAsked = '';
   /** What the last command she ran gave back. */
@@ -812,11 +816,9 @@ export function createLiveSession(options: LiveSessionOptions) {
 
   async function quit(name: string): Promise<string | null> {
     if (!MAC) return 'an app can only be closed with its own close button here';
-    if (/^stella\b/iu.test(name)) return 'that is Stella herself, and she stays open. To end this session: bye';
     const windows = (await reader().windows()).windows.filter((w) => allowed(w.appName));
     const found = windows.find((w) => plain(w.appName) === plain(name)) ?? windows.find((w) => plain(w.appName).includes(plain(name)));
     if (!found) return `${name} is not open`;
-    if (own(found.pid)) return 'that is Stella herself. To end this session: bye';
     acting();
     // Its own Quit item first: that works wherever its menus do. Asking it as the system does is not allowed everywhere.
     const took = await sight?.menu(found.pid, ['Quit'], true);

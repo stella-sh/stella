@@ -956,10 +956,6 @@ let daemonScopedEnvironmentKeys: [String] = [
 ]
 
 let baseForbiddenBundleIdentifiers: Set<String> = [
-    "com.stella.desktop",
-    "com.stella.app",
-    "com.stella.app.dev",
-    "com.stella.runtime",
     "com.apple.systempreferences",
     "com.apple.SystemSettings",
     "com.apple.keychainaccess",

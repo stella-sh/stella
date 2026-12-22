@@ -91,6 +91,8 @@ cf.CFDictionarySetValue(quality, name('kCGImageDestinationLossyCompressionQualit
 
 /** Stella's own windows: the app that shows them is the parent of the process this runs in. */
 const own = (pid: number) => pid === process.pid || pid === process.ppid;
+/** Her orb, words and field, which lie over everything. Stella's main window is an app window like any other. */
+const floats = (w: ScreenWindow) => own(w.pid) && w.layer !== 0;
 /** Every window on screen, frontmost first: pop-ups, menus and sheets are windows of their own. */
 function windows(): ScreenWindow[] {
   const list = cg.CGWindowListCopyWindowInfo(1, 0);
@@ -149,7 +151,7 @@ const imageOf = (area: LiveRect, shown: ScreenWindow[]): bigint => {
 /** The same small squares of one spot, as it is this instant and without Stella's own pointer over it. */
 function patch(area: LiveRect, across: number, down: number, only: number[] | null): Uint8Array | null {
   if (!cg.CGPreflightScreenCaptureAccess()) return null;
-  const image = imageOf(area, windows().filter((w) => (only ? only.includes(w.pid) : !own(w.pid))));
+  const image = imageOf(area, windows().filter((w) => !floats(w) && (!only || only.includes(w.pid))));
   if (!image) return null;
   const width = across * TILE;
   const height = down * TILE;
@@ -169,10 +171,10 @@ function shoot(at: { x: number; y: number }, area: LiveRect, only: number[] | nu
   let image: bigint;
   if (only) {
     // Test copies: nothing on this Mac but the app being worked on is ever in the picture.
-    image = imageOf(area, all.filter((w) => only.includes(w.pid)));
+    image = imageOf(area, all.filter((w) => !floats(w) && only.includes(w.pid)));
   } else {
     // Without her own orb and words over it: she took them for part of the app.
-    image = imageOf(area, all.filter((w) => !own(w.pid))) || cg.CGDisplayCreateImage(displayAt(at));
+    image = imageOf(area, all.filter((w) => !floats(w))) || cg.CGDisplayCreateImage(displayAt(at));
   }
   if (!image) return null;
   const from = { width: Number(cg.CGImageGetWidth(image)), height: Number(cg.CGImageGetHeight(image)) };
@@ -207,7 +209,7 @@ function shoot(at: { x: number; y: number }, area: LiveRect, only: number[] | nu
     across,
     // Not the width over the count: what is left over at the edge has no square, and the difference adds up across.
     tile: (TILE * area.width) / width,
-    windows: all.filter((w) => (only ? only.includes(w.pid) : !own(w.pid))),
+    windows: all.filter((w) => !floats(w) && (!only || only.includes(w.pid))),
   };
 }
 

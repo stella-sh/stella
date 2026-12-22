@@ -69,6 +69,14 @@ export function lendClipboard(svg: string): (() => void) | string {
   };
 }
 
+/** Brings one running app forward. By name, another copy of it could come instead. */
+export function bringUp(pid: number): void {
+  const { send, named } = cocoa();
+  const app = send(named('NSRunningApplication'), 'runningApplicationWithProcessIdentifier:', BigInt(pid));
+  // 3 is all its windows, over whatever app is active.
+  if (app) send(app, 'activateWithOptions:', 3n);
+}
+
 /** The app web pages open in, as a path. */
 export function defaultBrowser(): string | null {
   const { send, named } = cocoa();

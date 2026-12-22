@@ -1,7 +1,5 @@
 /** Programs, by file name, that hold secrets or decide who gets in. The counterpart of mac-policy.ts. */
 const windowsForbiddenApps = new Set([
-  "stella",
-  "stella-engine",
   "systemsettings",
   "control",
   "regedit",
