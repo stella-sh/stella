@@ -36,6 +36,8 @@ static STATE: Mutex<State> = Mutex::new(State { first: Check::Off, last: Check::
 static WAKE: Condvar = Condvar::new();
 static ON: AtomicBool = AtomicBool::new(false);
 static STAGED: AtomicI64 = AtomicI64::new(0);
+/// The check found a newer launcher and is fetching it.
+static FETCHING: AtomicBool = AtomicBool::new(false);
 /// Held while a candidate is staged, and by a trial from its last check through its spawn.
 pub static STAGE_LOCK: Mutex<()> = Mutex::new(());
 pub static TRIAL_RUNNING: AtomicBool = AtomicBool::new(false);
@@ -200,6 +202,7 @@ fn check(paths: &crate::paths::Paths, base: &str) -> Check {
         return Check::Failed;
     }
     log!("update: {published} available (running {own})");
+    FETCHING.store(true, Ordering::SeqCst);
     let Some(sums) = sums_of() else { return Check::Failed };
     let hybrid = match hybrid_check(paths, base, published, &sums) {
         1 => true,
@@ -293,6 +296,7 @@ pub fn start_checks(paths: &crate::paths::Paths, self_test: bool) {
             }
             log!("update: checking {base}");
             let r = check(&paths, &base);
+            FETCHING.store(false, Ordering::SeqCst);
             let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
             if st.first == Check::Pending {
                 st.first = r;
@@ -331,8 +335,9 @@ fn check_now(timeout: f64) -> Check {
     if st.done == done { Check::Pending } else { st.last }
 }
 
-/// Before the first start: a launcher already staged, or one the first check finds (waited for while it
-/// downloads, not during a quiet relaunch), gets its trial.
+/// Before the first start: a launcher already staged, or one the first check finds in time, gets its trial. Stella
+/// never waits on a slow or silent network: the check gets 3 seconds, a newer launcher on its way 12 more (neither
+/// during a quiet relaunch). What isn't done by then goes on behind Stella and is used at the next start.
 pub fn before_start(ctx: &mut Ctx) {
     // A launcher on trial is itself the staged one; a self-test doesn't update.
     if ctx.trial.is_some() || ctx.opts.self_test {
@@ -342,7 +347,10 @@ pub fn before_start(ctx: &mut Ctx) {
     let mut r = wait_first(if quiet { 1.5 } else { 0.5 });
     if r == Check::Pending && !quiet {
         ctx.ui.progress("Checking for updates…", 0.0, 0.05);
-        r = wait_first(120.0);
+        r = wait_first(2.5);
+        if r == Check::Pending && FETCHING.load(Ordering::SeqCst) {
+            r = wait_first(12.0);
+        }
     }
     if staged_version(&ctx.paths) > 0 {
         ctx.ui.progress("Starting the updated Stella…", 0.95, 1.0);
