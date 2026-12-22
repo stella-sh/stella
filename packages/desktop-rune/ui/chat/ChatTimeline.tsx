@@ -243,7 +243,7 @@ function HistoryEnd({ text: notice }: { text: string }) {
 }
 
 function WorkingIndicatorRow({ indicator, onVacated }: { indicator: InlineWorkingIndicatorMountProps; onVacated: (vacated: boolean) => void }) {
-  const [phase, setPhase] = useState<InlineIndicatorPhase>("shown");
+  const [phase, setPhase] = useState<InlineIndicatorPhase>(indicator.active ? "shown" : "vacated");
   useEffect(() => onVacated(phase === "vacated"), [onVacated, phase]);
   const vacated = phase === "vacated";
   return (
@@ -379,7 +379,8 @@ export const ChatTimeline = memo(function ChatTimeline({
   }, [hasRows]);
   const [replyHandoffController] = useState(createReplyHandoffController);
   const askRecords = useConversationUserAskRecords(conversationId);
-  const [indicatorVacated, setIndicatorVacated] = useState(false);
+  // An indicator with nothing under way has no room to give up, so a chat that opens is laid out without any.
+  const [indicatorVacated, setIndicatorVacated] = useState(!incomingIndicator?.active);
   const [tailFilled, setTailFilled] = useState(false);
   const tailPulledUp = Boolean(indicator && indicatorVacated && extraTail);
   const prevListItemsRef = useRef<Map<string, TimelineListItem>>(new Map());
