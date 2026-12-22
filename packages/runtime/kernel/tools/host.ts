@@ -91,6 +91,7 @@ import { registerSleepHold } from "../shared/sleep-holds.js";
 import { countToolCall } from "../shared/update-drain.js";
 import { getToolArgumentPreparer } from "./argument-preparers.js";
 import { historyReadOptions, historyReadView } from "@stella/contracts/history-search";
+import { drawnPartsAsText } from "@stella/contracts/inline-views";
 
 export type { ToolContext, ToolHandlerExtras, ToolResult };
 
@@ -561,7 +562,7 @@ export const createToolHost = ({
               ? historyReadOptions(args)
               : undefined;
           const result = await queryCodeHistory(args, context);
-          return view ? historyReadView(result, view) : result;
+          return view ? historyReadView(result, view, drawnPartsAsText) : result;
         },
         toolParameters: (name) => toolCatalog.get(name)?.parameters,
         describeTool: async (name, context, cursor) => {

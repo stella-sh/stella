@@ -64,6 +64,7 @@ import type {
 } from "./cloud-browser.js";
 import type { ToolReplayPolicy } from "./tool-replay.js";
 import { historyReadOptions, historyReadView } from "@stella/contracts/history-search";
+import { drawnPartsAsText } from "@stella/contracts/inline-views";
 import type { BuiltinNamespace } from "@stella/contracts/native-api-tools";
 import { CHAT_SHOWN_TOOLS, splitViewReviews, shownCallParts, type CodeShownCall } from "@stella/contracts/code-nested-tools";
 import { cloudBrowserCodeSentence } from "@stella/contracts/cloud-browser";
@@ -562,7 +563,7 @@ const historyIntrinsic =
           const rows = thread
             ? await elsewhere({ op: "read", fromSeq: args[0], toSeq: args[1], thread })
             : await client.read(args[0] as number, args[1] as number);
-          return view ? historyReadView(rows, view) : rows;
+          return view ? historyReadView(rows, view, drawnPartsAsText) : rows;
         }
       default:
         throw new Error(

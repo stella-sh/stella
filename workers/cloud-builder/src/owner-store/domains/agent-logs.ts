@@ -37,7 +37,10 @@ import { enforceOwnerRateLimit } from "../rate-limit.js";
 import { assertHistoryWrite } from "../history-owner.js";
 import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain } from "../registry.js";
 import { sha256Hex } from "../../hash.js";
-import { log } from "../../build-session/shared/keys.js";
+import { log } from "../../log.js";
+
+/** Helpers' logs hold no drawn replies (those are Stella's own chat), so their text is searched as it is. */
+const asWritten = (text: string): string => text;
 
 export const AGENT_LOGS_MIGRATION = {
   id: "agent-logs.1-init",
@@ -885,7 +888,7 @@ const searchLog = async (ctx: OwnerContext, threadId: string, text: string, opti
       at = row.created_at;
       chars += row.payload_json.length;
       const own = historyRow(asRecord(row));
-      const record = own && ownHistoryRecords([own])[0];
+      const record = own && ownHistoryRecords([own], asWritten)[0];
       if (record && (plan.kinds.size === 0 || plan.kinds.has(record.kind))) {
         const { tokens } = historyRecordTokens(record.text);
         corpus.documents += 1;
@@ -976,7 +979,7 @@ const threadHistory = async (
   return {
     result: searching
       ? await searchLog(ctx, args.threadId, query.text as string, historySearchOptions(query.options))
-      : answerOwnHistory(rows, query),
+      : answerOwnHistory(rows, query, asWritten),
     ...(held ? { holder: held.holder } : {}),
     ...(typeof syncedAt === "number" ? { syncedAt } : {}),
   };

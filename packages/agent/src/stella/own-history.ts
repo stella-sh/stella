@@ -1,6 +1,7 @@
 import type { Context } from "@earendil-works/chord/context";
 import type { ConversationId, EntryId, EntryRecord, Harness } from "@earendil-works/pi-durable";
 import { answerOwnHistory, withoutThinking, type OwnHistoryRow } from "@stella/contracts/history-search";
+import { drawnPartsAsText } from "@stella/contracts/inline-views";
 import { MAX_AGENT_DEPTH } from "./agent-doc.ts";
 import { StellaAgentsDoc } from "./agents.ts";
 import { SAFEGUARD_ENTRY_KIND, type SafeguardEntryData } from "./safeguard.ts";
@@ -116,7 +117,7 @@ export const conversationHistoryQuery = async (
   archived?: ArchivedEntries,
 ): Promise<unknown> => {
   if (index && !archived) return await index(conversationId, entriesAfterIn(harness, conversationId, context), args, harness);
-  return answerOwnHistory(await threadRows(harness, conversationId, context, archived), args);
+  return answerOwnHistory(await threadRows(harness, conversationId, context, archived), args, drawnPartsAsText);
 };
 
 export const ownHistoryQuery = async (
@@ -131,5 +132,5 @@ export const ownHistoryQuery = async (
   const conversationId = await threadConversation(harness, root, threadId, context);
   if (conversationId === undefined) throw new Error("Your history is unavailable here.");
   if (index && !archived) return await index(conversationId, entriesAfterIn(harness, conversationId, context), args, harness);
-  return answerOwnHistory(await threadRows(harness, conversationId, context, archived), args);
+  return answerOwnHistory(await threadRows(harness, conversationId, context, archived), args, drawnPartsAsText);
 };
