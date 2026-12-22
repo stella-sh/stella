@@ -8,6 +8,8 @@ import f8 from "../../../packages/home-seed/skills/skill-creator/scripts/init_sk
 import f9 from "../../../packages/home-seed/skills/skill-creator/scripts/quick_validate.py" with { type: "text" };
 import f12 from "../../../packages/home-seed/skills/stella-llm/SKILL.md" with { type: "text" };
 import f14 from "../../../packages/home-seed/skills/stella-office/SKILL.md" with { type: "text" };
+import f21 from "../../../packages/home-seed/skills/stella-office/pdf.md" with { type: "text" };
+import f22 from "../../../packages/home-seed/skills/stella-office/scripts/pdf.mjs" with { type: "text" };
 import f15 from "../../../packages/home-seed/skills/stella-views/SKILL.md" with { type: "text" };
 import f20 from "../../../packages/home-seed/skills/stella-views/GAME.md" with { type: "text" };
 import f19 from "../../../packages/home-seed/skills/stella-views/HTML.md" with { type: "text" };
@@ -36,6 +38,8 @@ export const BUNDLED_SKILL_FILES = {
   },
   "stella-office": {
     "SKILL.md": f14,
+    "pdf.md": f21,
+    "scripts/pdf.mjs": f22,
   },
   "stella-views": {
     "SKILL.md": f15,
