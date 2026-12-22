@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { LiveHeard, LiveState } from '@stella/contracts/desktop/live-control';
+import type { LiveHeard, LiveRect, LiveState } from '@stella/contracts/desktop/live-control';
 import type { RuntimeOneShotCompletionRequest } from '@stella/contracts/protocol';
 import { getLocalLlmCredential } from '@stella/node-shared/storage/llm-credentials';
 import { BrowserWindow, powerMonitor } from '../../host/platform/index.ts';
@@ -225,6 +225,7 @@ export const createLiveControlApi = (options: Options) => {
         fail: notifyFromWindow(own((problem: string) => session.fail(problem))),
         clearMarks: notifyFromWindow(own(() => session.clear())),
         setInteractive: notifyFromWindow(own((on: boolean) => options.window.setInteractive(on))),
+        setHot: notifyFromWindow(own((areas: LiveRect[]) => options.window.setHot(areas))),
         setTyping: notifyFromWindow(own((on: boolean) => options.window.setTyping(on))),
         setOrb: notifyFromWindow(own((fraction: number) => {
           options.window.setOrb(fraction);

@@ -1,6 +1,8 @@
 import { BrowserWindow, screen, type Display } from "../../host/platform/index.ts";
-import type { LiveState } from "@stella/contracts/desktop/live-control";
+import type { LiveRect, LiveState } from "@stella/contracts/desktop/live-control";
 import { liveControlChanged } from "../api/events.js";
+import { toPoints } from "../services/live-control/windows/helper.js";
+import { pointerAt } from "../services/live-control/windows/pointer.js";
 import { STELLA_CAPTURE_EXCLUDED_TITLE_PREFIXES } from "../window-capture.js";
 import { loadWindow } from "./window-load.js";
 
@@ -8,6 +10,9 @@ import { loadWindow } from "./window-load.js";
 const HEIGHT = 460;
 /** The orb's middle, from the strip's top. */
 const ORB_Y = 44;
+const WINDOWS = process.platform === "win32";
+/** How often to look where the mouse is: sooner than a hand gets from the edge of a button to pressing it. */
+const LOOK_MS = 40;
 
 type Options = { sessionPartition: string; setupExternalLinkHandlers: (window: BrowserWindow) => void };
 
@@ -20,6 +25,9 @@ export class LiveWindow {
   private window: BrowserWindow | null = null;
   private loaded = false;
   private orbX = 0.5;
+  private hot: LiveRect[] = [];
+  private over = false;
+  private looking: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly options: Options) {}
 
@@ -50,9 +58,10 @@ export class LiveWindow {
       });
       this.loaded = true;
     }
-    window.setIgnoreMouseEvents(true, { forward: true });
+    window.setIgnoreMouseEvents(true, { forward: !WINDOWS });
     window.showInactive();
     window.moveTop();
+    if (WINDOWS) this.follow();
   }
 
   send(state: LiveState): void {
@@ -62,7 +71,39 @@ export class LiveWindow {
 
   /** The pointer is over the orb, its pill or its field. */
   setInteractive(on: boolean): void {
+    if (WINDOWS) return;
     this.window?.setIgnoreMouseEvents(!on, on ? undefined : { forward: true });
+  }
+
+  /** The parts of the strip that are Stella's, in its own points. */
+  setHot(areas: LiveRect[]): void {
+    this.hot = areas;
+  }
+
+  /**
+   * Windows tells a window that lets clicks through nothing about the mouse, and what is passed on instead stops after
+   * the first time it has been pressable. So this looks for itself while a session runs.
+   */
+  private follow(): void {
+    this.unfollow();
+    this.looking = setInterval(() => {
+      if (!this.window || this.window.isDestroyed()) return this.unfollow();
+      const seen = pointerAt();
+      if (!seen) return;
+      const strip = this.window.getBounds();
+      const at = toPoints({ ...seen, width: 0, height: 0 });
+      const [x, y] = [at.x - strip.x, at.y - strip.y];
+      const over = this.hot.some((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height);
+      if (over === this.over) return;
+      this.over = over;
+      this.window.setIgnoreMouseEvents(!over);
+    }, LOOK_MS);
+  }
+
+  private unfollow(): void {
+    if (this.looking) clearInterval(this.looking);
+    this.looking = null;
+    this.over = false;
   }
 
   /** Takes the keyboard for the talk-or-type field without bringing Stella forward, and gives it back. */
@@ -75,11 +116,13 @@ export class LiveWindow {
   hide(): void {
     if (!this.window || this.window.isDestroyed()) return;
     this.setTyping(false);
-    this.window.setIgnoreMouseEvents(true, { forward: true });
+    this.unfollow();
+    this.window.setIgnoreMouseEvents(true, { forward: !WINDOWS });
     this.window.hide();
   }
 
   destroy(): void {
+    this.unfollow();
     if (this.window && !this.window.isDestroyed()) {
       this.window.removeAllListeners("close");
       this.window.destroy();
@@ -114,7 +157,7 @@ export class LiveWindow {
     window.setAlwaysOnTop(true);
     // Never in what Stella (or anything else) captures of the screen.
     window.setContentProtection(true);
-    window.setIgnoreMouseEvents(true, { forward: true });
+    window.setIgnoreMouseEvents(true, { forward: !WINDOWS });
     window.on("close", (event) => event.preventDefault());
     window.on("closed", () => {
       if (this.window === window) this.window = null;

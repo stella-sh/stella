@@ -1,6 +1,6 @@
 import { dlopen, FFIType as F, ptr, type Pointer } from 'bun:ffi';
 import { setTimeout as delay } from 'node:timers/promises';
-import { classOf, exists, foreground, minimized, ownerOf, rootOf } from './windows.js';
+import { classOf, exists, foreground, isHers, minimized, ownerOf, rootOf } from './windows.js';
 
 /** Keys and mouse as Windows takes them. They go to whatever is in front, so the window they are for is put there first and checked again as they are sent. */
 const user32 = dlopen('user32.dll', {
@@ -232,12 +232,21 @@ const windowAt = (at: Place): number => {
 };
 const SIDES = { left: { down: 2, up: 4 }, right: { down: 8, up: 16 } };
 
+const LETS_GO_MS = 250;
+
 async function borrow(hwnd: number, at: Place, use: () => Promise<Place>): Promise<void> {
   await take(hwnd);
-  if (!belongs(windowAt(at), hwnd)) throw new InputRefused('Something else is on top of that spot.');
+  const top = windowAt(at);
+  if (!belongs(top, hwnd) && !isHers(top)) throw new InputRefused('Something else is on top of that spot.');
   goOn();
   const before = cursor();
   move(at);
+  // Her strip takes presses while the mouse rests on her, and lets go once it has left.
+  for (const until = performance.now() + LETS_GO_MS; !belongs(windowAt(at), hwnd); await delay(10)) {
+    if (performance.now() < until) continue;
+    move(before);
+    throw new InputRefused('Your own orb, or what hangs under it, is on top of that spot.');
+  }
   // A move of its own, so what lights up under the pointer does before it is pressed.
   send([button(1)]);
   await delay(12);

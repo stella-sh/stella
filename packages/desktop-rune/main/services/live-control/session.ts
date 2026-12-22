@@ -76,6 +76,8 @@ type ListedWindow = ListWindowsPayload['windows'][number];
 const MAC = process.platform === 'darwin';
 const MAX_STEPS = 240;
 const MAX_STILL = 5;
+/** How far from where she aimed, in points, a control may be the one she meant. */
+const NEARBY = 28;
 /** Presses that got nowhere before she stops and asks. */
 const MAX_TRIES = 4;
 /** How long a pasted picture stays on the clipboard before theirs is back. */
@@ -258,15 +260,15 @@ export function createLiveSession(options: LiveSessionOptions) {
   async function look(): Promise<Seen> {
     const eyes = reader();
     const { windows } = await eyes.windows();
-    // Stella has windows that lie over everything and can hold the keyboard: the one to work is named, not guessed from that.
+    // Stella has windows that lie over everything and can hold the keyboard: the one to work is named, not guessed from that. On Windows they aren't listed.
     const stellas = (w: ListedWindow) => MAC && (own(w.pid) || /^com\.stella\./iu.test(w.bundleId ?? ''));
     const drawn = windows.some(stellas) ? ((await sight?.windows()) ?? []) : [];
     const hers = new Set(drawn.filter(floats).map((w) => w.windowId));
     const topmost = drawn.find((w) => w.layer === 0)?.windowId;
-    const open = windows.filter((w) => (own(w.pid) ? MAC && !hers.has(w.windowId) : w.bundleId) && allowed(w.appName) && w.frame.width > 60 && w.frame.height > 40);
+    const open = windows.filter((w) => (own(w.pid) ? !hers.has(w.windowId) : w.bundleId) && allowed(w.appName) && w.frame.width > 60 && w.frame.height > 40);
     barred = new Set(windows.filter((w) => w.bundleId && offLimits(w.bundleId, w.appName)).map((w) => w.pid));
     // Her field can have the keyboard while another app is the one in front.
-    const front = open.find((w) => w.isActive && (!own(w.pid) || w.windowId === topmost));
+    const front = open.find((w) => w.isActive && (!MAC || !own(w.pid) || w.windowId === topmost));
     // What was in front before may still be for a moment after opening another app; later than that, they went back to it.
     if (target && front && front.pid !== target.pid && (front.pid !== target.since || performance.now() - target.at > 2_600)) target = null;
     const window = (target && open.find((w) => w.pid === target!.pid)) ?? front ?? open.find((w) => !offLimits(w.bundleId ?? '', w.appName));
@@ -358,6 +360,13 @@ export function createLiveSession(options: LiveSessionOptions) {
     scene.controls
       .filter(({ frame: f }) => p.x >= f.x && p.x <= f.x + f.width && p.y >= f.y && p.y <= f.y + f.height)
       .sort((a, b) => a.frame.width * a.frame.height - b.frame.width * b.frame.height)[0] ?? null;
+
+  /** The controls at a point and the ones close by, nearest and smallest first: what `under` says on the Mac, from what the window itself says. */
+  const near = (scene: Scene, p: { x: number; y: number }): Under[] =>
+    scene.controls
+      .map(({ role, label, frame }) => ({ role, label, frame, away: Math.round(Math.hypot(Math.max(frame.x - p.x, 0, p.x - frame.x - frame.width), Math.max(frame.y - p.y, 0, p.y - frame.y - frame.height))) }))
+      .filter(({ away }) => away <= NEARBY)
+      .sort((a, b) => a.away - b.away || a.frame.width * a.frame.height - b.frame.width * b.frame.height);
 
   /** "Stop" can come while her pointer is on its way: nothing lands after it. */
   const goOn = () => {
@@ -544,10 +553,10 @@ export function createLiveSession(options: LiveSessionOptions) {
         if (!direct(scene, known0, command) && over && (barred.has(over.pid) || keepsSecrets(over.owner))) return closed(over.owner);
         let known = controlAt(scene, command.at);
         let there: Under | null = null;
-        const parts = isSeen(command.at) ? ((await sight?.under(to)) ?? []) : [];
+        const parts = isSeen(command.at) ? (MAC ? ((await sight?.under(to)) ?? []) : near(scene, to)) : [];
         there = parts.find((part) => part.away === 0) ?? null;
         const called = isSeen(command.at) ? command.at.seen : '';
-        if (called && over?.pid === scene.snapshot.pid && !parts.some((part) => part.label && akin(part.label, called))) {
+        if (called && (over?.pid === scene.snapshot.pid || !MAC) && !parts.some((part) => part.label && akin(part.label, called))) {
           // Named as the app itself names it, but aimed beside it: the app knows where it is.
           const wanted = nameOf(called);
           const listed = wanted ? scene.controls.filter((c) => nameOf(c.label) === wanted) : [];
@@ -571,7 +580,8 @@ export function createLiveSession(options: LiveSessionOptions) {
             return `not pressed: say what is there too, as in click @x,y ${there.label.slice(0, 60)}`;
           } else if (there?.label && !akin(there.label, seen) && /Button|MenuItem|Link|CheckBox|Tab$/u.test(there.role)) {
             const name = there.label.slice(0, 80);
-            return `not pressed: that is "${name}", not ${seen}. ${elsewhere(scene)} (Only if "${name}" is what you meant all along: click it by that name.)`;
+            const beside = [...new Set(parts.filter((part) => part.away > 0 && part.label).map((part) => scene.controls.findIndex((c) => c.label === part.label)))].filter((n) => n >= 0).slice(0, 3);
+            return `not pressed: that is "${name}", not ${seen}. ${beside.length ? `Beside it: ${beside.map((n) => `${n + 1} "${scene.controls[n]!.label.slice(0, 40)}"`).join(', ')}. ` : ''}${elsewhere(scene)} (Only if "${name}" is what you meant all along: click it by that name.)`;
           }
         }
         // Something painted has no label of its own, so what it was called stands in for one.

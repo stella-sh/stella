@@ -32,7 +32,7 @@ export function onDoubleEscape(stop: () => void): () => void {
 
 const pixels = (d: Display): LiveRect => d.physical ?? { x: d.bounds.x * d.scaleFactor, y: d.bounds.y * d.scaleFactor, width: d.bounds.width * d.scaleFactor, height: d.bounds.height * d.scaleFactor };
 const within = (r: LiveRect, p: Place) => p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
-const toPoints = (r: LiveRect): LiveRect => {
+export const toPoints = (r: LiveRect): LiveRect => {
   const centre = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   const display = screen.getAllDisplays().find((d) => within(pixels(d), centre)) ?? screen.getPrimaryDisplay();
   const from = pixels(display);

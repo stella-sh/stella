@@ -19,6 +19,9 @@ const ORB = 60;
 const TOP = 14;
 const EDGE = 92;
 const PANEL_W = 392;
+const PILL_H = 30;
+const FIELD_H = 46;
+const GAP = 8;
 const FIELD_ID = "live-control:field";
 const SPRING = { dur: 0.34, bounce: 0.18 } as const;
 const QUICK = { dur: 0.2, bounce: 0 } as const;
@@ -55,6 +58,8 @@ function Orb({ live }: { live: LiveState }) {
   const [speaking, setSpeaking] = useState(false);
   const [partial, setPartial] = useState("");
   const [draft, setDraft] = useState("");
+  const [pillW, setPillW] = useState(PANEL_W);
+  const [cardH, setCardH] = useState(0);
   const liveRef = useRef(live);
   liveRef.current = live;
 
@@ -228,6 +233,22 @@ function Orb({ live }: { live: LiveState }) {
   const align = slot === "left" && drag === null ? "start" : slot === "right" && drag === null ? "end" : "center";
   const panelLeft = align === "start" ? EDGE - ORB / 2 - 24 : align === "end" ? width - EDGE + ORB / 2 + 24 - PANEL_W : x - PANEL_W / 2;
 
+  // Windows: which places are hers, so that only those take the mouse. While she is dragged, all of it.
+  useEffect(() => {
+    if (window.desktop?.platform !== "win32") return;
+    const top = TOP + ORB + 4;
+    const pillX = align === "start" ? panelLeft : align === "end" ? panelLeft + PANEL_W - pillW : panelLeft + (PANEL_W - pillW) / 2;
+    control?.setHot(
+      drag !== null
+        ? [{ x: 0, y: 0, width, height: snapshot.bounds.height }]
+        : [
+            { x: x - ORB / 2, y: TOP, width: ORB, height: ORB },
+            ...(live.needsConsent ? [{ x: panelLeft, y: top, width: PANEL_W, height: cardH }] : [{ x: pillX, y: top, width: pillW, height: PILL_H }]),
+            ...(live.field && !live.needsConsent ? [{ x: panelLeft, y: top + PILL_H + GAP, width: PANEL_W, height: FIELD_H }] : []),
+          ],
+    );
+  }, [control, align, panelLeft, x, width, drag, pillW, cardH, live.needsConsent, live.field, snapshot.bounds.height]);
+
   return (
     <>
       <box
@@ -250,14 +271,14 @@ function Orb({ live }: { live: LiveState }) {
       >
         <StellaCharacter size={ORB} state={mark} shape="star" ink="aurora" eyeColor={LIVE.text} />
       </box>
-      <col absolute={{ left: 0, top: TOP + ORB + 4 }} x={panelLeft} w={PANEL_W} align={align} gap={8} motion={drag === null ? SPRING : undefined} exit={{ opacity: 0, y: -8, dur: 0.18, bounce: 0 }}>
+      <col absolute={{ left: 0, top: TOP + ORB + 4 }} x={panelLeft} w={PANEL_W} align={align} gap={GAP} motion={drag === null ? SPRING : undefined} exit={{ opacity: 0, y: -8, dur: 0.18, bounce: 0 }}>
         {live.needsConsent ? (
-          <Consent family={family} logging={live.logging} onLogging={(on) => control?.set({ logging: on })} onHover={hovers.card} onAccept={() => control?.accept()} onDecline={stop} />
+          <Consent family={family} logging={live.logging} onLogging={(on) => control?.set({ logging: on })} onHover={hovers.card} onHeight={setCardH} onAccept={() => control?.accept()} onDecline={stop} />
         ) : (
           <>
             <row
               id="live-control:pill"
-              h={30}
+              h={PILL_H}
               align="center"
               gap={2}
               pl={13}
@@ -272,6 +293,7 @@ function Orb({ live }: { live: LiveState }) {
               label={label}
               enter={{ opacity: 0, y: -8, dur: 0.26, bounce: 0 }}
               onHover={hovers.pill}
+              onSize={(size) => setPillW(size.w)}
             >
               <text family={family} size={fontSize.base} weight={live.title && !partial ? 600 : 500} lineHeight={18} color={live.problem ? LIVE.problem : partial || !live.title ? LIVE.weak : LIVE.text} nowrap truncate={partial ? "head" : true} maxW={306} mr={5} onPress={toggleField}>
                 {label}
@@ -284,7 +306,7 @@ function Orb({ live }: { live: LiveState }) {
             {live.field ? (
               <row
                 w={PANEL_W}
-                h={46}
+                h={FIELD_H}
                 align="center"
                 gap={8}
                 pl={18}
@@ -342,10 +364,10 @@ function LogSwitch({ family, on, onChange }: { family: string; on: boolean; onCh
   );
 }
 
-function Consent({ family, logging, onLogging, onHover, onAccept, onDecline }: { family: string; logging: boolean | null; onLogging: (on: boolean) => void; onHover: (inside: boolean) => void; onAccept: () => void; onDecline: () => void }) {
+function Consent({ family, logging, onLogging, onHover, onHeight, onAccept, onDecline }: { family: string; logging: boolean | null; onLogging: (on: boolean) => void; onHover: (inside: boolean) => void; onHeight: (h: number) => void; onAccept: () => void; onDecline: () => void }) {
   const t = useT();
   return (
-    <col w={PANEL_W} pad={18} gap={12} radius={radius["3xl"]} fill={LIVE.surface} border={LIVE.line} shadows={LIVE.shadow} enter={{ opacity: 0, y: -12, dur: 0.3, bounce: 0.1 }} role="dialog" label={t("app.chat.liveControl.title")} onHover={onHover}>
+    <col w={PANEL_W} pad={18} gap={12} radius={radius["3xl"]} fill={LIVE.surface} border={LIVE.line} shadows={LIVE.shadow} enter={{ opacity: 0, y: -12, dur: 0.3, bounce: 0.1 }} role="dialog" label={t("app.chat.liveControl.title")} onHover={onHover} onSize={(size) => onHeight(size.h)}>
       <text family={family} size={fontSize.xl} weight={600} lineHeight={22} color={LIVE.text}>{t("app.chat.liveControl.title")}</text>
       <col gap={7}>
         {([window.desktop?.platform === "win32" ? "seesWindow" : "sees", "hears", "sends"] as const).map((line) => (

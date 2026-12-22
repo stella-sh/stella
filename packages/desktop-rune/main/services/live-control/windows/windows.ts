@@ -60,6 +60,7 @@ const NEXT = 2;
 const OWNER = 4;
 const ROOT = 2;
 const EX_STYLE = -20;
+const TOPMOST = 0x8;
 const TOOL_WINDOW = 0x80;
 const NO_ACTIVATE = 0x0800_0000;
 const CLOAKED = 14;
@@ -162,13 +163,16 @@ export function programOf(pid: number): Program {
 
 const SHELL = /^(?:Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd|Windows\.UI\.Core\.CoreWindow|XamlExplorerHostIslandWindow|TopLevelWindowForOverflowXamlIsland|ForegroundStaging|MultitaskingViewFrame|EdgeUiInputTopWndClass|Windows\.Internal\.Shell.*)$/u;
 const STORE_FRAME = 'ApplicationFrameWindow';
-/** Stella itself, whichever copy: the installed one, a test copy, this one. Never looked at, never worked. */
-const OURS = /\\(?:Stella|stella-verify|stella-engine)\\|\\Stella\.exe$/iu;
-const ourPids = new Set<number>([process.pid, process.ppid]);
-export const alsoOurs = (pids: number[]) => pids.forEach((pid) => ourPids.add(pid));
+/** Stella, whichever copy. Its windows are windows like any other, but not what it floats over everything: the orb, her words, her field, her pointer. */
+const OURS = /\\(?:stella|stella-engine)\.exe$/iu;
+const floats = (program: Program, style: number) => !!(style & TOPMOST) && OURS.test(program.path);
 
 /** Programs whose own name for themselves isn't the one people use. */
-const NAMES: Record<string, string> = { explorer: 'File Explorer' };
+const NAMES: Record<string, string> = { explorer: 'File Explorer', 'stella-engine': 'Stella' };
+const called = (program: Program) => NAMES[program.exe.toLowerCase()] ?? program.name;
+
+/** Her orb's strip, her words or her pointer. */
+export const isHers = (hwnd: number): boolean => floats(programOf(ownerPid(hwnd)), Number(user32.GetWindowLongPtrW(hwnd as Pointer, EX_STYLE)));
 
 function appWindow(hwnd: number, active: number): AppWindow | null {
   if (!shown(hwnd)) return null;
@@ -185,8 +189,8 @@ function appWindow(hwnd: number, active: number): AppWindow | null {
     pid = ownerPid(inner);
   }
   const program = programOf(pid);
-  if (ourPids.has(pid) || OURS.test(program.path)) return null;
-  return { hwnd, pid, appName: NAMES[program.exe.toLowerCase()] ?? program.name, app: program.exe, title, frame: frameOf(hwnd), active: hwnd === active };
+  if (floats(program, style)) return null;
+  return { hwnd, pid, appName: called(program), app: program.exe, title, frame: frameOf(hwnd), active: hwnd === active };
 }
 
 /** Front to back. */
@@ -207,7 +211,7 @@ export function* minimizedWindows(): Generator<{ hwnd: number; name: string }> {
   for (const hwnd of topLevel()) {
     if (!user32.IsWindowVisible(hwnd as Pointer) || !user32.IsIconic(hwnd as Pointer) || cloaked(hwnd) || !titleOf(hwnd) || SHELL.test(classOf(hwnd))) continue;
     const program = programOf(ownerPid(hwnd));
-    if (!OURS.test(program.path)) yield { hwnd, name: program.name };
+    yield { hwnd, name: called(program) };
   }
 }
 
