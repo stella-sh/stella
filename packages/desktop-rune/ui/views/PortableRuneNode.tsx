@@ -54,7 +54,7 @@ export function PortableRuneNode({ node, openLink, driveLinks, t, id, still, dis
     }
   }
   const textStyle = () => {
-    const style = runeText(p, t.dark);
+    const style = runeText(p, t);
     if (bodyText) {
       if (p.color == null && bodyText.color) style.color = bodyText.color;
       if (style.size === undefined) {
@@ -85,7 +85,7 @@ export function PortableRuneNode({ node, openLink, driveLinks, t, id, still, dis
     }
     case "rich": {
       const style = textStyle();
-      return <text {...box} {...style} spans={runeSpans(p.items, t.dark, style.color)} />;
+      return <text {...box} {...style} spans={runeSpans(p.items, t, style.color)} />;
     }
     case "glass": {
       const blur = typeof p.blur === "number" && Number.isFinite(p.blur) ? Math.min(48, Math.max(0, p.blur)) : 16;
@@ -97,7 +97,7 @@ export function PortableRuneNode({ node, openLink, driveLinks, t, id, still, dis
     }
     case "icon": {
       const size = typeof p.size === "number" && Number.isFinite(p.size) ? Math.min(512, Math.max(1, p.size)) : 16;
-      return icon ? <icon noLook svg={icon.body} name={icon.name} view={icon.view} size={size} color={runeColor(p.color, t.dark) ?? bodyText?.color ?? runeColor("text", t.dark)} /> : <box w={size} h={size} />;
+      return icon ? <icon noLook svg={icon.body} name={icon.name} view={icon.view} size={size} color={runeColor(p.color, t) ?? bodyText?.color ?? runeColor("text", t)} /> : <box w={size} h={size} />;
     }
     case "input": {
       const input = handler("onInput");

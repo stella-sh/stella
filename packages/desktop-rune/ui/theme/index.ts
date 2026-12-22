@@ -5,7 +5,8 @@ export { APP_TRACKING, font, fontSize, layer, lineHeight, look, radius, radiusUn
 export { sheet, type BoxHandlers, type Style } from "./sheet";
 export { assistantBubbleSurface, buildTokens, derive, GLASS_MATERIAL, tokensOnSurface, type Gradient, type MaterialPrefs, type Shadow, type Tokens } from "./tokens";
 export { useMaterialPrefs } from "./accessibility";
-export { AppModeScope, ModeScope, OffSurface, SurfaceScope, ThemeProvider, ThemeScope, THEME_SPRING, tokensFor, useOwnTokens, useTokens, useWindowDarkMode, UserTheme } from "./ThemeProvider";
+export { replyInk, replyTokens } from "./reply-ink";
+export { AppModeScope, ModeScope, OffSurface, ReplyScope, SurfaceScope, ThemeProvider, ThemeScope, THEME_SPRING, tokensFor, useOwnTokens, useTokens, useWindowDarkMode, UserTheme } from "./ThemeProvider";
 export { ThemeBackdrop, WindowPaintsBackground } from "./ThemeBackdrop";
 export { loadFonts, FONT_FILES } from "./fonts";
 export { useTheme, useThemeControl } from "@/context/theme-context";

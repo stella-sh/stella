@@ -18,7 +18,7 @@ import { useConversationUserAskRecords } from "@/features/user-ask/user-ask-stor
 import { createReplyHandoffController, ReplyHandoffContext } from "@/app/chat/reply-handoff";
 import { useT } from "@/shared/i18n";
 import { Icon, Icons, withStroke } from "../kit";
-import { fontSize, radius, useTokens } from "../theme";
+import { fontSize, radius, ReplyScope, useTokens } from "../theme";
 import { ChatTimeDivider } from "./ChatTimeDivider";
 import { InlineWorkingIndicator, type InlineIndicatorPhase, type InlineWorkingIndicatorMountProps } from "./InlineWorkingIndicator";
 import { ASSISTANT_RUN_GAP, AssistantMessageRow, UserMessageRow, rowViewPayloads } from "./MessageRow";
@@ -326,7 +326,9 @@ const TimelineRow = memo(
         h={leaving ? 0 : undefined}
       >
         {item.type === "ask-record" ? (
-          <UserAskRecordCard record={item.record} />
+          <ReplyScope>
+            <UserAskRecordCard record={item.record} />
+          </ReplyScope>
         ) : item.type === "working-indicator" ? (
           indicator ? <WorkingIndicatorRow indicator={indicator} onVacated={onVacated} /> : null
         ) : (
@@ -336,7 +338,9 @@ const TimelineRow = memo(
               {item.row.kind === "user" ? (
                 <UserMessageRow row={item.row} />
               ) : (
-                <AssistantMessageRow row={item.row} conversationId={conversationId} latestMedia={latestMedia} liveViews={liveViews} />
+                <ReplyScope>
+                  <AssistantMessageRow row={item.row} conversationId={conversationId} latestMedia={latestMedia} liveViews={liveViews} />
+                </ReplyScope>
               )}
             </box>
           </>

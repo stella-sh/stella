@@ -67,6 +67,7 @@ export type Tokens = {
   gradient: { overlay: Gradient; glass: Gradient; panel: Gradient; assistantBubble: Gradient };
   vars: Record<string, string>;
   look?: LookDefinition | null;
+  reply?: true;
 };
 
 const s = (x: number, y: number, blur: number, color: string, spread = 0, inset = false): Shadow => ({ x, y, blur, spread, color: hex(color), inset });
@@ -122,7 +123,7 @@ function shadows(dark: boolean, background: string, ringColor: string): Tokens["
 }
 
 const camelVarCache = new Map<string, string>();
-const camelToVar = (k: string) => {
+export const camelToVar = (k: string) => {
   let hit = camelVarCache.get(k);
   if (hit === undefined) {
     hit = `--${k.replace(/[A-Z0-9]/g, (m) => `-${m.toLowerCase()}`)}`;
