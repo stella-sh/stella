@@ -88,6 +88,7 @@ import {
   pullWorldProjection,
   worldPullNotice,
   pushWorldProjection,
+  saveWholeWorldProjection,
   notSavedNotice,
   renewableWorldAccess,
   type WorldSyncAccess,
@@ -185,6 +186,7 @@ const workspaceAutosave = (
   turnId: string,
   root: string,
   world: { fresh: () => Promise<WorldSyncAccess> },
+  onProgress: () => void,
 ): Effect.Effect<void> =>
   Effect.sleep(workspaceAutosaveFirstMs(turnId)).pipe(
     Effect.andThen(
@@ -193,7 +195,7 @@ const workspaceAutosave = (
           Effect.promise(async () => {
             // Nothing goes to stderr: the server reads an executor's last stderr line as the reason a failed turn gives.
             try {
-              await pushWorldProjection({ root, access: await world.fresh() });
+              await pushWorldProjection({ root, access: await world.fresh(), renew: world.fresh, onProgress });
               markTurnStep("workspaceAutosaved");
             } catch {
               markTurnStep("workspaceAutosaveFailed");
@@ -641,10 +643,20 @@ export const runAgentTurn = (
             ReturnType<typeof runNativeAgentTurn>
           >["nativeStateCheckpoint"]
         | undefined;
+      // Once the agent is done, only its saves show that the turn isn't stuck: this tells the server they are getting on.
+      let lastSaves = false;
+      let saidSavingAt = 0;
+      const savingOn = (): void => {
+        if (!lastSaves || Date.now() - saidSavingAt < 60_000) return;
+        saidSavingAt = Date.now();
+        void broker
+          .postJson(CLOUD_WORLD_CAPABILITY_PATH, { turnId: input.turnId, saving: true } satisfies CloudWorldCapabilityRequest)
+          .catch(() => undefined);
+      };
       // Saves the workspace every few minutes while the agent works, so a turn that ends without its own save (a deploy, a
-      // crash) loses at most one interval. A save with no changes sends nothing; saves never overlap (world sync lock); a
-      // failed one is logged and never touches the turn. The end-of-turn save below runs after this stops.
-      const autosave = yield* Effect.forkScoped(workspaceAutosave(input.turnId, workspaceRoot, world));
+      // crash) loses at most one interval. A save with no changes sends nothing; saves never overlap (save lock) and never
+      // keep the agent waiting; a failed one is logged and never touches the turn. The end-of-turn save below runs after this stops.
+      const autosave = yield* Effect.forkScoped(workspaceAutosave(input.turnId, workspaceRoot, world, savingOn));
       const nativeOutcome = yield* Effect.promise(async () => {
         try {
           return {
@@ -828,6 +840,7 @@ export const runAgentTurn = (
         if (unconfirmed.size > 0) await sendReceipts();
       });
       // Waits for a save in progress to finish, so the end-of-turn save is always the last one.
+      lastSaves = true;
       yield* Fiber.interrupt(autosave);
       markTurnStep("worldPushStarted");
       const unsaved = new Set<string>();
@@ -838,9 +851,11 @@ export const runAgentTurn = (
       let lastPushError: Error | undefined;
       const executorBoundaryPushFailure = yield* Effect.promise(async () => {
         try {
-          const pushed = await pushWorldProjection({
+          const pushed = await saveWholeWorldProjection({
             root: workspaceRoot,
             access: await world.fresh(),
+            renew: world.fresh,
+            onProgress: savingOn,
           });
           for (const file of pushed.notSaved ?? []) unsaved.add(file);
           return undefined;
@@ -990,7 +1005,7 @@ export const runAgentTurn = (
           }),
           claudeToolMcpHost?.close() ?? Promise.resolve(),
           world.fresh().then(async (access) => {
-            const pushed = await pushWorldProjection({ root: workspaceRoot, access });
+            const pushed = await saveWholeWorldProjection({ root: workspaceRoot, access, renew: world.fresh, onProgress: savingOn });
             for (const file of pushed.notSaved ?? []) unsaved.add(file);
           }).catch((error: unknown) => {
             if (!reportsSave) throw error;

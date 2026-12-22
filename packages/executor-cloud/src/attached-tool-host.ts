@@ -78,6 +78,7 @@ import {
   pullWorldProjection,
   worldPullNotice,
   pushWorldProjection,
+  saveWholeWorldProjection,
   notSavedNotice,
   takeWorldSyncTiming,
   worldBaseEstablished,
@@ -100,6 +101,8 @@ export type AttachedToolHostInput = Readonly<{
   codeWake?: CodeWakeAccess;
 }>;
 
+/** How long a tool call waits for its changes to be saved. */
+const SAVE_WAIT_MS = 3_000;
 const QUIESCE_SETTLE_MS = 30_000;
 
 const asError = (error: unknown): Error =>
@@ -752,6 +755,48 @@ export const runAttachedToolHost = (
 
       const calls = new Map<string, CallState>();
 
+      // A tool call's changes are saved before it answers, unless that takes longer than a moment: then the save goes on
+      // while the agent works. A call that ends meanwhile may have changed files the save already listed, so one more follows.
+      let saving: Promise<void> | undefined;
+      let savingSince = 0;
+      let savingNext: Promise<void> | undefined;
+      let saveNotices: string[] = [];
+      const save = (): Promise<void> => {
+        const run = pushWorldProjection({ root: workspaceRoot, access: input.world }).then(
+          (pushed) => {
+            if (pushed.notSaved?.length) saveNotices.push(notSavedNotice(pushed.notSaved));
+          },
+          (error: unknown) => {
+            const message = asError(error).message;
+            console.error(`world push failed: ${message}`);
+            saveNotices.push(
+              `NOT SAVED: your workspace changes since the last save could not be saved (${message}). They exist only in this sandbox until a later save succeeds.`,
+            );
+          },
+        ).finally(() => {
+          if (saving === run) saving = undefined;
+        });
+        savingSince = Date.now();
+        return (saving = run);
+      };
+      /** Saves, waiting only a moment, and answers what has gone wrong with saving since it was last asked. */
+      const saveAfterCall = async (): Promise<readonly string[]> => {
+        // A save already slower than that is not worth waiting behind.
+        const slow = saving !== undefined && Date.now() - savingSince >= SAVE_WAIT_MS;
+        const mine = saving
+          ? (savingNext ??= saving.then(() => {
+              savingNext = undefined;
+              return save();
+            }))
+          : save();
+        if (!slow) {
+          await Effect.runPromise(Effect.raceFirst(Effect.promise(() => mine), Effect.sleep(SAVE_WAIT_MS)));
+        }
+        const notices = [...new Set(saveNotices)];
+        saveNotices = [];
+        return notices;
+      };
+
       const runCode = async (
         toolCallId: string,
         params: Record<string, unknown>,
@@ -868,43 +913,12 @@ export const runAttachedToolHost = (
                   },
                 );
         } catch (error) {
-          let notice = "";
-          if (syncAtBoundary) {
-            await pushWorldProjection({
-              root: workspaceRoot,
-              access: input.world,
-            }).then(
-              (pushed) => {
-                if (pushed.notSaved?.length) notice = notSavedNotice(pushed.notSaved);
-              },
-              (failure) => {
-                const message = asError(failure).message;
-                console.error(`world push failed: ${message}`);
-                notice = `NOT SAVED: your workspace changes since the last save could not be saved (${message}). They exist only in this sandbox until a later save succeeds.`;
-              },
-            );
-          }
+          const notice = syncAtBoundary ? (await saveAfterCall()).join("\n\n") : "";
           const thrown = notice ? new Error(`${asError(error).message}\n\n${notice}`) : asError(error);
           calls.set(key, { kind: "lost", error: thrown.message });
           throw thrown;
         }
-        if (syncAtBoundary) {
-          await pushWorldProjection({
-            root: workspaceRoot,
-            access: input.world,
-          }).then(
-            (pushed) => {
-              if (pushed.notSaved?.length) syncNotices.push(notSavedNotice(pushed.notSaved));
-            },
-            (error) => {
-              const message = asError(error).message;
-              console.error(`world push failed: ${message}`);
-              syncNotices.push(
-                `NOT SAVED: your workspace changes since the last save could not be saved (${message}). They exist only in this sandbox until a later save succeeds.`,
-              );
-            },
-          );
-        }
+        if (syncAtBoundary) syncNotices.push(...(await saveAfterCall()));
         const pendingNotices =
           !result.error && !bootNoticesDelivered ? await takeBootNotices() : [];
         const serialized = appendSyncNotices(serializeToolResult(result), [
@@ -936,7 +950,7 @@ export const runAttachedToolHost = (
               console.error(`world pull failed: ${asError(error).message}`);
             });
           }
-          worldError = await pushWorldProjection({
+          worldError = await saveWholeWorldProjection({
             root: workspaceRoot,
             access: input.world,
           }).then(

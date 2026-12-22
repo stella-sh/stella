@@ -67,11 +67,11 @@ if (process.argv.includes("--world-save")) {
     console.error("usage: STELLA_WORLD_ORIGIN, STELLA_WORLD_NAME and STELLA_WORLD_CAPABILITY must be set");
     process.exit(2);
   }
-  const [{ pushWorldProjection }, { WORLD_ROOT }] = await Promise.all([
+  const [{ saveWholeWorldProjection }, { WORLD_ROOT }] = await Promise.all([
     import("./world-sync.js"),
     import("./workspace-paths.js"),
   ]);
-  const saved = await pushWorldProjection({ root: WORLD_ROOT, access }).then(
+  const saved = await saveWholeWorldProjection({ root: WORLD_ROOT, access }).then(
     (pushed) => ({ saved: true as const, ...(pushed.notSaved?.length ? { notSaved: pushed.notSaved.slice(0, 20) } : {}) }),
     (error: unknown) => ({ saved: false as const, error: (error instanceof Error ? error.message : String(error)).slice(0, 2_000) }),
   );
