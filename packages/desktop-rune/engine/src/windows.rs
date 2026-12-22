@@ -17,6 +17,9 @@ pub struct Win {
     pub main: bool,
     pub inputs: HashMap<u32, InputState>,
     pub rune_fields: crate::rune_page::Fields,
+    pub pdfs: HashMap<u32, crate::pdf_view::Slot>,
+    /// Whether a screen reader is on while a PDF is open: its lines are then in the accessibility tree.
+    pub spoken: bool,
     pub bg: Option<rune::Color>,
 }
 
@@ -853,7 +856,7 @@ fn open(node: u32, p: &Props) {
     let props = p.clone();
     let spec = WindowSpec::new(format!("w{node}"), app_spec(p))
         .options(options(p))
-        .state(Win { node, main: false, inputs: HashMap::new(), rune_fields: Default::default(), bg: None })
+        .state(Win { node, main: false, inputs: HashMap::new(), rune_fields: Default::default(), pdfs: HashMap::new(), spoken: false, bg: None })
         .map_app(move |a| decorate(a, &props, Some(node)).on_key_capture(crate::dormant_input::key_capture).on_frame_encoded(crate::html_page::on_frame));
     let handle = rune::open_window(spec);
     engine::with(|e| {
@@ -1310,6 +1313,7 @@ fn drain_bridge(polling: u32) -> bool {
         crate::media::forget(*n);
         crate::surface::forget(*n);
         crate::html_page::forget(*n);
+        crate::pdf_view::forget(*n);
         crate::rune_page::forget(*n);
         forget_selection(*n);
     }
@@ -1730,6 +1734,7 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
         if dirty {
             apply_window_props(node, tx);
             sync_inputs(s);
+            crate::pdf_view::sync(s);
             #[cfg(feature = "webview")]
             sync_webviews(node);
             if first_commit || sized || settling {
@@ -1760,6 +1765,7 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     }
     minimize_when_shown(node, tx);
     crate::html_page::poll(node, tx);
+    changed |= crate::pdf_view::poll(s, tx);
     changed |= crate::rune_page::poll(s, tx);
     crate::control::tick(s, tx);
     crate::dormant_input::poll(s, tx);
