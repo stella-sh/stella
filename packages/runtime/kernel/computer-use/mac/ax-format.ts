@@ -22,6 +22,7 @@ export type Rect = {
 };
 
 export type Screenshot = {
+  frame?: Rect;
   mimeType: string;
   data: string;
   path?: string | null;
@@ -72,6 +73,8 @@ export type SnapshotDocument = {
   windowTitle?: string | null;
   windowFrame?: Rect | null;
   windowId?: number | null;
+  // Front to back, including the base window, even without a screenshot.
+  surfaces?: { windowId: number; frame: Rect; layer: number }[];
   nodeCount: number;
   refCount: number;
   refs?: Record<string, OverlayEntry> | null;
@@ -292,6 +295,15 @@ const inferredValueType = (node: SnapshotNode) => {
   return "string";
 };
 
+// Custom views often expose their only usable name through AXDescription.
+const CUSTOM_CONTROL_ROLES = new Set([
+  "AXCanvas",
+  "AXGenericElement",
+  "AXGroup",
+  "AXImage",
+  "AXUnknown",
+]);
+
 const choosePrimaryLabel = (node: SnapshotNode) => {
   if (node.title) return node.title;
   if (node.role === "AXStaticText" && node.value) return node.value;
@@ -301,8 +313,7 @@ const choosePrimaryLabel = (node: SnapshotNode) => {
       node.role === "AXMenuItem" ||
       node.role === "AXRow" ||
       node.role === "AXWindow" ||
-      node.role === "AXGroup" ||
-      node.role === "AXGenericElement" ||
+      CUSTOM_CONTROL_ROLES.has(node.role) ||
       node.role === "AXHeading" ||
       node.role === "AXList" ||
       // Brave/Chrome/Safari toolbar dropdowns (Brave Shields, Wallet, VPN,
@@ -404,12 +415,14 @@ export const formatNodeLines = (node: SnapshotNode, depth = 0): string[] => {
   const rawPrimaryLabel = choosePrimaryLabel(node);
   const primaryLabel = primaryLabelForLine(node, rawPrimaryLabel);
   const extras: string[] = [];
+  let shownDescription: string | undefined;
 
   if (
     node.description &&
     node.description !== rawPrimaryLabel &&
     node.description !== primaryLabel &&
     (node.role === "AXLink" ||
+      CUSTOM_CONTROL_ROLES.has(node.role) ||
       node.role === "AXCheckBox" ||
       node.subrole === "AXSwitch" ||
       // Browser/Mail/Notes address-bar style fields name themselves on
@@ -422,7 +435,8 @@ export const formatNodeLines = (node: SnapshotNode, depth = 0): string[] => {
       node.role === "AXSecureTextField" ||
       node.role === "AXTextArea")
   ) {
-    extras.push(`Description: ${truncate(node.description, 120)}`);
+    shownDescription = node.description;
+    extras.push(`Description: ${truncate(shownDescription, 120)}`);
   }
 
   const renderedValue = displayValue(node);
@@ -442,7 +456,11 @@ export const formatNodeLines = (node: SnapshotNode, depth = 0): string[] => {
     extras.push(`Details: ${truncate(node.details, 120)}`);
   }
 
-  if (node.help && node.help !== primaryLabel) {
+  if (
+    node.help &&
+    node.help !== primaryLabel &&
+    node.help !== shownDescription
+  ) {
     extras.push(`Help: ${truncate(node.help, 120)}`);
   }
 
@@ -459,10 +477,9 @@ export const formatNodeLines = (node: SnapshotNode, depth = 0): string[] => {
 
   if (node.url) {
     const renderedUrl = truncate(formatUrlLike(node.url), 100);
-    if (node.role === "AXLink" && primaryLabel !== rawPrimaryLabel) {} else if (node.role === "AXLink" && !renderedValue) {
-      extras.push(`Value: ${renderedUrl}`);
-    } else {
-      extras.push(`URL: ${renderedUrl}`);
+    if (node.role !== "AXLink" || primaryLabel === rawPrimaryLabel) {
+      const prefix = node.role === "AXLink" && !renderedValue ? "Value" : "URL";
+      extras.push(`${prefix}: ${renderedUrl}`);
     }
   }
 
@@ -584,10 +601,10 @@ const formatBundleSpecificStateNote = (snapshot: SnapshotDocument) => {
 
 const appSemanticStateLines = (snapshot: SnapshotDocument) => {
   const lines: string[] = ["<app_state>"];
+  const window =
+    snapshot.windowId == null ? "" : `, window_id=${snapshot.windowId}`;
   lines.push(
-    snapshot.bundleId
-      ? `App=${snapshot.bundleId} (pid ${snapshot.pid})`
-      : `App=${snapshot.appName} (pid ${snapshot.pid})`,
+    `App=${snapshot.bundleId || snapshot.appName} (pid ${snapshot.pid}${window})`,
   );
   if (snapshot.windowTitle) {
     lines.push(`Window: "${snapshot.windowTitle}", App: ${snapshot.appName}.`);
@@ -645,6 +662,20 @@ const appendNodeValueIdentity = (node: SnapshotNode, out: string[]) => {
   for (const child of node.children) appendNodeValueIdentity(child, out);
 };
 
+// The helper emits unordered JSON object keys. Hash ordered tuples, not raw
+// objects, so only a real change in stacking or geometry invalidates the tree.
+export const snapshotSurfaceIdentity = (snapshot: SnapshotDocument) =>
+  JSON.stringify(
+    snapshot.surfaces?.map(({ windowId, layer, frame }) => [
+      windowId,
+      layer,
+      frame.x,
+      frame.y,
+      frame.width,
+      frame.height,
+    ]) ?? null,
+  );
+
 export const snapshotStateId = (snapshot: SnapshotDocument): string => {
   const values: string[] = [];
   for (const node of snapshot.nodes) appendNodeValueIdentity(node, values);
@@ -652,25 +683,33 @@ export const snapshotStateId = (snapshot: SnapshotDocument): string => {
     .update(appSemanticStateLines(snapshot).join("\n"))
     .update("\u001e")
     .update(values.join("\u001d"))
+    .update(snapshotSurfaceIdentity(snapshot))
     .digest("hex")
     .slice(0, 20)}`;
 };
 
-export const snapshotVisualStateId = (
-  snapshot: SnapshotDocument,
-): string | undefined => {
-  const imagePath = snapshot.screenshot?.path ?? snapshot.screenshotPath;
-  let bytes: Buffer | string | undefined;
+export const snapshotVisualObservation = (snapshot: SnapshotDocument) => {
+  // Older helpers may return a requested output path even on capture failure.
+  // In that case the path can still hold the previous observation's pixels.
+  const screenshot = snapshot.screenshot;
+  if (!screenshot) return undefined;
+  const imagePath = screenshot.path ?? snapshot.screenshotPath;
+  let bytes: Buffer | undefined;
   if (imagePath && path.isAbsolute(imagePath)) {
     try {
       bytes = fs.readFileSync(imagePath);
     } catch {}
   }
-  if (!bytes && snapshot.screenshot?.data) bytes = snapshot.screenshot.data;
-  return bytes
-    ? `visual_${createHash("sha256").update(bytes).digest("hex").slice(0, 20)}`
-    : undefined;
+  if (!bytes && screenshot.data) bytes = Buffer.from(screenshot.data, "base64");
+  if (!bytes?.length) return undefined;
+  return {
+    bytes,
+    visualStateId: `visual_${createHash("sha256").update(bytes).digest("hex").slice(0, 20)}`,
+  };
 };
+
+export const snapshotVisualStateId = (snapshot: SnapshotDocument) =>
+  snapshotVisualObservation(snapshot)?.visualStateId;
 
 const formatAppStateBlock = (snapshot: SnapshotDocument) => {
   writeComputerStdout(`${appStateLines(snapshot).join("\n")}\n`);

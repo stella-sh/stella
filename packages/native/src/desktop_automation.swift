@@ -30,6 +30,7 @@ struct Screenshot: Codable {
     let occludedRectFallback: Bool?
     let treeRevision: UInt64?
     let reliableFinalFrame: Bool?
+    var frame: Rect? = nil
 
     init(
         mimeType: String,
@@ -139,6 +140,9 @@ struct SnapshotDocument: Codable {
     let pendingActionCount: Int?
     let screenshotPolicy: String?
     let settle: AutomationSettle?
+    var surfaces: [WindowSurface]? = nil
+    var requestedWindowId: CGWindowID? = nil
+    var expandSurfaces: Bool? = nil
 }
 
 struct ActionReceipt: Codable {
@@ -362,6 +366,8 @@ struct TypedDaemonState: Codable, Equatable {
     let allWindows: Bool?
     let vision: Bool?
     let raise: Bool?
+    let expandSurfaces: Bool?
+    let windowId: CGWindowID?
 }
 
 struct TypedDaemonActionOptions: Codable, Equatable {
@@ -514,6 +520,8 @@ struct SnapshotOptions {
     let raise: Bool
     let screenshotPolicy: ScreenshotPolicy
     let explicitVision: Bool
+    var expandSurfaces: Bool = false
+    var windowId: CGWindowID? = nil
 }
 
 enum ScreenshotPolicy: String {
@@ -690,6 +698,7 @@ let interactiveRoles: Set<String> = [
     "AXSearchField",
     "AXSecureTextField",
     "AXSlider",
+    "AXSplitter",
     "AXSwitch",
     "AXTable",
     "AXTabButton",
@@ -707,22 +716,17 @@ let valueBearingRoles: Set<String> = [
     "AXSearchField",
     "AXSecureTextField",
     "AXSlider",
+    "AXSplitter",
     "AXStaticText",
     "AXSwitch",
     "AXTextArea",
     "AXTextField",
 ]
 
-let selectableRoles: Set<String> = [
-    "AXCell",
-    "AXCheckBox",
-    "AXList",
-    "AXMenuItem",
-    "AXOutline",
-    "AXRadioButton",
-    "AXRow",
-    "AXTabButton",
-    "AXTable",
+// Inspect the advertised actions instead of assuming every custom view or
+// image is clickable. WebKit can expose a canvas as an image or a group.
+let customControlRoles: Set<String> = [
+    "AXCanvas", "AXGenericElement", "AXGroup", "AXImage", "AXUnknown",
 ]
 
 let preferredActionNames: [String] = [
@@ -734,18 +738,21 @@ let preferredActionNames: [String] = [
     "AXRaise",
 ]
 
-let roleSpecificArrayChildAttributes: [String: [String]] = [
-    "AXBrowser": ["AXVisibleColumns", "AXColumns"],
-    "AXList": ["AXVisibleRows", "AXRows", "AXSelectedRows"],
-    "AXOutline": ["AXVisibleRows", "AXRows", "AXSelectedRows"],
-    "AXTable": ["AXVisibleRows", "AXRows", "AXSelectedRows", "AXColumns"],
-    "AXTabGroup": ["AXTabs", "AXSelectedChildren"],
-    "AXWindow": ["AXSheets"],
+let visibleCollectionAttributes: [String: String] = [
+    "AXBrowser": "AXVisibleColumns",
+    "AXList": "AXVisibleRows",
+    "AXOutline": "AXVisibleRows",
+    "AXTable": "AXVisibleRows",
 ]
 
-let roleSpecificSingleChildAttributes: [String: [String]] = [
-    "AXScrollArea": ["AXContents"],
-    "AXWindow": ["AXToolbar", "AXSheet"],
+let roleSpecificChildAttributes: [String: [String]] = [
+    "AXBrowser": ["AXColumns"],
+    "AXList": ["AXRows", "AXSelectedRows"],
+    "AXOutline": ["AXRows", "AXSelectedRows"],
+    "AXTable": ["AXRows", "AXSelectedRows", "AXColumns"],
+    "AXTabGroup": ["AXTabs", "AXSelectedChildren"],
+    // A sheet or toolbar is not a substitute for the window's other controls.
+    "AXWindow": ["AXSheets", "AXToolbar", "AXSheet", "AXChildren"],
 ]
 
 // CEF, Electron and WebKit hosts expose their entire DOM under AXGroup,
@@ -754,20 +761,21 @@ let roleSpecificSingleChildAttributes: [String: [String]] = [
 let safeFallbackChildRoles: Set<String> = [
     "AXApplication",
     "AXBrowser",
+    "AXCanvas",
     // Mail/Finder/Notes table cells contain the actual content nodes
     // (AXUnknown view holders + AXText fields for sender/date/subject).
     "AXCell",
     "AXGenericElement",
     "AXGroup",
+    "AXImage",
     "AXList",
     "AXMenu",
     "AXMenuBar",
-    // Menu bar items expose their AXMenu child via kAXChildren even before
-    // the menu is opened.
-    "AXMenuBarItem",
     "AXMenuItem",
     "AXMenuButton",
     "AXOutline",
+    "AXPopover",
+    "AXPopUpButton",
     "AXRow",
     "AXScrollArea",
     "AXSheet",
@@ -1288,98 +1296,6 @@ func rectToCGRect(_ rect: Rect) -> CGRect {
     CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
 }
 
-struct OnScreenWindowMatch {
-    let windowID: CGWindowID
-    let layer: Int
-    let frame: CGRect
-    let title: String?
-}
-
-func resolveOnScreenWindow(
-    pid: Int32,
-    expectedTitle: String?,
-    expectedFrame: Rect?
-) -> OnScreenWindowMatch? {
-    let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-    guard let raw = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
-        return nil
-    }
-
-    let expectedTitleNormalized = normalized(expectedTitle)
-    let expectedCGRect = expectedFrame.map(rectToCGRect)
-    var best: (window: OnScreenWindowMatch, titleMatched: Bool, score: CGFloat)?
-
-    for entry in raw {
-        guard let entryPid = (entry[kCGWindowOwnerPID as String] as? Int).map(Int32.init),
-              entryPid == pid,
-              let windowID = entry[kCGWindowNumber as String] as? CGWindowID,
-              let bounds = entry[kCGWindowBounds as String] as? [String: CGFloat] else {
-            continue
-        }
-
-        let layer = entry[kCGWindowLayer as String] as? Int ?? 0
-        if layer < 0 || layer > 3 { continue }
-
-        let frame = CGRect(
-            x: bounds["X"] ?? 0,
-            y: bounds["Y"] ?? 0,
-            width: bounds["Width"] ?? 0,
-            height: bounds["Height"] ?? 0
-        )
-        if frame.width <= 0 || frame.height <= 0 { continue }
-
-        let entryTitle = entry[kCGWindowName as String] as? String
-        let entryTitleNormalized = normalized(entryTitle)
-        let titleMatched =
-            !expectedTitleNormalized.isEmpty &&
-            !entryTitleNormalized.isEmpty &&
-            entryTitleNormalized == expectedTitleNormalized
-
-        let score: CGFloat
-        if let expectedCGRect {
-            let intersection = frame.intersection(expectedCGRect)
-            let overlapArea = intersection.isNull ? 0 : intersection.width * intersection.height
-            score = overlapArea > 0 ? overlapArea : frame.width * frame.height
-        } else {
-            score = frame.width * frame.height
-        }
-
-        let current = OnScreenWindowMatch(
-            windowID: windowID,
-            layer: layer,
-            frame: frame,
-            title: entryTitle
-        )
-        if let existingBest = best {
-            if titleMatched != existingBest.titleMatched {
-                if titleMatched {
-                    best = (window: current, titleMatched: titleMatched, score: score)
-                }
-                continue
-            }
-            if score > existingBest.score {
-                best = (window: current, titleMatched: titleMatched, score: score)
-            }
-        } else {
-            best = (window: current, titleMatched: titleMatched, score: score)
-        }
-    }
-
-    return best?.window
-}
-
-func resolveOnScreenWindowID(
-    pid: Int32,
-    expectedTitle: String?,
-    expectedFrame: Rect?
-) -> CGWindowID? {
-    resolveOnScreenWindow(
-        pid: pid,
-        expectedTitle: expectedTitle,
-        expectedFrame: expectedFrame
-    )?.windowID
-}
-
 func frameCenter(_ rect: Rect) -> CGPoint {
     CGPoint(
         x: rect.x + (rect.width / 2.0),
@@ -1486,6 +1402,7 @@ func axBatchedAttributes(
         let raw = CFArrayGetValueAtIndex(values, index)
         guard let raw else { continue }
         let value = unsafeBitCast(raw, to: AnyObject.self)
+        if CFGetTypeID(value) == CFNullGetTypeID() { continue }
         if CFGetTypeID(value) == AXValueGetTypeID(),
            AXValueGetType(value as! AXValue) == .axError {
             continue
@@ -1614,66 +1531,49 @@ func appendUniqueElements(
     }
 }
 
-func axChildren(_ element: AXUIElement, role: String? = nil) -> [AXUIElement] {
+private let visibleChildAttributes = ["AXVisibleChildren", "AXContents", "AXVisibleRows", "AXVisibleColumns"]
+
+func axChildren(
+    _ element: AXUIElement,
+    role: String? = nil,
+    prefetched: [String: AnyObject]? = nil
+) -> [AXUIElement] {
+    let attributes = prefetched ?? axBatchedAttributes(element, ["AXRole"] + visibleChildAttributes)
+    let role = role ?? coerceString(attributes["AXRole"]) ?? "AXUnknown"
+    // AppKit exposes the entire unopened menu here. This also applies to
+    // candidate re-resolution and the role-less descendant click walkers.
+    guard role != "AXMenuBarItem" else { return [] }
+
     var results: [AXUIElement] = []
-    var seenHashes: Set<Int> = []
-
-    func appendResult(_ candidate: AXUIElement?) {
-        guard let candidate else { return }
-        if CFEqual(candidate, element) {
-            return
-        }
-        let candidateHash = elementHash(candidate)
-        if seenHashes.contains(candidateHash) {
-            return
-        }
-        seenHashes.insert(candidateHash)
-        results.append(candidate)
-    }
-
-    func appendResults(_ candidates: [AXUIElement]) {
-        for candidate in candidates {
-            appendResult(candidate)
+    var seen: Set<Int> = [elementHash(element)]
+    func append(_ value: AnyObject?) {
+        // AXContents in particular can be either a single object or an array.
+        let children = coerceElement(value).map { [$0] } ?? coerceElementArray(value)
+        for child in children where seen.insert(elementHash(child)).inserted {
+            results.append(child)
         }
     }
 
-    appendResults(axElementArrayValue(element, "AXVisibleChildren"))
-    appendResult(axElementValue(element, "AXContents"))
-
-    if let role {
-        // Mail's inbox table reports 5,032 rows via AXRows but only ~30 via
-        // AXVisibleRows.
-        var consumed = false
-        for attribute in roleSpecificArrayChildAttributes[role] ?? [] {
-            if consumed && !attribute.hasPrefix("AXVisible") {
-                continue
-            }
-            let entries = axElementArrayValue(element, attribute)
-            guard !entries.isEmpty else { continue }
-            appendResults(entries)
-            if attribute.hasPrefix("AXVisible") {
-                consumed = true
-            }
-        }
-
-        for attribute in roleSpecificSingleChildAttributes[role] ?? [] {
-            appendResult(axElementValue(element, attribute))
-        }
-
-        if !results.isEmpty {
-            return results
-        }
-
-        if !safeFallbackChildRoles.contains(role) {
-            return []
-        }
+    // Never request AXRows, AXColumns or AXChildren speculatively. Mail can
+    // expose 5,032 rows through AXRows for just 30 visible messages.
+    append(attributes["AXVisibleChildren"])
+    if let visible = visibleCollectionAttributes[role] {
+        append(attributes[visible])
+        if !results.isEmpty { return results }
     }
-
-    if !results.isEmpty {
-        return results
+    append(attributes["AXContents"])
+    if let names = roleSpecificChildAttributes[role] {
+        let extra = axBatchedAttributes(element, names)
+        for name in names { append(extra[name]) }
+        if extra["AXChildren"] != nil { return results }
     }
-
-    return axElementArrayValue(element, kAXChildrenAttribute as String)
+    // These can report only part of their contents as visible, including
+    // when the menu of a pop-up button is already open.
+    let partial = role == "AXSheet" || role == "AXPopover" || role == "AXPopUpButton"
+    if (results.isEmpty || partial) && safeFallbackChildRoles.contains(role) {
+        append(axAttributeValue(element, kAXChildrenAttribute as String))
+    }
+    return results
 }
 
 func axActions(_ element: AXUIElement) -> [String] {
@@ -1738,8 +1638,9 @@ func coerceElementArray(_ raw: AnyObject?) -> [AXUIElement] {
     var results: [AXUIElement] = []
     results.reserveCapacity(count)
     for index in 0..<count {
-        let pointer = CFArrayGetValueAtIndex(arrayValue, index)
-        results.append(unsafeBitCast(pointer, to: AXUIElement.self))
+        guard let pointer = CFArrayGetValueAtIndex(arrayValue, index),
+              let child = coerceElement(unsafeBitCast(pointer, to: AnyObject.self)) else { continue }
+        results.append(child)
     }
     return results
 }
@@ -1989,143 +1890,99 @@ func nodeSignature(
     return label.map { "\(role):\(normalized($0))" } ?? role
 }
 
+private let nodeAttributes = [
+    "AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXLabel", "AXTitleUIElement",
+    "AXIdentifier", "AXValue", "AXValueDescription", "AXHelp", "AXURL", "AXFocused",
+    "AXEnabled", "AXSelected", "AXExpanded", "AXPlaceholderValue", "AXPlaceholder",
+    "AXPosition", "AXSize",
+]
+private let traversalAttributes = nodeAttributes + visibleChildAttributes
+
 func nodeDetails(for element: AXUIElement) -> NodeDetails {
-    let firstBatch = axBatchedAttributes(
-        element,
-        [
-            kAXRoleAttribute as String,
-            kAXTitleAttribute as String,
-            kAXFocusedAttribute as String,
-            kAXValueAttribute as String,
-            kAXURLAttribute as String,
-        ]
-    )
+    readAXNode(element, includeChildren: false).0
+}
 
-    let role = coerceString(firstBatch[kAXRoleAttribute as String]) ?? "AXUnknown"
-    let titleRaw = coerceString(firstBatch[kAXTitleAttribute as String])
-    let title = truncateValue(titleRaw)
-    let actionableByRole =
-        interactiveRoles.contains(role) ||
-        role == kAXWindowRole as String
-    let focused = actionableByRole
-        ? coerceBool(firstBatch[kAXFocusedAttribute as String])
-        : nil
-    let likelyActionable = actionableByRole || focused == true
-
-    let urlRaw = coerceURL(firstBatch[kAXURLAttribute as String])
-    let url = truncateValue(urlRaw)
-    let rawValue = firstBatch[kAXValueAttribute as String]
-    let valueType = valueTypeName(rawValue)
-    let shouldInspectValueAttribute =
-        rawValue != nil ||
-        valueBearingRoles.contains(role) ||
-        likelyActionable
-    let settable = shouldInspectValueAttribute
-        ? axAttributeSettable(element, kAXValueAttribute as String)
-        : nil
-
-    var subrole: String? = nil
-    var description: String? = nil
-    var details: String? = nil
-    var help: String? = nil
-    var identifier: String? = nil
-    var placeholder: String? = nil
-    var enabled: Bool? = nil
-    var selected: Bool? = nil
-    var expanded: Bool? = nil
-    var frame: Rect? = nil
-    let shouldReadValue = valueBearingRoles.contains(role) || likelyActionable
-    let fullValue: String? = shouldReadValue ? coerceString(rawValue) : nil
-    var value: String? = truncateValue(fullValue)
-    var valueDigest: String? = truncatedValueDigest(fullValue)
-    var actions: [String] = []
-
-    if likelyActionable {
-        let secondBatch = axBatchedAttributes(
-            element,
-            [
-                kAXSubroleAttribute as String,
-                kAXDescriptionAttribute as String,
-                kAXIdentifierAttribute as String,
-                kAXEnabledAttribute as String,
-                kAXSelectedAttribute as String,
-                kAXExpandedAttribute as String,
-                kAXPlaceholderValueAttribute as String,
-                "AXPlaceholder",
-                kAXPositionAttribute as String,
-                kAXSizeAttribute as String,
-                "AXValueDescription",
-                kAXHelpAttribute as String,
-            ]
-        )
-        subrole = coerceString(secondBatch[kAXSubroleAttribute as String])
-        description = truncateValue(coerceString(secondBatch[kAXDescriptionAttribute as String]))
-        details = truncateValue(coerceString(secondBatch["AXValueDescription"]))
-        help = truncateValue(coerceString(secondBatch[kAXHelpAttribute as String]))
-        identifier = truncateValue(coerceString(secondBatch[kAXIdentifierAttribute as String]))
-        placeholder = truncateValue(
-            coerceString(secondBatch[kAXPlaceholderValueAttribute as String]) ??
-                coerceString(secondBatch["AXPlaceholder"])
-        )
-        enabled = coerceBool(secondBatch[kAXEnabledAttribute as String])
-        selected = coerceBool(secondBatch[kAXSelectedAttribute as String])
-        // AXExpanded reads false on AXWebArea, AXButton, AXTextField and the like,
-        // so it is only read where it describes visible state.
-        let expandedRoles: Set<String> = [
-            "AXDisclosureTriangle",
-            "AXOutline",
-            "AXRow",
-        ]
-        let expandedSubroles: Set<String> = [
-            "AXOutlineRow",
-            "AXDisclosureTriangle",
-        ]
-        if expandedRoles.contains(role) || expandedSubroles.contains(subrole ?? "") {
-            expanded = coerceBool(secondBatch[kAXExpandedAttribute as String])
+private func readAXNode(
+    _ element: AXUIElement,
+    includeChildren: Bool = true
+) -> (NodeDetails, [String: AnyObject]) {
+    let attributes = axBatchedAttributes(element, includeChildren ? traversalAttributes : nodeAttributes)
+    let role = coerceString(attributes["AXRole"]) ?? "AXUnknown"
+    let subrole = coerceString(attributes["AXSubrole"])
+    let title = truncateValue(coerceString(attributes["AXTitle"]))
+    let focused = coerceBool(attributes["AXFocused"])
+    let custom = customControlRoles.contains(role)
+    let inspectActions = interactiveRoles.contains(role) || custom || focused == true || role == "AXWindow"
+    let actions = inspectActions ? axActions(element) : []
+    let help = truncateValue(coerceString(attributes["AXHelp"]))
+    var description = truncateValue(coerceString(attributes["AXDescription"]) ?? coerceString(attributes["AXLabel"]))
+    if title == nil && description == nil && inspectActions {
+        // AppKit sometimes stores the field's only label on a separate title
+        // element. Never use another input's current contents as its name.
+        if let label = coerceElement(attributes["AXTitleUIElement"]), !CFEqual(label, element) {
+            let fields = axBatchedAttributes(label, ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue"])
+            description = truncateValue(coerceString(fields["AXTitle"]) ?? coerceString(fields["AXDescription"]))
+            if description == nil, let text = coerceString(fields["AXValue"]) {
+                // A label made with NSTextField.labelWithString can be AXStaticText
+                // in the tree but an AXUnknown read-only view via AXTitleUIElement.
+                let labelRole = coerceString(fields["AXRole"])
+                if labelRole == "AXStaticText" || (labelRole == "AXUnknown" && fields["AXSubrole"] == nil &&
+                    axAttributeSettable(label, kAXValueAttribute as String) == false) {
+                    description = truncateValue(text)
+                }
+            }
         }
-        frame = rectFrom(
-            position: coercePoint(secondBatch[kAXPositionAttribute as String]),
-            size: coerceSize(secondBatch[kAXSizeAttribute as String])
-        )
-        actions = axActions(element)
-        if value == nil {
-            // Some elements only expose value lazily; pick it up here.
-            let lazyValue = axStringValue(element, kAXValueAttribute as String)
-            value = truncateValue(lazyValue)
-            valueDigest = truncatedValueDigest(lazyValue)
-        }
-    } else if selectableRoles.contains(role) {
-        selected = axBoolValue(element, kAXSelectedAttribute as String)
+        description = description ?? help
     }
 
-    return NodeDetails(
+    var rawValue = attributes["AXValue"]
+    let valueControl = valueBearingRoles.contains(role) && role != "AXStaticText"
+    if rawValue == nil && valueControl {
+        // A few controls publish their value lazily. Don't retry on every
+        // push button or static leaf with no AXValue by design.
+        rawValue = axAttributeValue(element, kAXValueAttribute as String)
+    }
+    let inspectSettable = valueControl || (rawValue != nil && role != "AXStaticText")
+    let settable = inspectSettable ? axAttributeSettable(element, kAXValueAttribute as String) : nil
+    let readValue = valueBearingRoles.contains(role) || inspectActions || settable == true
+    let fullValue = readValue ? coerceString(rawValue) : nil
+    // AXExpanded also reads false on unrelated roles like AXButton and AXWebArea.
+    let disclosable = role == "AXDisclosureTriangle" || role == "AXOutline" || role == "AXRow" ||
+        subrole == "AXOutlineRow" || subrole == "AXDisclosureTriangle"
+    let details = NodeDetails(
         role: role,
         subrole: subrole,
         title: title,
         description: description,
-        value: value,
-        valueDigest: valueDigest,
-        valueType: valueType,
+        value: truncateValue(fullValue),
+        valueDigest: truncatedValueDigest(fullValue),
+        valueType: valueTypeName(rawValue),
         settable: settable,
-        details: details,
+        details: truncateValue(coerceString(attributes["AXValueDescription"])),
         help: help,
-        identifier: identifier,
-        url: url,
-        placeholder: placeholder,
-        enabled: enabled,
+        identifier: truncateValue(coerceString(attributes["AXIdentifier"])),
+        url: truncateValue(coerceURL(attributes["AXURL"])),
+        placeholder: truncateValue(
+            coerceString(attributes["AXPlaceholderValue"]) ?? coerceString(attributes["AXPlaceholder"])
+        ),
+        enabled: coerceBool(attributes["AXEnabled"]),
         focused: focused,
-        selected: selected,
-        expanded: expanded,
-        frame: frame,
+        selected: coerceBool(attributes["AXSelected"]),
+        expanded: disclosable ? coerceBool(attributes["AXExpanded"]) : nil,
+        frame: rectFrom(
+            position: coercePoint(attributes["AXPosition"]),
+            size: coerceSize(attributes["AXSize"])
+        ),
         actions: actions
     )
+    return (details, attributes)
 }
 
 func isActionableNode(_ details: NodeDetails) -> Bool {
     if details.role == "AXMenuBarItem" || details.role == "AXMenuBar" || details.role == "AXMenu" {
         return false
     }
-    if !details.actions.isEmpty {
+    if details.actions.contains(where: { $0 != "AXScrollToVisible" }) || details.settable == true {
         return true
     }
     if interactiveRoles.contains(details.role) {
@@ -2175,7 +2032,7 @@ final class SnapshotBuilder {
         }
         visitedElements.insert(visitKey)
 
-        let details = nodeDetails(for: element)
+        let (details, childAttributes) = readAXNode(element)
         let currentWindowTitle =
             details.role == kAXWindowRole as String
                 ? details.title ?? windowTitle
@@ -2210,7 +2067,7 @@ final class SnapshotBuilder {
         let descendsIntoChildren =
             depth < maxDepth && details.role != "AXMenuBarItem"
         if descendsIntoChildren {
-            let rawChildren = axChildren(element, role: details.role)
+            let rawChildren = axChildren(element, role: details.role, prefetched: childAttributes)
             for (index, child) in rawChildren.enumerated() {
                 if let node = buildNode(
                     element: child,
@@ -2447,6 +2304,7 @@ let observedAutomationNotificationNames: [String] = [
     kAXFocusedWindowChangedNotification as String,
     kAXMainWindowChangedNotification as String,
     kAXWindowCreatedNotification as String,
+    "AXMenuOpened", "AXMenuClosed", "AXSheetCreated", "AXDrawerCreated",
     kAXUIElementDestroyedNotification as String,
 ]
 
@@ -2624,7 +2482,7 @@ final class AutomationObserverManager {
     func waitForQuiet(
         pid: Int32,
         baselineRevision: UInt64,
-        quietMs: Int = 140,
+        quietMs: Int = 75,
         timeoutMs: Int = 5_000
     ) -> AutomationSettle {
         guard let observed = observedTargets[pid] else {
@@ -2646,7 +2504,9 @@ final class AutomationObserverManager {
 
         let start = Date()
         let deadline = start.addingTimeInterval(Double(timeoutMs) / 1000.0)
-        let initialGraceSeconds = observed.pendingActionCount > 0 ? 0.70 : 0.06
+        // Some successful presses emit no AX notification (e.g. canvas tools).
+        // Give those a short drawing grace, not a fixed 700 ms per action.
+        let initialGraceSeconds = observed.pendingActionCount > 0 ? 0.14 : 0.01
         let initialPumpDeadline = start.addingTimeInterval(initialGraceSeconds)
         while Date() < initialPumpDeadline {
             if observed.pendingActionCount > 0,
@@ -2673,8 +2533,8 @@ final class AutomationObserverManager {
                     timedOut = true
                     break
                 }
-                let quietDeadline = lastEventAt.addingTimeInterval(Double(quietMs) / 1000.0)
                 let nextPump = Date(timeIntervalSinceNow: 0.02)
+                let quietDeadline = loading ? nextPump : lastEventAt.addingTimeInterval(Double(quietMs) / 1000.0)
                 _ = RunLoop.current.run(
                     mode: .default,
                     before: [deadline, quietDeadline, nextPump].min() ?? deadline
@@ -2745,6 +2605,15 @@ final class AutomationStateCache {
     static let shared = AutomationStateCache()
     private var entries: [String: AutomationStateEntry] = [:]
 
+    // Waits and explicit window selectors use distinct state paths. Keep the
+    // live AX references bounded; an evicted observation can be re-resolved.
+    private func remember(_ entry: AutomationStateEntry) {
+        if entries.count >= 24, let oldest = entries.min(by: { $0.value.materializedAt < $1.value.materializedAt }) {
+            entries.removeValue(forKey: oldest.key)
+        }
+        entries[entry.key] = entry
+    }
+
     func canonicalPath(_ path: String) -> String {
         URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
     }
@@ -2786,7 +2655,7 @@ final class AutomationStateCache {
             liveElements: liveElements,
             materializedRevision: materializedRevision
         )
-        entries[cacheKey] = entry
+        remember(entry)
         return entry
     }
 
@@ -2817,7 +2686,7 @@ final class AutomationStateCache {
                 liveElements: [:],
                 materializedRevision: snapshot.materializedRevision ?? baseline
             )
-            entries[cacheKey] = stateEntry
+            remember(stateEntry)
         }
         stateEntry.pendingActionCount += 1
         stateEntry.visualContextNeeded = stateEntry.visualContextNeeded || visualContextNeeded
@@ -2894,8 +2763,8 @@ let overlayCursorMinPathDistance: CGFloat = 6
 let overlayCursorBaseRotation: CGFloat = 44 * .pi / 180
 let overlayCursorTangentLagFraction: CGFloat = 0.45
 let overlayFadeOutDuration: TimeInterval = 0.18
-let overlayCursorMoveDuration: TimeInterval = 0.85
-let overlayCursorQuickMoveDuration: TimeInterval = 0.18
+let overlayCursorMoveDuration: TimeInterval = 0.16
+let overlayCursorQuickMoveDuration: TimeInterval = 0.065
 let overlayCursorPathOutHandleFactor: CGFloat = 0.42
 let overlayCursorPathInHandleFactor: CGFloat = 0.42
 let overlayCursorTimingControl1: CGPoint = CGPoint(x: 0.42, y: 0.0)
@@ -3252,7 +3121,7 @@ struct WindowEntry {
     let layer: Int
 }
 
-func enumerateOnScreenWindows() -> [WindowEntry] {
+func enumerateOnScreenWindows(includeTransient: Bool = false) -> [WindowEntry] {
     let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
     guard let raw = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
         return []
@@ -3264,7 +3133,8 @@ func enumerateOnScreenWindows() -> [WindowEntry] {
             return nil
         }
         let layer = entry[kCGWindowLayer as String] as? Int ?? 0
-        if layer < 0 || layer > 3 { return nil }
+        if layer < 0 || (!includeTransient && layer > 3) { return nil }
+        if (entry[kCGWindowAlpha as String] as? CGFloat) == 0 { return nil }
         let x = bounds["X"] ?? 0
         let y = bounds["Y"] ?? 0
         let w = bounds["Width"] ?? 0
@@ -3278,6 +3148,144 @@ func enumerateOnScreenWindows() -> [WindowEntry] {
             layer: layer
         )
     }
+}
+
+// WindowServer supplies ownership, stacking and bounds. Accessibility supplies
+// controls. A popover need not be an AXWindow (or even be in AXWindows).
+struct WindowSurface: Codable, Equatable {
+    let windowId: CGWindowID
+    let frame: Rect
+    let layer: Int
+
+    init(_ window: WindowEntry) {
+        windowId = window.windowID
+        frame = Rect(x: window.frame.minX, y: window.frame.minY,
+                     width: window.frame.width, height: window.frame.height)
+        layer = window.layer
+    }
+}
+
+// Optional on purpose. With no AX ↔ Quartz bridge only an unambiguous
+// geometry match is usable; equal titles, areas and PIDs are not identities.
+private typealias AXWindowNumberFn = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+private let copyAXWindowNumber: AXWindowNumberFn? = {
+    guard let address = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow") else { return nil }
+    return unsafeBitCast(address, to: AXWindowNumberFn.self)
+}()
+
+func axWindowNumber(_ element: AXUIElement) -> CGWindowID? {
+    var id: CGWindowID = 0
+    guard copyAXWindowNumber?(element, &id) == .success, id != 0 else { return nil }
+    return id
+}
+
+private func axFrame(_ element: AXUIElement) -> Rect? {
+    let attrs = axBatchedAttributes(element, ["AXPosition", "AXSize"])
+    return rectFrom(position: coercePoint(attrs["AXPosition"]), size: coerceSize(attrs["AXSize"]))
+}
+
+private func ownedElement(_ element: AXUIElement, pid: pid_t) -> Bool {
+    var owner: pid_t = 0
+    return AXUIElementGetPid(element, &owner) == .success && owner == pid
+}
+
+private let popupRoles: Set<String> = ["AXPopover", "AXMenu", "AXSheet", "AXDrawer"]
+
+// Hit-test in the target application, not the system-wide frontmost app.
+// A miss on a menu must never resolve to a button underneath it.
+private func popupRoot(in window: WindowEntry, app: AXUIElement) -> AXUIElement? {
+    let f = window.frame
+    for point in [CGPoint(x: f.midX, y: f.midY), CGPoint(x: f.midX, y: f.minY + min(f.height / 3, 18))] {
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success else { continue }
+        for _ in 0..<16 {
+            guard let element = hit, ownedElement(element, pid: window.pid) else { break }
+            let attrs = axBatchedAttributes(element, ["AXRole", "AXParent"])
+            let role = coerceString(attrs["AXRole"]) ?? ""
+            if popupRoles.contains(role) || role == "AXWindow" {
+                if axWindowNumber(element) == window.windowID { return element }
+                // Some menus and attached popovers report their parent's number.
+                if popupRoles.contains(role), let rect = axFrame(element),
+                   rectsApproximatelyEqual(rectToCGRect(rect), f, tolerance: 12) { return element }
+                break
+            }
+            if role == "AXApplication" { break }
+            hit = coerceElement(attrs["AXParent"])
+        }
+    }
+    return nil
+}
+
+struct ObservedWindows {
+    var roots: [AXUIElement]
+    var surfaces: [WindowSurface]
+    var title: String?
+    var frame: Rect?
+    var windowId: CGWindowID? { surfaces.last?.windowId }
+    var active: Bool
+}
+
+func observedWindows(_ target: AppTarget, requested: CGWindowID? = nil, allWindows: Bool = false) throws -> ObservedWindows {
+    let pid = target.app.processIdentifier
+    let app = target.axApp
+    let ordered = enumerateOnScreenWindows(includeTransient: true).filter { $0.pid == pid }
+    let attrs = axBatchedAttributes(app, ["AXFocusedWindow", "AXMainWindow", "AXWindows"])
+    let windows = coerceElementArray(attrs["AXWindows"])
+    let focus = usableWindowElement(coerceElement(attrs["AXFocusedWindow"]))
+        ?? usableWindowElement(coerceElement(attrs["AXMainWindow"])) ?? fallbackWindowElement(for: app)
+    func idFor(_ window: AXUIElement) -> CGWindowID? {
+        if let id = axWindowNumber(window) { return id }
+        guard let frame = axFrame(window) else { return nil }
+        let matches = ordered.filter { rectsApproximatelyEqual($0.frame, rectToCGRect(frame)) }
+        return matches.count == 1 ? matches[0].windowID : nil
+    }
+    let activeID = focus.flatMap(idFor)
+    let wanted = requested ?? activeID
+    guard let index = ordered.firstIndex(where: { $0.windowID == wanted }) else {
+        if requested != nil { throw failure("The requested window is no longer on screen. Observe again.") }
+        return ObservedWindows(roots: allWindows ? allWindowRoots(for: app) : snapshotRoots(for: app),
+                               surfaces: [], title: currentWindowTitle(for: target), frame: currentWindowFrame(for: target),
+                               active: true)
+    }
+    let base = ordered[index]
+    let active = activeID == base.windowID
+    let root = active ? focus : windows.first { idFor($0) == base.windowID } ?? popupRoot(in: base, app: app)
+    guard let root, ownedElement(root, pid: pid) else {
+        throw failure("Could not match the requested window to an accessibility root. Observe again.")
+    }
+    var roots: [AXUIElement] = []
+    var surfaces: [WindowSurface] = []
+    // Only the active document owns the app's unparented transient surfaces.
+    // Exclude normal sibling documents even if they are smaller and overlap.
+    if active {
+        let candidates = ordered[..<index].filter {
+            $0.frame.width > 1 && $0.frame.height > 1 && $0.frame.intersects(base.frame)
+        }
+        let named = candidates.isEmpty ? [] : windows.map { (idFor($0), $0) }
+        for window in candidates.prefix(12) {
+            let ax = named.first { $0.0 == window.windowID }?.1
+            if let ax, axStringValue(ax, "AXSubrole") == "AXStandardWindow", axBoolValue(ax, "AXModal") != true { continue }
+            let popup = popupRoot(in: window, app: app) ?? ax
+            // Allow painted app-owned menus/panels that have no AX root. A
+            // same-level sibling needs a positive transient AX association.
+            if let popup {
+                let role = axStringValue(popup, "AXRole") ?? ""
+                guard popupRoles.contains(role) || window.layer > base.layer || axBoolValue(popup, "AXModal") == true
+                    || ["AXFloatingWindow", "AXSystemDialog", "AXDialog"].contains(axStringValue(popup, "AXSubrole") ?? "") else { continue }
+                appendUniqueElement(popup, into: &roots, excluding: app)
+            } else if window.layer <= base.layer { continue }
+            surfaces.append(WindowSurface(window))
+        }
+    }
+    surfaces.append(WindowSurface(base))
+    if requested == nil {
+        appendUniqueElements(allWindows ? allWindowRoots(for: app) : snapshotRoots(for: app), into: &roots, excluding: app)
+    } else {
+        appendUniqueElement(root, into: &roots, excluding: app)
+    }
+    return ObservedWindows(roots: roots, surfaces: surfaces,
+                           title: axStringValue(root, "AXTitle") ?? base.title ?? target.app.localizedName,
+                           frame: WindowSurface(base).frame, active: active)
 }
 
 func findTargetWindow(
@@ -3309,8 +3317,8 @@ func resolveTargetWindow(
     in entries: [WindowEntry],
     identity: OverlayTargetIdentity
 ) -> (entry: WindowEntry, indexFromFront: Int, resolvedBy: String)? {
-    if let targetWindowID = identity.targetWindowID,
-       let directIndex = entries.firstIndex(where: { $0.windowID == targetWindowID && $0.pid == identity.pid }) {
+    if let targetWindowID = identity.targetWindowID {
+        guard let directIndex = entries.firstIndex(where: { $0.windowID == targetWindowID && $0.pid == identity.pid }) else { return nil }
         return (entries[directIndex], directIndex, "windowId")
     }
     if let fallback = findTargetWindow(in: entries, identity: identity) {
@@ -3600,7 +3608,7 @@ func resolvedUnifiedOverlayTarget(
     cursorPoint: CGPoint? = nil,
     interactionKind: String?
 ) -> UnifiedOverlayTarget? {
-    guard let windowFrame = snapshot.windowFrame else { return nil }
+    guard let windowFrame = snapshot.screenshot?.frame ?? snapshot.windowFrame else { return nil }
     let viewportFrame = rectToCGRect(windowFrame)
     guard viewportFrame.width > 0, viewportFrame.height > 0 else { return nil }
 
@@ -3615,11 +3623,7 @@ func resolvedUnifiedOverlayTarget(
 
     let overlayFrame = frame.map(rectToCGRect)
         ?? CGRect(x: resolvedCursorPoint.x - 24, y: resolvedCursorPoint.y - 24, width: 48, height: 48)
-    let targetWindowID = snapshot.windowId ?? resolveOnScreenWindowID(
-        pid: target.app.processIdentifier,
-        expectedTitle: snapshot.windowTitle,
-        expectedFrame: snapshot.windowFrame
-    )
+    let targetWindowID = snapshot.windowId
     let identity = OverlayTargetIdentity(
         targetWindowID: targetWindowID,
         pid: target.app.processIdentifier,
@@ -3927,7 +3931,7 @@ final class PersistentOverlayController {
         let scaled = overlayCursorMoveDuration * Double(min(1.0, max(0.45, distance / 600.0)))
         activeDuration = quickGlide ? min(overlayCursorQuickMoveDuration, scaled) : scaled
         scheduleAnimationFinish()
-        let totalRemaining = activeDuration + 0.06
+        let totalRemaining = activeDuration + 0.016
         writeBusyUntil(remainingSeconds: totalRemaining, actionReadyInSeconds: totalRemaining)
     }
 
@@ -4028,7 +4032,8 @@ final class UnifiedAutomationOverlayService {
         controller.quickGlide = quickGlide
 
         startTicking()
-        waitUntilIdle()
+        let pointer = target.interactionKind == "click-point" || target.interactionKind == "drag"
+        if pointer { waitUntilIdle() }
         lastActivity = Date()
         hasVisibleOverlay = true
         controller.showOrMove(
@@ -4039,15 +4044,8 @@ final class UnifiedAutomationOverlayService {
             interactionKind: target.interactionKind
         )
 
-        let requiresArrival = overlayInteractionIsClickLike(target.interactionKind)
-            || target.interactionKind == "drag"
-        if requiresArrival {
-            waitUntilIdle()
-        }
-
-        let result = body()
-        waitUntilIdle()
-        return result
+        if pointer { waitUntilIdle() }
+        return body()
     }
 
     func hide() {
@@ -4086,15 +4084,6 @@ final class UnifiedAutomationOverlayService {
 }
 
 private var currentAutomationOverlayService: UnifiedAutomationOverlayService?
-
-func overlayInteractionIsClickLike(_ kind: String?) -> Bool {
-    switch kind {
-    case "click", "click-point", "secondary-action", "perform-secondary-action":
-        return true
-    default:
-        return false
-    }
-}
 
 func withUnifiedActionOverlay<T>(
     enabled: Bool,
@@ -4150,9 +4139,9 @@ func encodePNGViaImageIO(_ image: CGImage) -> Data? {
 // re-resolving the dead PIDs until it pins 100% CPU.
 func captureScreenshot(
     to outputPath: String,
-    rect: Rect?,
-    pid: Int32? = nil,
-    expectedTitle: String? = nil,
+    pid: Int32,
+    surfaces: [WindowSurface],
+    expand: Bool,
     includeBase64: Bool = true
 ) -> (Screenshot?, String?) {
     let url = URL(fileURLWithPath: outputPath)
@@ -4172,45 +4161,27 @@ func captureScreenshot(
         )
     }
 
-    var windowFailure: String? = nil
-    if let pid {
-        switch captureWindowImage(pid: pid, expectedTitle: expectedTitle, expectedFrame: rect) {
-        case .image(let image):
-            return finishScreenshot(
-                image,
-                outputPath: outputPath,
-                includeBase64: includeBase64,
-                captureMethod: "screen-capture-kit-window",
-                exactWindowMatch: true,
-                occludedRectFallback: false
-            )
-        case .failed(let reason):
-            trace("screenshot:window-capture-failed reason=\(reason)")
-            windowFailure = reason
-        case .unavailable(let reason):
-            // ScreenCaptureKit itself is not answering; a rect capture would
-            // wait on the same service, so report instead of waiting twice.
-            trace("screenshot:sck-unavailable reason=\(reason)")
-            return (nil, "Screenshot failed: \(reason)")
-        }
+    guard let base = surfaces.last else {
+        return (nil, "No verified on-screen window to capture. Use accessibility controls or observe again.")
     }
-
-    guard let rect, rect.width >= 1, rect.height >= 1 else {
-        return (nil, "Screenshot failed: \(windowFailure ?? "no window or screen area to capture")")
+    // Never substitute a display crop: it can expose an unrelated app and
+    // turn a miss on a disappearing panel into a press on the document.
+    var bounds = rectToCGRect(base.frame)
+    if expand {
+        for surface in surfaces { bounds = bounds.union(rectToCGRect(surface.frame)) }
     }
-    switch captureScreenRectImage(rect) {
+    guard bounds.width > 0, bounds.height > 0, bounds.width * bounds.height <= 64_000_000 else {
+        return (nil, "Invalid window capture bounds.")
+    }
+    switch captureWindowImage(pid: pid, surfaces: surfaces, bounds: bounds) {
     case .image(let image):
-        return finishScreenshot(
-            image,
-            outputPath: outputPath,
-            includeBase64: includeBase64,
-            captureMethod: "screen-capture-kit-rect",
-            exactWindowMatch: false,
-            occludedRectFallback: true
-        )
+        var result = finishScreenshot(image, outputPath: outputPath, includeBase64: includeBase64,
+                                      captureMethod: surfaces.count > 1 ? "screen-capture-kit-windows" : "screen-capture-kit-window",
+                                      exactWindowMatch: true, occludedRectFallback: false)
+        result.0?.frame = Rect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: bounds.height)
+        return result
     case .failed(let reason), .unavailable(let reason):
-        let reasons = [windowFailure, reason].compactMap { $0 }.joined(separator: "; ")
-        return (nil, "Screenshot failed: \(reasons)")
+        return (nil, "Screenshot failed: \(reason)")
     }
 }
 
@@ -4305,116 +4276,66 @@ private final class ScreenCaptureKitGate: @unchecked Sendable {
     }
 }
 
-private func captureWindowImage(
-    pid: Int32,
-    expectedTitle: String?,
-    expectedFrame: Rect?
-) -> ScreenCaptureOutcome {
-    guard let preferred = resolveOnScreenWindow(
-        pid: pid,
-        expectedTitle: expectedTitle,
-        expectedFrame: expectedFrame
-    ) else {
-        return .failed("no on-screen window for pid \(pid)")
-    }
-    let windowID = preferred.windowID
+private func captureWindowImage(pid: Int32, surfaces: [WindowSurface], bounds: CGRect) -> ScreenCaptureOutcome {
     return ScreenCaptureKitGate.shared.run("window capture") {
-        var content = try await SCShareableContent.excludingDesktopWindows(
-            false,
-            onScreenWindowsOnly: true
-        )
-        var match = content.windows.first {
-            $0.windowID == windowID && $0.owningApplication?.processID == pid
-        }
-        if match == nil {
-            // ScreenCaptureKit's list can trail the window server for a
-            // window that just opened or changed Space; the full list has it.
-            content = try await SCShareableContent.excludingDesktopWindows(
-                false,
-                onScreenWindowsOnly: false
-            )
-            match = content.windows.first {
-                $0.windowID == windowID && $0.owningApplication?.processID == pid
+        func matches(in content: SCShareableContent) -> [SCWindow] {
+            surfaces.compactMap { surface in
+                content.windows.first {
+                    $0.windowID == surface.windowId && $0.owningApplication?.processID == pid &&
+                        $0.isOnScreen && rectsApproximatelyEqual($0.frame, rectToCGRect(surface.frame))
+                }
             }
         }
-        guard let window = match else {
-            throw ScreenCaptureFailure(
-                message: "ScreenCaptureKit could not find window \(windowID) for pid \(pid)"
+        var content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        var windows = matches(in: content)
+        if windows.count != surfaces.count {
+            // Newly created panels can lag by one WindowServer update.
+            content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+            windows = matches(in: content)
+        }
+        guard let base = windows.last, windows.count == surfaces.count else {
+            throw ScreenCaptureFailure(message: "The observed windows changed or cannot be captured. Observe again.")
+        }
+        func configuration(_ size: CGSize) -> SCStreamConfiguration {
+            let cfg = SCStreamConfiguration()
+            cfg.width = max(1, Int(size.width.rounded()))
+            cfg.height = max(1, Int(size.height.rounded()))
+            cfg.showsCursor = false
+            if #available(macOS 14.2, *) {
+                cfg.includeChildWindows = false
+                cfg.ignoreShadowsSingleWindow = true
+                cfg.ignoreShadowsDisplay = true
+            }
+            return cfg
+        }
+        func still(_ window: SCWindow) async throws -> CGImage {
+            try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: window),
+                                                       configuration: configuration(window.frame.size))
+        }
+        if windows.count == 1 { return try await still(base) }
+        if let display = content.displays.first(where: { $0.frame.contains(bounds) }) {
+            let cfg = configuration(bounds.size)
+            cfg.sourceRect = bounds.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
+            return try await SCScreenshotManager.captureImage(
+                contentFilter: SCContentFilter(display: display, including: windows), configuration: cfg
             )
         }
-        let overlays = content.windows.filter {
-            $0.owningApplication?.processID == pid &&
-                $0.isOnScreen &&
-                $0.windowID != window.windowID &&
-                $0.windowLayer > window.windowLayer &&
-                $0.frame.intersects(window.frame)
+        // Across displays a display filter clips to one monitor. Composite
+        // window-only stills in global points instead (including negative origins).
+        guard let context = CGContext(data: nil, width: Int(bounds.width), height: Int(bounds.height),
+                                      bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            throw ScreenCaptureFailure(message: "Unable to composite windows")
         }
-        let display = overlays.isEmpty ? nil : content.displays.first(where: {
-            $0.frame.contains(CGPoint(x: window.frame.midX, y: window.frame.midY))
-        })
-        let filter: SCContentFilter
-        let cfg = SCStreamConfiguration()
-        if let display {
-            filter = SCContentFilter(display: display, including: [window] + overlays)
-            cfg.sourceRect = CGRect(
-                x: window.frame.minX - display.frame.minX,
-                y: window.frame.minY - display.frame.minY,
-                width: window.frame.width,
-                height: window.frame.height
-            )
-            trace("screenshot:sck composited \(overlays.count) overlay window(s) over \(window.windowID)")
-        } else {
-            filter = SCContentFilter(desktopIndependentWindow: window)
+        for window in windows.reversed() {
+            let frame = window.frame
+            context.draw(try await still(window), in: CGRect(x: frame.minX - bounds.minX, y: bounds.maxY - frame.maxY,
+                                                             width: frame.width, height: frame.height))
         }
-        cfg.width = max(1, Int(window.frame.width))
-        cfg.height = max(1, Int(window.frame.height))
-        return try await SCScreenshotManager.captureImage(
-            contentFilter: filter,
-            configuration: cfg
-        )
+        guard let image = context.makeImage() else { throw ScreenCaptureFailure(message: "Empty window image") }
+        return image
     }
 }
-
-private func captureScreenRectImage(_ rect: Rect) -> ScreenCaptureOutcome {
-    let target = rectToCGRect(rect)
-    let ownPid = getpid()
-    return ScreenCaptureKitGate.shared.run("screen-area capture") {
-        let content = try await SCShareableContent.excludingDesktopWindows(
-            false,
-            onScreenWindowsOnly: true
-        )
-        let center = CGPoint(x: target.midX, y: target.midY)
-        guard let display = content.displays.first(where: { $0.frame.contains(center) })
-            ?? content.displays.max(by: {
-                $0.frame.intersection(target).width * $0.frame.intersection(target).height <
-                    $1.frame.intersection(target).width * $1.frame.intersection(target).height
-            }),
-            !display.frame.intersection(target).isNull else {
-            throw ScreenCaptureFailure(message: "no display shows \(Int(target.minX)),\(Int(target.minY)) \(Int(target.width))x\(Int(target.height))")
-        }
-        let area = display.frame.intersection(target)
-        guard area.width >= 1, area.height >= 1 else {
-            throw ScreenCaptureFailure(message: "the screen area is off every display")
-        }
-        let ownWindows = content.windows.filter { $0.owningApplication?.processID == ownPid }
-        let filter = SCContentFilter(display: display, excludingWindows: ownWindows)
-        let cfg = SCStreamConfiguration()
-        cfg.sourceRect = CGRect(
-            x: area.minX - display.frame.minX,
-            y: area.minY - display.frame.minY,
-            width: area.width,
-            height: area.height
-        )
-        cfg.width = max(1, Int(area.width.rounded()))
-        cfg.height = max(1, Int(area.height.rounded()))
-        cfg.showsCursor = false
-        return try await SCScreenshotManager.captureImage(
-            contentFilter: filter,
-            configuration: cfg
-        )
-    }
-}
-
 private func finishScreenshot(
     _ cgImage: CGImage,
     outputPath: String,
@@ -4622,14 +4543,13 @@ func failureWithScreenshot(
     }
 
     let outputPath = derivedFailureScreenshotPath(for: statePath)
-    let rect = candidate?.frame ?? target.flatMap { currentWindowFrame(for: $0) }
-    let expectedTitle = candidate?.windowTitle ?? target.flatMap { currentWindowTitle(for: $0) }
-    let pid = target?.app.processIdentifier
+    guard let target, let state = tryLoadSnapshotState(from: statePath), state.pid == target.app.processIdentifier,
+          let surfaces = state.surfaces else { return failure(message, warnings: warnings) }
     let (screenshot, screenshotWarning) = captureScreenshot(
         to: outputPath,
-        rect: rect,
-        pid: pid,
-        expectedTitle: expectedTitle,
+        pid: state.pid,
+        surfaces: surfaces,
+        expand: state.expandSurfaces == true,
         includeBase64: inlineScreenshot
     )
     if let screenshotWarning {
@@ -4793,7 +4713,8 @@ func collectCandidates(
     target: AppTarget,
     maxDepth: Int,
     maxNodes: Int,
-    allWindows: Bool = false
+    allWindows: Bool = false,
+    requestedWindowId: CGWindowID? = nil
 ) -> [CandidateNode] {
     var results: [CandidateNode] = []
     var nodeCount = 0
@@ -4817,7 +4738,7 @@ func collectCandidates(
         }
         visitedElements.insert(visitKey)
 
-        let details = nodeDetails(for: element)
+        let (details, childAttributes) = readAXNode(element)
         let currentWindowTitle =
             details.role == kAXWindowRole as String
                 ? details.title ?? windowTitle
@@ -4873,7 +4794,7 @@ func collectCandidates(
             return
         }
 
-        for (index, child) in axChildren(element, role: details.role).enumerated() {
+        for (index, child) in axChildren(element, role: details.role, prefetched: childAttributes).enumerated() {
             walk(
                 element: child,
                 depth: depth + 1,
@@ -4884,7 +4805,7 @@ func collectCandidates(
         }
     }
 
-    let roots = allWindows ? allWindowRoots(for: target.axApp) : snapshotRoots(for: target.axApp)
+    guard let roots = try? observedWindows(target, requested: requestedWindowId, allWindows: allWindows).roots else { return [] }
     for (index, root) in roots.enumerated() {
         walk(element: root, depth: 0, childPath: [index], ancestry: [], windowTitle: nil)
     }
@@ -5483,131 +5404,28 @@ func candidateNodeForElement(
     )
 }
 
-func performAction(
-    named actionName: String,
-    on candidate: CandidateNode,
-    repeatCount: Int = 1
-) -> Bool {
-    guard candidate.actions.contains(where: { normalized($0) == normalized(actionName) }) else {
-        return false
-    }
-    let attempts = max(1, repeatCount)
-    for index in 0..<attempts {
-        let result = AXUIElementPerformAction(candidate.element, actionName as CFString)
-        switch result {
-        case .success:
-            if index < attempts - 1 {
-                Thread.sleep(forTimeInterval: 0.05)
-            }
-        case .attributeUnsupported where normalized(actionName) == normalized("AXOpen"):
-            return true
-        case .failure, .actionUnsupported, .attributeUnsupported, .cannotComplete, .noValue, .invalidUIElement, .illegalArgument:
-            return false
-        default:
-            return false
-        }
-    }
-    return true
-}
+private typealias ClickOutcome = (Bool, String?, ActionDispatch?)
 
-func preferredClickActionNames(for button: CGMouseButton) -> [String] {
+// nil means no AX action was available. A timed-out press can still have
+// taken effect (e.g. a control running a menu loop): never issue a second
+// press through the pointer or a different AX selector in that case.
+private func performPreferredClick(on candidate: CandidateNode, button: CGMouseButton, clickCount: Int) -> ClickOutcome? {
+    let names: [String]
     switch button {
-    case .right:
-        return [kAXShowMenuAction as String]
-    case .left:
-        return [
-            kAXPressAction as String,
-            kAXConfirmAction as String,
-            "AXOpen",
-        ]
-    default:
-        return [kAXPressAction as String]
+    case .right: names = ["AXShowMenu"]
+    case .left: names = ["AXPress", "AXConfirm", "AXOpen"]
+    default: return nil
     }
-}
-
-func performPreferredClick(
-    on candidate: CandidateNode,
-    button: CGMouseButton,
-    clickCount: Int
-) -> String? {
-    for actionName in preferredClickActionNames(for: button) {
-        if performAction(named: actionName, on: candidate, repeatCount: clickCount) {
-            return actionName
+    for name in names where candidate.actions.contains(name) {
+        for index in 0..<max(1, clickCount) {
+            let result = AXUIElementPerformAction(candidate.element, name as CFString)
+            if result == .actionUnsupported && index == 0 { break }
+            guard result == .success else { return (false, "unconfirmed", nil) }
+            if index + 1 == max(1, clickCount) { return (true, name, .accessibility) }
+            Thread.sleep(forTimeInterval: 0.05)
         }
     }
     return nil
-}
-
-func candidateFrameArea(_ candidate: CandidateNode) -> CGFloat {
-    guard let frame = candidate.frame else {
-        return .greatestFiniteMagnitude
-    }
-    return CGFloat(frame.width * frame.height)
-}
-
-func clickPriority(for candidate: CandidateNode) -> Int {
-    if candidate.actions.contains(where: {
-        let action = normalized($0)
-        return action == normalized(kAXPressAction as String)
-            || action == normalized(kAXConfirmAction as String)
-            || action == normalized(kAXShowMenuAction as String)
-            || action == normalized(kAXRaiseAction as String)
-    }) {
-        return 0
-    }
-    if axAttributeSettable(candidate.element, kAXMainAttribute as String) == true
-        || axAttributeSettable(candidate.element, kAXFocusedAttribute as String) == true {
-        return 1
-    }
-    return 2
-}
-
-func descendantClickCandidates(
-    for candidate: CandidateNode,
-    maxDepth: Int = 3
-) -> [CandidateNode] {
-    func walk(
-        element: AXUIElement,
-        depth: Int,
-        windowTitle: String?
-    ) -> [CandidateNode] {
-        guard depth < maxDepth else { return [] }
-        var results: [CandidateNode] = []
-        for child in axChildren(element) {
-            let candidate = candidateNodeForElement(child, windowTitle: windowTitle)
-            results.append(candidate)
-            results.append(contentsOf: walk(element: child, depth: depth + 1, windowTitle: windowTitle))
-        }
-        return results
-    }
-
-    return walk(
-        element: candidate.element,
-        depth: 0,
-        windowTitle: candidate.windowTitle
-    ).sorted {
-        let lhsPriority = clickPriority(for: $0)
-        let rhsPriority = clickPriority(for: $1)
-        if lhsPriority != rhsPriority {
-            return lhsPriority < rhsPriority
-        }
-        return candidateFrameArea($0) < candidateFrameArea($1)
-    }
-}
-
-func clickActionPoints(for candidate: CandidateNode) -> [CGPoint] {
-    guard let frame = candidate.frame else {
-        return []
-    }
-    let center = frameCenter(frame)
-    let leading = CGPoint(
-        x: frame.x + min(max(frame.width * 0.3, 20), max(frame.width - 4, 20)),
-        y: frame.y + (frame.height / 2.0)
-    )
-    if abs(leading.x - center.x) < 1 {
-        return [center]
-    }
-    return [center, leading]
 }
 
 func hitTestCandidate(
@@ -5639,198 +5457,79 @@ func hitTestCandidate(
     return candidate
 }
 
-func bestElement(
-    containing point: CGPoint,
-    in candidates: [CandidateNode]
-) -> CandidateNode? {
-    candidates
-        .filter { candidate in
-            guard let frame = candidate.frame else { return false }
-            let cgFrame = rectToCGRect(frame)
-            return cgFrame.contains(point)
-        }
-        .sorted { lhs, rhs in
-            let lhsPriority = clickPriority(for: lhs)
-            let rhsPriority = clickPriority(for: rhs)
-            if lhsPriority != rhsPriority {
-                return lhsPriority < rhsPriority
-            }
-            return candidateFrameArea(lhs) < candidateFrameArea(rhs)
-        }
-        .first
-}
-
-func activateClickTarget(_ candidate: CandidateNode) -> Bool {
-    var activated = false
-    if performAction(named: kAXRaiseAction as String, on: candidate) {
-        activated = true
-    }
-    if setBoolAttribute(candidate.element, kAXMainAttribute as String) {
-        activated = true
-    }
-    if setBoolAttribute(candidate.element, kAXFocusedAttribute as String) {
-        activated = true
-    }
-    return activated
-}
-
-func performAXClickSequence(
-    candidate: CandidateNode,
-    target: AppTarget,
-    button: CGMouseButton,
-    clickCount: Int,
-    includeNearbyHitTesting: Bool,
-    allowActivationFallback: Bool
-) -> (Bool, String?) {
-    if let actionName = performPreferredClick(on: candidate, button: button, clickCount: clickCount) {
-        Thread.sleep(forTimeInterval: 0.15)
-        return (true, actionName)
-    }
-
-    for descendant in descendantClickCandidates(for: candidate) {
-        if let actionName = performPreferredClick(on: descendant, button: button, clickCount: clickCount) {
-            Thread.sleep(forTimeInterval: 0.15)
-            return (true, actionName)
+// AXPress is the first choice for a named control. Do not walk to the
+// "best" descendant of a container: it can be unrelated to the chosen point.
+private func clickMatchesSurface(_ element: AXUIElement, window: WindowEntry, snapshot: SnapshotDocument) -> Bool {
+    if axWindowNumber(element) == window.windowID { return true }
+    // NSMenu items can belong to the document in AX but have their own
+    // WindowServer surface. Only accept the enclosing menu at those bounds.
+    if window.windowID != snapshot.windowId {
+        var parent: AXUIElement? = element
+        for _ in 0..<12 {
+            guard let e = parent, ownedElement(e, pid: window.pid) else { break }
+            let attrs = axBatchedAttributes(e, ["AXRole", "AXParent"])
+            let role = coerceString(attrs["AXRole"]) ?? ""
+            if popupRoles.contains(role), let frame = axFrame(e),
+               rectsApproximatelyEqual(rectToCGRect(frame), window.frame, tolerance: 12) { return true }
+            if role == "AXWindow" || role == "AXApplication" { break }
+            parent = coerceElement(attrs["AXParent"])
         }
     }
-
-    if includeNearbyHitTesting {
-        let candidatePool = collectCandidates(target: target, maxDepth: 12, maxNodes: 2000)
-        for point in clickActionPoints(for: candidate) {
-            if let hitCandidate = hitTestCandidate(at: point, target: target, windowTitle: candidate.windowTitle)
-                ?? bestElement(containing: point, in: candidatePool) {
-                if let actionName = performPreferredClick(on: hitCandidate, button: button, clickCount: clickCount) {
-                    Thread.sleep(forTimeInterval: 0.15)
-                    return (true, actionName)
-                }
-                for descendant in descendantClickCandidates(for: hitCandidate) {
-                    if let actionName = performPreferredClick(on: descendant, button: button, clickCount: clickCount) {
-                        Thread.sleep(forTimeInterval: 0.15)
-                        return (true, actionName)
-                    }
-                }
-            }
-        }
-    }
-
-    if allowActivationFallback, button == .left, activateClickTarget(candidate) {
-        Thread.sleep(forTimeInterval: 0.15)
-        return (true, "activation-fallback")
-    }
-
-    return (false, nil)
+    return false
 }
 
 func performClick(
     candidate: CandidateNode,
+    snapshot: SnapshotDocument,
     target: AppTarget,
     coordinateFallback: Bool,
     raise: Bool,
     clickCount: Int = 1,
     button: CGMouseButton = .left
 ) -> (Bool, String?, ActionDispatch?) {
-    let count = max(1, clickCount)
+    guard candidate.enabled != false, ownedElement(candidate.element, pid: snapshot.pid) else { return (false, nil, nil) }
     let point = candidate.frame.map(frameCenter)
-    if !alwaysSimulateInput() {
-        let (clicked, usedAction) = performAXClickSequence(
-            candidate: candidate,
-            target: target,
-            button: button,
-            clickCount: count,
-            includeNearbyHitTesting: true,
-            allowActivationFallback: raise
-        )
-        if clicked, usedAction != "activation-fallback" {
-            return (true, usedAction, .accessibility)
-        }
+    if let point, let window = windowForInput(snapshot, at: point),
+       window.windowID != snapshot.windowId,
+       !clickMatchesSurface(candidate.element, window: window, snapshot: snapshot) { return (false, nil, nil) }
+    if !alwaysSimulateInput(), let action = performPreferredClick(on: candidate, button: button, clickCount: clickCount) {
+        return action
     }
-
-    if let point,
-       simulateLeftClickToPid(
-           at: point,
-           pid: target.app.processIdentifier,
-           clickCount: count,
-           button: button
-       ) {
-        return (true, "targeted-coordinate-fallback", .perPid)
-    }
-
-    if coordinateFallback,
-       let point,
-       let dispatchResult = postLeftClick(
-           at: point,
-           target: target,
-           raise: raise,
-           clickCount: count,
-           button: button
-       ) {
-        return (true, dispatchResult.usedAction, dispatchResult.dispatch)
-    }
-
-    return (false, nil, nil)
+    guard let point, let window = windowForInput(snapshot, at: point),
+          clickMatchesSurface(candidate.element, window: window, snapshot: snapshot) else { return (false, nil, nil) }
+    return performPointClick(at: point, snapshot: snapshot, target: target, clickCount: clickCount,
+                             button: button, raise: raise, allowGlobalFallback: coordinateFallback)
 }
 
 func performPointClick(
     at point: CGPoint,
-    snapshot: SnapshotDocument?,
+    snapshot: SnapshotDocument,
     target: AppTarget,
     clickCount: Int,
     button: CGMouseButton,
     raise: Bool,
     allowGlobalFallback: Bool
 ) -> (Bool, String?, ActionDispatch?) {
-    let lookupDepth = max(snapshot?.maxDepth ?? 32, 32)
-    let lookupNodes = max((snapshot?.maxNodes ?? 1500) * 2, 3000)
-    let candidates = collectCandidates(target: target, maxDepth: lookupDepth, maxNodes: lookupNodes)
-
-    if let candidate =
-        hitTestCandidate(at: point, target: target, windowTitle: currentWindowTitle(for: target))
-        ?? bestElement(containing: point, in: candidates) {
-        let (clicked, usedAction) = performAXClickSequence(
-            candidate: candidate,
-            target: target,
-            button: button,
-            clickCount: clickCount,
-            includeNearbyHitTesting: false,
-            allowActivationFallback: raise
-        )
-        if clicked, usedAction != "activation-fallback" {
-            return (true, usedAction, .accessibility)
+    guard let window = windowForInput(snapshot, at: point) else { return (false, nil, nil) }
+    if !alwaysSimulateInput(), let hit = hitTestCandidate(at: point, target: target, windowTitle: snapshot.windowTitle),
+       clickMatchesSurface(hit.element, window: window, snapshot: snapshot) {
+        if hit.enabled == false { return (false, nil, nil) }
+        if let action = performPreferredClick(on: hit, button: button, clickCount: clickCount) {
+            return action
         }
     }
-
-    if simulateLeftClickToPid(
-        at: point,
-        pid: target.app.processIdentifier,
-        clickCount: clickCount,
-        button: button
-    ) {
+    guard windowForInput(snapshot, at: point)?.windowID == window.windowID else { return (false, nil, nil) }
+    if simulateClickToWindow(at: point, window: window, clickCount: clickCount, button: button) {
         return (true, "targeted-coordinate-fallback", .perPid)
     }
-
-    guard raise, allowGlobalFallback else {
-        return (false, nil, nil)
-    }
-
-    if raise,
-       !alwaysSimulateInput(),
-       button == .left,
-       clickCount == 1,
-       runSystemEventsOnTarget(
-           target,
-           bodyLines: ["click at {\(Int(point.x)), \(Int(point.y))}"],
-           raise: raise
-    ) {
-        return (true, "system-events", .systemEvents)
-    }
-
-    if simulateLeftClick(at: point, clickCount: clickCount, button: button) {
+    // The agent's background path never opts into a global fallback.
+    if raise, allowGlobalFallback,
+       NSWindow.windowNumber(at: cocoaLocation(fromScreenPoint: point), belowWindowWithWindowNumber: 0) == Int(window.windowID),
+       simulateLeftClick(at: point, clickCount: clickCount, button: button) {
         return (true, "global-coordinate-fallback", .globalHid)
     }
-
     return (false, nil, nil)
 }
-
 func performSemanticAction(
     candidate: CandidateNode,
     actionName: String
@@ -5860,7 +5559,7 @@ func performScroll(
     candidate: CandidateNode,
     direction: String,
     pages: Int,
-    target: AppTarget? = nil
+    snapshot: SnapshotDocument
 ) -> (String, [String], ActionDispatch)? {
     guard let actionName = scrollActionName(for: direction) else {
         return nil
@@ -5884,19 +5583,11 @@ func performScroll(
         warnings.append("Element did not advertise \(actionName); falling back to scroll-wheel CGEvent.")
     }
 
-    guard let target,
-          let frame = candidate.frame else {
-        return nil
-    }
+    guard let frame = candidate.frame else { return nil }
     let point = frameCenter(frame)
-    guard simulateScrollToPid(
-        at: point,
-        direction: direction,
-        pages: Double(pages),
-        pid: target.app.processIdentifier
-    ) else {
-        return nil
-    }
+    guard let window = windowForInput(snapshot, at: point),
+          clickMatchesSurface(candidate.element, window: window, snapshot: snapshot),
+          simulateScrollToWindow(at: point, direction: direction, pages: Double(pages), window: window) else { return nil }
     return ("scroll-wheel-postToPid", warnings, .perPid)
 }
 
@@ -5936,11 +5627,16 @@ func setValue(
     }
 
     if let target {
-        let selectAll = postKeyChord("cmd+a", target: target, raise: raise)
-        let delete = postKeyChord("delete", target: target, raise: raise)
-        if !raise, selectAll == nil || delete == nil {
-            return (false, nil, nil)
+        // A rejected AXValue is not evidence that this control got focus.
+        // Never select/delete text in whichever field happens to be active.
+        func hasTargetFocus() -> Bool {
+            guard let focused = axElementValue(target.axApp, "AXFocusedUIElement") else { return false }
+            return CFEqual(focused, candidate.element)
         }
+        guard ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"].contains(candidate.role),
+              hasTargetFocus(), postKeyChord("cmd+a", target: target, raise: raise) != nil,
+              hasTargetFocus(), postKeyChord("delete", target: target, raise: raise) != nil,
+              hasTargetFocus() else { return (false, nil, nil) }
         if let typing = postUnicodeText(text, target: target, raise: raise) {
             return (true, "keystroke:\(typing.usedAction)", typing.dispatch)
         }
@@ -6517,16 +6213,9 @@ final class SyntheticAppFocusEnforcer {
            current.pid != next.pid || current.sessionID != next.sessionID {
             deactivate()
         }
+        let unchanged = target == next
         target = next
-        return enforceCurrentTarget()
-    }
-
-    func reassert(targetPid: pid_t, targetWindowID: CGWindowID?) -> Bool {
-        guard var current = target, current.pid == targetPid else {
-            return false
-        }
-        current.windowID = targetWindowID ?? current.windowID
-        target = current
+        if unchanged && state.applicationBelievesItHasFocus && !state.applicationIsActive { return true }
         return enforceCurrentTarget()
     }
 
@@ -6541,20 +6230,17 @@ final class SyntheticAppFocusEnforcer {
            state.applicationBelievesItHasFocus {
             _ = postFocusEvent(to: target.pid, focused: false, windowID: nil)
         }
-        if let actualFrontmostPid,
-           actualFrontmostPid != target.pid {
-            _ = postFocusEvent(to: actualFrontmostPid, focused: true, windowID: nil)
-        }
         state.synthesizedDeactivation()
         self.target = nil
         trace("focus-enforcer:deactivated pid=\(target.pid) session=\(target.sessionID)")
     }
 
     private func frontmostApplicationChanged() {
-        guard target != nil else { return }
-        if !enforceCurrentTarget() {
-            trace("focus-enforcer:reassert-failed")
-        }
+        guard let target else { return }
+        // Don't fight an application switch. Reassert only when a later
+        // dispatch has revalidated its target, never from the notification.
+        state.synthesizedDeactivation()
+        state.observedApplicationIsActive(NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid)
     }
 
     private func enforceCurrentTarget() -> Bool {
@@ -6571,34 +6257,14 @@ final class SyntheticAppFocusEnforcer {
             return true
         }
 
-        var foregroundWasDefocused = false
-        if let actualFrontmostPid,
-           actualFrontmostPid != target.pid {
-            foregroundWasDefocused = postFocusEvent(
-                to: actualFrontmostPid,
-                focused: false,
-                windowID: nil
-            )
-        }
-
+        // Address just the target. Sending a synthetic blur/restore to the
+        // user's foreground app can dismiss an unrelated menu.
         let targetFocused = postFocusEvent(
             to: target.pid,
             focused: true,
             windowID: target.windowID
         )
-        let foregroundRestored: Bool
-        if foregroundWasDefocused, let actualFrontmostPid {
-            foregroundRestored = postFocusEvent(
-                to: actualFrontmostPid,
-                focused: true,
-                windowID: nil
-            )
-        } else {
-            foregroundRestored = true
-        }
-
         guard targetFocused,
-              foregroundRestored,
               NSWorkspace.shared.frontmostApplication?.processIdentifier == actualFrontmostPid else {
             if targetFocused {
                 _ = postFocusEvent(to: target.pid, focused: false, windowID: nil)
@@ -6606,7 +6272,7 @@ final class SyntheticAppFocusEnforcer {
             state.synthesizedDeactivation()
             trace(
                 "focus-enforcer:failed pid=\(target.pid) "
-                + "targetFocused=\(targetFocused) foregroundRestored=\(foregroundRestored)"
+                + "targetFocused=\(targetFocused)"
             )
             return false
         }
@@ -6639,6 +6305,16 @@ final class SyntheticAppFocusEnforcer {
         focused: Bool,
         windowID: CGWindowID?
     ) -> Bool {
+        // A generic activation restores AppKit's previous key window (which
+        // can be a popover). Naming a window here can consume the first down
+        // solely to make it key. Only the actual input carries a window ID.
+        if let event = NSEvent.otherEvent(
+            with: .appKitDefined, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, subtype: focused ? 1 : 2, data1: 0, data2: 0
+        )?.cgEvent {
+            event.postToPid(pid)
+            return true
+        }
         var psn = [UInt8](repeating: 0, count: 8)
         guard psn.withUnsafeMutableBytes({
             SkyLightEventPost.getProcessPSN(forPid: pid, into: $0.baseAddress!)
@@ -6667,41 +6343,20 @@ private let installSyntheticFocusExitHandler: Void = {
 }()
 
 func cocoaLocation(fromScreenPoint point: CGPoint) -> CGPoint {
-    let screenHeight = NSScreen.main?.frame.height ?? NSScreen.screens.first?.frame.height ?? 0
+    let screenHeight = NSScreen.screens.first?.frame.height ?? 0
     guard screenHeight > 0 else { return point }
     return CGPoint(x: point.x, y: screenHeight - point.y)
 }
 
-func onScreenWindowForClick(pid: pid_t, point: CGPoint) -> WindowEntry? {
-    enumerateOnScreenWindows()
-        .filter { entry in
-            entry.pid == pid && entry.frame.contains(point)
-        }
-        .sorted { lhs, rhs in
-            if lhs.layer != rhs.layer {
-                return lhs.layer < rhs.layer
-            }
-            let lhsArea = lhs.frame.width * lhs.frame.height
-            let rhsArea = rhs.frame.width * rhs.frame.height
-            return lhsArea < rhsArea
-        }
-        .first
+// A point is actionable only if a surface from the *same observation* still
+// owns it. Preserve the WindowServer order; levels and area aren't z-order.
+func windowForInput(_ snapshot: SnapshotDocument, at point: CGPoint) -> WindowEntry? {
+    guard let expected = snapshot.surfaces?.first(where: { rectToCGRect($0.frame).contains(point) }),
+          let current = enumerateOnScreenWindows(includeTransient: true).first(where: {
+              $0.pid == snapshot.pid && $0.frame.contains(point)
+          }), WindowSurface(current) == expected else { return nil }
+    return current
 }
-
-func frontmostOnScreenWindow(pid: pid_t) -> WindowEntry? {
-    enumerateOnScreenWindows()
-        .filter { $0.pid == pid }
-        .sorted { lhs, rhs in
-            if lhs.layer != rhs.layer {
-                return lhs.layer < rhs.layer
-            }
-            let lhsArea = lhs.frame.width * lhs.frame.height
-            let rhsArea = rhs.frame.width * rhs.frame.height
-            return lhsArea > rhsArea
-        }
-        .first
-}
-
 func windowLocalPoint(_ point: CGPoint, in window: WindowEntry?) -> CGPoint? {
     guard let window else { return nil }
     return CGPoint(
@@ -6715,7 +6370,8 @@ func buildMouseCGEvent(
     point: CGPoint,
     clickCount: Int,
     button: CGMouseButton,
-    windowID: CGWindowID?
+    windowID: CGWindowID?,
+    eventNumber: Int = 0
 ) -> CGEvent? {
     let eventButton: Int
     switch button {
@@ -6733,7 +6389,7 @@ func buildMouseCGEvent(
         timestamp: ProcessInfo.processInfo.systemUptime,
         windowNumber: Int(windowID ?? 0),
         context: nil,
-        eventNumber: 0,
+        eventNumber: eventNumber,
         clickCount: clickCount,
         pressure: 1.0
     )?.cgEvent else {
@@ -6760,173 +6416,32 @@ func postPidMouseEvent(_ event: CGEvent, pid: pid_t, windowLocalPoint: CGPoint?)
     }
     _ = SkyLightEventPost.setIntegerField(event, field: 40, value: Int64(pid))
     event.timestamp = CGEventTimestamp(clock_gettime_nsec_np(CLOCK_UPTIME_RAW))
-    _ = SkyLightEventPost.postToPid(pid, event: event, attachAuthMessage: false)
     event.postToPid(pid)
     return true
 }
 
-func clickViaSignedPidPost(
-    at point: CGPoint,
-    pid: pid_t,
-    clickCount: Int
-) -> Bool {
-    let count = max(1, min(2, clickCount))
-    let window = onScreenWindowForClick(pid: pid, point: point)
-        ?? frontmostOnScreenWindow(pid: pid)
-    let windowID = window?.windowID
-    let targetLocalPoint = windowLocalPoint(point, in: window)
-
-    if let windowID {
-        guard SyntheticAppFocusEnforcer.shared.reassert(
-            targetPid: pid,
-            targetWindowID: windowID
-        ) else {
-            return false
-        }
-        Thread.sleep(forTimeInterval: 0.05)
-    }
-
-    guard let move = buildMouseCGEvent(
-        type: .mouseMoved,
-        point: point,
-        clickCount: 0,
-        button: .left,
-        windowID: windowID
-    ) else {
-        return false
-    }
-    move.setIntegerValueField(.mouseEventClickState, value: 1)
-    guard postPidMouseEvent(move, pid: pid, windowLocalPoint: targetLocalPoint) else {
-        return false
-    }
-    Thread.sleep(forTimeInterval: 0.015)
-
-    // The offscreen down/up pair primes some web wrappers, but it also
-    // dismisses an already-open background menu.
-    if !SyntheticAppFocusEnforcer.shared.isMenuDismissalSuppressionEnabled {
-        let primerPoint = CGPoint(x: -1, y: -1)
-        guard let primerDown = buildMouseCGEvent(
-            type: .leftMouseDown,
-            point: primerPoint,
-            clickCount: 1,
-            button: .left,
-            windowID: windowID
-        ),
-        let primerUp = buildMouseCGEvent(
-            type: .leftMouseUp,
-            point: primerPoint,
-            clickCount: 1,
-            button: .left,
-            windowID: windowID
-        ),
-        postPidMouseEvent(primerDown, pid: pid, windowLocalPoint: primerPoint) else {
-            return false
-        }
+// Keep a down/up pair on the same event number and route. A second post
+// through another transport is a second physical action in some apps.
+private var nextMouseNumber = 0
+private func simulateClickToWindow(at point: CGPoint, window: WindowEntry, clickCount: Int, button: CGMouseButton) -> Bool {
+    let down: NSEvent.EventType = button == .right ? .rightMouseDown : button == .left ? .leftMouseDown : .otherMouseDown
+    let up: NSEvent.EventType = button == .right ? .rightMouseUp : button == .left ? .leftMouseUp : .otherMouseUp
+    let local = windowLocalPoint(point, in: window)
+    guard let move = buildMouseCGEvent(type: .mouseMoved, point: point, clickCount: 0, button: button, windowID: window.windowID),
+          postPidMouseEvent(move, pid: window.pid, windowLocalPoint: local) else { return false }
+    for index in 1...max(1, clickCount) {
+        nextMouseNumber = nextMouseNumber % Int(Int16.max) + 1
+        guard let press = buildMouseCGEvent(type: down, point: point, clickCount: index, button: button,
+                                            windowID: window.windowID, eventNumber: nextMouseNumber),
+              let release = buildMouseCGEvent(type: up, point: point, clickCount: index, button: button,
+                                              windowID: window.windowID, eventNumber: nextMouseNumber),
+              postPidMouseEvent(press, pid: window.pid, windowLocalPoint: local) else { return false }
         Thread.sleep(forTimeInterval: 0.001)
-        guard postPidMouseEvent(primerUp, pid: pid, windowLocalPoint: primerPoint) else {
-            return false
-        }
-        Thread.sleep(forTimeInterval: 0.10)
-    }
-
-    for clickIndex in 1...count {
-        guard let down = buildMouseCGEvent(
-            type: .leftMouseDown,
-            point: point,
-            clickCount: clickIndex,
-            button: .left,
-            windowID: windowID
-        ),
-        let up = buildMouseCGEvent(
-            type: .leftMouseUp,
-            point: point,
-            clickCount: clickIndex,
-            button: .left,
-            windowID: windowID
-        ) else {
-            return false
-        }
-        down.setIntegerValueField(.mouseEventClickState, value: Int64(clickIndex))
-        up.setIntegerValueField(.mouseEventClickState, value: Int64(clickIndex))
-        guard postPidMouseEvent(down, pid: pid, windowLocalPoint: targetLocalPoint) else {
-            return false
-        }
-        Thread.sleep(forTimeInterval: 0.001)
-        guard postPidMouseEvent(up, pid: pid, windowLocalPoint: targetLocalPoint) else {
-            return false
-        }
-        if clickIndex < count {
-            Thread.sleep(forTimeInterval: 0.08)
-        }
+        guard postPidMouseEvent(release, pid: window.pid, windowLocalPoint: local) else { return false }
+        if index < clickCount { Thread.sleep(forTimeInterval: 0.05) }
     }
     return true
 }
-
-// The event recipe mirrors the working cua-driver path more closely than raw
-// `CGEvent(mouseEventSource:)`: build via NSEvent, stamp the target window,
-// post through SkyLight's per-pid path, then also post through the public pid
-// route.
-func simulateLeftClickToPid(
-    at point: CGPoint,
-    pid: pid_t,
-    clickCount: Int = 1,
-    button: CGMouseButton = .left
-) -> Bool {
-    let count = max(1, clickCount)
-    let window = onScreenWindowForClick(pid: pid, point: point)
-        ?? frontmostOnScreenWindow(pid: pid)
-    let windowID = window?.windowID
-    let localPoint = windowLocalPoint(point, in: window)
-
-    if button == .left,
-       count <= 2,
-       clickViaSignedPidPost(at: point, pid: pid, clickCount: count) {
-        trace("input:click path=skylight-signed-postToPid pid=\(pid)")
-        return true
-    }
-
-    let downType: NSEvent.EventType
-    let upType: NSEvent.EventType
-    switch button {
-    case .right:
-        downType = .rightMouseDown
-        upType = .rightMouseUp
-    case .left:
-        downType = .leftMouseDown
-        upType = .leftMouseUp
-    default:
-        downType = .otherMouseDown
-        upType = .otherMouseUp
-    }
-
-    func post(_ type: NSEvent.EventType, clickState: Int) -> Bool {
-        guard let event = buildMouseCGEvent(
-            type: type,
-            point: point,
-            clickCount: clickState,
-            button: button,
-            windowID: windowID
-        ) else {
-            return false
-        }
-        event.setIntegerValueField(.mouseEventClickState, value: Int64(clickState))
-        guard postPidMouseEvent(event, pid: pid, windowLocalPoint: localPoint) else {
-            return false
-        }
-        Thread.sleep(forTimeInterval: 0.03)
-        return true
-    }
-
-    for _ in 0..<count {
-        guard post(.mouseMoved, clickState: count),
-              post(downType, clickState: count),
-              post(upType, clickState: count) else {
-            return false
-        }
-    }
-    return true
-}
-
 // Background apps (web views, non-frontmost apps) drop bulk keystroke events
 // but receive one keyboardSetUnicodeString event per character.
 func simulateUnicodeTextToPid(_ text: String, pid: pid_t) -> Bool {
@@ -7024,7 +6539,7 @@ func simulateKeyChordToPid(_ keySpec: String, pid: pid_t) -> Bool {
 }
 
 // AppKit's drag tracking expects a fixed count of leftMouseDragged steps.
-func simulateDragToPid(from start: CGPoint, to end: CGPoint, pid: pid_t) -> Bool {
+func simulateDragToWindow(from start: CGPoint, to end: CGPoint, window: WindowEntry) -> Bool {
     guard let source = CGEventSource(stateID: .combinedSessionState) else {
         return false
     }
@@ -7038,8 +6553,10 @@ func simulateDragToPid(from start: CGPoint, to end: CGPoint, pid: pid_t) -> Bool
             return false
         }
         event.setIntegerValueField(.mouseEventClickState, value: 1)
-        event.postToPid(pid)
-        Thread.sleep(forTimeInterval: 0.03)
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowID))
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowID))
+        guard postPidMouseEvent(event, pid: window.pid, windowLocalPoint: windowLocalPoint(point, in: window)) else { return false }
+        Thread.sleep(forTimeInterval: 0.012)
         return true
     }
     guard post(.mouseMoved, at: start),
@@ -7053,13 +6570,14 @@ func simulateDragToPid(from start: CGPoint, to end: CGPoint, pid: pid_t) -> Bool
             y: start.y + ((end.y - start.y) * progress)
         )
         guard post(.leftMouseDragged, at: point) else {
+            _ = post(.leftMouseUp, at: point)
             return false
         }
     }
     return post(.leftMouseUp, at: end)
 }
 
-func simulateScrollToPid(at point: CGPoint, direction: String, pages: Double, pid: pid_t) -> Bool {
+func simulateScrollToWindow(at point: CGPoint, direction: String, pages: Double, window: WindowEntry) -> Bool {
     let raw = max(1.0, (12.0 * pages).rounded(.toNearestOrAwayFromZero))
     let delta = Int32(min(Double(Int32.max), raw))
     let wheel1: Int32
@@ -7091,173 +6609,10 @@ func simulateScrollToPid(at point: CGPoint, direction: String, pages: Double, pi
         return false
     }
     event.location = point
-    event.postToPid(pid)
-    Thread.sleep(forTimeInterval: 0.1)
-    return true
-}
-
-private func performPreferredAxAction(
-    on element: AXUIElement,
-    button: CGMouseButton,
-    clickCount: Int
-) -> String? {
-    let preferred: [String]
-    switch button {
-    case .right:
-        preferred = [kAXShowMenuAction as String]
-    case .left:
-        preferred = [
-            kAXPressAction as String,
-            "AXConfirm",
-            "AXOpen",
-        ]
-    default:
-        preferred = [kAXPressAction as String]
-    }
-    let count = max(1, clickCount)
-    for action in preferred {
-        var fired = false
-        for index in 0..<count {
-            if AXUIElementPerformAction(element, action as CFString) == .success {
-                fired = true
-                if index < count - 1 {
-                    Thread.sleep(forTimeInterval: 0.05)
-                }
-                continue
-            }
-            if index == 0 {
-                fired = false
-                break
-            }
-            return action
-        }
-        if fired {
-            return action
-        }
-    }
-    return nil
-}
-
-// `AXUIElementCopyElementAtPosition` can return a non-actionable container
-// (e.g. an `AXGroup` wrapping the real button).
-private func findPressableDescendant(
-    of element: AXUIElement,
-    depth: Int = 0,
-    maxDepth: Int = 3,
-    pressable: Set<String>
-) -> AXUIElement? {
-    guard depth < maxDepth else { return nil }
-    for child in axChildren(element) {
-        let actions = Set(axActions(child))
-        if !pressable.isDisjoint(with: actions) {
-            return child
-        }
-        if let nested = findPressableDescendant(
-            of: child,
-            depth: depth + 1,
-            maxDepth: maxDepth,
-            pressable: pressable
-        ) {
-            return nested
-        }
-    }
-    return nil
-}
-
-// `AXUIElementCopyElementAtPosition` rooted at the target's AX node resolves
-// within the target app's tree even when another window is on top there.
-func clickViaAxAtScreenPoint(
-    target: AppTarget,
-    point: CGPoint,
-    clickCount: Int = 1,
-    button: CGMouseButton = .left
-) -> Bool {
-    var hit: AXUIElement?
-    let result = AXUIElementCopyElementAtPosition(
-        target.axApp,
-        Float(point.x),
-        Float(point.y),
-        &hit
-    )
-    guard result == .success, let element = hit else {
-        trace("input:ax-click no-element-at point=(\(point.x), \(point.y)) result=\(result.rawValue)")
-        return false
-    }
-
-    var ownerPid: pid_t = 0
-    if AXUIElementGetPid(element, &ownerPid) == .success,
-       ownerPid != target.app.processIdentifier {
-        trace("input:ax-click pid-mismatch expected=\(target.app.processIdentifier) got=\(ownerPid)")
-        return false
-    }
-
-    let candidate = candidateNodeForElement(
-        element,
-        windowTitle: currentWindowTitle(for: target)
-    )
-    let (clicked, usedAction) = performAXClickSequence(
-        candidate: candidate,
-        target: target,
-        button: button,
-        clickCount: clickCount,
-        includeNearbyHitTesting: false,
-        allowActivationFallback: false
-    )
-    if clicked {
-        trace("input:ax-click ok action=\(usedAction ?? "unknown") point=(\(point.x), \(point.y))")
-        return true
-    }
-    return false
-}
-
-func postLeftClick(
-    at point: CGPoint,
-    target: AppTarget,
-    raise: Bool = true,
-    clickCount: Int = 1,
-    button: CGMouseButton = .left
-) -> InputDispatchResult? {
-    // System Events `click at {x, y}` and HID-tap CGEvent posts both route to
-    // whatever window is on top at the screen point. AX-at-position press
-    // doesn't reach web-view content; CGEventPostToPid does, without focusing.
-    if !raise {
-        if clickViaAxAtScreenPoint(
-            target: target,
-            point: point,
-            clickCount: clickCount,
-            button: button
-        ) {
-            return InputDispatchResult(usedAction: "AX-at-position", dispatch: .accessibility)
-        }
-        if simulateLeftClickToPid(
-            at: point,
-            pid: target.app.processIdentifier,
-            clickCount: clickCount,
-            button: button
-        ) {
-            trace("input:click path=cgevent-postToPid pid=\(target.app.processIdentifier)")
-            return InputDispatchResult(usedAction: "targeted-coordinate-fallback", dispatch: .perPid)
-        }
-        return nil
-    }
-    // System Events `click at` only supports left-click.
-    if raise,
-       !alwaysSimulateInput(),
-       button == .left,
-       clickCount == 1,
-       runSystemEventsOnTarget(
-           target,
-           bodyLines: ["click at {\(Int(point.x)), \(Int(point.y))}"],
-           raise: raise
-       ) {
-        trace("input:click path=system-events")
-        return InputDispatchResult(usedAction: "system-events", dispatch: .systemEvents)
-    }
-    trace("input:click path=cgevent")
-    guard simulateLeftClick(at: point, clickCount: clickCount, button: button) else {
-        return nil
-    }
-    return InputDispatchResult(usedAction: "global-coordinate-fallback", dispatch: .globalHid)
+    event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowID))
+    event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowID))
+    SkyLightEventPost.setIntegerField(event, field: 51, value: Int64(window.windowID))
+    return postPidMouseEvent(event, pid: window.pid, windowLocalPoint: windowLocalPoint(point, in: window))
 }
 
 func simulateDrag(from start: CGPoint, to end: CGPoint) -> Bool {
@@ -7303,10 +6658,13 @@ func postDrag(
     from start: CGPoint,
     to end: CGPoint,
     target: AppTarget,
+    snapshot: SnapshotDocument,
     raise: Bool = false
 ) -> InputDispatchResult? {
     if !raise {
-        guard simulateDragToPid(from: start, to: end, pid: target.app.processIdentifier) else {
+        guard let window = windowForInput(snapshot, at: start),
+              windowForInput(snapshot, at: end) != nil,
+              simulateDragToWindow(from: start, to: end, window: window) else {
             return nil
         }
         trace("input:drag path=cgevent-postToPid pid=\(target.app.processIdentifier)")
@@ -7537,7 +6895,7 @@ func simulateUnicodeText(_ text: String) -> Bool {
     return true
 }
 
-func pressModalDialogButton(for keySpec: String, target: AppTarget) -> InputDispatchResult? {
+func pressModalDialogButton(for keySpec: String, target: AppTarget, snapshot: SnapshotDocument) -> InputDispatchResult? {
     let attribute: String
     switch normalized(keySpec) {
     case "return", "enter", "kp_enter":
@@ -7548,7 +6906,8 @@ func pressModalDialogButton(for keySpec: String, target: AppTarget) -> InputDisp
         return nil
     }
     for window in modalWindowElements(for: target.axApp) {
-        guard let button = axElementValue(window, attribute) else { continue }
+        guard let id = axWindowNumber(window), snapshot.surfaces?.first?.windowId == id,
+              let button = axElementValue(window, attribute) else { continue }
         if AXUIElementPerformAction(button, kAXPressAction as CFString) == .success {
             trace("input:key path=modal-\(attribute) key=\(keySpec)")
             return InputDispatchResult(usedAction: "AXPress:\(attribute)", dispatch: .accessibility)
@@ -7756,7 +7115,10 @@ func snapshotWithMetadata(
         cacheKey: cacheKey,
         pendingActionCount: pendingActionCount,
         screenshotPolicy: screenshotPolicy.rawValue,
-        settle: settle
+        settle: settle,
+        surfaces: source.surfaces,
+        requestedWindowId: source.requestedWindowId,
+        expandSurfaces: source.expandSurfaces
     )
 }
 
@@ -7765,7 +7127,7 @@ func screenshotWithReliability(
     revision: UInt64,
     reliable: Bool
 ) -> Screenshot {
-    Screenshot(
+    var result = Screenshot(
         mimeType: source.mimeType,
         data: source.data,
         path: source.path,
@@ -7778,6 +7140,8 @@ func screenshotWithReliability(
         treeRevision: revision,
         reliableFinalFrame: reliable
     )
+    result.frame = source.frame
+    return result
 }
 
 func shouldCaptureAutoScreenshot(
@@ -7794,7 +7158,7 @@ func shouldCaptureAutoScreenshot(
     }
     if nodeCount < 25 || refCount == 0 || settle?.timedOut == true { return true }
     let warningText = warnings.joined(separator: " ").lowercased()
-    if warningText.contains("truncated") || warningText.contains("oop") ||
+    if warningText.contains("no accessible label") || warningText.contains("truncated") || warningText.contains("oop") ||
         warningText.contains("helper process") || warningText.contains("uncertain") ||
         warningText.contains("heuristic") {
         return true
@@ -7808,8 +7172,8 @@ func shouldCaptureAutoScreenshot(
 func captureReliableSnapshot(
     path: String,
     target: AppTarget,
-    windowFrame: Rect?,
-    windowTitle: String?,
+    surfaces: [WindowSurface],
+    expand: Bool,
     inline: Bool,
     treeRevision: UInt64
 ) -> (Screenshot?, String?) {
@@ -7817,9 +7181,9 @@ func captureReliableSnapshot(
     let before = observer.currentRevision(pid: target.app.processIdentifier)
     var (captured, warning) = captureScreenshot(
         to: path,
-        rect: windowFrame,
         pid: target.app.processIdentifier,
-        expectedTitle: windowTitle,
+        surfaces: surfaces,
+        expand: expand,
         includeBase64: inline
     )
     var after = observer.currentRevision(pid: target.app.processIdentifier)
@@ -7830,9 +7194,9 @@ func captureReliableSnapshot(
         )
         (captured, warning) = captureScreenshot(
             to: path,
-            rect: windowFrame,
             pid: target.app.processIdentifier,
-            expectedTitle: windowTitle,
+            surfaces: surfaces,
+            expand: expand,
             includeBase64: inline
         )
         after = observer.currentRevision(pid: target.app.processIdentifier)
@@ -7872,8 +7236,40 @@ func snapshotCommand(_ options: SnapshotOptions) throws -> SnapshotDocument {
         currentRevision = observer.currentRevision(pid: target.app.processIdentifier)
     }
 
+    func readWindows() throws -> ObservedWindows {
+        try observedWindows(target, requested: options.windowId, allWindows: options.allWindows)
+    }
+    var observed = try readWindows()
+    if pendingActionCount > 0, let previous = existing?.document.surfaces,
+       observed.surfaces.count > 1 || previous.count > 1 {
+        // AppKit's popover spring overshoots, then pauses a pixel or two
+        // short of the final size after its last AX notification. Two equal
+        // presentation frames alone can still describe a moving window.
+        func isSettled(_ windows: ObservedWindows) -> Bool {
+            for root in windows.roots where axStringValue(root, "AXRole") == "AXPopover" {
+                guard let id = axWindowNumber(root), let bounds = axFrame(root),
+                      let surface = windows.surfaces.first(where: { $0.windowId == id }) else { continue }
+                if !rectsApproximatelyEqual(rectToCGRect(bounds), rectToCGRect(surface.frame), tolerance: 0.5) {
+                    return false
+                }
+            }
+            return true
+        }
+        let deadline = Date(timeIntervalSinceNow: 0.55)
+        while Date() < deadline {
+            let before = observed.surfaces
+            runAnimationLoop(for: 0.045)
+            observed = try readWindows()
+            if observed.surfaces == before && isSettled(observed) { break }
+        }
+        currentRevision = observer.currentRevision(pid: target.app.processIdentifier)
+    }
     let compatibleCache = existing.flatMap { entry -> AutomationStateEntry? in
         guard entry.materializedRevision == currentRevision,
+              entry.document.surfaces == observed.surfaces,
+              entry.document.requestedWindowId == options.windowId,
+              entry.document.expandSurfaces == options.expandSurfaces,
+              entry.document.windowTitle == observed.title,
               Date().timeIntervalSince(entry.materializedAt) <= 2.0,
               entry.document.maxDepth == options.maxDepth,
               entry.document.maxNodes == options.maxNodes,
@@ -7898,8 +7294,8 @@ func snapshotCommand(_ options: SnapshotOptions) throws -> SnapshotDocument {
             let result = captureReliableSnapshot(
                 path: screenshotPath,
                 target: target,
-                windowFrame: compatibleCache.document.windowFrame,
-                windowTitle: compatibleCache.document.windowTitle,
+                surfaces: observed.surfaces,
+                expand: options.expandSurfaces,
                 inline: options.inlineScreenshot,
                 treeRevision: currentRevision
             )
@@ -7909,7 +7305,7 @@ func snapshotCommand(_ options: SnapshotOptions) throws -> SnapshotDocument {
         let document = snapshotWithMetadata(
             compatibleCache.document,
             warnings: warnings,
-            screenshotPath: screenshotPath,
+            screenshotPath: screenshot?.path,
             screenshot: screenshot,
             revision: currentRevision,
             materializedRevision: compatibleCache.materializedRevision,
@@ -7938,9 +7334,7 @@ func snapshotCommand(_ options: SnapshotOptions) throws -> SnapshotDocument {
             maxDepth: options.maxDepth,
             maxNodes: options.maxNodes
         )
-        let roots = options.allWindows
-            ? allWindowRoots(for: target.axApp)
-            : snapshotRoots(for: target.axApp)
+        let roots = observed.roots
         let walked = roots.enumerated().compactMap { index, root in
             builder.buildNode(
                 element: root,
@@ -7968,6 +7362,7 @@ func snapshotCommand(_ options: SnapshotOptions) throws -> SnapshotDocument {
                 kCFBooleanTrue
             )
             Thread.sleep(forTimeInterval: retryDelay)
+            observed = try readWindows()
             (builder, nodes) = walk()
             if builder.currentNodeCount() >= webViewSparseThreshold {
                 trace(
@@ -7985,19 +7380,32 @@ func snapshotCommand(_ options: SnapshotOptions) throws -> SnapshotDocument {
             baselineRevision: walkBaseline
         )
         walkBaseline = observer.currentRevision(pid: target.app.processIdentifier)
+        observed = try readWindows()
         (builder, nodes) = walk()
         materializedRevision = observer.currentRevision(pid: target.app.processIdentifier)
     }
 
-    let windowTitle = currentWindowTitle(for: target) ?? nodes.first?.title
-    let windowFrame = currentWindowFrame(for: target) ?? nodes.first?.frame
-    let selectedText = selectedTextFromFocusedElement(for: target)
+    let windowTitle = observed.title ?? nodes.first?.title
+    let windowFrame = observed.frame ?? nodes.first?.frame
+    let selectedText = observed.active ? selectedTextFromFocusedElement(for: target) : nil
     let focusedElementSummary = focusedSummary(in: nodes)
-    var warnings = recoveryWarnings + builder.warnings + modalDialogWarnings(for: target)
+    var warnings = recoveryWarnings + builder.warnings + (observed.active ? modalDialogWarnings(for: target) : [])
+    if observed.surfaces.count > 1 {
+        warnings.append("A menu, sheet or floating panel is over this window. Its accessible controls are listed first; use the screenshot for painted controls.")
+    }
+    if !observed.active {
+        warnings.append("This is not the app’s active window. Use its named controls rather than keyboard input.")
+    }
+    if builder.refs.values.contains(where: { entry in
+        entry.role == "AXCanvas" || (entry.actions.contains("AXPress") && entry.title == nil &&
+            entry.description == nil && entry.help == nil && entry.value == nil && entry.subrole == nil)
+    }) {
+        warnings.append("Some controls have no accessible label. Use the screenshot if the target is missing.")
+    }
 
     let capture = options.screenshotPolicy == .always ||
         (options.screenshotPolicy == .auto && shouldCaptureAutoScreenshot(
-            initial: existing == nil,
+            initial: existing == nil || observed.surfaces.count > 1 || existing?.document.surfaces != observed.surfaces,
             nodeCount: builder.currentNodeCount(),
             refCount: builder.refs.count,
             warnings: warnings,
@@ -8011,8 +7419,8 @@ func snapshotCommand(_ options: SnapshotOptions) throws -> SnapshotDocument {
         let (captured, screenshotWarning) = captureReliableSnapshot(
             path: screenshotPath,
             target: target,
-            windowFrame: windowFrame,
-            windowTitle: windowTitle,
+            surfaces: observed.surfaces,
+            expand: options.expandSurfaces,
             inline: options.inlineScreenshot,
             treeRevision: materializedRevision
         )
@@ -8023,12 +7431,7 @@ func snapshotCommand(_ options: SnapshotOptions) throws -> SnapshotDocument {
     }
 
     let appInstructions = bundleAppInstructions(for: target.app.bundleIdentifier)
-    let windowId = resolveOnScreenWindowID(
-        pid: target.app.processIdentifier,
-        expectedTitle: windowTitle,
-        expectedFrame: windowFrame
-    )
-
+    let windowId = observed.windowId
     let document = SnapshotDocument(
         ok: true,
         appName: target.app.localizedName ?? "Unknown",
@@ -8043,7 +7446,7 @@ func snapshotCommand(_ options: SnapshotOptions) throws -> SnapshotDocument {
         indices: builder.indices,
         nodes: nodes,
         warnings: warnings,
-        screenshotPath: effectiveScreenshotPath,
+        screenshotPath: screenshot?.path,
         screenshot: screenshot,
         appInstructions: appInstructions,
         selectedText: selectedText,
@@ -8062,7 +7465,10 @@ func snapshotCommand(_ options: SnapshotOptions) throws -> SnapshotDocument {
         ),
         pendingActionCount: pendingActionCount,
         screenshotPolicy: options.screenshotPolicy.rawValue,
-        settle: settle
+        settle: settle,
+        surfaces: observed.surfaces,
+        requestedWindowId: options.windowId,
+        expandSurfaces: options.expandSurfaces
     )
 
     try writeSnapshotState(document, statePath: options.statePath)
@@ -8111,7 +7517,9 @@ func refreshSnapshotAfterAction(
         allWindows: snapshot.allWindows ?? false,
         raise: options.raise,
         screenshotPolicy: options.screenshotPolicy,
-        explicitVision: visualContextNeeded || options.explicitVision
+        explicitVision: visualContextNeeded || options.explicitVision,
+        expandSurfaces: snapshot.expandSurfaces == true,
+        windowId: snapshot.requestedWindowId
     )
 
     do {
@@ -8179,8 +7587,8 @@ func allWindowRoots(for app: AXUIElement) -> [AXUIElement] {
     return roots
 }
 
-func fullUrlContexts(target: AppTarget, candidate: AXUIElement? = nil) -> [String] {
-    var elements: [AXUIElement] = [target.axApp]
+func fullUrlContexts(target: AppTarget, candidate: AXUIElement? = nil, roots: [AXUIElement] = []) -> [String] {
+    var elements: [AXUIElement] = [target.axApp] + roots
     let appAttributes = [
         kAXFocusedWindowAttribute as String,
         kAXMainWindowAttribute as String,
@@ -8230,7 +7638,8 @@ func ensureSafeActionContext(
         )
     }
     try ensureTargetAllowed(target.app)
-    for url in fullUrlContexts(target: target, candidate: candidate) {
+    let roots = try snapshot.requestedWindowId.map { try observedWindows(target, requested: $0).roots } ?? []
+    for url in fullUrlContexts(target: target, candidate: candidate, roots: roots) {
         let lower = url.lowercased()
         if let needle = forbiddenUrlSubstrings().first(where: { lower.contains($0.lowercased()) }) {
             throw failure(
@@ -8247,7 +7656,12 @@ func validatedCachedCandidate(
     targetId: String,
     target: AppTarget
 ) -> ResolvedCandidate? {
+    // wait_for_change commits a temporary observation to this path. An
+    // older cache entry can still have the same numbered ref at another root.
     guard let cache = AutomationStateCache.shared.entry(statePath: statePath, snapshot: snapshot),
+          cache.document.surfaces == snapshot.surfaces,
+          cache.document.materializedRevision == snapshot.materializedRevision,
+          cache.document.capturedAt == snapshot.capturedAt,
           let element = cache.liveElements[targetId] else {
         return nil
     }
@@ -8290,6 +7704,20 @@ func validatedCachedCandidate(
     return ResolvedCandidate(candidate: candidate, score: Int.max, warnings: [])
 }
 
+private func validateCandidateIdentity(_ candidate: CandidateNode, entry: RefEntry, state: SnapshotDocument) throws {
+    guard ownedElement(candidate.element, pid: state.pid), candidate.role == entry.role,
+          candidate.subrole == entry.subrole, candidate.identifier == entry.identifier,
+          candidate.title == entry.title, candidate.description == entry.description,
+          candidate.url == entry.url, candidate.enabled == entry.enabled,
+          rectMatches(candidate.frame, entry.frame) else {
+        throw failure("The observed control changed. Observe again before acting.")
+    }
+    if state.allWindows != true, let surfaces = state.surfaces, !surfaces.isEmpty,
+       let id = axWindowNumber(candidate.element), !surfaces.contains(where: { $0.windowId == id }) {
+        throw failure("The control belongs to a different window. Observe again.")
+    }
+}
+
 func actionCandidate(
     statePath: String,
     targetId: String,
@@ -8322,6 +7750,7 @@ func actionCandidate(
         targetId: targetId,
         target: target
     ) {
+        try validateCandidateIdentity(cached.candidate, entry: entry, state: snapshot)
         try ensureSafeActionContext(snapshot: snapshot, target: target, candidate: cached.candidate.element)
         return (snapshot, target, entry, cached)
     }
@@ -8345,7 +7774,8 @@ func actionCandidate(
         target: target,
         maxDepth: lookupDepth,
         maxNodes: lookupNodes,
-        allWindows: snapshot.allWindows ?? false
+        allWindows: snapshot.allWindows ?? false,
+        requestedWindowId: snapshot.requestedWindowId
     )
     let ranked = rankedCandidates(for: entry, in: candidates)
     guard var candidate = bestCandidate(for: entry, ranked: ranked) else {
@@ -8384,6 +7814,7 @@ func actionCandidate(
             warnings: candidate.warnings + oopWarnings
         )
     }
+    try validateCandidateIdentity(candidate.candidate, entry: entry, state: snapshot)
     try ensureSafeActionContext(snapshot: snapshot, target: target, candidate: candidate.candidate.element)
     return (snapshot, target, entry, candidate)
 }
@@ -8461,7 +7892,9 @@ func snapshotOptions(from args: [String]) throws -> SnapshotOptions {
         allWindows: allWindows,
         raise: hasFlag(args, key: "--raise") || envBool("STELLA_COMPUTER_RAISE"),
         screenshotPolicy: policy,
-        explicitVision: hasFlag(args, key: "--vision")
+        explicitVision: hasFlag(args, key: "--vision"),
+        expandSurfaces: hasFlag(args, key: "--expand-surfaces"),
+        windowId: parseNamedOption(args, key: "--window-id").flatMap(CGWindowID.init)
     )
 }
 
@@ -8496,7 +7929,7 @@ func positionalArguments(_ args: [String]) -> [String] {
     let valuelessFlags: Set<String> = [
         "--allow-hid", "--coordinate-fallback", "--defer-observation",
         "--no-inline-screenshot", "--no-overlay", "--no-raise",
-        "--no-screenshot", "--raise", "--vision", "--all-windows",
+        "--no-screenshot", "--raise", "--vision", "--all-windows", "--quick-glide", "--expand-surfaces",
     ]
     var results: [String] = []
     var index = 0
@@ -8534,7 +7967,8 @@ func stateContext(for statePath: String) -> (SnapshotDocument?, AppTarget?) {
 func prepareTargetForAction(
     _ target: AppTarget,
     statePath: String,
-    raise: Bool
+    raise: Bool,
+    requiresActiveWindow: Bool = false
 ) throws {
     _ = installSyntheticFocusExitHandler
     _ = try recoverHiddenTargetWindowIfNeeded(target, allowRaise: raise)
@@ -8545,7 +7979,16 @@ func prepareTargetForAction(
 
     let sessionID = ProcessInfo.processInfo.environment["STELLA_COMPUTER_SESSION"]
         ?? URL(fileURLWithPath: statePath).standardizedFileURL.path
-    let windowID = frontmostOnScreenWindow(pid: target.app.processIdentifier)?.windowID
+    let state = try loadSnapshotState(from: statePath)
+    if let surfaces = state.surfaces {
+        let current = try observedWindows(target, requested: state.requestedWindowId)
+        guard current.surfaces == surfaces else { throw failure("Window stack changed. Observe again.") }
+        if !current.active {
+            if requiresActiveWindow { throw failure("The requested window is no longer active. Observe again.") }
+            return
+        }
+    }
+    let windowID = state.surfaces?.first?.windowId ?? state.windowId
     guard SyntheticAppFocusEnforcer.shared.enforce(
         targetPid: target.app.processIdentifier,
         targetWindowID: windowID,
@@ -9069,6 +8512,7 @@ func executeCommandInternal(args: [String]) throws -> CommandExecutionResult {
         ) {
             performClick(
                 candidate: resolved.candidate,
+                snapshot: snapshot,
                 target: target,
                 coordinateFallback: options.coordinateFallback && options.allowHid,
                 raise: options.raise,
@@ -9078,7 +8522,7 @@ func executeCommandInternal(args: [String]) throws -> CommandExecutionResult {
         }
         guard clicked else {
             throw failureWithScreenshot(
-                "Failed to click \(ref).",
+                usedAction == "unconfirmed" ? "The app did not confirm the press. Check its state before retrying." : "Failed to click \(ref).",
                 statePath: options.statePath,
                 target: target,
                 candidate: resolved.candidate,
@@ -9396,7 +8840,7 @@ func executeCommandInternal(args: [String]) throws -> CommandExecutionResult {
                 candidate: resolved.candidate,
                 direction: direction,
                 pages: pages,
-                target: target
+                snapshot: snapshot
             )
         }
         guard let (usedAction, scrollWarnings, scrollDispatch) = scrollResult else {
@@ -9471,6 +8915,14 @@ func executeCommandInternal(args: [String]) throws -> CommandExecutionResult {
         try prepareTargetForAction(target, statePath: options.statePath, raise: options.raise)
         try ensureSafeActionContext(snapshot: snapshot, target: target)
         let point = CGPoint(x: x, y: y)
+        if snapshot.requestedWindowId != nil {
+            guard let window = windowForInput(snapshot, at: point),
+                  let hit = hitTestCandidate(at: point, target: target, windowTitle: snapshot.windowTitle),
+                  clickMatchesSurface(hit.element, window: window, snapshot: snapshot) else {
+                throw failure("Cannot verify the requested window at this point. Use a named control or observe again.")
+            }
+            try ensureSafeActionContext(snapshot: snapshot, target: target, candidate: hit.element)
+        }
         let (clicked, usedAction, dispatch) = withUnifiedActionOverlay(
             enabled: overlayEnabled(options),
             quickGlide: options.quickGlide,
@@ -9493,7 +8945,7 @@ func executeCommandInternal(args: [String]) throws -> CommandExecutionResult {
         }
         guard clicked else {
             throw failureWithScreenshot(
-                "Failed to send pointer click.",
+                usedAction == "unconfirmed" ? "The app did not confirm the press. Check its state before retrying." : "Failed to send pointer click.",
                 statePath: options.statePath,
                 target: target,
                 warnings: options.raise && options.allowHid
@@ -9553,7 +9005,7 @@ func executeCommandInternal(args: [String]) throws -> CommandExecutionResult {
         guard let snapshot, let target else {
             throw failure("drag requires a valid target app context.")
         }
-        try prepareTargetForAction(target, statePath: options.statePath, raise: options.raise)
+        try prepareTargetForAction(target, statePath: options.statePath, raise: options.raise, requiresActiveWindow: true)
         try ensureSafeActionContext(snapshot: snapshot, target: target)
         let dragStart = CGPoint(x: fromX, y: fromY)
         let dragEnd = CGPoint(x: toX, y: toY)
@@ -9571,6 +9023,7 @@ func executeCommandInternal(args: [String]) throws -> CommandExecutionResult {
                 from: dragStart,
                 to: dragEnd,
                 target: target,
+                snapshot: snapshot,
                 raise: options.raise
             )
         }
@@ -9780,7 +9233,7 @@ func executeCommandInternal(args: [String]) throws -> CommandExecutionResult {
         guard let snapshot, let target else {
             throw failure("type requires a valid target app context.")
         }
-        try prepareTargetForAction(target, statePath: options.statePath, raise: options.raise)
+        try prepareTargetForAction(target, statePath: options.statePath, raise: options.raise, requiresActiveWindow: true)
         try ensureSafeActionContext(snapshot: snapshot, target: target)
         guard let typeDispatch = postUnicodeText(text, target: target, raise: options.raise) else {
             throw failureWithScreenshot(
@@ -9838,9 +9291,9 @@ func executeCommandInternal(args: [String]) throws -> CommandExecutionResult {
         guard let snapshot, let target else {
             throw failure("press requires a valid target app context.")
         }
-        try prepareTargetForAction(target, statePath: options.statePath, raise: options.raise)
+        try prepareTargetForAction(target, statePath: options.statePath, raise: options.raise, requiresActiveWindow: true)
         try ensureSafeActionContext(snapshot: snapshot, target: target)
-        guard let keyDispatch = pressModalDialogButton(for: keySpec, target: target)
+        guard let keyDispatch = pressModalDialogButton(for: keySpec, target: target, snapshot: snapshot)
             ?? postKeyChord(keySpec, target: target, raise: options.raise) else {
             throw failureWithScreenshot(
                 keyChordProblem(keySpec) ?? "Failed to send key press '\(keySpec)'.",
@@ -10499,7 +9952,7 @@ func validateTypedOperationWireShape(
             state,
             allowed: [
                 "path", "sessionId", "maxDepth", "maxNodes", "screenshotPath",
-                "screenshotPolicy", "inlineScreenshot", "allWindows", "vision", "raise",
+                "screenshotPolicy", "inlineScreenshot", "allWindows", "vision", "raise", "expandSurfaces", "windowId",
             ],
             path: "\(path).state"
         )
@@ -10918,6 +10371,8 @@ func typedStateArguments(_ state: TypedDaemonState) -> ([String], [String: Strin
     }
     if state.inlineScreenshot == false { args.append("--no-inline-screenshot") }
     if state.allWindows == true { args.append("--all-windows") }
+    if state.expandSurfaces == true { args.append("--expand-surfaces") }
+    if let windowId = state.windowId { args += ["--window-id", String(windowId)] }
     if state.vision == true { args.append("--vision") }
     if state.raise == true { args.append("--raise") }
     return (args, env)
@@ -11093,7 +10548,8 @@ func preconditionRectValue(_ rect: Rect?) -> JSONValue {
 func validateTypedActionPrecondition(
     _ precondition: TypedDaemonObservationPrecondition,
     target selector: TypedDaemonTarget,
-    statePath: String
+    statePath: String,
+    action: String
 ) throws {
     let target = try resolveTarget(
         pid: selector.pid,
@@ -11105,13 +10561,11 @@ func validateTypedActionPrecondition(
 
     let currentPid = target.app.processIdentifier
     let currentBundleId = target.app.bundleIdentifier
-    let currentWindowTitle = currentWindowTitle(for: target)
-    let currentWindowFrame = currentWindowFrame(for: target)
-    let currentWindowId = resolveOnScreenWindowID(
-        pid: currentPid,
-        expectedTitle: currentWindowTitle,
-        expectedFrame: currentWindowFrame
-    )
+    let state = try loadSnapshotState(from: statePath)
+    let windows = try observedWindows(target, requested: state.requestedWindowId)
+    let currentWindowTitle = windows.title
+    let currentWindowFrame = windows.frame
+    let currentWindowId = windows.windowId
     let observer = AutomationObserverManager.shared
     let revisionBeforeCapture = observer.currentRevision(pid: currentPid)
 
@@ -11166,6 +10620,10 @@ func validateTypedActionPrecondition(
     if normalized(currentBundleId) != normalized(precondition.targetBundleId) {
         try stale("target_bundle_changed")
     }
+    if state.surfaces != windows.surfaces { try stale("window_stack_changed") }
+    if !windows.active, !["click", "click-point", "secondary-action"].contains(action) {
+        try stale("requested_window_is_not_active")
+    }
     if currentWindowId != precondition.windowId {
         try stale("window_id_changed")
     }
@@ -11192,9 +10650,9 @@ func validateTypedActionPrecondition(
         defer { try? FileManager.default.removeItem(atPath: temporaryPath) }
         let (screenshot, warning) = captureScreenshot(
             to: temporaryPath,
-            rect: currentWindowFrame,
             pid: currentPid,
-            expectedTitle: currentWindowTitle,
+            surfaces: windows.surfaces,
+            expand: state.expandSurfaces == true,
             includeBase64: true
         )
         guard let screenshot, warning == nil,
@@ -11214,7 +10672,7 @@ func validateTypedActionPrecondition(
            revisionAfterCapture != expectedTreeRevision {
             try stale("visual_tree_revision_changed", current: current)
         }
-        if screenshot.widthPx != precondition.screenshotWidthPx
+        if screenshot.frame != state.screenshot?.frame || screenshot.widthPx != precondition.screenshotWidthPx
             || screenshot.heightPx != precondition.screenshotHeightPx {
             try stale("screenshot_geometry_changed", current: current)
         }
@@ -11304,7 +10762,8 @@ func validateTypedActionForDispatch(_ operation: TypedDaemonOperation) throws {
     try validateTypedActionPrecondition(
         precondition,
         target: target,
-        statePath: statePath
+        statePath: statePath,
+        action: invocation.argv.first ?? ""
     )
 }
 
@@ -11316,6 +10775,9 @@ private func executeTypedDaemonOperation(
     if type == "batch" {
         try validateTypedDaemonOperation(operation, insideBatch: false)
         let operations = operation.operations!
+        guard !operations.dropFirst().contains(where: { $0.precondition?.observedVisualStateId != nil }) else {
+            throw typedProtocolFailure("invalid_batch", "A screenshot action must come first. Observe again after the preceding action.")
+        }
         var finalStatus: Int32 = 0
         var index = 0
         let results = try executeAtomicBatchPhases(
@@ -11328,7 +10790,7 @@ private func executeTypedDaemonOperation(
                 index += 1
                 let execution = try executeTypedDaemonOperation(
                     child,
-                    actionPreconditionAlreadyValidated: true
+                    actionPreconditionAlreadyValidated: child.precondition?.observedVisualStateId == nil
                 )
                 if execution.status != 0 { finalStatus = execution.status }
                 return AtomicBatchStepResult(
@@ -11352,12 +10814,26 @@ private func executeTypedDaemonOperation(
     }
 
     let invocation = try typedDaemonInvocation(for: operation)
-    if type == "action",
-       !actionPreconditionAlreadyValidated {
+    var args = invocation.argv
+    if type == "action", !actionPreconditionAlreadyValidated {
+        // Aim first. The image, window stack and observer revision must be
+        // checked after the cursor animation, not hundreds of ms before it.
+        if let action = operation.action, let kind = args.first, kind == "click-point" || kind == "drag",
+           let x = action.x ?? action.fromX, let y = action.y ?? action.fromY,
+           let path = invocation.statePath, let selector = invocation.target,
+           let document = tryLoadSnapshotState(from: path), let app = revalidateTarget(document) {
+            try validateTypedActionTarget(selector, statePath: path)
+            try ensureTargetAllowed(app.app)
+            let options = try actionOptions(from: args)
+            withUnifiedActionOverlay(enabled: overlayEnabled(options), quickGlide: options.quickGlide,
+                                     statePath: path, snapshot: document, target: app, frame: nil,
+                                     cursorPoint: CGPoint(x: x, y: y), interactionKind: kind) {}
+            args.append("--no-overlay")
+        }
         try validateTypedActionForDispatch(operation)
     }
     let command = withDaemonRequestEnvironment(invocation.env) {
-        executeCommand(args: invocation.argv)
+        executeCommand(args: args)
     }
     return TypedOperationExecution(
         status: command.status,

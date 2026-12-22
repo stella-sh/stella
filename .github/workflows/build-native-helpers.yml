@@ -275,7 +275,10 @@ jobs:
     needs:
       - macos
       - windows
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
+    # Allow source-only landings to run the normal build checks without moving current.json.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.publish) ||
+      (github.event_name == 'push' && !contains(github.event.head_commit.message, '[no native publish]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

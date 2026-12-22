@@ -8,6 +8,10 @@ export type Rect = {
 };
 
 export type ScreenshotInfo = {
+  frame?: Rect | null;
+  occludedRectFallback?: boolean | null;
+  reliableFinalFrame?: boolean | null;
+  exactWindowMatch?: boolean | null;
   path?: string | null;
   widthPx?: number | null;
   heightPx?: number | null;
@@ -25,7 +29,7 @@ export type ScreenPoint = {
 };
 
 type ScreenshotGeometry = {
-  windowFrame: Rect;
+  frame: Rect;
   widthPx: number;
   heightPx: number;
 };
@@ -61,6 +65,22 @@ const readPngDimensions = (
   }
 };
 
+export const screenshotAimingError = (
+  screenshot: ScreenshotInfo | null | undefined,
+) => {
+  if (!screenshot) {
+    return 'No screenshot was captured. Call sky.get_app_state with screenshot_policy: "always" before aiming.';
+  }
+  if (
+    screenshot.occludedRectFallback ||
+    screenshot.reliableFinalFrame === false ||
+    screenshot.exactWindowMatch === false
+  ) {
+    return 'This screenshot may include an occluding window or an unsettled frame. Use an element index or take a fresh get_app_state with screenshot_policy: "always" before aiming again.';
+  }
+  return undefined;
+};
+
 const resolveScreenshotGeometry = (
   snapshot: SnapshotLike | null,
 ): { geometry?: ScreenshotGeometry; error?: string } => {
@@ -71,7 +91,14 @@ const resolveScreenshotGeometry = (
     };
   }
 
-  if (!isValidRect(snapshot.windowFrame)) {
+  const { screenshot } = snapshot;
+  const error = screenshotAimingError(screenshot);
+  if (error) return { error };
+
+  // Popups can extend beyond any edge of the base window. Older helpers
+  // always captured the base window and supplied no separate image frame.
+  const frame = screenshot?.frame ?? snapshot.windowFrame;
+  if (!isValidRect(frame)) {
     return {
       error:
         'The current computer state has no valid window geometry. Call sky.get_app_state({ app, screenshot_policy: "always", disable_diff: true }) and retry with that state\'s state_id.',
@@ -112,7 +139,7 @@ const resolveScreenshotGeometry = (
 
   return {
     geometry: {
-      windowFrame: snapshot.windowFrame,
+      frame,
       widthPx,
       heightPx,
     },
@@ -150,12 +177,8 @@ export const screenshotPixelToScreenPoint = (
 
   return {
     point: {
-      x:
-        geometry.windowFrame.x +
-        (xPx / geometry.widthPx) * geometry.windowFrame.width,
-      y:
-        geometry.windowFrame.y +
-        (yPx / geometry.heightPx) * geometry.windowFrame.height,
+      x: geometry.frame.x + (xPx / geometry.widthPx) * geometry.frame.width,
+      y: geometry.frame.y + (yPx / geometry.heightPx) * geometry.frame.height,
     },
   };
 };
