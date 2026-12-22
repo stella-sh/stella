@@ -67,6 +67,8 @@ const literal = (text: string) => unquote(text).replace(/\\n/gu, '\n').replace(/
 export function parseCommand(line: string): Command | null {
   const text = line.trim().replace(/^[-*]\s+/u, '');
   if (!text || text.startsWith('```')) return null;
+  // The picture itself, without the word for it.
+  if (/^<svg\b/iu.test(text)) return parseCommand(`picture ${text}`);
   const space = text.search(/\s/u);
   const verb = (space < 0 ? text : text.slice(0, space)).toLowerCase().replace(/:$/u, '');
   const rest = space < 0 ? '' : text.slice(space + 1).trim();
@@ -164,7 +166,7 @@ export async function* readCommands(stream: AsyncIterable<string>): AsyncGenerat
     let end = buffer.indexOf('\n');
     while (end >= 0) {
       // A picture may be written over many lines: it is one command, up to its own end.
-      if (/^\s*picture\b/iu.test(buffer)) {
+      if (/^\s*(?:picture\b|<svg\b)/iu.test(buffer)) {
         const over = buffer.search(/<\/svg>/iu);
         if (over < 0) break;
         buffer = buffer.slice(0, over).replace(/\s*\n\s*/gu, ' ') + buffer.slice(over);
