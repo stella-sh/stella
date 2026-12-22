@@ -28,10 +28,11 @@ const SELECT_TEXT = { md: look(fontSize.base, 500, { lh: 1.45 }), sm: look(fontS
 const SELECT_H = { md: 32, sm: 28 } as const;
 const POPOVER_TITLE_TEXT = look(fontSize.base, 600, { lh: 1.3, em: -0.01 });
 
-export function menuSurface(t: Tokens, replace = false) {
-  return derive(t, replace ? "menu-surface:1" : "menu-surface:0", (t) => {
+export function menuSurface(t: Tokens, opening: "grow" | "replace" | "at-once" = "grow") {
+  return derive(t, `menu-surface:${opening}`, (t) => {
     const g = menuGlass(t);
-    const fx = replace ? g.morphReplace : g.morph;
+    if (opening === "at-once") return { radius: MENU_GLASS_RADIUS, border: g.border, fx: g.fx, fill: g.fill, shadows: g.shadows } as const;
+    const fx = opening === "replace" ? g.morphReplace : g.morph;
     return { radius: MENU_GLASS_RADIUS, border: g.border, fx, fill: g.fill, shadows: g.shadows, enter: fx ? undefined : g.enter } as const;
   });
 }
@@ -59,11 +60,13 @@ export type DropdownMenuProps = {
    * drawing and resizing around it. `false` makes a page step aside for a snapshot while the menu is open. */
   livePages?: boolean;
   replace?: boolean;
+  /** Shows whole on its first frame, as a right-click menu does, instead of growing out of its trigger. */
+  atOnce?: boolean;
   layer?: number;
   children: ReactNode;
 };
 
-export function DropdownMenu({ id, open, onOpenChange, trigger, side = "bottom", align = "start", sideOffset = 4, minW = 180, maxW, maxH, matchTriggerWidth, returnFocus, anchorTo, livePages = true, replace, layer: base, children }: DropdownMenuProps) {
+export function DropdownMenu({ id, open, onOpenChange, trigger, side = "bottom", align = "start", sideOffset = 4, minW = 180, maxW, maxH, matchTriggerWidth, returnFocus, anchorTo, livePages = true, replace, atOnce, layer: base, children }: DropdownMenuProps) {
   const triggerId = `${id}-trigger`;
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
@@ -80,7 +83,7 @@ export function DropdownMenu({ id, open, onOpenChange, trigger, side = "bottom",
       {open ? (
         <MenuClose.Provider value={close}>
           <ButtonDragCarry.Provider value={undefined}>
-          <MenuPanel id={id} triggerId={anchorTo ?? triggerId} side={side} align={align} sideOffset={sideOffset} minW={minW} maxW={maxW} maxH={maxH} matchTriggerWidth={matchTriggerWidth} returnFocus={returnFocus} livePages={livePages} replace={replace} layer={base} close={close}>
+          <MenuPanel id={id} triggerId={anchorTo ?? triggerId} side={side} align={align} sideOffset={sideOffset} minW={minW} maxW={maxW} maxH={maxH} matchTriggerWidth={matchTriggerWidth} returnFocus={returnFocus} livePages={livePages} replace={replace} atOnce={atOnce} layer={base} close={close}>
             {children}
           </MenuPanel>
           </ButtonDragCarry.Provider>
@@ -100,7 +103,7 @@ function MenuPanel(props: MenuPanelProps) {
   );
 }
 
-function MenuPanelGlass({ id, triggerId, side, align, sideOffset, minW, maxW, maxH, matchTriggerWidth, returnFocus, livePages, replace, layer: base = layer.menu, close, children }: MenuPanelProps) {
+function MenuPanelGlass({ id, triggerId, side, align, sideOffset, minW, maxW, maxH, matchTriggerWidth, returnFocus, livePages, replace, atOnce, layer: base = layer.menu, close, children }: MenuPanelProps) {
   const t = useTokens();
   const entry = useMenuEntryFocus();
   const raise = useOverlayRaise(base);
@@ -121,7 +124,7 @@ function MenuPanelGlass({ id, triggerId, side, align, sideOffset, minW, maxW, ma
       maxW={maxW}
       maxH={maxH}
       pad={6 + 1}
-      {...menuSurface(t, replace)}
+      {...menuSurface(t, atOnce ? "at-once" : replace ? "replace" : "grow")}
     >
       <MenuSwitchTargets self={triggerId} close={close} />
       <col w="full" minH={0} shrink scrollY>

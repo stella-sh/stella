@@ -1,12 +1,10 @@
-import type { MenuAction, MenuItem } from "@/chat/context-menu";
+import { MENU_LOOKUP_MS, type MenuAction, type MenuItem } from "@/chat/context-menu";
 import { showOpenPathError } from "@/features/chat/lib/open-local-path";
 import { translateNow as t } from "@/shared/i18n";
 import type { ExternalOpeners } from "@stella/contracts/desktop/external-openers";
 
 const CACHE_TTL_MS = 60_000;
 const CACHE_MAX = 128;
-/** A menu opens within this, with the chooser alone while the system is still listing apps. */
-const MENU_WAIT_MS = 180;
 const cache = new Map<string, { at: number; openers: Promise<ExternalOpeners> }>();
 
 const NONE: ExternalOpeners = { apps: [], choose: false };
@@ -40,9 +38,9 @@ export const openWith = async (filePath: string, appId: string | null): Promise<
   if (result && !result.ok && result.error) showOpenPathError(result.error);
 };
 
-/** "Open with" for a file's menu: its apps and the system's chooser, or null where there is neither. */
+/** "Open with" for a file's menu: its apps and the system's chooser (alone while the system is still listing apps), or null where there is neither. */
 export const openWithMenuItem = async (filePath: string): Promise<MenuItem | null> => {
-  const slow = new Promise<ExternalOpeners>((resolve) => window.setTimeout(() => resolve({ apps: [], choose: window.desktop?.platform !== "linux" }), MENU_WAIT_MS));
+  const slow = new Promise<ExternalOpeners>((resolve) => window.setTimeout(() => resolve({ apps: [], choose: window.desktop?.platform !== "linux" }), MENU_LOOKUP_MS));
   const { apps, choose } = await Promise.race([openersFor(filePath), slow]);
   const items: MenuItem[] = apps.map((app): MenuAction => ({ label: app.label, run: () => openWith(filePath, app.id) }));
   if (choose) {

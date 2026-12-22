@@ -20,6 +20,7 @@ import { driveSaveMenuItem } from "@/features/cloud/drive-save";
 export { revealLabel };
 
 import {
+  MENU_LOOKUP_MS,
   registerContextMenu,
   type MenuAction,
   type MenuContext,
@@ -155,8 +156,6 @@ export type FileMenuOptions = {
 
 type Presence = "here" | "missing" | "elsewhere";
 
-const PRESENCE_TIMEOUT_MS = 200;
-
 const presenceOf = async (path: string): Promise<Presence> => {
   if (driveLinkPath(path) || isCloudWorkspacePath(path)) return "elsewhere";
   const statPath = window.desktop?.display?.statPath;
@@ -166,7 +165,7 @@ const presenceOf = async (path: string): Promise<Presence> => {
     (): Presence => "missing",
   );
   const slow = new Promise<Presence>((resolve) =>
-    window.setTimeout(() => resolve("elsewhere"), PRESENCE_TIMEOUT_MS),
+    window.setTimeout(() => resolve("elsewhere"), MENU_LOOKUP_MS),
   );
   return await Promise.race([check, slow]);
 };
@@ -175,11 +174,9 @@ export const fileMenu =
   (path: string, options: FileMenuOptions = {}) =>
   async (): Promise<MenuSection[]> => {
     const drive = driveLinkPath(path);
-    const [presence, openWith] = await Promise.all([
-      presenceOf(path),
-      (drive ? !options.driveOwner : !isCloudWorkspacePath(path)) ? openWithMenuItem(path) : null,
-    ]);
+    const presence = await presenceOf(path);
     const here = presence === "here";
+    const openWith = here || (drive && !options.driveOwner) ? await openWithMenuItem(path) : null;
     const sections: MenuSection[] = [];
     if (options.open) {
       sections.push([{ label: t("contextMenu.open"), run: options.open }]);
