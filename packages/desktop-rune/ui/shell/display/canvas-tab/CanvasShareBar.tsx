@@ -13,10 +13,10 @@ import { deviceFileMissingText } from "@stella/contracts/device-files";
 import { driveLinkPath } from "@stella/contracts/cloud-world-paths";
 import { SHARE_MAX_HTML_BYTES } from "@stella/contracts/backend/shares";
 import { DisplayFileSourceContext, type DisplayFileSource } from "@/shared/hooks/display-file-source";
-import { Button, ConfirmDialog, DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuSeparator, Popover, withStroke, type IconButtonVariant } from "../../../kit";
+import { Button, ConfirmDialog, DropdownMenu, focusRingFor, Icon, IconButton, Icons, MenuItem, MenuSeparator, Popover, withStroke, type IconButtonVariant } from "../../../kit";
 import { derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../../theme";
 import { useTogetherStatus } from "../../../views/OwnerTogetherBar";
-import { ShareChoice } from "./ShareChoice";
+import { COPIED_MS, CopyLinkLabel, ShareChoice } from "./ShareChoice";
 import type { ViewerShareTarget } from "../../workspace-stage/viewer-share";
 
 const decoder = new TextDecoder("utf-8");
@@ -100,23 +100,24 @@ const TEXT = look(fontSize.sm, 400);
 const TEXT_POPOVER = look(fontSize.sm, 400, { lh: 1.5 });
 const TEXT_MEDIUM = look(fontSize.sm, 500, { lh: 1.5 });
 const META = look(fontSize.xs, 400, { lh: 1.5 });
+const ACTION = look(fontSize.sm, 600, { lh: 1.4 });
 
 const useCopyLink = () => {
   const t = useT();
-  const [copied, setCopied] = useState<string | null>(null);
+  const [copied, setCopied] = useState<{ url: string } | null>(null);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(null), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const copy = useCallback(
     async (url: string) => {
-      if (await copyTextToClipboard(url)) {
-        setCopied(url);
-        showToast(t("shell.display.canvasShare.toasts.linkCopied"));
-        window.setTimeout(() => setCopied(null), 1600);
-      } else {
-        showToast(t("shell.display.canvasShare.toasts.copyFailed"));
-      }
+      if (await copyTextToClipboard(url)) setCopied({ url });
+      else showToast(t("shell.display.canvasShare.toasts.copyFailed"));
     },
     [t],
   );
-  return { copied, copy };
+  return { copied: copied?.url ?? null, copy };
 };
 
 function State({ error = false, children }: { error?: boolean; children: ReactNode }) {
@@ -487,6 +488,26 @@ export const shareMenuSection = (control: ShareControl | null, t: (key: string) 
 
 // ─── All shared links ───────────────────────────────────────────────────────
 
+function LinkAction({ id, label, disabled = false, onPress, children }: { id: string; label: string; disabled?: boolean; onPress: () => void; children: ReactNode }) {
+  const t = useTokens();
+  return (
+    <row
+      id={id}
+      role="button"
+      label={label}
+      h={28}
+      px={10}
+      align="center"
+      shrink={false}
+      radius={radius.full}
+      opacity={disabled ? 0.5 : 1}
+      {...(disabled ? { disabled: true } : { onPress, focusable: true, focusRing: focusRingFor(t), hover: t.c.ghostHover, press: t.c.ghostPress })}
+    >
+      {children}
+    </row>
+  );
+}
+
 function SharedLinksPanel() {
   const t = useT();
   const tk = useTokens();
@@ -532,12 +553,12 @@ function SharedLinksPanel() {
       ) : (
         <col role="list" gap={4} maxH={320} scrollY>
           {links.map((link) => {
-            const keeps = Boolean(link.view || link.document);
+            const name = link.title?.trim() || t("shell.display.canvasShare.untitled");
             return (
-              <row key={link.slug} role="listitem" align="center" gap={8} pad={8} radius={radius.md} hover={l.rowHover}>
-                <col grow={1} minW={0} gap={2}>
+              <row key={link.slug} role="listitem" wrap align="center" gap={8} rowGap={4} pad={8} radius={radius.md} hover={l.rowHover}>
+                <col grow={1} basis={210} minW={0} gap={2}>
                   <text {...TEXT_MEDIUM} color={tk.c.textStrong} nowrap truncate>
-                    {link.title?.trim() || t("shell.display.canvasShare.untitled")}
+                    {name}
                   </text>
                   <text {...TEXT_POPOVER} color={tk.c.textWeak} nowrap truncate>
                     {link.url}
@@ -549,9 +570,15 @@ function SharedLinksPanel() {
                       : t("shell.display.canvasShare.shared", { date: formatDate(link.createdAt) })}
                   </text>
                 </col>
-                <row shrink={false} align="center" gap={4}>
-                  <IconButton id={`canvas-share-copy-${link.slug}`} icon={copied === link.url ? Icons.stella.Check : Icons.stella.Copy} label={t("shell.display.canvasShare.copyLink")} size="sm" onPress={() => void copy(link.url)} />
-                  <IconButton id={`canvas-share-take-down-${link.slug}`} icon={Icons.stella.Lock} label={t("shell.display.canvasShare.stopSharing")} size="sm" disabled={busy === link.slug} busy={busy === link.slug} onPress={() => (keeps ? void onTakeDown(link) : setRevoking(link))} />
+                <row shrink={false} align="center">
+                  <LinkAction id={`canvas-share-copy-${link.slug}`} label={`${t("shell.display.canvasShare.copyLink")}. ${name}`} onPress={() => void copy(link.url)}>
+                    <CopyLinkLabel copied={copied === link.url} color={tk.c.interactive} align="center" />
+                  </LinkAction>
+                  <LinkAction id={`canvas-share-take-down-${link.slug}`} label={`${t("shell.display.canvasShare.stopSharing")}. ${name}`} disabled={busy === link.slug} onPress={() => setRevoking(link)}>
+                    <text {...ACTION} color={tk.c.textBase} nowrap>
+                      {t("shell.display.canvasShare.stopSharing")}
+                    </text>
+                  </LinkAction>
                 </row>
               </row>
             );
@@ -579,7 +606,7 @@ function SharedLinksPanel() {
  */
 export function SharedLinksPopover({ id, open, onOpenChange, renderTrigger, anchorTo, side = "bottom" }: { id: string; open: boolean; onOpenChange: (open: boolean) => void; renderTrigger?: (p: { id: string }) => ReactNode; anchorTo?: string; side?: "top" | "bottom" }) {
   return (
-    <Popover id={id} open={open} onOpenChange={onOpenChange} side={side} align="end" sideOffset={6} width={360} anchorTo={anchorTo} trigger={renderTrigger && !anchorTo ? ({ id }) => renderTrigger({ id }) : undefined}>
+    <Popover id={id} open={open} onOpenChange={onOpenChange} side={side} align="end" sideOffset={6} width={500} anchorTo={anchorTo} trigger={renderTrigger && !anchorTo ? ({ id }) => renderTrigger({ id }) : undefined}>
       {open ? <SharedLinksPanel /> : null}
     </Popover>
   );

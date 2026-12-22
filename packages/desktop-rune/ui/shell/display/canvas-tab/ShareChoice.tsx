@@ -57,7 +57,7 @@ const CopyPicture = () => (
   </box>
 );
 
-const COPIED_MS = 3_000;
+export const COPIED_MS = 3_000;
 
 function CopiedLabel({ status = false }: { status?: boolean }) {
   const t = useT();
@@ -69,6 +69,29 @@ function CopiedLabel({ status = false }: { status?: boolean }) {
         {t("shell.display.canvasShare.toasts.linkCopied")}
       </text>
     </row>
+  );
+}
+
+/** "Copy link", or "Link copied" just after a press. Both labels' width is kept, so nothing moves when one takes the other's place. */
+export function CopyLinkLabel({ copied, color, align = "end" }: { copied: boolean; color: string; align?: "center" | "end" }) {
+  const t = useT();
+  const label = t("shell.display.canvasShare.copyLink");
+  return (
+    <col shrink={false} align={align}>
+      {copied ? (
+        <CopiedLabel status />
+      ) : (
+        <text {...ACTION} color={color} nowrap>
+          {label}
+        </text>
+      )}
+      <col h={0} clip={0} opacity={0} align={align}>
+        <CopiedLabel />
+        <text {...ACTION} nowrap>
+          {label}
+        </text>
+      </col>
+    </col>
   );
 }
 
@@ -94,13 +117,12 @@ function Choice({ id, title, hint, picture, control, disabled = false }: { id: s
       if (mounted.current) setCopied((n) => n + 1);
       return mounted.current;
     });
-  const copyLabel = t("shell.display.canvasShare.copyLink");
   const blocked = disabled || control.busy || control.status === "loading";
   return (
     <row
       id={id}
       role="button"
-      label={disabled ? `${title}. ${hint}` : `${title}. ${hint}. ${copyLabel}`}
+      label={disabled ? `${title}. ${hint}` : `${title}. ${hint}. ${t("shell.display.canvasShare.copyLink")}`}
       w="full"
       align="center"
       gap={14}
@@ -120,22 +142,9 @@ function Choice({ id, title, hint, picture, control, disabled = false }: { id: s
         </text>
       </col>
       {disabled ? null : (
-        <col shrink={false} align="end" opacity={control.busy ? 0.5 : 1}>
-          {copied ? (
-            <CopiedLabel status />
-          ) : (
-            <text {...ACTION} color={tk.c.interactive} nowrap>
-              {copyLabel}
-            </text>
-          )}
-          {/* Both labels' width is kept, so nothing moves when one takes the other's place. */}
-          <col h={0} clip={0} opacity={0} align="end">
-            <CopiedLabel />
-            <text {...ACTION} nowrap>
-              {copyLabel}
-            </text>
-          </col>
-        </col>
+        <box shrink={false} opacity={control.busy ? 0.5 : 1}>
+          <CopyLinkLabel copied={copied > 0} color={tk.c.interactive} />
+        </box>
       )}
     </row>
   );
