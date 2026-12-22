@@ -2,6 +2,7 @@ import { cloudViewLinks } from "./publish-cloud-files.js";
 import type { TSchema } from "@sinclair/typebox";
 import { htmlViewProblems, isHtmlViewSource } from "@stella/views/html-view";
 import { indexedViewKind, isViewKind, viewIndexId, type IndexedViewSource, type RemovedViewResult, type ViewIndexSetDataResult } from "@stella/contracts/backend/view-index";
+import type { ViewSaved } from "@stella/contracts/backend/view-storage";
 import { SHOWN_ARGS_KEY } from "@stella/contracts/code-nested-tools";
 import { ViewReviews, reviewConflict } from "@stella/views/review";
 import { compileView, lintView, isRuneViewSource } from "@stella/views/compile";
@@ -15,6 +16,7 @@ import {
   VIEW_TOOL_PARAMETERS,
   removeViewError,
   removedViewText,
+  viewSavedValues,
 } from "@stella/runtime/kernel/tools/defs/view-def.js";
 import type { CloudCodeSourceAgentTool } from "./cloud-code-tool.js";
 import type { DriveTurnFilesResult } from "./owner-store/domains/drive.js";
@@ -141,7 +143,16 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
         return failure(removeViewError(wanted, error));
       }
     }
-    if (args.read === true) {
+    if (args.saved !== undefined && args.saved !== false) {
+      if (!slugArg) return failure("slug is required with saved.");
+      const answer = await viewSavedValues(
+        async (request) => (await context.ownerInternal("viewStorage.saved", request)) as ViewSaved,
+        context.conversationId,
+        htmlCanvasSlug(slugArg, slugArg),
+        args.saved,
+      );
+      return "error" in answer ? failure(answer.error) : { content: [{ type: "text" as const, text: answer.result }], details: answer.details };
+    }    if (args.read === true) {
       if (!slugArg) return failure("slug is required with read.");
       const wanted = htmlCanvasSlug(slugArg, slugArg);
       let found: IndexedViewSource | null;
