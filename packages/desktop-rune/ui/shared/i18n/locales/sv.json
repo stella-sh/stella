@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Aktivitet",
         "longCall": "{minutes} min på ett steg",
+        "needYou": {
+          "one": "{count} behöver dig",
+          "other": "{count} behöver dig"
+        },
         "openActivity": "{label} — öppna aktivitet",
         "statusCanceled": "Stoppad",
         "statusDone": "Klar",
         "statusError": "Kunde inte slutföra",
         "statusRunning": "Uppgift pågår",
-        "statusWaiting": "Väntar",
         "tasksInProgress": {
-          "one": "{count} uppgift pågår",
-          "other": "{count} uppgifter pågår"
-        },
-        "tasksPaused": {
-          "one": "{count} uppgift pausad",
-          "other": "{count} uppgifter pausade"
+          "one": "{count} arbetar",
+          "other": "{count} arbetar"
         }
       },
       "addMenu": {
@@ -5179,6 +5178,23 @@
         "failed": "misslyckades",
         "stopped": "stoppad"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} och {count} till",
+          "other": "{name} och {count} till"
+        },
+        "checksAt": "Kollar igen kl. {time}",
+        "checksOn": "Kollar igen {day} kl. {time}",
+        "checksSoon": "Kollar snart igen",
+        "checksTomorrow": "Kollar igen i morgon kl. {time}",
+        "needsAnswer": "Behöver ditt svar",
+        "needsDetails": "Behöver uppgifter från dig",
+        "runningCommand": "Kör ett kommando",
+        "sleeping": "Vilar",
+        "waitingForHelper": "Väntar på sin hjälpare",
+        "watchingFor": "Håller utkik efter {name}",
+        "working": "Arbetar"
+      },
       "taskFallback": "Uppgift",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5193,10 +5209,10 @@
       "nothingInProgress": "Inget pågår just nu",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Pausad · {computer} är avstängd",
-        "computerOff": "Pausad · dess dator är avstängd",
-        "usageLimit": "Pausad · användningsgränsen har nåtts",
-        "signIn": "Pausad · kräver inloggning"
+        "computerOffNamed": "{computer} är avstängd",
+        "computerOff": "Dess dator är avstängd",
+        "usageLimit": "Användningsgränsen har nåtts",
+        "signIn": "Kräver inloggning"
       }
     },
     "notifications": {

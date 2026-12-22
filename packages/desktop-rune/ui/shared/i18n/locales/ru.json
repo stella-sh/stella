@@ -54,23 +54,22 @@
       "activityPill": {
         "idle": "Активность",
         "longCall": "{minutes} мин на одном шаге",
+        "needYou": {
+          "few": "Ждут вас: {count}",
+          "many": "Ждут вас: {count}",
+          "one": "Ждут вас: {count}",
+          "other": "Ждут вас: {count}"
+        },
         "openActivity": "{label} — открыть активность",
         "statusCanceled": "Остановлено",
         "statusDone": "Завершено",
         "statusError": "Не удалось завершить",
         "statusRunning": "Задача выполняется",
-        "statusWaiting": "Ожидает",
         "tasksInProgress": {
-          "few": "{count} задачи выполняются",
-          "many": "{count} задач выполняются",
-          "one": "{count} задача выполняется",
-          "other": "{count} задачи выполняются"
-        },
-        "tasksPaused": {
-          "few": "{count} задачи приостановлены",
-          "many": "{count} задач приостановлено",
-          "one": "{count} задача приостановлена",
-          "other": "{count} задачи приостановлены"
+          "few": "В работе: {count}",
+          "many": "В работе: {count}",
+          "one": "В работе: {count}",
+          "other": "В работе: {count}"
         }
       },
       "addMenu": {
@@ -5265,6 +5264,25 @@
         "failed": "ошибка",
         "stopped": "остановлено"
       },
+      "task": {
+        "andMore": {
+          "few": "{name} и ещё {count}",
+          "many": "{name} и ещё {count}",
+          "one": "{name} и ещё {count}",
+          "other": "{name} и ещё {count}"
+        },
+        "checksAt": "Проверит снова в {time}",
+        "checksOn": "Проверит снова: {day}, {time}",
+        "checksSoon": "Скоро проверит снова",
+        "checksTomorrow": "Проверит снова завтра в {time}",
+        "needsAnswer": "Нужен ваш ответ",
+        "needsDetails": "Нужны данные от вас",
+        "runningCommand": "Выполняет команду",
+        "sleeping": "Спят",
+        "waitingForHelper": "Ждёт своего помощника",
+        "watchingFor": "Следит: {name}",
+        "working": "В работе"
+      },
       "taskFallback": "Задача",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5279,10 +5297,10 @@
       "nothingInProgress": "Сейчас ничего не выполняется",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Приостановлено · {computer} выключен",
-        "computerOff": "Приостановлено · её компьютер выключен",
-        "usageLimit": "Приостановлено · достигнут лимит использования",
-        "signIn": "Приостановлено · нужен вход"
+        "computerOffNamed": "{computer} выключен",
+        "computerOff": "Её компьютер выключен",
+        "usageLimit": "Достигнут лимит использования",
+        "signIn": "Нужен вход"
       }
     },
     "notifications": {

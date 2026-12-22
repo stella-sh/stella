@@ -54,17 +54,16 @@
       "activityPill": {
         "idle": "アクティビティ",
         "longCall": "1つの手順で{minutes}分",
+        "needYou": {
+          "other": "要対応 {count}件"
+        },
         "openActivity": "{label} — アクティビティを開く",
         "statusCanceled": "停止しました",
         "statusDone": "完了しました",
         "statusError": "完了できませんでした",
         "statusRunning": "タスクを実行中",
-        "statusWaiting": "待機中",
         "tasksInProgress": {
-          "other": "{count} 件のタスクを実行中"
-        },
-        "tasksPaused": {
-          "other": "{count} 件のタスクを一時停止中"
+          "other": "{count}件が作業中"
         }
       },
       "addMenu": {
@@ -5136,6 +5135,22 @@
         "failed": "失敗",
         "stopped": "停止"
       },
+      "task": {
+        "andMore": {
+          "other": "{name}ほか{count}件"
+        },
+        "checksAt": "{time}に再確認",
+        "checksOn": "{day} {time}に再確認",
+        "checksSoon": "まもなく再確認",
+        "checksTomorrow": "明日{time}に再確認",
+        "needsAnswer": "あなたの回答が必要です",
+        "needsDetails": "あなたからの情報が必要です",
+        "runningCommand": "コマンドを実行中",
+        "sleeping": "待機中",
+        "waitingForHelper": "ヘルパーを待っています",
+        "watchingFor": "{name}を監視中",
+        "working": "作業中"
+      },
       "taskFallback": "タスク",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5150,10 +5165,10 @@
       "nothingInProgress": "現在実行中のものはありません",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "一時停止中 · {computer} の電源がオフ",
-        "computerOff": "一時停止中 · 実行先のコンピュータの電源がオフ",
-        "usageLimit": "一時停止中 · 利用上限に到達",
-        "signIn": "一時停止中 · サインインが必要"
+        "computerOffNamed": "{computer} の電源がオフ",
+        "computerOff": "実行先のコンピュータの電源がオフ",
+        "usageLimit": "利用上限に到達",
+        "signIn": "サインインが必要"
       }
     },
     "notifications": {

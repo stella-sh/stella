@@ -54,23 +54,22 @@
       "activityPill": {
         "idle": "Aktivita",
         "longCall": "{minutes} min na jednom kroku",
+        "needYou": {
+          "few": "Čeká na vás: {count}",
+          "many": "Čeká na vás: {count}",
+          "one": "Čeká na vás: {count}",
+          "other": "Čeká na vás: {count}"
+        },
         "openActivity": "{label} — otevřít aktivitu",
         "statusCanceled": "Zastaveno",
         "statusDone": "Dokončeno",
         "statusError": "Nepodařilo se dokončit",
         "statusRunning": "Úloha probíhá",
-        "statusWaiting": "Čeká",
         "tasksInProgress": {
-          "few": "probíhají {count} úlohy",
-          "many": "probíhá {count} úlohy",
-          "one": "probíhá {count} úloha",
-          "other": "probíhá {count} úloh"
-        },
-        "tasksPaused": {
-          "few": "{count} pozastavené úlohy",
-          "many": "{count} pozastavené úlohy",
-          "one": "{count} pozastavená úloha",
-          "other": "{count} pozastavených úloh"
+          "few": "Pracuje: {count}",
+          "many": "Pracuje: {count}",
+          "one": "Pracuje: {count}",
+          "other": "Pracuje: {count}"
         }
       },
       "addMenu": {
@@ -5265,6 +5264,25 @@
         "failed": "selhalo",
         "stopped": "zastaveno"
       },
+      "task": {
+        "andMore": {
+          "few": "{name} a další: {count}",
+          "many": "{name} a další: {count}",
+          "one": "{name} a další: {count}",
+          "other": "{name} a další: {count}"
+        },
+        "checksAt": "Znovu zkontroluje v {time}",
+        "checksOn": "Znovu zkontroluje {day} v {time}",
+        "checksSoon": "Brzy znovu zkontroluje",
+        "checksTomorrow": "Znovu zkontroluje zítra v {time}",
+        "needsAnswer": "Potřebuje vaši odpověď",
+        "needsDetails": "Potřebuje od vás údaje",
+        "runningCommand": "Běží příkaz",
+        "sleeping": "Spí",
+        "waitingForHelper": "Čeká na svého pomocníka",
+        "watchingFor": "Sleduje: {name}",
+        "working": "Pracuje"
+      },
       "taskFallback": "Úloha",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5279,10 +5297,10 @@
       "nothingInProgress": "Teď nic neprobíhá",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Pozastaveno · {computer} je vypnutý",
-        "computerOff": "Pozastaveno · její počítač je vypnutý",
-        "usageLimit": "Pozastaveno · dosažen limit využití",
-        "signIn": "Pozastaveno · je potřeba přihlášení"
+        "computerOffNamed": "{computer} je vypnutý",
+        "computerOff": "Její počítač je vypnutý",
+        "usageLimit": "Dosažen limit využití",
+        "signIn": "Je potřeba přihlášení"
       }
     },
     "notifications": {

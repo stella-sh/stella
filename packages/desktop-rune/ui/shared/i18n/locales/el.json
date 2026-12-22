@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Δραστηριότητα",
         "longCall": "{minutes} λ. σε ένα βήμα",
+        "needYou": {
+          "one": "{count} σας χρειάζεται",
+          "other": "{count} σας χρειάζονται"
+        },
         "openActivity": "{label} — άνοιγμα δραστηριότητας",
         "statusCanceled": "Διακόπηκε",
         "statusDone": "Ολοκληρώθηκε",
         "statusError": "Δεν ολοκληρώθηκε",
         "statusRunning": "Εργασία σε εξέλιξη",
-        "statusWaiting": "Σε αναμονή",
         "tasksInProgress": {
-          "one": "{count} εργασία σε εξέλιξη",
-          "other": "{count} εργασίες σε εξέλιξη"
-        },
-        "tasksPaused": {
-          "one": "{count} εργασία σε παύση",
-          "other": "{count} εργασίες σε παύση"
+          "one": "{count} σε εξέλιξη",
+          "other": "{count} σε εξέλιξη"
         }
       },
       "addMenu": {
@@ -5179,6 +5178,23 @@
         "failed": "απέτυχε",
         "stopped": "διακόπηκε"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} και {count} ακόμη",
+          "other": "{name} και {count} ακόμη"
+        },
+        "checksAt": "Ελέγχει ξανά στις {time}",
+        "checksOn": "Ελέγχει ξανά {day} στις {time}",
+        "checksSoon": "Ελέγχει ξανά σύντομα",
+        "checksTomorrow": "Ελέγχει ξανά αύριο στις {time}",
+        "needsAnswer": "Χρειάζεται την απάντησή σας",
+        "needsDetails": "Χρειάζεται στοιχεία από εσάς",
+        "runningCommand": "Εκτελεί μια εντολή",
+        "sleeping": "Σε αναμονή",
+        "waitingForHelper": "Περιμένει τον βοηθό του",
+        "watchingFor": "Παρακολουθεί: {name}",
+        "working": "Σε εξέλιξη"
+      },
       "taskFallback": "Εργασία",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5193,10 +5209,10 @@
       "nothingInProgress": "Τίποτα σε εξέλιξη αυτή τη στιγμή",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Σε παύση · ο υπολογιστής {computer} είναι κλειστός",
-        "computerOff": "Σε παύση · ο υπολογιστής της είναι κλειστός",
-        "usageLimit": "Σε παύση · συμπληρώθηκε το όριο χρήσης",
-        "signIn": "Σε παύση · απαιτείται σύνδεση"
+        "computerOffNamed": "Ο υπολογιστής {computer} είναι κλειστός",
+        "computerOff": "Ο υπολογιστής της είναι κλειστός",
+        "usageLimit": "Συμπληρώθηκε το όριο χρήσης",
+        "signIn": "Απαιτείται σύνδεση"
       }
     },
     "notifications": {

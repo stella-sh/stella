@@ -54,21 +54,20 @@
       "activityPill": {
         "idle": "Attività",
         "longCall": "{minutes} min su un passaggio",
+        "needYou": {
+          "many": "{count} richiedono te",
+          "one": "{count} richiede te",
+          "other": "{count} richiedono te"
+        },
         "openActivity": "{label} — apri attività",
         "statusCanceled": "Interrotta",
         "statusDone": "Completata",
         "statusError": "Impossibile completare",
         "statusRunning": "Attività in corso",
-        "statusWaiting": "In attesa",
         "tasksInProgress": {
-          "many": "{count} attività in corso",
-          "one": "{count} attività in corso",
-          "other": "{count} attività in corso"
-        },
-        "tasksPaused": {
-          "many": "{count} attività in pausa",
-          "one": "{count} attività in pausa",
-          "other": "{count} attività in pausa"
+          "many": "{count} in corso",
+          "one": "{count} in corso",
+          "other": "{count} in corso"
         }
       },
       "addMenu": {
@@ -5200,6 +5199,24 @@
         "failed": "non riuscita",
         "stopped": "interrotta"
       },
+      "task": {
+        "andMore": {
+          "many": "{name} e altre {count}",
+          "one": "{name} e altre {count}",
+          "other": "{name} e altre {count}"
+        },
+        "checksAt": "Ricontrolla alle {time}",
+        "checksOn": "Ricontrolla {day} alle {time}",
+        "checksSoon": "Ricontrolla a breve",
+        "checksTomorrow": "Ricontrolla domani alle {time}",
+        "needsAnswer": "Serve la tua risposta",
+        "needsDetails": "Servono dettagli da te",
+        "runningCommand": "Esegue un comando",
+        "sleeping": "In pausa",
+        "waitingForHelper": "In attesa del suo assistente",
+        "watchingFor": "Tiene d’occhio {name}",
+        "working": "In corso"
+      },
       "taskFallback": "Attività",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5214,10 +5231,10 @@
       "nothingInProgress": "Niente in corso al momento",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "In pausa · {computer} è spento",
-        "computerOff": "In pausa · il suo computer è spento",
-        "usageLimit": "In pausa · limite di utilizzo raggiunto",
-        "signIn": "In pausa · serve un accesso"
+        "computerOffNamed": "{computer} è spento",
+        "computerOff": "Il suo computer è spento",
+        "usageLimit": "Limite di utilizzo raggiunto",
+        "signIn": "Serve un accesso"
       }
     },
     "notifications": {

@@ -54,17 +54,16 @@
       "activityPill": {
         "idle": "Hoạt động",
         "longCall": "{minutes} phút ở một bước",
+        "needYou": {
+          "other": "{count} cần bạn"
+        },
         "openActivity": "{label} — mở hoạt động",
         "statusCanceled": "Đã dừng",
         "statusDone": "Đã xong",
         "statusError": "Không hoàn thành được",
         "statusRunning": "Tác vụ đang chạy",
-        "statusWaiting": "Đang chờ",
         "tasksInProgress": {
-          "other": "{count} tác vụ đang chạy"
-        },
-        "tasksPaused": {
-          "other": "{count} tác vụ đang tạm dừng"
+          "other": "{count} đang làm"
         }
       },
       "addMenu": {
@@ -5136,6 +5135,22 @@
         "failed": "thất bại",
         "stopped": "đã dừng"
       },
+      "task": {
+        "andMore": {
+          "other": "{name} và {count} mục khác"
+        },
+        "checksAt": "Kiểm tra lại lúc {time}",
+        "checksOn": "Kiểm tra lại {day} lúc {time}",
+        "checksSoon": "Sắp kiểm tra lại",
+        "checksTomorrow": "Kiểm tra lại ngày mai lúc {time}",
+        "needsAnswer": "Cần bạn trả lời",
+        "needsDetails": "Cần thông tin từ bạn",
+        "runningCommand": "Đang chạy một lệnh",
+        "sleeping": "Đang nghỉ",
+        "waitingForHelper": "Đang chờ trợ lý của nó",
+        "watchingFor": "Đang theo dõi {name}",
+        "working": "Đang làm"
+      },
       "taskFallback": "Tác vụ",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5150,10 +5165,10 @@
       "nothingInProgress": "Hiện không có gì đang chạy",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Đã tạm dừng · {computer} đang tắt",
-        "computerOff": "Đã tạm dừng · máy tính chạy tác vụ đang tắt",
-        "usageLimit": "Đã tạm dừng · đã đạt giới hạn sử dụng",
-        "signIn": "Đã tạm dừng · cần đăng nhập"
+        "computerOffNamed": "{computer} đang tắt",
+        "computerOff": "Máy tính chạy tác vụ đang tắt",
+        "usageLimit": "Đã đạt giới hạn sử dụng",
+        "signIn": "Cần đăng nhập"
       }
     },
     "notifications": {

@@ -54,17 +54,16 @@
       "activityPill": {
         "idle": "活動",
         "longCall": "在同一步驟上已 {minutes} 分鐘",
+        "needYou": {
+          "other": "{count} 封需要你處理"
+        },
         "openActivity": "{label} — 開啟活動",
         "statusCanceled": "已停止",
         "statusDone": "已完成",
         "statusError": "無法完成",
         "statusRunning": "工作進行中",
-        "statusWaiting": "等待中",
         "tasksInProgress": {
-          "other": "{count} 項工作進行中"
-        },
-        "tasksPaused": {
-          "other": "{count} 項工作已暫停"
+          "other": "{count} 個進行中"
         }
       },
       "addMenu": {
@@ -5136,6 +5135,22 @@
         "failed": "失敗",
         "stopped": "已停止"
       },
+      "task": {
+        "andMore": {
+          "other": "{name} 等另外 {count} 個"
+        },
+        "checksAt": "{time} 再次檢查",
+        "checksOn": "{day} {time} 再次檢查",
+        "checksSoon": "即將再次檢查",
+        "checksTomorrow": "明天 {time} 再次檢查",
+        "needsAnswer": "需要你的回答",
+        "needsDetails": "需要你提供資訊",
+        "runningCommand": "正在執行指令",
+        "sleeping": "休眠中",
+        "waitingForHelper": "正在等待它的助手",
+        "watchingFor": "正在留意 {name}",
+        "working": "進行中"
+      },
       "taskFallback": "任務",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5150,10 +5165,10 @@
       "nothingInProgress": "目前沒有正在進行的任務",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "已暫停 · {computer} 已關機",
-        "computerOff": "已暫停 · 所在電腦已關機",
-        "usageLimit": "已暫停 · 已達到用量限制",
-        "signIn": "已暫停 · 需要登入"
+        "computerOffNamed": "{computer} 已關機",
+        "computerOff": "所在電腦已關機",
+        "usageLimit": "已達到用量限制",
+        "signIn": "需要登入"
       }
     },
     "notifications": {

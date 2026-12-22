@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Activiteit",
         "longCall": "{minutes} min bij één stap",
+        "needYou": {
+          "one": "{count} heeft je nodig",
+          "other": "{count} hebben je nodig"
+        },
         "openActivity": "{label} — activiteit openen",
         "statusCanceled": "Gestopt",
         "statusDone": "Klaar",
         "statusError": "Kon niet afronden",
         "statusRunning": "Taak bezig",
-        "statusWaiting": "Wacht",
         "tasksInProgress": {
-          "one": "{count} taak bezig",
-          "other": "{count} taken bezig"
-        },
-        "tasksPaused": {
-          "one": "{count} taak gepauzeerd",
-          "other": "{count} taken gepauzeerd"
+          "one": "{count} bezig",
+          "other": "{count} bezig"
         }
       },
       "addMenu": {
@@ -5179,6 +5178,23 @@
         "failed": "mislukt",
         "stopped": "gestopt"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} en nog {count}",
+          "other": "{name} en nog {count}"
+        },
+        "checksAt": "Controleert weer om {time}",
+        "checksOn": "Controleert weer {day} om {time}",
+        "checksSoon": "Controleert binnenkort weer",
+        "checksTomorrow": "Controleert weer morgen om {time}",
+        "needsAnswer": "Heeft je antwoord nodig",
+        "needsDetails": "Heeft gegevens van je nodig",
+        "runningCommand": "Voert een opdracht uit",
+        "sleeping": "Slaapt",
+        "waitingForHelper": "Wacht op de eigen helper",
+        "watchingFor": "Let op {name}",
+        "working": "Bezig"
+      },
       "taskFallback": "Taak",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5193,10 +5209,10 @@
       "nothingInProgress": "Er is nu niets bezig",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Gepauzeerd · {computer} staat uit",
-        "computerOff": "Gepauzeerd · de bijbehorende computer staat uit",
-        "usageLimit": "Gepauzeerd · gebruikslimiet bereikt",
-        "signIn": "Gepauzeerd · inloggen nodig"
+        "computerOffNamed": "{computer} staat uit",
+        "computerOff": "De bijbehorende computer staat uit",
+        "usageLimit": "Gebruikslimiet bereikt",
+        "signIn": "Inloggen nodig"
       }
     },
     "notifications": {

@@ -298,6 +298,9 @@ export type PiChatAgent = {
   error?: string;
   agentStatus?: AgentStatus;
   waitingFor?: string;
+  wakers?: string[];
+  /** It has ended its own turn and this helper is doing the work. */
+  helperAtWork?: { threadId: string; description: string };
   paused?: LocalAgentPause;
   longCall?: CurrentToolCall;
 };

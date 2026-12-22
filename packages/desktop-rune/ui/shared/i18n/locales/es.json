@@ -54,21 +54,20 @@
       "activityPill": {
         "idle": "Actividad",
         "longCall": "{minutes} min en un paso",
+        "needYou": {
+          "many": "{count} te necesitan",
+          "one": "{count} te necesita",
+          "other": "{count} te necesitan"
+        },
         "openActivity": "{label}: abrir actividad",
         "statusCanceled": "Detenido",
         "statusDone": "Terminado",
         "statusError": "No se pudo terminar",
         "statusRunning": "Tarea en curso",
-        "statusWaiting": "En espera",
         "tasksInProgress": {
-          "many": "{count} tareas en curso",
-          "one": "{count} tarea en curso",
-          "other": "{count} tareas en curso"
-        },
-        "tasksPaused": {
-          "many": "{count} tareas en pausa",
-          "one": "{count} tarea en pausa",
-          "other": "{count} tareas en pausa"
+          "many": "{count} en marcha",
+          "one": "{count} en marcha",
+          "other": "{count} en marcha"
         }
       },
       "addMenu": {
@@ -5203,6 +5202,24 @@
         "failed": "fallida",
         "stopped": "detenida"
       },
+      "task": {
+        "andMore": {
+          "many": "{name} y {count} más",
+          "one": "{name} y {count} más",
+          "other": "{name} y {count} más"
+        },
+        "checksAt": "Vuelve a comprobar a las {time}",
+        "checksOn": "Vuelve a comprobar: {day}, {time}",
+        "checksSoon": "Vuelve a comprobar pronto",
+        "checksTomorrow": "Vuelve a comprobar mañana a las {time}",
+        "needsAnswer": "Necesita tu respuesta",
+        "needsDetails": "Necesita datos tuyos",
+        "runningCommand": "Ejecutando un comando",
+        "sleeping": "En reposo",
+        "waitingForHelper": "Esperando a su ayudante",
+        "watchingFor": "Atenta a {name}",
+        "working": "En marcha"
+      },
       "taskFallback": "Tarea",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5217,10 +5234,10 @@
       "nothingInProgress": "No hay nada en curso ahora",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "En pausa · {computer} está apagado",
-        "computerOff": "En pausa · su ordenador está apagado",
-        "usageLimit": "En pausa · límite de uso alcanzado",
-        "signIn": "En pausa · hay que iniciar sesión"
+        "computerOffNamed": "{computer} está apagado",
+        "computerOff": "Su ordenador está apagado",
+        "usageLimit": "Límite de uso alcanzado",
+        "signIn": "Hay que iniciar sesión"
       }
     },
     "notifications": {

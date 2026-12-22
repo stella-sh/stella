@@ -54,21 +54,20 @@
       "activityPill": {
         "idle": "פעילות",
         "longCall": "{minutes} דק׳ בשלב אחד",
+        "needYou": {
+          "one": "{count} מחכה לך",
+          "other": "{count} מחכים לך",
+          "two": "{count} מחכים לך"
+        },
         "openActivity": "{label} — פתח פעילות",
         "statusCanceled": "הופסק",
         "statusDone": "הסתיים",
         "statusError": "לא ניתן היה לסיים",
         "statusRunning": "משימה בתהליך",
-        "statusWaiting": "ממתין",
         "tasksInProgress": {
-          "one": "משימה {count} בתהליך",
-          "other": "{count} משימות בתהליך",
-          "two": "{count} משימות בתהליך"
-        },
-        "tasksPaused": {
-          "one": "משימה {count} מושהית",
-          "other": "{count} משימות מושהות",
-          "two": "{count} משימות מושהות"
+          "one": "{count} בעבודה",
+          "other": "{count} בעבודה",
+          "two": "{count} בעבודה"
         }
       },
       "addMenu": {
@@ -5222,6 +5221,24 @@
         "failed": "נכשלה",
         "stopped": "הופסקה"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} ועוד {count}",
+          "other": "{name} ועוד {count}",
+          "two": "{name} ועוד {count}"
+        },
+        "checksAt": "בודק שוב בשעה {time}",
+        "checksOn": "בודק שוב ב{day} בשעה {time}",
+        "checksSoon": "בודק שוב בקרוב",
+        "checksTomorrow": "בודק שוב מחר בשעה {time}",
+        "needsAnswer": "צריך את התשובה שלך",
+        "needsDetails": "צריך ממך פרטים",
+        "runningCommand": "מריץ פקודה",
+        "sleeping": "במנוחה",
+        "waitingForHelper": "ממתין לעוזר שלו",
+        "watchingFor": "עוקב אחרי {name}",
+        "working": "בעבודה"
+      },
       "taskFallback": "משימה",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5236,10 +5253,10 @@
       "nothingInProgress": "אין כרגע שום דבר בתהליך",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "מושהית · {computer} כבוי",
-        "computerOff": "מושהית · המחשב שלה כבוי",
-        "usageLimit": "מושהית · הגעתם למגבלת השימוש",
-        "signIn": "מושהית · נדרשת התחברות"
+        "computerOffNamed": "{computer} כבוי",
+        "computerOff": "המחשב שלה כבוי",
+        "usageLimit": "הגעתם למגבלת השימוש",
+        "signIn": "נדרשת התחברות"
       }
     },
     "notifications": {

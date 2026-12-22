@@ -54,21 +54,20 @@
       "activityPill": {
         "idle": "Atividade",
         "longCall": "{minutes} min em uma etapa",
+        "needYou": {
+          "many": "{count} precisam de você",
+          "one": "{count} precisa de você",
+          "other": "{count} precisam de você"
+        },
         "openActivity": "{label} — abrir atividade",
         "statusCanceled": "Parado",
         "statusDone": "Concluído",
         "statusError": "Não foi possível concluir",
         "statusRunning": "Tarefa em andamento",
-        "statusWaiting": "Aguardando",
         "tasksInProgress": {
-          "many": "{count} tarefas em andamento",
-          "one": "{count} tarefa em andamento",
-          "other": "{count} tarefas em andamento"
-        },
-        "tasksPaused": {
-          "many": "{count} tarefas pausadas",
-          "one": "{count} tarefa pausada",
-          "other": "{count} tarefas pausadas"
+          "many": "{count} em andamento",
+          "one": "{count} em andamento",
+          "other": "{count} em andamento"
         }
       },
       "addMenu": {
@@ -5203,6 +5202,24 @@
         "failed": "falhou",
         "stopped": "parada"
       },
+      "task": {
+        "andMore": {
+          "many": "{name} e mais {count}",
+          "one": "{name} e mais {count}",
+          "other": "{name} e mais {count}"
+        },
+        "checksAt": "Verifica de novo às {time}",
+        "checksOn": "Verifica de novo: {day}, {time}",
+        "checksSoon": "Verifica de novo em breve",
+        "checksTomorrow": "Verifica de novo amanhã às {time}",
+        "needsAnswer": "Precisa da sua resposta",
+        "needsDetails": "Precisa de informações suas",
+        "runningCommand": "Executando um comando",
+        "sleeping": "Em repouso",
+        "waitingForHelper": "Aguardando o próprio ajudante",
+        "watchingFor": "De olho em {name}",
+        "working": "Em andamento"
+      },
       "taskFallback": "Tarefa",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5217,10 +5234,10 @@
       "nothingInProgress": "Nada em andamento no momento",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Em pausa · {computer} está desligado",
-        "computerOff": "Em pausa · o computador dela está desligado",
-        "usageLimit": "Em pausa · limite de uso atingido",
-        "signIn": "Em pausa · é preciso fazer login"
+        "computerOffNamed": "{computer} está desligado",
+        "computerOff": "O computador dela está desligado",
+        "usageLimit": "Limite de uso atingido",
+        "signIn": "É preciso fazer login"
       }
     },
     "notifications": {

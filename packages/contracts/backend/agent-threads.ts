@@ -184,6 +184,9 @@ export type AgentThreadSummary = {
   status: string;
   attemptGeneration: number;
   resultJson?: string;
+  /** A running thread that has stopped between turns: what it waits for and what will wake it (agent-waiting's lines). */
+  waitingFor?: string;
+  wakers?: string[];
   /** A list preview only. Read agentThreads.get for the complete report. */
   resultDeferred?: true;
   errorMessage?: string;

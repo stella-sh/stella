@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Tevékenység",
         "longCall": "{minutes} perc egy lépésnél",
+        "needYou": {
+          "one": "{count} rád vár",
+          "other": "{count} rád vár"
+        },
         "openActivity": "{label} — tevékenység megnyitása",
         "statusCanceled": "Leállítva",
         "statusDone": "Befejezve",
         "statusError": "Nem sikerült befejezni",
         "statusRunning": "Feladat folyamatban",
-        "statusWaiting": "Várakozik",
         "tasksInProgress": {
-          "one": "{count} feladat folyamatban",
-          "other": "{count} feladat folyamatban"
-        },
-        "tasksPaused": {
-          "one": "{count} szüneteltetett feladat",
-          "other": "{count} szüneteltetett feladat"
+          "one": "{count} folyamatban",
+          "other": "{count} folyamatban"
         }
       },
       "addMenu": {
@@ -5179,6 +5178,23 @@
         "failed": "sikertelen",
         "stopped": "leállítva"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} és még {count}",
+          "other": "{name} és még {count}"
+        },
+        "checksAt": "Újra ellenőrzi: {time}",
+        "checksOn": "Újra ellenőrzi: {day}, {time}",
+        "checksSoon": "Hamarosan újra ellenőrzi",
+        "checksTomorrow": "Újra ellenőrzi holnap: {time}",
+        "needsAnswer": "A válaszodra vár",
+        "needsDetails": "Adatokra van szüksége tőled",
+        "runningCommand": "Parancsot futtat",
+        "sleeping": "Alszik",
+        "waitingForHelper": "A segítőjére vár",
+        "watchingFor": "Figyeli: {name}",
+        "working": "Folyamatban"
+      },
       "taskFallback": "Feladat",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5193,10 +5209,10 @@
       "nothingInProgress": "Jelenleg semmi sincs folyamatban",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Szüneteltetve · {computer} ki van kapcsolva",
-        "computerOff": "Szüneteltetve · a számítógépe ki van kapcsolva",
-        "usageLimit": "Szüneteltetve · elérte a használati korlátot",
-        "signIn": "Szüneteltetve · bejelentkezés szükséges"
+        "computerOffNamed": "{computer} ki van kapcsolva",
+        "computerOff": "A számítógépe ki van kapcsolva",
+        "usageLimit": "Elérte a használati korlátot",
+        "signIn": "Bejelentkezés szükséges"
       }
     },
     "notifications": {

@@ -54,27 +54,26 @@
       "activityPill": {
         "idle": "النشاط",
         "longCall": "{minutes} د على خطوة واحدة",
+        "needYou": {
+          "few": "تحتاجك: {count}",
+          "many": "تحتاجك: {count}",
+          "one": "تحتاجك: {count}",
+          "other": "تحتاجك: {count}",
+          "two": "تحتاجك: {count}",
+          "zero": "تحتاجك: {count}"
+        },
         "openActivity": "{label} — افتح النشاط",
         "statusCanceled": "متوقف",
         "statusDone": "انتهى",
         "statusError": "تعذّر الإنهاء",
         "statusRunning": "مهمة قيد التنفيذ",
-        "statusWaiting": "في الانتظار",
         "tasksInProgress": {
-          "few": "{count} مهام قيد التنفيذ",
-          "many": "{count} مهمة قيد التنفيذ",
-          "one": "{count} مهمة قيد التنفيذ",
-          "other": "{count} مهمة قيد التنفيذ",
-          "two": "{count} مهمتان قيد التنفيذ",
-          "zero": "{count} مهمة قيد التنفيذ"
-        },
-        "tasksPaused": {
-          "few": "{count} مهام متوقفة مؤقتًا",
-          "many": "{count} مهمة متوقفة مؤقتًا",
-          "one": "{count} مهمة متوقفة مؤقتًا",
-          "other": "{count} مهمة متوقفة مؤقتًا",
-          "two": "{count} مهمتان متوقفتان مؤقتًا",
-          "zero": "{count} مهمة متوقفة مؤقتًا"
+          "few": "{count} قيد العمل",
+          "many": "{count} قيد العمل",
+          "one": "{count} قيد العمل",
+          "other": "{count} قيد العمل",
+          "two": "{count} قيد العمل",
+          "zero": "{count} قيد العمل"
         }
       },
       "addMenu": {
@@ -5351,6 +5350,27 @@
         "failed": "فشلت",
         "stopped": "متوقفة"
       },
+      "task": {
+        "andMore": {
+          "few": "{name} و{count} أخرى",
+          "many": "{name} و{count} أخرى",
+          "one": "{name} و{count} أخرى",
+          "other": "{name} و{count} أخرى",
+          "two": "{name} و{count} أخرى",
+          "zero": "{name} و{count} أخرى"
+        },
+        "checksAt": "يتحقق مجددًا الساعة {time}",
+        "checksOn": "يتحقق مجددًا {day} الساعة {time}",
+        "checksSoon": "يتحقق مجددًا قريبًا",
+        "checksTomorrow": "يتحقق مجددًا غدًا الساعة {time}",
+        "needsAnswer": "يحتاج إلى إجابتك",
+        "needsDetails": "يحتاج إلى تفاصيل منك",
+        "runningCommand": "يشغّل أمرًا",
+        "sleeping": "في وضع السكون",
+        "waitingForHelper": "بانتظار مساعده",
+        "watchingFor": "يراقب {name}",
+        "working": "قيد العمل"
+      },
       "taskFallback": "مهمة",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5365,10 +5385,10 @@
       "nothingInProgress": "لا شيء قيد التنفيذ حاليًا",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "متوقفة مؤقتًا · {computer} مطفأ",
-        "computerOff": "متوقفة مؤقتًا · كمبيوترها مطفأ",
-        "usageLimit": "متوقفة مؤقتًا · تم بلوغ حد الاستخدام",
-        "signIn": "متوقفة مؤقتًا · تحتاج إلى تسجيل الدخول"
+        "computerOffNamed": "{computer} مطفأ",
+        "computerOff": "كمبيوترها مطفأ",
+        "usageLimit": "تم بلوغ حد الاستخدام",
+        "signIn": "تحتاج إلى تسجيل الدخول"
       }
     },
     "notifications": {

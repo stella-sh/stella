@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Etkinlik",
         "longCall": "Tek adımda {minutes} dk",
+        "needYou": {
+          "one": "{count} sizi bekliyor",
+          "other": "{count} sizi bekliyor"
+        },
         "openActivity": "{label} — etkinliği aç",
         "statusCanceled": "Durduruldu",
         "statusDone": "Tamamlandı",
         "statusError": "Tamamlanamadı",
         "statusRunning": "Görev sürüyor",
-        "statusWaiting": "Bekliyor",
         "tasksInProgress": {
-          "one": "{count} görev sürüyor",
-          "other": "{count} görev sürüyor"
-        },
-        "tasksPaused": {
-          "one": "{count} görev duraklatıldı",
-          "other": "{count} görev duraklatıldı"
+          "one": "{count} çalışıyor",
+          "other": "{count} çalışıyor"
         }
       },
       "addMenu": {
@@ -5179,6 +5178,23 @@
         "failed": "başarısız",
         "stopped": "durduruldu"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} ve {count} tane daha",
+          "other": "{name} ve {count} tane daha"
+        },
+        "checksAt": "Yeniden kontrol: {time}",
+        "checksOn": "Yeniden kontrol: {day} {time}",
+        "checksSoon": "Yakında yeniden kontrol edecek",
+        "checksTomorrow": "Yeniden kontrol: yarın {time}",
+        "needsAnswer": "Yanıtınız gerekiyor",
+        "needsDetails": "Sizden bilgi gerekiyor",
+        "runningCommand": "Komut çalıştırıyor",
+        "sleeping": "Uykuda",
+        "waitingForHelper": "Yardımcısını bekliyor",
+        "watchingFor": "İzliyor: {name}",
+        "working": "Çalışıyor"
+      },
       "taskFallback": "Görev",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5193,10 +5209,10 @@
       "nothingInProgress": "Şu anda süren bir şey yok",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Duraklatıldı · {computer} kapalı",
-        "computerOff": "Duraklatıldı · bilgisayarı kapalı",
-        "usageLimit": "Duraklatıldı · kullanım sınırına ulaşıldı",
-        "signIn": "Duraklatıldı · giriş yapılması gerekiyor"
+        "computerOffNamed": "{computer} kapalı",
+        "computerOff": "Bilgisayarı kapalı",
+        "usageLimit": "Kullanım sınırına ulaşıldı",
+        "signIn": "Giriş yapılması gerekiyor"
       }
     },
     "notifications": {

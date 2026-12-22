@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "गतिविधि",
         "longCall": "एक चरण पर {minutes} मिनट",
+        "needYou": {
+          "one": "{count} को आपकी ज़रूरत है",
+          "other": "{count} को आपकी ज़रूरत है"
+        },
         "openActivity": "{label} — गतिविधि खोलें",
         "statusCanceled": "रोका गया",
         "statusDone": "पूरा हुआ",
         "statusError": "पूरा नहीं हो सका",
         "statusRunning": "कार्य प्रगति पर",
-        "statusWaiting": "प्रतीक्षा में",
         "tasksInProgress": {
-          "one": "{count} कार्य प्रगति पर",
-          "other": "{count} कार्य प्रगति पर"
-        },
-        "tasksPaused": {
-          "one": "{count} कार्य रुका हुआ",
-          "other": "{count} कार्य रुके हुए"
+          "one": "{count} पर काम जारी",
+          "other": "{count} पर काम जारी"
         }
       },
       "addMenu": {
@@ -5179,6 +5178,23 @@
         "failed": "विफल",
         "stopped": "रोका गया"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} और {count} अन्य",
+          "other": "{name} और {count} अन्य"
+        },
+        "checksAt": "{time} पर फिर जाँचेगा",
+        "checksOn": "{day} को {time} पर फिर जाँचेगा",
+        "checksSoon": "जल्द फिर जाँचेगा",
+        "checksTomorrow": "कल {time} पर फिर जाँचेगा",
+        "needsAnswer": "आपका जवाब चाहिए",
+        "needsDetails": "आपसे जानकारी चाहिए",
+        "runningCommand": "कमांड चला रहा है",
+        "sleeping": "रुके हुए",
+        "waitingForHelper": "अपने सहायक का इंतज़ार",
+        "watchingFor": "{name} पर नज़र है",
+        "working": "काम जारी"
+      },
       "taskFallback": "कार्य",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5193,10 +5209,10 @@
       "nothingInProgress": "फ़िलहाल कुछ भी प्रगति पर नहीं है",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "रुका हुआ · {computer} बंद है",
-        "computerOff": "रुका हुआ · इसका कंप्यूटर बंद है",
-        "usageLimit": "रुका हुआ · उपयोग सीमा पूरी हो गई",
-        "signIn": "रुका हुआ · साइन इन चाहिए"
+        "computerOffNamed": "{computer} बंद है",
+        "computerOff": "इसका कंप्यूटर बंद है",
+        "usageLimit": "उपयोग सीमा पूरी हो गई",
+        "signIn": "साइन इन चाहिए"
       }
     },
     "notifications": {

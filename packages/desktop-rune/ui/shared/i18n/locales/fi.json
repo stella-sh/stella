@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Toiminta",
         "longCall": "{minutes} min yhdessä vaiheessa",
+        "needYou": {
+          "one": "{count} tarvitsee sinua",
+          "other": "{count} tarvitsee sinua"
+        },
         "openActivity": "{label} — avaa toiminta",
         "statusCanceled": "Pysäytetty",
         "statusDone": "Valmis",
         "statusError": "Ei voitu viimeistellä",
         "statusRunning": "Tehtävä käynnissä",
-        "statusWaiting": "Odottaa",
         "tasksInProgress": {
-          "one": "{count} tehtävä käynnissä",
-          "other": "{count} tehtävää käynnissä"
-        },
-        "tasksPaused": {
-          "one": "{count} tehtävä tauolla",
-          "other": "{count} tehtävää tauolla"
+          "one": "{count} työn alla",
+          "other": "{count} työn alla"
         }
       },
       "addMenu": {
@@ -5179,6 +5178,23 @@
         "failed": "epäonnistui",
         "stopped": "pysäytetty"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} ja {count} muuta",
+          "other": "{name} ja {count} muuta"
+        },
+        "checksAt": "Tarkistaa uudelleen klo {time}",
+        "checksOn": "Tarkistaa uudelleen {day} klo {time}",
+        "checksSoon": "Tarkistaa pian uudelleen",
+        "checksTomorrow": "Tarkistaa uudelleen huomenna klo {time}",
+        "needsAnswer": "Tarvitsee vastauksesi",
+        "needsDetails": "Tarvitsee tietoja sinulta",
+        "runningCommand": "Suorittaa komentoa",
+        "sleeping": "Lepää",
+        "waitingForHelper": "Odottaa apuriaan",
+        "watchingFor": "Seuraa: {name}",
+        "working": "Työn alla"
+      },
       "taskFallback": "Tehtävä",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5193,10 +5209,10 @@
       "nothingInProgress": "Mitään ei ole juuri nyt käynnissä",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Keskeytetty · {computer} on pois päältä",
-        "computerOff": "Keskeytetty · sen tietokone on pois päältä",
-        "usageLimit": "Keskeytetty · käyttöraja saavutettu",
-        "signIn": "Keskeytetty · kirjautuminen tarvitaan"
+        "computerOffNamed": "{computer} on pois päältä",
+        "computerOff": "Sen tietokone on pois päältä",
+        "usageLimit": "Käyttöraja saavutettu",
+        "signIn": "Kirjautuminen tarvitaan"
       }
     },
     "notifications": {

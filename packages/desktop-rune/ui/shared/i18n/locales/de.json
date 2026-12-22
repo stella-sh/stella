@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Aktivität",
         "longCall": "{minutes} Min. bei einem Schritt",
+        "needYou": {
+          "one": "{count} braucht dich",
+          "other": "{count} brauchen dich"
+        },
         "openActivity": "{label} — Aktivität öffnen",
         "statusCanceled": "Gestoppt",
         "statusDone": "Fertig",
         "statusError": "Konnte nicht abgeschlossen werden",
         "statusRunning": "Aufgabe läuft",
-        "statusWaiting": "Wartet",
         "tasksInProgress": {
-          "one": "{count} Aufgabe läuft",
-          "other": "{count} Aufgaben laufen"
-        },
-        "tasksPaused": {
-          "one": "{count} Aufgabe pausiert",
-          "other": "{count} Aufgaben pausiert"
+          "one": "{count} in Arbeit",
+          "other": "{count} in Arbeit"
         }
       },
       "addMenu": {
@@ -5179,6 +5178,23 @@
         "failed": "fehlgeschlagen",
         "stopped": "gestoppt"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} und {count} weitere",
+          "other": "{name} und {count} weitere"
+        },
+        "checksAt": "Prüft wieder um {time}",
+        "checksOn": "Prüft wieder {day} um {time}",
+        "checksSoon": "Prüft bald wieder",
+        "checksTomorrow": "Prüft wieder morgen um {time}",
+        "needsAnswer": "Braucht deine Antwort",
+        "needsDetails": "Braucht Angaben von dir",
+        "runningCommand": "Führt einen Befehl aus",
+        "sleeping": "Schläft",
+        "waitingForHelper": "Wartet auf den eigenen Helfer",
+        "watchingFor": "Achtet auf {name}",
+        "working": "In Arbeit"
+      },
       "taskFallback": "Aufgabe",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5193,10 +5209,10 @@
       "nothingInProgress": "Derzeit läuft nichts",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Pausiert · {computer} ist aus",
-        "computerOff": "Pausiert · der zugehörige Computer ist aus",
-        "usageLimit": "Pausiert · Nutzungslimit erreicht",
-        "signIn": "Pausiert · Anmeldung nötig"
+        "computerOffNamed": "{computer} ist aus",
+        "computerOff": "Der zugehörige Computer ist aus",
+        "usageLimit": "Nutzungslimit erreicht",
+        "signIn": "Anmeldung nötig"
       }
     },
     "notifications": {
