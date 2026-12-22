@@ -74,6 +74,7 @@ fn fetch_to(url: &str, dest: &Path, keep: bool, watch: Watch) -> Result<(), Stri
         }
         let o = child.wait_with_output().map_err(|e| format!("curl could not run: {e}"))?;
         if o.status.success() {
+            watch(size_of(dest), false);
             return Ok(());
         }
         let code = o.status.code().unwrap_or(-1);

@@ -51,7 +51,7 @@ impl Ui {
         }
         Ui { lui, shown: false, available }
     }
-    fn set(&self, phase: c_int, status: &str, reason: &str, title: &str, progress: (f64, f64), output: &[String], known_good: bool) {
+    fn set(&self, phase: c_int, status: &str, reason: &str, title: &str, progress: (f64, f64), output: &[String], known_good: bool, recovery: bool) {
         if !self.available {
             return;
         }
@@ -67,7 +67,7 @@ impl Ui {
             version: ve.as_ptr(),
             progress: progress.0,
             progress_to: progress.1,
-            offer_recovery: (phase == LUI_FAILED) as c_int,
+            offer_recovery: recovery as c_int,
             can_repair: 0,
             has_known_good: known_good as c_int,
             output: if out_p.is_empty() { std::ptr::null() } else { out_p.as_ptr() },
@@ -82,11 +82,11 @@ impl Ui {
         crate::platform::window::invalidate();
     }
     pub fn progress(&self, status: &str, from: f64, to: f64) {
-        self.set(LUI_STARTING, status, "", "", (from, to), &[], false);
+        self.set(LUI_STARTING, status, "", "", (from, to), &[], false, false);
         self.show(false);
     }
     pub fn running(&mut self) {
-        self.set(LUI_RUNNING, "", "", "", (1.0, 1.0), &[], false);
+        self.set(LUI_RUNNING, "", "", "", (1.0, 1.0), &[], false, false);
         self.hide();
     }
     pub fn show(&self, focus: bool) {
@@ -104,12 +104,19 @@ impl Ui {
     }
     /// The failure window: Start again, go back, reinstall, or shut down.
     pub fn fail(&mut self, title: &str, reason: &str, output: &[String], known_good: bool) -> Answer {
+        self.fail_with(title, reason, output, known_good, true)
+    }
+    /// A first install that failed: there is nothing to go back to or repair, so its button is Try again.
+    pub fn install_failed(&mut self, title: &str, reason: &str, output: &[String]) -> Answer {
+        self.fail_with(title, reason, output, false, false)
+    }
+    fn fail_with(&mut self, title: &str, reason: &str, output: &[String], known_good: bool, recovery: bool) -> Answer {
         if !self.available {
             return Answer::Quit;
         }
         *ANSWER.lock().unwrap_or_else(|e| e.into_inner()) = None;
         WAITING.store(true, Ordering::SeqCst);
-        self.set(LUI_FAILED, "", reason, title, (0.0, 0.0), output, known_good);
+        self.set(LUI_FAILED, "", reason, title, (0.0, 0.0), output, known_good, recovery);
         SHOWN.store(false, Ordering::SeqCst);
         self.show(true);
         let answer = loop {

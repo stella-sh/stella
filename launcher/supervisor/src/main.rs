@@ -231,6 +231,9 @@ fn prepare_launch(ctx: &mut Ctx, s: &Slots) -> Result<Launch, String> {
         install::link_release(&dir)?;
     }
     setup::step("bun");
+    if setup::active(setup::Stage::Install) {
+        ctx.ui.progress("Downloading Stella…", 0.38, 0.60);
+    }
     let bun = install::ensure_bun(ctx, &dir)?;
     // The checkout slot changes under Stella's own updates; published release slots arrive installed.
     if s.active_path == "app" {
@@ -522,6 +525,11 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
     Err(format!("{} (every version this install can start has failed)", out.reason))
 }
 
+/// The window has room for two lines; the error itself is under Details.
+fn download_interrupted(ctx: &mut Ctx, e: String) -> ui::Answer {
+    ctx.ui.install_failed("The download was interrupted", "Check your internet connection, then try again. The download will carry on.", &[e])
+}
+
 fn launcher_run(ctx: &mut Ctx) -> i32 {
     hand_over_download_source(&ctx.paths);
     updater::start(ctx);
@@ -539,7 +547,7 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
         if ctx.opts.self_test || !ctx.ui.available {
             return 1;
         }
-        return match ctx.ui.fail("Stella couldn't be installed", cpu::UNSUPPORTED, &[], false) {
+        return match ctx.ui.install_failed("Stella couldn't be installed", cpu::UNSUPPORTED, &[]) {
             ui::Answer::Quit => 1,
             _ => launcher_run(ctx),
         };
@@ -561,12 +569,12 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
             if ctx.opts.self_test || !ctx.ui.available {
                 return 1;
             }
-            let (title, why) = if install::connection_failed(&e) {
-                ("The download was interrupted", format!("Check your internet connection, then try again. Stella carries on from where the download stopped. If it keeps stopping, try another network.\n\n{e}"))
+            let answer = if install::connection_failed(&e) {
+                download_interrupted(ctx, e)
             } else {
-                ("Stella couldn't be installed", e)
+                ctx.ui.install_failed("Stella couldn't be installed", &e, &[])
             };
-            return match ctx.ui.fail(title, &why, &[], false) {
+            return match answer {
                 ui::Answer::Quit => 1,
                 _ => launcher_run(ctx),
             };
@@ -606,6 +614,19 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
             Ok(l) => l,
             Err(e) => {
                 log!("supervisor: {} can't start: {e}", short(&s.active));
+                // A first install whose connection failed on the way to bun or the engine: nothing is wrong with this
+                // version and there is no other to go back to, so it isn't the ladder's.
+                if install::connection_failed(&e) && s.known_good.is_none() && ctx.trial.is_none() && !ctx.opts.self_test && ctx.ui.available {
+                    let installing = setup::active(setup::Stage::Install);
+                    setup::end(setup::Stage::Install, Some("failed"), Some(&e));
+                    if download_interrupted(ctx, e) == ui::Answer::Quit {
+                        return 1;
+                    }
+                    if installing {
+                        setup::begin(setup::Stage::Install, "bun");
+                    }
+                    continue;
+                }
                 let out = Outcome { kind: Kind::Failed, reason: e, detail: String::new(), termination: "not-startable".into(), phase: "none".into(), ready: false, stable: false, since_ready: 0.0, output: vec![], shutdown: false };
                 trial::give_up(ctx, &out.reason);
                 if let Err(why) = step_down(ctx, &s, &out) {
