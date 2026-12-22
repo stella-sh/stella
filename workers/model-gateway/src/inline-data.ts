@@ -111,6 +111,43 @@ export const holdsMarkerPrefix = (value: unknown): boolean => {
   return false;
 };
 
+/**
+ * Whether any object key contains `INLINE_DATA_MARKER_PREFIX`, or any string value contains
+ * `INLINE_DATA_MARKER_PREFIX` beyond the exact `allowedDataUrlCounts` lifted from `body`. Checked
+ * on parsed JSON so escaped marker prefixes (e.g. `\u0053tellaInlineData`) are caught too.
+ */
+export const holdsUnexpectedMarkerPrefix = (
+  value: unknown,
+  allowedDataUrlCounts: ReadonlyMap<string, number>,
+): boolean => {
+  const remaining = new Map<string, number>(allowedDataUrlCounts);
+  const walk = (node: unknown): boolean => {
+    if (typeof node === "string") {
+      if (!node.includes(INLINE_DATA_MARKER_PREFIX)) return false;
+      const count = remaining.get(node) ?? 0;
+      if (count <= 0) return true;
+      remaining.set(node, count - 1);
+      return false;
+    }
+    if (!node || typeof node !== "object") return false;
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        if (walk(item)) return true;
+      }
+      return false;
+    }
+    for (const key in node as Record<string, unknown>) {
+      if (
+        key.includes(INLINE_DATA_MARKER_PREFIX) ||
+        walk((node as Record<string, unknown>)[key])
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return walk(value);
+};
 export const containsMarkerPrefix = (bytes: Uint8Array): boolean => {
   const first = PREFIX_BYTES[0]!;
   let at = bytes.indexOf(first);
@@ -131,6 +168,8 @@ export type LiftedBody = {
   text(): Uint8Array;
   /** Each distinct marker with its payload's byte length. */
   items: Array<[marker: string, byteLength: number]>;
+  /** Exact data URLs produced by lifting (data:<mime>;base64,<marker>) with occurrence counts. */
+  allowedDataUrlCounts: ReadonlyMap<string, number>;
   /** The payload of a marker, read from the original body in small chunks. */
   open(marker: string): ReadableStream<Uint8Array> | null;
   /** A copy of bytes [start, end) of a marker's payload, or null for an unknown marker or a range outside it. */
@@ -148,10 +187,14 @@ export const liftInlineData = async (body: Uint8Array): Promise<LiftedBody | nul
     ),
   );
   const byMarker = new Map<string, InlineDataSpan>();
+  const allowedDataUrlCounts = new Map<string, number>();
   let lifted = 0;
   spans.forEach((span, index) => {
+    const marker = markers[index]!;
     lifted += span.end - span.start - MARKER_LENGTH;
-    byMarker.set(markers[index]!, span);
+    byMarker.set(marker, span);
+    const dataUrl = `data:${span.mime};base64,${marker}`;
+    allowedDataUrlCounts.set(dataUrl, (allowedDataUrlCounts.get(dataUrl) ?? 0) + 1);
   });
   const markerBytes = markers.map(ascii);
   const textBytes = body.byteLength - lifted;
@@ -173,6 +216,7 @@ export const liftInlineData = async (body: Uint8Array): Promise<LiftedBody | nul
     textBytes,
     text,
     items: [...byMarker].map(([marker, span]) => [marker, span.end - span.start]),
+    allowedDataUrlCounts,
     open: (marker) => {
       const span = byMarker.get(marker);
       return span ? chunked(body, span.start, span.end) : null;
@@ -413,4 +457,213 @@ const pump = async (pieces: Array<Uint8Array | Item>, writable: WritableStream<U
     await reader?.cancel(error).catch(() => undefined);
     await writer.abort(error).catch(() => undefined);
   }
+};
+
+export const inlineDataSourceFromPayloads = (
+  payloads: ReadonlyMap<string, Uint8Array>,
+): InlineDataSource => ({
+  markerFree: true,
+  items: [...payloads].map(([marker, bytes]) => [marker, bytes.byteLength]),
+  read: async (marker: string): Promise<ReadableStream<Uint8Array>> => {
+    const bytes = payloads.get(marker);
+    if (!bytes) throw new Error(`Missing inline data for ${marker}.`);
+    return chunked(bytes, 0, bytes.byteLength);
+  },
+  readSlice: async (marker: string, start: number, end: number): Promise<Uint8Array> => {
+    const bytes = payloads.get(marker);
+    if (
+      !bytes ||
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < 0 ||
+      end > bytes.byteLength ||
+      end - start > INLINE_DATA_SLICE_BYTES ||
+      end <= start
+    ) {
+      throw new Error(`Invalid inline data slice for ${marker}.`);
+    }
+    return start === 0 && end === bytes.byteLength ? bytes : bytes.subarray(start, end);
+  },
+});
+
+const raceAbort = <T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> => {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    promise.then(disposeRpcResult, () => undefined);
+    return Promise.reject(signal.reason ?? new Error("Aborted"));
+  }
+  return new Promise<T>((resolve, reject) => {
+    let aborted = false;
+    const onAbort = () => {
+      aborted = true;
+      reject(signal.reason ?? new Error("Aborted"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        if (aborted) disposeRpcResult(value);
+        else resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        if (!aborted) reject(error);
+      },
+    );
+  });
+};
+
+const readStreamExact = async (
+  stream: ReadableStream<Uint8Array>,
+  expectedBytes: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array | null> => {
+  const reader = stream.getReader();
+  const out = new Uint8Array(expectedBytes);
+  let offset = 0;
+  try {
+    while (true) {
+      const next = await raceAbort(reader.read(), signal);
+      if (next.done) break;
+      const chunk = next.value;
+      if (offset + chunk.byteLength > expectedBytes) return null;
+      out.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return offset === expectedBytes ? out : null;
+  } catch {
+    return null;
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    disposeRpcResult(stream);
+  }
+};
+
+/**
+ * Bounded reader for new delta pictures (<= remaining byte ceiling, skipping markers already
+ * cached in the snapshot). Disposes any RPC stream and aborts promptly on signal/timeout.
+ */
+export const readInlineDataPayloads = async (
+  source: InlineDataSource,
+  options: { skipMarkers?: ReadonlySet<string>; maxBytes: number; signal?: AbortSignal },
+): Promise<Map<string, Uint8Array> | null> => {
+  if (!source.markerFree || !source.read) return null;
+  const payloads = new Map<string, Uint8Array>();
+  let totalRead = 0;
+  for (const [marker, byteLength] of source.items) {
+    if (options.skipMarkers?.has(marker) || payloads.has(marker)) continue;
+    if (!Number.isSafeInteger(byteLength) || byteLength <= 0) return null;
+    if (totalRead + byteLength > options.maxBytes) return null;
+    if (options.signal?.aborted) return null;
+    try {
+      let bytes: Uint8Array | null;
+      if (source.readSlice && byteLength <= INLINE_DATA_SLICE_BYTES) {
+        bytes = await raceAbort(source.readSlice(marker, 0, byteLength), options.signal);
+        if (bytes.byteLength !== byteLength) return null;
+      } else {
+        const stream = await raceAbort(source.read(marker), options.signal);
+        bytes = await readStreamExact(stream, byteLength, options.signal);
+        if (!bytes) return null;
+      }
+      payloads.set(marker, bytes);
+      totalRead += byteLength;
+    } catch {
+      return null;
+    }
+  }
+  return payloads;
+};
+
+export type PassiveInlineDataCapture = {
+  recordSlice(marker: string, bytes: Uint8Array): void;
+  beginStream(marker: string, expectedBytes: number): boolean;
+  commitStream(marker: string, bytes: Uint8Array): void;
+  abortStream(marker: string): void;
+  takeComplete(): Map<string, Uint8Array> | null;
+  release(): void;
+};
+
+/**
+ * Passively tees lifted payloads while `InlineDataTable` streams the request upstream.
+ * Never triggers post-answer reads: `takeCapturedPayloads()` is 100% synchronous and returns
+ * null if any item was not streamed completely during upstream dispatch.
+ */
+export const teeInlineDataSource = (
+  source: InlineDataSource,
+  capture: PassiveInlineDataCapture,
+): { source: InlineDataSource; takeCapturedPayloads(): Map<string, Uint8Array> | null } => {
+  if (!source.markerFree || !source.read) {
+    return { source, takeCapturedPayloads: () => null };
+  }
+  const expectedLengths = new Map<string, number>(source.items);
+  const origRead = source.read;
+  const origReadSlice = source.readSlice;
+  const wrappedSource: InlineDataSource = {
+    ...source,
+    read: async (marker: string): Promise<ReadableStream<Uint8Array>> => {
+      const rpcStream = await origRead(marker);
+      const expected = expectedLengths.get(marker);
+      if (expected === undefined || !capture.beginStream(marker, expected)) {
+        return rpcStream;
+      }
+      const reader = rpcStream.getReader();
+      const buf = new Uint8Array(expected);
+      let offset = 0;
+      let overflow = false;
+      let finished = false;
+      const cleanup = (commit: boolean): void => {
+        if (finished) return;
+        finished = true;
+        if (commit && !overflow && offset === expected) capture.commitStream(marker, buf);
+        else capture.abortStream(marker);
+        disposeRpcResult(rpcStream);
+      };
+      return new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          try {
+            const next = await reader.read();
+            if (next.done) {
+              cleanup(true);
+              controller.close();
+              return;
+            }
+            const chunk = next.value;
+            if (!overflow) {
+              if (offset + chunk.byteLength > expected) {
+                overflow = true;
+                capture.abortStream(marker);
+              } else {
+                buf.set(chunk, offset);
+                offset += chunk.byteLength;
+              }
+            }
+            controller.enqueue(chunk);
+          } catch (error) {
+            cleanup(false);
+            controller.error(error);
+          }
+        },
+        async cancel(reason) {
+          await reader.cancel(reason).catch(() => undefined);
+          cleanup(false);
+        },
+      });
+    },
+    ...(origReadSlice
+      ? {
+          readSlice: async (marker: string, start: number, end: number): Promise<Uint8Array> => {
+            const bytes = await origReadSlice(marker, start, end);
+            const expected = expectedLengths.get(marker);
+            if (start === 0 && expected !== undefined && end === expected && bytes.byteLength === expected) {
+              capture.recordSlice(marker, bytes);
+            }
+            return bytes;
+          },
+        }
+      : {}),
+  };
+  return {
+    source: wrappedSource,
+    takeCapturedPayloads: () => capture.takeComplete(),
+  };
 };

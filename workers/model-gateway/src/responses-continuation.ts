@@ -1,7 +1,8 @@
 import { registerParsePressureListener } from "./relay-body.js";
 
-export const MAX_CONTINUATION_ENTRY_BYTES = 768 * 1024;
+export const MAX_CONTINUATION_ENTRY_BYTES = 832 * 1024;
 export const MAX_ISOLATE_CONTINUATION_BYTES = 8 * 1024 * 1024;
+export const MAX_INFLIGHT_CONTINUATION_IMAGE_BYTES = 8 * 1024 * 1024;
 export const CONTINUATION_TTL_MS = 10 * 60_000;
 
 const encoder = new TextEncoder();
@@ -12,6 +13,7 @@ type StoredContinuation = {
   ownerId: string;
   baseSettingsBytes: Uint8Array;
   itemsBytes: Uint8Array;
+  inlinePayloads: ReadonlyMap<string, Uint8Array>;
   byteLength: number;
   expiresAt: number;
 };
@@ -19,6 +21,7 @@ type StoredContinuation = {
 export type ContinuationSnapshot = {
   baseSettingsBytes: Uint8Array;
   itemsBytes: Uint8Array;
+  inlinePayloads: ReadonlyMap<string, Uint8Array>;
 };
 
 export type ResponsesContinuationCache = {
@@ -30,15 +33,167 @@ export type ResponsesContinuationCache = {
     baseSettingsBytes: Uint8Array,
     itemsBytes: Uint8Array,
     now: number,
+    inlinePayloads?: ReadonlyMap<string, Uint8Array>,
   ): boolean;
   evictOwner(ownerId: string): void;
   evictAll(): void;
   byteLength(): number;
 };
 
-// Shared across all OwnerRelayGate instances in the isolate so the 8 MB cap is global per isolate.
+export type InflightImageCapture = {
+  recordSlice(marker: string, bytes: Uint8Array): void;
+  beginStream(marker: string, expectedBytes: number): boolean;
+  commitStream(marker: string, bytes: Uint8Array): void;
+  abortStream(marker: string): void;
+  takeComplete(): Map<string, Uint8Array> | null;
+  release(): void;
+};
+
+// Shared across all OwnerRelayGate instances in the isolate so both the 8 MiB stored cap and
+// the 8 MiB in-flight image cap are global per isolate.
 const isolateEntries = new Map<string, StoredContinuation>();
 let isolateBytes = 0;
+
+let pinnedInflightImageBytes = 0;
+let capturedInflightImageBytes = 0;
+const activeCaptures = new Set<() => void>();
+
+export const inflightContinuationImageBytes = (): {
+  pinnedBytes: number;
+  capturedBytes: number;
+  totalBytes: number;
+} => ({
+  pinnedBytes: pinnedInflightImageBytes,
+  capturedBytes: capturedInflightImageBytes,
+  totalBytes: pinnedInflightImageBytes + capturedInflightImageBytes,
+});
+
+const dropAllCapturedInflightImages = (): void => {
+  for (const drop of [...activeCaptures]) {
+    try {
+      drop();
+    } catch {
+      // Best-effort drop under pressure.
+    }
+  }
+};
+
+export const acquirePinnedInflightImageBytes = (bytes: number): (() => void) | null => {
+  if (bytes <= 0) return () => undefined;
+  if (bytes > MAX_INFLIGHT_CONTINUATION_IMAGE_BYTES) return null;
+  if (pinnedInflightImageBytes + capturedInflightImageBytes + bytes > MAX_INFLIGHT_CONTINUATION_IMAGE_BYTES) {
+    dropAllCapturedInflightImages();
+  }
+  if (pinnedInflightImageBytes + capturedInflightImageBytes + bytes > MAX_INFLIGHT_CONTINUATION_IMAGE_BYTES) {
+    return null;
+  }
+  pinnedInflightImageBytes += bytes;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    pinnedInflightImageBytes = Math.max(0, pinnedInflightImageBytes - bytes);
+  };
+};
+
+export const createInflightImageCapture = (
+  expectedItems: ReadonlyArray<readonly [string, number]>,
+): InflightImageCapture => {
+  const expectedLengths = new Map<string, number>();
+  let dropped = false;
+  for (const [marker, byteLength] of expectedItems) {
+    if (!Number.isSafeInteger(byteLength) || byteLength <= 0) {
+      dropped = true;
+      break;
+    }
+    expectedLengths.set(marker, byteLength);
+  }
+  if (expectedLengths.size === 0) dropped = true;
+
+  const captured = new Map<string, Uint8Array>();
+  const reservedStreams = new Map<string, number>();
+  let heldBytes = 0;
+
+  const drop = (): void => {
+    if (dropped && heldBytes === 0) return;
+    dropped = true;
+    activeCaptures.delete(drop);
+    captured.clear();
+    reservedStreams.clear();
+    if (heldBytes > 0) {
+      capturedInflightImageBytes = Math.max(0, capturedInflightImageBytes - heldBytes);
+      heldBytes = 0;
+    }
+  };
+
+  if (!dropped) activeCaptures.add(drop);
+
+  const reserve = (bytes: number): boolean => {
+    if (dropped || bytes <= 0) return false;
+    if (pinnedInflightImageBytes + capturedInflightImageBytes + bytes > MAX_INFLIGHT_CONTINUATION_IMAGE_BYTES) {
+      drop();
+      return false;
+    }
+    capturedInflightImageBytes += bytes;
+    heldBytes += bytes;
+    return true;
+  };
+
+  return {
+    recordSlice(marker, bytes) {
+      if (dropped) return;
+      const expected = expectedLengths.get(marker);
+      if (expected === undefined || bytes.byteLength !== expected) return;
+      if (captured.has(marker) || reservedStreams.has(marker)) return;
+      if (!reserve(expected)) return;
+      captured.set(marker, bytes);
+    },
+
+    beginStream(marker, expectedBytes) {
+      if (dropped) return false;
+      const expected = expectedLengths.get(marker);
+      if (expected === undefined || expected !== expectedBytes) return false;
+      if (captured.has(marker) || reservedStreams.has(marker)) return false;
+      if (!reserve(expected)) return false;
+      reservedStreams.set(marker, expected);
+      return true;
+    },
+
+    commitStream(marker, bytes) {
+      const reserved = reservedStreams.get(marker);
+      if (reserved === undefined) return;
+      reservedStreams.delete(marker);
+      if (dropped || bytes.byteLength !== reserved) {
+        capturedInflightImageBytes = Math.max(0, capturedInflightImageBytes - reserved);
+        heldBytes = Math.max(0, heldBytes - reserved);
+        if (!dropped) drop();
+        return;
+      }
+      captured.set(marker, bytes);
+    },
+
+    abortStream(marker) {
+      const reserved = reservedStreams.get(marker);
+      if (reserved === undefined) return;
+      reservedStreams.delete(marker);
+      capturedInflightImageBytes = Math.max(0, capturedInflightImageBytes - reserved);
+      heldBytes = Math.max(0, heldBytes - reserved);
+    },
+
+    takeComplete() {
+      if (dropped || expectedLengths.size === 0) return null;
+      for (const [marker, expected] of expectedLengths) {
+        const bytes = captured.get(marker);
+        if (!bytes || bytes.byteLength !== expected) return null;
+      }
+      return new Map(captured);
+    },
+
+    release() {
+      drop();
+    },
+  };
+};
 
 const deleteEntry = (key: string): void => {
   const existing = isolateEntries.get(key);
@@ -50,6 +205,7 @@ const deleteEntry = (key: string): void => {
 export const evictAllContinuationEntries = (): void => {
   isolateEntries.clear();
   isolateBytes = 0;
+  dropAllCapturedInflightImages();
 };
 
 registerParsePressureListener(evictAllContinuationEntries);
@@ -78,11 +234,24 @@ export const createResponsesContinuationCache = (): ResponsesContinuationCache =
     return {
       baseSettingsBytes: entry.baseSettingsBytes,
       itemsBytes: entry.itemsBytes,
+      inlinePayloads: entry.inlinePayloads,
     };
   },
 
-  setFromEncoded(ownerId, generation, responseId, baseSettingsBytes, itemsBytes, now) {
-    const byteLength = baseSettingsBytes.byteLength + itemsBytes.byteLength;
+  setFromEncoded(ownerId, generation, responseId, baseSettingsBytes, itemsBytes, now, inlinePayloads) {
+    const keptPayloads = new Map<string, Uint8Array>();
+    let payloadBytes = 0;
+    if (inlinePayloads && inlinePayloads.size > 0) {
+      for (const [marker, bytes] of inlinePayloads) {
+        if (keptPayloads.has(marker)) continue;
+        const markerBytes = encoder.encode(marker);
+        if (containsBytes(baseSettingsBytes, markerBytes) || containsBytes(itemsBytes, markerBytes)) {
+          keptPayloads.set(marker, bytes);
+          payloadBytes += bytes.byteLength;
+        }
+      }
+    }
+    const byteLength = baseSettingsBytes.byteLength + itemsBytes.byteLength + payloadBytes;
     if (byteLength > MAX_CONTINUATION_ENTRY_BYTES) return false;
     pruneExpired(now);
     const key = cacheKey(ownerId, generation, responseId);
@@ -98,6 +267,7 @@ export const createResponsesContinuationCache = (): ResponsesContinuationCache =
       ownerId,
       baseSettingsBytes,
       itemsBytes,
+      inlinePayloads: keptPayloads,
       byteLength,
       expiresAt: now + CONTINUATION_TTL_MS,
     });
