@@ -43,7 +43,7 @@ const EXAMPLES: Record<string, string> = {
 };
 
 const NOTES: Record<string, string> = {
-  Choices: "Wrapping buttons. The pressed option stays marked (saved with the message, on every device); pressing another moves it. onPick receives the pressed option; a reply is sent only if you explicitly call stella.send. Pass selected to own the mark yourself.",
+  Choices: "Fills the width: a few short options side by side, more or longer ones as a list. The pressed option stays marked (saved with the message, on every device); pressing another moves it. onPick receives the pressed option; a reply is sent only if you explicitly call stella.send. Pass selected to own the mark yourself.",
   Checklist: "Checked labels are saved with the message. Use unique items and one stable id per list.",
   Cards: "One to four things side by side, stacked when narrow. An item is [name, value, note, tone] or {name,value,note,tone,icon}; the value stands out. tone (good, warn, bad) colours the value.",
   List: "Things down the page with hairlines between. Same items as Cards; the value sits at the right edge.",
