@@ -8,6 +8,7 @@ import { GESTURE_MS, INLINE_VIEW_METHODS, OWNER_ONLY_METHODS, VIEW_GESTURE_RULES
 import { isRuneGameSource, isRuneViewSource, runeGameBundle, type RuneGameBundle } from "./rune-source";
 import {
   VIEW_LIMITS,
+  isComputeLimitExit,
   VIEW_PROTOCOL,
   VIEW_CALL_METHODS,
   type ViewCallMethod,
@@ -703,7 +704,7 @@ export class ViewSession {
     return hooks;
   }
 
-  private async start(view: CompiledView, restore?: ViewHookState) {
+  private async start(view: CompiledView, restore?: ViewHookState, sliceMs: number = VIEW_LIMITS.sliceBudgetMs) {
     const token = ++this.runToken;
     const previous = this.run;
     this.run = null;
@@ -738,6 +739,7 @@ export class ViewSession {
       ...(this.options.memoCheck ? { memoCheck: true } : {}),
     };
     let firstTree = true;
+    const startedAt = this.options.now();
     this.runRendered = false;
     this.runPaused = false;
     try {
@@ -756,6 +758,13 @@ export class ViewSession {
             if (token !== this.runToken) return;
             this.run = null;
             if (exit.kind === "failed" && firstTree && this.retryFresh()) return;
+            // The limit stops a view that never lets go. Before anything drew it can't tell one from a drawing this
+            // computer was too slow for, so the view starts once more with far longer; one that hangs is stopped there.
+            if (exit.kind === "failed" && firstTree && sliceMs < VIEW_LIMITS.firstDrawRetrySliceMs && isComputeLimitExit(exit.message)) {
+              this.log("warn", `run: ${exit.message} before it drew; ${Math.round(this.options.now() - startedAt)} ms after it started; starting it again with ${VIEW_LIMITS.firstDrawRetrySliceMs} ms`);
+              void this.start(view, restore, VIEW_LIMITS.firstDrawRetrySliceMs);
+              return;
+            }
             if (exit.kind === "failed") this.publish({ status: "failed", problem: problemOf("run", exit.message ?? "The view stopped", undefined, view) });
             // A run that ends before its first tree would leave the view loading forever, with nothing drawn and nothing said.
             else if (firstTree) this.publish({ status: "failed", problem: { phase: "run", message: "The view ended before it drew anything" } });
@@ -763,7 +772,7 @@ export class ViewSession {
           },
           warning: (message) => this.log("warn", message),
         },
-        { sliceMs: VIEW_LIMITS.sliceBudgetMs, heapBytes: VIEW_LIMITS.maxHeapBytes, preludeBytes: view.headBytes, maxProgramBytes: VIEW_LIMITS.maxProgramBytes, head: { key: view.headKey, length: view.headLength } },
+        { sliceMs, heapBytes: VIEW_LIMITS.maxHeapBytes, preludeBytes: view.headBytes, maxProgramBytes: VIEW_LIMITS.maxProgramBytes, head: { key: view.headKey, length: view.headLength } },
       );
       if (token !== this.runToken) {
         run.stop();

@@ -25,7 +25,9 @@ import { UserAskRecordCard } from "./UserAskRecordCard";
 import { panelSurface } from "./surfaces";
 import { isViewFile } from "../views/ViewTabContent";
 import { viewLiveKey } from "@stella/views/paths";
+import { isDispatchedMessageId } from "@stella/contracts/turn-plane/turn-start";
 import {
+  ChatAskedElsewhereContext,
   ChatColumnWidthContext,
   ChatRowHydrationContext,
   ChatRowIdContext,
@@ -403,6 +405,10 @@ export const ChatTimeline = memo(function ChatTimeline({
     return out;
   }, [askRecords, hasOlderEvents, indicator, newerPending, pending, rows, tailPulledUp]);
   const lastMessageId = rows.length > 0 ? rows[rows.length - 1]!.id : null;
+  const askedElsewhere = useMemo(() => {
+    const asked = rows.findLast((row) => row.kind === "user" && !row.hidden);
+    return asked !== undefined && isDispatchedMessageId(asked.id);
+  }, [rows]);
   const latestMediaRowId = useMemo(() => {
     for (let index = rows.length - 1; index >= 0; index -= 1) {
       const row = rows[index];
@@ -774,6 +780,7 @@ export const ChatTimeline = memo(function ChatTimeline({
       <ChatRowHydrationContext.Provider value={rowHydration}>
         <ChatRowVisibilityContext.Provider value={rowVisibility}>
           <ChatColumnWidthContext.Provider value={columnWidthStore}>
+          <ChatAskedElsewhereContext.Provider value={askedElsewhere}>
           {viewport(
             <>
               {(isLoadingOlder && hasOlderEvents) || olderPending ? (
@@ -814,6 +821,7 @@ export const ChatTimeline = memo(function ChatTimeline({
             </>,
           )}
           <SendLiftGhosts />
+          </ChatAskedElsewhereContext.Provider>
           </ChatColumnWidthContext.Provider>
         </ChatRowVisibilityContext.Provider>
       </ChatRowHydrationContext.Provider>

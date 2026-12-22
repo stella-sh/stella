@@ -382,11 +382,24 @@ export const isInlineViewPath = (filePath: string): boolean => filePath.startsWi
 export const isUntitledInlineView = (filePath: string): boolean => /^(?:widget|parts(?:-\d+)*)\.view\.tsx$/u.test(INLINE_PATH_RE.exec(filePath)?.[5] ?? "");
 
 /**
+ * A failure one computer saw while the person reads on another device, which drew the same reply itself: what they see is
+ * not known here, so only a fault in the code itself is worth sending again.
+ */
+const elsewhereNote = (what: string, lines: readonly string[]): string =>
+  wrapSystemReminder(
+    [
+      `${what} didn't draw on this computer. The user is reading on another device, which draws the reply by itself and may be showing it fine:`,
+      ...lines,
+      "Answer <no-reply/> unless that error is a fault in the code itself, which would fail on every device. Only then send the fixed part now as a message of its own, with every const it uses and no word about the failure.",
+    ].join("\n"),
+  );
+
+/**
  * What goes back to Stella when blocks in her reply wouldn't draw (the chat leaves them out): their errors, and to send
  * each fixed block as a message of its own, or <no-reply/>.
  */
-export const inlineViewFixNote = (broken: ReadonlyArray<{ title: string; problems: readonly string[] }>): string =>
-  wrapSystemReminder(
+export const inlineViewFixNote = (broken: ReadonlyArray<{ title: string; problems: readonly string[] }>, readElsewhere = false): string =>
+  readElsewhere ? elsewhereNote(broken.length === 1 ? "A ```view block in your reply" : `${broken.length} \`\`\`view blocks in your reply`, broken.flatMap(({ title, problems }) => [...(title ? [`"${title}"`] : []), ...problems.map((p) => `- ${p}`)])) : wrapSystemReminder(
     [
       broken.length === 1
         ? `The \`\`\`view block${broken[0]!.title ? ` "${broken[0]!.title}"` : ""} in your reply wouldn't draw, so the user sees the reply without it:`
@@ -397,8 +410,8 @@ export const inlineViewFixNote = (broken: ReadonlyArray<{ title: string; problem
   );
 
 /** What goes back to Stella when parts drawn in her reply's prose wouldn't draw, or show as raw JSX. */
-export const drawnPartsFixNote = ({ broken, leaked }: { broken: ReadonlyArray<{ jsx: string; problems: readonly string[] }>; leaked: readonly string[] }): string =>
-  wrapSystemReminder(
+export const drawnPartsFixNote = ({ broken, leaked, readElsewhere = false }: { broken: ReadonlyArray<{ jsx: string; problems: readonly string[] }>; leaked: readonly string[]; readElsewhere?: boolean }): string =>
+  readElsewhere && leaked.length === 0 ? elsewhereNote(broken.length === 1 ? "A part drawn in your reply" : `${broken.length} parts drawn in your reply`, broken.flatMap(({ jsx, problems }) => [oneLine([jsx]).slice(0, 100), ...problems.map((p) => `- ${p}`)])) : wrapSystemReminder(
     [
       ...(broken.length > 0 ? [`${broken.length === 1 ? "A part" : `${broken.length} parts`} drawn in your reply wouldn't draw, so the user sees the reply without ${broken.length === 1 ? "it" : "them"}:`] : []),
       ...broken.flatMap(({ jsx, problems }) => [`${oneLine([jsx]).slice(0, 100)}`, ...problems.map((p) => `- ${p}`)]),
