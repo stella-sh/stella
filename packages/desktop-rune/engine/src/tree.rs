@@ -46,7 +46,7 @@ pub struct Tree {
     pub dirty: IdSet,
     pub removed: Vec<u32>,
     pub lifted: BTreeSet<u32>,
-    live: IdSet,
+    pub(crate) live: IdSet,
     pub live_above: IdSet,
     pub clip_of: IdMap<Vec<u32>>,
     pub clippers: IdSet,
@@ -325,7 +325,7 @@ impl Tree {
     pub fn apply(&mut self, op: Op) {
         match op {
             Op::Create { id, kind } => {
-                if matches!(kind, Kind::Video | Kind::Audio | Kind::Webview) {
+                if matches!(kind, Kind::Video | Kind::Audio | Kind::Webview | Kind::Pdf) {
                     self.live.insert(id);
                 }
                 match kind {

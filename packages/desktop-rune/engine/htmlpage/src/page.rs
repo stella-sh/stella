@@ -81,7 +81,18 @@ impl Page {
         Self::surface(c, false)
     }
 
-    pub(crate) fn surface(c: PageConfig, game: bool) -> Page {
+    pub(crate) fn surface(mut c: PageConfig, game: bool) -> Page {
+        let inert = if game {
+            crate::inert::InertScripts::default()
+        } else {
+            let (html, inert) = crate::inert::extract(c.html);
+            c.html = html;
+            inert
+        };
+        Self::surface_with_inert(c, inert, game)
+    }
+
+    pub(crate) fn surface_with_inert(c: PageConfig, inert: crate::inert::InertScripts, game: bool) -> Page {
         let config = DocumentConfig {
             viewport: Some(viewport(c.width, c.height, c.scale, c.dark)),
             base_url: c.base_url,
@@ -108,7 +119,9 @@ impl Page {
             drop(tree);
             doc
         } else {
-            HtmlDocument::from_html(&c.html, config).into_inner()
+            let mut doc = HtmlDocument::from_html(&c.html, config).into_inner();
+            crate::inert::restore(&mut doc, inert);
+            doc
         };
         Page { doc, renderer: None, size: (c.width.max(1), c.height.max(1)), scale: c.scale, dark: c.dark, started: Instant::now(), frame: Vec::new(), shell: c.shell }
     }

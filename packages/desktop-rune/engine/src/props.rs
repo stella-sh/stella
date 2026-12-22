@@ -43,6 +43,8 @@ pub enum Kind {
     Vector,
     Surface,
     HtmlPage,
+    Pdf,
+    PdfPage,
     RuneGame,
     RunePage,
 }
@@ -65,6 +67,8 @@ impl Kind {
             "vector" => Kind::Vector,
             "surface" => Kind::Surface,
             "htmlpage" => Kind::HtmlPage,
+            "pdf" => Kind::Pdf,
+            "pdfpage" => Kind::PdfPage,
             "runegame" => Kind::RuneGame,
             "runepage" => Kind::RunePage,
             _ => Kind::Col,
@@ -850,6 +854,8 @@ pub struct Props {
     pub emotes: Option<std::collections::HashMap<String, String>>,
 
     pub url: Option<String>,
+    /// `<pdf>`: the page it opens at; `<pdfpage>`: the page it draws (from 1).
+    pub page: Option<u32>,
     pub html: Option<String>,
     pub game_source: Option<Box<str>>,
     pub rune_version: Option<u8>,

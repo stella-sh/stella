@@ -75,13 +75,31 @@ impl Surface {
                 }
             }
         } else {
-            self.images = frame
-                .tiles
-                .tiles
-                .iter()
-                .map(|tile| {
-                    if let Some(index) = old.and_then(|o| o.tiles.tiles.iter().position(|t| Arc::ptr_eq(&t.bytes, &tile.bytes))) {
-                        self.images[index].clone()
+            let mut old_images: Vec<Option<Pixels>> = std::mem::take(&mut self.images).into_iter().map(Some).collect();
+            let mut next: Vec<Option<Pixels>> = vec![None; frame.tiles.tiles.len()];
+            if let Some(o) = old {
+                for (slot, tile) in next.iter_mut().zip(&frame.tiles.tiles) {
+                    if let Some(index) = o
+                        .tiles
+                        .tiles
+                        .iter()
+                        .enumerate()
+                        .position(|(j, t)| old_images.get(j).is_some_and(Option::is_some) && Arc::ptr_eq(&t.bytes, &tile.bytes))
+                    {
+                        *slot = old_images[index].take();
+                    }
+                }
+            }
+            let mut spare = old_images.into_iter().flatten();
+            self.images = next
+                .into_iter()
+                .zip(&frame.tiles.tiles)
+                .map(|(matched, tile)| {
+                    if let Some(px) = matched {
+                        px
+                    } else if let Some(px) = spare.next() {
+                        px.set_shared(tile.width, tile.height, tile.bytes.clone());
+                        px
                     } else {
                         Pixels::from_shared(tile.width, tile.height, tile.bytes.clone())
                     }

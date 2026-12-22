@@ -1443,12 +1443,22 @@ pub(crate) fn readable(id: NodeId) -> bool {
 
 /// `getImageData`: straight-alpha RGBA of a rectangle (transparent outside the canvas).
 pub(crate) fn read(id: NodeId, x: i64, y: i64, w: u32, h: u32) -> Vec<u8> {
-    let mut out = vec![0u8; (w as usize) * (h as usize) * 4];
     CANVASES.with_borrow(|cs| {
+        let len = (w as usize) * (h as usize) * 4;
         let Some(c) = cs.map.get(&id.as_u64()) else {
-            return;
+            return vec![0u8; len];
         };
-        let Some(px) = &c.pixels else { return };
+        let Some(px) = &c.pixels else {
+            return vec![0u8; len];
+        };
+        if x == 0 && y == 0 && w == c.w && h == c.h && px.len() == len {
+            return if c.opaque {
+                px.as_ref().clone()
+            } else {
+                unpremultiply(px)
+            };
+        }
+        let mut out = vec![0u8; len];
         for row in 0..h as i64 {
             let sy = y + row;
             if sy < 0 || sy >= c.h as i64 {
@@ -1463,15 +1473,17 @@ pub(crate) fn read(id: NodeId, x: i64, y: i64, w: u32, h: u32) -> Vec<u8> {
                 let di = ((row as usize) * w as usize + col as usize) * 4;
                 let a = px[si + 3] as u32;
                 out[di + 3] = a as u8;
-                if a != 0 {
+                if a == 255 {
+                    out[di..di + 3].copy_from_slice(&px[si..si + 3]);
+                } else if a != 0 {
                     for k in 0..3 {
                         out[di + k] = ((px[si + k] as u32 * 255 + a / 2) / a).min(255) as u8;
                     }
                 }
             }
         }
-    });
-    out
+        out
+    })
 }
 
 /// `putImageData`: writes straight-alpha RGBA at (x, y), unaffected by transform, clip and compositing.

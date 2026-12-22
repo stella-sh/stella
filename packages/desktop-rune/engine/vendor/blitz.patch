@@ -1,6 +1,6 @@
-diff -ruN a/blitz-dom/assets/default.css b/blitz-dom/assets/default.css
---- a/blitz-dom/assets/default.css	2026-12-11 00:57:28.539464724 -0700
-+++ b/blitz-dom/assets/default.css	2026-12-11 00:57:28.544616294 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/assets/default.css b/blitz-dom/assets/default.css
+--- a/blitz-dom/assets/default.css	2006-07-23 18:21:28
++++ b/blitz-dom/assets/default.css	2026-12-21 20:14:42
 @@ -71,6 +71,15 @@
      margin: 3px 3px 3px 4px;
  }
@@ -17,7 +17,7 @@ diff -ruN a/blitz-dom/assets/default.css b/blitz-dom/assets/default.css
  input[type="radio"] {
      width: 14px;
      height: 14px;
-@@ -92,6 +101,14 @@
+@@ -92,7 +101,15 @@
      font-family: system-ui, sans-serif;
  }
  
@@ -25,13 +25,14 @@ diff -ruN a/blitz-dom/assets/default.css b/blitz-dom/assets/default.css
 +input,
 +select,
 +button,
-+textarea {
+ textarea {
 +    font-size: 13.333px;
 +}
 +
- textarea {
++textarea {
      font-family: monospace;
  }
+ 
 @@ -120,6 +137,17 @@
      letter-spacing: initial;
      word-spacing: initial;
@@ -50,9 +51,18 @@ diff -ruN a/blitz-dom/assets/default.css b/blitz-dom/assets/default.css
  }
  
  input:focus,
-diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
---- a/blitz-dom/src/document.rs	2026-12-11 00:57:28.539527723 -0700
-+++ b/blitz-dom/src/document.rs	2026-12-11 00:57:28.544685294 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
+--- a/blitz-dom/src/document.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/document.rs	2026-12-21 20:14:42
+@@ -39,7 +39,7 @@
+ use smallvec::SmallVec;
+ use std::any::Any;
+ use std::cell::RefCell;
+-use std::collections::{BTreeMap, Bound, HashMap, HashSet};
++use std::collections::{BTreeMap, Bound, HashMap, HashSet, VecDeque};
+ use std::ops::{Deref, DerefMut};
+ use std::rc::Rc;
+ use std::str::FromStr;
 @@ -340,11 +340,21 @@
      pub(crate) click_count: u16,
      /// Whether we're currently in a text selection drag (moved 2px+ from mousedown)
@@ -75,7 +85,19 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
      /// Whether and what kind of scroll animation is currently in progress
      pub(crate) scroll_animation: ScrollAnimationState,
      /// Events which have been generated but not yet dispatched. Drained by the
-@@ -560,6 +570,10 @@
+@@ -404,6 +414,11 @@
+     /// Value is a list of (node_id, image_type) pairs waiting for the image.
+     pub(crate) pending_images: HashMap<String, Vec<(NodeId, ImageType)>>,
+ 
++    /// Images a script asked for with [`DocumentMutator::request_image`] and hasn't heard about yet.
++    pub(crate) requested_images: HashSet<NodeId>,
++    /// How requested images ended, oldest first: true once the element holds its picture.
++    pub(crate) image_results: VecDeque<(NodeId, bool)>,
++
+     /// Nodes whose `background-image`/`mask-image` layers need flushing to
+     /// dedicated storage on the node because their style changed (populated by
+     /// the style traversal and by pseudo-element box construction).
+@@ -560,6 +575,10 @@
              focus_node_id: None,
              active_node_id: None,
              mousedown_node_id: None,
@@ -86,7 +108,16 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
              has_active_animations: false,
              subdoc_is_animating: false,
              has_canvas: false,
-@@ -594,6 +608,7 @@
+@@ -575,6 +594,8 @@
+             deferred_construction_nodes: Vec::new(),
+             image_cache: HashMap::new(),
+             pending_images: HashMap::new(),
++            requested_images: HashSet::new(),
++            image_results: VecDeque::new(),
+             pending_style_image_nodes: Vec::new(),
+             pending_critical_resources: HashSet::new(),
+             controls_to_form: HashMap::new(),
+@@ -594,6 +615,7 @@
              pointer_captures: SmallVec::new(),
              hovered_scrollbar: None,
              scrollbar_activity: HashMap::new(),
@@ -94,8 +125,8 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
              scroll_animation: ScrollAnimationState::None,
              pending_events: EventQueue::default(),
              resize_observers: HashMap::new(),
-@@ -695,8 +710,8 @@
-
+@@ -695,8 +717,8 @@
+ 
      /// Wrapper around [`crate::net::stamped_request`]. Use the free function
      /// when `&self` would conflict with a held `&mut` borrow on a field.
 -    pub(crate) fn build_request(&self, url: url::Url) -> Request {
@@ -103,9 +134,9 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
 +    pub(crate) fn build_request(&self, url: url::Url, dest: &'static str) -> Request {
 +        crate::net::stamped_request(url, self.abort_signal.as_ref(), dest)
      }
-
+ 
      /// Fetch the image at `url` for `node_id`, unless it is already being fetched,
-@@ -718,7 +733,7 @@
+@@ -718,7 +740,7 @@
              .insert(url.as_str().to_string(), vec![waiting]);
          self.net_provider.fetch(
              self.id(),
@@ -114,7 +145,7 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
              ResourceHandler::boxed(
                  self.tx.clone(),
                  self.id(),
-@@ -1386,7 +1401,7 @@
+@@ -1386,7 +1408,7 @@
                      {
                          self.net_provider.fetch(
                              self.id(),
@@ -123,10 +154,70 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
                              ResourceHandler::boxed(
                                  self.tx.clone(),
                                  self.id,
-@@ -1872,7 +1887,9 @@
+@@ -1559,7 +1581,12 @@
+                         "Resource load failed"
+                     );
+                     #[cfg(not(feature = "tracing"))]
+-                    let _ = (waiting_nodes, err);
++                    let _ = err;
++                    for (node_id, image_type) in waiting_nodes {
++                        if image_type == ImageType::Image {
++                            self.image_settled(node_id, false);
++                        }
++                    }
+                 } else {
+                     #[cfg(feature = "tracing")]
+                     tracing::warn!(error = err.as_str(), "Resource load failed (no url)");
+@@ -1656,6 +1683,22 @@
+         }
+     }
+ 
++    pub(crate) fn image_settled(&mut self, node_id: NodeId, loaded: bool) {
++        if self.requested_images.remove(&node_id) {
++            self.image_results.push_back((node_id, loaded));
++        }
++    }
++
++    /// How many images asked for with [`DocumentMutator::request_image`] ended since they were taken.
++    pub fn image_results(&self) -> usize {
++        self.image_results.len()
++    }
++
++    /// The oldest of them: the element, and whether it holds its picture.
++    pub fn take_image_result(&mut self) -> Option<(NodeId, bool)> {
++        self.image_results.pop_front()
++    }
++
+     /// Cache a loaded image and apply it to all nodes waiting on it
+     /// (`<img>` elements, `background-image` layers and `mask-image` layers).
+     fn apply_loaded_image(&mut self, url: &str, image: ImageData) {
+@@ -1668,8 +1711,12 @@
+             waiting_nodes.len()
+         );
+ 
+-        // Cache the image
+-        self.image_cache.insert(url.to_string(), image.clone());
++        // Cache the image. One that only a script holds (`new Image()`) lives on its element alone:
++        // a game's textures must not stay decoded here for the life of the page.
++        let shown = |id| self.get_node(id).is_none_or(|n| n.flags.is_in_document());
++        if waiting_nodes.is_empty() || waiting_nodes.iter().any(|&(id, _)| shown(id)) {
++            self.image_cache.insert(url.to_string(), image.clone());
++        }
+ 
+         // Apply to all waiting nodes
+         for (node_id, image_type) in waiting_nodes {
+@@ -1689,6 +1736,7 @@
+                     // Clear layout cache
+                     node.clear_layout_cache();
+                     node.insert_damage(ALL_DAMAGE);
++                    self.image_settled(node_id, true);
+                 }
+                 ImageType::Background(idx) | ImageType::Mask(idx) => {
+                     let layer_image = node.element_data_mut().and_then(|el| {
+@@ -1872,7 +1920,9 @@
              return None;
          }
-
+ 
 -        let Some(hit) = self.hit(x, y) else {
 +        // CSSOM takes client coordinates, while hit testing takes page coordinates.
 +        let scroll = self.viewport_scroll();
@@ -134,7 +225,7 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
              // The point is within the viewport but over no box: the root element
              // (which covers the viewport in an HTML document) is the hit target
              return self.try_root_element().map(|root| root.id);
-@@ -2728,14 +2745,31 @@
+@@ -2728,14 +2778,31 @@
          let mut current = Some(node_id);
          while let Some(id) = current {
              let node = &self.nodes[id];
@@ -147,7 +238,7 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
          }
          (pos, *self.nodes[node_id].unrounded_layout())
      }
-
+ 
      /// Computes the size and position of the `Node` relative to the viewport
 +    /// Sets what a text field or textarea shows (as setting its `value` from script does), laying
 +    /// it out again; false when `node_id` isn't one.
@@ -168,9 +259,9 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
      pub fn get_client_bounding_rect(&self, node_id: NodeId) -> Option<BoundingRect> {
          // Non-atomic inline elements have no layout box of their own: return
          // the union of their per-line-box fragment rects.
-diff -ruN a/blitz-dom/src/events/driver.rs b/blitz-dom/src/events/driver.rs
---- a/blitz-dom/src/events/driver.rs	2026-12-11 00:57:28.539666602 -0700
-+++ b/blitz-dom/src/events/driver.rs	2026-12-11 00:57:28.544791993 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/events/driver.rs b/blitz-dom/src/events/driver.rs
+--- a/blitz-dom/src/events/driver.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/events/driver.rs	2026-12-21 20:14:42
 @@ -227,6 +227,11 @@
          // Events queued on the document since a driver last ran come before the new event
          self.flush_pending_events();
@@ -183,9 +274,9 @@ diff -ruN a/blitz-dom/src/events/driver.rs b/blitz-dom/src/events/driver.rs
          let doc = self.doc.inner();
  
          // A non-hovering pointer (finger) ends hover once it is lifted or cancelled
-diff -ruN a/blitz-dom/src/events/keyboard.rs b/blitz-dom/src/events/keyboard.rs
---- a/blitz-dom/src/events/keyboard.rs	2026-12-11 00:57:28.539666602 -0700
-+++ b/blitz-dom/src/events/keyboard.rs	2026-12-11 00:57:28.544791993 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/events/keyboard.rs b/blitz-dom/src/events/keyboard.rs
+--- a/blitz-dom/src/events/keyboard.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/events/keyboard.rs	2026-12-21 20:14:42
 @@ -58,6 +58,12 @@
              return;
          }
@@ -199,9 +290,9 @@ diff -ruN a/blitz-dom/src/events/keyboard.rs b/blitz-dom/src/events/keyboard.rs
          let node = &mut doc.nodes[node_id];
          let Some(element_data) = node.element_data_mut() else {
              return;
-diff -ruN a/blitz-dom/src/events/pointer.rs b/blitz-dom/src/events/pointer.rs
---- a/blitz-dom/src/events/pointer.rs	2026-12-11 00:57:28.539666602 -0700
-+++ b/blitz-dom/src/events/pointer.rs	2026-12-11 00:57:28.544791993 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/events/pointer.rs b/blitz-dom/src/events/pointer.rs
+--- a/blitz-dom/src/events/pointer.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/events/pointer.rs	2026-12-21 20:14:42
 @@ -12,7 +12,7 @@
      navigation::NavigationOptions,
  };
@@ -304,21 +395,21 @@ diff -ruN a/blitz-dom/src/events/pointer.rs b/blitz-dom/src/events/pointer.rs
      // Don't dispatch click if we were doing a text selection drag or panning
      // the document with a touch. Nor for a prevented touch or pen: that may be a
      // prevented `touchend`, which does suppress the click.
-@@ -671,6 +736,11 @@
+@@ -669,6 +734,11 @@
  
-                     break 'matched true;
-                 }
+                     doc.set_focus_to(node_id);
+ 
++                    break 'matched true;
++                }
 +                // A select or slider took focus when pressed; its click keeps it
 +                local_name!("select") => break 'matched true,
 +                local_name!("input") if el.attr(local_name!("type")).is_some_and(|t| t.eq_ignore_ascii_case("range")) => {
-+                    break 'matched true;
-+                }
+                     break 'matched true;
+                 }
                  // Activating the first <summary> of a <details> element toggles
-                 // the details' `open` attribute (expand/collapse).
-                 local_name!("summary") => {
-diff -ruN a/blitz-dom/src/iframe.rs b/blitz-dom/src/iframe.rs
---- a/blitz-dom/src/iframe.rs	2026-12-11 00:57:28.539666602 -0700
-+++ b/blitz-dom/src/iframe.rs	2026-12-11 00:57:28.544791993 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/iframe.rs b/blitz-dom/src/iframe.rs
+--- a/blitz-dom/src/iframe.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/iframe.rs	2026-12-21 20:14:42
 @@ -137,7 +137,7 @@
          let signal = self.new_iframe_generation(node_id, Some(handler.request_id()));
          self.net_provider.fetch(
@@ -328,9 +419,9 @@ diff -ruN a/blitz-dom/src/iframe.rs b/blitz-dom/src/iframe.rs
              Box::new(handler),
          );
      }
-diff -ruN a/blitz-dom/src/layout/construct.rs b/blitz-dom/src/layout/construct.rs
---- a/blitz-dom/src/layout/construct.rs	2026-12-11 00:57:28.539916911 -0700
-+++ b/blitz-dom/src/layout/construct.rs	2026-12-11 00:57:28.545029472 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/layout/construct.rs b/blitz-dom/src/layout/construct.rs
+--- a/blitz-dom/src/layout/construct.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/layout/construct.rs	2026-12-21 20:14:42
 @@ -438,6 +438,12 @@
      if let Some(el) = doc.nodes[container_node_id].data.downcast_element() {
          // Handle text inputs
@@ -364,9 +455,9 @@ diff -ruN a/blitz-dom/src/layout/construct.rs b/blitz-dom/src/layout/construct.r
  }
  
  fn create_checkbox_input(doc: &mut BaseDocument, input_element_id: NodeId) {
-diff -ruN a/blitz-dom/src/layout/damage.rs b/blitz-dom/src/layout/damage.rs
---- a/blitz-dom/src/layout/damage.rs	2026-12-11 00:57:28.539916911 -0700
-+++ b/blitz-dom/src/layout/damage.rs	2026-12-11 00:57:28.545029472 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/layout/damage.rs b/blitz-dom/src/layout/damage.rs
+--- a/blitz-dom/src/layout/damage.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/layout/damage.rs	2026-12-21 20:14:42
 @@ -515,6 +515,9 @@
                  } else {
                      node.insert_damage(ALL_DAMAGE);
@@ -396,9 +487,9 @@ diff -ruN a/blitz-dom/src/layout/damage.rs b/blitz-dom/src/layout/damage.rs
                              ),
                              ResourceHandler::boxed(
                                  self.tx.clone(),
-diff -ruN a/blitz-dom/src/layout/inline/build.rs b/blitz-dom/src/layout/inline/build.rs
---- a/blitz-dom/src/layout/inline/build.rs	2026-12-11 00:57:28.539986611 -0700
-+++ b/blitz-dom/src/layout/inline/build.rs	2026-12-11 00:57:28.545079132 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/layout/inline/build.rs b/blitz-dom/src/layout/inline/build.rs
+--- a/blitz-dom/src/layout/inline/build.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/layout/inline/build.rs	2026-12-21 20:14:42
 @@ -21,6 +21,51 @@
      stylo_to_parley,
  };
@@ -552,9 +643,9 @@ diff -ruN a/blitz-dom/src/layout/inline/build.rs b/blitz-dom/src/layout/inline/b
                              builder.pop_style_span();
                          }
                      }
-diff -ruN a/blitz-dom/src/layout/inline/layout.rs b/blitz-dom/src/layout/inline/layout.rs
---- a/blitz-dom/src/layout/inline/layout.rs	2026-12-11 00:57:28.539986611 -0700
-+++ b/blitz-dom/src/layout/inline/layout.rs	2026-12-11 00:57:28.545079132 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/layout/inline/layout.rs b/blitz-dom/src/layout/inline/layout.rs
+--- a/blitz-dom/src/layout/inline/layout.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/layout/inline/layout.rs	2026-12-21 20:14:42
 @@ -520,6 +520,10 @@
          let inline_box_count = inline_layout.layout.inline_boxes().len();
          for index in 0..inline_box_count {
@@ -597,18 +688,18 @@ diff -ruN a/blitz-dom/src/layout/inline/layout.rs b/blitz-dom/src/layout/inline/
                      let order = ibox_order;
                      ibox_order += 1;
                      if inputs.run_mode == RunMode::PerformLayout {
-diff -ruN a/blitz-dom/src/layout/inline/mod.rs b/blitz-dom/src/layout/inline/mod.rs
---- a/blitz-dom/src/layout/inline/mod.rs	2026-12-11 00:57:28.539986611 -0700
-+++ b/blitz-dom/src/layout/inline/mod.rs	2026-12-11 00:57:28.545079132 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/layout/inline/mod.rs b/blitz-dom/src/layout/inline/mod.rs
+--- a/blitz-dom/src/layout/inline/mod.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/layout/inline/mod.rs	2026-12-21 20:14:42
 @@ -1,4 +1,4 @@
 -mod build;
 +pub(crate) mod build;
  mod layout;
  
  pub(crate) use build::build_inline_layout_into;
-diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
---- a/blitz-dom/src/layout/mod.rs	2026-12-11 00:57:28.539986611 -0700
-+++ b/blitz-dom/src/layout/mod.rs	2026-12-11 00:57:28.545079132 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
+--- a/blitz-dom/src/layout/mod.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/layout/mod.rs	2026-12-21 20:14:42
 @@ -30,6 +30,7 @@
  pub(crate) mod list;
  pub(crate) mod paint_tree;
@@ -660,17 +751,18 @@ diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
                  // TODO: deduplicate with single-line text input
                  if *element_data.name.local == *"textarea" {
                      let rows = element_data
-@@ -366,6 +396,10 @@
+@@ -366,7 +396,11 @@
                                  &mut doc.font_ctx.lock().unwrap(),
                                  &mut doc.layout_ctx,
                              );
 +                            if let Some(p) = input.placeholder.as_mut() {
 +                            p.set_width(Some(content_width * scale));
 +                            p.refresh_layout(&mut doc.font_ctx.lock().unwrap(), &mut doc.layout_ctx);
-+                        }
                          }
++                        }
                      }
                      return output;
+                 }
 @@ -400,21 +434,33 @@
                                  },
                              );
@@ -727,9 +819,9 @@ diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
          self.clamp_node_scroll_offset(dom_node_id(node_id));
      }
  
-diff -ruN a/blitz-dom/src/layout/paint_tree.rs b/blitz-dom/src/layout/paint_tree.rs
---- a/blitz-dom/src/layout/paint_tree.rs
-+++ b/blitz-dom/src/layout/paint_tree.rs
+diff -ruN -x .cargo-ok a/blitz-dom/src/layout/paint_tree.rs b/blitz-dom/src/layout/paint_tree.rs
+--- a/blitz-dom/src/layout/paint_tree.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/layout/paint_tree.rs	2026-12-21 20:14:42
 @@ -33,22 +33,8 @@
  /// child by `resolve_layout_children`, anonymous blocks included).
  pub fn hoisted_child_position(tree: &NodeTree, sc_root_id: NodeId, child_id: NodeId) -> Point<f32> {
@@ -751,12 +843,12 @@ diff -ruN a/blitz-dom/src/layout/paint_tree.rs b/blitz-dom/src/layout/paint_tree
 -        position.x += scroll_offset.x as f32 + viewport_scroll.x as f32;
 -        position.y += scroll_offset.y as f32 + viewport_scroll.y as f32;
 -    }
-
+ 
      while let Some(id) = current {
          if id == sc_root_id {
-diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
---- a/blitz-dom/src/layout/sticky.rs	1969-12-31 17:00:00.000000000 -0700
-+++ b/blitz-dom/src/layout/sticky.rs	2026-12-11 00:57:28.545079132 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
+--- a/blitz-dom/src/layout/sticky.rs	1969-12-31 17:00:00
++++ b/blitz-dom/src/layout/sticky.rs	2026-12-21 20:14:42
 @@ -0,0 +1,307 @@
 +//! `position: sticky` (CSS Positioned Layout 3, "Sticky positioning").
 +//!
@@ -1065,9 +1157,9 @@ diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
 +        Some((offset, moves.then_some(vertical)))
 +    }
 +}
-diff -ruN a/blitz-dom/src/layout/writing_mode.rs b/blitz-dom/src/layout/writing_mode.rs
---- a/blitz-dom/src/layout/writing_mode.rs	2026-12-11 00:57:28.539986611 -0700
-+++ b/blitz-dom/src/layout/writing_mode.rs	2026-12-11 00:57:28.545079132 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/layout/writing_mode.rs b/blitz-dom/src/layout/writing_mode.rs
+--- a/blitz-dom/src/layout/writing_mode.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/layout/writing_mode.rs	2026-12-21 20:14:42
 @@ -545,8 +545,9 @@
          let mut current = Some(node_id);
          while let Some(id) = current {
@@ -1091,7 +1183,7 @@ diff -ruN a/blitz-dom/src/layout/writing_mode.rs b/blitz-dom/src/layout/writing_
 +        pos.y += layout.location.y + offset.y - node.scroll_offset().y as f32;
          (pos, layout)
      }
-
+ 
 @@ -603,8 +605,9 @@
          } else {
              (logical.location, logical.size)
@@ -1104,9 +1196,9 @@ diff -ruN a/blitz-dom/src/layout/writing_mode.rs b/blitz-dom/src/layout/writing_
          (pos, placer.layout_data().writing_mode, size)
      }
  }
-diff -ruN a/blitz-dom/src/lib.rs b/blitz-dom/src/lib.rs
---- a/blitz-dom/src/lib.rs	2026-12-11 00:57:28.539986611 -0700
-+++ b/blitz-dom/src/lib.rs	2026-12-11 00:57:28.545079132 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/lib.rs b/blitz-dom/src/lib.rs
+--- a/blitz-dom/src/lib.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/lib.rs	2026-12-21 20:14:42
 @@ -58,6 +58,7 @@
  mod resolved_style;
  /// Scrolling of nodes and the viewport, and scroll animations.
@@ -1117,7 +1209,7 @@ diff -ruN a/blitz-dom/src/lib.rs b/blitz-dom/src/lib.rs
  mod stylo;
 @@ -84,8 +85,12 @@
  mod accessibility;
-
+ 
  pub use crate::layout::LayoutPassState;
 +pub use crate::layout::inline::build::spacer_owner;
 +pub use select::{POPUP_PAD_Y, POPUP_ROW_PAD_X, PopupRow, SELECT_ARROW_SPACE, SelectData, SelectOption, SelectPopup};
@@ -1128,9 +1220,9 @@ diff -ruN a/blitz-dom/src/lib.rs b/blitz-dom/src/lib.rs
  pub use crate::layout::text_transform::{full_size_kana, full_width};
  #[cfg(feature = "custom-widget")]
  pub use crate::node::Widget;
-diff -ruN a/blitz-dom/src/mutator.rs b/blitz-dom/src/mutator.rs
---- a/blitz-dom/src/mutator.rs	2026-12-11 00:57:28.539986611 -0700
-+++ b/blitz-dom/src/mutator.rs	2026-12-11 00:57:28.545079132 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/mutator.rs b/blitz-dom/src/mutator.rs
+--- a/blitz-dom/src/mutator.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/mutator.rs	2026-12-21 20:14:42
 @@ -1316,6 +1316,7 @@
                  SpecialElementData::TableRoot(_) => {}
                  SpecialElementData::TextInput(_) => {}
@@ -1148,9 +1240,38 @@ diff -ruN a/blitz-dom/src/mutator.rs b/blitz-dom/src/mutator.rs
              Box::new(handler),
          );
      }
-diff -ruN a/blitz-dom/src/net.rs b/blitz-dom/src/net.rs
---- a/blitz-dom/src/net.rs	2026-12-11 00:57:28.539986611 -0700
-+++ b/blitz-dom/src/net.rs	2026-12-11 00:57:28.545079132 -0700
+@@ -1425,6 +1426,28 @@
+ 
+         self.doc.nodes_to_stylesheet.remove(&node_id);
+         self.doc.stylesheet_generation += 1;
++    }
++
++    /// Loads an `<img>`'s `src` for a script, in the document or not (`new Image()`), and reports how it
++    /// ended through [`BaseDocument::take_image_result`]. A newer request replaces the element's earlier one.
++    pub fn request_image(&mut self, id: NodeId) {
++        let waiting = (id, ImageType::Image);
++        for nodes in self.doc.pending_images.values_mut() {
++            nodes.retain(|n| *n != waiting);
++        }
++        self.doc.image_results.retain(|(n, _)| *n != id);
++        self.doc.requested_images.insert(id);
++        self.load_image(id);
++        if !self.doc.pending_images.values().any(|nodes| nodes.contains(&waiting)) {
++            // Nothing to wait for: it came from the cache, or `src` is empty or no URL.
++            let cached = self.doc.nodes[id]
++                .element_data()
++                .and_then(|e| e.attr(local_name!("src")))
++                .filter(|src| !src.is_empty())
++                .and_then(|src| self.doc.resolve_url(src))
++                .is_some_and(|src| self.doc.image_cache.contains_key(src.as_str()));
++            self.doc.image_settled(id, cached);
++        }
+     }
+ 
+     /// Load the image of an `<img>`, or the href of an SVG `<image>` or `<feImage>`,
+diff -ruN -x .cargo-ok a/blitz-dom/src/net.rs b/blitz-dom/src/net.rs
+--- a/blitz-dom/src/net.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/net.rs	2026-12-21 20:14:42
 @@ -28,8 +28,11 @@
  
  use crate::{document::DocumentEvent, util::ImageType};
@@ -1182,9 +1303,20 @@ diff -ruN a/blitz-dom/src/net.rs b/blitz-dom/src/net.rs
                      ResourceHandler::boxed(
                          tx.clone(),
                          doc_id,
-diff -ruN a/blitz-dom/src/node/element.rs b/blitz-dom/src/node/element.rs
---- a/blitz-dom/src/node/element.rs	2026-12-11 00:57:28.540223269 -0700
-+++ b/blitz-dom/src/node/element.rs	2026-12-11 00:57:28.545305120 -0700
+@@ -607,6 +610,10 @@
+ }
+ 
+ impl NetHandler for ResourceHandler<ImageHandler> {
++    fn error(self: Box<Self>, url: String, error: String) {
++        self.respond(url, Err(error));
++    }
++
+     fn bytes(self: Box<Self>, resolved_url: String, bytes: Bytes) {
+         let result = self.data.parse(bytes);
+         self.respond(resolved_url, result)
+diff -ruN -x .cargo-ok a/blitz-dom/src/node/element.rs b/blitz-dom/src/node/element.rs
+--- a/blitz-dom/src/node/element.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/node/element.rs	2026-12-21 20:14:42
 @@ -149,6 +149,9 @@
      pub final_layout: Layout,
      pub scroll_offset: crate::Point<f64>,
@@ -1228,10 +1360,11 @@ diff -ruN a/blitz-dom/src/node/element.rs b/blitz-dom/src/node/element.rs
              #[cfg(feature = "file-input")]
              SpecialElementData::FileInput(_) => f.write_str("NodeSpecificData::FileInput"),
              SpecialElementData::None => f.write_str("NodeSpecificData::None"),
-@@ -1167,3 +1175,38 @@
+@@ -1166,4 +1174,39 @@
+         assert_eq!(data.scroll_offset, 0.0);
          assert_eq!(bubbled, -50.0);
      }
- }
++}
 +
 +
 +/// `min`, `max`, `step` and the current value of an `<input type=range>` (value clamped and on a step).
@@ -1266,10 +1399,10 @@ diff -ruN a/blitz-dom/src/node/element.rs b/blitz-dom/src/node/element.rs
 +/// A step-snapped value as a string, the way `input.value` reports it.
 +pub fn range_value_string(v: f64) -> String {
 +    if v.fract() == 0.0 && v.abs() < 1e15 { format!("{}", v as i64) } else { format!("{v}") }
-+}
-diff -ruN a/blitz-dom/src/node/mod.rs b/blitz-dom/src/node/mod.rs
---- a/blitz-dom/src/node/mod.rs	2026-12-11 00:57:28.540223269 -0700
-+++ b/blitz-dom/src/node/mod.rs	2026-12-11 00:57:28.545305120 -0700
+ }
+diff -ruN -x .cargo-ok a/blitz-dom/src/node/mod.rs b/blitz-dom/src/node/mod.rs
+--- a/blitz-dom/src/node/mod.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/node/mod.rs	2026-12-21 20:14:42
 @@ -19,6 +19,7 @@
  };
  pub(crate) use element::parse_classes;
@@ -1278,28 +1411,29 @@ diff -ruN a/blitz-dom/src/node/mod.rs b/blitz-dom/src/node/mod.rs
      CanvasData, DocumentData, ElementData, ImageData, ImageResourceData, LayoutData,
      ListItemLayout, ListItemLayoutPosition, Marker, RasterImageData, SpecialElementData,
      SpecialElementType, Status,
-diff -ruN a/blitz-dom/src/node/node.rs b/blitz-dom/src/node/node.rs
---- a/blitz-dom/src/node/node.rs	2026-12-11 00:57:28.540223269 -0700
-+++ b/blitz-dom/src/node/node.rs	2026-12-11 00:57:28.545305120 -0700
-@@ -293,6 +293,14 @@
-     #[inline]
-     pub fn final_layout_mut(&mut self) -> &mut Layout {
+diff -ruN -x .cargo-ok a/blitz-dom/src/node/node.rs b/blitz-dom/src/node/node.rs
+--- a/blitz-dom/src/node/node.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/node/node.rs	2026-12-21 20:14:42
+@@ -295,7 +295,15 @@
          &mut self.layout_data_mut().final_layout
-+    }
-+
+     }
+ 
 +    /// How far `position: sticky` holds this box from where layout put it (already in
 +    /// `final_layout().location`, not in `unrounded_layout()`).
-+    #[inline]
+     #[inline]
 +    pub fn sticky_offset(&self) -> taffy::Point<f32> {
 +        self.try_layout_data()
 +            .map_or(taffy::Point::ZERO, |data| data.sticky_offset)
++    }
++
++    #[inline]
+     pub fn scroll_offset(&self) -> &crate::Point<f64> {
+         &self.layout_data().scroll_offset
      }
-
-     #[inline]
 @@ -491,7 +499,7 @@
          }
      }
-
+ 
 -    pub(crate) fn display_style(&self) -> Option<StyloDisplay> {
 +    pub fn display_style(&self) -> Option<StyloDisplay> {
          let display = self.primary_styles().as_ref()?.clone_display();
@@ -1329,7 +1463,7 @@ diff -ruN a/blitz-dom/src/node/node.rs b/blitz-dom/src/node/node.rs
 @@ -1791,10 +1793,37 @@
              .or_else(|| self.layout_parent.get())
      }
-
+ 
 +    /// A viewport-fixed box cancels the scroll applied to its containing block.
 +    /// The root element has a layout parent (the Document node), so a missing
 +    /// containing block is *not* a root test. A transformed ancestor containing
@@ -1363,7 +1497,7 @@ diff -ruN a/blitz-dom/src/node/node.rs b/blitz-dom/src/node/node.rs
 +        let fixed = self.viewport_fixed_offset();
 +        let x = x + self.final_layout().location.x + fixed.x - self.scroll_offset().x as f32;
 +        let y = y + self.final_layout().location.y + fixed.y - self.scroll_offset().y as f32;
-
+ 
          // Recurse up the positioning hierarchy
          self.containing_block()
 @@ -1917,7 +1946,9 @@
@@ -1377,9 +1511,9 @@ diff -ruN a/blitz-dom/src/node/node.rs b/blitz-dom/src/node/node.rs
                              continue;
                          }
                          let x0 = inline_box.x;
-diff -ruN a/blitz-dom/src/node/serialize.rs b/blitz-dom/src/node/serialize.rs
---- a/blitz-dom/src/node/serialize.rs	2026-12-11 00:57:28.540223269 -0700
-+++ b/blitz-dom/src/node/serialize.rs	2026-12-11 00:57:28.545305120 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/node/serialize.rs b/blitz-dom/src/node/serialize.rs
+--- a/blitz-dom/src/node/serialize.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/node/serialize.rs	2026-12-21 20:14:42
 @@ -217,6 +217,15 @@
                  }
              }
@@ -1415,14 +1549,14 @@ diff -ruN a/blitz-dom/src/node/serialize.rs b/blitz-dom/src/node/serialize.rs
 +                            }
 +                            encode_quoted_attribute_to_string(paint, writer);
 +                            wrote = true;
-+                        }
+                         }
+-                        writer.push_str("background-color:initial!important");
 +                        if opts.skip_root_background && nesting == 0 {
 +                            if wrote {
 +                                writer.push(';');
 +                            }
 +                            writer.push_str("background-color:initial!important");
-                         }
--                        writer.push_str("background-color:initial!important");
++                        }
                      }
                      writer.push('"');
                  }
@@ -1570,9 +1704,9 @@ diff -ruN a/blitz-dom/src/node/serialize.rs b/blitz-dom/src/node/serialize.rs
  #[cfg(all(test, feature = "svg"))]
  mod tests {
      use markup5ever::{LocalName, Namespace, Prefix, QualName, local_name, ns};
-diff -ruN a/blitz-dom/src/node/text.rs b/blitz-dom/src/node/text.rs
---- a/blitz-dom/src/node/text.rs	2026-12-11 00:57:28.540223269 -0700
-+++ b/blitz-dom/src/node/text.rs	2026-12-11 00:57:28.545305120 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/node/text.rs b/blitz-dom/src/node/text.rs
+--- a/blitz-dom/src/node/text.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/node/text.rs	2026-12-21 20:14:42
 @@ -104,6 +104,8 @@
      /// `final_layout`. Paint draws text from the unrounded origin so that it keeps its sub-pixel
      /// position while box edges stay snapped. Set by the `writing-mode` layout pass; zero otherwise.
@@ -1582,14 +1716,14 @@ diff -ruN a/blitz-dom/src/node/text.rs b/blitz-dom/src/node/text.rs
  }
  
  // FIXME: Implement Clone for PlainEditor
-@@ -121,9 +123,41 @@
+@@ -121,7 +123,39 @@
              is_multiline,
              scroll_offset: 0.0,
              content_box_subpixel_offset: taffy::Point::ZERO,
 +            placeholder: None,
          }
-     }
- 
++    }
++
 +    /// Lays out `text` (the `placeholder` attribute) with the editor's styles, scale and width.
 +    pub fn sync_placeholder(
 +        &mut self,
@@ -1619,14 +1753,12 @@ diff -ruN a/blitz-dom/src/node/text.rs b/blitz-dom/src/node/text.rs
 +        p.set_scale(scale);
 +        p.set_width(width);
 +        p.refresh_layout(font_ctx, layout_ctx);
-+    }
-+
+     }
+ 
      pub fn set_text(
-         &mut self,
-         font_ctx: &mut FontContext,
-diff -ruN a/blitz-dom/src/resolve.rs b/blitz-dom/src/resolve.rs
---- a/blitz-dom/src/resolve.rs	2026-12-11 00:57:28.540314301 -0700
-+++ b/blitz-dom/src/resolve.rs	2026-12-11 00:57:28.545314289 -0700
+diff -ruN -x .cargo-ok a/blitz-dom/src/resolve.rs b/blitz-dom/src/resolve.rs
+--- a/blitz-dom/src/resolve.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/resolve.rs	2026-12-21 20:14:42
 @@ -79,6 +79,9 @@
          self.resolve_stylist(current_time_for_animations);
          timer.record_time("style");
@@ -1655,9 +1787,9 @@ diff -ruN a/blitz-dom/src/resolve.rs b/blitz-dom/src/resolve.rs
  
          // println!("\n\nRESOLVE LAYOUT\n===========\n");
  
-diff -ruN a/blitz-dom/src/scrolling.rs b/blitz-dom/src/scrolling.rs
---- a/blitz-dom/src/scrolling.rs
-+++ b/blitz-dom/src/scrolling.rs
+diff -ruN -x .cargo-ok a/blitz-dom/src/scrolling.rs b/blitz-dom/src/scrolling.rs
+--- a/blitz-dom/src/scrolling.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/scrolling.rs	2026-12-21 20:14:42
 @@ -91,6 +91,8 @@
  pub(crate) enum ScrollSource {
      /// A user-initiated scroll (wheel, touch, scrollbar drag, keyboard).
@@ -1680,11 +1812,11 @@ diff -ruN a/blitz-dom/src/scrolling.rs b/blitz-dom/src/scrolling.rs
 @@ -281,7 +284,8 @@
              return end != current;
          }
-
+ 
 -        let has_changed = self.write_scroll_offset(target, end);
 +        let has_changed =
 +            self.write_scroll_offset_inner(target, end, request.source != ScrollSource::Compositor);
-
+ 
          // Transfer the delta the target could not consume to the next scroller in the chain.
          if request.overflow == ScrollOverflow::Chain {
 @@ -415,6 +419,15 @@
@@ -1706,7 +1838,7 @@ diff -ruN a/blitz-dom/src/scrolling.rs b/blitz-dom/src/scrolling.rs
 @@ -438,7 +451,9 @@
                      self.queue_ua_event(root_id, DomEventData::Scroll(event));
                  }
-
+ 
 -                self.shell_provider.request_redraw();
 +                if redraw {
 +                    self.shell_provider.request_redraw();
@@ -1714,7 +1846,7 @@ diff -ruN a/blitz-dom/src/scrolling.rs b/blitz-dom/src/scrolling.rs
                  true
              }
              ScrollTarget::Node(node_id) => {
-@@ -491,8 +506,87 @@
+@@ -491,6 +506,85 @@
              behavior: ScrollBehavior::Instant,
              interrupt_animation: false,
          })
@@ -1764,8 +1896,8 @@ diff -ruN a/blitz-dom/src/scrolling.rs b/blitz-dom/src/scrolling.rs
 +            self.apply_sticky_positions();
 +        }
 +        changed
-     }
-
++    }
++
 +    /// A gesture in this box needs the DOM's scroll chain or pointer handling
 +    /// rather than a direct scroll of the viewport.
 +    pub fn needs_scroll_dispatch(&self, node: &Node) -> bool {
@@ -1797,14 +1929,12 @@ diff -ruN a/blitz-dom/src/scrolling.rs b/blitz-dom/src/scrolling.rs
 +        let (min, max) = node_scroll_range(node, false);
 +        let contain = node.contains_overscroll();
 +        min != max || contain.x || contain.y
-+    }
-+
-     pub fn scroll_viewport_by(&mut self, x: f64, y: f64) {
-         self.scroll_viewport_by_has_changed(x, y);
      }
-diff -ruN a/blitz-dom/src/select.rs b/blitz-dom/src/select.rs
---- a/blitz-dom/src/select.rs	1969-12-31 17:00:00.000000000 -0700
-+++ b/blitz-dom/src/select.rs	2026-12-11 00:57:28.545314289 -0700
+ 
+     pub fn scroll_viewport_by(&mut self, x: f64, y: f64) {
+diff -ruN -x .cargo-ok a/blitz-dom/src/select.rs b/blitz-dom/src/select.rs
+--- a/blitz-dom/src/select.rs	1969-12-31 17:00:00
++++ b/blitz-dom/src/select.rs	2026-12-21 20:14:42
 @@ -0,0 +1,510 @@
 +//! `<select>` (single choice, no `size`): the closed control shows the selected option's label,
 +//! laid out here and drawn by blitz-paint next to a chevron when `appearance` isn't `none`.
@@ -2317,9 +2447,9 @@ diff -ruN a/blitz-dom/src/select.rs b/blitz-dom/src/select.rs
 +    }
 +}
 \ No newline at end of file
-diff -ruN a/blitz-paint/src/lib.rs b/blitz-paint/src/lib.rs
---- a/blitz-paint/src/lib.rs
-+++ b/blitz-paint/src/lib.rs
+diff -ruN -x .cargo-ok a/blitz-paint/src/lib.rs b/blitz-paint/src/lib.rs
+--- a/blitz-paint/src/lib.rs	2006-07-23 18:21:28
++++ b/blitz-paint/src/lib.rs	2026-12-21 20:14:42
 @@ -11,6 +11,10 @@
  mod kurbo_css;
  mod layers;
@@ -2331,9 +2461,9 @@ diff -ruN a/blitz-paint/src/lib.rs b/blitz-paint/src/lib.rs
  mod sizing;
  mod text;
  mod text_decorations;
-diff -ruN a/blitz-paint/src/render/background.rs b/blitz-paint/src/render/background.rs
---- a/blitz-paint/src/render/background.rs	2026-12-11 00:57:28.542900654 -0700
-+++ b/blitz-paint/src/render/background.rs	2026-12-11 00:57:28.546339755 -0700
+diff -ruN -x .cargo-ok a/blitz-paint/src/render/background.rs b/blitz-paint/src/render/background.rs
+--- a/blitz-paint/src/render/background.rs	2006-07-23 18:21:28
++++ b/blitz-paint/src/render/background.rs	2026-12-21 20:14:42
 @@ -587,7 +587,7 @@
                  scene.fill(
                      peniko::Fill::NonZero,
@@ -2343,9 +2473,9 @@ diff -ruN a/blitz-paint/src/render/background.rs b/blitz-paint/src/render/backgr
                      None,
                      &tile_rect,
                      AntiAliasing::Enabled,
-diff -ruN a/blitz-paint/src/render/form_controls.rs b/blitz-paint/src/render/form_controls.rs
---- a/blitz-paint/src/render/form_controls.rs	2026-12-11 00:57:28.542900654 -0700
-+++ b/blitz-paint/src/render/form_controls.rs	2026-12-11 00:57:28.546339755 -0700
+diff -ruN -x .cargo-ok a/blitz-paint/src/render/form_controls.rs b/blitz-paint/src/render/form_controls.rs
+--- a/blitz-paint/src/render/form_controls.rs	2006-07-23 18:21:28
++++ b/blitz-paint/src/render/form_controls.rs	2026-12-21 20:14:42
 @@ -11,6 +11,10 @@
          if self.element.name.local != local_name!("input") {
              return;
@@ -2388,10 +2518,12 @@ diff -ruN a/blitz-paint/src/render/form_controls.rs b/blitz-paint/src/render/for
  fn draw_checkbox(
      scene: &mut impl PaintScene,
      checked: bool,
-@@ -164,3 +192,111 @@
+@@ -162,5 +190,113 @@
+             &gap,
+             AntiAliasing::Enabled,
          );
-     }
- }
++    }
++}
 +
 +impl ElementCx<'_, '_> {
 +    /// A dropdown select: the selected option's label at the start of the content box (clipped
@@ -2498,12 +2630,13 @@ diff -ruN a/blitz-paint/src/render/form_controls.rs b/blitz-paint/src/render/for
 +        drop(ctx);
 +        scene.pop_layer();
 +        scene.stroke(&Stroke::new(1.0 * s), origin, Color::from_rgba8(15, 23, 40, 38), None, &rounded, AntiAliasing::Enabled);
-+    }
+     }
+-}
 +}
 \ No newline at end of file
-diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
---- a/blitz-paint/src/render.rs	2026-12-11 00:57:28.542900654 -0700
-+++ b/blitz-paint/src/render.rs	2026-12-11 00:57:28.546208735 -0700
+diff -ruN -x .cargo-ok a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
+--- a/blitz-paint/src/render.rs	2006-07-23 18:21:28
++++ b/blitz-paint/src/render.rs	2026-12-21 20:14:42
 @@ -17,6 +17,7 @@
  use crate::filters::convert_filters;
  use crate::kurbo_css::NonUniformRoundedRectRadii;
@@ -2527,7 +2660,7 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
          if self.dom.has_pending_critical_resources() {
              return;
          }
-
+ 
          // Simply render the document (the root element (note that this is not the same as the root node)))
          // scene.reset();
 -        let viewport_scroll = self.dom.as_ref().viewport_scroll();
@@ -2536,13 +2669,13 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
 +        } else {
 +            self.dom.as_ref().viewport_scroll()
 +        };
-
+ 
          // A document without a root element (e.g. an empty iframe sub-document) has
          // nothing to paint.
 @@ -231,7 +244,9 @@
                      .resolve_to_absolute(&current_color)
              });
-
+ 
 -        if let Some(bg_color) = background_color {
 +        if let Some(recorder) = &mut recording {
 +            recorder.output.background = background_color.map(|color| color.as_srgb_color());
@@ -2559,7 +2692,7 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
 +            Rect::new(0.0, 0.0, self.width as f64, self.height as f64),
 +            |r| r.band,
 +        );
-
+ 
          self.render_element(
              scene,
 @@ -260,8 +278,12 @@
@@ -2568,7 +2701,7 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
              viewport_clip_rect,
 +            recording,
          );
-
+ 
 +        // An open `<select>` list sits above the page
 +        self.draw_select_popup(scene);
 +
@@ -2590,9 +2723,9 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
 +        mut recording: Option<&mut Recording<S>>,
      ) {
          let node = &self.dom.as_ref().tree()[node_id];
-
+ 
 @@ -487,7 +510,8 @@
-
+ 
          let effects = styles.get_effects();
          let opacity = effects.opacity;
 -        if opacity == 0.0 {
@@ -2601,12 +2734,10 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
              return;
          }
          let has_opacity = opacity < 1.0;
-@@ -556,6 +580,18 @@
-             .any(|c| c.abs() > f32_max)
-         {
+@@ -558,6 +582,18 @@
              return;
-+        }
-+
+         }
+ 
 +        if let Some(recorder) = &mut recording {
 +            recorder.inspect(
 +                self.dom,
@@ -2617,13 +2748,15 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
 +            if opacity == 0.0 {
 +                return;
 +            }
-         }
-
++        }
++
          // Optimise zero-area (/very small area) clips by not rendering at all
+         let clip_area = content_box_size.width * content_box_size.height;
+         let overflow_area =
 @@ -634,7 +670,13 @@
              None,
          );
-
+ 
 -        let paints_own_box = !node.is_inline_with_only_block_children();
 +        // A slider is drawn whole by `draw_input`: browsers ignore a native slider's box decorations (and the
 +        // `::-webkit-slider-*` parts a page would style instead aren't supported).
@@ -2632,7 +2765,7 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
 +                && e.attr(local_name!("type")).is_some_and(|t| t.eq_ignore_ascii_case("range"))
 +        });
 +        let paints_own_box = !node.is_inline_with_only_block_children() && !native_range;
-
+ 
          cx.draw_outline(scene);
          if paints_own_box {
 @@ -738,10 +780,11 @@
@@ -2647,11 +2780,11 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
 +                                cx.draw_children(scene, cx.transform, child_clip_rect, recording);
                              },
                          );
-
+ 
 @@ -767,18 +810,23 @@
              .maybe_pop_layer(scene, css_clip_layer_pushed);
      }
-
+ 
 -    fn render_node(
 +    fn render_node<S: PaintScene>(
          &self,
@@ -2663,7 +2796,7 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
 +        recording: Option<&mut Recording<S>>,
      ) {
          let node = &self.dom.as_ref().tree()[node_id];
-
+ 
          match &node.data {
              NodeData::Element(_) | NodeData::AnonymousBlock(_) => {
 -                self.render_element(scene, node_id, parent_style_transform, clip_rect)
@@ -2678,7 +2811,7 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
 @@ -852,8 +900,10 @@
      Affine::new([t.sx, t.ky, t.kx, t.sy, t.tx, t.ty].map(f64::from))
  }
-
+ 
 -/// Ensure that the `resized_image` field has a correctly sized image
 -fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality) -> peniko::ImageBrush {
 +/// A raster as a brush. `extend` is `Repeat` for tiled backgrounds; an image drawn once (`<img>`, `<canvas>`) uses
@@ -2705,12 +2838,12 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
                  self.node.id,
 +                self.scale,
              );
-
+ 
              // Render text selection highlight (if any) using cached selection ranges
 @@ -1134,6 +1185,25 @@
                  };
              }
-
+ 
 +            // An empty field shows its placeholder (in the field's colour at reduced opacity, as
 +            // `::placeholder` isn't styled here).
 +            if input_data.editor.raw_text().is_empty()
@@ -2736,7 +2869,7 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
 @@ -1210,26 +1280,39 @@
          }
      }
-
+ 
 -    fn draw_children(
 +    fn draw_children<S: PaintScene>(
          &self,
@@ -2763,7 +2896,7 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
 +        };
 +
          // Negative z_index hoisted nodes
-
+ 
          if let Some(hoisted) = &self.node.stacking_context {
              for hoisted_child in hoisted.neg_z_hoisted_children() {
 -                let position = hoisted_child.position(self.node.tree(), self.node.id);
@@ -2805,7 +2938,7 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
 +                );
              }
          }
-
+ 
          // Positive z_index hoisted nodes
          if let Some(hoisted) = &self.node.stacking_context {
              for hoisted_child in hoisted.pos_z_hoisted_children() {
@@ -2833,9 +2966,9 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
                  },
              );
          }
-diff -ruN a/blitz-paint/src/scroll.rs b/blitz-paint/src/scroll.rs
---- a/blitz-paint/src/scroll.rs
-+++ b/blitz-paint/src/scroll.rs
+diff -ruN -x .cargo-ok a/blitz-paint/src/scroll.rs b/blitz-paint/src/scroll.rs
+--- a/blitz-paint/src/scroll.rs	1969-12-31 17:00:00
++++ b/blitz-paint/src/scroll.rs	2026-12-21 20:14:42
 @@ -0,0 +1,243 @@
 +//! Record the painter's actual stacking order, splitting only where motion changes.
 +//! A split is legal only between balanced, independently compositable command lists.
@@ -3080,9 +3213,9 @@ diff -ruN a/blitz-paint/src/scroll.rs b/blitz-paint/src/scroll.rs
 +        self.motion = ScrollMotion::Document;
 +    }
 +}
-diff -ruN a/blitz-paint/src/text.rs b/blitz-paint/src/text.rs
---- a/blitz-paint/src/text.rs	2026-12-11 00:57:28.542900654 -0700
-+++ b/blitz-paint/src/text.rs	2026-12-11 00:57:28.546339755 -0700
+diff -ruN -x .cargo-ok a/blitz-paint/src/text.rs b/blitz-paint/src/text.rs
+--- a/blitz-paint/src/text.rs	2006-07-23 18:21:28
++++ b/blitz-paint/src/text.rs	2026-12-21 20:14:42
 @@ -5,6 +5,8 @@
  use parley::{Affinity, Cursor, GlyphRun, Layout, Line, PositionedLayoutItem, Selection};
  use peniko::Fill;

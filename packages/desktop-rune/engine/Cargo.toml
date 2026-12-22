@@ -27,6 +27,8 @@ stella-wake = { path = "wake" }
 stella-jsvm = { path = "jsvm", optional = true }
 stella-transpile = { path = "transpile" }
 stella-htmlpage = { path = "htmlpage" }
+# Darkline's embeddable PDF viewer (pages, scrolling, zoom, selection, search), drawn in the window like any other element.
+reader-rune-view = { git = "https://github.com/anomalyco/darkline", rev = "c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3", features = ["threads", "system-fonts"] }
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 stella-native = { path = "native", optional = true }
 cpal = "0.15.3"
@@ -75,9 +77,11 @@ windows = { version = "0.62", features = [
   "Win32_Globalization",
   "Win32_Graphics_Gdi",
   "Win32_Media_MediaFoundation",
+  "Win32_Security",
   "Win32_Storage_Xps",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
+  "Win32_System_JobObjects",
   "Win32_System_LibraryLoader",
   "Win32_System_Power",
   "Win32_System_SystemServices",
@@ -109,7 +113,23 @@ hermes = ["js-vm", "stella-jsvm/hermes", "stella-native/hermes", "stella-htmlpag
 jsc = ["js-vm", "stella-jsvm/jsc"]
 webview = ["dep:wry", "dep:webview2-com", "dep:gtk", "dep:webkit2gtk", "dep:wayland-client", "dep:wayland-server", "dep:wayland-protocols"]
 
+# Darkline names Anomaly's Rune; here it draws with the same fork as everything else. A Rune pin moves these with the rest.
+[patch."https://github.com/anomalyco/rune"]
+rune = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242" }
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242" }
+
 [patch.crates-io]
+# Darkline's fixes to its PDF engine (limits on hostile files, lazy page trees, missing fonts); its Cargo.toml says why each.
+hayro-syntax = { git = "https://github.com/anomalyco/darkline", rev = "c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3" }
+hayro-interpret = { git = "https://github.com/anomalyco/darkline", rev = "c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3" }
+hayro-cmap = { git = "https://github.com/anomalyco/darkline", rev = "c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3" }
+hayro-jpeg2000 = { git = "https://github.com/anomalyco/darkline", rev = "c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3" }
+hayro-jbig2 = { git = "https://github.com/anomalyco/darkline", rev = "c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3" }
+zune-jpeg = { git = "https://github.com/anomalyco/darkline", rev = "c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3" }
+vello_common_03 = { package = "vello_common", git = "https://github.com/anomalyco/darkline", rev = "c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3" }
+vello_cpu_03 = { package = "vello_cpu", git = "https://github.com/anomalyco/darkline", rev = "c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3" }
+# Darkline's hayro-font plus `vendor/hayro-font.patch` (text under 9 px is drawn unhinted, so small digits stay readable); re-made by `scripts/vendor-hayro-font.sh`.
+hayro-font = { path = "vendor/hayro-font" }
 # wry as published plus `vendor/wry.patch` (IPC from data: and about:blank pages); re-made by `scripts/vendor-wry.sh`.
 wry = { path = "vendor/wry" }
 # blocking as published plus `vendor/blocking.patch` (an idle pool thread that never stops waits for work without waking twice a second); re-made by `scripts/vendor-blocking.sh`.
