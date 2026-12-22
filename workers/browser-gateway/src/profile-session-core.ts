@@ -917,7 +917,9 @@ export class BrowserProfileSessionCore {
     saved: BrowserStorageSnapshot | undefined,
     { storageState, captured }: BrowserStorageCapture,
   ): BrowserStorageSnapshot {
-    if (!saved || captured === "everything") return storageState;
+    if (!saved) return storageState;
+    if (this.browser.restoredPartly) return this.withUnrestored(saved, storageState);
+    if (captured === "everything") return storageState;
     if (captured === "cookies") {
       return { cookies: storageState.cookies, origins: saved.origins };
     }
@@ -930,6 +932,26 @@ export class BrowserProfileSessionCore {
         : [];
     });
     return { cookies: storageState.cookies, origins: [...origins, ...current.values()] };
+  }
+
+  private withUnrestored(
+    saved: BrowserStorageSnapshot,
+    live: BrowserStorageSnapshot,
+  ): BrowserStorageSnapshot {
+    const nameOf = (database: unknown) => (database as { name?: unknown } | null)?.name;
+    const origins = new Map(live.origins.map((entry) => [entry.origin, entry]));
+    for (const entry of saved.origins) {
+      const now = origins.get(entry.origin);
+      const databases = now?.indexedDB ?? [];
+      const names = new Set(databases.map(nameOf));
+      const missing = (entry.indexedDB ?? []).filter((database) => !names.has(nameOf(database)));
+      origins.set(entry.origin, {
+        origin: entry.origin,
+        localStorage: now?.localStorage.length ? now.localStorage : entry.localStorage,
+        ...(databases.length + missing.length > 0 ? { indexedDB: [...databases, ...missing] } : {}),
+      });
+    }
+    return { cookies: live.cookies, origins: [...origins.values()] };
   }
 
   private fitSnapshot(
@@ -976,7 +998,7 @@ export class BrowserProfileSessionCore {
       return await this.saveSignInSite(state, signInOrigin, capture);
     }
     const saved =
-      capture.captured === "everything"
+      capture.captured === "everything" && !this.browser.restoredPartly
         ? undefined
         : await this.loadSnapshot(state);
     return await this.checkpointStorageState(

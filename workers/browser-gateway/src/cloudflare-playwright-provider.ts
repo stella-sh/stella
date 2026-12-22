@@ -45,6 +45,8 @@ import type {
 } from "./browser-provider.js";
 import {
   isBrowserStorageSnapshot,
+  type BrowserStorageCookie,
+  type BrowserStorageOrigin,
   type BrowserStorageSnapshot,
 } from "./browser-provider.js";
 
@@ -75,6 +77,8 @@ const NETWORK_BODY_RETAINED = 100;
 const RESPONSE_BODY_MAX_CHARS = 8 * 1024 * 1024;
 const STORAGE_CAPTURE_TIMEOUT_MS = 15_000;
 const COOKIE_CAPTURE_TIMEOUT_MS = 5_000;
+const STORAGE_RESTORE_TIMEOUT_MS = 10_000;
+const STORAGE_PROBE_BUDGET_MS = 6_000;
 
 class CaptureTimeout extends Error {}
 
@@ -92,20 +96,135 @@ const withinTime = async <T>(work: Promise<T>, timeoutMs: number): Promise<T> =>
   }
 };
 
-const logCaptureFailure = (stage: "indexed_db" | "local_storage" | "cookies", error: unknown): void => {
-  const firstLine = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+const logStorageFailure = (
+  event: "storage_capture_failed" | "storage_restore_failed",
+  stage: "everything" | "indexed_db" | "local_storage" | "cookies",
+  error: unknown,
+): void => {
+  const [firstLine = "", secondLine = ""] = (error instanceof Error ? error.message : String(error)).split("\n");
+  const reason = firstLine.endsWith("Error setting storage state:") ? secondLine : firstLine;
   console.error(
     JSON.stringify({
       service: "browser-gateway",
-      event: "storage_capture_failed",
+      event,
       stage,
-      reason: redactVisibleText(firstLine.replace(/[a-z][a-z+.-]*:\/\/\S+/giu, "<url>")).slice(0, 200),
+      reason: redactVisibleText(reason.replace(/[a-z][a-z+.-]*:\/\/\S+/giu, "<url>")).slice(0, 200),
     }),
   );
 };
 
 
 
+
+const inBatches = async <T>(
+  items: readonly T[],
+  size: number,
+  work: (item: T) => Promise<unknown>,
+): Promise<void> => {
+  for (let start = 0; start < items.length; start += size) {
+    await Promise.all(items.slice(start, start + size).map(work));
+  }
+};
+
+const databaseKey = (origin: string, database: unknown): string =>
+  JSON.stringify([origin, (database as { name?: unknown } | null)?.name]);
+
+const withoutDatabases = (
+  origins: readonly BrowserStorageOrigin[],
+  left: ReadonlySet<string>,
+): BrowserStorageOrigin[] =>
+  origins.map((entry) => ({
+    ...entry,
+    ...(entry.indexedDB
+      ? { indexedDB: entry.indexedDB.filter((database) => !left.has(databaseKey(entry.origin, database))) }
+      : {}),
+  }));
+
+const openContext = async (
+  browser: Browser,
+  storageState: BrowserStorageSnapshot | undefined,
+  timeoutMs = STORAGE_RESTORE_TIMEOUT_MS,
+): Promise<BrowserContext> => {
+  const opening = browser.newContext(storageState ? { storageState } : undefined);
+  return await withinTime(opening, timeoutMs).catch((error) => {
+    if (error instanceof CaptureTimeout) {
+      void opening.then((late) => late.close()).catch(() => undefined);
+    }
+    throw error;
+  });
+};
+
+const acceptedCookies = async (
+  browser: Browser,
+  cookies: readonly BrowserStorageCookie[],
+): Promise<BrowserStorageCookie[]> => {
+  const context = await openContext(browser, undefined);
+  const refused = new Set<BrowserStorageCookie>();
+  try {
+    await context.addCookies([...cookies]).catch(() =>
+      inBatches(cookies, 20, (cookie) =>
+        context.addCookies([cookie]).catch(() => void refused.add(cookie)),
+      ),
+    );
+  } finally {
+    await context.close().catch(() => undefined);
+  }
+  return cookies.filter((cookie) => !refused.has(cookie));
+};
+
+// Playwright saves databases it can't put back (Facebook's have binary keys), and one of them fails the whole
+// context. Those are left out for good; what merely couldn't be tried stays in the saved profile.
+const contextWithStorage = async (
+  browser: Browser,
+  saved: BrowserStorageSnapshot | undefined,
+  unrestorable: Set<string>,
+): Promise<{ context: BrowserContext; partly: boolean }> => {
+  if (!saved) return { context: await openContext(browser, undefined), partly: false };
+  const origins = withoutDatabases(saved.origins, unrestorable);
+  try {
+    return { context: await openContext(browser, { cookies: saved.cookies, origins }), partly: false };
+  } catch (error) {
+    logStorageFailure("storage_restore_failed", "everything", error);
+    if (!browser.isConnected()) throw error;
+  }
+  const cookies = await acceptedCookies(browser, saved.cookies);
+  const untried = new Set<string>();
+  const giveUpAt = Date.now() + STORAGE_PROBE_BUDGET_MS;
+  const databases = origins.flatMap(({ origin, indexedDB }) =>
+    (indexedDB ?? []).map((database) => ({ origin, database, key: databaseKey(origin, database) })),
+  );
+  await inBatches(databases, 6, async ({ origin, database, key }) => {
+    const left = giveUpAt - Date.now();
+    if (left <= 0) return untried.add(key);
+    return await openContext(
+      browser,
+      { cookies: [], origins: [{ origin, localStorage: [], indexedDB: [database] }] },
+      left,
+    ).then(
+      (context) => context.close().catch(() => undefined),
+      (error) =>
+        (String(error).includes("Unable to restore IndexedDB") ? unrestorable : untried).add(key),
+    );
+  });
+  const attempts = [
+    { stage: "indexed_db", origins: withoutDatabases(withoutDatabases(origins, unrestorable), untried) },
+    {
+      stage: "local_storage",
+      origins: origins.map(({ origin, localStorage }) => ({ origin, localStorage })),
+    },
+    { stage: "cookies", origins: [] },
+  ] as const;
+  for (const [index, attempt] of attempts.entries()) {
+    try {
+      const context = await openContext(browser, { cookies, origins: [...attempt.origins] });
+      return { context, partly: index > 0 || untried.size > 0 };
+    } catch (error) {
+      logStorageFailure("storage_restore_failed", attempt.stage, error);
+      if (!browser.isConnected()) throw error;
+    }
+  }
+  throw new GatewayError("browser_unavailable", 503);
+};
 
 const safeElement = (raw: RawElement): SafeElement => {
   const name = redactVisibleText(raw.name ?? "").slice(0, 120);
@@ -171,6 +290,9 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
   }> = [];
   private allowedDomains: readonly string[] | undefined;
   private readonly blockedOrigins = new Set<string>();
+  private readonly unrestorable = new Set<string>();
+  /** Unknown until this instance restores a profile itself. */
+  restoredPartly: boolean | undefined;
   private topPageLeftOrigin = false;
   private closePopup: ((popup: Page) => void) | undefined;
   private liveViewport: LiveViewViewport | undefined;
@@ -223,6 +345,7 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
       this.browser = undefined;
     }
     this.browser = browser;
+    this.restoredPartly = undefined;
     this.context = existingContext;
     this.page = existingContext.pages()[0];
     this.currentSessionId = sessionId;
@@ -275,6 +398,7 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
         .find((ctx) => ctx.pages().length > 0);
       if (existingContext) {
         this.browser = browser;
+        this.restoredPartly = undefined;
         this.context = existingContext;
         this.page = existingContext.pages()[0];
         this.currentPolicyDigest = policyDigest;
@@ -312,9 +436,9 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
     this.browser = browser;
     this.currentPolicyDigest = policyDigest;
     try {
-      this.context = await browser.newContext(
-        storageState ? { storageState } : undefined,
-      );
+      const { context, partly } = await contextWithStorage(browser, storageState, this.unrestorable);
+      this.context = context;
+      this.restoredPartly = partly;
       this.recordNetwork(this.context);
       this.page = this.context.pages()[0] ?? (await this.context.newPage());
     } catch {
@@ -724,11 +848,14 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
         );
         if (!isBrowserStorageSnapshot(storageState)) throw new Error("unexpected shape");
         return {
-          storageState,
+          storageState: {
+            cookies: storageState.cookies,
+            origins: withoutDatabases(storageState.origins, this.unrestorable),
+          },
           captured: indexedDB ? "everything" : "cookies_and_local_storage",
         };
       } catch (error) {
-        logCaptureFailure(indexedDB ? "indexed_db" : "local_storage", error);
+        logStorageFailure("storage_capture_failed", indexedDB ? "indexed_db" : "local_storage", error);
         if (error instanceof CaptureTimeout) break;
       }
     }
@@ -740,7 +867,7 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
       if (!isBrowserStorageSnapshot(storageState)) throw new Error("unexpected shape");
       return { storageState, captured: "cookies" };
     } catch (error) {
-      logCaptureFailure("cookies", error);
+      logStorageFailure("storage_capture_failed", "cookies", error);
       throw new GatewayError("browser_unavailable", 503);
     }
   }
@@ -757,9 +884,7 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
         recording: false,
       });
       temporaryBrowser = await connect(this.endpoint, acquired.sessionId);
-      temporaryContext = await temporaryBrowser.newContext({
-        storageState: args.storageState,
-      });
+      ({ context: temporaryContext } = await contextWithStorage(temporaryBrowser, args.storageState, new Set()));
       const page =
         temporaryContext.pages()[0] ?? (await temporaryContext.newPage());
       await page.goto(args.verification.resumeUrl, {

@@ -146,6 +146,7 @@ export type BrowserStorageCapture = Readonly<{
 }>;
 
 export interface BrowserBackend {
+  readonly restoredPartly?: boolean;
   ensure(args: {
     sessionId?: string;
     storageState?: BrowserStorageSnapshot;
