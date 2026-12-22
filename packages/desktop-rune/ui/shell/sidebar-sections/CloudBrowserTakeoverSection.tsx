@@ -1,5 +1,5 @@
 import { serverNow } from "@stella/contracts/server-clock";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { cloudBrowserLiveViewViewport, type CloudBrowserDeviceCodeDetail, type CloudBrowserInteractionDetail, type CloudBrowserLiveViewCapability, type CloudBrowserLiveViewViewport } from "@stella/contracts/cloud-browser";
 import { useDisplayPanelOpen } from "@/features/workspace-display/tab-store";
 import { sidebarSections } from "@/features/workspace-display/sidebar-sections";
@@ -68,6 +68,8 @@ function Status({ role, alert = false, children }: { role: "alert" | "status"; a
 function CloudBrowserLiveView({ detail }: { detail: Extract<CloudBrowserInteractionDetail, { kind: "login_takeover" }> }) {
   const t = useT();
   const { mintLiveView } = useCloudBrowserActions();
+  // The engine reports no size and opens no page for a new element with an old one's id and place, so each opening has its own ids.
+  const frameId = `cloud-browser-takeover-frame-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [viewport, onSize] = useSettledViewport();
   const [capability, setCapability] = useState<CloudBrowserLiveViewCapability | null>(null);
   const [issue, setIssue] = useState<string | null>(null);
@@ -95,10 +97,10 @@ function CloudBrowserLiveView({ detail }: { detail: Extract<CloudBrowserInteract
   }, [detail.interactionId, detail.revision, mintLiveView, t, viewport]);
 
   return (
-    <col id="cloud-browser-takeover-frame-host" grow={1} minW={0} minH={0} onLayout={onSize}>
+    <col id={`${frameId}-host`} grow={1} minW={0} minH={0} onLayout={onSize}>
       {capability ? (
-        // One webview for every resize: the engine doesn't open a replacement that has the same id and place.
-        <webview id="cloud-browser-takeover-frame" url={capability.url} title={t("cloudBrowser.takeover.frameTitle", { origin: detail.displayOrigin })} w="full" h="full" fill={fixed.page.light} />
+        // One webview for every resize, which keeps what was typed.
+        <webview id={frameId} url={capability.url} title={t("cloudBrowser.takeover.frameTitle", { origin: detail.displayOrigin })} w="full" h="full" fill={fixed.page.light} />
       ) : issue ? (
         <Status role="alert" alert>
           {issue}
