@@ -46,14 +46,11 @@ import { useStaticHomeLook } from "./static-home";
 import { ComposerStackPeek } from "./ComposerLeadRow";
 import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
 import { COMPOSER_STACK_BOTTOM as COMPOSER_BOTTOM } from "../shell/dock/composer-dock-metrics";
-import { CHAT_FULL_W, usePage } from "../shell/workspace-stage/page-state";
-import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "@/shared/lib/stella-send-message";
-import { isInlineViewPath } from "./inline-views";
 
 export type { ChatColumnProps };
 
 const CONTENT_PAD_BOTTOM = 28;
-const CHAT_COLUMN_MAX_W = CHAT_FULL_W;
+const CHAT_COLUMN_MAX_W = 16 * 50;
 
 const CHAT_PAD_X = 24;
 
@@ -92,7 +89,7 @@ const StoreBackedComposer = memo(function StoreBackedComposer({ messageStore, su
   return <Composer {...props} message={message} canSubmit={canSubmitDraft(submittable, message)} />;
 });
 
-const AboveComposerCards = memo(function AboveComposerCards({ conversationId, starters, welcomeGuideId, onStartersHeight }: { conversationId: string | null; starters: boolean; welcomeGuideId: string | null; onStartersHeight: (height: number) => void }) {
+const AboveComposerCards = memo(function AboveComposerCards({ conversationId, starters, onStartersHeight }: { conversationId: string | null; starters: boolean; onStartersHeight: (height: number) => void }) {
   const { tryOn, keptAt } = useLookState();
   const tryingOn = tryOn !== null || keptAt !== null;
   const [lookMenuOpen, setLookMenuOpen] = useState(false);
@@ -107,7 +104,7 @@ const AboveComposerCards = memo(function AboveComposerCards({ conversationId, st
       <CloudBrowserInterventionCard conversationId={conversationId} />
       <UserAskList conversationId={conversationId} />
       <ComposerNotice conversationId={conversationId} spacious={starters || tryingOn} quietHidden={(tryingOn || starters) && lookMenuOpen} />
-      {tryingOn ? <TryOnRow menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} /> : starters ? <StarterChips conversationId={conversationId} welcomeGuideId={welcomeGuideId} menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} onHeight={onStartersHeight} /> : null}
+      {tryingOn ? <TryOnRow menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} /> : starters ? <StarterChips conversationId={conversationId} menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} onHeight={onStartersHeight} /> : null}
     </col>
   );
 });
@@ -363,21 +360,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
   }, []);
 
   const focusComposer = useCallback(() => replyComposerRef.current.requestFocus?.(), []);
-  // A choice pressed inside a reply kept the keyboard, so the next words typed pressed it (and sent it) again. Not on a
-  // touch screen, where this would raise the on-screen keyboard.
-  useEffect(() => {
-    const onSent = (event: Event) => {
-      const { viewPath } = (event as CustomEvent<StellaSendMessageDetail>).detail ?? {};
-      if (viewPath && isInlineViewPath(viewPath) && !window.matchMedia?.("(pointer: coarse)").matches) focusComposer();
-    };
-    window.addEventListener(STELLA_SEND_MESSAGE_EVENT, onSent);
-    return () => window.removeEventListener(STELLA_SEND_MESSAGE_EVENT, onSent);
-  }, [focusComposer]);
 
-  const page = usePage();
-  // An App or a place filling Stella: the chat steps out of sight (kept, scroll and all) so it doesn't show around or
-  // through the composer. One floating over the chat leaves it shown and live.
-  const chatAway = page.active && !page.overlay;
   const ownPlaces = Boolean(lookLayout?.places);
   const composerDock = !ownPlaces && lookLayout?.rail !== "hidden";
   const renderComposer = (replyPeek: ComponentProps<typeof Composer>["replyPeek"]) => {
@@ -448,7 +431,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
             <SessionPausedBanner />
           </col>
           <box grow={1} minH={0} w="full" clip={0} onLayout={onTimelineLayout}>
-            <box w="full" h="full" hidden={scroll.isOpeningScroll} inert={Boolean(focus) || chatAway} opacity={chatAway ? 0 : 1} motion={{ dur: 0.18 }}>
+            <box w="full" h="full" hidden={scroll.isOpeningScroll} inert={Boolean(focus)}>
               <WelcomeLayoutContext.Provider value={welcomeLayout}>
               <MessageReplyContext.Provider value={handleReplyToMessage}>
                 <UnderGlassContext.Provider value>
@@ -480,13 +463,12 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
             <ConversationFocusOverlay conversationId={conversationId} bottomClearance={composerStackH + COMPOSER_BOTTOM} />
           </box>
           {/* The composer stack (cards, peek, composer) resizes on the timeline's growth spring, so what sits above the composer and the end-clearance row move with its glass in lockstep. */}
-          {chatAway ? <box absolute={{ left: 0, right: 0, bottom: 0 }} h={composerStackH + COMPOSER_BOTTOM} raise={1} windowDrag /> : null}
           {composerGround ? <box inert absolute={{ left: 0, right: 0, bottom: 0 }} h={composerStackH + COMPOSER_BOTTOM + COMPOSER_GROUND_RISE} raise={2} {...composerGround} /> : null}
           <col absolute={atStart ? COMPOSER_STACK_ABS_START : COMPOSER_STACK_ABS_FULL} w={atStart ? "full" : undefined} maxW={startMeasure} raise={2} motion={CHAT_GLIDE} onLayout={onComposerStackLayout}>
             <col w="full" onLayout={composerArea.chatAbove}>
               <ComposerStackPeek replyPeek={chatReplyPeek} />
               <ComposerFocusContext.Provider value={focusComposer}>
-                <AboveComposerCards conversationId={conversationId} starters={showStarters} welcomeGuideId={welcome?.guide?.id ?? null} onStartersHeight={onStartersHeight} />
+                <AboveComposerCards conversationId={conversationId} starters={showStarters} onStartersHeight={onStartersHeight} />
               </ComposerFocusContext.Provider>
             </col>
             <col w="full" onLayout={composerArea.chatComposer} enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
@@ -500,7 +482,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
           </col>
           <ScrollToBottomSlot
             flags={flags}
-            hidden={assistantReplyPeek.visible || scroll.isOpeningScroll || Boolean(focus) || chatAway}
+            hidden={assistantReplyPeek.visible || scroll.isOpeningScroll || Boolean(focus)}
             bottom={composerStackH + COMPOSER_BOTTOM}
             measure={startMeasure}
             onPress={jumpToBottom}

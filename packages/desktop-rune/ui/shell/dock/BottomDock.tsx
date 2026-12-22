@@ -1,5 +1,5 @@
 import { useLook } from "../../looks/seams";
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BrowserViewState } from "@stella/contracts/desktop/browser-view";
 import type { DisplayTabPayload } from "@stella/contracts/desktop/display-payload";
 import { isViewPath } from "@stella/views/paths";
@@ -34,10 +34,8 @@ import { useWindowKeys } from "../window-keys";
 import { SHELL_TOPBAR_HEIGHT } from "../metrics";
 import { COMPOSER_DOCK_GAP, COMPOSER_DOCK_ROW_H } from "./composer-dock-metrics";
 import { STELLA_MARK_ICON, STELLA_OPTIONS_MENU_W, StellaOptionsMenuBody } from "./StellaOptionsMenu";
-import { composerShellMaxW } from "../../chat/Composer";
-import { toggleFromEmptySpace } from "./empty-space";
+import { COMPOSER_NARROW_W, composerShellMaxW } from "../../chat/Composer";
 import { categoryOfSection, minimizedTray, sectionItemId, useMinimizedTray, type DockCategory } from "./minimized-tray-store";
-import { ChatWidthContext, usePageValue } from "../workspace-stage/page-state";
 
 const APPS_GRID_ICON: IconData = {
   name: "dock/apps-grid",
@@ -685,11 +683,10 @@ function useDockMenus(prefix: string, triggers: readonly DockMenu[], searchMenu:
 
   const handlePress = useCallback(
     (id: DockSlot | DockMenu) => {
-      // Files is a place of its own (its grid of previews needs the room), like Email and Music; ⌘K still opens the search over it.
-      if (id === "email" || id === "files") {
+      if (id === "email") {
         closeMenu();
-        if (tray.activeId === sectionItemId(id)) minimizedTray.minimizeSection(id);
-        else minimizedTray.openSection(id);
+        if (tray.activeId === sectionItemId("email")) minimizedTray.minimizeSection("email");
+        else minimizedTray.openSection("email");
         return;
       }
       if (id === "browser" && !hasBrowserTabs) {
@@ -866,7 +863,6 @@ const DockItem = memo(function DockItem({
   active,
   open,
   onPress,
-  onHover,
   onContextMenu,
 }: {
   id: string;
@@ -878,7 +874,6 @@ const DockItem = memo(function DockItem({
   active: boolean;
   open?: boolean;
   onPress: () => void;
-  onHover?: (inside: boolean) => void;
   onContextMenu?: (at: { x: number; y: number }) => void;
 }) {
   const t = useTokens();
@@ -912,7 +907,6 @@ const DockItem = memo(function DockItem({
       focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radiusPx }}
       motion={{ dur: 0.14 }}
       onPress={onPress}
-      onHover={onHover}
       onContextMenu={onContextMenu}
     >
       <box w={showLabel ? DOCK_ICON : DOCK_BARE_ICON} h={showLabel ? DOCK_ICON : DOCK_BARE_ICON} center shrink={false}>
@@ -1043,13 +1037,9 @@ export const ComposerDock = memo(function ComposerDock() {
   const views = useIndexedViews().value;
   const catalog = useCatalogLaunch();
   const { tabs: displayItems } = useDisplayTabList();
-  const lookLayout = useLook()?.layout;
-  const lookChat = lookLayout?.chat;
+  const lookChat = useLook()?.layout?.chat;
   const { openMenu, shownMenu, closeMenu, handlePress, openPermanentCategory, hasBrowserTabs } = useDockMenus("dock-btn-", COMPOSER_DOCK_MENUS, "files");
-  const covered = usePageValue((p) => p.active);
-  const [measuredW, setOuterW] = useState(0);
-  const besideW = useContext(ChatWidthContext);
-  const outerW = besideW !== null && !lookLayout ? Math.round(besideW) : measuredW;
+  const [outerW, setOuterW] = useState(0);
   const [labelWs, setLabelWs] = useState<Record<string, number>>({});
   const filesW = useViewport((w) => Math.min(360, w - 24), openMenu === "files");
   const room = useViewport((_, h) => popoverRoom(h), openMenu !== null);
@@ -1065,13 +1055,6 @@ export const ComposerDock = memo(function ComposerDock() {
     () => (views ?? []).filter((v) => viewKindOf(v) === "app").sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id)),
     [views],
   );
-  useEffect(() => {
-    if (userApps.length === 0) return;
-    const timer = setTimeout(() => {
-      for (const view of userApps.slice(0, 10)) prefetchIndexedView(view);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [userApps]);
   const savedViews = useMemo(() => (views ?? []).filter((v) => viewKindOf(v) !== "app"), [views]);
 
   const builtIn = useCallback(
@@ -1130,7 +1113,8 @@ export const ComposerDock = memo(function ComposerDock() {
 
   const coreLabels = DOCK_CORE.map((item) => tr(item.labelKey));
   const labels = [...coreLabels, ...rowApps.map((app) => app.label)];
-  const shellW = composerShellMaxW(outerW, lookChat?.composerMaxW, lookChat?.composerPadX);
+  const narrow = outerW > 0 && outerW < COMPOSER_NARROW_W;
+  const shellW = narrow ? outerW - 16 : composerShellMaxW(outerW, lookChat?.composerMaxW, lookChat?.composerPadX);
   const innerW = Math.max(0, shellW - DOCK_INSET * 2);
   const layout = dockLayout(innerW, labels.map((label) => labelWs[label]), rowApps.length);
   const showLabels = layout.mode === "labels";
@@ -1172,50 +1156,39 @@ export const ComposerDock = memo(function ComposerDock() {
         h={DOCK_ITEM_H}
         align="center"
         justify="center"
-        onContextMenu={toggleFromEmptySpace}
+        gap={layout.gap}
+        onContextMenu={dockMenu}
         opacity={outerW > 0 ? 1 : 0}
       >
-        <row h="full" align="center" gap={layout.gap} onContextMenu={dockMenu}>
-          {DOCK_CORE.map((item, i) => {
-            // With an App or a place covering the chat, the Stella spot is Home; its menu stays a right-click away (and a press once Home).
-            const home = item.id === "stella" && covered;
-            return (
-              <DockItem
-                key={item.id}
-                id={`dock-btn-${item.id}`}
-                label={coreLabels[i]}
-                title={item.id === "files" ? tr("shell.dock.searchTitle", { label: coreLabels[i] }) : home ? tr("shell.dock.homeTitle", { label: coreLabels[i] }) : coreLabels[i]}
-                icon={item.icon}
-                showLabel={showLabels}
-                active={openPermanentCategory === item.id}
-                open={openMenu === item.id}
-                onPress={() => {
-                  if (!home) return handlePress(item.id);
-                  closeMenu();
-                  minimizedTray.minimizeActive();
-                }}
-                onContextMenu={item.id === "stella" ? () => handlePress("stella") : undefined}
-              />
-            );
-          })}
-          {shownApps.map((app) => (
-            <DockItem
-              key={app.key}
-              id={app.id}
-              label={app.label}
-              icon={app.icon}
-              iconName={app.view?.icon}
-              showLabel={showLabels}
-              active={app.active}
-              onPress={app.onPress}
-              onHover={app.view ? (inside) => { if (inside) prefetchIndexedView(app.view!); } : undefined}
-              onContextMenu={app.onContextMenu}
-            />
-          ))}
-          {layout.mode === "overflow" ? (
-            <DockItem id="dock-btn-more" label={moreLabel} icon={Icons.stella.MoreHorizontal} showLabel={false} active={hiddenActive} open={openMenu === "more"} onPress={() => handlePress("more")} />
-          ) : null}
-        </row>
+        {DOCK_CORE.map((item, i) => (
+          <DockItem
+            key={item.id}
+            id={`dock-btn-${item.id}`}
+            label={coreLabels[i]}
+            title={item.id === "files" ? tr("shell.dock.searchTitle", { label: coreLabels[i] }) : coreLabels[i]}
+            icon={item.icon}
+            showLabel={showLabels}
+            active={openPermanentCategory === item.id}
+            open={openMenu === item.id}
+            onPress={() => handlePress(item.id)}
+          />
+        ))}
+        {shownApps.map((app) => (
+          <DockItem
+            key={app.key}
+            id={app.id}
+            label={app.label}
+            icon={app.icon}
+            iconName={app.view?.icon}
+            showLabel={showLabels}
+            active={app.active}
+            onPress={app.onPress}
+            onContextMenu={app.onContextMenu}
+          />
+        ))}
+        {layout.mode === "overflow" ? (
+          <DockItem id="dock-btn-more" label={moreLabel} icon={Icons.stella.MoreHorizontal} showLabel={false} active={hiddenActive} open={openMenu === "more"} onPress={() => handlePress("more")} />
+        ) : null}
       </row>
       <Panel
         id="composer-dock-popover"
