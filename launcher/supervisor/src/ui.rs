@@ -51,7 +51,7 @@ impl Ui {
         }
         Ui { lui, shown: false, available }
     }
-    fn set(&mut self, phase: c_int, status: &str, reason: &str, title: &str, progress: (f64, f64), output: &[String], known_good: bool) {
+    fn set(&self, phase: c_int, status: &str, reason: &str, title: &str, progress: (f64, f64), output: &[String], known_good: bool) {
         if !self.available {
             return;
         }
@@ -81,7 +81,7 @@ impl Ui {
         crate::platform::window::unlock();
         crate::platform::window::invalidate();
     }
-    pub fn progress(&mut self, status: &str, from: f64, to: f64) {
+    pub fn progress(&self, status: &str, from: f64, to: f64) {
         self.set(LUI_STARTING, status, "", "", (from, to), &[], false);
         self.show(false);
     }
@@ -89,12 +89,12 @@ impl Ui {
         self.set(LUI_RUNNING, "", "", "", (1.0, 1.0), &[], false);
         self.hide();
     }
-    pub fn show(&mut self, focus: bool) {
+    pub fn show(&self, focus: bool) {
         if self.available && !SHOWN.swap(true, Ordering::SeqCst) {
             crate::platform::window::show(focus);
         }
     }
-    pub fn hide(&mut self) {
+    pub fn hide(&self) {
         if self.available && SHOWN.swap(false, Ordering::SeqCst) {
             crate::platform::window::hide();
         }

@@ -10,14 +10,37 @@ use std::ffi::CString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 pub fn is_url(s: &str) -> bool {
     s.starts_with("https://") || s.starts_with("http://") || s.starts_with("file://")
 }
 
-/// curl, present on every Linux desktop, macOS and Windows 10+.
-fn fetch_to(url: &str, dest: &Path, verified: bool) -> Result<(), String> {
+/// A try that got at least this much earns a full set of tries again: a line that keeps dropping still gets there.
+const PROGRESS_BYTES: u64 = 1024 * 1024;
+/// Tries in a row that get next to nothing before a download gives up.
+const DRY_TRIES: u32 = 4;
+/// Seconds without a byte before a try counts as dropped. There is no limit on the whole: a slow line only takes longer.
+const STALL_SECONDS: &str = "20";
+/// What a download that lost its connection says, for the window to tell it from other failures.
+const CONNECTION_FAILED: &str = "the connection didn't hold: ";
+
+/// Hears how a download goes: the bytes on disk so far, and whether it is about to try again.
+pub type Watch<'a> = &'a mut dyn FnMut(u64, bool);
+
+/// Whether an install failed because a download lost its connection, not for something on this computer.
+pub fn connection_failed(e: &str) -> bool {
+    e.contains(CONNECTION_FAILED)
+}
+
+fn size_of(path: &Path) -> u64 {
+    fs::metadata(path).map(|m| m.len()).unwrap_or(0)
+}
+
+/// curl, present on every Linux desktop, macOS and Windows 10+. With `keep`, `dest` may hold the start of the file
+/// from an earlier try, and what arrived stays there when the download fails: only for files checked against a
+/// pinned hash.
+fn fetch_to(url: &str, dest: &Path, keep: bool, watch: Watch) -> Result<(), String> {
     if let Some(local) = url.strip_prefix("file://") {
         return fs::copy(local, dest).map(|_| ()).map_err(|e| format!("{local}: {e}"));
     }
@@ -26,19 +49,30 @@ fn fetch_to(url: &str, dest: &Path, verified: bool) -> Result<(), String> {
     }
     // curl --retry doesn't cover a short response, a reset or a failed DNS lookup. Drive the
     // retry budget here so an interrupted archive can continue instead of discarding its bytes.
-    // Only resume data written in this call, and only for files checked against a pinned hash.
     let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
-    let mut resume = false;
-    let mut retries = 0;
+    let mut resume = keep && size_of(dest) > 0;
+    let mut dry = 0;
     loop {
+        let before = if resume { size_of(dest) } else { 0 };
         let mut cmd = Command::new(curl);
-        cmd.args(["-q", "-fsSL", "--connect-timeout", "30", "--speed-limit", "1", "--speed-time", "60", "-w", "%{http_code}"]);
+        cmd.args(["-q", "-fsSL", "--connect-timeout", "30", "--speed-limit", "1", "--speed-time", STALL_SECONDS, "-w", "%{http_code}"]);
         if resume {
             cmd.args(["-C", "-"]);
         }
         cmd.arg("-o").arg(dest).arg(url);
+        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         crate::platform::hide_window(&mut cmd);
-        let o = cmd.output().map_err(|e| format!("curl could not run: {e}"))?;
+        let mut child = cmd.spawn().map_err(|e| format!("curl could not run: {e}"))?;
+        // A few words on each pipe at most, so they are read once it has ended.
+        let mut ticks = 0;
+        while matches!(child.try_wait(), Ok(None)) {
+            util::sleep_ms(50);
+            ticks += 1;
+            if ticks % 10 == 0 && size_of(dest) > before {
+                watch(size_of(dest), false);
+            }
+        }
+        let o = child.wait_with_output().map_err(|e| format!("curl could not run: {e}"))?;
         if o.status.success() {
             return Ok(());
         }
@@ -55,38 +89,72 @@ fn fetch_to(url: &str, dest: &Path, verified: bool) -> Result<(), String> {
             22 => matches!(http.as_ref(), "408" | "429" | "500" | "502" | "503" | "504" | "520" | "521" | "522" | "523" | "524"),
             _ => false,
         };
-        if !transient || retries >= 3 {
-            return Err(format!("download of {url} failed: {}", String::from_utf8_lossy(&o.stderr).trim()));
+        let why = String::from_utf8_lossy(&o.stderr).trim().to_string();
+        if !transient {
+            // Not written (a full disk): what is there only takes the room the next try needs.
+            if code == 23 {
+                let _ = fs::remove_file(dest);
+            }
+            return Err(format!("download of {url} failed: {why}"));
         }
-        resume = verified && (resume || http == "200") && fs::metadata(dest).is_ok_and(|m| m.len() > 0);
-        log!("install: curl {code}, HTTP {http}; retrying download (resume={resume})");
-        std::thread::sleep(std::time::Duration::from_secs(1 << retries));
-        retries += 1;
+        let got = size_of(dest);
+        dry = if keep && got >= before + PROGRESS_BYTES { 0 } else { dry + 1 };
+        if dry >= DRY_TRIES {
+            return Err(format!("download of {url} failed, {CONNECTION_FAILED}{why}"));
+        }
+        // An error page never goes to the file (-f), so what is there is the file's own start.
+        resume = keep && got > 0;
+        log!("install: curl {code}, HTTP {http}; retrying download (resume={resume}, {got} bytes here)");
+        watch(got, true);
+        std::thread::sleep(std::time::Duration::from_secs(1 << dry.saturating_sub(1)));
     }
 }
 
 pub fn fetch_text(url: &str) -> Result<String, String> {
     let tmp = std::env::temp_dir().join(format!("stella-fetch-{}-{}", std::process::id(), util::wall_ms()));
-    let r = fetch_to(url, &tmp, false).and_then(|_| fs::read_to_string(&tmp).map_err(|e| e.to_string()));
+    let r = fetch_to(url, &tmp, false, &mut |_, _| {}).and_then(|_| fs::read_to_string(&tmp).map_err(|e| e.to_string()));
     let _ = fs::remove_file(&tmp);
     r
 }
 
+fn partial_of(dest: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.download", dest.display()))
+}
+
 pub fn download_verified(url: &str, dest: &Path, sha256: &str) -> Result<(), String> {
-    let partial = PathBuf::from(format!("{}.download", dest.display()));
-    // A previous process may have been interrupted before opening/truncating the output.
-    match fs::remove_file(&partial) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(file_error("download-clear", &e)),
-        _ => {}
+    download_watched(url, dest, sha256, &mut |_, _| {})
+}
+
+/// Downloads to `dest` through a .download file beside it. That file stays when the connection fails, so the next try
+/// (Try again, or the next start) carries on from there; if the two together aren't the pinned file, it starts over once.
+pub fn download_watched(url: &str, dest: &Path, sha256: &str, watch: Watch) -> Result<(), String> {
+    let partial = partial_of(dest);
+    let mut kept = size_of(&partial);
+    if kept > 0 {
+        log!("install: {kept} bytes are here from an earlier try");
+    } else {
+        // A previous process may have been interrupted before opening/truncating the output.
+        match fs::remove_file(&partial) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(file_error("download-clear", &e)),
+            _ => {}
+        }
     }
-    if let Err(e) = fetch_to(url, &partial, true) {
+    loop {
+        let whole = |p: &Path| util::sha256_file(p).unwrap_or_default();
+        let mut actual = if kept > 0 { whole(&partial) } else { String::new() };
+        if !actual.eq_ignore_ascii_case(sha256) {
+            fetch_to(url, &partial, true, watch)?;
+            actual = whole(&partial);
+        }
+        if actual.eq_ignore_ascii_case(sha256) {
+            break;
+        }
         let _ = fs::remove_file(&partial);
-        return Err(e);
-    }
-    let actual = util::sha256_file(&partial).unwrap_or_default();
-    if !actual.eq_ignore_ascii_case(sha256) {
-        let _ = fs::remove_file(&partial);
-        return Err(format!("checksum mismatch for {url}: expected {sha256}, got {actual}"));
+        if kept == 0 {
+            return Err(format!("checksum mismatch for {url}: expected {sha256}, got {actual}"));
+        }
+        log!("install: what was here from an earlier try isn't part of this file; downloading it whole");
+        kept = 0;
     }
     move_into_place(&partial, dest).map_err(|e| {
         let _ = fs::remove_file(&partial);
@@ -150,15 +218,22 @@ fn remove_what_goes(path: &Path) {
 /// Downloads and staging folders an earlier try left in releases/: ".download-…-<pid>.tar.gz(.download)" and
 /// ".staging-…-<pid>", as this launcher and release-bundle-fetcher.ts name them. Only a process that is gone, or this
 /// one (which stages one release at a time), has left them behind.
-fn sweep_leftovers(releases: &Path) {
+/// What an earlier try got of the archive whose download is named `prefix` becomes `partial`, so this one carries on.
+fn sweep_leftovers(releases: &Path, prefix: &str, partial: &Path) {
     let Ok(dir) = fs::read_dir(releases) else { return };
     for e in dir.flatten() {
+        if e.path() == partial {
+            continue;
+        }
         let name = e.file_name().to_string_lossy().to_string();
         if !name.starts_with(".staging-") && !name.starts_with(".download-") {
             continue;
         }
         let Some(pid) = name.trim_end_matches(".download").trim_end_matches(".tar.gz").rsplit('-').next().and_then(|p| p.parse::<u32>().ok()) else { continue };
         if pid == std::process::id() || !crate::platform::pid_alive(pid) {
+            if name.starts_with(prefix) && name.ends_with(".download") && !partial.exists() && fs::rename(e.path(), partial).is_ok() {
+                continue;
+            }
             remove_what_goes(&e.path());
         }
     }
@@ -349,6 +424,8 @@ pub struct Published {
     pub generation: i64,
     pub archive_url: String,
     pub archive_sha: String,
+    /// The archive's size as the manifest gives it, for the progress bar only; 0 when it doesn't say.
+    pub archive_bytes: u64,
     pub complete: bool,
     /// The namespace and branch line the bundle was checked for, with the signature's verdict and statement:
     /// what commit_floor records once the bundle is the install's version.
@@ -357,8 +434,10 @@ pub struct Published {
     statement: SarStatement,
 }
 
-pub fn namespace() -> String {
-    std::env::var("STELLA_LAUNCHER_APP_NAMESPACE").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "stella".into())
+/// The namespace to use when the backend hasn't said: the published app's on its own backend.
+pub fn namespace(backend: &str) -> String {
+    let own = if backend.trim_end_matches('/') == crate::config::DEFAULT_BACKEND_URL { crate::config::PROD_APP_NAMESPACE } else { "stella" };
+    std::env::var("STELLA_LAUNCHER_APP_NAMESPACE").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| own.into())
 }
 
 /// The bundle a backend offers: its rune channel's manifest and the namespace of its upstream remote.
@@ -399,7 +478,8 @@ fn quick_offer(backend: &str) -> Result<Offer, String> {
 /// manifest (channels.rune.bundle.manifest) and the namespace its releases are signed for (the upstream remote's
 /// <namespace>/upstream.git). Asked once per backend per run.
 fn bootstrap_offer(backend: &str) -> Result<Offer, String> {
-    fetch_offer(backend, &["--retry", "2", "--retry-delay", "2", "--connect-timeout", "20", "--max-time", "60"])
+    // Some networks block the backend but not the downloads: don't hold the install up long, the default is right.
+    fetch_offer(backend, &["--retry", "1", "--retry-delay", "2", "--connect-timeout", "10", "--max-time", "30"])
 }
 
 fn fetch_offer(backend: &str, timing: &[&str]) -> Result<Offer, String> {
@@ -431,17 +511,18 @@ fn fetch_offer(backend: &str, timing: &[&str]) -> Result<Offer, String> {
 pub fn manifest_location(backend: &str) -> (String, String) {
     if let Ok(m) = std::env::var("STELLA_LAUNCHER_BUNDLE_MANIFEST") {
         if !m.trim().is_empty() {
-            return (m.trim().to_string(), namespace());
+            return (m.trim().to_string(), namespace(backend));
         }
     }
     match bootstrap_offer(backend) {
         Ok(o) => {
-            let ns = std::env::var("STELLA_LAUNCHER_APP_NAMESPACE").ok().filter(|v| !v.is_empty()).or(o.namespace).unwrap_or_else(namespace);
+            let ns = std::env::var("STELLA_LAUNCHER_APP_NAMESPACE").ok().filter(|v| !v.is_empty()).or(o.namespace).unwrap_or_else(|| namespace(backend));
             (o.manifest, ns)
         }
         Err(e) => {
             log!("install: the app source bootstrap didn't answer ({e}); trying the default bundle manifest");
-            (format!("{}/app-bundles/{}/app-bundle-rune.json", crate::config::get().releases_url, namespace()), namespace())
+            let ns = namespace(backend);
+            (format!("{}/app-bundles/{ns}/app-bundle-rune.json", crate::config::get().releases_url), ns)
         }
     }
 }
@@ -490,6 +571,7 @@ pub fn published(paths: &Paths, backend: &str) -> Result<Published, String> {
         generation: if verdict == ffi::SAR_VALID { st.generation } else { 0 },
         archive_url: resolve(&loc, file),
         archive_sha: sha,
+        archive_bytes: p.get("bytes").and_then(|v| v.as_u64()).unwrap_or(0),
         complete: j.get("complete").and_then(|c| c.as_bool()).unwrap_or(false) || p.get("complete").and_then(|c| c.as_bool()).unwrap_or(false),
         namespace: ns,
         verdict,
@@ -537,16 +619,21 @@ fn place_release(staging: &Path, dest: &Path) -> Result<(), String> {
 
 /// Unpacks the published bundle into releases/<commit> (atomically: a staging folder renamed into place).
 pub fn stage_release(ctx: &Ctx, p: &Published) -> Result<PathBuf, String> {
+    stage_release_watched(ctx, p, &mut |_, _| {})
+}
+
+pub fn stage_release_watched(ctx: &Ctx, p: &Published, watch: Watch) -> Result<PathBuf, String> {
     let dest = ctx.paths.releases().join(&p.commit);
     if crate::slots::slot_ok(&dest) {
         link_release(&dest)?;
         return Ok(dest);
     }
     fs::create_dir_all(ctx.paths.releases()).map_err(|e| file_error("create-folder", &e))?;
-    sweep_leftovers(&ctx.paths.releases());
-    let archive = ctx.paths.releases().join(format!(".download-{}-{}.tar.gz", short(&p.commit), std::process::id()));
+    let prefix = format!(".download-{}-{}-", short(&p.commit), short(&p.archive_sha));
+    let archive = ctx.paths.releases().join(format!("{prefix}{}.tar.gz", std::process::id()));
+    sweep_leftovers(&ctx.paths.releases(), &prefix, &partial_of(&archive));
     log!("install: downloading release {} ({})", short(&p.commit), p.archive_url);
-    download_verified(&p.archive_url, &archive, &p.archive_sha)?;
+    download_watched(&p.archive_url, &archive, &p.archive_sha, watch)?;
     let staging = ctx.paths.releases().join(format!(".staging-{}-{}-{}", short(&p.commit), util::wall_ms(), std::process::id()));
     let r = extract_tar_gz(&archive, &staging);
     let _ = fs::remove_file(&archive);
