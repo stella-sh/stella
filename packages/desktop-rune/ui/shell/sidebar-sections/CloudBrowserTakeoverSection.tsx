@@ -96,14 +96,15 @@ function CloudBrowserLiveView({ detail }: { detail: Extract<CloudBrowserInteract
 
   return (
     <col id="cloud-browser-takeover-frame-host" grow={1} minW={0} minH={0} onLayout={onSize}>
-      {issue ? (
+      {capability ? (
+        // One webview for every resize: the engine doesn't open a replacement that has the same id and place.
+        <webview id="cloud-browser-takeover-frame" url={capability.url} title={t("cloudBrowser.takeover.frameTitle", { origin: detail.displayOrigin })} w="full" h="full" fill={fixed.page.light} />
+      ) : issue ? (
         <Status role="alert" alert>
           {issue}
         </Status>
-      ) : !capability ? (
-        <Status role="status">{t("cloudBrowser.takeover.preparing")}</Status>
       ) : (
-        <webview key={capability.url} id="cloud-browser-takeover-frame" url={capability.url} title={t("cloudBrowser.takeover.frameTitle", { origin: detail.displayOrigin })} w="full" h="full" fill={fixed.page.light} />
+        <Status role="status">{t("cloudBrowser.takeover.preparing")}</Status>
       )}
     </col>
   );
