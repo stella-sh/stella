@@ -25,6 +25,7 @@ import { SendLiftGhosts } from "./send-lift";
 import { UserAskRecordCard } from "./UserAskRecordCard";
 import { panelSurface } from "./surfaces";
 import { isViewFile } from "../views/ViewTabContent";
+import { useSplitMoving } from "../shell/workspace-stage/side-split";
 import { viewLiveKey } from "@stella/views/paths";
 import {
   ChatColumnWidthContext,
@@ -546,6 +547,7 @@ export const ChatTimeline = memo(function ChatTimeline({
     [released],
   );
 
+  const splitMoving = useSplitMoving();
   const [landed, setLanded] = useState<string | null>(null);
   const landedRef = useRef<string | null>(null);
   const landingRef = useRef<string | null>(null);
@@ -827,7 +829,7 @@ export const ChatTimeline = memo(function ChatTimeline({
                   <HistoryEnd text={historyNotice} />
                 </col>
               ) : null}
-              <list {...column} estimate={estimatedItemSize} growth={landingId !== null ? false : MESSAGE_GROWTH} onVisibleRows={onVisibleRows}>
+              <list {...column} estimate={estimatedItemSize} growth={landingId !== null || splitMoving ? false : MESSAGE_GROWTH} onVisibleRows={onVisibleRows}>
                 {messageRows}
                 {workingItem ? renderRow(workingItem, indicator) : null}
                 {tail ? (

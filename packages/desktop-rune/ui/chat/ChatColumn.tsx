@@ -33,6 +33,7 @@ import { derive, mix, useTokens } from "../theme";
 import { TimelineEndClearanceContext, UnderGlassContext, type LegendContentStyle } from "./ChatTimeline";
 import { CHAT_GLIDE } from "./glide";
 import { SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
+import { useSidePaneSnap } from "../shell/workspace-stage/side-split";
 import { parseWelcomeMark } from "@stella/contracts/welcome-message";
 import { WelcomeLayoutContext } from "@/features/welcome/welcome-room";
 import { chromeGlass, composerGroupGlass, GlassSheen } from "../shell/glass";
@@ -438,6 +439,8 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     [conversationId, extraTail, replying],
   );
 
+  const snap = useSidePaneSnap();
+
   return (
     <row w="full" h="full" grow={1} minW={0} minH={0} align="stretch" inputScope={`conversation:${conversationId ?? ""}`}>
       <row grow={1} minW={0} minH={0} align="stretch">
@@ -446,7 +449,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
             <SessionPausedBanner />
           </col>
           <box grow={1} minH={0} w="full" clip={0} onLayout={onTimelineLayout}>
-            <box w="full" h="full" hidden={scroll.isOpeningScroll} inert={Boolean(focus) || chatAway} opacity={chatAway ? 0 : 1} motion={{ dur: 0.18 }}>
+            <box w="full" h="full" hidden={scroll.isOpeningScroll} inert={Boolean(focus) || chatAway} opacity={chatAway ? 0 : 1} motion={{ dur: 0.18 }} instant={snap}>
               <WelcomeLayoutContext.Provider value={welcomeLayout}>
               <MessageReplyContext.Provider value={handleReplyToMessage}>
                 <UnderGlassContext.Provider value>
@@ -480,7 +483,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
           {/* The composer stack (cards, peek, composer) resizes on the timeline's growth spring, so what sits above the composer and the end-clearance row move with its glass in lockstep. */}
           {chatAway ? <box absolute={{ left: 0, right: 0, bottom: 0 }} h={composerStackH + COMPOSER_BOTTOM} raise={1} windowDrag /> : null}
           {composerGround ? <box inert absolute={{ left: 0, right: 0, bottom: 0 }} h={composerStackH + COMPOSER_BOTTOM + COMPOSER_GROUND_RISE} raise={2} {...composerGround} /> : null}
-          <col absolute={atStart ? COMPOSER_STACK_ABS_START : COMPOSER_STACK_ABS_FULL} w={atStart ? "full" : undefined} maxW={startMeasure} raise={2} motion={CHAT_GLIDE} onLayout={onComposerStackLayout}>
+          <col absolute={atStart ? COMPOSER_STACK_ABS_START : COMPOSER_STACK_ABS_FULL} w={atStart ? "full" : undefined} maxW={startMeasure} raise={2} motion={CHAT_GLIDE} instant={snap} onLayout={onComposerStackLayout}>
             <col w="full" onLayout={composerArea.chatAbove}>
               <ComposerStackPeek replyPeek={chatReplyPeek} />
               <ComposerFocusContext.Provider value={focusComposer}>

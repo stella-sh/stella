@@ -59,8 +59,8 @@ export const paneWidth = (windowW: number, chatW: number | null): number => {
 const resisted = (past: number) => (past <= 0 ? 0 : GIVE * (1 - 1 / ((past * 0.55) / GIVE + 1)));
 const pastFor = (pull: number) => (pull <= 0 ? 0 : (GIVE / 0.55) * (1 / (1 - Math.min(pull, GIVE - 1) / GIVE) - 1));
 
-// Steps on its own clock: the UI's animation frames run at 60 Hz, and this has to look right at 120.
-const STEP_MS = 1000 / 120;
+// Steps on its own clock: the UI's animation frames run at 60 Hz, and this has to look right at 240.
+const STEP_MS = 1000 / 240;
 let timer: ReturnType<typeof setTimeout> | null = null;
 const stopMotion = () => {
   if (timer !== null) clearTimeout(timer);

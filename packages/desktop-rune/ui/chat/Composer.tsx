@@ -330,6 +330,7 @@ type ComposerRightControlsProps = {
   onMicFocus: (isFocused: boolean) => void;
   onToggleRealtimeVoice: () => void;
   onSubmit: () => void;
+  snap: boolean;
 };
 
 const ComposerRightControls = memo(function ComposerRightControls({
@@ -347,16 +348,17 @@ const ComposerRightControls = memo(function ComposerRightControls({
   onMicFocus,
   onToggleRealtimeVoice,
   onSubmit,
+  snap,
 }: ComposerRightControlsProps) {
   return (
     <>
       {showModelPicker ? (
-        <box key="model" shrink={false} matched={`${inputId}-model`} matchedInPlace motion={SHELL_SPRING} enter="fade" exit="fade">
+        <box key="model" shrink={false} matched={`${inputId}-model`} matchedInPlace motion={SHELL_SPRING} instant={snap} enter="fade" exit="fade">
           <MiniModelPicker />
         </box>
       ) : null}
       {dictationOwnsControls ? null : (
-        <row key="buttons" shrink={false} align="center" gap={8} matched={`${inputId}-right`} matchedInPlace motion={SHELL_SPRING}>
+        <row key="buttons" shrink={false} align="center" gap={8} matched={`${inputId}-right`} matchedInPlace motion={SHELL_SPRING} instant={snap}>
           <row align="center" gap={2}>
             {transcribingShown ? <DictationCancelButton onClick={onCancelDictation} /> : null}
             {dictationEnabled ? (
@@ -639,7 +641,8 @@ function ComposerImpl({
   const mentionMarks = useMentionMarks(message, tokens);
   const shellMaxW = wornLook?.layout?.chat?.composerMaxW ?? COMPOSER_MAX_W;
   const besideW = useContext(ChatWidthContext);
-  const padX = besideW !== null && !wornLook?.layout ? composerPadX(besideW, lookPadX) : measuredPadX;
+  const useBesideW = besideW !== null && !wornLook?.layout;
+  const padX = useBesideW ? composerPadX(besideW, lookPadX) : measuredPadX;
   const column = { gap: COMPOSER_GAP, pt: COMPOSER_PAD_TOP, pb: COMPOSER_COLUMN_PAD_BOTTOM, px: padX };
   const rounded = isExpanded || hasAttachedChips;
   const radius = rounded ? EXPANDED_RADIUS : MIN_COMPOSER_SHELL_HEIGHT / 2;
@@ -714,11 +717,12 @@ function ComposerImpl({
       onMicFocus={onMicFocus}
       onToggleRealtimeVoice={toggleRealtimeVoice}
       onSubmit={submitComposer}
+      snap={snap}
     />
   );
 
   return (
-    <col w="full" shrink={false} align="center" justify="end" {...column} onSize={onColumnSize}>
+    <col w="full" shrink={false} align="center" justify="end" {...column} onSize={useBesideW ? undefined : onColumnSize}>
       <ComposerLeadRow replyPeek={replyPeek} maxW={shellMaxW} />
       <row w="full" maxW={shellMaxW} align="end" gap={10}>
         <Surface slot="composer" as="col"

@@ -1049,7 +1049,8 @@ export const ComposerDock = memo(function ComposerDock() {
   const covered = usePageValue((p) => p.active);
   const [measuredW, setOuterW] = useState(0);
   const besideW = useContext(ChatWidthContext);
-  const outerW = besideW !== null && !lookLayout ? Math.round(besideW) : measuredW;
+  const useBesideW = besideW !== null && !lookLayout;
+  const outerW = useBesideW ? Math.round(besideW) : measuredW;
   const [labelWs, setLabelWs] = useState<Record<string, number>>({});
   const filesW = useViewport((w) => Math.min(360, w - 24), openMenu === "files");
   const room = useViewport((_, h) => popoverRoom(h), openMenu !== null);
@@ -1145,7 +1146,7 @@ export const ComposerDock = memo(function ComposerDock() {
   const moreLabel = tr("shell.dock.more");
 
   return (
-    <col id="composer-dock-area" w="full" align="center" pt={DOCK_PT} onSize={onOuterSize}>
+    <col id="composer-dock-area" w="full" align="center" pt={DOCK_PT} onSize={useBesideW ? undefined : onOuterSize}>
       <MenusLive />
       {/* Each name measured once, off-screen, so the row knows whether names fit before it draws them. */}
       <row absolute={{ left: 0, top: 0 }} hidden inert>
