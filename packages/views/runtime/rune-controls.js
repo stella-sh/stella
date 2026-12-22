@@ -371,7 +371,7 @@ function runeControls(ui, stella) {
     const least = 12 / k;
     return box({ w: W, h: H, ...(scene ? { radius: 14, clip: true } : {}), ...(label ? { label } : {}), ...(press ? { onPress: press } : {}),
       ...(drag ? { cursor: "grab", onDrag: (e) => drag({ ...e, x: inside(x0 + e.fx * w, x0, w), y: inside(y0 + e.fy * h, y0, h) }) } : {}) }, [
-      ...(ui.picture ? [ui.picture({ w: W, h: H, viewBox: [x0, y0, w, h], least, art: bare(root) })] : flatPicture(root, [x0, y0, w, h], W, H, k, least)),
+      ...(ui.picture ? [ui.picture({ w: W, h: H, viewBox: [x0, y0, w, h], least, accent: accent(), art: bare(root) })] : flatPicture(root, [x0, y0, w, h], W, H, k, least)),
       ...presses.map(([fn, at, said], i) => {
         const pw = Math.max(36, (at[2] - at[0]) * k), ph = Math.max(36, (at[3] - at[1]) * k);
         return box({ key: "press" + i, w: pw, h: ph, radius: 10, role: "button", label: said || "Option " + (i + 1), onPress: fn, pin: { left: ((at[0] + at[2]) / 2 - x0) * k - pw / 2, top: ((at[1] + at[3]) / 2 - y0) * k - ph / 2 } });

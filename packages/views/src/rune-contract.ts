@@ -40,7 +40,7 @@ const specials: Record<string, Record<string, string>> = {
   icon: { name: "string", size: "number", color: "string" },
   glass: { ...sizes, blur: "number", gap: "number" },
   vector: { w: "number", h: "number", viewBox: "readonly [0, 0, number, number]", paths: "readonly RunePath[]" },
-  picture: { w: "number", h: "number", viewBox: "readonly number[]", least: "number", art: "unknown" },
+  picture: { w: "number", h: "number", viewBox: "readonly number[]", least: "number", accent: "string", art: "unknown" },
 };
 export const RUNE_REQUIRED_PROPS: Record<string, string[]> = { image: ["src"], video: ["src"], audio: ["src"], input: ["key"], icon: ["name"], vector: ["w", "h", "paths"] };
 export const RUNE_ALLOWED_PROPS: Record<string, string[]> = { base: Object.keys(RUNE_PROPS) };
