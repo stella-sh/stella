@@ -5027,7 +5027,17 @@
         "nextPage": "다음 페이지",
         "pages": "페이지",
         "page": "{number}페이지",
-        "pageDetail": "{page}쪽"
+        "pageDetail": "{page}쪽",
+        "find": "PDF에서 찾기",
+        "fitWidth": "너비에 맞추기",
+        "matches": "{current}/{total}",
+        "previousMatch": "이전 결과",
+        "nextMatch": "다음 결과",
+        "locked": "잠긴 PDF입니다",
+        "password": "암호",
+        "wrongPassword": "암호가 올바르지 않습니다",
+        "pageFailed": "이 페이지를 표시할 수 없습니다",
+        "reading": "{name}, {total}페이지 중 {page}페이지"
       },
       "viewKit": {
         "trendFromTo": "{from}에서 {to}까지의 추이",

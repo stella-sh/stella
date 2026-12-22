@@ -5109,7 +5109,17 @@
         "nextPage": "העמוד הבא",
         "pages": "עמודים",
         "page": "עמוד {number}",
-        "pageDetail": "עמ׳ {page}"
+        "pageDetail": "עמ׳ {page}",
+        "find": "חיפוש ב-PDF",
+        "fitWidth": "התאמה לרוחב",
+        "matches": "{current} מתוך {total}",
+        "previousMatch": "התוצאה הקודמת",
+        "nextMatch": "התוצאה הבאה",
+        "locked": "קובץ ה-PDF הזה נעול",
+        "password": "סיסמה",
+        "wrongPassword": "הסיסמה שגויה",
+        "pageFailed": "אי אפשר להציג את העמוד הזה",
+        "reading": "{name}, עמוד {page} מתוך {total}"
       },
       "viewKit": {
         "trendFromTo": "מגמה מ-{from} עד {to}",

@@ -5068,7 +5068,17 @@
         "nextPage": "Volgende pagina",
         "pages": "Pagina's",
         "page": "Pagina {number}",
-        "pageDetail": "p. {page}"
+        "pageDetail": "p. {page}",
+        "find": "Zoeken in pdf",
+        "fitWidth": "Aanpassen aan breedte",
+        "matches": "{current} van {total}",
+        "previousMatch": "Vorige resultaat",
+        "nextMatch": "Volgende resultaat",
+        "locked": "Deze pdf is vergrendeld",
+        "password": "Wachtwoord",
+        "wrongPassword": "Dat wachtwoord klopt niet",
+        "pageFailed": "Deze pagina kan niet worden weergegeven",
+        "reading": "{name}, pagina {page} van {total}"
       },
       "viewKit": {
         "trendFromTo": "Trend van {from} tot {to}",

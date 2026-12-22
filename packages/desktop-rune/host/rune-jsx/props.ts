@@ -492,6 +492,23 @@ export type HtmlPageProps = BoxProps & {
   onPagePress?: () => void;
 };
 
+export type PdfState = { state: "ready"; pages: number; ms: number } | { state: "painted"; ms: number } | { state: "error" | "password"; message: string; wrong?: boolean };
+export type PdfMatches = { total: number; current: number | null; done: boolean };
+/** A PDF drawn by the engine (engine/src/pdf_view.rs). `url`: a file's path, or a name given bytes with `engine.pdf.load`. */
+export type PdfProps = BoxProps & {
+  url: string; dark?: boolean;
+  /** Shown on a page that can't be drawn. */
+  placeholder?: string;
+  /** The page it opens at (from 1). */
+  page?: number;
+  onPdfState?: (e: PdfState) => void;
+  onPdfPage?: (e: { page: number; total: number }) => void;
+  onPdfZoom?: (e: { zoom: number; fit: "width" | "page" | "none" }) => void;
+  onPdfMatches?: (e: PdfMatches) => void;
+  onPdfLink?: (e: { url: string }) => void;
+  onPdfMenu?: (e: { x: number; y: number; text: string | null }) => void;
+};
+
 export type HtmlPageMessage = { data: unknown };
 export type HtmlPageRequest = { rid: number; url: string; scheme: string };
 

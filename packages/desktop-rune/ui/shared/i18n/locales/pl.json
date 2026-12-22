@@ -5150,7 +5150,17 @@
         "nextPage": "Następna strona",
         "pages": "Strony",
         "page": "Strona {number}",
-        "pageDetail": "s. {page}"
+        "pageDetail": "s. {page}",
+        "find": "Szukaj w pliku PDF",
+        "fitWidth": "Dopasuj do szerokości",
+        "matches": "{current} z {total}",
+        "previousMatch": "Poprzedni wynik",
+        "nextMatch": "Następny wynik",
+        "locked": "Ten plik PDF jest zablokowany",
+        "password": "Hasło",
+        "wrongPassword": "To hasło jest nieprawidłowe",
+        "pageFailed": "Nie można wyświetlić tej strony",
+        "reading": "{name}, strona {page} z {total}"
       },
       "viewKit": {
         "trendFromTo": "Trend od {from} do {to}",

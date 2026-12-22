@@ -5068,7 +5068,17 @@
         "nextPage": "Következő oldal",
         "pages": "Oldalak",
         "page": "{number}. oldal",
-        "pageDetail": "{page}. o."
+        "pageDetail": "{page}. o.",
+        "find": "Keresés a PDF-ben",
+        "fitWidth": "Igazítás a szélességhez",
+        "matches": "{current} / {total}",
+        "previousMatch": "Előző találat",
+        "nextMatch": "Következő találat",
+        "locked": "Ez a PDF zárolva van",
+        "password": "Jelszó",
+        "wrongPassword": "A jelszó nem megfelelő",
+        "pageFailed": "Ez az oldal nem jeleníthető meg",
+        "reading": "{name}, {page}. oldal, összesen {total}"
       },
       "viewKit": {
         "trendFromTo": "Trend: {from} – {to}",

@@ -5027,7 +5027,17 @@
         "nextPage": "下一页",
         "pages": "页面",
         "page": "第 {number} 页",
-        "pageDetail": "第 {page} 页"
+        "pageDetail": "第 {page} 页",
+        "find": "在 PDF 中查找",
+        "fitWidth": "适合宽度",
+        "matches": "第 {current} 个，共 {total} 个",
+        "previousMatch": "上一个匹配项",
+        "nextMatch": "下一个匹配项",
+        "locked": "此 PDF 已锁定",
+        "password": "密码",
+        "wrongPassword": "密码不正确",
+        "pageFailed": "无法显示此页",
+        "reading": "{name}，第 {page} 页，共 {total} 页"
       },
       "viewKit": {
         "trendFromTo": "从 {from} 到 {to} 的趋势",

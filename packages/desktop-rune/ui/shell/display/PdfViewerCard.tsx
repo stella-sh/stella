@@ -12,6 +12,7 @@ import { fontSize, look, useTokens } from "../../theme";
 import { FilePreviewCardShell } from "../../chat/FilePreviewCardShell";
 import type { WebviewMessage, WebviewRequest } from "../../../host/rune-jsx/props";
 import { PreviewBoundary, PreviewProblem } from "./preview-states";
+import { nativePdf, PdfPanel } from "./PdfPanel";
 import { PDF_SCHEME, pdfjsAsset, pdfPageHtml, pdfPageTheme, pdfViewerUrl, readLocalPdfRange } from "./pdf-page";
 
 type PdfViewerCardProps = {
@@ -37,7 +38,11 @@ export function PdfViewerCard(props: PdfViewerCardProps) {
   const [attempt, setAttempt] = useState(0);
   return (
     <PreviewBoundary key={props.filePath}>
-      <PdfViewerCardSwitch key={attempt} {...props} onRetry={() => setAttempt((value) => value + 1)} />
+      {nativePdf() ? (
+        <PdfPanel key={attempt} {...props} onRetry={() => setAttempt((value) => value + 1)} />
+      ) : (
+        <PdfViewerCardSwitch key={attempt} {...props} onRetry={() => setAttempt((value) => value + 1)} />
+      )}
     </PreviewBoundary>
   );
 }
@@ -338,7 +343,7 @@ function PdfViewerCardContent({
       : null,
   );
 
-  const headerTitle = title?.replace(/\.pdf$/i, "") ?? filePath.split("/").pop()?.replace(/\.pdf$/i, "") ?? "PDF";
+  const headerTitle = title?.replace(/\.pdf$/i, "") ?? filePath.split(/[\\/]/).pop()?.replace(/\.pdf$/i, "") ?? "PDF";
   const { actionStatus, handleSave, handleCopy } = useFilePreviewActions({
     sourcePath: filePath,
     suggestedName: filePath.split(/[\\/]/).pop() ?? title ?? "document.pdf",

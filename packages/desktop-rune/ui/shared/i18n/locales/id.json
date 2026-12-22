@@ -5027,7 +5027,17 @@
         "nextPage": "Halaman berikutnya",
         "pages": "Halaman",
         "page": "Halaman {number}",
-        "pageDetail": "hlm. {page}"
+        "pageDetail": "hlm. {page}",
+        "find": "Cari di PDF",
+        "fitWidth": "Paskan lebar",
+        "matches": "{current} dari {total}",
+        "previousMatch": "Hasil sebelumnya",
+        "nextMatch": "Hasil berikutnya",
+        "locked": "PDF ini terkunci",
+        "password": "Kata sandi",
+        "wrongPassword": "Kata sandi salah",
+        "pageFailed": "Halaman ini tidak dapat ditampilkan",
+        "reading": "{name}, halaman {page} dari {total}"
       },
       "viewKit": {
         "trendFromTo": "Tren dari {from} ke {to}",

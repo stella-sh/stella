@@ -5068,7 +5068,17 @@
         "nextPage": "Επόμενη σελίδα",
         "pages": "Σελίδες",
         "page": "Σελίδα {number}",
-        "pageDetail": "σ. {page}"
+        "pageDetail": "σ. {page}",
+        "find": "Εύρεση στο PDF",
+        "fitWidth": "Προσαρμογή στο πλάτος",
+        "matches": "{current} από {total}",
+        "previousMatch": "Προηγούμενο αποτέλεσμα",
+        "nextMatch": "Επόμενο αποτέλεσμα",
+        "locked": "Αυτό το PDF είναι κλειδωμένο",
+        "password": "Κωδικός πρόσβασης",
+        "wrongPassword": "Ο κωδικός δεν είναι σωστός",
+        "pageFailed": "Δεν είναι δυνατή η εμφάνιση αυτής της σελίδας",
+        "reading": "{name}, σελίδα {page} από {total}"
       },
       "viewKit": {
         "trendFromTo": "Τάση από {from} έως {to}",

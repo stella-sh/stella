@@ -5150,7 +5150,17 @@
         "nextPage": "Следующая страница",
         "pages": "Страницы",
         "page": "Страница {number}",
-        "pageDetail": "с. {page}"
+        "pageDetail": "с. {page}",
+        "find": "Найти в PDF",
+        "fitWidth": "По ширине",
+        "matches": "{current} из {total}",
+        "previousMatch": "Предыдущее совпадение",
+        "nextMatch": "Следующее совпадение",
+        "locked": "Этот PDF защищён паролем",
+        "password": "Пароль",
+        "wrongPassword": "Пароль не подошёл",
+        "pageFailed": "Не удаётся показать эту страницу",
+        "reading": "{name}, страница {page} из {total}"
       },
       "viewKit": {
         "trendFromTo": "Тренд от {from} до {to}",

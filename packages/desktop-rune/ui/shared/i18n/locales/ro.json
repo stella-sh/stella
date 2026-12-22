@@ -5109,7 +5109,17 @@
         "nextPage": "Pagina următoare",
         "pages": "Pagini",
         "page": "Pagina {number}",
-        "pageDetail": "p. {page}"
+        "pageDetail": "p. {page}",
+        "find": "Caută în PDF",
+        "fitWidth": "Potrivește la lățime",
+        "matches": "{current} din {total}",
+        "previousMatch": "Rezultatul anterior",
+        "nextMatch": "Rezultatul următor",
+        "locked": "Acest PDF este blocat",
+        "password": "Parolă",
+        "wrongPassword": "Parola nu este corectă",
+        "pageFailed": "Această pagină nu poate fi afișată",
+        "reading": "{name}, pagina {page} din {total}"
       },
       "viewKit": {
         "trendFromTo": "Tendință de la {from} la {to}",
