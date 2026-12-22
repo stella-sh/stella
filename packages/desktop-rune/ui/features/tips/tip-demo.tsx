@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
-import { useWindowFocus } from "@/shared/hooks/use-window-focus";
 import { useT } from "@/shared/i18n";
 import { isActivity } from "./typing";
 import { useInterfacePreferences } from "@/shared/lib/interface-preferences";
@@ -44,13 +43,12 @@ const DEMO_IDLE_REST_MS = 20_000;
 
 export function useDemoLoop(key: string, reduced: boolean, run: (script: DemoScript) => Promise<void>, rest: () => void) {
   const windowVisible = useDocumentVisible();
-  const windowFocused = useWindowFocus();
   const [idle, setIdle] = useState(false);
 
-  // Stop autoplaying after 20s with no user input (matching Rune's idle loop landing) so an open tip dialog
+  // Stop autoplaying after 20s with no user input so an open tip dialog
   // never keeps committing React updates forever when the user steps away.
   useEffect(() => {
-    if (reduced || !windowVisible || !windowFocused) {
+    if (reduced || !windowVisible) {
       setIdle(false);
       return;
     }
@@ -68,9 +66,9 @@ export function useDemoLoop(key: string, reduced: boolean, run: (script: DemoScr
       clearTimeout(timer);
       stopListening?.();
     };
-  }, [reduced, windowVisible, windowFocused]);
+  }, [reduced, windowVisible]);
 
-  const paused = reduced || !windowVisible || !windowFocused || idle;
+  const paused = reduced || !windowVisible || idle;
   const runRef = useRef(run);
   const restRef = useRef(rest);
   runRef.current = run;

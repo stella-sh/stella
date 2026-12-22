@@ -3,7 +3,6 @@ import { memo, useCallback } from "react";
 import { useChatRuntime } from "@/context/use-chat-runtime";
 import { useUiState } from "@/context/ui-state";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
-import { useWindowFocus } from "@/shared/hooks/use-window-focus";
 import { useT, useTPlural } from "@/shared/i18n";
 import { StellaCharacter } from "../../kit/StellaCharacter";
 import { useViewport } from "../../kit/viewport";
@@ -37,7 +36,6 @@ const StellaBubbleTrigger = memo(function StellaBubbleTrigger({
   const tPlural = useTPlural();
   const m = chromeGlass(tk).controls;
   const windowVisible = useDocumentVisible();
-  const windowFocused = useWindowFocus();
   const toggle = useCallback(() => stellaBubbleMenu.set((v) => !v), []);
 
   const markState = voiceActive ? "speaking" : workingCount > 0 ? "working" : "idle";
@@ -74,7 +72,7 @@ const StellaBubbleTrigger = memo(function StellaBubbleTrigger({
     >
       <GlassSheen radius={radius} />
       <box w={MARK_SIZE} h={MARK_SIZE} center shrink={false}>
-        <StellaCharacter size={MARK_SIZE} state={markState} eyeColor={tk.c.surfaceBase} paused={!windowVisible || !windowFocused} />
+        <StellaCharacter size={MARK_SIZE} state={markState} eyeColor={tk.c.surfaceBase} paused={!windowVisible} />
       </box>
       {running ? (
         <text {...COUNT_TEXT} color={tk.c.textStrong} nowrap enter="none" exit="none">

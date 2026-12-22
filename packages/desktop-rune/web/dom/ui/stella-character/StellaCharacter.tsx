@@ -24,8 +24,6 @@ export interface StellaCharacterProps {
   eyeColor?: string;
   glow?: boolean;
   paused?: boolean;
-  live?: boolean;
-  maxFps?: number;
   followPointer?: boolean;
   className?: string;
   style?: React.CSSProperties;

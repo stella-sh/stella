@@ -2,7 +2,6 @@ import { memo, useCallback, useState } from "react";
 import { useChatRuntime } from "@/context/use-chat-runtime";
 import { useUiState } from "@/context/ui-state";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
-import { useWindowFocus } from "@/shared/hooks/use-window-focus";
 import { useI18n, useT } from "@/shared/i18n";
 import { Icon, Icons } from "../../kit";
 import { useMenuTriggerPress } from "../../kit/menu-switch";
@@ -34,7 +33,6 @@ const RailHeading = memo(function RailHeading() {
   const chat = useChatRuntime();
   const running = useActivity(state.conversationId, chat.conversation.tasks).workingEntries.length;
   const windowVisible = useDocumentVisible();
-  const windowFocused = useWindowFocus();
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const toggle = useCallback(() => setOpen((value) => !value), []);
@@ -70,7 +68,7 @@ const RailHeading = memo(function RailHeading() {
           onPress={toggle}
         >
           <box w={20} h={20} center shrink={false}>
-            <StellaCharacter size={20} state={mark} eyeColor={t.c.surfaceBase} paused={!windowVisible || !windowFocused} />
+            <StellaCharacter size={20} state={mark} eyeColor={t.c.surfaceBase} paused={!windowVisible} />
           </box>
           {strip ? null : (
             <>
