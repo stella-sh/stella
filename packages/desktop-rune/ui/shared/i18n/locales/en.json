@@ -1095,7 +1095,7 @@
         "turnOn": "Turn on",
         "notNow": "Not now",
         "disclosure": {
-          "sees": "Stella sees the app in front: a picture of its window and the text in it, including what’s in its fields. Never passwords, codes or card numbers.",
+          "sees": "Stella sees your whole screen as a picture, with everything showing on it, and the text in the app in front. It uses your pointer and keyboard.",
           "hears": "The microphone stays open until you mute or stop it.",
           "sends": "What Stella sees and hears goes to Stella’s AI, or to Fireworks or OpenRouter when you’ve saved your own key. Press Esc twice to stop."
         },

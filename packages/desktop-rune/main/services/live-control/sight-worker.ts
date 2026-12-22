@@ -1,0 +1,260 @@
+import { dlopen, FFIType as F, ptr, toArrayBuffer } from 'bun:ffi';
+import type { LiveRect } from '@stella/contracts/desktop/live-control';
+import type { ScreenWindow, SightAsk, SightReply, Shot, Under } from './sight.js';
+
+/**
+ * Looks at the screen for Live control, on a thread of its own: a still of a whole display takes about 30 ms, and an app
+ * that is slow to say what is under a point must not hold up anything else. Nothing is written to disk.
+ */
+declare const self: Worker;
+
+const { symbols: cg } = dlopen('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics', {
+  CGPreflightScreenCaptureAccess: { args: [], returns: F.bool },
+  CGGetDisplaysWithPoint: { args: [F.f64, F.f64, F.u32, F.ptr, F.ptr], returns: F.i32 },
+  CGMainDisplayID: { args: [], returns: F.u32 },
+  CGDisplayCreateImage: { args: [F.u32], returns: F.u64 },
+  CGWindowListCopyWindowInfo: { args: [F.u32, F.u32], returns: F.u64 },
+  CGWindowListCreateImageFromArray: { args: [F.f64, F.f64, F.f64, F.f64, F.u64, F.u32], returns: F.u64 },
+  CGRectMakeWithDictionaryRepresentation: { args: [F.u64, F.ptr], returns: F.bool },
+  CGImageGetWidth: { args: [F.u64], returns: F.u64 },
+  CGImageGetHeight: { args: [F.u64], returns: F.u64 },
+  CGColorSpaceCreateDeviceRGB: { args: [], returns: F.u64 },
+  CGBitmapContextCreate: { args: [F.u64, F.u64, F.u64, F.u64, F.u64, F.u64, F.u32], returns: F.u64 },
+  CGBitmapContextGetData: { args: [F.u64], returns: F.ptr },
+  CGBitmapContextCreateImage: { args: [F.u64], returns: F.u64 },
+  CGContextSetInterpolationQuality: { args: [F.u64, F.i32], returns: F.void },
+  CGContextDrawImage: { args: [F.u64, F.f64, F.f64, F.f64, F.f64, F.u64], returns: F.void },
+});
+const { symbols: cf } = dlopen('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation', {
+  CFRelease: { args: [F.u64], returns: F.void },
+  CFStringCreateWithCString: { args: [F.u64, F.ptr, F.u32], returns: F.u64 },
+  CFStringGetCString: { args: [F.u64, F.ptr, F.i64, F.u32], returns: F.bool },
+  CFGetTypeID: { args: [F.u64], returns: F.u64 },
+  CFStringGetTypeID: { args: [], returns: F.u64 },
+  CFArrayCreate: { args: [F.u64, F.ptr, F.i64, F.u64], returns: F.u64 },
+  CFArrayGetCount: { args: [F.u64], returns: F.i64 },
+  CFArrayGetValueAtIndex: { args: [F.u64, F.i64], returns: F.u64 },
+  CFDictionaryGetValue: { args: [F.u64, F.u64], returns: F.u64 },
+  CFDictionaryCreateMutable: { args: [F.u64, F.i64, F.u64, F.u64], returns: F.u64 },
+  CFDictionarySetValue: { args: [F.u64, F.u64, F.u64], returns: F.void },
+  CFNumberCreate: { args: [F.u64, F.i64, F.ptr], returns: F.u64 },
+  CFNumberGetValue: { args: [F.u64, F.i64, F.ptr], returns: F.bool },
+  CFDataCreateMutable: { args: [F.u64, F.i64], returns: F.u64 },
+  CFDataGetLength: { args: [F.u64], returns: F.i64 },
+  CFDataGetBytePtr: { args: [F.u64], returns: F.ptr },
+});
+const { symbols: io } = dlopen('/System/Library/Frameworks/ImageIO.framework/ImageIO', {
+  CGImageDestinationCreateWithData: { args: [F.u64, F.u64, F.u64, F.u64], returns: F.u64 },
+  CGImageDestinationAddImage: { args: [F.u64, F.u64, F.u64], returns: F.void },
+  CGImageDestinationFinalize: { args: [F.u64], returns: F.bool },
+});
+const { symbols: ax } = dlopen('/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices', {
+  AXUIElementCreateSystemWide: { args: [], returns: F.u64 },
+  AXUIElementSetMessagingTimeout: { args: [F.u64, F.f32], returns: F.i32 },
+  AXUIElementCopyElementAtPosition: { args: [F.u64, F.f32, F.f32, F.ptr], returns: F.i32 },
+  AXUIElementCopyAttributeValue: { args: [F.u64, F.u64, F.ptr], returns: F.i32 },
+  AXValueGetValue: { args: [F.u64, F.u32, F.ptr], returns: F.bool },
+  AXUIElementCopyActionNames: { args: [F.u64, F.ptr], returns: F.i32 },
+});
+
+const UTF8 = 0x08000100;
+const LONG_EDGE = 1710;
+const QUALITY = 0.68;
+const TILE = 8;
+const ANSWER_S = 0.25;
+const AROUND_MS = 120;
+
+const strings = new Map<string, bigint>();
+/** Core Foundation strings for names used over and over: made once and kept. */
+const name = (text: string): bigint => {
+  let made = strings.get(text);
+  if (!made) strings.set(text, (made = cf.CFStringCreateWithCString(0n, ptr(Buffer.from(`${text}\0`)), UTF8)));
+  return made;
+};
+const text = (ref: bigint): string => {
+  if (!ref || cf.CFGetTypeID(ref) !== cf.CFStringGetTypeID()) return '';
+  const out = Buffer.alloc(2048);
+  return cf.CFStringGetCString(ref, ptr(out), BigInt(out.length), UTF8) ? out.toString('utf8', 0, out.indexOf(0)) : '';
+};
+const number = (ref: bigint): number => {
+  const out = new Float64Array(1);
+  return ref && cf.CFNumberGetValue(ref, 13n, ptr(out)) ? out[0]! : 0;
+};
+const quality = cf.CFDictionaryCreateMutable(0n, 0n, 0n, 0n);
+cf.CFDictionarySetValue(quality, name('kCGImageDestinationLossyCompressionQuality'), cf.CFNumberCreate(0n, 13n, ptr(new Float64Array([QUALITY]))));
+
+/** Every window on screen, frontmost first: pop-ups, menus and sheets are windows of their own. */
+function windows(): ScreenWindow[] {
+  const list = cg.CGWindowListCopyWindowInfo(1, 0);
+  if (!list) return [];
+  const found: ScreenWindow[] = [];
+  for (let i = 0n; i < cf.CFArrayGetCount(list); i++) {
+    const info = cf.CFArrayGetValueAtIndex(list, i);
+    const get = (key: string) => cf.CFDictionaryGetValue(info, name(key));
+    const rect = new Float64Array(4);
+    const bounds = get('kCGWindowBounds');
+    if (!bounds || !cg.CGRectMakeWithDictionaryRepresentation(bounds, ptr(rect)) || number(get('kCGWindowAlpha')) < 0.05) continue;
+    found.push({
+      pid: number(get('kCGWindowOwnerPID')),
+      windowId: number(get('kCGWindowNumber')),
+      layer: number(get('kCGWindowLayer')),
+      owner: text(get('kCGWindowOwnerName')),
+      frame: { x: rect[0]!, y: rect[1]!, width: rect[2]!, height: rect[3]! },
+    });
+  }
+  cf.CFRelease(list);
+  return found;
+}
+
+const displayAt = (at: { x: number; y: number }): number => {
+  const ids = new Uint32Array(1);
+  const count = new Uint32Array(1);
+  cg.CGGetDisplaysWithPoint(at.x, at.y, 1, ptr(ids), ptr(count));
+  return count[0] ? ids[0]! : cg.CGMainDisplayID();
+};
+
+function shoot(at: { x: number; y: number }, area: LiveRect, only: number[] | null): Shot | null {
+  if (!cg.CGPreflightScreenCaptureAccess()) return null;
+  const started = performance.now();
+  const all = windows();
+  let image: bigint;
+  if (only) {
+    // Test copies: nothing on this Mac but the app being worked on is ever in the picture.
+    const ids = BigUint64Array.from(all.filter((w) => only.includes(w.pid)).map((w) => BigInt(w.windowId)));
+    if (!ids.length) return null;
+    const array = cf.CFArrayCreate(0n, ptr(ids), BigInt(ids.length), 0n);
+    image = cg.CGWindowListCreateImageFromArray(area.x, area.y, area.width, area.height, array, 0);
+    cf.CFRelease(array);
+  } else image = cg.CGDisplayCreateImage(displayAt(at));
+  if (!image) return null;
+  const from = { width: Number(cg.CGImageGetWidth(image)), height: Number(cg.CGImageGetHeight(image)) };
+  const scale = Math.min(1, LONG_EDGE / Math.max(from.width, from.height));
+  const width = Math.round(from.width * scale);
+  const height = Math.round(from.height * scale);
+  const space = cg.CGColorSpaceCreateDeviceRGB();
+  const context = cg.CGBitmapContextCreate(0n, BigInt(width), BigInt(height), 8n, BigInt(width * 4), space, 5);
+  cg.CGContextSetInterpolationQuality(context, 2);
+  cg.CGContextDrawImage(context, 0, 0, width, height, image);
+  cf.CFRelease(image);
+  const small = cg.CGBitmapContextCreateImage(context);
+  const pixels = new Uint8Array(toArrayBuffer(cg.CGBitmapContextGetData(context)!, 0, width * height * 4));
+  const across = Math.floor(width / TILE);
+  const down = Math.floor(height / TILE);
+  const tiles = new Uint8Array(across * down);
+  for (let ty = 0; ty < down; ty++) {
+    for (let tx = 0; tx < across; tx++) {
+      let sum = 0;
+      for (let y = 0; y < TILE; y++) {
+        let p = ((ty * TILE + y) * width + tx * TILE) * 4;
+        for (let x = 0; x < TILE; x++, p += 4) sum += pixels[p]! + pixels[p + 1]! * 2 + pixels[p + 2]!;
+      }
+      tiles[ty * across + tx] = sum / (TILE * TILE * 4);
+    }
+  }
+  const data = cf.CFDataCreateMutable(0n, 0n);
+  const destination = io.CGImageDestinationCreateWithData(data, name('public.jpeg'), 1n, 0n);
+  io.CGImageDestinationAddImage(destination, small, quality);
+  const written = io.CGImageDestinationFinalize(destination);
+  const jpeg = written ? Buffer.from(toArrayBuffer(cf.CFDataGetBytePtr(data)!, 0, Number(cf.CFDataGetLength(data)))).toString('base64') : '';
+  for (const ref of [destination, data, small, context, space]) cf.CFRelease(ref);
+  if (!written) return null;
+  return {
+    picture: `data:image/jpeg;base64,${jpeg}`,
+    area,
+    width,
+    height,
+    kB: Math.round((jpeg.length * 0.75) / 1024),
+    ms: Math.round(performance.now() - started),
+    tiles,
+    across,
+    windows: all.filter((w) => !only || only.includes(w.pid)),
+  };
+}
+
+const attribute = (element: bigint, key: string): bigint => {
+  const out = new BigUint64Array(1);
+  return ax.AXUIElementCopyAttributeValue(element, name(key), ptr(out)) === 0 ? out[0]! : 0n;
+};
+const said = (element: bigint, key: string): string => {
+  const value = attribute(element, key);
+  const found = text(value);
+  if (value) cf.CFRelease(value);
+  return found;
+};
+const presses = (element: bigint): boolean => {
+  const out = new BigUint64Array(1);
+  if (ax.AXUIElementCopyActionNames(element, ptr(out)) !== 0 || !out[0]) return false;
+  let found = false;
+  for (let i = 0n; i < cf.CFArrayGetCount(out[0]); i++) found ||= text(cf.CFArrayGetValueAtIndex(out[0], i)) === 'AXPress';
+  cf.CFRelease(out[0]);
+  return found;
+};
+
+const frameOf = (element: bigint): LiveRect | null => {
+  const value = attribute(element, 'AXFrame');
+  if (!value) return null;
+  const rect = new Float64Array(4);
+  const got = ax.AXValueGetValue(value, 3, ptr(rect));
+  cf.CFRelease(value);
+  return got ? { x: rect[0]!, y: rect[1]!, width: rect[2]!, height: rect[3]! } : null;
+};
+
+/** The nearest part around a point that can be pressed, as its app describes it. */
+function partAt(x: number, y: number): Under | null {
+  const system = ax.AXUIElementCreateSystemWide();
+  ax.AXUIElementSetMessagingTimeout(system, ANSWER_S);
+  const out = new BigUint64Array(1);
+  const failed = ax.AXUIElementCopyElementAtPosition(system, x, y, ptr(out));
+  cf.CFRelease(system);
+  let element = failed ? 0n : out[0]!;
+  let part: Under | null = null;
+  for (let up = 0; element && up < 5; up++) {
+    ax.AXUIElementSetMessagingTimeout(element, ANSWER_S);
+    const frame = presses(element) ? frameOf(element) : null;
+    if (frame) {
+      part = { role: said(element, 'AXRole'), label: said(element, 'AXTitle') || said(element, 'AXDescription') || said(element, 'AXHelp'), frame, away: 0 };
+      break;
+    }
+    const parent = attribute(element, 'AXParent');
+    cf.CFRelease(element);
+    element = parent;
+  }
+  if (element) cf.CFRelease(element);
+  return part;
+}
+
+/** What is under a point (away 0), then what can be pressed close around it, nearest first. */
+function under(x: number, y: number): Under[] {
+  const until = performance.now() + AROUND_MS;
+  const parts: Under[] = [];
+  for (const away of [0, 14, 28]) {
+    for (let turn = 0; turn < (away ? 8 : 1); turn++) {
+      if (performance.now() > until) return parts;
+      const angle = (turn * Math.PI) / 4;
+      const part = partAt(x + away * Math.cos(angle), y + away * Math.sin(angle));
+      if (part && !parts.some((one) => one.label === part.label && one.frame.x === part.frame.x && one.frame.y === part.frame.y)) parts.push({ ...part, away });
+    }
+  }
+  return parts;
+}
+
+self.onmessage = ({ data }: MessageEvent<SightAsk>) => {
+  const answer = (): SightReply['result'] => {
+    switch (data.op) {
+      case 'shoot':
+        return shoot(data.at, data.area, data.only);
+      case 'windows':
+        return windows();
+      case 'under':
+        return under(data.at.x, data.at.y);
+    }
+  };
+  let result: SightReply['result'] = null;
+  let error: string | undefined;
+  try {
+    result = answer();
+  } catch (failure) {
+    error = failure instanceof Error ? failure.message : String(failure);
+  }
+  self.postMessage({ id: data.id, result, error } satisfies SightReply);
+};

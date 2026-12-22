@@ -1125,7 +1125,7 @@
         "turnOn": "Zapnout",
         "notNow": "Teď ne",
         "disclosure": {
-          "sees": "Stella vidí aplikaci v popředí: obrázek jejího okna a text v něm, včetně obsahu polí. Nikdy hesla, kódy ani čísla karet.",
+          "sees": "Stella vidí celou vaši obrazovku jako obrázek, včetně všeho, co je na ní zobrazené, a text v aplikaci v popředí. Používá váš ukazatel a klávesnici.",
           "hears": "Mikrofon zůstává zapnutý, dokud ho neztlumíte nebo nezastavíte.",
           "sends": "Co Stella vidí a slyší, jde do AI Stelly, nebo do Fireworks či OpenRouter, pokud máte uložený vlastní klíč. Zastavíte dvojím stisknutím Esc."
         },

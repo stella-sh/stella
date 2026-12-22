@@ -1095,7 +1095,7 @@
         "turnOn": "Slå til",
         "notNow": "Ikke nu",
         "disclosure": {
-          "sees": "Stella ser appen forrest: et billede af dens vindue og teksten i det, også det, der står i felterne. Aldrig adgangskoder, koder eller kortnumre.",
+          "sees": "Stella ser hele din skærm som et billede, med alt hvad der vises på den, og teksten i appen forrest. Den bruger din markør og dit tastatur.",
           "hears": "Mikrofonen forbliver åben, indtil du slår den fra eller stopper den.",
           "sends": "Det, Stella ser og hører, sendes til Stellas AI eller til Fireworks eller OpenRouter, hvis du har gemt din egen nøgle. Tryk to gange på Esc for at stoppe."
         },

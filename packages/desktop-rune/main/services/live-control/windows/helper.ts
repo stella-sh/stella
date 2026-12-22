@@ -144,7 +144,6 @@ export function openWindowsHelper(name: 'hands' | 'eyes' | 'lens'): LiveHelper {
   };
 
   return {
-    dir: '',
     alive: () => agent.alive(),
     close: async () => {
       for (const one of [agent, ...held]) one.close();

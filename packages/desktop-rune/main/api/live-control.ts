@@ -37,7 +37,7 @@ type Options = {
 export const LIVE_CONTROL_SHORTCUT = 'Control+Shift+Space';
 
 /** Raised when what Live control may see or send changes, so people are told again. */
-const CONSENT = 2;
+const CONSENT = 3;
 const CONSENT_FILE = 'live-control.json';
 const EMPTY_MS = 180;
 
@@ -122,6 +122,7 @@ export const createLiveControlApi = (options: Options) => {
       if (file) writeFileSync(file, `${JSON.stringify({ consent: CONSENT })}\n`);
     },
     home: () => options.window.home(),
+    yieldKeys: () => options.window.setTyping(false),
     only: process.env.RUNE_LIVE_CONTROL_ONLY || undefined,
   });
   function close() {

@@ -9,7 +9,7 @@ export type Command =
   | { verb: 'type'; at: number | null; text: string; replace: boolean }
   | { verb: 'key'; key: string; times: number }
   | { verb: 'scroll'; at: number | null; direction: 'up' | 'down' | 'left' | 'right'; pages: number }
-  | { verb: 'drag'; from: Point; to: Point }
+  | { verb: 'drag'; points: Point[] }
   | { verb: 'open'; name: string }
   | { verb: 'point' | 'box'; at: Target; text: string }
   | { verb: 'label'; at: Point; text: string }
@@ -17,12 +17,13 @@ export type Command =
   | { verb: 'list'; title: string; items: string[] }
   | { verb: 'tick'; item: number }
   | { verb: 'ink'; color: string | null; large: boolean }
-  | { verb: 'wait' | 'look' | 'clear' | 'done' | 'ignore' | 'bye' };
+  | { verb: 'wait'; seconds: number; until: string }
+  | { verb: 'look' | 'clear' | 'done' | 'ignore' | 'bye' };
 
-/** A place in the picture of the window, 0..1000 on each side. */
+/** A place in the picture, 0..1000 on each side. */
 export type Point = { x: number; y: number };
-/** A control by number, a place, or something only the picture shows, by what it looks like. */
-export type Target = { control: number } | Point | { seen: string };
+/** A control by number, or a place in the picture and what is there. */
+export type Target = { control: number } | (Point & { seen: string });
 
 const point = (x: string | undefined, y: string | undefined): Point | null => {
   const px = Number(x);
@@ -30,18 +31,19 @@ const point = (x: string | undefined, y: string | undefined): Point | null => {
   return x && y && px >= 0 && px <= 1000 && py >= 0 && py <= 1000 ? { x: px, y: py } : null;
 };
 
+/** Every place in a line: "x,y x,y …", or four bare numbers. */
+const pairs = (text: string): Point[] =>
+  [...text.matchAll(/(\d+(?:\.\d+)?)[, ]\s*(\d+(?:\.\d+)?)/gu)].map((pair) => point(pair[1], pair[2])).filter((at) => at !== null).slice(0, 80);
+
 const target = (words: string[]): { at: Target; rest: string } | null => {
-  const at = /^@?(\d+(?:\.\d+)?)[,x ]+(\d+(?:\.\d+)?)$/u;
-  const first = words[0] ?? '';
-  if (first.startsWith('@')) {
-    const joined = first.includes(',') ? { pair: at.exec(first), used: 1 } : { pair: at.exec(`${first} ${words[1] ?? ''}`), used: 2 };
-    const place = joined.pair ? point(joined.pair[1], joined.pair[2]) : null;
-    if (place) return { at: place, rest: words.slice(joined.used).join(' ') };
-    const [seen, ...note] = words.join(' ').slice(1).split('|');
-    const named = unquote(seen ?? '').slice(0, 120);
-    return /\p{L}/u.test(named) ? { at: { seen: named }, rest: note.join('|').trim() } : null;
+  const place = /^@?\s*(\d+(?:\.\d+)?)[,x ]+\s*(\d+(?:\.\d+)?)(?:\s+(.*))?$/su.exec(words.join(' '));
+  if (place && (words[0]!.startsWith('@') || words[0]!.includes(','))) {
+    const at = point(place[1], place[2]);
+    if (!at) return null;
+    const [seen, ...note] = (place[3] ?? '').split('|');
+    return { at: { ...at, seen: unquote(seen ?? '').slice(0, 120) }, rest: note.join('|').trim() };
   }
-  const control = Number(first);
+  const control = Number(words[0]);
   return Number.isInteger(control) && control > 0 ? { at: { control }, rest: words.slice(1).join(' ') } : null;
 };
 
@@ -88,25 +90,23 @@ export function parseCommand(line: string): Command | null {
       return { verb, at, direction, pages: Math.min(10, Math.max(1, Number(pages) || 1)) };
     }
     case 'drag': {
-      const numbers = rest.match(/\d+(?:\.\d+)?/gu) ?? [];
-      const from = point(numbers[0], numbers[1]);
-      const to = point(numbers[2], numbers[3]);
-      return from && to ? { verb, from, to } : null;
+      const points = pairs(rest);
+      return points.length > 1 ? { verb, points } : null;
     }
     case 'open':
       return rest ? { verb, name: unquote(rest) } : null;
     case 'point':
     case 'box': {
       const found = target(words);
-      return found ? { verb, at: found.at, text: unquote(found.rest).slice(0, 200) } : null;
+      return found ? { verb, at: found.at, text: unquote(found.rest || ('x' in found.at ? found.at.seen : '')).slice(0, 200) } : null;
     }
     case 'label': {
       const found = target(words);
-      return found && 'x' in found.at && found.rest ? { verb, at: found.at, text: unquote(found.rest).slice(0, 120) } : null;
+      return found && 'x' in found.at && found.at.seen ? { verb, at: found.at, text: found.at.seen } : null;
     }
     case 'draw': {
-      const points = [...rest.matchAll(/(\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?)/gu)].map((pair) => point(pair[1], pair[2])).filter((at) => at !== null);
-      return points.length > 1 ? { verb, points: points.slice(0, 80) } : null;
+      const points = pairs(rest);
+      return points.length > 1 ? { verb, points } : null;
     }
     case 'list': {
       const [title, ...items] = rest.split('|').map((part) => unquote(part));
@@ -118,8 +118,10 @@ export function parseCommand(line: string): Command | null {
       const color = /#[0-9a-f]{6}\b/iu.exec(rest)?.[0] ?? null;
       return { verb, color, large: /\blarge\b/iu.test(rest) };
     }
-    case 'wait':
-    case 'look':
+    case 'wait': {
+      const seconds = /^(\d+(?:\.\d+)?)s?$/u.exec(words[0] ?? '');
+      return { verb, seconds: seconds ? Math.min(60, Number(seconds[1])) : 0, until: (seconds ? words.slice(1) : words).join(' ').slice(0, 160) };
+    }
     case 'clear':
     case 'done':
     case 'ignore':

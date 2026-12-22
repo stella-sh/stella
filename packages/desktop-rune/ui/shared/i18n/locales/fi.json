@@ -1095,7 +1095,7 @@
         "turnOn": "Ota käyttöön",
         "notNow": "Ei nyt",
         "disclosure": {
-          "sees": "Stella näkee etualalla olevan sovelluksen: kuvan sen ikkunasta ja ikkunassa olevan tekstin, myös kenttien sisällön. Ei koskaan salasanoja, koodeja tai korttien numeroita.",
+          "sees": "Stella näkee koko näyttösi kuvana, kaikki siinä näkyvä mukaan lukien, sekä etualalla olevan sovelluksen tekstin. Se käyttää osoitintasi ja näppäimistöäsi.",
           "hears": "Mikrofoni pysyy auki, kunnes mykistät tai pysäytät sen.",
           "sends": "Se, mitä Stella näkee ja kuulee, menee Stellan tekoälylle tai Fireworksille tai OpenRouterille, jos olet tallentanut oman avaimesi. Pysäytä painamalla Esc kahdesti."
         },

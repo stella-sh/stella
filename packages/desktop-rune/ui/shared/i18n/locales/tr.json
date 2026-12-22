@@ -1095,7 +1095,7 @@
         "turnOn": "Aç",
         "notNow": "Şimdi değil",
         "disclosure": {
-          "sees": "Stella öndeki uygulamayı görür: penceresinin görüntüsünü ve alanlarında yazanlar dahil içindeki metni. Parolaları, kodları veya kart numaralarını asla görmez.",
+          "sees": "Stella tüm ekranınızı, üzerinde görünen her şeyle birlikte bir görüntü olarak, öndeki uygulamanın metnini de görür. İmlecinizi ve klavyenizi kullanır.",
           "hears": "Mikrofon, siz kapatana veya durdurana kadar açık kalır.",
           "sends": "Stella’nın gördükleri ve duydukları Stella’nın yapay zekâsına, kendi anahtarınızı kaydettiyseniz Fireworks veya OpenRouter’a gider. Durdurmak için Esc’ye iki kez basın."
         },

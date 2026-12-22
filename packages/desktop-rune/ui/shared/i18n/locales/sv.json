@@ -1095,7 +1095,7 @@
         "turnOn": "Slå på",
         "notNow": "Inte nu",
         "disclosure": {
-          "sees": "Stella ser appen längst fram: en bild av dess fönster och texten i det, även det som står i fälten. Aldrig lösenord, koder eller kortnummer.",
+          "sees": "Stella ser hela din skärm som en bild, med allt som visas på den, och texten i appen längst fram. Den använder din pekare och ditt tangentbord.",
           "hears": "Mikrofonen är öppen tills du stänger av eller stoppar den.",
           "sends": "Det Stella ser och hör skickas till Stellas AI, eller till Fireworks eller OpenRouter om du har sparat en egen nyckel. Tryck på Esc två gånger för att stoppa."
         },

@@ -1095,7 +1095,7 @@
         "turnOn": "Slå på",
         "notNow": "Ikke nå",
         "disclosure": {
-          "sees": "Stella ser appen som ligger fremst: et bilde av vinduet og teksten i det, også det som står i feltene. Aldri passord, koder eller kortnumre.",
+          "sees": "Stella ser hele skjermen din som et bilde, med alt som vises på den, og teksten i appen som ligger fremst. Den bruker pekeren og tastaturet ditt.",
           "hears": "Mikrofonen er åpen til du demper eller stopper den.",
           "sends": "Det Stella ser og hører, går til Stellas AI, eller til Fireworks eller OpenRouter hvis du har lagret din egen nøkkel. Trykk to ganger på Esc for å stoppe."
         },

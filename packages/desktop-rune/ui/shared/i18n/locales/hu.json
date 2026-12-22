@@ -1095,7 +1095,7 @@
         "turnOn": "Bekapcsolás",
         "notNow": "Most nem",
         "disclosure": {
-          "sees": "A Stella az előtérben lévő alkalmazást látja: az ablak képét és a benne lévő szöveget, a mezők tartalmát is. Jelszavakat, kódokat és kártyaszámokat soha.",
+          "sees": "A Stella képként látja a teljes képernyődet, mindennel, ami rajta látszik, és az előtérben lévő alkalmazás szövegét. A te mutatódat és billentyűzetedet használja.",
           "hears": "A mikrofon nyitva marad, amíg el nem némítod vagy le nem állítod.",
           "sends": "Amit a Stella lát és hall, a Stella MI-jéhez kerül, vagy a Fireworkshöz vagy az OpenRouterhez, ha mentettél saját kulcsot. A leállításhoz nyomd meg kétszer az Esc billentyűt."
         },

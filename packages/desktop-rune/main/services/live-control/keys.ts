@@ -2,110 +2,161 @@ import { dlopen, FFIType as F, ptr } from 'bun:ffi';
 import { setTimeout as delay } from 'node:timers/promises';
 
 /**
- * Text typed into one process, a character at a time. The helper leaves 20 ms between characters, which makes a
- * sentence take seconds; this is the same event at the pace a page or a text view still takes in full.
+ * The Mac's own pointer and keyboard, worked the way a person works them: what is pressed is whatever is really at that
+ * spot on screen, in any window, pop-up, menu or canvas. The same events Stella's computer use sends when it works an app
+ * in front.
  */
 const load = () => {
   const { symbols: cg } = dlopen('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics', {
+    CGEventSourceCreate: { args: [F.i32], returns: F.u64 },
+    CGEventCreate: { args: [F.u64], returns: F.u64 },
     CGEventCreateKeyboardEvent: { args: [F.u64, F.u16, F.bool], returns: F.u64 },
     CGEventKeyboardSetUnicodeString: { args: [F.u64, F.u64, F.ptr], returns: F.void },
-    CGEventSetFlags: { args: [F.u64, F.u64], returns: F.void },
-    CGEventPostToPid: { args: [F.i32, F.u64], returns: F.void },
     CGEventCreateMouseEvent: { args: [F.u64, F.u32, F.f64, F.f64, F.u32], returns: F.u64 },
+    CGEventCreateScrollWheelEvent2: { args: [F.u64, F.u32, F.u32, F.i32, F.i32, F.i32], returns: F.u64 },
     CGEventSetIntegerValueField: { args: [F.u64, F.u32, F.i64], returns: F.void },
-    CGEventSetTimestamp: { args: [F.u64, F.u64], returns: F.void },
-    CGEventSetWindowLocation: { args: [F.u64, F.f64, F.f64], returns: F.void },
+    CGEventSetFlags: { args: [F.u64, F.u64], returns: F.void },
+    CGEventPost: { args: [F.u32, F.u64], returns: F.void },
     CGEventSourceKeyState: { args: [F.i32, F.u16], returns: F.bool },
+    CGEventSourceButtonState: { args: [F.i32, F.u32], returns: F.bool },
   });
   const { symbols: cf } = dlopen('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation', {
     CFRelease: { args: [F.u64], returns: F.void },
   });
-  return { ...cg, ...cf };
+  return { ...cg, ...cf, source: cg.CGEventSourceCreate(1) };
 };
 let native: ReturnType<typeof load> | null = null;
 const lib = () => (native ??= load());
 
-const PACE_MS = 4;
-const RETURN = 36;
-const TAB = 48;
-const ESCAPE = 53;
+export type Place = { x: number; y: number };
 
-export async function typeInto(pid: number, text: string, signal: AbortSignal): Promise<void> {
+const post = (event: bigint) => {
+  if (!event) throw new Error('No event');
+  lib().CGEventPost(0, event);
+  lib().CFRelease(event);
+};
+
+// ---- Keys ----
+
+const PACE_MS = 4;
+const ESCAPE = 53;
+const CODES: Record<string, number> = {
+  return: 36, enter: 36, tab: 48, space: 49, escape: ESCAPE, esc: ESCAPE, delete: 51, backspace: 51, forwarddelete: 117,
+  up: 126, down: 125, left: 123, right: 124, arrowup: 126, arrowdown: 125, arrowleft: 123, arrowright: 124,
+  home: 115, end: 119, pageup: 116, pagedown: 121,
+  '`': 50, '-': 27, minus: 27, '=': 24, equal: 24, plus: 24, '[': 33, ']': 30, ';': 41, "'": 39, ',': 43, comma: 43, '.': 47, period: 47, '/': 44, slash: 44, '\\': 42,
+  a: 0, s: 1, d: 2, f: 3, h: 4, g: 5, z: 6, x: 7, c: 8, v: 9, b: 11, q: 12, w: 13, e: 14, r: 15, y: 16, t: 17, o: 31, u: 32, i: 34, p: 35, l: 37, j: 38, k: 40, n: 45, m: 46,
+  1: 18, 2: 19, 3: 20, 4: 21, 5: 23, 6: 22, 7: 26, 8: 28, 9: 25, 0: 29,
+  f1: 122, f2: 120, f3: 99, f4: 118, f5: 96, f6: 97, f7: 98, f8: 100, f9: 101, f10: 109, f11: 103, f12: 111,
+};
+const FLAGS: Record<string, bigint> = { cmd: 0x100000n, command: 0x100000n, meta: 0x100000n, ctrl: 0x40000n, control: 0x40000n, alt: 0x80000n, option: 0x80000n, shift: 0x20000n };
+
+/** Until when an Escape seen on the keyboard may be one Stella pressed. */
+let ownEscape = 0;
+
+/** Presses a key or a chord. False when there is no such key. */
+export function pressKey(chord: string): boolean {
+  const parts = chord.toLowerCase().split('+').map((part) => part.trim());
+  const key = parts.pop() || '=';
+  const code = CODES[key.replace(/_/gu, '')];
+  if (code === undefined || parts.some((part) => FLAGS[part] === undefined)) return false;
+  if (code === ESCAPE) ownEscape = performance.now() + 200;
+  const cg = lib();
+  const flags = parts.reduce((all, part) => all | FLAGS[part]!, key === 'plus' ? FLAGS.shift! : 0n);
+  for (const down of [true, false]) {
+    const event = cg.CGEventCreateKeyboardEvent(cg.source, code, down);
+    if (event) cg.CGEventSetFlags(event, flags);
+    post(event);
+  }
+  return true;
+}
+
+/** Text, a character at a time: the pace a page or a text view still takes in full. */
+export async function typeText(text: string, signal: AbortSignal): Promise<void> {
   const cg = lib();
   for (const character of text) {
     signal.throwIfAborted();
-    const code = character === '\n' ? RETURN : character === '\t' ? TAB : 0;
+    const code = character === '\n' ? CODES.return! : character === '\t' ? CODES.tab! : 0;
     const units = Uint16Array.from({ length: character.length }, (_, i) => character.charCodeAt(i));
     for (const down of [true, false]) {
-      const event = cg.CGEventCreateKeyboardEvent(0n, code, down);
-      if (!event) throw new Error('No keyboard event');
-      if (!code) cg.CGEventKeyboardSetUnicodeString(event, BigInt(units.length), ptr(units));
-      cg.CGEventSetFlags(event, 0n);
-      cg.CGEventPostToPid(pid, event);
-      cg.CFRelease(event);
+      const event = cg.CGEventCreateKeyboardEvent(cg.source, code, down);
+      if (event && !code) cg.CGEventKeyboardSetUnicodeString(event, BigInt(units.length), ptr(units));
+      if (event) cg.CGEventSetFlags(event, 0n);
+      post(event);
     }
     await delay(PACE_MS);
   }
 }
 
+// ---- Pointer ----
+
 const MOUSE = { left: { down: 1, up: 2, drag: 6, button: 0 }, right: { down: 3, up: 4, drag: 7, button: 1 } };
 const MOVED = 5;
 const CLICK_STATE = 1;
-const BUTTON = 3;
-const SUBTYPE = 7;
-const TARGET_PID = 40;
-const WINDOW = 51;
-const WINDOW_UNDER = 91;
-const WINDOW_FOR = 92;
+const STEP_MS = 12;
 
-export type MouseTarget = { pid: number; windowId: number; frame: Place };
-type Place = { x: number; y: number };
-
-const mouse = (to: MouseTarget, type: number, at: Place, button: number, clicks: number) => {
-  const cg = lib();
-  const event = cg.CGEventCreateMouseEvent(0n, type, at.x, at.y, button);
-  if (!event) throw new Error('No mouse event');
-  cg.CGEventSetIntegerValueField(event, CLICK_STATE, BigInt(clicks));
-  cg.CGEventSetIntegerValueField(event, BUTTON, BigInt(button));
-  // Which window it is for: without this an app drops a click its own pointer isn't over.
-  cg.CGEventSetIntegerValueField(event, SUBTYPE, 3n);
-  cg.CGEventSetIntegerValueField(event, TARGET_PID, BigInt(to.pid));
-  cg.CGEventSetIntegerValueField(event, WINDOW, BigInt(to.windowId));
-  cg.CGEventSetIntegerValueField(event, WINDOW_UNDER, BigInt(to.windowId));
-  cg.CGEventSetIntegerValueField(event, WINDOW_FOR, BigInt(to.windowId));
-  cg.CGEventSetWindowLocation(event, at.x - to.frame.x, at.y - to.frame.y);
-  cg.CGEventSetTimestamp(event, process.hrtime.bigint());
-  cg.CGEventSetFlags(event, 0n);
-  cg.CGEventPostToPid(to.pid, event);
-  cg.CFRelease(event);
+const mouse = (type: number, at: Place, button: number, clicks: number) => {
+  const event = lib().CGEventCreateMouseEvent(lib().source, type, at.x, at.y, button);
+  if (event) {
+    lib().CGEventSetIntegerValueField(event, CLICK_STATE, BigInt(clicks));
+    // A key the person is holding is theirs, not part of this press.
+    lib().CGEventSetFlags(event, 0n);
+  }
+  post(event);
 };
 
-/** A click at a place in one window, for what Accessibility has no name for: a canvas, a game, a drawing. The person's own pointer stays put. */
-export async function clickAt(to: MouseTarget, at: Place, side: 'left' | 'right', count: number): Promise<void> {
+/** Waits while the person is in the middle of a press or a drag of their own. */
+export async function personDone(signal: AbortSignal): Promise<void> {
+  const cg = lib();
+  while (cg.CGEventSourceButtonState(1, 0) || cg.CGEventSourceButtonState(1, 1)) await delay(30, undefined, { signal });
+}
+
+export async function clickAt(at: Place, side: 'left' | 'right', count: number): Promise<void> {
   const kind = MOUSE[side];
-  mouse(to, MOVED, at, 0, 0);
+  mouse(MOVED, at, 0, 0);
+  // A control lights up under the pointer before it takes a press.
+  await delay(20);
   for (let n = 1; n <= count; n++) {
-    await delay(8);
-    mouse(to, kind.down, at, kind.button, n);
-    await delay(24);
-    mouse(to, kind.up, at, kind.button, n);
+    mouse(kind.down, at, kind.button, n);
+    await delay(26);
+    mouse(kind.up, at, kind.button, n);
+    if (n < count) await delay(30);
   }
 }
 
-export async function dragBetween(to: MouseTarget, from: Place, end: Place, ms: number): Promise<void> {
-  const kind = MOUSE.left;
-  mouse(to, MOVED, from, 0, 0);
-  mouse(to, kind.down, from, 0, 1);
+/** Presses at the first place, goes through the others and lets go at the last. */
+export async function dragThrough(places: Place[], ms: number): Promise<void> {
+  const first = places[0]!;
+  const last = places.at(-1)!;
+  const lengths = places.slice(1).map((to, i) => Math.hypot(to.x - places[i]!.x, to.y - places[i]!.y));
+  const whole = lengths.reduce((sum, one) => sum + one, 0) || 1;
+  mouse(MOVED, first, 0, 0);
+  await delay(20);
+  mouse(MOUSE.left.down, first, 0, 1);
   try {
-    const steps = Math.max(6, Math.round(ms / 12));
-    for (let i = 1; i <= steps; i++) {
-      await delay(12);
-      mouse(to, kind.drag, { x: from.x + ((end.x - from.x) * i) / steps, y: from.y + ((end.y - from.y) * i) / steps }, 0, 1);
+    for (const [i, length] of lengths.entries()) {
+      const from = places[i]!;
+      const to = places[i + 1]!;
+      const steps = Math.max(2, Math.round((ms * length) / whole / STEP_MS));
+      for (let step = 1; step <= steps; step++) {
+        await delay(STEP_MS);
+        mouse(MOUSE.left.drag, { x: from.x + ((to.x - from.x) * step) / steps, y: from.y + ((to.y - from.y) * step) / steps }, 0, 1);
+      }
     }
   } finally {
-    mouse(to, kind.up, end, 0, 1);
+    mouse(MOUSE.left.up, last, 0, 1);
   }
 }
+
+const LINES = 12;
+export function scrollAt(at: Place | null, direction: 'up' | 'down' | 'left' | 'right', pages: number): void {
+  if (at) mouse(MOVED, at, 0, 0);
+  const lines = Math.round(LINES * pages) * (direction === 'up' || direction === 'left' ? 1 : -1);
+  const upright = direction === 'up' || direction === 'down';
+  post(lib().CGEventCreateScrollWheelEvent2(lib().source, 1, 2, upright ? lines : 0, upright ? 0 : lines, 0));
+}
+
+// ---- Stopping ----
 
 const HID = 1;
 const DOUBLE_MS = 1_000;
@@ -118,8 +169,8 @@ export function onDoubleEscape(stop: () => void): () => void {
   let last = 0;
   const timer = setInterval(() => {
     const down = cg.CGEventSourceKeyState(HID, ESCAPE);
-    if (down && !wasDown) {
-      const now = performance.now();
+    const now = performance.now();
+    if (down && !wasDown && now > ownEscape) {
       if (now - last < DOUBLE_MS) stop();
       last = now;
     }

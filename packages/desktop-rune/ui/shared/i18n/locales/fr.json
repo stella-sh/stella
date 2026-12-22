@@ -1103,7 +1103,7 @@
         "turnOn": "Activer",
         "notNow": "Pas maintenant",
         "disclosure": {
-          "sees": "Stella voit l’app au premier plan : une image de sa fenêtre et le texte qu’elle contient, y compris dans ses champs. Jamais les mots de passe, les codes ni les numéros de carte.",
+          "sees": "Stella voit tout votre écran sous forme d’image, avec tout ce qui y est affiché, et le texte de l’app au premier plan. Elle utilise votre pointeur et votre clavier.",
           "hears": "Le micro reste ouvert jusqu’à ce que vous le coupiez ou l’arrêtiez.",
           "sends": "Ce que Stella voit et entend est envoyé à l’IA de Stella, ou à Fireworks ou à OpenRouter si vous avez enregistré votre propre clé. Appuyez deux fois sur Échap pour arrêter."
         },
