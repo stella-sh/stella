@@ -33,9 +33,8 @@ const tell = (message: string) => {
 
 const OPEN = `
   electron.BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'Stella')?.hide();
-  // The Stella this computer already runs keeps its shortcuts.
+  // The Stella this computer already runs keeps its dictation shortcut.
   await api.dictation.setShortcut('');
-  await api.voice.setRtcShortcut('');
   const state = await api.liveControl.open();
   return state.status;
 `;
