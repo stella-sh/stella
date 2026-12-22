@@ -162,6 +162,13 @@ export const handleRpc = async (
     try {
       return rpcJson(await appendClaudeSessionChunk(env, caller, args));
     } catch (error) {
+      if (!(error instanceof RpcError)) {
+        console.error(JSON.stringify({
+          event: "session_append_failed",
+          name,
+          message: error instanceof Error ? error.message : String(error),
+        }));
+      }
       return rpcJson({ ok: false, error: toBackendError(error) });
     }
   }
