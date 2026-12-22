@@ -4,6 +4,7 @@ import type { CallName } from "./api.js";
 export type CallBudget = { timeoutMs: number; idempotent: boolean };
 
 const SLOW_CALLS = new Set<string>([
+  "browser.decide",
   "mcpServers.call",
   "integrations.run",
   "integrations.connections",
