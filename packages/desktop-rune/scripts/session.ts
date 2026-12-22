@@ -1156,7 +1156,7 @@ async function startRun() {
   const backendUrl = process.env.STELLA_BACKEND_URL?.trim() || (accountMode === "lent" || standInMode ? inheritedBackend() : undefined) || (standInMode ? DEV_BACKEND : undefined);
   if (draft && !backendUrl) fail("no backend address (VITE_STELLA_BACKEND_URL or STELLA_BACKEND_URL): run this from a task of the Stella whose AI the copy should use.");
   const lent = accountMode === "lent" ? await lentAi() : undefined;
-  const BUN = stellaBunOrExit();
+  let BUN = stellaBunOrExit();
   const prior = readGen();
   const priorPids = [...Object.values(existsSync(POINTER) ? readRun().pids : {}), ...Object.values(prior?.pids ?? {})];
   if (priorPids.some(alive)) fail(`Run ${runName} is still running; stop it first (or use another --name).`);
@@ -1251,6 +1251,14 @@ async function startRun() {
   const minted = accountMode === "signed-out" || accountMode === "lent" || standInMode ? null : await mint(accountMode);
   const ctlPort = await freePort();
 
+  if (MAC) {
+    // macOS tells who takes a picture of the screen apart by program file, and lets only one of each in: run from the file
+    // the installed Stella runs from, this copy and that one threw each other out, and both went blind. A clone takes no space.
+    const own = path.join(RUN_DIR, "bun");
+    mkdirSync(RUN_DIR, { recursive: true });
+    rmSync(own, { force: true });
+    if (spawnSync("/bin/cp", ["-c", BUN, own]).status === 0 || spawnSync("/bin/cp", [BUN, own]).status === 0) BUN = own;
+  }
   const env: Record<string, string> = {};
   if (fixtureUrl) env.ANTHROPIC_BASE_URL = fixtureUrl.href;
   for (const key of ["PATH", "LANG", "LC_ALL", "TZ", "XDG_RUNTIME_DIR", "TMPDIR", "XMODIFIERS", "DBUS_SESSION_BUS_ADDRESS"]) if (process.env[key]) env[key] = process.env[key]!;

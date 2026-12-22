@@ -11,6 +11,8 @@ export type Command =
   | { verb: 'scroll'; at: number | null; direction: 'up' | 'down' | 'left' | 'right'; pages: number }
   | { verb: 'drag'; points: Point[] }
   | { verb: 'open' | 'quit'; name: string }
+  /** A command or small script for this computer itself. */
+  | { verb: 'run'; script: string }
   /** An item in the menu bar of the app in front, by name. */
   | { verb: 'menu'; path: string[] }
   /** A line that is none of these. */
@@ -97,6 +99,8 @@ export function parseCommand(line: string): Command | null {
       const points = pairs(rest);
       return points.length > 1 ? { verb, points } : null;
     }
+    case 'run':
+      return rest ? { verb, script: rest.replace(/^`+|`+$/gu, '').slice(0, 4000) } : null;
     case 'menu': {
       const names = rest.split(/\s*(?:>|→|▸)\s*/u).map(unquote).filter(Boolean);
       return names.length ? { verb, path: names.slice(0, 4) } : null;

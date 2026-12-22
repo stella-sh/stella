@@ -12,6 +12,7 @@ import type { LiveTrace } from './trace.js';
 import { WIPE, agrees, asksToClear, gaveWord, keepsSecrets, kindOf, needsWord, offLimits, repeats } from './risk.js';
 import { addPopup, readScene, type Control, type Scene } from './scene.js';
 import { defaultBrowser, quitApp } from './apps.js';
+import { run, weigh as weighScript } from './shell.js';
 import { openSight, samePlace, sameShot, type ScreenWindow, type Shot, type Sight, type Under } from './sight.js';
 
 export type LiveSessionOptions = {
@@ -87,6 +88,9 @@ const REFRESH_MS = 500;
 const SAME_BREATH_MS = 1_500;
 /** Stella's own windows belong to the app that started this process, not to this process. */
 const own = (pid: number) => pid === process.pid || pid === process.ppid;
+/** Work that takes a plan rather than one step: making something, going through many things, one thing after another. */
+const PLANNED = /\b(?:draw|paint|sketch|design|build|code|script|program|organi[sz]e|arrange|sort|clean ?up|rename|compare|fill (?:in|out)|each|every|one by one|step by step|all (?:of )?(?:the|my|these|those)|until|and then|after that)\b/iu;
+const LONG_TASK = 6;
 const BROWSERS = /^(?:Google Chrome|Safari|Arc|Firefox|Brave Browser|Microsoft Edge|Opera|Vivaldi|Dia|Zen|Comet|Chromium|Orion)/u;
 const ANY_BROWSER = /^(?:the |my |a |web |current |default )*(?:web )?browser$/iu;
 const SETTLE_MS = 420;
@@ -269,11 +273,13 @@ export function createLiveSession(options: LiveSessionOptions) {
     const scene = readScene(await eyes.snapshot(window.pid));
     const shot = await taken;
     // Pop-ups, menus and sheets are windows of their own, in front of the one that was read.
-    const popups = (shot?.windows ?? []).filter((w) => w.pid === window.pid && w.windowId !== scene.snapshot.windowId && w.frame.width > 60 && w.frame.height > 40 && (w.layer > 0 || inFront(shot!, w, scene.snapshot.windowId)));
+    const popups = scene.snapshot.surfaces ? [] : (shot?.windows ?? []).filter((w) => w.pid === window.pid && w.windowId !== scene.snapshot.windowId && w.frame.width > 60 && w.frame.height > 40 && (w.layer > 0 || inFront(shot!, w, scene.snapshot.windowId)));
     for (const popup of popups.slice(0, 2)) addPopup(scene, (await sight?.inside(middle(popup.frame)).catch(() => [])) ?? []);
     if (menusOf.names.length) scene.text += `\nMENUS ${menusOf.names.join(', ')}`;
     if (others.length) scene.text += `\nALSO OPEN ${others.join(', ')}`;
     const closed = [...new Set(open.filter((w) => w.pid !== window.pid && offLimits(w.bundleId!, w.appName)).map((w) => w.appName))].slice(0, 6);
+    // The installed Stella is an app like any other on their screen, and one she is kept out of: a player or a chat in it is hers to name, not to work.
+    if (!options.only && windows.some((w) => w.pid !== process.ppid && /^com\.stella\./iu.test(w.bundleId ?? '') && w.frame.width > 200)) scene.text += "\nSTELLA'S OWN WINDOW IS OPEN TOO. Anything in it (a chat, a music player, an app inside Stella) you can't work, close or quit: say that at once and that they can close it there.";
     if (closed.length) scene.text += `\nOPEN BUT NOT FOR YOU TO WORK ${closed.join(', ')} ${MAC ? ' (quit <app name> still works)' : ''}`;
     return { scene, shot, at: performance.now() };
   }
@@ -390,6 +396,20 @@ export function createLiveSession(options: LiveSessionOptions) {
     if (!scene.snapshot.pid) return options.only ? 'no app is in front' : null;
     return front?.pid === scene.snapshot.pid ? null : `not done: ${front?.owner ?? 'another app'} is in front, so the keys would go there. "open ${scene.app}" brings it forward`;
   }
+  /** Keys go to the app in front, so the one being worked on is brought there first, whatever covers it. */
+  async function forward(view: Seen): Promise<string | null> {
+    const astray = await keysAstray(view);
+    if (!astray || !MAC || !view.scene.snapshot.pid || !view.scene.app) return astray;
+    acting();
+    const child = Bun.spawn(['/usr/bin/open', '-a', view.scene.app], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
+    if ((await child.exited) !== 0) return astray;
+    const until = performance.now() + 1_500;
+    while (performance.now() < until) {
+      await delay(60, undefined, { signal: life.signal });
+      if (!(await keysAstray(view))) return null;
+    }
+    return astray;
+  }
   /**
    * What to do about something that isn't where it seemed to be. Drawing tools hide behind one button in most apps, so
    * that one is opened for her; otherwise she hears which menus there are.
@@ -443,6 +463,23 @@ export function createLiveSession(options: LiveSessionOptions) {
 
   /** What a press was aimed at is not there any more. */
   const GONE = 'gone';
+  /** Controls that took a press from their app and did nothing: the next one is a real click. */
+  const deaf = new Set<string>();
+  const nameFor = (scene: Scene, control: Control) => `${scene.snapshot.pid} ${control.role} ${control.label}`;
+  const direct = (scene: Scene, control: Control | null, command: { verb: string }): control is Control =>
+    MAC && command.verb !== 'double' && !!control?.ref && !control.editable && control.actions.includes(command.verb === 'right' ? 'AXShowMenu' : 'AXPress') && !deaf.has(nameFor(scene, control));
+  /** Works a control through its app, by what it is. False when that way is closed and only the pointer is left. */
+  async function pressed(scene: Scene, control: Control, right: boolean): Promise<boolean> {
+    try {
+      await reader().act!(scene.snapshot, right ? { kind: 'secondary_action', ref: control.ref, name: 'AXShowMenu' } : { kind: 'click', ref: control.ref });
+      return true;
+    } catch (error) {
+      if (!(error instanceof LiveHelperError)) throw error;
+      options.trace?.({ what: 'not pressed by name', control: control.label.slice(0, 60), error: error.message.slice(0, 160) });
+      // Sent, but the app never answered: pressing again could do it twice. The next look tells.
+      return /did not confirm/iu.test(error.message);
+    }
+  }
   /** Compares the spot with the still she decided on, the instant before the press. */
   async function sameSpot({ scene, shot }: Seen, at: { x: number; y: number }, control: Control | null, pointer: LiveState['cursor']): Promise<boolean> {
     if (!shot) return true;
@@ -497,8 +534,9 @@ export function createLiveSession(options: LiveSessionOptions) {
       case 'right': {
         let to = spot(view, command.at);
         if (!to) return isSeen(command.at) ? 'no picture to press in' : 'no such control';
+        const known0 = controlAt(scene, command.at);
         const over = windowUnder(shot, to);
-        if (over && (barred.has(over.pid) || keepsSecrets(over.owner))) return closed(over.owner);
+        if (!direct(scene, known0, command) && over && (barred.has(over.pid) || keepsSecrets(over.owner))) return closed(over.owner);
         let known = controlAt(scene, command.at);
         let there: Under | null = null;
         const parts = isSeen(command.at) ? ((await sight?.under(to)) ?? []) : [];
@@ -538,6 +576,15 @@ export function createLiveSession(options: LiveSessionOptions) {
         const stop = command.verb === 'right' ? null : held(scene, final, null);
         if (stop) return stop;
         const pointer = state.cursor;
+        if (direct(scene, known, command)) {
+          await glide(to, true);
+          acting();
+          if (await pressed(scene, known, command.verb === 'right')) {
+            nowIn(scene, null);
+            return null;
+          }
+          deaf.add(nameFor(scene, known));
+        }
         // Bare places are points on a canvas she is changing herself, one after the other.
         const checks = known || (isSeen(command.at) && command.at.seen);
         const [, same] = await Promise.all([
@@ -586,7 +633,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         }
         if (!scene.snapshot.pid) return 'nowhere to type';
         for (let from = 0; from < text.length; ) {
-          const astray = await keysAstray(view);
+          const astray = await forward(view);
           if (astray) return from ? `${astray}. Typing stopped after "${text.slice(Math.max(0, from - 30), from)}"` : astray;
           acting();
           const part = text.slice(from, from + TYPE_PART);
@@ -612,7 +659,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         allSelected = /^(?:cmd|command|ctrl|control)\+a$/u.test(chord) || (allSelected && /^(?:shift|escape|esc)$/u.test(chord));
         for (let i = 0; i < command.times; i++) {
           if (i) await delay(30, undefined, { signal: life.signal });
-          const astray = await keysAstray(view);
+          const astray = await forward(view);
           if (astray) return astray;
           acting();
           await body().key(scene, command.key);
@@ -657,6 +704,21 @@ export function createLiveSession(options: LiveSessionOptions) {
         return open(command.name);
       case 'quit':
         return quit(command.name);
+      case 'run': {
+        if (!MAC) return 'commands can not be run here yet';
+        const verdict = weighScript(command.script);
+        if (verdict === 'never') return 'not done: that touches passwords or keys, which you never do';
+        if (verdict === 'ask' && !(granted.has('run') && runAsked === command.script)) {
+          runAsked = command.script;
+          asked.add('run');
+          askedAt = Date.now();
+          return 'not done: that removes, overwrites, goes online or changes the computer. Ask them first in plain words what will happen, as "Run it?", then send the very same line again on their yes';
+        }
+        granted.delete('run');
+        acting();
+        printed = await run(command.script.replace(/\\n/gu, '\n'), AbortSignal.any([life.signal, untilStop()]));
+        return null;
+      }
       case 'menu': {
         const pid = scene.snapshot.pid;
         if (!MAC || !sight || !pid) return 'menus can only be worked by hand here';
@@ -665,7 +727,12 @@ export function createLiveSession(options: LiveSessionOptions) {
         const stop = held(scene, { label: last, editable: false }, null);
         if (stop) return stop;
         acting();
-        const done = await sight.menu(pid, command.path, true);
+        let done = await sight.menu(pid, command.path, true);
+        // Menus catch up a moment after the window does.
+        for (let i = 0; i < 6 && !done?.item && done?.choices.length === 1 && /greyed out/u.test(done.choices[0]!); i++) {
+          await delay(120, undefined, { signal: untilStop() });
+          done = await sight.menu(pid, command.path, true);
+        }
         if (done?.item) return null;
         return `no such menu item. ${done?.choices.length ? `There is: ${done.choices.slice(0, 40).join(' | ')}` : `${scene.app} did not answer`}`;
       }
@@ -717,6 +784,9 @@ export function createLiveSession(options: LiveSessionOptions) {
   const allowed = (name: string) => !options.only || options.only.split(',').some((one) => plain(one) === plain(name));
   const closed = (name: string) => `that is ${name}, which you can't work: tell them${MAC ? `. If they want it closed, "quit ${name}" does that` : ''}`;
 
+  let runAsked = '';
+  /** What the last command she ran gave back. */
+  let printed = '';
   /** Numbers she has seen, and what they stood for: they change as menus and panels come and go. */
   const stoodFor = new Map<number, string>();
 
@@ -816,6 +886,8 @@ export function createLiveSession(options: LiveSessionOptions) {
     let nudged = false;
     /** The last step did not happen, and they have not been told. */
     let failure = '';
+    /** The stronger model has this one: it takes a plan, or the quick one got stuck. */
+    let hard = false;
     /** Never nothing at all: they are waiting. */
     const stuck = (lines: string[]) => {
       options.trace?.({ what: 'came to nothing', lines });
@@ -862,6 +934,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         answered = false;
         nudged = false;
         failure = '';
+        hard = PLANNED.test(lastSaid) || (hard && running);
         did = [];
         been = [];
         peeked = '';
@@ -928,7 +1001,8 @@ export function createLiveSession(options: LiveSessionOptions) {
           emit({ status: state.status === 'acting' ? 'acting' : 'thinking' });
           view = await current();
           signal.throwIfAborted();
-          answer = brain!.answer(note, view.scene, view.shot?.picture, signal);
+          hard ||= tries > 0 || !!failure || steps > LONG_TASK;
+          answer = brain!.answer(note, view.scene, view.shot?.picture, signal, hard);
           sent('decide', view);
         }
         // She is already deciding on the first change she saw. If the app goes on changing, that decision is dropped for one on the newer look.
@@ -1137,7 +1211,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       // Looks that found nothing yet leave no trace in the conversation: a long watch would push the rest of it out.
       const onlyWatched = waited && watching && note.startsWith('YOUR OWN LOOK') && lines.every((line) => /^(?:title|wait|look)\b/iu.test(line));
       if (!onlyWatched) brain!.remember(note, lines.join('\n'));
-      options.trace?.({ what: 'answered', firstMs, lines, ...(results.length ? { results } : {}) });
+      options.trace?.({ what: 'answered', firstMs, ...(hard ? { planner: true } : {}), lines, ...(results.length ? { results } : {}) });
       note = results.length ? `RESULT ${results.join('; ')}` : '';
 
       if (halted) {
@@ -1171,7 +1245,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         continue;
       }
       // What she did is only known to be done once it has been seen: with an action in it, "done" waits for the next look.
-      const unseen = lines.some((line) => /^(?:click|double|right|type|add|key|drag|open|quit|menu)\b/iu.test(line));
+      const unseen = lines.some((line) => /^(?:click|double|right|type|add|key|drag|open|quit|menu|run)\b/iu.test(line));
       if (ended && !late && !drawn && !unseen && (answered || nudged || ignored)) break;
       if (waited) {
         running = true;
@@ -1202,6 +1276,15 @@ export function createLiveSession(options: LiveSessionOptions) {
         continue;
       }
       running = true;
+      if (printed) {
+        note = [note, `RESULT the command ${printed}`].filter(Boolean).join('\n');
+        printed = '';
+        still = 0;
+        tries = 0;
+        did.push(...lines.filter((line) => /^run\b/iu.test(line)).map((line) => line.slice(0, 80)));
+        seen = null;
+        continue;
+      }
       if (late) {
         note = [note, `RESULT the last action failed: ${late instanceof Error ? late.message : 'no answer'}`].filter(Boolean).join('\n');
       }
@@ -1234,6 +1317,9 @@ export function createLiveSession(options: LiveSessionOptions) {
         note = `RESULT "${picked}" is on now, though the screen may not show it. Don't look for it again. Unless the picture offers choices for it, draw now, inside the app's window: a pen that makes lines wants one bare click @x,y for each corner, in order, and then key Return (a drag there only bends one point; after Return the pen is put away, so for the next line open its menu and pick it again, by themselves, before any corner); a freehand brush wants a drag. No key Escape before the drawing is finished: it puts the tool away. Their latest words: "${lastSaid.slice(-300)}".`;
       } else if (quiet) {
         still++;
+        const last = lines.findLast((line) => /^(?:click|right) \d+/iu.test(line));
+        const quietOne = last ? before.scene.controls[Number(/\d+/u.exec(last)![0]) - 1] : undefined;
+        if (quietOne) deaf.add(nameFor(before.scene, quietOne));
         note = [note, 'RESULT nothing in the app changed'].filter(Boolean).join('\n');
         if (still >= MAX_STILL) note += '. Tell them what is in the way.';
       } else {
@@ -1412,7 +1498,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         .then((view) => {
           if (signal.aborted || working || !brain) return;
           ahead?.abort.abort();
-          ahead = { text, seen: view, abort, sure, told: !!before, ran: null, running: null, taken: false, answer: replay(brain.answer(`HEARD "${text}"${before ? doneAlready(before.line) : ''}`, view.scene, view.shot?.picture, signal)) };
+          ahead = { text, seen: view, abort, sure, told: !!before, ran: null, running: null, taken: false, answer: replay(brain.answer(`HEARD "${text}"${before ? doneAlready(before.line) : ''}`, view.scene, view.shot?.picture, signal, PLANNED.test(text))) };
           sent('ahead', view);
           if (sure) headStart(ahead);
         })

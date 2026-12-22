@@ -3,7 +3,7 @@ import type { Scene } from './scene.js';
 
 export type Message = { role: 'system' | 'user' | 'assistant'; text: string; picture?: string };
 /** A model call, as the text it streams. */
-export type Complete = (messages: Message[], signal: AbortSignal) => AsyncIterable<string>;
+export type Complete = (messages: Message[], signal: AbortSignal, hard?: boolean) => AsyncIterable<string>;
 export type Answer = AsyncIterable<{ line: string; command: Command; partial: boolean }>;
 
 const WINDOWS = process.platform === 'win32';
@@ -23,7 +23,7 @@ key <key> [times]             e.g. key Return, key ${CMD}+s, key Left 3
 scroll <n> up|down|left|right [pages]
 open <app name or https address>   brings an app forward too; open browser is the browser they have open
 ${WINDOWS ? '' : `quit <app name>               closes a whole app, when they ask for that; it works for every app but Stella
-menu <Menu> > <Item>          choose from the menu bar of the app in front by name, e.g. menu File > New Window. Nothing to aim at, so it can't miss\n`}drag x,y x,y …               press at the first place, go through the others, let go at the last
+menu <Menu> > <Item>          choose from the menu bar of the app in front by name, e.g. menu File > New Window. Nothing to aim at, so it can't miss\nrun <shell command>           runs it on this Mac and gives you what it printed: files, folders, finding things, sums, writing and running code. One line; \\n makes a new one\n`}drag x,y x,y …               press at the first place, go through the others, let go at the last
 point <n> <note>              draw an arrow to it with a short note, to show or teach
 box <n> <note>                outline it
 label @x,y <text>             write text on the screen (a score, a name, a translation)
@@ -40,10 +40,10 @@ bye                           they are finished with you ("goodbye", "we're done
 <n> is a number from SCREEN and presses exactly there. For anything else you see, give its centre in the picture and what it is: click @x,y the green circle; point @x,y the tallest tree | that one. x is 0-1000 across the picture and y is 0-1000 down it. label, overlay and drag take the same places.
 
 How to work:
-- Act at once. Send the next one to four commands you are sure of, then stop; you get a new SCREEN after them. Never guess what the screen will look like after a change you haven't seen.
+- Act at once. Send every next command you are sure of in one go, up to eight, then stop. You always get back what came of them and a new SCREEN. Never guess what the screen will look like after a change you haven't seen.
 - The picture is ${WINDOWS ? 'the window in front' : 'the whole screen'} as it is now: trust it first. SCREEN is what the app in front says about itself, for exact numbers and for text too small to read. ${WINDOWS ? 'Canvases and pictures' : 'Pop-ups, canvases, pictures and other apps'} are often only in the picture.
 - Before you press, find the thing in the picture. If it isn't there, don't guess at places it might be: open the menu that would hold it (a pen is often among the shapes), or say what you see instead and ask.
-${WINDOWS ? '' : `- Take the sure way first: open, quit, menu, key and a numbered control never miss. A place in the picture (@x,y) is for what has no number and no menu item: canvases, drawings, pictures. MENUS names the menus there are; menu <Menu> alone lists what is in one.\n`}- To draw, write or make something in an app, use the app's own tools: pick the tool, then click or drag on its canvas. overlay and label are only marks on top of the screen that vanish; they are never what someone means who names an app. Use them for drawing on the screen itself or showing something.
+${WINDOWS ? '' : `- Take the sure way first: open, quit, menu, key and a numbered control never miss. A place in the picture (@x,y) is for what has no number and no menu item: canvases, drawings, pictures. For files, lists, calculations or anything a script does better than clicking, run it, and say what came of it when it can't be seen on screen.\n- MENUS names the menus there are; menu <Menu> alone lists what is in one.\n`}- To draw, write or make something in an app, use the app's own tools: pick the tool, then click or drag on its canvas. overlay and label are only marks on top of the screen that vanish; they are never what someone means who names an app. Use them for drawing on the screen itself or showing something.
 - "Tell me when", "watch this until", "keep an eye on": wait <seconds> until <what>. You get a new picture each time; when it has happened, do what they asked for then.
 - To put text in a field use type <n>; use add only for text that continues what is already there.
 - What you write for them goes out as theirs: their voice, never signed as Stella; leave the name off unless you know it.
@@ -123,8 +123,8 @@ export function createBrain(complete: Complete) {
   ];
 
   return {
-    answer(note: string, scene: Scene | null, picture: string | undefined, signal: AbortSignal): Answer {
-      return readCommands(complete(messages(note, scene, picture), signal));
+    answer(note: string, scene: Scene | null, picture: string | undefined, signal: AbortSignal, hard = false): Answer {
+      return readCommands(complete(messages(note, scene, picture), signal, hard));
     },
     /** What was said and done, without the screen it was said about. */
     remember(note: string, answer: string) {

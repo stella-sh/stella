@@ -18,6 +18,7 @@ export class LiveHelperError extends Error {
 
 export type HelperAction =
   | { kind: 'click'; ref: string; clickCount?: number; mouseButton?: 'left' | 'right' }
+  | { kind: 'secondary_action'; ref: string; name: string }
   | { kind: 'fill'; ref: string; text: string }
   | { kind: 'focus'; ref: string }
   | { kind: 'press'; key: string }
@@ -79,6 +80,10 @@ function openMacHelper(): LiveHelper {
   let closed = false;
   let seq = 0;
   let budget = 0;
+  /** Each look keeps its own record of what the numbers stood for: a press is checked against the look it was decided on. */
+  const records = new WeakMap<SnapshotDocument, Record<string, unknown>>();
+  /** Pop-ups, sheets and painted controls are read by newer helpers only. */
+  let surfaces = true;
 
   const close = async () => {
     if (closed) return;
@@ -137,19 +142,37 @@ function openMacHelper(): LiveHelper {
     close,
     windows: () => request<ListWindowsPayload>({ type: 'list_windows' }),
     /** A fresh read every time: the helper would otherwise answer an identical request from a two-second cache. */
-    snapshot: (pid: number) => {
-      budget ^= 1;
-      return request<SnapshotDocument>({
-        type: 'snapshot',
-        target: { pid },
-        state: {
-          path: `${dir}/state-${pid}`,
-          raise: false,
-          maxNodes: 1400 + budget,
-          screenshotPolicy: 'never',
-          inlineScreenshot: false,
-        },
-      });
+    async snapshot(pid: number) {
+      budget = (budget + 1) % 8;
+      const state = { path: `${dir}/state-${pid}-${budget}`, maxNodes: 1400 + budget, screenshotPolicy: 'never', inlineScreenshot: false };
+      const read = (more: Record<string, unknown>) => request<SnapshotDocument>({ type: 'snapshot', target: { pid }, state: { ...state, raise: false, ...more } });
+      let found: SnapshotDocument;
+      try {
+        found = await read(surfaces ? { expandSurfaces: true } : {});
+      } catch (error) {
+        if (!surfaces || !(error instanceof LiveHelperError) || !/expandSurfaces|unknown|unsupported|invalid/iu.test(`${error.code} ${error.message}`)) throw error;
+        surfaces = false;
+        found = await read({});
+      }
+      surfaces &&= found.surfaces !== undefined;
+      records.set(found, surfaces ? { ...state, expandSurfaces: true } : state);
+      return found;
     },
+    /** Works a control by what it is, the way Stella's computer use does: no pointer, and nothing can be aimed wrong. */
+    act: (snapshot, action) =>
+      request({
+        type: 'action',
+        target: { pid: snapshot.pid },
+        state: records.get(snapshot),
+        action: { ...action, options: { deferObservation: true, raise: false, showOverlay: false } },
+        precondition: {
+          observedStateId: `live-${budget}`,
+          targetPid: snapshot.pid,
+          targetBundleId: snapshot.bundleId ?? undefined,
+          windowId: snapshot.windowId ?? undefined,
+          windowTitle: snapshot.windowTitle || undefined,
+          windowFrame: snapshot.windowFrame ?? undefined,
+        },
+      }),
   };
 }
