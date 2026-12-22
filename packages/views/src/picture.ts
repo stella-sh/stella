@@ -194,6 +194,8 @@ export function pictureSvg({ w, h, viewBox, art, least, accent }: Record<string,
   const painted: { box: Box; runs: Spot[][]; paint: (x: number, y: number) => Rgb; mark: boolean }[] = [];
   const lines: Box[] = [];
   const labels: Box[] = [];
+  // A picture drawn much larger than it was written grows more than its words do, so they stay near the text around it.
+  const zoom = w / vw, calm = zoom > 1.5 ? (1.5 + (zoom - 1.5) * 0.35) / zoom : 1;
   let count = 0;
   let total = 0;
   let label = 0;
@@ -312,8 +314,8 @@ export function pictureSvg({ w, h, viewBox, art, least, accent }: Record<string,
   };
 
   const words = (a: Record<string, string>, passed: Record<string, string>, at: Matrix, c: unknown): unknown => {
-    let size = n(passed["font-size"], 13);
-    if (size < smallest || passed["font-size"] === undefined) a["font-size"] = String((size = Math.max(size, smallest)));
+    let size = n(passed["font-size"], 13) * calm;
+    if (size < smallest || passed["font-size"] === undefined || calm < 1) a["font-size"] = String((size = Math.max(size, smallest)));
     const baseline = a["dominant-baseline"] ?? a["alignment-baseline"];
     if (baseline && /middle|central/u.test(baseline)) a.y = String(n(a.y) + size * 0.35);
     else if (baseline && /hanging|text-before/u.test(baseline)) a.y = String(n(a.y) + size * 0.78);
@@ -367,6 +369,7 @@ export function pictureSvg({ w, h, viewBox, art, least, accent }: Record<string,
     const passed = { ...inherited };
     for (const key of ["fill", "stroke", "font-size", "font-weight", "text-anchor", "opacity", "stroke-width"]) if (a[key] !== undefined) passed[key] = a[key]!;
     let kids: unknown = c;
+    if (kind === "tspan" && a["font-size"] !== undefined) a["font-size"] = String(Math.max(smallest, n(a["font-size"]) * calm));
     if (kind === "text") kids = words(a, passed, at, c);
     else if (kind === "tspan" && a.fill !== undefined && labels.length) {
       const last = labels[labels.length - 1]!;

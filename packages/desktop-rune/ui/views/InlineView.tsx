@@ -150,20 +150,20 @@ export function useInlineRun({ filePath, title, source, maxHeight }: { filePath:
   // Until its run draws (the chat just opened, the row was let go), the tree it last drew stands in, still (inline-view-memory.ts).
   const tree = live ? snapshot!.tree : problem ? null : rememberedTree(filePath, tk.dark);
   const keys = live && snapshot!.keys.length ? { focusable: true, keys: [...snapshot!.keys], onKey: (e: { chord: string }) => views.key(filePath, e.chord) } : {};
-  return { snapshot, live, problem, tree, keys, undrawn, retry, restart, rune, measure, onSize, dispatch, subscribeCanvas, bindCanvas, front, onHover, bodyText, scope };
+  return { snapshot, live, problem, tree, room: width.current, keys, undrawn, retry, restart, rune, measure, onSize, dispatch, subscribeCanvas, bindCanvas, front, onHover, bodyText, scope };
 }
 
 function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE_MAX_H, onDropped, onCompact }: { filePath: string; title: string; source: string; driveOwner: string | null; maxHeight?: number; onDropped?: (problem: InlineProblem) => void; onCompact?: (compact: boolean) => void }) {
   const t = useT();
   const tk = useTokens();
-  const { snapshot, problem, tree, keys, undrawn, retry, restart, rune, measure, onSize, dispatch, subscribeCanvas, bindCanvas, front, onHover, bodyText, scope } = useInlineRun({ filePath, title, source, maxHeight });
+  const { snapshot, problem, tree, room, keys, undrawn, retry, restart, rune, measure, onSize, dispatch, subscribeCanvas, bindCanvas, front, onHover, bodyText, scope } = useInlineRun({ filePath, title, source, maxHeight });
   const openDrive = useMemo(() => viewDriveOpener(driveOwner), [driveOwner]);
   const onDrawn = useCallback((r: { h: number }) => rememberHeight(filePath, r.h), [filePath]);
   const dropped = problem && !tree ? problem : null;
   useEffect(() => {
     if (dropped) onDropped?.(dropped);
   }, [dropped, onDropped]);
-  const balancedTree = useMemo(() => fitReplyView(tree), [tree]);
+  const balancedTree = useMemo(() => fitReplyView(tree, room), [tree, room]);
   const small = useMemo(() => isCompactView(tree), [tree]);
   useEffect(() => {
     if (tree) onCompact?.(small);

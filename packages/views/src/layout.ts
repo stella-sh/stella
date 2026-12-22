@@ -96,7 +96,7 @@ function isCompact(tree: ViewNode): boolean {
 /** A tree of a few fixed-size controls or one figure, with nothing to stretch. */
 export const isCompactView = (tree: ViewChild | null): boolean => isNode(tree) && isCompact(tree);
 
-const fitted = new WeakMap<ViewNode, ViewChild>();
+const fitted = new WeakMap<ViewNode, { room: number; out: ViewChild }>();
 
 // Its own width limits go (it is narrower than they are anyway), and its columns centre what they hold.
 const balance = (node: ViewNode): ViewNode => {
@@ -124,12 +124,12 @@ const unbound = (node: ViewNode, depth: number): ViewNode | null => {
 
 /**
  * A view drawn in a reply fills the bubble's width; a small one that can't sensibly stretch (a couple of buttons, one
- * figure) sits centred in it rather than at its left edge.
+ * figure) sits centred in it rather than at its left edge. `room` is the bubble's width, where it is known.
  */
-export function fitReplyView(tree: ViewChild | null): ViewChild | null {
+export function fitReplyView(tree: ViewChild | null, room = 0): ViewChild | null {
   if (!isNode(tree)) return tree;
   const cached = fitted.get(tree);
-  if (cached) return cached;
+  if (cached?.room === room) return cached.out;
   if (tree.t === "Rune") {
     // The bubble sizes itself from the tree. A page-style root must not force it to fill its height cap.
     const p = tree.p ?? {};
@@ -139,12 +139,12 @@ export function fitReplyView(tree: ViewChild | null): ViewChild | null {
     const root = p.grow || fillHeight || hug
       ? { ...tree, p: { ...p, grow: undefined, h: fillHeight ? undefined : p.h, w: hug ? undefined : p.w } }
       : tree;
-    const out: ViewNode = compact ? { t: "Rune", p: { runeTag: "col", align: "center" }, c: [root] } : root;
-    fitted.set(tree, out);
+    const out: ViewNode = compact ? { t: "Rune", p: { runeTag: "col", align: "center" }, c: [root] } : room > 0 ? placeDrawings(root, room, true) : root;
+    fitted.set(tree, { room, out });
     return out;
   }
   const out: ViewChild = isCompact(tree) ? { t: "Column", p: { align: "center" }, c: [balance(tree)] } : (unbound(tree, 0) ?? tree);
-  fitted.set(tree, out);
+  fitted.set(tree, { room, out });
   return out;
 }
 
@@ -247,15 +247,65 @@ function plainPaths(paths: unknown, dark: boolean): unknown {
   });
 }
 
-/** A drawing written wider than a phone's bubble gives way to it, unless its children are placed by the pixel. */
-const WIDE = 280;
-function giveWay(node: ViewNode): ViewNode {
+/** A box whose children are placed by the pixel: a picture, a line chart, a sketch with its labels pinned. */
+const isDrawing = (node: ViewNode): boolean => {
   const p = node.p ?? {};
-  if (!BOXES.has(String(p.runeTag)) || typeof p.w !== "number" || p.w <= WIDE) return node;
-  if ((node.c ?? []).some((child) => isNode(child) && (child.p?.pin != null || child.p?.runeTag === "vector" || child.p?.runeTag === "picture"))) return node;
-  return { ...node, p: { ...p, w: "full", maxW: p.w } };
+  if (p.runeTag === "vector" || p.runeTag === "picture") return typeof p.w === "number" && typeof p.h === "number";
+  return BOXES.has(String(p.runeTag)) && typeof p.w === "number" && typeof p.h === "number" && (node.c ?? []).some((child) => isNode(child) && (child.p?.pin != null || child.p?.runeTag === "vector" || child.p?.runeTag === "picture"));
+};
+
+const SCALED = ["w", "h", "minW", "minH", "maxW", "maxH", "radius", "gap", "lineHeight", ...["pad", "px", "py", "pt", "pr", "pb", "pl", "m", "mx", "my", "mt", "mr", "mb", "ml"]];
+
+/** The same drawing at another size, words included. */
+function scaled(node: ViewNode, by: number): ViewNode {
+  const p = { ...node.p };
+  if (p.runeTag === "vector" && !p.viewBox) p.viewBox = [0, 0, p.w, p.h];
+  for (const key of SCALED) if (typeof p[key] === "number") p[key] = p[key] * by;
+  if (typeof p.size === "number") p.size = Math.max(11, p.size * by);
+  if (typeof p.least === "number") p.least /= by;
+  if (p.pin && typeof p.pin === "object") p.pin = Object.fromEntries(Object.entries(p.pin).map(([side, at]) => [side, typeof at === "number" ? at * by : at]));
+  return { ...node, p, ...(node.c ? { c: node.c.map((child) => (isNode(child) ? scaled(child, by) : child)) } : {}) };
 }
 
+const side = (p: Record<string, unknown>, ...keys: string[]): number => keys.map((key) => p[key]).find((value): value is number => typeof value === "number") ?? 0;
+const insetsOf = (p: Record<string, unknown>): number => side(p, "pl", "px", "pad") + side(p, "pr", "px", "pad") + 2 * side(p, "borderWidth");
+const STAND_ALONE = 200;
+
+/**
+ * Drawings keep to the room they are in: one wider than it (a picture in a padded group, two side by side) is drawn
+ * smaller, and one narrower than the reply's column stands in its middle rather than against its left edge.
+ */
+function placeDrawings(node: ViewNode, room: number, alone: boolean): ViewNode {
+  const p = node.p ?? {};
+  if (node.t !== "Rune" || room < 40) return node;
+  if (isDrawing(node)) {
+    const w = p.w as number;
+    if (w > room + 0.5) return scaled(node, room / w);
+    return alone && w < room - 1 && w >= STAND_ALONE ? { t: "Rune", p: { runeTag: "row", w: "full", justify: "center" }, c: [node] } : node;
+  }
+  if (!BOXES.has(String(p.runeTag)) || !node.c) return node;
+  const inner = (typeof p.w === "number" ? Math.min(room, p.w) : room) - insetsOf(p);
+  const kids = node.c.filter((child): child is ViewNode => isNode(child) && !child.p?.pin);
+  const across = kids.length > 1 && (p.runeTag === "row" || p.runeTag === "box");
+  if (!across) return { ...node, c: node.c.map((child) => (isNode(child) && !child.p?.pin ? placeDrawings(child, inner, alone && p.align === undefined) : child)) };
+  const drawings = kids.filter(isDrawing), others = kids.filter((child) => !isDrawing(child));
+  const free = inner - (typeof p.gap === "number" ? p.gap * (kids.length - 1) : 0) - others.reduce((sum, child) => sum + (typeof child.p?.w === "number" ? child.p.w : 0), 0);
+  // Words beside a drawing need room of their own.
+  const beside = others.some((child) => typeof child.p?.w !== "number" || child.p.w === 0) ? free * 0.55 : free;
+  const asked = drawings.reduce((sum, child) => sum + (child.p!.w as number), 0), by = p.wrap ? 1 : Math.min(1, beside / asked);
+  const share = others.length && !drawings.length ? free / others.length : free - asked * by;
+  return { ...node, c: node.c.map((child) => (!isNode(child) || child.p?.pin ? child : isDrawing(child) ? placeDrawings(by < 1 ? scaled(child, by) : child, inner, false) : placeDrawings(child, typeof child.p?.w === "number" && child.p.w > 0 ? child.p.w : share, false))) };
+}
+
+/** A box of a page's fixed width fills the column instead, so its edges are the text's. */
+function fillsColumn(node: ViewNode): ViewNode {
+  const p = node.p ?? {};
+  if (!BOXES.has(String(p.runeTag)) || isDrawing(node) || p.pin) return node;
+  const fixed = (value: unknown) => typeof value === "number" && value >= STAND_ALONE;
+  if (!fixed(p.w) && !fixed(p.maxW)) return node;
+  const { w, maxW, ...rest } = p;
+  return { ...node, p: { ...rest, w: "full", ...(fixed(maxW) || maxW === undefined ? {} : { maxW }), ...(fixed(w) || w === undefined ? {} : { w }) } };
+}
 /** An empty box used as a space between two things in a row: the space, not its size, is what was meant. */
 const isGap = (node: ViewNode): boolean => {
   const p = node.p ?? {};
@@ -272,6 +322,8 @@ function clearLabels(children: ViewChild[]): ViewChild[] {
   return children.map((child) => {
     const at = spot(child);
     if (!at || !isNode(child) || child.p?.w !== undefined || child.p?.maxW !== undefined) return child;
+    // One word has nowhere to break but inside itself.
+    if (!/\s/u.test(saidBy(child).trim())) return { ...child, p: { ...child.p, noWrap: true } };
     const size = typeof child.p?.size === "number" ? child.p.size : 15;
     const nexts = children.map(spot).filter((next) => next && next.left > at.left && Math.abs(next.top - at.top) < size).map((next) => next!.left);
     const room = Math.min(...nexts) - at.left - 6;
@@ -351,26 +403,27 @@ function tintFirst(children: ViewChild[], color: string): ViewChild[] {
 }
 const INSETS = ["pad", "px", "py", "pt", "pr", "pb", "pl", "m", "mx", "my", "mt", "mr", "mb", "ml"] as const;
 const SURFACES = ["fill", "border", "borderWidth", "outline", "outlineWidth", "shadow", "gradient", "hover", "press"] as const;
-const flowed = { light: new WeakMap<ViewNode, ViewNode>(), dark: new WeakMap<ViewNode, ViewNode>() };
+const flowed = { light: new WeakMap<ViewNode, { room: number; out: ViewNode }>(), dark: new WeakMap<ViewNode, { room: number; out: ViewNode }>() };
 
 /**
  * A part drawn between a reply's paragraphs stands in the text's own column: a root that only pads (nothing painted
- * behind it) loses its inset, and one written for a page its height.
+ * behind it) loses its inset, and one written for a page its height and its width. `room` is that column's width.
  */
-export function fitDrawnPart(part: ViewNode, dark = false): ViewNode {
+export function fitDrawnPart(part: ViewNode, dark = false, room = 0): ViewNode {
   const seen = dark ? flowed.dark : flowed.light;
   const cached = seen.get(part);
-  if (cached) return cached;
+  if (cached?.room === room) return cached.out;
   const c = (part.c ?? []).map((child) => {
     if (!isNode(child) || child.t !== "Rune") return child;
     const p = { ...child.p };
     delete p.grow;
     if (p.h === "full" || p.h === "100%") delete p.h;
     if (p.runeTag !== "glass" && !child.h && !SURFACES.some((key) => p[key] != null && p[key] !== false)) for (const key of INSETS) delete p[key];
-    return calmBoxes(giveWordsRoom(giveWay(boundWidth({ ...child, p }))), dark);
+    const calm = calmBoxes(giveWordsRoom(fillsColumn(boundWidth({ ...child, p }))), dark);
+    return room > 0 ? placeDrawings(calm, room, true) : calm;
   });
   const out = { ...part, c };
-  seen.set(part, out);
+  seen.set(part, { room, out });
   return out;
 }
 

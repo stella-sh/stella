@@ -10,10 +10,8 @@ function runeControls(ui, stella) {
   const accent = () => dark() ? "#7ba5f7" : "#3f70d6";
   const surface = () => dark() ? "#ffffff0f" : "#ffffffa6";
   const track = () => dark() ? "#ffffff1a" : "#1523481a";
-  // In a reply everything drawn shares one column, however wide the window is.
-  const COLUMN = 560;
-  const column = () => ui.picture ? { w: "full", maxW: COLUMN } : { w: "full" };
-  const wide = () => Math.min(ui.picture ? COLUMN : Infinity, Math.max(200, stella.viewport.width || 280));
+  // What is drawn runs as wide as the text around it, so both share their edges.
+  const wide = () => Math.max(200, stella.viewport.width || 280);
   const TONES = { good: ["#23824f", "#5fcb92"], warn: ["#a5650a", "#e8b25c"], bad: ["#cb3a3f", "#ff8078"] };
   const toned = (tone) => { const pair = Object.hasOwn(TONES, tone || "") ? TONES[tone] : null; return pair ? pair[dark() ? 1 : 0] : null; };
   const MARKS = { good: "#3aa374", warn: "#e2a43f", bad: "#e35d61" };
@@ -63,7 +61,7 @@ function runeControls(ui, stella) {
       if (next !== value) onChange(next);
     };
     // Equal inset on both sides keeps the thumb inside at either endpoint.
-    return col({ ...column(), gap: 2 }, [
+    return col({ w: "full", gap: 2 }, [
       row({ w: "full", align: "center", gap: 12 }, [
         text(label, { size: 14, grow: 1, minW: 0 }),
         text(show ?? prefix + value + suffix, { weight: "semibold", size: 16, tabular: true }),
@@ -107,11 +105,11 @@ function runeControls(ui, stella) {
     ]);
     const lines = [];
     for (let i = 0; i < n; i += cols) lines.push(row({ key: "line" + i, w: "full", gap: 8, align: "stretch" }, all.slice(i, i + cols).map((it, j) => card(it, i + j))));
-    return col({ ...column(), gap: 8 }, lines);
+    return col({ w: "full", gap: 8 }, lines);
   }
   // Things down the page: a name with its note under it, and what to know about each at the right edge.
   function List({ items }) {
-    return col(column(), items.map(entry).flatMap((it, i) => {
+    return col({ w: "full" }, items.map(entry).flatMap((it, i) => {
       const aside = it.value && it.value.length * 8 <= wide() * 0.42;
       const said = (more) => text(it.value, { size: 14, weight: "medium", tabular: true, color: toned(it.tone) || "text", ...more });
       return [
@@ -135,7 +133,7 @@ function runeControls(ui, stella) {
     const room = (wide() - 12 * (n - 1)) / n;
     const across = n <= 4 && names.every((name, i) => name.length * 7.2 + 14 <= room && shown(all[i]).length * 12 + (own ? 0 : 36) <= room);
     const swatch = (i, more) => box({ w: 8, h: 8, radius: 2, fill: hue(i), ...more });
-    return col({ ...column(), gap: across ? 10 : 6 }, [
+    return col({ w: "full", gap: across ? 10 : 6 }, [
       row({ w: "full", h: 12, gap: 2 }, names.flatMap((name, i) => all[i] > 0 ? [box({ key: name, grow: all[i] / total, w: 0, minW: 3, h: 12, radius: 3, fill: hue(i) })] : [])),
       across ? row({ w: "full", gap: 12 }, names.map((name, i) => col({ key: name, grow: 1, w: 0, minW: 0 }, [
         row({ gap: 6, align: "center" }, [swatch(i), small(name, { noWrap: true })]),
@@ -159,12 +157,12 @@ function runeControls(ui, stella) {
     const bar = (name, h) => box({ grow: of(data[name]), w: 0, minW: data[name] > 0 ? 3 : 0, h, radius: 3, fill: hue(name) });
     const said = Math.ceil(Math.max(0, ...all.map((n) => shown(n).length)) * 8);
     const figure = (name, more) => text(shown(data[name]), { ...more, size: 14, weight: mark === name || mark == null ? "medium" : "regular", noWrap: true, tabular: true });
-    if (label <= Math.min(132, wide() * 0.34)) return col({ ...column(), gap: 10 }, names.map((name) => row({ key: name, w: "full", gap: 10, align: "center" }, [
+    if (label <= Math.min(132, wide() * 0.34)) return col({ w: "full", gap: 10 }, names.map((name) => row({ key: name, w: "full", gap: 10, align: "center" }, [
       text(name, { w: Math.ceil(label), size: 14, noWrap: true }),
       ...(share ? [row({ grow: 1, w: 0, h: 10, radius: 3, clip: true, fill: track() }, [bar(name, 10), box({ grow: 1 - of(data[name]), w: 0 })]), figure(name, { minW: said, textAlign: "end" })]
         : [row({ grow: 1, w: 0, gap: 8, align: "center" }, [bar(name, 12), figure(name), box({ grow: 1 - of(data[name]), w: 0 })])]),
     ])));
-    return col({ ...column(), gap: 13 }, names.map((name) => col({ key: name, w: "full", gap: 6 }, [
+    return col({ w: "full", gap: 13 }, names.map((name) => col({ key: name, w: "full", gap: 6 }, [
       row({ w: "full", gap: 12, align: "end" }, [text(name, { size: 14, grow: 1, w: 0, minW: 0 }), figure(name)]),
       row({ w: "full", h: 8, radius: 3, clip: true, fill: track() }, [bar(name, 8), box({ grow: 1 - of(data[name]), w: 0 })]),
     ])));
@@ -186,21 +184,21 @@ function runeControls(ui, stella) {
     });
     return row({ w: "full", gap: 20, align: "center" }, [
       box({ w: 100, h: 100 }, [ui.vector({ w: 100, h: 100, paths })]),
-      col({ grow: 1, w: 0, maxW: 320, gap: 6 }, names.map((name, i) => row({ key: name, w: "full", gap: 9, align: "start" }, [
+      col({ grow: 1, w: 0 }, names.flatMap((name, i) => [...(i ? [box({ key: "rule" + i, w: "full", h: 1, fill: "separator" })] : []), row({ key: name, w: "full", gap: 9, py: 5, align: "start" }, [
         box({ w: 8, h: 8, mt: 6, radius: 2, fill: hue(i) }),
         text(name, { size: 14, grow: 1, w: 0, minW: 0 }),
         text(own ? share(data[name]) : shown(data[name]), { size: 14, noWrap: true, tabular: true, weight: "medium" }),
         ...(own ? [] : [small(share(data[name]), { noWrap: true, tabular: true, minW: 34, textAlign: "end" })]),
-      ]))),
+      ])])),
     ]);
   }
   // A change over time: one line, the latest figure large at its end, the start and the extremes quieter.
   function Line({ data, prefix = "", suffix = "" }) {
     const names = Object.keys(data), all = names.map((name) => data[name]);
     if (all.length < 2 || all.some((n) => !Number.isFinite(n))) throw new Error("Line needs two or more numbers.");
-    const W = Math.round(Math.min(560, wide())), H = 124, hue = accent(), last = all.length - 1;
+    const W = Math.round(Math.min(ui.picture ? Infinity : 560, wide())), H = Math.round(Math.min(172, Math.max(124, W * 0.23))), hue = accent(), last = all.length - 1;
     const low = Math.min(...all), high = Math.max(...all);
-    const x = (i) => 5 + i * (W - 12) / last, y = (n) => 104 - (high > low ? (n - low) / (high - low) : 0.5) * 72;
+    const x = (i) => 5 + i * (W - 12) / last, y = (n) => H - 20 - (high > low ? (n - low) / (high - low) : 0.5) * (H - 52);
     const shown = figures(all, prefix, suffix);
     const run = all.map((n, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(n).toFixed(1)).join(" ");
     const dot = (i, r) => "M" + (x(i) - r).toFixed(1) + " " + y(all[i]).toFixed(1) + " a" + r + " " + r + " 0 1 0 " + 2 * r + " 0 a" + r + " " + r + " 0 1 0 " + -2 * r + " 0";
@@ -210,7 +208,7 @@ function runeControls(ui, stella) {
     const ticks = [0, last], mid = Math.round(last / 2);
     if (last > 1 && [0, last].every((j) => Math.abs(x(mid) - x(j)) > 72)) ticks.push(mid);
     return box({ w: W, h: H + 18 }, [
-      ui.vector({ w: W, h: H, paths: [{ d: run + " L" + x(last).toFixed(1) + " 118 L5 118 Z", fill: hue + "10" }, { d: "M0 118.5 H" + W, stroke: dark() ? "#ffffff1f" : "#1523481f", strokeWidth: 1 }, { d: run, stroke: hue, strokeWidth: 2 }, { d: dot(last, 7), fill: hue + "33" }, ...marks.map((i) => ({ d: dot(i, i === last ? 4 : 3), fill: hue }))] }),
+      ui.vector({ w: W, h: H, paths: [{ d: run + " L" + x(last).toFixed(1) + " " + (H - 6) + " L5 " + (H - 6) + " Z", fill: hue + "10" }, { d: "M0 " + (H - 5.5) + " H" + W, stroke: dark() ? "#ffffff1f" : "#1523481f", strokeWidth: 1 }, { d: run, stroke: hue, strokeWidth: 2 }, { d: dot(last, 7), fill: hue + "33" }, ...marks.map((i) => ({ d: dot(i, i === last ? 4 : 3), fill: hue }))] }),
       ...marks.map((i) => i === last ? put(i, shown(all[i]), Math.round(y(all[i])) - 30, 16, { weight: "semibold" }) : put(i, shown(all[i]), Math.round(y(all[i])) - 23, 13, { color: "text-secondary" })),
       ...ticks.map((i) => put(i, names[i], H, 12, { color: "text-secondary" })),
     ]);
@@ -351,11 +349,34 @@ function runeControls(ui, stella) {
     const scene = corners.every((c) => c[1]);
     if (!scene) visit(root, UNIT, {}, (node, m, has, at) => { if (node.svg === "text" || (has.opacity > 0.1 && at[2] - at[0] < w && at[3] - at[1] < h)) { l = Math.min(l, at[0] - 2); t = Math.min(t, at[1] - 1); r = Math.max(r, at[2] + 2); b = Math.max(b, at[3] + 2); } });
     l = Math.max(l, x0 - w * 0.4); t = Math.max(t, y0 - h * 0.4); r = Math.min(r, x0 + w * 1.4); b = Math.min(b, y0 + h * 1.4);
-    const asked = typeof rest.width === "number" || /^\d+(px)?$/.test(rest.width || "") ? num(rest.width) : 0;
-    // As wide as the column, unless that makes it tower over the words around it.
-    const natural = (asked && asked !== w ? asked : w < 200 ? 280 : Math.max(w * 1.2, Math.min(w * 1.65, 460 * w / h))) * (r - l) / w;
+    const asked = typeof rest.width === "number" || /^\d+(px)?$/.test(rest.width || "") ? num(rest.width) : 0, room = wide(), grown = (r - l) / w, w0 = w, h0 = h;
     [x0, y0, w, h] = [l, t, r - l, b - t];
-    const W = Math.round(Math.min(wide(), Math.max(24, natural))), k = W / w, H = Math.round(h * k);
+    // In a reply a picture is as wide as the text around it. One too tall for that stands in the middle, on a backdrop
+    // that still reaches both edges when it has one.
+    let k;
+    if (!ui.picture) k = Math.min(room, Math.max(24, (asked && asked !== w0 ? asked : w0 < 200 ? 280 : Math.max(w0 * 1.2, Math.min(w0 * 1.65, 460 * w0 / h0))) * grown)) / w;
+    else if (asked && asked !== w0 && asked * grown < room * 0.88) k = Math.max(24, asked * grown) / w;
+    else {
+      k = Math.min(room / w, 520 / h, w0 < 200 ? 280 / w0 : 2.2);
+      if (k * w >= room * 0.88) k = room / w;
+      else if (scene) {
+        const backs = [], full = room / k, from = x0 - (full - w) / 2;
+        let reach = true;
+        visit(root, UNIT, {}, (node, m, has, at) => {
+          if (node.svg === "text" || (at[0] > x0 + 1 && at[2] < x0 + w - 1)) return;
+          if ((node.svg === "rect" || (node.svg === "line" && at[1] === at[3])) && at[0] <= x0 + 1 && at[2] >= x0 + w - 1 && !m[1] && !m[2]) backs.push([node, m]);
+          else reach = false;
+        });
+        if (reach) {
+          for (const [node, m] of backs) {
+            const start = (from - m[4]) / m[0], end = (from + full - m[4]) / m[0];
+            Object.assign(node.a, node.svg === "rect" ? { x: start, width: end - start } : { x1: start, x2: end });
+          }
+          x0 = from; w = full;
+        }
+      }
+    }
+    const W = Math.round(k * w), H = Math.round(h * k);
     // Presses and drags anywhere in the picture, as boxes over it.
     const reach = (node, m) => {
       if (!node || typeof node !== "object" || !node.svg) return;
@@ -415,7 +436,7 @@ function runeControls(ui, stella) {
   function Stepper({ label, value, onChange, min = 0, max = 999, step = 1, prefix = "", suffix = "" }) {
     const go = (by) => () => onChange(Math.min(max, Math.max(min, Number((value + by).toFixed(8)))));
     const end = (name, by, off) => box({ w: 36, h: 36, radius: 18, center: true, fill: surface(), borderWidth: 1, border: "separator", role: "button", label: (by > 0 ? "More " : "Fewer ") + (label || ""), pressScale: 0.94, ...(off ? { opacity: 0.4 } : { onPress: go(by) }) }, [icon({ name, size: 16 })]);
-    return row({ ...column(), align: "center", gap: 10 }, [
+    return row({ w: "full", align: "center", gap: 10 }, [
       text(label || "", { grow: 1, minW: 0, w: 0, weight: "medium" }),
       end("minus", -step, value <= min),
       text(prefix + value + suffix, { minW: 34, textAlign: "center", weight: "semibold", size: 18, tabular: true }),
@@ -442,7 +463,7 @@ function runeControls(ui, stella) {
       ])]),
     ]);
   }
-  function Table({ head, rows, total }) {
+  function Table({ head, rows, total, turned }) {
     // A first row of amounts ("bread flour", "525 g") is already the first of the things, not a heading.
     const started = !head && rows[0] && rows[0].length > 1 && rows[0].every((c, i) => i ? FIGURE.test(cell(c)) && /\d/.test(cell(c)) && /[^\d\s]/.test(cell(c)) : cell(c));
     const body = head || started ? rows : rows.slice(1);
@@ -456,11 +477,17 @@ function runeControls(ui, stella) {
       const all = [top[i] || "", ...cells];
       const wide = Math.max(...all.map((s) => s.length));
       const word = Math.max(...all.map((s) => Math.max(...s.split(/\s+/).map((part) => part.length))));
-      const end = i > 0 && cells.some((s) => s && number(s)) && cells.every(number);
+      // Figures line up on the right; so does a last column of short words, which would leave the edge ragged.
+      const end = i > 0 && ((cells.some((s) => s && number(s)) && cells.every(number)) || turned || (i === n - 1 && cells.every((s) => s.length <= 10)));
       // What must stay on one line: a word, or a whole figure ("97-99%", "~18 min").
       const whole = (s, px) => Math.max(0, ...(number(s) ? [s] : s.split(/\s+/)).map((part) => part.length * px));
       const keep = Math.min(130, Math.max(whole(top[i] || "", 7), ...cells.map((s) => whole(s, number(s) ? 8.4 : 7.8))));
       cols.push({ end, keep, need: Math.max(5, Math.min(26, wide), Math.min(18, word * (end ? 1.45 : 1.2))) });
+    }
+    // More columns than fit without breaking words: turned on its side when that is narrower, else a line per thing.
+    if (n > 2 && cols.reduce((a, c) => a + c.keep, 14 * (n - 1)) > wide()) {
+      if (!turned && top.some(Boolean) && lines.length < n - 1 && lines.length < 4) return Table({ rows: Array.from({ length: n }, (_, i) => [i ? top[i] || "" : "", ...lines.map((r) => r[i] || "")]), turned: true });
+      return List({ items: lines.map((r) => ({ name: r[0], note: r.slice(1).map((said, i) => [top[i + 1], said].filter(Boolean).join(" ")).filter(Boolean).join(" · ") })) });
     }
     const sum = cols.reduce((a, c) => a + c.need, 0);
     // On a phone a reply is about 280 wide; more columns than fit there share it out.
@@ -470,7 +497,7 @@ function runeControls(ui, stella) {
         textAlign: c.end ? "end" : "start", weight: last ? "semibold" : head ? "regular" : i === 0 ? "medium" : "regular",
         color: head ? "text-secondary" : "text" })));
     const rule = (key) => box({ key, w: "full", h: 1, fill: "separator" });
-    return col(n > 3 ? { w: "full" } : column(), [
+    return col({ w: "full" }, [
       ...(top.some(Boolean) ? [line(top, "head", true, false)] : []),
       ...lines.flatMap((r, i) => [...(i || !started ? [rule("rule" + i)] : []), line(r, "row" + i, false, Boolean(total) && i === lines.length - 1)]),
     ]);
