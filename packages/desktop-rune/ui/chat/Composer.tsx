@@ -20,7 +20,7 @@ import { ComposerModelMentionMenu } from "./ComposerModelMentionMenu";
 import { MiniModelPicker } from "./MiniModelPicker";
 import { useUiState } from "@/context/ui-state";
 import { useStellaModelsSignIn } from "@/global/auth/hooks/use-stella-models-sign-in";
-import { platformCapabilities } from "@/platform/capabilities";
+import { isWebsiteHost, platformCapabilities } from "@/platform/capabilities";
 import { useRealtimeVoiceOffered } from "@/shared/lib/realtime-voice-visibility";
 import { useT } from "@/shared/i18n";
 import type { InputKeyEvent } from "../../host/rune-jsx/props";
@@ -40,6 +40,7 @@ import { useComputerModelKnown } from "../settings/model-preferences";
 import { CHAT_GLIDE } from "./glide";
 import { sendLift, useSendLiftHolding } from "./send-lift";
 import { composerTabMemory } from "../shell/composer-tab-memory";
+import { passToWindowKeys } from "../shell/window-keys";
 import { estimateTextWidth } from "@stella/views/format";
 
 const MemoComposerMicButton = memo(ComposerMicButton);
@@ -132,6 +133,8 @@ function useDockPillDrawn(out: boolean): boolean {
 const MENU_KEYS = ["ArrowUp", "ArrowDown", "Tab", "Escape", "Enter"];
 const STOP_KEYS = ["Escape"];
 const NO_KEYS: string[] = [];
+// The engine blurs a field on an Escape nothing took, within a moment of the key.
+const ESCAPE_BLUR_MS = 250;
 export const INPUT_MAX_H = 200;
 const PASTE_AS_ATTACHMENT = { minChars: PASTE_AS_ATTACHMENT_MIN_CHARS, minLines: PASTE_AS_ATTACHMENT_MIN_LINES };
 
@@ -520,14 +523,21 @@ function ComposerImpl({
     if (isFocused) dictationRef.current.prewarm({ microphone: true });
   }, []);
   useEffect(() => () => sendLift.dropField(inputId), [inputId]);
+  const passedEscape = useRef<{ event: InputKeyEvent; at: number } | null>(null);
   const onInputFocus = useCallback((isFocused: boolean) => {
     if (isFocused) sendLift.noteActive(inputId);
     if (isFocused) dictationRef.current.prewarm();
     else {
       composerTabMemory.flush();
       setModelMentionTrigger((prev) => (prev === null ? prev : null));
+      const escape = passedEscape.current;
+      passedEscape.current = null;
+      if (!escape || performance.now() - escape.at > ESCAPE_BLUR_MS) return;
+      // Nothing took this Escape: it closes what is open beside the chat, and the keyboard stays here.
+      passToWindowKeys(escape.event);
+      focusInput();
     }
-  }, []);
+  }, [focusInput]);
 
   const onEdit = useCallback(
     (value: string) => {
@@ -568,7 +578,10 @@ function ComposerImpl({
 
   const onKey = useCallback((event: InputKeyEvent) => {
     if (modelMentionTriggerRef.current && modelMentionMenuRef.current?.handleKeyDown({ key: event.key, preventDefault: () => {} } as never) === true) return;
-    if (event.key === "Escape" && canStopRef.current && !modelMentionTriggerRef.current && !dictationInFlightRef.current) requestStopRef.current();
+    if (event.key !== "Escape" || modelMentionTriggerRef.current) return;
+    if (canStopRef.current && !dictationInFlightRef.current) requestStopRef.current();
+    // A browser keeps the field focused and gives the window its Escape by itself.
+    else if (!isWebsiteHost()) passedEscape.current = { event, at: performance.now() };
   }, []);
 
   const onPaste = useCallback(
@@ -663,6 +676,7 @@ function ComposerImpl({
         marks={mentionMarks}
         pasteAsEvent={PASTE_AS_ATTACHMENT}
         keys={modelMentionTrigger ? MENU_KEYS : canStop && !dictationInFlight ? STOP_KEYS : NO_KEYS}
+        keysPass={STOP_KEYS}
         onKey={onKey}
         onInput={onInput}
         onSelection={onSelection}
