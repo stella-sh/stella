@@ -831,7 +831,6 @@ export class ChatLog {
     if (!eventId) return null;
     let updatedRecord: LocalChatEventRecord | null = null;
     this.tx.immediate(() => {
-      updatedRecord = null;
       const existingRow = this.cached
         .prepare(
           `SELECT ${ENTRY_SELECT} FROM entry
@@ -896,7 +895,6 @@ export class ChatLog {
     conversationId = requireConversationId(conversationId);
     let hidden = 0;
     this.tx.immediate(() => {
-      hidden = 0;
       for (const id of ids) {
         hidden += Number(
           (this.cached

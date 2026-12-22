@@ -15,7 +15,6 @@ import { resolveAgentWorkingDirectory } from "../../kernel/agent-runtime/shared.
 import { getClaudeCodeRuntimeEffortLevel } from "../../kernel/integrations/claude-code-agent-runtime.js";
 import { readClaudeCodeContextWindows, readClaudeCodeResolvedModels } from "../../kernel/integrations/claude-code-resolved-models.js";
 import {
-  claudeCodeProcessesEnded,
   claudeCodeResumableSessionId,
   closeClaudeCodeSessionWhenIdle,
   releaseClaudeCodeSession,
@@ -26,7 +25,6 @@ import {
   claudeCliCanResume,
   claudeCliVersion,
   claudeSessionProjectDir,
-  removeClaudeSession,
   hashClaudeReplyText,
   resolveClaudeWorkingFolder,
   writeFileAtomically,
@@ -144,7 +142,7 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
   const appDir = session.key.stellaAppDir;
   const runner = () => session.runnerCell.get();
   const adopted = new Map<string, string>();
-  const cwdOf = (ref: Pick<ClaudeCodeSessionRef, "role" | "cwd">) =>
+  const cwdOf = (ref: ClaudeCodeSessionRef) =>
     resolveAgentWorkingDirectory({
       agentType: ref.role === "orchestrator" ? "orchestrator" : "general",
       stellaAppDir: appDir,
@@ -218,10 +216,6 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
     forks: true,
     preflight: async (ref) => {
       if (syncs(ref)) turnOwners.set(ref.sessionKey, claudeSessionSyncSink()?.accountScope() ?? null);
-    },
-    discard: async ({ sessionId, ...ref }) => {
-      await claudeCodeProcessesEnded();
-      await removeClaudeSession(path.dirname(await transcriptPath(cwdOf(ref) ?? process.cwd(), sessionId)), sessionId);
     },
     resume: async (ref, { held, lastReply }) => {
       const cwd = cwdOf(ref);

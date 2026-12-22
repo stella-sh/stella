@@ -159,14 +159,6 @@ export const journalTerminalNotice = (
   return alreadyReplied ? null : { ...terminal, notice };
 };
 
-/** Only the same device and Pi transcript can continue a mirrored tool step. */
-export const nextPiJournalTurn = (record: JournalMessageRecord): string | undefined => {
-  const next = record.payload.nextPiPrompt;
-  if (typeof next !== "number" || !Number.isSafeInteger(next)) return;
-  const match = /^(desktop:.+:pi:[^:]+:)(\d+)$/.exec(record.turnId);
-  return match && next > Number(match[2]) ? match[1] + next : undefined;
-};
-
 export const journalEndsMidRun = (records: readonly JournalRecord[]): boolean => {
   let midRun = false;
   for (const record of records) {
