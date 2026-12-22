@@ -1,6 +1,6 @@
 import { oklchToRgb } from "@stella/theme/color";
 import type { BoxProps, Cursor, Effect, Loop, Run, Size, TextProps, VectorPath, VectorProps } from "../rune";
-import { fixed, hex, type Tokens, weight } from "../theme";
+import { fixed, hex, replyInk, type Tokens, weight } from "../theme";
 
 // The same token table as rune-psychoscript's default_palette (rune-core/src/tok.rs).
 // Never pass unknown strings to the browser's paint properties or generated CSS.
@@ -21,10 +21,11 @@ const DARK: Record<keyof typeof LIGHT, string> = {
   "control-off": fixed.light(0.085), "control-track": fixed.light(0.05), indicator: tone(0.43, 0.006),
 };
 
-export function runeColor(value: unknown, dark: boolean): string | undefined {
+export function runeColor(value: unknown, t: Tokens): string | undefined {
   if (typeof value !== "string") return;
   if (/^#(?:[\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/iu.test(value)) return hex(value);
-  const colors = dark ? DARK : LIGHT;
+  const colors = t.dark ? DARK : LIGHT;
+  if (value === "text-secondary" && t.reply) return replyInk(t, colors[value]);
   return Object.hasOwn(colors, value) ? colors[value as keyof typeof colors] : fixed.clear;
 }
 
@@ -122,19 +123,19 @@ export function runeBox(p: Props, t: Tokens, still: boolean): BoxProps {
   if (typeof p.role === "string" && /^[a-z-]{1,32}$/u.test(p.role)) out.role = p.role;
   if (typeof p.label === "string") out.label = p.label;
   if (p.revealOnHover === true) out.hoverOpacity = [0, 1];
-  if (p.hoverGroupColor) out.hoverColor = runeColor(p.hoverGroupColor, t.dark);
-  for (const k of ["fill", "border", "hover", "press"] as const) if (p[k]) out[k] = runeColor(p[k], t.dark);
-  if (out.borderWidth !== undefined) out.border ??= runeColor("separator", t.dark);
+  if (p.hoverGroupColor) out.hoverColor = runeColor(p.hoverGroupColor, t);
+  for (const k of ["fill", "border", "hover", "press"] as const) if (p[k]) out[k] = runeColor(p[k], t);
+  if (out.borderWidth !== undefined) out.border ??= runeColor("separator", t);
   if (p.shadow === "raised" || p.shadow === "sm") out.shadows = t.shadow.sm;
   if (p.shadow === "floating" || p.shadow === "md") out.shadows = t.shadow.md;
   if (p.shadow === "overlay" || p.shadow === "lg") out.shadows = t.shadow.lg;
   if (p.outline || p.outlineWidth !== undefined) {
-    const ring = { color: runeColor(p.outline, t.dark) ?? (t.dark ? DARK.separator : LIGHT.separator), spread: number(p.outlineWidth, 0) ?? 1 };
+    const ring = { color: runeColor(p.outline, t) ?? (t.dark ? DARK.separator : LIGHT.separator), spread: number(p.outlineWidth, 0) ?? 1 };
     out.shadows = [ring, ...(out.shadows ?? [])];
   }
   const colors = p.gradient;
   if (Array.isArray(colors) && colors.length >= 2 && colors.length <= 16) {
-    const stops = colors.map((color, i): [number, string] => [i / (colors.length - 1), runeColor(color, t.dark) ?? fixed.clear]);
+    const stops = colors.map((color, i): [number, string] => [i / (colors.length - 1), runeColor(color, t) ?? fixed.clear]);
     const radius = number(p.radial, 0);
     if (radius) out.radial = { center: [number(p.cx) ?? 0.5, number(p.cy) ?? 0.5], radius, stops };
     else out.gradient = { angle: number(p.angle) ?? 180, stops };
@@ -156,11 +157,11 @@ const fontWeight = (v: unknown) => {
   return key ? weight[key] : number(v, 1, 1000);
 };
 
-export function runeText(p: Props, dark: boolean): TextProps & { color: string } {
+export function runeText(p: Props, t: Tokens): TextProps & { color: string } {
   const maxLines = number(p.maxLines, 0);
   return {
     size: number(p.size, 1, 512), weight: fontWeight(p.weight), lineHeight: number(p.lineHeight, 0), tracking: number(p.tracking),
-    color: runeColor(p.color, dark) ?? (dark ? DARK.text : LIGHT.text), mono: p.mono === true, features: p.tabular === true ? "'tnum' 1" : undefined,
+    color: runeColor(p.color, t) ?? (t.dark ? DARK.text : LIGHT.text), mono: p.mono === true, features: p.tabular === true ? "'tnum' 1" : undefined,
     nowrap: p.noWrap === true || p.wrap === false, wrapAnywhere: p.noWrap !== true && p.wrap !== false,
     truncate: p.fadeOut === true ? "fade" : p.truncate === true,
     textAlign: choice(p.textAlign, "start", "center", "end"), selectable: p.selectable === true,
@@ -168,7 +169,7 @@ export function runeText(p: Props, dark: boolean): TextProps & { color: string }
   };
 }
 
-export function runeSpans(items: unknown, dark: boolean, ink: string): Run[] {
+export function runeSpans(items: unknown, t: Tokens, ink: string): Run[] {
   const spans: Run[] = [];
   if (!Array.isArray(items)) return spans;
   for (const item of items) {
@@ -178,11 +179,11 @@ export function runeSpans(items: unknown, dark: boolean, ink: string): Run[] {
     if (object(item)) {
       run.w = fontWeight(item.weight) ?? (item.bold === true ? weight.bold : undefined);
       run.s = number(item.size, 1, 512);
-      run.c = runeColor(item.color, dark);
+      run.c = runeColor(item.color, t);
       if (item.mono === true) run.m = true;
       if (item.italic === true) run.i = true;
       if (item.strike === true || typeof item.strike === "string") run.st = true;
-      if (item.underline) run.u = runeColor(item.underline, dark) ?? run.c ?? ink;
+      if (item.underline) run.u = runeColor(item.underline, t) ?? run.c ?? ink;
     }
     spans.push(run);
   }
