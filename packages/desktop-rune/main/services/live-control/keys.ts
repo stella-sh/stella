@@ -51,6 +51,13 @@ const CODES: Record<string, number> = {
 };
 const FLAGS: Record<string, bigint> = { cmd: 0x100000n, command: 0x100000n, meta: 0x100000n, ctrl: 0x40000n, control: 0x40000n, alt: 0x80000n, option: 0x80000n, shift: 0x20000n };
 
+const MODIFIERS = [
+  { code: 59, flag: FLAGS.ctrl! },
+  { code: 58, flag: FLAGS.alt! },
+  { code: 56, flag: FLAGS.shift! },
+  { code: 55, flag: FLAGS.cmd! },
+];
+
 /** Until when an Escape seen on the keyboard may be one Stella pressed. */
 let ownEscape = 0;
 
@@ -63,11 +70,17 @@ export function pressKey(chord: string): boolean {
   if (code === ESCAPE) ownEscape = performance.now() + 200;
   const cg = lib();
   const flags = parts.reduce((all, part) => all | FLAGS[part]!, key === 'plus' ? FLAGS.shift! : 0n);
-  for (const down of [true, false]) {
-    const event = cg.CGEventCreateKeyboardEvent(cg.source, code, down);
-    if (event) cg.CGEventSetFlags(event, flags);
+  const send = (which: number, down: boolean, held: bigint) => {
+    const event = cg.CGEventCreateKeyboardEvent(cg.source, which, down);
+    if (event) cg.CGEventSetFlags(event, held);
     post(event);
-  }
+  };
+  // As on a real keyboard, the modifiers go down first and come up last: some apps only listen for that.
+  const holding = MODIFIERS.filter(({ flag }) => flags & flag);
+  let held = 0n;
+  for (const { code: which, flag } of holding) send(which, true, (held |= flag));
+  for (const down of [true, false]) send(code, down, flags);
+  for (const { code: which, flag } of holding.reverse()) send(which, false, (held &= ~flag));
   return true;
 }
 

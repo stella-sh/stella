@@ -52,6 +52,8 @@ const DRAWING = /\b(?:pens?|pencil|brush|marker|markup|draw(?:ing)?|ink|sketch(?
 const MAX_STILL = 5;
 /** Presses that got nowhere before she stops and asks. */
 const MAX_TRIES = 2;
+/** Characters typed between two checks that the same app still has the keyboard. */
+const TYPE_PART = 60;
 const FRESH_MS = 600;
 const REFRESH_MS = 500;
 /** Words that follow the last ones this closely belong to the same request. */
@@ -285,8 +287,33 @@ export function createLiveSession(options: LiveSessionOptions) {
     if (state.timing.actMs === null && heardAt) emit({ timing: { ...state.timing, actMs: Date.now() - heardAt } });
   };
   /** The window a press would really land in. */
-  const windowUnder = (shot: Shot | null, at: { x: number; y: number }) =>
-    shot?.windows.find(({ layer, pid, frame: f }) => layer >= 0 && layer < 1_000 && pid !== process.pid && !(layer > 0 && f.width >= shot.area.width && f.height >= shot.area.height * 0.9) && at.x >= f.x && at.x < f.x + f.width && at.y >= f.y && at.y < f.y + f.height) ?? null;
+  const windowUnder = (shot: Shot | null, at: { x: number; y: number }, windows = shot?.windows) =>
+    windows?.find(({ layer, pid, frame: f }) => layer >= 0 && layer < 1_000 && pid !== process.pid && !(layer > 0 && f.width >= shot!.area.width && f.height >= shot!.area.height * 0.9) && at.x >= f.x && at.x < f.x + f.width && at.y >= f.y && at.y < f.y + f.height) ?? null;
+  /**
+   * Why these places are not in the app being worked on, going by what is on screen this instant. The first press into
+   * another app brings that one forward, and every key after it would go there.
+   */
+  async function strays({ scene, shot }: Seen, places: { x: number; y: number }[]): Promise<string | null> {
+    if (!MAC || !shot || !scene.snapshot.pid) return null;
+    const now = (await sight?.windows()) ?? [];
+    if (!now.length) return 'not done: the windows on screen could not be read';
+    for (const at of places) {
+      const over = windowUnder(shot, at, now);
+      if (over && (over.layer > 0 || over.pid === scene.snapshot.pid)) continue;
+      const f = scene.snapshot.windowFrame;
+      if (f && at.x >= f.x && at.x < f.x + f.width && at.y >= f.y && at.y < f.y + f.height) return `not done: ${over?.owner ?? 'something'} covers that place. "open ${scene.app}" brings it forward`;
+      const grid = (value: number, from: number, size: number) => Math.min(1000, Math.max(0, Math.round(((value - from) / size) * 1000)));
+      const reach = f ? ` It reaches from ${grid(f.x, shot.area.x, shot.area.width)},${grid(f.y, shot.area.y, shot.area.height)} to ${grid(f.x + f.width, shot.area.x, shot.area.width)},${grid(f.y + f.height, shot.area.y, shot.area.height)}: keep every place inside that.` : '';
+      return `not done: a place is outside ${scene.app}'s window.${reach}`;
+    }
+    return null;
+  }
+  /** Why keys would not reach the app being worked on. */
+  async function keysAstray({ scene }: Seen): Promise<string | null> {
+    if (!MAC || !scene.snapshot.pid) return null;
+    const front = (await sight?.windows())?.find((w) => w.layer === 0 && w.pid !== process.pid);
+    return front?.pid === scene.snapshot.pid ? null : `not done: ${front?.owner ?? 'another app'} is in front, so the keys would go there. "open ${scene.app}" brings it forward`;
+  }
   /**
    * What to do about something that isn't where it seemed to be. Drawing tools hide behind one button in most apps, so
    * that one is opened for her; otherwise she hears which menus there are.
@@ -306,6 +333,8 @@ export function createLiveSession(options: LiveSessionOptions) {
     return `It may be inside a menu or panel you have not opened${menus.length ? `, such as ${menus.map((c) => `${c.n} "${c.label}"`).join(', ')}` : ''}. Look there, or ask.`;
   }
   let peeked = '';
+  /** A drawing tool that was just switched on and has not touched the canvas yet. */
+  let tool: { name: string; dragHeld: boolean } | null = null;
   const mark = (next: LiveMark) => emit({ marks: [...state.marks.filter((m) => m.id !== next.id), next].slice(-60) });
 
   /** An arrow or an outline is about the screen as it was; what is kept in view (scores, lists) stays. */
@@ -328,6 +357,11 @@ export function createLiveSession(options: LiveSessionOptions) {
 
   /** The processes of apps Stella never works. */
   let barred = new Set<number>();
+
+  /** One answer can go through several fields: where the keyboard is moves on with each of them, not with the next look. */
+  const nowIn = (scene: Scene, control: Control | null) => {
+    for (const one of scene.controls) one.focused = one === control;
+  };
 
   /** Does one command. Gives back what the model should know about it, or null when it simply worked. */
   async function perform(command: Command, view: Seen): Promise<string | null> {
@@ -368,8 +402,12 @@ export function createLiveSession(options: LiveSessionOptions) {
         const stop = command.verb === 'right' ? null : held(scene, final, null);
         if (stop) return stop;
         await glide(to, true);
+        // Something she names in another window is a choice; a number or a bare place there is a slip.
+        const astray = isSeen(command.at) && command.at.seen && !options.only ? null : await strays(view, [to]);
+        if (astray) return astray;
         acting();
         await body().click(scene, to, known, command.verb === 'right' ? 'right' : 'left', command.verb === 'double' ? 2 : 1);
+        nowIn(scene, control?.editable ? control : null);
         return null;
       }
       case 'type': {
@@ -380,6 +418,7 @@ export function createLiveSession(options: LiveSessionOptions) {
           at = null;
         }
         const field = at === null ? (scene.controls.find((c) => c.focused && c.editable) ?? null) : scene.controls[at - 1]!;
+        if (at === null && !field && scene.controls.some((c) => c.secret)) return 'not done: it is not certain which field has the keyboard, and one of them is private. Name the field by its number';
         if (field?.secret) return 'not done: that field is private; the person fills it in themselves';
         // A new line is Return to the app it is typed in: in a chat it sends, in a terminal it runs.
         const stop = text.includes('\n') ? held(scene, null, 'return') : null;
@@ -387,27 +426,42 @@ export function createLiveSession(options: LiveSessionOptions) {
         if (field && at !== null) {
           const to = spot(view, { control: scene.controls.indexOf(field) + 1 })!;
           await glide(to, true);
+          const astray = await strays(view, [to]);
+          if (astray) return astray;
           acting();
           if (command.replace) {
             await body().fill(scene, field, to, text);
+            nowIn(scene, field);
             return null;
           }
           if (!field.focused) await body().focus(scene, field, to);
+          nowIn(scene, field);
         }
         if (!scene.snapshot.pid) return 'nowhere to type';
-        acting();
-        await body().type(scene, text, life.signal);
+        for (let from = 0; from < text.length; ) {
+          const astray = await keysAstray(view);
+          if (astray) return from ? `${astray}. Typing stopped after "${text.slice(Math.max(0, from - 30), from)}"` : astray;
+          acting();
+          const part = text.slice(from, from + TYPE_PART);
+          // Never between the two halves of one character.
+          const whole = /[\uD800-\uDBFF]$/u.test(part) ? text.slice(from, from + TYPE_PART + 1) : part;
+          await body().type(scene, whole, life.signal);
+          from += whole.length;
+        }
         return null;
       }
       case 'key': {
         const focused = scene.controls.find((c) => c.focused) ?? null;
         const stop = held(scene, /^(?:space|return|enter)$/iu.test(command.key) && focused && !focused.editable ? focused : null, command.key);
         if (stop) return stop;
-        acting();
         for (let i = 0; i < command.times; i++) {
           if (i) await delay(30, undefined, { signal: life.signal });
+          const astray = await keysAstray(view);
+          if (astray) return astray;
+          acting();
           await body().key(scene, command.key);
         }
+        if (/tab$/iu.test(command.key)) nowIn(scene, null);
         return null;
       }
       case 'scroll': {
@@ -426,6 +480,8 @@ export function createLiveSession(options: LiveSessionOptions) {
         if (over && (barred.has(over.pid) || keepsSecrets(over.owner))) return `that is ${over.owner}, which you can't work`;
         const length = places.slice(1).reduce((sum, to, i) => sum + Math.hypot(to.x - places[i]!.x, to.y - places[i]!.y), 0);
         const ms = Math.min(1_400, 160 + length * 0.5);
+        const astray = await strays(view, places);
+        if (astray) return astray;
         await glide(places[0]!, true);
         acting();
         // Her pointer goes with it, corner by corner.
@@ -560,6 +616,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         tries = 0;
         been = [];
         peeked = '';
+        tool = null;
         if (inkSpent) emit({ ink: OFF.ink });
         inkSpent = false;
       }
@@ -582,6 +639,8 @@ export function createLiveSession(options: LiveSessionOptions) {
       let answer: Answer;
       let waited = false;
       let pressed = false;
+      /** The drawing tool this answer switched on. */
+      let picked = '';
       const askNow = tries >= MAX_TRIES;
       const began = performance.now();
       const peekedBefore = peeked;
@@ -684,6 +743,15 @@ export function createLiveSession(options: LiveSessionOptions) {
           if (byEye && pressed && 'at' in command && command.at !== null && typeof command.at === 'object' && 'seen' in command.at && command.at.seen) break;
           pressed ||= /^(?:click|double|right|drag)$/u.test(command.verb);
           typed = command.verb === 'type';
+          // Return or Escape before the first stroke would only put the tool away again.
+          if (tool && command.verb === 'key' && /^(?:return|enter|escape|esc)$/iu.test(command.key)) continue;
+          if (tool && command.verb === 'drag' && command.points.length > 2 && !tool.dragHeld && /\bpen\b/iu.test(tool.name)) {
+            tool.dragHeld = true;
+            results.push(`${line}: not done yet: most pens of this kind draw straight lines between clicks, and a drag bends one point. The pen is on: give the same corners as bare clicks, click @x,y one per line in order, then key Return. Only if this pen is freehand, drag again`);
+            acted++;
+            break;
+          }
+          if (tool && /^(?:click|double|right|drag|open)$/u.test(command.verb)) tool = null;
           const problem = await perform(command, view);
           if (problem) {
             results.push(`${line}: ${problem}`);
@@ -694,8 +762,16 @@ export function createLiveSession(options: LiveSessionOptions) {
             acted++;
             shift = 40;
           }
-          // Opening something changes everything the rest of the answer was based on.
-          if (command.verb === 'open') break;
+          // Opening something changes everything the rest of the answer was based on, and a tool says how it is used once it is on.
+          const chosen = command.verb === 'click' ? (controlAt(view.scene, command.at)?.label ?? (isSeen(command.at) ? command.at.seen : '')) : '';
+          if (command.verb === 'open' || DRAWING.test(chosen)) {
+            if (command.verb === 'click') {
+              picked = chosen;
+              tool = { name: chosen, dragHeld: false };
+            }
+            ended = false;
+            break;
+          }
           if (inbox.length) break;
         }
       } catch (error) {
@@ -740,7 +816,9 @@ export function createLiveSession(options: LiveSessionOptions) {
         return;
       }
       const late = body().failed();
-      if (ended && !late) break;
+      // What was drawn is only known to be right once it has been seen.
+      const drawn = lines.some((line) => /^drag\b/iu.test(line)) || lines.filter((line) => /^click @[\d.]+,[\d.]+$/iu.test(line)).length > 1;
+      if (ended && !late && !drawn) break;
       if (waited) {
         running = true;
         if (watching) {
@@ -772,12 +850,17 @@ export function createLiveSession(options: LiveSessionOptions) {
       const after = await settle(before, typed);
       const quiet = sameView(before, after);
       // Back where it was before: a menu opened and closed again is not a step forward.
-      const back = !quiet && been.some((old) => sameView(old, after));
+      const back = !quiet && !picked && been.some((old) => sameView(old, after));
       if (!been.some((old) => sameView(old, before))) been.push(before);
-      if (peeked !== peekedBefore) tries = 0;
+      if (peeked !== peekedBefore || (picked && !results.length)) tries = 0;
+      else if (tool) tries = 0;
       else if (results.length || (pressed && (quiet || back))) tries++;
       else if (!quiet) tries = 0;
-      if (quiet) {
+      if (picked && !results.length) {
+        still = 0;
+        // Its menu closes and the app looks as it did before: only this says that the tool is on.
+        note = `RESULT "${picked}" is on now, though the screen may not show it. Don't look for it again. Unless the picture offers choices for it, draw now, inside the app's window: a pen that makes lines wants one bare click @x,y for each corner, in order, and then key Return (a drag there only bends one point); a freehand brush wants a drag. No key Escape before the drawing is finished: it puts the tool away. Their latest words: "${lastSaid.slice(-300)}".`;
+      } else if (quiet) {
         still++;
         note = [note, 'RESULT nothing in the app changed'].filter(Boolean).join('\n');
         if (still >= MAX_STILL) note += '. Tell them what is in the way.';
@@ -791,7 +874,7 @@ export function createLiveSession(options: LiveSessionOptions) {
           .slice(0, 400);
         note ||= back
           ? `RESULT after ${done} the app looks the way it did earlier: that did not get you further.`
-          : `RESULT the screen changed after: ${done}. Check in the picture that it is what you meant. If that is all they asked, done. Never do it again for the same request. Otherwise go on with the rest of it.${DRAWING.test(done) || /\btool\b/iu.test(done) ? ' A tool you picked stays on, often with only a small hint to show for it: read the hint, then use the tool on the canvas (click from point to point, or drag).' : ''}`;
+          : `RESULT the screen changed after: ${done}. Check in the picture that it is what you meant. Their latest words: "${lastSaid.slice(-300)}". If that is all those asked, done; anything from before them is over. Never do it again for the same request. Otherwise go on with the rest of it.${/(?:click @[\d.]+,[\d.]+; ){2,}key (?:return|enter)$/iu.test(done) ? ' That drawing is finished and its tool is off again: pick the tool anew before drawing anything else.' : ''}${DRAWING.test(done) || /\btool\b/iu.test(done) ? ' A tool you picked stays on, often with only a small hint to show for it: read the hint, then use the tool on the canvas. If the hint says to click for lines, it wants one bare click @x,y for each corner, in order, and then key Return: a drag there only bends one point. A freehand brush wants a drag. key Escape puts the tool away: only when the drawing is finished.' : ''}`;
       }
       if (tries >= MAX_TRIES) note += '\nThat is two tries that got nowhere. Stop: ask them, saying in a few plain words what you were after and what you see instead. No more presses.';
     }
