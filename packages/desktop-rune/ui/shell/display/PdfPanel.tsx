@@ -28,6 +28,7 @@ export const nativePdf = (): boolean => PDF_READER_CONFINED && engineFeatures().
 const RAIL_W = 112;
 const THUMB_W = 76;
 const FIND_KEYS = ["mod+F"];
+const FINDING_KEYS = [...FIND_KEYS, "Escape"];
 /** A file being written settles before it is opened again. */
 const SETTLE_MS = 200;
 
@@ -188,7 +189,7 @@ function Panel({ filePath, title, pageRail, onPageChange, onRetry, url, bytes, e
       {problem ? (
         <PreviewProblem error={problem} missing={missing} {...(missing ? {} : { onRetry })} />
       ) : (
-        <row id={`${id}-body`} grow={1} minH={0} w="full" fill={tokens.c.background} keys={FIND_KEYS} onKey={() => setFinding(true)} onSize={(s: { w: number }) => setWide(s.w > 594)}>
+        <row id={`${id}-body`} grow={1} minH={0} w="full" fill={tokens.c.background} keys={finding ? FINDING_KEYS : FIND_KEYS} onKey={(e: { chord: string }) => (e.chord === "Escape" ? closeFind() : setFinding(true))} onSize={(s: { w: number }) => setWide(s.w > 594)}>
           {pageRail && wide && at.total > 1 ? (
             <col id={`${id}-rail`} w={RAIL_W} h="full" shrink={false} scrollY borderSides={[0, 1, 0, 0]} border={tokens.c.border}>
               <list w="full" estimate={THUMB_W * 1.3 + 32} overscan={[4, 6]} growth={false}>
