@@ -232,6 +232,10 @@ pub fn run() -> i32 {
     let Ok((ask, bytes)) = receive(&mut input, FILE_MAX) else { return 1 };
     let password = ask.get("password").and_then(Value::as_str);
     let opened = match ask.get("path").and_then(Value::as_str) {
+        // Opened by its path, a big file is mapped, and Windows lets nobody save over a file while it is.
+        #[cfg(windows)]
+        Some(path) => std::fs::read(path).map_err(|e| Error::new(ErrorKind::Io, format!("{path}: {e}"))).and_then(|bytes| Document::from_bytes(bytes, password)),
+        #[cfg(not(windows))]
         Some(path) => Document::open_with_password(path, password),
         None => Document::from_bytes(bytes, password),
     };
