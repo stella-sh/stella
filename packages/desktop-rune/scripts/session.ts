@@ -2060,7 +2060,13 @@ const writeGen = (gen: Gen) => {
   mkdirSync(CONTROL_DIR, { recursive: true, mode: 0o700 });
   const temp = `${GEN_FILE}.${process.pid}.tmp`;
   writeFileSync(temp, JSON.stringify(gen, null, 1), { mode: 0o600 });
-  renameSync(temp, GEN_FILE);
+  // Windows refuses while anything (the warden, a virus scan) has the old one open, which passes in a moment.
+  for (let tries = 0; ; tries++) {
+    try { return renameSync(temp, GEN_FILE); } catch (error) {
+      if (!WIN || tries >= 40 || !/^E(?:PERM|ACCES|BUSY)$/u.test((error as NodeJS.ErrnoException).code ?? "")) throw error;
+      Bun.sleepSync(25);
+    }
+  }
 };
 const updateGen = (mark: string, change: (gen: Gen) => Partial<Gen>) => {
   const gen = readGen();
@@ -2124,7 +2130,7 @@ async function startWarden(runMark: string, evidenceDir: string): Promise<{ life
   const out = openSync(path.join(evidenceDir, "warden.log"), "a");
   const child = spawn(process.execPath, [import.meta.path, "warden", "--name", runName], {
     cwd: REPO,
-    env: { ...process.env, STELLA_RUNE_WARDEN_MARK: runMark },
+    env: { ...process.env, STELLA_RUNE_WARDEN_MARK: runMark, STELLA_RUNE_WARDEN_KEEPS: has("--keep-data") ? "1" : "" },
     stdio: ["ignore", process.platform === "linux" ? "pipe" : out, out, ...(end !== undefined ? [end] : [])],
     detached: true,
     windowsHide: true,
@@ -2165,6 +2171,8 @@ async function warden() {
   }
   const owner = first!.owner;
   say(owner ? `watching owner ${owner.pid} (${owner.exe})${owner.task ? ` and task ${owner.task.id}` : ""}` : "no owner: the run lives until stopped");
+  /** Started on data it was told to keep: a start that fails leaves that data as it was. */
+  const KEPT = process.env.STELLA_RUNE_WARDEN_KEEPS === "1";
   let ending = false;
   const end = async (reason: string, fast: boolean, keepData = false) => {
     if (ending) return;
@@ -2176,6 +2184,7 @@ async function warden() {
     delete env.STELLA_TASK_PROCESS_OWNER;
     delete env.STELLA_TASK_PROCESS_LEDGER;
     delete env.STELLA_RUNE_WARDEN_MARK;
+    delete env.STELLA_RUNE_WARDEN_KEEPS;
     const stopper = spawn(process.execPath, [import.meta.path, "stop", "--name", runName, "--mark", mark, ...(keepData ? ["--keep-data"] : [])], { cwd: REPO, env, stdio: ["ignore", 1, 2], detached: true, windowsHide: true });
     stopper.on("error", (error) => say(`the stop did not start: ${error.message}`));
     stopper.unref();
@@ -2197,10 +2206,10 @@ async function warden() {
     const thorough = !WIN || poll % 10 === 0;
     if (owner?.task && taskEnded(owner.task)) { await end(`its task (${owner.task.id}) ended`, gen!.state !== "running"); continue; }
     if (owner && !stillRuns(owner, thorough)) { await end(`its owner (${owner.pid}: ${owner.exe}) ended`, gen!.state !== "running"); continue; }
-    if (gen!.state === "failed") { await end("its start failed", true); continue; }
+    if (gen!.state === "failed") { await end("its start failed", true, KEPT); continue; }
     if (gen!.state === "starting") {
       // The check can take seconds on Windows; a start that finished meanwhile is no longer "starting".
-      if (!stillRuns(gen!.starter, thorough) && readGen()?.state === "starting") await end("its start was cut short", true);
+      if (!stillRuns(gen!.starter, thorough) && readGen()?.state === "starting") await end("its start was cut short", true, KEPT);
       continue;
     }
     if (process.platform !== "linux") continue;

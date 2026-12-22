@@ -43,7 +43,9 @@ const open = () => {
   const running = session("info");
   if (!running.ok || !(JSON.parse(running.stdout) as { healthy?: boolean }).healthy) {
     const mic = process.env.LIVE_MIC ?? "real";
-    if (!session("start", "--account", "signed-out", "--show", "--mic", mic, "--speakers", "--keep-data").ok) return tell(`Stella Live didn't start. What happened is in ${LOG}`);
+    const start = () => session("start", "--account", "signed-out", "--show", "--mic", mic, "--speakers", "--keep-data").ok;
+    // Windows can hold one of its files for a moment (a virus scan); the second try gets through.
+    if (!start() && !start()) return tell(`Stella Live didn't start. What happened is in ${LOG}`);
   }
   if (!session("eval", OPEN).ok) tell(`Stella Live started, but the star didn't come up. What happened is in ${LOG}`);
 };

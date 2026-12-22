@@ -66,11 +66,11 @@ export class LocalLiveWords {
       this.busy = false;
       this.took = performance.now() - began;
       if (this.closed || round !== this.round) return;
-      if (text !== null) {
-        this.covered = to;
-        this.said = text;
-        this.onText(`${this.settled} ${text}`.trim());
-      }
+      // No answer: the model is still loading. The next sound asks again; asking straight away would never let go.
+      if (text === null) return;
+      this.covered = to;
+      this.said = text;
+      this.onText(`${this.settled} ${text}`.trim());
       this.heard();
     });
   }
