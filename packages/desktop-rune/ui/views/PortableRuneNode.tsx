@@ -22,15 +22,22 @@ type Props = {
 
 const fraction = (at: number, max: number) => max > 0 && Number.isFinite(at) ? Math.min(1, Math.max(0, at / max)) : 0;
 
+/** Whether this engine says when a picture is painted (it paints them off its UI thread) and keeps the painting for the next one like it. */
+export const PICTURES_TELL_DRAWN = typeof process !== "undefined" && (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/u).includes("vector-drawn");
+
+/** The pictures in a drawn tree, as the props `RunePicture` paints. */
+export const picturesIn = (node: ViewNode): Record<string, unknown>[] =>
+  node.p?.runeTag === "picture" ? [node.p] : (node.c ?? []).flatMap((child) => (child && typeof child === "object" ? picturesIn(child) : []));
+
 /** A picture written as SVG in a reply, painted by the app's own SVG renderer. */
-function Picture({ p, t }: { p: Record<string, unknown>; t: Tokens }) {
+export function RunePicture({ p, t, onDrawn }: { p: Record<string, unknown>; t: Tokens; onDrawn?: () => void }) {
   const places = useRef<Places>(new Map());
   const color = (name: string) => runeColor(name, t)!;
   const svg = useMemo(
     () => pictureSvg(p, { dark: t.dark, ink: color("text"), soft: color("text-secondary"), line: color("separator"), ground: assistantBubbleSurface(t), font: font.sans }, places.current),
     [p, t],
   );
-  return svg ? <vector w={p.w as number} h={p.h as number} svg={svg} noLook inert clip={0} /> : null;
+  return svg ? <vector w={p.w as number} h={p.h as number} svg={svg} noLook inert clip={0} onDrawn={onDrawn} /> : null;
 }
 
 /** A Rune node in the existing View VM. Only host-built, typed elements leave this boundary. */
@@ -107,7 +114,7 @@ export function PortableRuneNode({ node, openLink, driveLinks, t, id, still, dis
       const drawing = runeVector(p);
       return drawing ? <vector {...drawing} noLook inert clip={0} /> : null;
     }
-    case "picture": return <Picture p={p} t={t} />;
+    case "picture": return <RunePicture p={p} t={t} />;
     case "icon": {
       const size = typeof p.size === "number" && Number.isFinite(p.size) ? Math.min(512, Math.max(1, p.size)) : 16;
       return icon ? <icon noLook svg={icon.body} name={icon.name} view={icon.view} size={size} color={runeColor(p.color, t) ?? bodyText?.color ?? runeColor("text", t)} /> : <box w={size} h={size} />;

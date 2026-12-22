@@ -49,4 +49,7 @@ const SIDEBAR_LOOK: ChatSurfaceLook = {
   assistant: { radius: radius["2xl"], maxW: "85%", py: 6, px: 12 },
 };
 
-export const useChatSurfaceLook = (): ChatSurfaceLook => (useContext(ChatVariantContext) === "sidebar" ? SIDEBAR_LOOK : FULL_LOOK);
+export const useChatSurfaceLook = (variant?: ChatVariant): ChatSurfaceLook => {
+  const around = useContext(ChatVariantContext);
+  return (variant ?? around) === "sidebar" ? SIDEBAR_LOOK : FULL_LOOK;
+};

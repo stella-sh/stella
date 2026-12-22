@@ -4,18 +4,17 @@ import type { ViewRelease, ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
 import { Icon, IconButton, Icons, showToast, useRetainedSurfaceActive, useSurfaceCovered } from "../kit";
 import { assistantBubbleSurface, fontSize, look, SurfaceScope, useTokens } from "../theme";
-import { ChatRowLastContext, useChatRowVisible } from "../chat/row-visibility";
+import { ChatRowLastContext, useChatColumnWidth, useChatRowVisible } from "../chat/row-visibility";
 import { BUBBLE_FEATURES, useChatSurfaceLook, useChatTextColor } from "../chat/chat-text";
 import { inlineViewPath } from "../chat/inline-views";
 import { ViewRoot, type ViewBodyText } from "./ViewRenderer";
 import { viewStopped } from "./ViewProblemNote";
 import { useViewFront } from "./view-front";
-import { rememberedHeight, rememberedTree, rememberHeight, rememberTree } from "./inline-view-memory";
+import { INLINE_MAX_H, offerRun, UNCAPPED_H } from "./drawn-ahead";
+import { rememberedHeight, rememberedTree, rememberHeight, rememberProblem, rememberTree, type InlineProblem } from "./inline-view-memory";
 import { viewDriveOpener } from "./view-drive-links";
 import { isRemoteConversation } from "@stella/contracts/remote-conversations";
 
-const INLINE_MAX_H = 480;
-const UNCAPPED_H = 100_000;
 const PENDING_H = 96;
 const STALLED_MS = 15_000;
 /** How long a started block may go without drawing before it says so (with Try again) instead of holding blank space. */
@@ -38,19 +37,13 @@ export function InlineFixedView({ filePath, title, source }: { filePath: string;
   return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={null} maxHeight={UNCAPPED_H} />;
 }
 
-export type InlineProblem = { phase: string; message: string; line?: number };
-
 /** Starts a reply's view when its row is seen, measures it, and keeps what it last drew until it draws again. */
 export function useInlineRun({ filePath, title, source, maxHeight }: { filePath: string; title: string; source: string; maxHeight: number }) {
   const t = useT();
   const tk = useTokens();
   const views = globalThis.stella.views!;
   useEffect(() => {
-    const at = Date.now();
-    views.offerMessages(
-      [{ toolEvents: [{ type: "tool_result", timestamp: at, payload: { toolName: "view", details: { filePath, title: title || undefined, source, createdAt: at } } }] }],
-      null,
-    );
+    offerRun(views, { filePath, title, source });
   }, [views, filePath, title, source]);
   const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const }), [tk]);
   const themeRef = useRef(theme);
@@ -74,17 +67,22 @@ export function useInlineRun({ filePath, title, source, maxHeight }: { filePath:
   // Measure the waiting bubble while the VM starts. Rune needs positive room to
   // run at all; its viewport height is the cap, not the height it draws into it.
   const rune = isRuneViewSource(source);
-  const width = useRef(0);
+  // In the chat that is the bubble's width, known before it is laid out and whatever the bubble then hugs, so the first
+  // frame is already fitted to it. Anywhere else it is measured.
+  const column = useChatColumnWidth();
+  const available = rune && column > 0 ? Math.round(column - 2 * surface.assistant.px) : 0;
+  const width = useRef(available);
+  if (available > 0) width.current = available;
   // A Rune block draws nothing until it has room. Its wait for a first tree only counts from when the chat laid it out
   // (a reply landing while the window is away or the row is off screen gets no size yet, and that isn't a failure).
-  const [room, setRoom] = useState(false);
+  const [room, setRoom] = useState(available > 0);
   const onSize = useCallback((w: number, h: number) => {
     if (!rune) return views.viewport(filePath, Math.round(w), Math.round(h));
     if (Math.round(w) <= 0) return;
-    width.current = Math.round(w);
+    width.current = available || Math.round(w);
     setRoom(true);
     views.viewport(filePath, width.current, maxHeight);
-  }, [views, filePath, rune, maxHeight]);
+  }, [views, filePath, rune, maxHeight, available]);
   const measure = useCallback((r: { w: number; h: number }) => onSize(r.w, r.h), [onSize]);
   const hold = useRef<ViewRelease | null>(null);
   useEffect(() => {
@@ -93,16 +91,21 @@ export function useInlineRun({ filePath, title, source, maxHeight }: { filePath:
       // Subscription can finish after layout (in particular on the web). Replay
       // that width, and never overwrite a useful cached tree with a measuring pass.
       if (rune && width.current > 0 && (!next.tree || next.measuring)) views.viewport(filePath, width.current, maxHeight);
-      if (next.tree && !next.measuring) rememberTree(filePath, next.tree, themeRef.current.dark);
+      if (next.tree && !next.measuring) rememberTree(filePath, next.tree, themeRef.current.dark, width.current, source);
+      else if (next.problem) rememberProblem(filePath, next.problem, source);
       setSnapshot(next);
     }, { shown: shownRef.current });
     if (!shownRef.current) release.setShown?.(false);
+    if (rune && width.current > 0) views.viewport(filePath, width.current, maxHeight);
     hold.current = release;
     return () => {
       hold.current = null;
       release();
     };
-  }, [views, filePath, activated, rune, maxHeight]);
+  }, [views, filePath, source, activated, rune, maxHeight]);
+  useEffect(() => {
+    if (available > 0) views.viewport(filePath, available, maxHeight);
+  }, [views, filePath, available, maxHeight]);
   useEffect(() => {
     hold.current?.setShown?.(shown);
   }, [shown]);

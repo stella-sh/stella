@@ -1,8 +1,8 @@
 import { serverNow } from "@stella/contracts/server-clock";
 import { LookEmptyChat } from "../looks/LookRuntime";
 import { reportCloudReadiness } from "@/features/cloud/cloud-readiness-timing";
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ChatVariantContext, type ChatVariant } from "./chat-text";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { ChatVariantContext, useChatSurfaceLook, type ChatVariant } from "./chat-text";
 import type { ChatListBinding } from "./use-chat-scroll-management";
 import { useChatScrollFlag, type ChatScrollFlagStore } from "@/features/chat/chat-scroll-flags";
 import type { BoxProps, Layout } from "../rune";
@@ -22,6 +22,7 @@ import { ChatTimeDivider } from "./ChatTimeDivider";
 import { InlineWorkingIndicator, type InlineIndicatorPhase, type InlineWorkingIndicatorMountProps } from "./InlineWorkingIndicator";
 import { ASSISTANT_RUN_GAP, AssistantMessageRow, UserMessageRow, rowViewPayloads } from "./MessageRow";
 import { SendLiftGhosts } from "./send-lift";
+import { useDrawnRows } from "./use-drawn-rows";
 import { UserAskRecordCard } from "./UserAskRecordCard";
 import { panelSurface } from "./surfaces";
 import { isViewFile } from "../views/ViewTabContent";
@@ -340,9 +341,6 @@ const TimelineRow = memo(
     sameItem(a.item, b.item),
 );
 
-function useShownRows(rows: EventRowViewModel[], _conversationId: string | null | undefined) {
-  return { rows, pending: false, olderPending: false, newerPending: false, newerRevealing: false };
-}
 
 /** How soon a refused history request is made again while the chat is short. */
 const SEEK_HISTORY_RETRY_MS = 1_000;
@@ -358,7 +356,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   emptyState,
   extraTail,
   historyNotice,
-  indicator,
+  indicator: incomingIndicator,
   list,
   alignItemsAtEnd = false,
   estimatedItemSize = 120,
@@ -367,7 +365,14 @@ export const ChatTimeline = memo(function ChatTimeline({
 }: ChatTimelineProps) {
   const t = useT();
   const tokens = useTokens();
-  const { rows, pending, olderPending, newerPending, newerRevealing } = useShownRows(incomingRows, conversationId);
+  const columnWidthStore = useMemo(() => createColumnWidthStore(), []);
+  const columnWidth = useSyncExternalStore(columnWidthStore.subscribe, columnWidthStore.get);
+  const { assistant: bubble } = useChatSurfaceLook(variant);
+  const { rows, pending, olderPending, newerPending, stage } = useDrawnRows(incomingRows, conversationId, columnWidth > 0 ? Math.round(columnWidth - 2 * bubble.px) : 0, INITIAL_HYDRATE_ROWS);
+  // While a reply waits for its drawings the chat stands as it was, so what was under it goes as the reply comes in.
+  const heldIndicator = useRef(incomingIndicator);
+  if (!newerPending) heldIndicator.current = incomingIndicator;
+  const indicator = heldIndicator.current;
   const hasRows = rows.length > 0;
   useEffect(() => {
     if (hasRows) reportCloudReadiness("cloud.transcript-shown");
@@ -378,7 +383,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   const [tailFilled, setTailFilled] = useState(false);
   const tailPulledUp = Boolean(indicator && indicatorVacated && extraTail);
   const prevListItemsRef = useRef<Map<string, TimelineListItem>>(new Map());
-  const includeWorkingIndicator = Boolean(indicator) && !newerPending;
+  const includeWorkingIndicator = Boolean(indicator);
   const listItems = useMemo<TimelineListItem[]>(() => {
     const items = buildChatTimelineItems({
       rows,
@@ -482,8 +487,8 @@ export const ChatTimeline = memo(function ChatTimeline({
     const opening = state.opening || isOpeningHistory;
     const joined = messages.length > 0 && messages.at(-1)!.id !== state.known.at(-1);
     state.opening = isOpeningHistory || (opening && !joined);
-    return nextUnseen(state, messages, scrollFlags?.get().isFollowingLatest ?? true, opening || newerRevealing || (jumpingToLatest?.current ?? false));
-  }, [conversationId, isOpeningHistory, jumpingToLatest, listItems, newerRevealing, scrollFlags, seenAt]);
+    return nextUnseen(state, messages, scrollFlags?.get().isFollowingLatest ?? true, opening || (jumpingToLatest?.current ?? false));
+  }, [conversationId, isOpeningHistory, jumpingToLatest, listItems, scrollFlags, seenAt]);
   const listRef = list?.ref;
   // A loading viewport can lay out at offset zero before its first page
   // arrives. Stick-to-bottom preserves a pin, but cannot create a lost one.
@@ -654,7 +659,6 @@ export const ChatTimeline = memo(function ChatTimeline({
     shownIdsRef.current = shownIds;
     rowVisibility.rows(shownIds);
   }, [shownIds, rowVisibility]);
-  const columnWidthStore = useMemo(() => createColumnWidthStore(), []);
   const onVisibleRows = useCallback(
     (r: { first: number; last: number; end: number }) => {
       setVisiblePrefix(r.first === 0 && r.end > 0 ? r.last + 1 : 0);
@@ -692,22 +696,33 @@ export const ChatTimeline = memo(function ChatTimeline({
     toggleFromEmptySpace();
   }, [surfaceVariant]);
 
-  const onFallbackLayout = useCallback(() => {
-    laidOutRef.current = true;
-    markReady();
-  }, [markReady]);
+  const measureColumn = useCallback(
+    (r: Layout) => {
+      const innerW = Math.max(0, r.w - padding.pl - padding.pr);
+      const colW = columnMaxW !== undefined ? Math.min(innerW, columnMaxW) : innerW;
+      if (colW > 0) columnWidthStore.update(colW);
+    },
+    [columnMaxW, columnWidthStore, padding.pl, padding.pr],
+  );
+  const onFallbackLayout = useCallback(
+    (r: Layout) => {
+      measureColumn(r);
+      if (pending) return;
+      laidOutRef.current = true;
+      markReady();
+    },
+    [markReady, measureColumn, pending],
+  );
 
   const onViewportLayout = useCallback(
     (r: Layout) => {
       viewportTopRef.current = r.y;
       viewportEndRef.current = r.y + r.h;
-      const innerW = Math.max(0, r.w - padding.pl - padding.pr);
-      const colW = columnMaxW !== undefined ? Math.min(innerW, columnMaxW) : innerW;
-      if (colW > 0) columnWidthStore.update(colW);
+      measureColumn(r);
       laidOutRef.current = true;
       markReady();
     },
-    [columnMaxW, columnWidthStore, markReady, padding.pl, padding.pr],
+    [markReady, measureColumn],
   );
 
   const renderRow = useCallback(
@@ -785,6 +800,9 @@ export const ChatTimeline = memo(function ChatTimeline({
     );
   }
 
+  // The chat opens on replies whose drawings aren't done: a moment of nothing, then all of it in place.
+  if (pending && rows.length === 0) return fallback(stage);
+
   if (rows.length === 0) {
     return fallback(
       <>
@@ -842,6 +860,7 @@ export const ChatTimeline = memo(function ChatTimeline({
             </>,
           )}
           <SendLiftGhosts />
+          {stage}
           </ChatColumnWidthContext.Provider>
         </ChatRowVisibilityContext.Provider>
       </ChatRowHydrationContext.Provider>

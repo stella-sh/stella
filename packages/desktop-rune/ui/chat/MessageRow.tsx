@@ -69,7 +69,8 @@ import { getDisplayPayloadTitleText } from "@stella/contracts/desktop/display-pa
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
 import { previewCard, pillColors } from "./surfaces";
 import { useBubblePop } from "./bubble-pop";
-import { ChatColumnWidthContext, ChatRowLastContext } from "./row-visibility";
+import { ChatColumnWidthContext, ChatRowLastContext, useChatColumnWidth } from "./row-visibility";
+import { drewSmall, replyAhead } from "../views/drawn-ahead";
 
 const REACTION_SHADOW = fixed.shade(0.12);
 
@@ -768,7 +769,10 @@ export const AssistantMessageRow = memo(
     const prose = useMemo(() => (blocks ? stripInlineViews(bodyText) : bodyText), [blocks, bodyText]);
     // Drawn things and tables use the chat column's full width; plain text keeps hugging, and so does a reply that is only
     // something small (a couple of buttons, one figure) with at most a short line beside it.
-    const [smallOnly, setSmallOnly] = useState(false);
+    // Known as the row mounts, since the timeline only shows a reply once its drawings are (use-drawn-rows.tsx).
+    const column = useChatColumnWidth();
+    const [ahead] = useState(() => (drawnViews ? replyAhead(splitReply(bodyText), conversationId ?? null, row.sourceMessageId ?? row.id, Math.round(column - 2 * surface.assistant.px), tokens.dark) : undefined));
+    const [smallOnly, setSmallOnly] = useState(() => ahead !== undefined && drewSmall(splitReply(bodyText), ahead.compact));
     const small = smallOnly && prose.trim().length <= SMALL_REPLY_TEXT;
     // Result lists use the column's width; a booking alone is a ticket of its own width.
     const resultList = useMemo(() => blocks && hasResultCards(bodyText) && splitReply(bodyText).some((segment) => segment.kind === "results" && segment.card !== null && segment.card.kind !== "booking"), [blocks, bodyText]);
@@ -818,7 +822,7 @@ export const AssistantMessageRow = memo(
             <row w="full" minW={0} align="start" gap={4} onSize={tableWidth.onSize}>
               <Surface slot="bubble.assistant" as="col" about={{ id: row.id, at: row.timestampMs, last }} w={wide ? "full" : "fit"} maxW={wide ? undefined : surface.assistant.maxW} minW={0} py={surface.assistant.py} px={surface.assistant.px} radius={surface.assistant.radius} fill={tokens.c.chatAssistantBubbleFillTop} gradient={tokens.gradient.assistantBubble} onContextMenu={menu} onPress={guardPress}>
                 <ChatTextColor.Provider value={tokens.c.chatAssistantBubbleText}>
-                  {row.welcome ? <WelcomeMessage mark={row.welcome} conversationId={conversationId ?? null} /> : <ReplyBody text={bodyText} conversationId={conversationId ?? null} messageKey={row.sourceMessageId ?? row.id} cacheKey={row.cacheKey} hiddenFilePaths={hiddenFileKeys} onContextMenu={menu} textWidth={tableWidth.textWidth} driveOwner={driveOwner} onBlank={setBlankText} onBlockFailed={onBlockFailed} onSmallOnly={setSmallOnly} />}
+                  {row.welcome ? <WelcomeMessage mark={row.welcome} conversationId={conversationId ?? null} /> : <ReplyBody ahead={ahead} text={bodyText} conversationId={conversationId ?? null} messageKey={row.sourceMessageId ?? row.id} cacheKey={row.cacheKey} hiddenFilePaths={hiddenFileKeys} onContextMenu={menu} textWidth={tableWidth.textWidth} driveOwner={driveOwner} onBlank={setBlankText} onBlockFailed={onBlockFailed} onSmallOnly={setSmallOnly} />}
                   {evidencePaths.length > 0 ? <MessageAttachments filePaths={evidencePaths} conversationId={conversationId} part="documents" /> : null}
                   {pillFiles.length > 0 ? <FilePills files={pillFiles} variant="bubble" /> : null}
                 </ChatTextColor.Provider>

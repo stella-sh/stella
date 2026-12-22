@@ -85,6 +85,12 @@ export const ChatRowIdContext = createContext<string | null>(null);
 export const ChatRowLastContext = createContext(false);
 export const ChatColumnWidthContext = createContext<ColumnWidthStore>(DEFAULT_COLUMN_WIDTH_STORE);
 
+/** The chat column's width, 0 outside a chat or before it is laid out. */
+export function useChatColumnWidth(): number {
+  const store = useContext(ChatColumnWidthContext);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+
 export type RowHydrationStore = {
   reset(key: string | null | undefined, initialIds: readonly string[]): void;
   hydrateRange(first: number, last: number, rowIds: readonly string[]): void;
