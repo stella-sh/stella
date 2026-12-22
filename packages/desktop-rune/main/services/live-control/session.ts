@@ -60,18 +60,15 @@ type Ahead = {
   taken: boolean;
 };
 
-/** "click Go, click Go, type Rose" as "click Go (2 times), type Rose", the latest last. */
+/** How often each step was taken, and which was the last: "click Go (2 times), type Rose (1 time); last: type Rose". */
 const tally = (steps: string[]): string => {
-  const runs: { step: string; times: number }[] = [];
-  for (const step of steps) {
-    if (runs.at(-1)?.step === step) runs.at(-1)!.times++;
-    else runs.push({ step, times: 1 });
-  }
-  return runs
-    .slice(-12)
-    .map(({ step, times }) => (times > 1 ? `${step} (${times} times)` : step))
-    .join(', ');
+  const times = new Map<string, number>();
+  for (const step of steps) times.set(step, (times.get(step) ?? 0) + 1);
+  const counts = [...times].slice(-12).map(([step, n]) => `${step} (${n} ${n === 1 ? 'time' : 'times'})`);
+  return steps.length ? `${counts.join(', ')}; last: ${steps.at(-1)}` : 'nothing';
 };
+/** Asked for something over and over, where coming back to the same screen is the point. */
+const ROUNDS = /\d|\b(?:times|twice|thrice|again and again|back and forth|repeat(?:edly)?|keep|until|each|every)\b/iu;
 type ListedWindow = ListWindowsPayload['windows'][number];
 
 const MAC = process.platform === 'darwin';
@@ -337,6 +334,8 @@ export function createLiveSession(options: LiveSessionOptions) {
 
   const acting = () => {
     life.signal.throwIfAborted();
+    // "Stop" can come while her pointer is on its way: nothing lands after it.
+    if (halted) throw new DOMException('Told to stop', 'AbortError');
     options.yieldKeys?.();
     if (state.timing.actMs === null && heardAt) emit({ timing: { ...state.timing, actMs: Date.now() - heardAt } });
   };
@@ -431,8 +430,12 @@ export function createLiveSession(options: LiveSessionOptions) {
       return !now || samePlace(shot, now, { x: at.x - 32, y: at.y - 16, width: 64, height: 32 });
     }
     if (!sight) return true;
-    // Her own pointer was resting there in the still.
-    if (pointer && Math.hypot(pointer.x - at.x, pointer.y - at.y) < 48) return true;
+    // Her own pointer was resting there in the still, so the picture can't tell. The app can: a button may have moved on after the last press.
+    if (pointer && Math.hypot(pointer.x - at.x, pointer.y - at.y) < 48) {
+      if (!control?.label || !/Button|MenuItem|Link|CheckBox|Tab$/u.test(control.role)) return true;
+      const part = (await sight.under(at)).find(({ away }) => away === 0);
+      return !!part && (!part.label || akin(part.label, control.label));
+    }
     const width = Math.min(120, control?.frame.width ?? 64);
     const height = Math.min(40, control?.frame.height ?? 32);
     return (await sight.still(shot, { x: at.x - width / 2, y: at.y - height / 2, width, height }, shownOnly)) !== false;
@@ -718,6 +721,15 @@ export function createLiveSession(options: LiveSessionOptions) {
     let typed = false;
     halted = false;
     while (live()) {
+      if (halted) {
+        // Told to stop between two steps: there is no next one.
+        halted = false;
+        running = false;
+        note = '';
+        seen = null;
+        unsettled = null;
+        if (!inbox.length) break;
+      }
       const heard = inbox.splice(0);
       if (!heard.length && !running) break;
       if (heard.length) {
@@ -897,6 +909,8 @@ export function createLiveSession(options: LiveSessionOptions) {
           const draws = /^(?:point|box|label|draw|list|tick|ink|clear)$/u.test(command.verb);
           // Two misses were enough: she says so instead of trying a third place.
           if (askNow && !draws) {
+            // Nothing was pressed, so it isn't told as done.
+            lines.pop();
             if (!lines.some((said) => /^(?:say|ask)\b/iu.test(said))) say('ask', 'I tried twice and it isn’t working. Can you show me where it is, or should I leave it?', true, true);
             paused = true;
             break;
@@ -965,6 +979,8 @@ export function createLiveSession(options: LiveSessionOptions) {
         }
       } catch (error) {
         if (!live()) return;
+        // The step she was about to take was not taken.
+        if (halted) lines.pop();
         if (!stop.signal.aborted) {
           options.trace?.({ what: 'failed', error: error instanceof Error ? error.message : String(error) });
           if (error instanceof LiveHelperError && ++still <= MAX_STILL) {
@@ -1051,22 +1067,23 @@ export function createLiveSession(options: LiveSessionOptions) {
         note = [note, `RESULT the last action failed: ${late instanceof Error ? late.message : 'no answer'}`].filter(Boolean).join('\n');
       }
       const before = view!;
-      if (!results.length) {
-        for (const line of lines) {
-          if (/^(?:title|say|done|wait|look|list|tick|point|label|overlay)\b/iu.test(line)) continue;
-          const label = before.scene.controls[Number(/^\w+ (\d+)\b/u.exec(line)?.[1] ?? 0) - 1]?.label;
-          did.push((label ? line.replace(/^(\w+) \d+/u, `$1 "${label}"`) : line).slice(0, 80));
-        }
+      // What failed is the last line: the ones before it were done.
+      for (const line of results.length ? lines.slice(0, -1) : lines) {
+        if (/^(?:title|say|done|wait|look|list|tick|point|label|overlay)\b/iu.test(line)) continue;
+        const label = before.scene.controls[Number(/^\w+ (\d+)\b/u.exec(line)?.[1] ?? 0) - 1]?.label;
+        did.push((label ? line.replace(/^(\w+) \d+/u, `$1 "${label}"`) : line).slice(0, 80));
       }
       const soFar = tally(did);
+      /** Several different steps of something done over and over may well end where they began. */
+      const circled = ROUNDS.test(lastSaid) && !results.length && new Set(lines.filter((line) => /^(?:click|double|key|scroll)\b/iu.test(line))).size > 1;
       const kept = { tries, still, been: [...been], note };
       const until = performance.now() + SETTLE_MS + STILL_MS;
       const weigh = (after: Seen) => {
       ({ tries, still, note } = kept);
       been = [...kept.been];
-      const quiet = sameView(before, after);
+      const quiet = !circled && sameView(before, after);
       // Back where it was before: a menu opened and closed again is not a step forward.
-      const back = !quiet && !picked && been.some((old) => sameView(old, after));
+      const back = !quiet && !picked && !ROUNDS.test(lastSaid) && been.some((old) => sameView(old, after));
       if (!been.some((old) => sameView(old, before))) been.push(before);
       if (peeked !== peekedBefore || (picked && !results.length)) tries = 0;
       else if (tool) tries = 0;
@@ -1164,7 +1181,7 @@ export function createLiveSession(options: LiveSessionOptions) {
   };
 
   const halt = () => {
-    halted = true;
+    halted = !!working;
     inbox = [];
     thinking?.abort();
     ahead?.abort.abort();
