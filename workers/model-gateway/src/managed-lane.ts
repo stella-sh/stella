@@ -18,6 +18,7 @@ import {
   holdsUnexpectedMarkerPrefix,
   inlineDataSourceFromPayloads,
   liftInlineData,
+  readInlineDataPayloads,
   teeInlineDataSource,
 } from "./inline-data.js";
 import { ownerModeEnabled } from "./owner-mode.js";
@@ -169,10 +170,13 @@ import {
 } from "@stella/model-catalog/responses-continuation";
 import {
   MAX_CONTINUATION_ENTRY_BYTES,
+  acquirePinnedInflightImageBytes,
   appendEncodedInputItems,
+  createInflightImageCapture,
   encodeContinuationRequestBase,
   expandContinuationDelta,
   rawBytesMayHaveContinuation,
+  type InflightImageCapture,
   type ResponsesContinuationCache,
 } from "./responses-continuation.js";
 import { logUnreconciled } from "./usage-outbox.js";
@@ -1539,7 +1543,11 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
   let hop1Bytes = uploadBytes;
   let hop2Bytes = uploadBytes;
   let continued = false;
+  let releasePinnedImages: () => void = () => undefined;
+  let pinnedPayloads: Map<string, Uint8Array> | null = null;
+  let imageCapture: InflightImageCapture | null = null;
 
+  try {
   if (protocol === "openai-responses") {
     let mayHaveContinuation = false;
     let preparsedDeltaJson: Record<string, unknown> | null = null;
@@ -1557,40 +1565,58 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       if ((relayBody.inlineData?.items.length ?? 0) === 0 && rawBytes.byteLength <= INLINE_BODY_MAX_BYTES) {
         const smallLifted = await liftInlineData(rawBytes);
         if (smallLifted !== null) {
-          let parsedJson: Record<string, unknown> | null = null;
-          let liftedText: Uint8Array | null = null;
-          const lease = await timing.measure("bodyParseMs", () =>
-            leaseParseBudget(smallLifted.textBytes, request.signal),
-          );
-          try {
-            liftedText = smallLifted.text();
-            const parsed = JSON.parse(new TextDecoder().decode(liftedText)) as unknown;
-            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-              parsedJson = parsed as Record<string, unknown>;
-            }
-          } catch {
-            parsedJson = null;
-          } finally {
-            lease.release();
-          }
-          if (parsedJson && liftedText && !holdsUnexpectedMarkerPrefix(parsedJson, smallLifted.allowedDataUrlCounts)) {
-            const smallPayloads = new Map<string, Uint8Array>();
-            let allSliced = true;
-            for (const [marker, byteLength] of smallLifted.items) {
-              const sliced = smallLifted.slice(marker, 0, byteLength);
-              if (!sliced) {
-                allSliced = false;
-                break;
+          const smallPayloadBytes = smallLifted.items.reduce((sum, [, n]) => sum + n, 0);
+          if (smallLifted.textBytes + smallPayloadBytes <= MAX_CONTINUATION_ENTRY_BYTES) {
+            let parsedJson: Record<string, unknown> | null = null;
+            let liftedText: Uint8Array | null = null;
+            const lease = await timing.measure("bodyParseMs", () =>
+              leaseParseBudget(smallLifted.textBytes, request.signal),
+            );
+            try {
+              liftedText = smallLifted.text();
+              const parsed = JSON.parse(new TextDecoder().decode(liftedText)) as unknown;
+              if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                parsedJson = parsed as Record<string, unknown>;
               }
-              smallPayloads.set(marker, sliced);
+            } catch {
+              parsedJson = null;
+            } finally {
+              lease.release();
             }
-            if (allSliced) {
-              relayBody = {
-                ...relayBodyFromBytes(liftedText),
-                inlineData: inlineDataSourceFromPayloads(smallPayloads),
-              };
-              summarized = undefined;
-              if (mayHaveContinuation) preparsedDeltaJson = parsedJson;
+            if (parsedJson && liftedText && !holdsUnexpectedMarkerPrefix(parsedJson, smallLifted.allowedDataUrlCounts)) {
+              const isDeltaWithPrev =
+                mayHaveContinuation &&
+                typeof parsedJson.previous_response_id === "string" &&
+                parsedJson.previous_response_id.length > 0;
+              const releaseSmall = isDeltaWithPrev ? () => undefined : acquirePinnedInflightImageBytes(smallPayloadBytes);
+              if (releaseSmall) {
+                const smallPayloads = new Map<string, Uint8Array>();
+                let allSliced = true;
+                for (const [marker, byteLength] of smallLifted.items) {
+                  const sliced = smallLifted.slice(marker, 0, byteLength);
+                  if (!sliced) {
+                    allSliced = false;
+                    break;
+                  }
+                  smallPayloads.set(marker, sliced);
+                }
+                if (allSliced) {
+                  relayBody = {
+                    ...relayBodyFromBytes(liftedText),
+                    inlineData: inlineDataSourceFromPayloads(smallPayloads),
+                  };
+                  summarized = undefined;
+                  if (isDeltaWithPrev) {
+                    preparsedDeltaJson = parsedJson;
+                  } else {
+                    releasePinnedImages = releaseSmall;
+                    pinnedPayloads = smallPayloads;
+                    if (mayHaveContinuation) preparsedDeltaJson = parsedJson;
+                  }
+                } else {
+                  releaseSmall();
+                }
+              }
             }
           }
         }
@@ -1636,75 +1662,82 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           );
         }
         if (prevId !== null) {
+          const prevNotFound = () =>
+            jsonResponse(
+              400,
+              {
+                error: {
+                  message: "Previous response was not found; resend full input.",
+                  type: "invalid_request_error",
+                  param: "previous_response_id",
+                  code: "previous_response_not_found",
+                },
+              },
+              traceId,
+            );
           const snapshot =
             args.continuation && Array.isArray(deltaJson.input) && deltaJson.input.length > 0
               ? args.continuation.get(claims.sub, claims.gen, prevId, deps.now())
               : null;
-          if (!snapshot) {
-            return jsonResponse(
-              400,
-              {
-                error: {
-                  message: "Previous response was not found; resend full input.",
-                  type: "invalid_request_error",
-                  param: "previous_response_id",
-                  code: "previous_response_not_found",
-                },
-              },
-              traceId,
-            );
-          }
+          if (!snapshot) return prevNotFound();
+
           const deltaHasInlineData = (relayBody.inlineData?.items.length ?? 0) > 0;
           const deltaMarkerSafe = deltaHasInlineData
             ? relayBody.inlineData?.markerFree === true
             : !holdsMarkerPrefix(deltaJson);
-          if (!deltaMarkerSafe) {
-            return jsonResponse(
-              400,
-              {
-                error: {
-                  message: "Previous response was not found; resend full input.",
-                  type: "invalid_request_error",
-                  param: "previous_response_id",
-                  code: "previous_response_not_found",
-                },
-              },
-              traceId,
-            );
+          if (!deltaMarkerSafe) return prevNotFound();
+
+          // Enforce MAX_CONTINUATION_ENTRY_BYTES BEFORE reading any delta picture bytes.
+          const snapshotTextBytes = snapshot.baseSettingsBytes.byteLength + snapshot.itemsBytes.byteLength;
+          let snapshotPayloadBytes = 0;
+          for (const bytes of snapshot.inlinePayloads.values()) snapshotPayloadBytes += bytes.byteLength;
+          const deltaTextBytes = relayBody.byteLength ?? 0;
+          const deltaItems = relayBody.inlineData?.items ?? [];
+          let deltaNewPayloadBytes = 0;
+          const seenDeltaMarkers = new Set<string>();
+          for (const [marker, byteLength] of deltaItems) {
+            if (!Number.isSafeInteger(byteLength) || byteLength <= 0) return prevNotFound();
+            if (snapshot.inlinePayloads.has(marker) || seenDeltaMarkers.has(marker)) continue;
+            seenDeltaMarkers.add(marker);
+            deltaNewPayloadBytes += byteLength;
           }
+          if (snapshotTextBytes + snapshotPayloadBytes + deltaTextBytes + deltaNewPayloadBytes > MAX_CONTINUATION_ENTRY_BYTES) {
+            return prevNotFound();
+          }
+
+          // Reserve isolate-wide in-flight image budget BEFORE reading delta pictures.
+          const releaseMerged = acquirePinnedInflightImageBytes(snapshotPayloadBytes + deltaNewPayloadBytes);
+          if (!releaseMerged) return prevNotFound();
+          releasePinnedImages = releaseMerged;
+
           const mergedPayloads = new Map<string, Uint8Array>(snapshot.inlinePayloads);
-          if (deltaHasInlineData && relayBody.inlineData) {
-            const deltaPayloads = await teeInlineDataSource(
-              relayBody.inlineData,
-              Number.MAX_SAFE_INTEGER,
-            ).resolvePayloads();
-            if (!deltaPayloads) {
-              return jsonResponse(
-                400,
-                {
-                  error: {
-                    message: "Previous response was not found; resend full input.",
-                    type: "invalid_request_error",
-                    param: "previous_response_id",
-                    code: "previous_response_not_found",
-                  },
-                },
-                traceId,
-              );
-            }
+          if (deltaHasInlineData && relayBody.inlineData && deltaNewPayloadBytes > 0) {
+            const deltaSignal = AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]);
+            const deltaPayloads = await readInlineDataPayloads(relayBody.inlineData, {
+              skipMarkers: new Set(snapshot.inlinePayloads.keys()),
+              maxBytes: deltaNewPayloadBytes,
+              signal: deltaSignal,
+            });
+            if (!deltaPayloads) return prevNotFound();
             for (const [marker, bytes] of deltaPayloads) {
               mergedPayloads.set(marker, bytes);
             }
           }
+
           const expanded = expandContinuationDelta(snapshot, deltaJson);
+          let mergedPayloadBytes = 0;
+          for (const bytes of mergedPayloads.values()) mergedPayloadBytes += bytes.byteLength;
+          if (expanded.byteLength + mergedPayloadBytes > MAX_CONTINUATION_ENTRY_BYTES) {
+            return prevNotFound();
+          }
+
           continued = true;
+          pinnedPayloads = mergedPayloads;
           relayBody = {
             ...relayBodyFromBytes(expanded),
             ...(mergedPayloads.size > 0 ? { inlineData: inlineDataSourceFromPayloads(mergedPayloads) } : {}),
           };
-          hop2Bytes =
-            expanded.byteLength +
-            [...mergedPayloads.values()].reduce((sum, bytes) => sum + bytes.byteLength, 0);
+          hop2Bytes = expanded.byteLength + mergedPayloadBytes;
           uploadBytes = hop2Bytes;
           summarized = undefined;
         }
@@ -1714,12 +1747,22 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
   // Inline data lifted out of the body, and stored images loaded here, go into each request as a stream.
   // A body the Worker didn't summarize (a small one) is summarized here, from the body itself, and that
   // summary says whether markers are safe for the images loaded here.
-  const inlineDataTee =
+  const totalBodyPlusInlineBytes =
+    (relayBody.byteLength ?? 0) +
+    (relayBody.inlineData?.items ?? []).reduce((sum, [, n]) => sum + n, 0);
+  let inlineDataTee: ReturnType<typeof teeInlineDataSource> | null = null;
+  if (
     protocol === "openai-responses" &&
     args.continuation &&
-    (relayBody.inlineData?.items.length ?? 0) > 0
-      ? teeInlineDataSource(relayBody.inlineData!, MAX_CONTINUATION_ENTRY_BYTES)
-      : null;
+    !continued &&
+    pinnedPayloads === null &&
+    relayBody.inlineData?.markerFree === true &&
+    relayBody.inlineData.items.length > 0 &&
+    totalBodyPlusInlineBytes <= MAX_CONTINUATION_ENTRY_BYTES
+  ) {
+    imageCapture = createInflightImageCapture(relayBody.inlineData.items);
+    inlineDataTee = teeInlineDataSource(relayBody.inlineData, imageCapture);
+  }
   const inlineData = new InlineDataTable(
     inlineDataTee ? inlineDataTee.source : relayBody.inlineData,
     continued || !args.summary ? async () => (await summarizeRequest()).markerPrefixInText === false : undefined,
@@ -3757,36 +3800,6 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       }
     }
 
-    if (
-      protocol === "openai-responses" &&
-      args.continuation &&
-      capturedContinuationBase &&
-      typeof assembled.id === "string" &&
-      assembled.id.length > 0 &&
-      Array.isArray(assembled.output)
-    ) {
-      const replayItems = responseOutputToReplayItems(assembled.output);
-      if (!holdsMarkerPrefix(replayItems)) {
-        const combinedItemsBytes = appendEncodedInputItems(capturedContinuationBase.inputBytes, replayItems);
-        if (combinedItemsBytes) {
-          const inlinePayloads = inlineDataTee
-            ? await inlineDataTee.resolvePayloads()
-            : new Map<string, Uint8Array>();
-          if (inlinePayloads !== null) {
-            args.continuation.setFromEncoded(
-              claims.sub,
-              claims.gen,
-              assembled.id,
-              capturedContinuationBase.baseSettingsBytes,
-              combinedItemsBytes,
-              deps.now(),
-              inlinePayloads,
-            );
-          }
-        }
-      }
-    }
-
     const bodyText = JSON.stringify(assembled);
     timing.mark("assemblyComplete");
     const cost = costOf(usage, true);
@@ -3800,6 +3813,42 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         body: bodyText,
       },
     );
+    try {
+      if (
+        protocol === "openai-responses" &&
+        args.continuation &&
+        capturedContinuationBase &&
+        typeof assembled.id === "string" &&
+        assembled.id.length > 0 &&
+        Array.isArray(assembled.output)
+      ) {
+        const replayItems = responseOutputToReplayItems(assembled.output);
+        if (!holdsMarkerPrefix(replayItems)) {
+          const combinedItemsBytes = appendEncodedInputItems(capturedContinuationBase.inputBytes, replayItems);
+          if (combinedItemsBytes) {
+            const inlinePayloads =
+              pinnedPayloads !== null
+                ? pinnedPayloads
+                : inlineDataTee !== null
+                  ? inlineDataTee.takeCapturedPayloads()
+                  : new Map<string, Uint8Array>();
+            if (inlinePayloads !== null) {
+              args.continuation.setFromEncoded(
+                claims.sub,
+                claims.gen,
+                assembled.id,
+                capturedContinuationBase.baseSettingsBytes,
+                combinedItemsBytes,
+                deps.now(),
+                inlinePayloads,
+              );
+            }
+          }
+        }
+      }
+    } catch {
+      // Best-effort continuation caching; never fail a settled response.
+    }
     if (!probe && hasReportedTokens(usage) && usage.inputTokens !== undefined) {
       deps.waitUntil(
         ownerRelayGate()
@@ -3884,5 +3933,9 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         `[model-gateway] trace=${traceId} owner gate release failed: ${error instanceof Error ? error.message : "unknown"}`,
       );
     }
+  }
+  } finally {
+    releasePinnedImages();
+    imageCapture?.release();
   }
 };
