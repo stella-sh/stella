@@ -3,6 +3,8 @@ import type { Complete, Message } from './brain.js';
 const URL = 'https://api.fireworks.ai/inference/v1/chat/completions';
 const MODEL = 'accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast';
 const FIRST_BYTE_MS = 9_000;
+/** How long the first try gets before it is asked again. */
+const AGAIN_MS = 3_000;
 /** Room for the thinking a picture takes as well as the answer: cut short, there is no answer at all. */
 const MAX_TOKENS = 2_400;
 /** Now and then it thinks in circles and never answers. Past this many characters of thinking it is asked again to just answer. */
@@ -15,6 +17,8 @@ export class FireworksError extends Error {
   }
 }
 
+/** Nothing came back in the time it was given. */
+class Hung extends FireworksError {}
 const refused = (status: number) =>
   new FireworksError(
     status === 401 || status === 403
@@ -37,10 +41,19 @@ const wire = ({ role, text, picture }: Message) => ({
 /** DeepSeek V4.1 Flash 1214 Ultra-fast at low reasoning, streamed. One session keeps to one replica, so its prompt stays cached. */
 export function fireworks(readKey: () => string | undefined): Complete {
   const affinity = crypto.randomUUID();
+  /** A request that hangs is asked again soon: nearly every answer has begun long before that. */
+  async function* asked(messages: Message[], effort: 'low' | 'none', signal: AbortSignal): AsyncGenerator<string> {
+    try {
+      yield* ask(messages, effort, signal, AGAIN_MS);
+    } catch (error) {
+      if (!(error instanceof Hung)) throw error;
+      yield* ask(messages, effort, signal, FIRST_BYTE_MS);
+    }
+  }
   return async function* (messages, signal) {
     for (const effort of ['low', 'none'] as const) {
       let said = false;
-      for await (const piece of ask(messages, effort, signal)) {
+      for await (const piece of asked(messages, effort, signal)) {
         said ||= piece.trim() !== '';
         yield piece;
       }
@@ -48,11 +61,11 @@ export function fireworks(readKey: () => string | undefined): Complete {
     }
   };
 
-  async function* ask(messages: Message[], effort: 'low' | 'none', signal: AbortSignal): AsyncGenerator<string> {
+  async function* ask(messages: Message[], effort: 'low' | 'none', signal: AbortSignal, patience: number): AsyncGenerator<string> {
     const key = readKey();
     if (!key) throw new FireworksError('Add a Fireworks key to use Live control.');
     const slow = new AbortController();
-    const timer = setTimeout(() => slow.abort(), FIRST_BYTE_MS);
+    const timer = setTimeout(() => slow.abort(), patience);
     let response: Response;
     try {
       response = await fetch(URL, {
@@ -71,7 +84,7 @@ export function fireworks(readKey: () => string | undefined): Complete {
       });
     } catch (error) {
       signal.throwIfAborted();
-      throw slow.signal.aborted ? refused(504) : error instanceof Error ? new FireworksError('Couldn’t reach Fireworks.') : error;
+      throw slow.signal.aborted ? new Hung(refused(504).message) : error instanceof Error ? new FireworksError('Couldn’t reach Fireworks.') : error;
     } finally {
       clearTimeout(timer);
     }

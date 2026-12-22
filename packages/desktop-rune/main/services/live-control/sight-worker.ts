@@ -197,6 +197,8 @@ function shoot(at: { x: number; y: number }, area: LiveRect, only: number[] | nu
     ms: Math.round(performance.now() - started),
     tiles,
     across,
+    // Not the width over the count: what is left over at the edge has no square, and the difference adds up across.
+    tile: (TILE * area.width) / width,
     windows: all.filter((w) => !only || only.includes(w.pid)),
   };
 }

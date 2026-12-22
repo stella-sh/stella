@@ -60,6 +60,18 @@ type Ahead = {
   taken: boolean;
 };
 
+/** "click Go, click Go, type Rose" as "click Go (2 times), type Rose", the latest last. */
+const tally = (steps: string[]): string => {
+  const runs: { step: string; times: number }[] = [];
+  for (const step of steps) {
+    if (runs.at(-1)?.step === step) runs.at(-1)!.times++;
+    else runs.push({ step, times: 1 });
+  }
+  return runs
+    .slice(-12)
+    .map(({ step, times }) => (times > 1 ? `${step} (${times} times)` : step))
+    .join(', ');
+};
 type ListedWindow = ListWindowsPayload['windows'][number];
 
 const MAC = process.platform === 'darwin';
@@ -112,8 +124,16 @@ const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '
 const middle = (r: LiveRect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 const isSeen = (at: Target): at is Point & { seen: string } => 'seen' in at;
 const wordsOf = (text: string) => plain(text).split(' ').filter((word) => (word.length > 2 || /\d/u.test(word)) && !/^(?:the|and|icon|button|with|that|this|its|left|right|top|bottom|corner|small|menu|tab)$/u.test(word));
+/** A name without what kind of thing it is: "the Go button" and "Go" are one. */
+const nameOf = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/\b(?:the|an?|button|icon|menu item|menu|tab|link|field|checkbox|switch|tool)\b/gu, ' ')
+    .replace(/[^\p{L}\p{N}+-]+/gu, ' ')
+    .trim();
 /** Whether two names could be for one thing: "the pen tool" and "Draw with Pen". */
 const akin = (a: string, b: string) => {
+  if (nameOf(a) && nameOf(a) === nameOf(b)) return true;
   const other = wordsOf(b);
   return wordsOf(a).some((word) => other.some((one) => one.startsWith(word.slice(0, 5)) || word.startsWith(one.slice(0, 5))));
 };
@@ -218,7 +238,7 @@ export function createLiveSession(options: LiveSessionOptions) {
     const started = performance.now();
     const data = await lens.picture!(window.pid).catch(() => undefined);
     if (!data) return null;
-    return { ...data, area: window.frame, width: 0, height: 0, kB: Math.round((data.picture.length * 0.75) / 1024), ms: Math.round(performance.now() - started), windows: [] };
+    return { ...data, area: window.frame, width: 0, height: 0, tile: 0, kB: Math.round((data.picture.length * 0.75) / 1024), ms: Math.round(performance.now() - started), windows: [] };
   }
 
   /** The screen as it is now: a picture of all of it, and what the app in front says about its own controls. */
@@ -327,9 +347,9 @@ export function createLiveSession(options: LiveSessionOptions) {
    * Why these places are not in the app being worked on, going by what is on screen this instant. The first press into
    * another app brings that one forward, and every key after it would go there.
    */
-  async function strays({ scene, shot }: Seen, places: { x: number; y: number }[]): Promise<string | null> {
+  async function strays({ scene, shot }: Seen, places: { x: number; y: number }[], windows?: ScreenWindow[]): Promise<string | null> {
     if (!MAC || !shot || !scene.snapshot.pid) return null;
-    const now = (await sight?.windows()) ?? [];
+    const now = windows ?? (await sight?.windows()) ?? [];
     if (!now.length) return 'not done: the windows on screen could not be read';
     for (const at of places) {
       const over = windowUnder(shot, at, now);
@@ -410,6 +430,22 @@ export function createLiveSession(options: LiveSessionOptions) {
     const height = Math.min(40, control?.frame.height ?? 32);
     return (await sight.still(shot, { x: at.x - width / 2, y: at.y - height / 2, width, height }, shownOnly)) !== false;
   }
+  /**
+   * What a press would land in, read once the pointer has arrived: a window that came to lie there since the look she
+   * decided on sends her back for another look. `anywhere` is for something she named in another app's window.
+   */
+  async function landing(view: Seen, places: { x: number; y: number }[], anywhere = false): Promise<string | null> {
+    const { shot } = view;
+    if (!MAC || !shot || !sight) return null;
+    const now = await sight.windows();
+    if (!now.length) return 'not done: the windows on screen could not be read';
+    for (const at of places) {
+      const over = windowUnder(shot, at, now);
+      if (over && (barred.has(over.pid) || keepsSecrets(over.owner))) return `that is ${over.owner}, which you can't work`;
+      if (over?.windowId !== windowUnder(shot, at)?.windowId) return GONE;
+    }
+    return anywhere ? null : strays(view, places, now);
+  }
   /** Test copies: the only processes in the picture. */
   let shownOnly: number[] | null = null;
 
@@ -424,12 +460,23 @@ export function createLiveSession(options: LiveSessionOptions) {
         if (!to) return isSeen(command.at) ? 'no picture to press in' : 'no such control';
         const over = windowUnder(shot, to);
         if (over && (barred.has(over.pid) || keepsSecrets(over.owner))) return `that is ${over.owner}, which you can't work`;
-        const known = controlAt(scene, command.at);
+        let known = controlAt(scene, command.at);
         let there: Under | null = null;
-        if (isSeen(command.at)) {
+        const parts = isSeen(command.at) ? ((await sight?.under(to)) ?? []) : [];
+        there = parts.find((part) => part.away === 0) ?? null;
+        const called = isSeen(command.at) ? command.at.seen : '';
+        if (called && over?.pid === scene.snapshot.pid && !parts.some((part) => part.label && akin(part.label, called))) {
+          // Named as the app itself names it, but aimed beside it: the app knows where it is.
+          const wanted = nameOf(called);
+          const listed = wanted ? scene.controls.filter((c) => nameOf(c.label) === wanted) : [];
+          if (listed.length === 1) {
+            known = listed[0]!;
+            to = spot(view, { control: scene.controls.indexOf(known) + 1 })!;
+            there = null;
+          }
+        }
+        if (isSeen(command.at) && !known) {
           const { seen } = command.at;
-          const parts = (await sight?.under(to)) ?? [];
-          there = parts.find((part) => part.away === 0) ?? null;
           // A little off a small icon, the app's own names say which one was meant.
           const meant = parts.find((part) => part.label && akin(part.label, seen) && part.frame.width < 400);
           if (meant && !(there?.label && akin(there.label, seen))) {
@@ -454,14 +501,14 @@ export function createLiveSession(options: LiveSessionOptions) {
         const pointer = state.cursor;
         // Bare places are points on a canvas she is changing herself, one after the other.
         const checks = known || (isSeen(command.at) && command.at.seen);
-        // Something she names in another window is a choice; a number or a bare place there is a slip.
-        const [, astray, same] = await Promise.all([
+        const [, same] = await Promise.all([
           glide(to, true),
-          isSeen(command.at) && command.at.seen && !options.only ? null : strays(view, [to]),
           checks ? delay(Math.max(0, travel(to) - 110)).then(() => sameSpot(view, to, known, pointer)) : true,
         ]);
-        if (astray) return astray;
         if (!same) return GONE;
+        // Something she names in another window is a choice; a number or a bare place there is a slip.
+        const astray = await landing(view, [to], isSeen(command.at) && !!command.at.seen && !options.only);
+        if (astray) return astray;
         acting();
         await body().click(scene, to, known, command.verb === 'right' ? 'right' : 'left', command.verb === 'double' ? 2 : 1);
         nowIn(scene, control?.editable ? control : null);
@@ -483,7 +530,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         if (field && at !== null) {
           const to = spot(view, { control: scene.controls.indexOf(field) + 1 })!;
           await glide(to, true);
-          const astray = await strays(view, [to]);
+          const astray = await landing(view, [to]);
           if (astray) return astray;
           acting();
           if (command.replace) {
@@ -546,9 +593,9 @@ export function createLiveSession(options: LiveSessionOptions) {
         if (over && (barred.has(over.pid) || keepsSecrets(over.owner))) return `that is ${over.owner}, which you can't work`;
         const length = places.slice(1).reduce((sum, to, i) => sum + Math.hypot(to.x - places[i]!.x, to.y - places[i]!.y), 0);
         const ms = Math.min(1_400, 160 + length * 0.5);
-        const astray = await strays(view, places);
-        if (astray) return astray;
         await glide(places[0]!, true);
+        const astray = await landing(view, places);
+        if (astray) return astray;
         acting();
         // Her pointer goes with it, corner by corner.
         const along = async () => {
@@ -657,6 +704,8 @@ export function createLiveSession(options: LiveSessionOptions) {
     let watching = null as { until: string; since: number } | null;
     /** The app may still be moving after the last action: what to make of it if it does, and how long to keep an eye on it. */
     let unsettled = null as { weigh: (after: Seen) => void; until: number; again: number } | null;
+    /** What was done since they last spoke, for a long task to know how far it is. */
+    let did: string[] = [];
     /** Places that had changed by the time of the press, in a row. */
     let gone = 0;
     let typed = false;
@@ -684,6 +733,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         steps = 0;
         still = 0;
         tries = 0;
+        did = [];
         been = [];
         peeked = '';
         tool = null;
@@ -989,6 +1039,14 @@ export function createLiveSession(options: LiveSessionOptions) {
         note = [note, `RESULT the last action failed: ${late instanceof Error ? late.message : 'no answer'}`].filter(Boolean).join('\n');
       }
       const before = view!;
+      if (!results.length) {
+        for (const line of lines) {
+          if (/^(?:title|say|done|wait|look|list|tick|point|label|overlay)\b/iu.test(line)) continue;
+          const label = before.scene.controls[Number(/^\w+ (\d+)\b/u.exec(line)?.[1] ?? 0) - 1]?.label;
+          did.push((label ? line.replace(/^(\w+) \d+/u, `$1 "${label}"`) : line).slice(0, 80));
+        }
+      }
+      const soFar = tally(did);
       const kept = { tries, still, been: [...been], note };
       const until = performance.now() + SETTLE_MS + STILL_MS;
       const weigh = (after: Seen) => {
@@ -1014,12 +1072,12 @@ export function createLiveSession(options: LiveSessionOptions) {
         still = 0;
         const done = lines
           .filter((line) => !/^(?:title|say)\b/iu.test(line))
-          .map((line) => line.replace(/^(?:click|double|right) (\d+)$/u, (all, n: string) => (before.scene.controls[Number(n) - 1]?.label ? `${all} ("${before.scene.controls[Number(n) - 1]!.label}")` : all)))
+          .map((line) => line.replace(/^(?:click|double|right) (\d+)$/u, (all, n: string) => (before.scene.controls[Number(n) - 1]?.label ? `${all.replace(` ${n}`, '')} "${before.scene.controls[Number(n) - 1]!.label}" (numbers may stand for other things now)` : all)))
           .join('; ')
           .slice(0, 400);
         note ||= back
           ? `RESULT after ${done} the app looks the way it did earlier: that did not get you further.`
-          : `RESULT the screen changed after: ${done}. Check in the picture that it is what you meant. Their latest words: "${lastSaid.slice(-300)}". If that is all those asked, done; anything from before them is over. Never do it again for the same request. Otherwise go on with the rest of it.${/(?:click @[\d.]+,[\d.]+; ){2,}key (?:return|enter)$/iu.test(done) ? ' That drawing is finished and its tool is off again: pick the tool anew before drawing anything else.' : ''}${DRAWING.test(done) || /\btool\b/iu.test(done) ? ' A tool you picked stays on, often with only a small hint to show for it: read the hint, then use the tool on the canvas. If the hint says to click for lines, it wants one bare click @x,y for each corner, in order, and then key Return: a drag there only bends one point. A freehand brush wants a drag. key Escape puts the tool away: only when the drawing is finished.' : ''}`;
+          : `RESULT the screen changed after: ${done}. Done so far since they spoke: ${soFar}. Check in the picture that it is what you meant. Their latest words: "${lastSaid.slice(-300)}". If that is all those asked, done; anything from before them is over. Never do it again for the same request. Otherwise go on with the rest of it.${/(?:click @[\d.]+,[\d.]+; ){2,}key (?:return|enter)$/iu.test(done) ? ' That drawing is finished and its tool is off again: pick the tool anew before drawing anything else.' : ''}${DRAWING.test(done) || /\btool\b/iu.test(done) ? ' A tool you picked stays on, often with only a small hint to show for it: read the hint, then use the tool on the canvas. If the hint says to click for lines, it wants one bare click @x,y for each corner, in order, and then key Return: a drag there only bends one point. A freehand brush wants a drag. key Escape puts the tool away: only when the drawing is finished.' : ''}`;
       }
       if (tries >= MAX_TRIES) note += '\nThat is two tries that got nowhere. Stop: ask them, saying in a few plain words what you were after and what you see instead. No more presses.';
       };

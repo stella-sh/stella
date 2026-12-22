@@ -15,6 +15,8 @@ export type Shot = {
   ms: number;
   tiles: Uint8Array;
   across: number;
+  /** The side of one of those squares, in screen points. */
+  tile: number;
   windows: ScreenWindow[];
 };
 /** Something that can be pressed at or near a place, as its app describes it, and how far off it was found. */
@@ -71,7 +73,7 @@ export function openSight() {
      */
     async still(shot: Shot, around: LiveRect, only: number[] | null = null): Promise<boolean | null> {
       if (!shot.tiles.length || !shot.width) return null;
-      const size = shot.area.width / shot.across;
+      const size = shot.tile;
       const down = Math.floor(shot.tiles.length / shot.across);
       const left = Math.max(0, Math.floor((around.x - shot.area.x) / size));
       const top = Math.max(0, Math.floor((around.y - shot.area.y) / size));
