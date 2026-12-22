@@ -222,8 +222,12 @@ const PACKAGE_HOMES = [
     home: "packages/desktop-rune",
     names: ["react", "react-dom", "react-reconciler", "scheduler", "@silvia-odwyer/photon-node", "zod"],
     optional: process.platform === "darwin" ? ["mac-screen-capture-permissions"] : [],
-    // Only files the app reads from a package: pdf.js's page and worker, served to the PDF viewer (ui/shell/display/pdf-page.ts).
-    files: { "pdfjs-dist": ["legacy/build/pdf.min.mjs", "legacy/build/pdf.worker.min.mjs", "LICENSE"] },
+    // Only files the app reads from a package: pdf.js's page, worker and scan image decoders, served to the PDF viewer (ui/shell/display/pdf-page.ts).
+    files: { "pdfjs-dist": [
+      "legacy/build/pdf.min.mjs", "legacy/build/pdf.worker.min.mjs", "LICENSE",
+      "wasm/jbig2.wasm", "wasm/LICENSE_JBIG2", "wasm/LICENSE_PDFJS_JBIG2",
+      "wasm/openjpeg.wasm", "wasm/LICENSE_OPENJPEG", "wasm/LICENSE_PDFJS_OPENJPEG",
+    ] },
   },
   { home: "packages/desktop", from: "packages/runtime", names: ["@silvia-odwyer/photon-node"], optional: [] },
 ];

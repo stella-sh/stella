@@ -12,7 +12,7 @@ import { fontSize, look, useTokens } from "../../theme";
 import { FilePreviewCardShell } from "../../chat/FilePreviewCardShell";
 import type { WebviewMessage, WebviewRequest } from "../../../host/rune-jsx/props";
 import { PreviewBoundary, PreviewProblem } from "./preview-states";
-import { PDF_SCHEME, pdfjsAssetBytes, pdfPageHtml, pdfPageTheme, pdfViewerUrl, readLocalPdfRange } from "./pdf-page";
+import { PDF_SCHEME, pdfjsAsset, pdfPageHtml, pdfPageTheme, pdfViewerUrl, readLocalPdfRange } from "./pdf-page";
 
 type PdfViewerCardProps = {
   filePath: string;
@@ -286,10 +286,10 @@ function PdfViewerCardContent({
       );
       return;
     }
-    const assetBytes = pdfjsAssetBytes(name);
-    if (!assetBytes) return respond(404, {}, "");
-    void assetBytes.then(
-      (body) => respond(200, { "content-type": "text/javascript; charset=utf-8" }, body),
+    const asset = pdfjsAsset(name);
+    if (!asset) return respond(404, {}, "");
+    void asset.bytes.then(
+      (body) => respond(200, { "content-type": asset.contentType }, body),
       () => respond(404, {}, ""),
     );
   }, []);
