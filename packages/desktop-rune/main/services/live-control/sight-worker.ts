@@ -383,9 +383,7 @@ function inMenus(pid: number, path: string[], press: boolean): MenuPress {
   const names: string[] = [];
   for (const [at, wanted] of path.entries()) {
     const all = [...itemsOf(here)];
-    // "Undo" is there as "Undo Typing": the start of a name will do when only one goes on from it, never for what closes or takes away.
-    const longer = at > 0 && !/^(?:close|delete|remove|clear|empty|erase|discard|quit|move)\b/u.test(plainName(wanted)) ? all.filter((one) => plainName(one.label).startsWith(`${plainName(wanted)} `)) : [];
-    const next = all.find((one) => plainName(one.label) === plainName(wanted)) ?? (longer.length === 1 ? longer[0] : undefined);
+    const next = all.find((one) => plainName(one.label) === plainName(wanted));
     if (!next) return { item: null, choices: all.map((one) => one.label).filter((label) => label && label !== 'Apple') };
     names.push(next.label);
     const below = next.below();

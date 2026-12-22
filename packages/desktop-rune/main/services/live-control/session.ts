@@ -69,19 +69,13 @@ const tally = (steps: string[]): string => {
   const counts = [...times].slice(-12).map(([step, n]) => `${step} (${n} ${n === 1 ? 'time' : 'times'})`);
   return steps.length ? `${counts.join(', ')}; last: ${steps.at(-1)}` : 'nothing';
 };
-/** Asked for something over and over, where coming back to the same screen is the point. */
-const ROUNDS = /\d|\b(?:times|twice|thrice|again and again|back and forth|repeat(?:edly)?|keep|until|each|every)\b/iu;
 type ListedWindow = ListWindowsPayload['windows'][number];
 
 const MAC = process.platform === 'darwin';
 const MAX_STEPS = 240;
-/** Tools an app usually keeps together, behind one button. */
-const DRAWING = /\b(?:pens?|pencil|brush|marker|markup|draw(?:ing)?|ink|sketch(?:ing)?|squiggle)\b/iu;
 const MAX_STILL = 5;
 /** Presses that got nowhere before she stops and asks. */
-const MAX_TRIES = 2;
-/** The stronger model gets more goes: it tries something else each time. */
-const MAX_TRIES_PLANNED = 4;
+const MAX_TRIES = 4;
 /** How long a pasted picture stays on the clipboard before theirs is back. */
 const PASTED_MS = 1_200;
 /** Characters typed between two checks that the same app still has the keyboard. */
@@ -92,9 +86,6 @@ const REFRESH_MS = 500;
 const SAME_BREATH_MS = 1_500;
 /** Stella's own windows belong to the app that started this process, not to this process. */
 const own = (pid: number) => pid === process.pid || pid === process.ppid;
-/** Work that takes a plan rather than one step: making something, going through many things, one thing after another. */
-const PLANNED = /\b(?:draw(?:ing|n)?|paint(?:ing|ed)?|picture|sketch|design|build|code|script|program|organi[sz]e|arrange|sort|clean ?up|rename|compare|fill (?:in|out)|each|every|one by one|step by step|all (?:of )?(?:the|my|these|those)|until|and then|after that)\b/iu;
-const LONG_TASK = 6;
 const BROWSERS = /^(?:Google Chrome|Safari|Arc|Firefox|Brave Browser|Microsoft Edge|Opera|Vivaldi|Dia|Zen|Comet|Chromium|Orion)/u;
 const ANY_BROWSER = /^(?:the |my |a |web |current |default )*(?:web )?browser$/iu;
 const SETTLE_MS = 420;
@@ -422,16 +413,10 @@ export function createLiveSession(options: LiveSessionOptions) {
     const menus = named.filter((c) => c.menu).slice(0, 8);
     return `It may be inside a menu or panel you have not opened${menus.length ? `, such as ${menus.map((c) => `${c.n} "${c.label}"`).join(', ')}` : ''}. Look there, or ask.`;
   }
-  /** They may well mean a window behind the one in front. */
-  const OTHER_WINDOW = /\b(?:other|another|behind|back|previous|second|switch)\b/iu;
-  /** Steps undone in a row for one request. */
-  let undone = { of: '', steps: 0 };
-  /** They want the window itself somewhere else or another size. */
-  const MOVING = /\bwindow\b|\b(?:move|resize|bigger|smaller|side by side|out of the way)\b/iu;
+  /** Steps undone since she last looked. */
+  let undone = { seen: null as Seen | null, steps: 0 };
   /** Select All was the last thing done: the next Delete takes everything. */
   let allSelected = false;
-  /** A drawing tool that was just switched on and has not touched the canvas yet. */
-  let tool: { name: string; dragHeld: boolean } | null = null;
   const mark = (next: LiveMark) => emit({ marks: [...state.marks.filter((m) => m.id !== next.id), next].slice(-60) });
 
   /** An arrow or an outline is about the screen as it was; what is kept in view (scores, lists) stays. */
@@ -517,7 +502,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       if (over && (barred.has(over.pid) || keepsSecrets(over.owner))) return closed(over.owner);
       // Her own work is in one window. Another of the same app that shows from behind it is something else of theirs.
       const [hers, theirs] = [now.findIndex((w) => w.windowId === view.scene.snapshot.windowId), over ? now.indexOf(over) : -1];
-      if (!within && over?.layer === 0 && over.pid === view.scene.snapshot.pid && hers >= 0 && theirs > hers && !OTHER_WINDOW.test(lastSaid)) return `not done: that place is another window of ${view.scene.app}, behind the one you are working in. Stay in yours; if you do need the other one, choose it by name in the Window menu`;
+      if (!within && over?.layer === 0 && over.pid === view.scene.snapshot.pid && hers >= 0 && theirs > hers) return `not done: that place is another window of ${view.scene.app}, behind the one you are working in. Stay in yours; if you do need the other one, choose it by name in the Window menu`;
       if (over?.windowId !== windowUnder(shot, at)?.windowId) return GONE;
     }
     return anywhere ? null : strays(view, places, now);
@@ -548,7 +533,6 @@ export function createLiveSession(options: LiveSessionOptions) {
         const parts = isSeen(command.at) ? ((await sight?.under(to)) ?? []) : [];
         there = parts.find((part) => part.away === 0) ?? null;
         const called = isSeen(command.at) ? command.at.seen : '';
-        if (/\bclos\w*\b/iu.test(called) && /\bwindow|\bboard|\bdocument|\bred\b/iu.test(called) && !mayClose()) return KEEP_OPEN;
         if (called && over?.pid === scene.snapshot.pid && !parts.some((part) => part.label && akin(part.label, called))) {
           // Named as the app itself names it, but aimed beside it: the app knows where it is.
           const wanted = nameOf(called);
@@ -664,9 +648,8 @@ export function createLiveSession(options: LiveSessionOptions) {
           return `not done: that would ${WIPE} here, their work included, and they did not ask for it. Take away only what you made yourself, or ask them first`;
         }
         const undoes = /^(?:cmd|command|ctrl|control)\+z$/u.test(chord);
-        if (undoes && undone.of !== lastSaid) undone = { of: lastSaid, steps: 0 };
-        if (undoes && (undone.steps += command.times) > 3 && !/\bundo\b|\bback\b/iu.test(lastSaid)) return 'not done: that goes back past what you did, into their own work. At most 3 for one request: put right what you made in another way';
-        if (/^(?:(?:cmd|command|ctrl|control|shift|alt|option)\+)+w$/u.test(chord) && !mayClose()) return KEEP_OPEN;
+        if (undoes && undone.seen !== view) undone = { seen: view, steps: 0 };
+        if (undoes && (undone.steps += command.times) > 3) return 'not done: at most 3 steps back at a time. Look at what is gone now: anything further back may be their own work';
         allSelected = /^(?:cmd|command|ctrl|control)\+a$/u.test(chord) || (allSelected && /^(?:shift|escape|esc)$/u.test(chord));
         for (let i = 0; i < command.times; i++) {
           if (i) await delay(30, undefined, { signal: life.signal });
@@ -707,7 +690,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         };
         void along().catch(() => undefined);
         const held = scene.snapshot.windowId;
-        const whereNow = async () => (MAC && held && !MOVING.test(lastSaid) ? ((await sight?.windows())?.find((w) => w.windowId === held)?.frame ?? null) : null);
+        const whereNow = async () => (MAC && held ? ((await sight?.windows())?.find((w) => w.windowId === held)?.frame ?? null) : null);
         const was = await whereNow();
         await body().drag(scene, places, ms);
         if (!was) return null;
@@ -715,12 +698,8 @@ export function createLiveSession(options: LiveSessionOptions) {
         const is = await whereNow();
         const same = (one: typeof was, other: typeof was) => (['x', 'y', 'width', 'height'] as const).every((side) => Math.abs(one[side] - other[side]) < 3);
         if (!is || same(was, is)) return null;
-        // It took hold of the window, not of anything in it: what was grabbed is still under her pointer, so the way back is the same.
-        goOn();
-        await body().drag(scene, [places.at(-1)!, places[0]!], ms);
-        await delay(120, undefined, { signal: life.signal });
-        const back = await whereNow();
-        return `that took hold of the window's own edge or top bar and moved the whole window, not anything in it. ${back && same(was, back) ? 'It is back where it was' : 'It is not back where it was: look where it is now'}. Start the drag further inside, on the canvas`;
+        const at = (point: Point) => `@${Math.round(point.x)},${Math.round(point.y)}`;
+        return `that drag took hold of the window itself and moved it: it is at another place now, and nothing in it changed. If that is not what they asked for, drag ${at(command.points.at(-1)!)} ${at(command.points[0]!)} puts it back; then start further inside, on the canvas`;
       }
       case 'picture': {
         if (!MAC) return 'pictures can not be pasted here yet: use the tools of the app';
@@ -761,7 +740,6 @@ export function createLiveSession(options: LiveSessionOptions) {
         const pid = scene.snapshot.pid;
         if (!MAC || !sight || !pid) return 'menus can only be worked by hand here';
         const last = command.path.at(-1)!;
-        if (/^close\b/iu.test(last) && !mayClose()) return KEEP_OPEN;
         if (/^quit\b/iu.test(last)) return quit(scene.app);
         const stop = held(scene, { label: last, editable: false }, null);
         if (stop) return stop;
@@ -821,10 +799,6 @@ export function createLiveSession(options: LiveSessionOptions) {
     }
   }
 
-  /** Closing a window or a document can lose their work or leave her working in the wrong one: only when they asked. */
-  const CLOSING = /\b(?:close|closing|shut|quit|exit|get rid|dismiss|done with|leave)\b|\btabs?\b/iu;
-  const mayClose = () => CLOSING.test(lastSaid) || granted.has('close');
-  const KEEP_OPEN = 'not done: that closes a window or document of theirs, and they did not ask for it. Leave it open. If you are in the wrong window, go to the right one with the Window menu';
   const allowed = (name: string) => !options.only || options.only.split(',').some((one) => plain(one) === plain(name));
   const closed = (name: string) => /^stella\b/iu.test(name)
     ? 'that is Stella\'s own window, which you can\'t work. If it is not what you were after, the place was wrong: check it against the picture'
@@ -843,12 +817,6 @@ export function createLiveSession(options: LiveSessionOptions) {
     const found = windows.find((w) => plain(w.appName) === plain(name)) ?? windows.find((w) => plain(w.appName).includes(plain(name)));
     if (!found) return `${name} is not open`;
     if (own(found.pid)) return 'that is Stella herself. To end this session: bye';
-    // Quitting takes every window and tab along: only for an app they named, one she opened for them, or on their yes.
-    const named = plain(found.appName).split(' ').some((word) => word.length > 2 && !/^(?:google|microsoft|apple|app|the)$/u.test(word) && plain(lastSaid).split(' ').includes(word));
-    const asks = /\b(?:quit|close|exit|kill|shut|get rid)\b/iu.test(lastSaid) && !/\b(?:don'?t|never|not|tabs?|windows?)\b/iu.test(lastSaid.replace(/’/gu, "'"));
-    const agreed = granted.has('quit') && plain(quitAsked).includes(plain(found.appName));
-    if (!(asks && (named || broughtUp.has(found.pid))) && !agreed) return `not done: that quits all of ${found.appName}, with every window and tab in it. Ask them first, as "Quit ${found.appName}?". For one tab or window use its own close button or key`;
-    granted.delete('quit');
     acting();
     // Its own Quit item first: that works wherever its menus do. Asking it as the system does is not allowed everywhere.
     const took = await sight?.menu(found.pid, ['Quit'], true);
@@ -861,10 +829,6 @@ export function createLiveSession(options: LiveSessionOptions) {
     }
     return `${found.appName} is still open: it may be asking whether to save`;
   }
-
-  /** Apps that were not running until she opened them. */
-  const broughtUp = new Set<number>();
-  let quitAsked = '';
 
   async function open(asked: string): Promise<string | null> {
     let name = asked;
@@ -893,7 +857,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       await delay(80, undefined, { signal: life.signal });
       const now = (await reader().windows()).windows;
       const opened = url ? now.find((w) => w.isActive) : (now.find((w) => plain(w.appName) === plain(name)) ?? now.find((w) => w.isActive && w.pid !== before));
-      if (opened && !url && !windows.some((w) => w.pid === opened.pid)) broughtUp.add(opened.pid);
+
       if (opened && (opened.pid !== before || url)) {
         target = { pid: opened.pid, since: before, at: performance.now() };
         break;
@@ -934,8 +898,6 @@ export function createLiveSession(options: LiveSessionOptions) {
     let failure = '';
     /** What did not happen for this request and has not worked since. */
     const unmet = new Map<string, string>();
-    /** The stronger model has this one: it takes a plan, or the quick one got stuck. */
-    let hard = false;
     /** Never nothing at all: they are waiting. */
     const stuck = (lines: string[]) => {
       options.trace?.({ what: 'came to nothing', lines });
@@ -983,10 +945,8 @@ export function createLiveSession(options: LiveSessionOptions) {
         answered = false;
         nudged = false;
         failure = '';
-        hard = PLANNED.test(lastSaid) || (hard && running);
         did = [];
         been = [];
-        tool = null;
         if (inkSpent) emit({ ink: OFF.ink });
         inkSpent = false;
       }
@@ -1009,10 +969,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       let answer: Answer;
       let waited = false;
       let pressed = false;
-      /** The drawing tool this answer switched on. */
-      let picked = '';
-      hard ||= tries > 0 || !!failure || steps > LONG_TASK;
-      const askNow = tries >= (hard ? MAX_TRIES_PLANNED : MAX_TRIES);
+      const askNow = tries >= MAX_TRIES;
       const moving = heard.length ? null : unsettled;
       unsettled = null;
       let moved = null as Seen | null;
@@ -1049,7 +1006,7 @@ export function createLiveSession(options: LiveSessionOptions) {
           emit({ status: state.status === 'acting' ? 'acting' : 'thinking' });
           view = await current();
           signal.throwIfAborted();
-          answer = brain!.answer(note, view.scene, view.shot?.picture, signal, hard);
+          answer = brain!.answer(note, view.scene, view.shot?.picture, signal);
           sent('decide', view);
         }
         // She is already deciding on the first change she saw. If the app goes on changing, that decision is dropped for one on the newer look.
@@ -1094,7 +1051,6 @@ export function createLiveSession(options: LiveSessionOptions) {
             if (command.verb === 'ask') {
               const kind = kindOf(command.text);
               if (kind) asked.add(kind);
-              if (kind === 'quit') quitAsked = command.text;
               askedAt = Date.now();
               paused = true;
               break;
@@ -1172,15 +1128,6 @@ export function createLiveSession(options: LiveSessionOptions) {
           }
           pressed ||= /^(?:click|double|right|drag)$/u.test(command.verb);
           typed = command.verb === 'type';
-          // Return or Escape before the first stroke would only put the tool away again.
-          if (tool && command.verb === 'key' && /^(?:return|enter|escape|esc)$/iu.test(command.key)) continue;
-          if (tool && command.verb === 'drag' && command.points.length > 2 && !tool.dragHeld && /\bpen\b/iu.test(tool.name)) {
-            tool.dragHeld = true;
-            results.push(`${line}: not done yet: most pens of this kind draw straight lines between clicks, and a drag bends one point. The pen is on: give the same corners as bare clicks, click @x,y one per line in order, then key Return. Only if this pen is freehand, drag again`);
-            acted++;
-            break;
-          }
-          if (tool && /^(?:click|double|right|drag|open)$/u.test(command.verb)) tool = null;
           if (/^(?:click|double|right|drag|type|open)$/u.test(command.verb)) allSelected = false;
           if (early && line === early.line) {
             // Taken while they were still talking.
@@ -1213,13 +1160,8 @@ export function createLiveSession(options: LiveSessionOptions) {
             acted++;
             shift = 40;
           }
-          // Opening something changes everything the rest of the answer was based on, and a tool says how it is used once it is on.
-          const chosen = command.verb === 'click' ? (controlAt(view.scene, command.at)?.label ?? (isSeen(command.at) ? command.at.seen : '')) : '';
-          if (command.verb === 'open' || DRAWING.test(chosen)) {
-            if (command.verb === 'click') {
-              picked = chosen;
-              tool = { name: chosen, dragHeld: false };
-            }
+          // Opening something changes everything the rest of the answer was based on.
+          if (command.verb === 'open') {
             ended = false;
             break;
           }
@@ -1262,7 +1204,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       // Looks that found nothing yet leave no trace in the conversation: a long watch would push the rest of it out.
       const onlyWatched = waited && watching && note.startsWith('YOUR OWN LOOK') && lines.every((line) => /^(?:title|wait|look)\b/iu.test(line));
       if (!onlyWatched) brain!.remember(note, lines.join('\n'));
-      options.trace?.({ what: 'answered', firstMs, ...(hard ? { planner: true } : {}), lines, ...(results.length ? { results } : {}) });
+      options.trace?.({ what: 'answered', firstMs, lines, ...(results.length ? { results } : {}) });
       note = results.length ? `RESULT ${results.join('; ')}` : '';
 
       if (halted) {
@@ -1355,7 +1297,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       }
       const soFar = tally(did);
       /** Several different steps of something done over and over may well end where they began. */
-      const circled = ROUNDS.test(lastSaid) && !results.length && new Set(lines.filter((line) => /^(?:click|double|key|scroll)\b/iu.test(line))).size > 1;
+      const circled = !results.length && new Set(lines.filter((line) => /^(?:click|double|key|scroll)\b/iu.test(line))).size > 1;
       const kept = { tries, still, been: [...been], note };
       const until = performance.now() + SETTLE_MS + STILL_MS;
       const weigh = (after: Seen) => {
@@ -1363,22 +1305,16 @@ export function createLiveSession(options: LiveSessionOptions) {
       been = [...kept.been];
       const quiet = !circled && sameView(before, after);
       // Back where it was before: a menu opened and closed again is not a step forward.
-      const back = !quiet && !picked && !ROUNDS.test(lastSaid) && been.some((old) => sameView(old, after));
+      const back = !quiet && been.some((old) => sameView(old, after));
       if (!been.some((old) => sameView(old, before))) been.push(before);
-      if ((picked && !results.length)) tries = 0;
-      else if (tool) tries = 0;
-      else if (results.length || (pressed && (quiet || back))) tries++;
+      if (results.length || (pressed && quiet)) tries++;
       else if (!quiet) tries = 0;
-      if (picked && !results.length) {
-        still = 0;
-        // Its menu closes and the app looks as it did before: only this says that the tool is on.
-        note = `RESULT "${picked}" is on now, though the screen may not show it. Don't look for it again. Unless the picture offers choices for it, draw now, inside the app's window: a pen that makes lines wants one bare click @x,y for each corner, in order, and then key Return (a drag there only bends one point; after Return the pen is put away, so for the next line open its menu and pick it again, by themselves, before any corner); a freehand brush wants a drag. No key Escape before the drawing is finished: it puts the tool away. Their latest words: "${lastSaid.slice(-300)}".`;
-      } else if (quiet) {
+      if (quiet) {
         still++;
         const last = lines.findLast((line) => /^(?:click|right) \d+/iu.test(line));
         const quietOne = last ? before.scene.controls[Number(/\d+/u.exec(last)![0]) - 1] : undefined;
         if (quietOne) deaf.add(nameFor(before.scene, quietOne));
-        note = [note, 'RESULT nothing in the app changed'].filter(Boolean).join('\n');
+        note = [note, 'RESULT the app looks the same as before. A tool you just picked may be on without showing it: then use it. Otherwise that did nothing'].filter(Boolean).join('\n');
         if (still >= MAX_STILL) note += '. Tell them what is in the way.';
       } else {
         still = 0;
@@ -1388,11 +1324,11 @@ export function createLiveSession(options: LiveSessionOptions) {
           .join('; ')
           .slice(0, 400);
         note ||= back
-          ? `RESULT after ${done} the app looks the way it did earlier: that did not get you further.`
-          : `RESULT the screen changed after: ${done}. Done so far since they spoke: ${soFar}. Check in the picture that what they asked for really happened: if it did, only done; if it did not, do it another way or say what is in the way. Their latest words: "${lastSaid.slice(-300)}". If that is all those asked, done; anything from before them is over. Never do it again for the same request. Otherwise go on with the rest of it.${/(?:click @[\d.]+,[\d.]+; ){2,}key (?:return|enter)$/iu.test(done) ? ' That drawing is finished and its tool is off again: pick the tool anew before drawing anything else.' : ''}${DRAWING.test(done) || /\btool\b/iu.test(done) ? ' A tool you picked stays on, often with only a small hint to show for it: read the hint, then use the tool on the canvas. If the hint says to click for lines, it wants one bare click @x,y for each corner, in order, and then key Return: a drag there only bends one point. A freehand brush wants a drag. key Escape puts the tool away: only when the drawing is finished.' : ''}`;
+          ? `RESULT after ${done} the app looks the way it did at an earlier step. Done so far since they spoke: ${soFar}. If they asked for going back and forth, count and go on; if not, that led nowhere: go another way. Their latest words: "${lastSaid.slice(-300)}".`
+          : `RESULT the screen changed after: ${done}. Done so far since they spoke: ${soFar}. Check in the picture that what they asked for really happened: if it did, only done; if it did not, do it another way or say what is in the way. Their latest words: "${lastSaid.slice(-300)}". If that is all those asked, done; anything from before them is over. Never do it again for the same request. Otherwise go on with the rest of it.`;
       }
-      if (tries >= MAX_TRIES_PLANNED) note += '\nThat is several tries that got nowhere. Stop: ask them, saying in a few plain words what you were after and what you see instead. No more presses.';
-      else if (tries >= MAX_TRIES) note += '\nThat got nowhere twice. Go about it in a different way now: another tool, a menu item, a key or a command.';
+      if (tries >= MAX_TRIES) note += '\nThat is several tries that got nowhere. Stop: ask them, saying in a few plain words what you were after and what you see instead. No more presses.';
+      else if (tries >= 2) note += '\nThat got nowhere twice. Go about it in a different way now: another tool, a menu item, a key or a command.';
       };
       weigh(await glimpse(before, typed));
       if (still > MAX_STILL) {
@@ -1557,7 +1493,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         .then((view) => {
           if (signal.aborted || working || !brain) return;
           ahead?.abort.abort();
-          ahead = { text, seen: view, abort, sure, told: !!before, ran: null, running: null, taken: false, answer: replay(brain.answer(`HEARD "${text}"${before ? doneAlready(before.line) : ''}`, view.scene, view.shot?.picture, signal, PLANNED.test(text))) };
+          ahead = { text, seen: view, abort, sure, told: !!before, ran: null, running: null, taken: false, answer: replay(brain.answer(`HEARD "${text}"${before ? doneAlready(before.line) : ''}`, view.scene, view.shot?.picture, signal)) };
           sent('ahead', view);
           if (sure) headStart(ahead);
         })

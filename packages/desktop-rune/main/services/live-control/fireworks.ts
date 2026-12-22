@@ -2,16 +2,13 @@ import type { Complete, Message } from './brain.js';
 
 const URL = 'https://api.fireworks.ai/inference/v1/chat/completions';
 const MODEL = 'accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast';
-/** For work that takes a plan and for getting unstuck: slower, and it sees and thinks further. */
-const PLANNER = process.env.RUNE_LIVE_PLANNER || 'accounts/fireworks/routers/kimi-k3p1-pro-ultrafast';
 const FIRST_BYTE_MS = 9_000;
 /** How long the first try gets before it is asked again. */
 const AGAIN_MS = 3_000;
 /** Room for the thinking a picture takes as well as the answer: cut short, there is no answer at all. */
-const MAX_TOKENS = 2_400;
+const MAX_TOKENS = 8_000;
 /** Now and then it thinks in circles and never answers. Past this many characters of thinking it is asked again to just answer. */
-const MAX_THOUGHT = 2_200;
-const PLAN = { again: 12_000, first: 25_000, tokens: 6_000, thought: 14_000 };
+const MAX_THOUGHT = 4_000;
 
 export class FireworksError extends Error {
   constructor(message: string) {
@@ -45,29 +42,15 @@ const wire = ({ role, text, picture }: Message) => ({
 export function fireworks(readKey: () => string | undefined): Complete {
   const affinity = crypto.randomUUID();
   /** A request that hangs is asked again soon: nearly every answer has begun long before that. */
-  async function* asked(messages: Message[], effort: 'low' | 'none', signal: AbortSignal, hard = false): AsyncGenerator<string> {
+  async function* asked(messages: Message[], effort: 'low' | 'none', signal: AbortSignal): AsyncGenerator<string> {
     try {
-      yield* ask(messages, effort, signal, hard ? PLAN.again : AGAIN_MS, hard);
+      yield* ask(messages, effort, signal, AGAIN_MS);
     } catch (error) {
       if (!(error instanceof Hung)) throw error;
-      yield* ask(messages, effort, signal, hard ? PLAN.first : FIRST_BYTE_MS, hard);
+      yield* ask(messages, effort, signal, FIRST_BYTE_MS);
     }
   }
-  return async function* (messages, signal, hard) {
-    if (hard) {
-      let said = false;
-      try {
-        for await (const piece of asked(messages, 'low', signal, true)) {
-          said ||= piece.trim() !== '';
-          yield piece;
-        }
-      } catch (error) {
-        signal.throwIfAborted();
-        // Half an answer can't be started over. Before that, the quick one takes over.
-        if (said) throw error;
-      }
-      if (said) return;
-    }
+  return async function* (messages, signal) {
     for (const effort of ['low', 'none'] as const) {
       let said = false;
       for await (const piece of asked(messages, effort, signal)) {
@@ -78,7 +61,7 @@ export function fireworks(readKey: () => string | undefined): Complete {
     }
   };
 
-  async function* ask(messages: Message[], effort: 'low' | 'none', signal: AbortSignal, patience: number, hard = false): AsyncGenerator<string> {
+  async function* ask(messages: Message[], effort: 'low' | 'none', signal: AbortSignal, patience: number): AsyncGenerator<string> {
     const key = readKey();
     if (!key) throw new FireworksError('Add a Fireworks key to use Live control.');
     const slow = new AbortController();
@@ -91,10 +74,10 @@ export function fireworks(readKey: () => string | undefined): Complete {
         signal: AbortSignal.any([signal, slow.signal]),
         headers: { 'content-type': 'application/json', authorization: `Bearer ${key}`, 'x-session-affinity': affinity },
         body: JSON.stringify({
-          model: hard ? PLANNER : MODEL,
+          model: MODEL,
           messages: messages.map(wire),
           reasoning_effort: effort,
-          max_tokens: hard ? PLAN.tokens : MAX_TOKENS,
+          max_tokens: MAX_TOKENS,
           temperature: 0,
           stream: true,
         }),
@@ -127,7 +110,7 @@ export function fireworks(readKey: () => string | undefined): Complete {
         const delta = (JSON.parse(data) as { choices?: Array<{ delta?: { content?: string | null; reasoning_content?: string | null } }> }).choices?.[0]?.delta;
         thought += delta?.reasoning_content?.length ?? 0;
         // Leaving the loop closes the stream.
-        if (!said && thought > (hard ? PLAN.thought : MAX_THOUGHT)) return;
+        if (!said && thought > MAX_THOUGHT) return;
         const piece = delta?.content;
         if (piece) {
           said ||= piece.trim() !== '';

@@ -57,7 +57,7 @@ const WITH_YES = /^(?:ahead|for|it|that|this|please|now|thanks|thank|you|stella|
 export const repeats = (kind: string): boolean => /^(?:delete|erase|remove|discard|trash|eliminar|borrar|supprimer|löschen|elimina|excluir|apagar|удалить|削除|删除|刪除|삭제)$/iu.test(kind);
 
 /** The kind of thing an action is, so a yes to "Send it to Andrew?" covers the Send button and nothing else. */
-export const kindOf = (action: string): string | null => FINAL.exec(action)?.[0].toLowerCase() ?? (/\brun(?:ning)?\b/iu.test(action) ? 'run' : /\b(?:quit|close)\b/iu.test(action) ? 'quit' : null);
+export const kindOf = (action: string): string | null => FINAL.exec(action)?.[0].toLowerCase() ?? (/\brun(?:ning)?\b/iu.test(action) ? 'run' : null);
 
 /**
  * Whether what was said is a yes to a question just asked, and only that. The microphone is open, so whatever else is
