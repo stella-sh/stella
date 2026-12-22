@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLock};
@@ -26,8 +26,14 @@ const LISTS: usize = 96 << 20;
 const REST: Duration = Duration::from_secs(5);
 /// What a worker may hold before the system refuses it more.
 const MEMORY: u64 = 3 << 30;
-const HEAD_MAX: usize = 64 << 20;
-const BODY_MAX: usize = 1 << 30;
+const HEAD_MAX: usize = 8 << 20;
+/// A file given as bytes, and what comes back for one question.
+const FILE_MAX: usize = 1 << 30;
+const ANSWER_MAX: usize = 256 << 20;
+/// What the window lays out, whatever the file or its worker says: this many pages, each between a point and this.
+const PAGES_MAX: usize = 100_000;
+const SIDE_MAX: f32 = 1e6;
+const LETTER: Size = Size::new(612.0, 792.0);
 const PATIENCE: Duration = Duration::from_secs(30);
 /// The window's thread draws frames: it waits this long for what a pointer needs, then goes without.
 const GLANCE: Duration = Duration::from_millis(250);
@@ -52,12 +58,12 @@ fn send(w: &mut impl Write, head: &Value, body: &[u8]) -> io::Result<()> {
     w.flush()
 }
 
-fn receive(r: &mut impl Read) -> io::Result<Frame> {
+fn receive(r: &mut impl Read, body_max: usize) -> io::Result<Frame> {
     let mut sizes = [0; 8];
     r.read_exact(&mut sizes)?;
     let size = |at: usize| u32::from_le_bytes([sizes[at], sizes[at + 1], sizes[at + 2], sizes[at + 3]]) as usize;
     let (head, body) = (size(0), size(4));
-    if head > HEAD_MAX || body > BODY_MAX {
+    if head > HEAD_MAX || body > body_max {
         return Err(io::Error::other("PDF frame too large"));
     }
     let mut text = vec![0; head];
@@ -70,8 +76,12 @@ fn receive(r: &mut impl Read) -> io::Result<Frame> {
     Ok((serde_json::from_slice(&text)?, bytes))
 }
 
+/// Every number that crosses is one the window can measure with.
+fn finite(v: f32) -> f32 {
+    if v.is_finite() { v.clamp(-1e7, 1e7) } else { 0.0 }
+}
 fn num(v: &Value, key: &str) -> f32 {
-    v.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32
+    finite(v.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32)
 }
 fn index(v: &Value, key: &str) -> usize {
     v.get(key).and_then(Value::as_u64).unwrap_or(0) as usize
@@ -80,16 +90,19 @@ fn flag(v: &Value, key: &str) -> bool {
     v.get(key).and_then(Value::as_bool).unwrap_or(false)
 }
 fn floats<const N: usize>(v: &Value, key: &str) -> [f32; N] {
-    std::array::from_fn(|i| v.get(key).and_then(|a| a.get(i)).and_then(Value::as_f64).unwrap_or(0.0) as f32)
+    std::array::from_fn(|i| finite(v.get(key).and_then(|a| a.get(i)).and_then(Value::as_f64).unwrap_or(0.0) as f32))
 }
 fn floats_from(body: &[u8]) -> impl Iterator<Item = f32> + '_ {
-    body.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b))
+    body.as_chunks::<4>().0.iter().map(|b| finite(f32::from_le_bytes(*b)))
 }
 fn flat(sizes: &[Size]) -> Vec<u8> {
     sizes.iter().flat_map(|s| [s.w, s.h]).flat_map(f32::to_le_bytes).collect()
 }
 fn sizes_from(body: &[u8]) -> Vec<Size> {
-    floats_from(body).collect::<Vec<_>>().as_chunks::<2>().0.iter().map(|s| Size::new(s[0], s[1])).collect()
+    floats_from(body).collect::<Vec<_>>().as_chunks::<2>().0.iter().map(|s| if s.iter().all(|v| (1.0..=SIDE_MAX).contains(v)) { Size::new(s[0], s[1]) } else { LETTER }).collect()
+}
+fn top(v: &Value) -> Option<f32> {
+    v.get("top").and_then(Value::as_f64).map(|t| finite(t as f32))
 }
 
 fn error_head(e: &Error) -> Value {
@@ -135,7 +148,7 @@ fn link_from(v: &Value) -> Option<PageLink> {
             _ => NamedAction::GoForward,
         })
     } else {
-        LinkTarget::Page { page: index(to, "page"), top: to.get("top").and_then(Value::as_f64).map(|t| t as f32) }
+        LinkTarget::Page { page: index(to, "page"), top: top(to) }
     };
     Some(PageLink { rect: floats(v, "rect"), target, next: Vec::new() })
 }
@@ -175,7 +188,7 @@ fn content_from(head: &Value, mut body: &[u8]) -> Option<PageContent> {
         let (text, rest) = b.split_at_checked(len)?;
         *b = rest;
         let text = String::from_utf8_lossy(text).into_owned();
-        let (quad, size, [flags], mcid) = (quad(b)?, f32::from_le_bytes(take(b)?), take::<1>(b)?, i32::from_le_bytes(take(b)?));
+        let (quad, size, [flags], mcid) = (quad(b)?, finite(f32::from_le_bytes(take(b)?)), take::<1>(b)?, i32::from_le_bytes(take(b)?));
         c.glyphs.push(RawGlyph { text, quad, size, invisible: flags & INVISIBLE != 0, covered: flags & COVERED != 0, mcid: (mcid >= 0).then_some(mcid), ..Default::default() });
     }
     for _ in 0..index(head, "images") {
@@ -208,7 +221,7 @@ pub fn run() -> i32 {
     confine::before_reading();
     let mut input = io::stdin().lock();
     let out = Arc::new(Mutex::new(io::stdout()));
-    let Ok((ask, bytes)) = receive(&mut input) else { return 1 };
+    let Ok((ask, bytes)) = receive(&mut input, FILE_MAX) else { return 1 };
     let password = ask.get("password").and_then(Value::as_str);
     let opened = match ask.get("path").and_then(Value::as_str) {
         Some(path) => Document::open_with_password(path, password),
@@ -254,7 +267,7 @@ pub fn run() -> i32 {
     let drawing = lane(std::thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 8)));
     // Apart from the drawing, so a page's text and links don't wait for tiles.
     let reading = lane(2);
-    while let Ok((ask, _)) = receive(&mut input) {
+    while let Ok((ask, _)) = receive(&mut input, 0) {
         asked.fetch_add(1, Ordering::Relaxed);
         let id = ask.get("id").and_then(Value::as_u64).unwrap_or(0);
         let op = ask.get("op").and_then(Value::as_str);
@@ -331,24 +344,38 @@ fn glancing() -> bool {
     WINDOW.get() == Some(&std::thread::current().id())
 }
 
+/// What a worker still owes an answer to, and when it last gave one (or was asked with nothing owed).
+struct Pulse {
+    owed: u64,
+    since: Instant,
+}
+
 struct Worker {
-    child: Mutex<Child>,
-    input: Mutex<ChildStdin>,
+    child: Arc<Mutex<Child>>,
+    /// To the thread that writes to it: a pipe a stuck worker has let fill up holds up no one else.
+    input: Sender<Value>,
     waiting: Arc<Mutex<Option<HashMap<u64, Sender<Frame>>>>>,
+    pulse: Arc<Mutex<Pulse>>,
     next: AtomicU64,
     _held: confine::Held,
 }
 
 impl Worker {
+    /// Its answers thread then sees the pipe close and reaps it, and holds the child only while doing that.
     fn stop(&self) {
-        let _ = lock(&self.child).kill();
+        if let Ok(mut child) = self.child.try_lock() {
+            let _ = child.kill();
+        }
+    }
+    /// How long it has said nothing while it owes an answer. Counts what was cancelled, which it answers too.
+    fn silence(&self) -> Duration {
+        let pulse = lock(&self.pulse);
+        if pulse.owed == 0 { Duration::ZERO } else { pulse.since.elapsed() }
     }
 }
 impl Drop for Worker {
     fn drop(&mut self) {
-        let child = self.child.get_mut().unwrap_or_else(|e| e.into_inner());
-        let _ = child.kill();
-        let _ = child.wait();
+        self.stop();
     }
 }
 
@@ -360,10 +387,14 @@ struct Remote {
     turns: RwLock<()>,
     bad: Mutex<Vec<usize>>,
     links: Mutex<HashMap<usize, Vec<PageLink>>>,
-    opening: Value,
+    opening: Frame,
+    pages: usize,
     first: Size,
     sizes: OnceLock<Vec<Size>>,
 }
+
+/// Files a new worker found changed since they were opened, for the window to open again.
+pub static CHANGED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 fn lost(what: &str) -> Error {
     Error::new(ErrorKind::Render, what)
@@ -381,21 +412,33 @@ fn start(source: &Source, password: Option<&str>) -> Result<(Worker, Frame)> {
         let _ = child.wait();
         failed(e)
     })?;
-    let (Some(input), Some(mut output)) = (child.stdin.take(), child.stdout.take()) else { return Err(lost("no pipe")) };
-    let worker = Worker { child: Mutex::new(child), input: Mutex::new(input), waiting: Arc::new(Mutex::new(Some(HashMap::new()))), next: AtomicU64::new(1), _held: held };
+    let (Some(mut pipe), Some(mut output)) = (child.stdin.take(), child.stdout.take()) else { return Err(lost("no pipe")) };
+    let (input, asks) = mpsc::channel::<Value>();
+    let worker = Worker {
+        child: Arc::new(Mutex::new(child)),
+        input,
+        waiting: Arc::new(Mutex::new(Some(HashMap::new()))),
+        pulse: Arc::new(Mutex::new(Pulse { owed: 0, since: Instant::now() })),
+        next: AtomicU64::new(1),
+        _held: held,
+    };
     let ask = json!({ "path": match source { Source::Path(p) => Some(p.to_string_lossy()), Source::Bytes(_) => None }, "password": password });
-    let bytes: &[u8] = match source {
-        Source::Bytes(b) => b,
-        Source::Path(_) => &[],
+    let bytes: Arc<[u8]> = match source {
+        Source::Bytes(b) => b.clone(),
+        Source::Path(_) => Arc::default(),
     };
     let (opened, wait) = mpsc::channel();
-    let waiting = worker.waiting.clone();
+    let (waiting, pulse, child) = (worker.waiting.clone(), worker.pulse.clone(), worker.child.clone());
     std::thread::Builder::new()
         .name("pdf-answers".into())
         .spawn(move || {
-            if let Ok(frame) = receive(&mut output) {
+            if let Ok(frame) = receive(&mut output, ANSWER_MAX) {
                 let _ = opened.send(frame);
-                while let Ok(frame) = receive(&mut output) {
+                while let Ok(frame) = receive(&mut output, ANSWER_MAX) {
+                    {
+                        let mut pulse = lock(&pulse);
+                        *pulse = Pulse { owed: pulse.owed.saturating_sub(1), since: Instant::now() };
+                    }
                     let id = frame.0.get("id").and_then(Value::as_u64).unwrap_or(0);
                     let to = lock(&waiting).as_mut().and_then(|w| w.remove(&id));
                     if let Some(to) = to {
@@ -404,28 +447,43 @@ fn start(source: &Source, password: Option<&str>) -> Result<(Worker, Frame)> {
                 }
             }
             lock(&waiting).take();
+            drop((opened, output));
+            let mut child = lock(&child);
+            let _ = child.kill();
+            let _ = child.wait();
+        })
+        .map_err(failed)?;
+    std::thread::Builder::new()
+        .name("pdf-asks".into())
+        .spawn(move || {
+            let mut sent = send(&mut pipe, &ask, &bytes);
+            drop(bytes);
+            while sent.is_ok() {
+                let Ok(ask) = asks.recv() else { return };
+                sent = send(&mut pipe, &ask, &[]);
+            }
         })
         .map_err(failed)?;
     let unreadable = || Error::new(ErrorKind::InvalidPdf, "this file can't be read");
-    send(&mut *lock(&worker.input), &ask, bytes).map_err(|_| unreadable())?;
     let frame = wait.recv_timeout(PATIENCE).map_err(|_| unreadable())?;
     match error_from(&frame.0) {
         Some(e) => Err(e),
+        None if index(&frame.0, "pages") == 0 => Err(unreadable()),
         None => Ok((worker, frame)),
     }
 }
 
 pub fn open(source: Source, password: Option<String>) -> Result<Document> {
-    let (worker, (opening, body)) = start(&source, password.as_deref())?;
-    let mut read = sizes_from(&body);
-    let first = read.first().copied().unwrap_or_default();
-    let pages = index(&opening, "pages");
+    let (worker, opening) = start(&source, password.as_deref())?;
+    let mut read = sizes_from(&opening.1);
+    let first = read.first().copied().unwrap_or(LETTER);
+    let pages = index(&opening.0, "pages").min(PAGES_MAX);
     let sizes = OnceLock::new();
-    if flag(&opening, "known") {
+    if flag(&opening.0, "known") {
         read.resize(pages, first);
         let _ = sizes.set(read);
     }
-    Ok(Document::from_backend(Box::new(Remote { source, password, worker: Mutex::new((Some(Arc::new(worker)), 0)), turns: RwLock::default(), bad: Mutex::default(), links: Mutex::default(), opening, first, sizes })))
+    Ok(Document::from_backend(Box::new(Remote { source, password, worker: Mutex::new((Some(Arc::new(worker)), 0)), turns: RwLock::default(), bad: Mutex::default(), links: Mutex::default(), opening, pages, first, sizes })))
 }
 
 enum Outcome {
@@ -443,7 +501,16 @@ impl Remote {
         if slot.1 >= LOSSES {
             return Err(lost("this PDF keeps ending its reader"));
         }
-        let worker = Arc::new(start(&self.source, self.password.as_deref())?.0);
+        let (worker, opening) = start(&self.source, self.password.as_deref()).inspect_err(|_| slot.1 += 1)?;
+        if opening != self.opening {
+            slot.1 = LOSSES;
+            if let Source::Path(path) = &self.source {
+                lock(&CHANGED).push(path.clone());
+                crate::windows::wake_all();
+            }
+            return Err(lost("this PDF has changed"));
+        }
+        let worker = Arc::new(worker);
         slot.0 = Some(worker.clone());
         Ok(worker)
     }
@@ -459,6 +526,9 @@ impl Remote {
     fn once(&self, ask: &Value, cancel: Option<&CancelToken>) -> Result<Outcome> {
         let glance = glancing();
         let worker = if glance { self.worker.try_lock().ok().and_then(|w| w.0.clone()).ok_or_else(|| lost("busy"))? } else { self.worker()? };
+        if glance && worker.silence() >= GLANCE {
+            return Err(lost("busy"));
+        }
         let id = worker.next.fetch_add(1, Ordering::Relaxed);
         let (to, wait) = mpsc::channel();
         match lock(&worker.waiting).as_mut() {
@@ -470,7 +540,11 @@ impl Remote {
         };
         let mut ask = ask.clone();
         ask["id"] = json!(id);
-        if send(&mut *lock(&worker.input), &ask, &[]).is_err() {
+        {
+            let mut pulse = lock(&worker.pulse);
+            *pulse = Pulse { owed: pulse.owed + 1, since: if pulse.owed == 0 { Instant::now() } else { pulse.since } };
+        }
+        if worker.input.send(ask).is_err() {
             self.drop_worker(&worker);
             return Ok(Outcome::Lost);
         }
@@ -482,16 +556,16 @@ impl Remote {
                 Err(RecvTimeoutError::Timeout) if glance => return Err(lost("busy")),
                 Err(RecvTimeoutError::Timeout) => {}
             }
+            if asked.elapsed() >= PATIENCE || worker.silence() >= PATIENCE {
+                worker.stop();
+                break;
+            }
             if cancel.is_some_and(CancelToken::is_cancelled) {
                 if let Some(waiting) = lock(&worker.waiting).as_mut() {
                     waiting.remove(&id);
                 }
-                let _ = send(&mut *lock(&worker.input), &json!({ "op": "cancel", "id": id }), &[]);
+                let _ = worker.input.send(json!({ "op": "cancel", "id": id }));
                 return Ok(Outcome::Cancelled);
-            }
-            if asked.elapsed() >= PATIENCE {
-                worker.stop();
-                break;
             }
         }
         self.drop_worker(&worker);
@@ -533,7 +607,7 @@ impl Backend for Remote {
         "hayro"
     }
     fn page_count(&self) -> usize {
-        index(&self.opening, "pages")
+        self.pages
     }
     fn page_size(&self, page: usize) -> Result<Size> {
         if let Some(sizes) = self.sizes.get() {
@@ -546,6 +620,10 @@ impl Backend for Remote {
         sizes_from(&body).first().copied().ok_or_else(|| Error::page(page, self.page_count()))
     }
     fn page_sizes(&self) -> Vec<Size> {
+        // Another thread may be asking, which the window's never waits for.
+        if glancing() {
+            return self.sizes.get().cloned().unwrap_or_else(|| vec![self.first; self.pages]);
+        }
         self.sizes
             .get_or_init(|| {
                 let mut read = self.ask(json!({ "op": "sizes" }), None, None).map(|(_, body)| sizes_from(&body)).unwrap_or_default();
@@ -558,15 +636,15 @@ impl Backend for Remote {
         self.sizes.get().is_some()
     }
     fn info(&self) -> DocInfo {
-        let text = |key: &str| self.opening.get(key).and_then(Value::as_str).map(str::to_owned);
-        DocInfo { title: text("title"), encrypted: flag(&self.opening, "encrypted"), page_layout: text("layout"), direction: text("direction"), ..Default::default() }
+        let text = |key: &str| self.opening.0.get(key).and_then(Value::as_str).map(str::to_owned);
+        DocInfo { title: text("title"), encrypted: flag(&self.opening.0, "encrypted"), page_layout: text("layout"), direction: text("direction"), ..Default::default() }
     }
     fn outline(&self) -> Vec<reader_rune_view::reader_core::OutlineItem> {
         Vec::new()
     }
     fn resolve_named_dest(&self, name: &str) -> Option<(usize, Option<f32>)> {
         let (head, _) = self.ask(json!({ "op": "dest", "name": name }), None, None).ok()?;
-        Some((head.get("page")?.as_u64()? as usize, head.get("top").and_then(Value::as_f64).map(|t| t as f32)))
+        Some((head.get("page")?.as_u64()? as usize, top(&head))).filter(|to| to.0 < self.pages)
     }
     fn links(&self, page: usize) -> Vec<PageLink> {
         if let Some(links) = lock(&self.links).get(&page) {
@@ -590,7 +668,7 @@ impl Rasterizer for Remote {
     fn render(&self, req: &RenderRequest, cancel: &CancelToken) -> Result<Bitmap> {
         let (head, data) = self.ask(request_head(req), Some(req.page), Some(cancel))?;
         let (width, height) = (index(&head, "w"), index(&head, "h"));
-        if width > u16::MAX as usize || height > u16::MAX as usize || data.len() != width * height * 4 {
+        if width == 0 || height == 0 || width > u16::MAX as usize || height > u16::MAX as usize || data.len() != width * height * 4 {
             return Err(lost("the page came back the wrong size"));
         }
         let [a, b, c, d, e, f] = floats(&head, "map");
@@ -633,14 +711,29 @@ mod confine {
         #[cfg(target_arch = "x86_64")]
         filter.extend([ins(BPF_JMP | BPF_JGE | BPF_K, 0x4000_0000, 0, 1), ret(SECCOMP_RET_ERRNO | EPERM as u32)]);
         #[cfg(target_arch = "x86_64")]
-        const BY_PATH: &[i64] = &[SYS_chmod, SYS_chown, SYS_lchown, SYS_utime, SYS_utimes, SYS_futimesat];
+        const BY_PATH: &[i64] = &[SYS_chmod, SYS_chown, SYS_lchown, SYS_utime, SYS_utimes, SYS_futimesat, SYS_creat, SYS_mkdir, SYS_rmdir, SYS_unlink, SYS_rename, SYS_link, SYS_symlink, SYS_mknod];
         #[cfg(target_arch = "aarch64")]
         const BY_PATH: &[i64] = &[];
-        // Changes to a file that Landlock's first version lets through.
-        let changes = [SYS_truncate, SYS_fchmod, SYS_fchmodat, SYS_fchown, SYS_fchownat, SYS_utimensat, SYS_setxattr, SYS_lsetxattr, SYS_removexattr, SYS_lremovexattr];
+        // Kernels without Landlock, and what its first version lets through.
+        let changes = [SYS_mkdirat, SYS_unlinkat, SYS_renameat, SYS_renameat2, SYS_linkat, SYS_symlinkat, SYS_mknodat, SYS_truncate, SYS_fchmod, SYS_fchmodat, SYS_fchown, SYS_fchownat, SYS_utimensat, SYS_setxattr, SYS_lsetxattr, SYS_removexattr, SYS_lremovexattr];
         let reach = [SYS_socket, SYS_connect, SYS_execve, SYS_execveat, SYS_ptrace, SYS_process_vm_readv, SYS_process_vm_writev, SYS_kill, SYS_tkill, SYS_pidfd_open, SYS_bpf, SYS_io_uring_setup, SYS_mount, SYS_unshare, SYS_setns, SYS_keyctl];
         for &nr in reach.iter().chain(&changes).chain(BY_PATH) {
             filter.extend([ins(BPF_JMP | BPF_JEQ | BPF_K, nr as u32, 0, 1), ret(SECCOMP_RET_ERRNO | EPERM as u32)]);
+        }
+        // openat2 keeps its flags where a filter can't read them, and calls newer than these would go unjudged.
+        filter.extend([ins(BPF_JMP | BPF_JEQ | BPF_K, SYS_openat2 as u32, 1, 0), ins(BPF_JMP | BPF_JGE | BPF_K, 450, 0, 1), ret(SECCOMP_RET_ERRNO | ENOSYS as u32)]);
+        #[cfg(target_arch = "x86_64")]
+        const OPENS: &[(i64, u32)] = &[(SYS_openat, 2), (SYS_open, 1)];
+        #[cfg(target_arch = "aarch64")]
+        const OPENS: &[(i64, u32)] = &[(SYS_openat, 2)];
+        for &(nr, flags) in OPENS {
+            filter.extend([
+                ins(BPF_JMP | BPF_JEQ | BPF_K, nr as u32, 0, 4),
+                ins(BPF_LD | BPF_W | BPF_ABS, 16 + 8 * flags, 0, 0),
+                ins(BPF_JMP | BPF_JSET | BPF_K, (O_ACCMODE | O_CREAT | O_TRUNC) as u32, 0, 1),
+                ret(SECCOMP_RET_ERRNO | EACCES as u32),
+                ret(SECCOMP_RET_ALLOW),
+            ]);
         }
         filter.push(ret(SECCOMP_RET_ALLOW));
         let program = sock_fprog { len: filter.len() as u16, filter: filter.as_mut_ptr() };
@@ -657,7 +750,9 @@ mod confine {
                 syscall(SYS_landlock_restrict_self, rules, 0u32);
                 close(rules as i32);
             }
-            syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0u32, &program);
+            if syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0u32, &program) != 0 {
+                exit(1);
+            }
         }
     }
 
@@ -666,6 +761,21 @@ mod confine {
         unsafe extern "C" {
             fn sandbox_init(profile: *const libc::c_char, flags: u64, error: *mut *mut libc::c_char) -> i32;
             fn sandbox_check(pid: libc::pid_t, operation: *const libc::c_char, filter: i32, ...) -> i32;
+        }
+        // The sandbox refuses only what is opened after it: what the window's process had open came along, and is closed.
+        let mut open = [libc::proc_fdinfo { proc_fd: -1, proc_fdtype: 0 }; 256];
+        loop {
+            // SAFETY: fills at most the size given with whole records about this process.
+            let bytes = unsafe { libc::proc_pidinfo(libc::getpid(), libc::PROC_PIDLISTFDS, 0, open.as_mut_ptr().cast(), size_of_val(&open) as i32) };
+            let count = usize::try_from(bytes).unwrap_or(0) / size_of::<libc::proc_fdinfo>();
+            let inherited: Vec<i32> = open[..count].iter().map(|x| x.proc_fd).filter(|&fd| fd > 2).collect();
+            for &fd in &inherited {
+                // SAFETY: before this process opened anything of its own.
+                unsafe { libc::close(fd) };
+            }
+            if count < open.len() || inherited.is_empty() {
+                break;
+            }
         }
         let mut error = std::ptr::null_mut();
         // System services would still do these for it: Launch Services starts programs, cfprefsd writes preferences.
