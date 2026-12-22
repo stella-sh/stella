@@ -1,6 +1,7 @@
 // What each inline view (InlineView.tsx) last drew, kept across launches: its height and, for a view tree, the tree
 // itself. A chat that opens again (a relaunch, a resume, a catch-up) draws its widgets at once, at their size, from
 // here while their runs start again, so nothing stands in for them and nothing jumps when they land.
+import { viewSourceHash } from "@stella/views/paths";
 import type { ViewChild } from "@stella/views/protocol";
 
 const STORAGE_KEY = "stella-inline-views";
@@ -21,7 +22,13 @@ type Entry = {
   tree?: ViewChild;
   /** Whether `tree` was drawn in the dark theme. */
   dark?: boolean;
+  /** The width `tree` was drawn for. */
+  w?: number;
+  /** Which source drew `tree`. */
+  s?: string;
 };
+
+export type InlineProblem = { phase: string; message: string; line?: number };
 
 let entries: Map<string, Entry> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -91,7 +98,7 @@ function update(path: string, change: Partial<Entry>): void {
   const map = load();
   const was = map.get(path);
   const next = { ...was, ...change };
-  if (was && was.h === next.h && was.c === next.c && was.tree === next.tree && was.dark === next.dark) return;
+  if (was && was.h === next.h && was.c === next.c && was.tree === next.tree && was.dark === next.dark && was.w === next.w && was.s === next.s) return;
   map.delete(path);
   map.set(path, next);
   if (map.size > ENTRIES_MAX) map.delete(map.keys().next().value!);
@@ -104,8 +111,26 @@ export function rememberedTree(path: string, dark: boolean): ViewChild | null {
   return entry?.tree && entry.dark === dark ? entry.tree : null;
 }
 
-export function rememberTree(path: string, tree: ViewChild, dark: boolean): void {
-  update(path, { tree, dark });
+/** The tree this source drew at this width and in this theme, when that is what was last drawn. */
+export function drawnTree(path: string, source: string, dark: boolean, w: number): ViewChild | null {
+  const entry = load().get(path);
+  return entry?.tree && entry.dark === dark && entry.w === w && entry.s === viewSourceHash(source) ? entry.tree : null;
+}
+
+export function rememberTree(path: string, tree: ViewChild, dark: boolean, w: number, source: string): void {
+  update(path, { tree, dark, w, s: viewSourceHash(source) });
+}
+
+/** Sources that never drew, with why; for this launch only, so a later one tries them again. */
+const problems = new Map<string, { s: string; problem: InlineProblem }>();
+
+export function rememberProblem(path: string, problem: InlineProblem, source: string): void {
+  problems.set(path, { s: viewSourceHash(source), problem });
+}
+
+export function rememberedProblem(path: string, source: string): InlineProblem | null {
+  const known = problems.get(path);
+  return known && known.s === viewSourceHash(source) ? known.problem : null;
 }
 
 /** The height an inline view last drew at. */

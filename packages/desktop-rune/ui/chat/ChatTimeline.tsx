@@ -1,7 +1,7 @@
 import { LookEmptyChat } from "../looks/LookRuntime";
 import { reportCloudReadiness } from "@/features/cloud/cloud-readiness-timing";
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ChatVariantContext, type ChatVariant } from "./chat-text";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { ChatVariantContext, useChatSurfaceLook, type ChatVariant } from "./chat-text";
 import { chatFit } from "./chat-at-end";
 import { onPhone } from "../shell/phone";
 import type { ChatListBinding } from "./use-chat-scroll-management";
@@ -22,6 +22,7 @@ import { fontSize, radius, useTokens } from "../theme";
 import { ChatTimeDivider } from "./ChatTimeDivider";
 import { InlineWorkingIndicator, type InlineIndicatorPhase, type InlineWorkingIndicatorMountProps } from "./InlineWorkingIndicator";
 import { ASSISTANT_RUN_GAP, AssistantMessageRow, UserMessageRow, rowViewPayloads } from "./MessageRow";
+import { useDrawnRows } from "./use-drawn-rows";
 import { UserAskRecordCard } from "./UserAskRecordCard";
 import { panelSurface } from "./surfaces";
 import { isViewFile } from "../views/ViewTabContent";
@@ -404,10 +405,6 @@ function useContinuousKeys(items: readonly TimelineListItem[], enabled: boolean)
   }, [enabled, items]);
 }
 
-function useShownRows(rows: EventRowViewModel[], _conversationId: string | null | undefined) {
-  return { rows, pending: false, olderPending: false, newerPending: false, newerRevealing: false };
-}
-
 /** How soon a refused history request is made again while the chat is short. */
 const SEEK_HISTORY_RETRY_MS = 1_000;
 
@@ -422,7 +419,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   emptyState,
   extraTail,
   historyNotice,
-  indicator,
+  indicator: incomingIndicator,
   list,
   alignItemsAtEnd = false,
   estimatedItemSize = 120,
@@ -434,7 +431,14 @@ export const ChatTimeline = memo(function ChatTimeline({
   const phone = onPhone();
   const settling = useSettledLanding(phone ? settledLandingAt : undefined);
   const tokens = useTokens();
-  const { rows, pending, olderPending, newerPending, newerRevealing } = useShownRows(incomingRows, conversationId);
+  const columnWidthStore = useMemo(() => createColumnWidthStore(), []);
+  const columnWidth = useSyncExternalStore(columnWidthStore.subscribe, columnWidthStore.get);
+  const { assistant: bubble } = useChatSurfaceLook(variant);
+  const { rows, pending, olderPending, newerPending } = useDrawnRows(incomingRows, conversationId, columnWidth > 0 ? Math.round(columnWidth - 2 * bubble.px) : 0, INITIAL_HYDRATE_ROWS);
+  // While a reply waits for its drawings the chat stands as it was, so what was under it goes as the reply comes in.
+  const heldIndicator = useRef(incomingIndicator);
+  if (!newerPending) heldIndicator.current = incomingIndicator;
+  const indicator = heldIndicator.current;
   const hasRows = rows.length > 0;
   useEffect(() => {
     if (hasRows) reportCloudReadiness("cloud.transcript-shown");
@@ -448,7 +452,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   const listItems = useMemo<TimelineListItem[]>(() => {
     const items = buildChatTimelineItems({
       rows,
-      includeWorkingIndicator: Boolean(indicator) && !newerPending,
+      includeWorkingIndicator: Boolean(indicator),
       askRecords,
       olderHidden: Boolean(hasOlderEvents) || pending,
     });
@@ -486,7 +490,7 @@ export const ChatTimeline = memo(function ChatTimeline({
     });
     prevListItemsRef.current = nextById;
     return out;
-  }, [askRecords, hasOlderEvents, indicator, newerPending, pending, phone, rows, tailPulledUp]);
+  }, [askRecords, hasOlderEvents, indicator, pending, phone, rows, tailPulledUp]);
   const rowKeys = useContinuousKeys(listItems, phone);
   const lastMessageId = rows.length > 0 ? rows[rows.length - 1]!.id : null;
   const latestMediaRowId = useMemo(() => {
@@ -558,8 +562,8 @@ export const ChatTimeline = memo(function ChatTimeline({
     const opening = state.opening || isOpeningHistory;
     const joined = messages.length > 0 && messages.at(-1)!.id !== state.known.at(-1);
     state.opening = isOpeningHistory || (opening && !joined);
-    return nextUnseen(state, messages, scrollFlags?.get().isFollowingLatest ?? true, opening || newerRevealing || (jumpingToLatest?.current ?? false));
-  }, [conversationId, isOpeningHistory, jumpingToLatest, listItems, newerRevealing, phone, scrollFlags, seenAt]);
+    return nextUnseen(state, messages, scrollFlags?.get().isFollowingLatest ?? true, opening || (jumpingToLatest?.current ?? false));
+  }, [conversationId, isOpeningHistory, jumpingToLatest, listItems, phone, scrollFlags, seenAt]);
   // A window replaced under a phone's list that kept its place has nothing left to keep it at.
   const letGoOfPlace = list?.letGoOfPlace;
   useLayoutEffect(() => {
@@ -745,7 +749,6 @@ export const ChatTimeline = memo(function ChatTimeline({
     shownIdsRef.current = shownIds;
     rowVisibility.rows(shownIds);
   }, [shownIds, rowVisibility]);
-  const columnWidthStore = useMemo(() => createColumnWidthStore(), []);
   // The rows in view by element key, for a phone noting its place (`rowsInView`): the list's
   // children by index, as `onVisibleRows` counts them.
   const inViewRef = useRef<{ first: number; last: number } | null>(null);
@@ -821,21 +824,32 @@ export const ChatTimeline = memo(function ChatTimeline({
     }, 0);
   }, [surfaceVariant]);
 
-  const onFallbackLayout = useCallback(() => {
-    laidOutRef.current = true;
-    markReady();
-  }, [markReady]);
+  const measureColumn = useCallback(
+    (r: Layout) => {
+      const innerW = Math.max(0, r.w - padding.pl - padding.pr);
+      const colW = columnMaxW !== undefined ? Math.min(innerW, columnMaxW) : innerW;
+      if (colW > 0) columnWidthStore.update(colW);
+    },
+    [columnMaxW, columnWidthStore, padding.pl, padding.pr],
+  );
+  const onFallbackLayout = useCallback(
+    (r: Layout) => {
+      measureColumn(r);
+      if (pending) return;
+      laidOutRef.current = true;
+      markReady();
+    },
+    [markReady, measureColumn, pending],
+  );
 
   const onViewportLayout = useCallback(
     (r: Layout) => {
       viewportTopRef.current = r.y;
-      const innerW = Math.max(0, r.w - padding.pl - padding.pr);
-      const colW = columnMaxW !== undefined ? Math.min(innerW, columnMaxW) : innerW;
-      if (colW > 0) columnWidthStore.update(colW);
+      measureColumn(r);
       laidOutRef.current = true;
       markReady();
     },
-    [columnMaxW, columnWidthStore, markReady, padding.pl, padding.pr],
+    [markReady, measureColumn],
   );
 
   const fallback = (children: ReactNode, status?: { role: "status"; label: string }) => (
@@ -887,6 +901,9 @@ export const ChatTimeline = memo(function ChatTimeline({
       { role: "status", label: t("app.chat.timeline.loadingConversation") },
     );
   }
+
+  // The chat opens on replies whose drawings aren't done: a moment of nothing, then all of it in place.
+  if (pending && rows.length === 0) return fallback(null);
 
   if (rows.length === 0) {
     return fallback(
