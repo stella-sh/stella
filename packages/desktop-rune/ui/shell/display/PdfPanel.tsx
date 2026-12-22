@@ -14,7 +14,7 @@ import { useRegisterViewerNav, ViewerItemContext } from "@/shell/workspace-stage
 import type { PdfMatches, PdfState } from "../../../host/rune-jsx/props";
 import { FilePreviewCardShell } from "../../chat/FilePreviewCardShell";
 import { Button, IconButton, Icons, showContextMenu, TextField, useRetainedSurfaceActive } from "../../kit";
-import { APP_TRACKING, fontSize, look, radius, useTokens } from "../../theme";
+import { APP_TRACKING, fixed, fontSize, look, radius, useTokens } from "../../theme";
 import { PreviewProblem } from "./preview-states";
 
 type Props = { filePath: string; title?: string; pageRail?: boolean; onPageChange?: (page: number, total: number) => void; onRetry: () => void };
@@ -214,7 +214,7 @@ function Panel({ filePath, title, pageRail, onPageChange, onRetry, url, bytes, e
               <list w="full" estimate={THUMB_W * 1.3 + 32} overscan={[4, 6]} growth={false}>
                 {pages.map((n) => (
                   <col key={n} id={`${id}-thumb-${n}`} role="button" focusable label={t("shell.display.pdf.page", { number: n })} w="full" align="center" gap={5} py={6} onPress={() => goTo(n)}>
-                    <box radius={3} clip={3} fill="#ffffff" border={n === at.page ? tokens.c.interactive : tokens.c.border} borderWidth={n === at.page ? 2 : 1}>
+                    <box radius={radius.xs} clip={radius.xs} fill={fixed.white} border={n === at.page ? tokens.c.interactive : tokens.c.border} borderWidth={n === at.page ? 2 : 1}>
                       <pdfpage url={url} page={n} w={THUMB_W} h={Math.round(THUMB_W * 1.294)} />
                     </box>
                     <text {...look(fontSize.xs, 400)} color={n === at.page ? tokens.c.foreground : tokens.c.mutedForeground} features="'tnum' 1">{String(n)}</text>
