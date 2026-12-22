@@ -16,10 +16,10 @@ export const taskLineText = (line: string): string => {
 
 // A trace is batched separately from the agent's visible updates. Don't let a late trace
 // put an old action above a newer message, either in the peek or the manual activity list.
-export function currentTaskLine(task: TaskItem, trace: TaskTrace | undefined, updates: readonly string[]) {
+export function currentTaskLine(task: TaskItem | undefined, trace: TaskTrace | undefined, updates: readonly string[]) {
   const latest = updates.at(-1);
   const traced = trace?.line && taskLineText(plainLine(trace.line));
-  if (latest && (!traced || (task.assistantMessagesUpdatedAtMs ?? 0) > (trace?.lineAt ?? 0))) {
+  if (latest && (!traced || (task?.assistantMessagesUpdatedAtMs ?? 0) > (trace?.lineAt ?? 0))) {
     return plainLine(latest) || traced;
   }
   return traced;

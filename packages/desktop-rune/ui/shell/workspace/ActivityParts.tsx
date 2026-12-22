@@ -3,7 +3,7 @@ import type { ActivitySnapshot, TaskTrace } from "@stella/contracts/backend/acti
 import { useBackendView, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
 import { localOwnerHost } from "@/platform/backend/local-owner-transport";
 import { isPrivateConversationId } from "@/features/chat/services/chat-storage-preference";
-import { deriveRunningActivityIndicatorEntries, type RunningActivityEntry, type TaskItem } from "@/features/chat/lib/event-transforms";
+import { countActivityRowsNeedingYou, deriveRunningActivityIndicatorEntries, type RunningActivityEntry, type TaskItem } from "@/features/chat/lib/event-transforms";
 import { Icon, Icons, type IconData } from "../../kit";
 import { useTokens } from "../../theme";
 import { translateNow } from "@/shared/i18n";
@@ -27,6 +27,7 @@ export type ActivityModel = {
   steps: ActivitySnapshot["steps"];
   trace: Readonly<Record<string, TaskTrace>>;
   workingEntries: readonly RunningActivityEntry[];
+  needsYouCount: number;
 };
 
 type CachedModel = { snapshot: ActivitySnapshot | undefined; tasks: readonly TaskItem[]; model: ActivityModel };
@@ -43,7 +44,11 @@ const computeActivity = (snapshot: ActivitySnapshot | undefined, tasks: readonly
   const rawEntries = deriveRunningActivityIndicatorEntries(tasks);
   const workingEntries =
     prev && sameWorkingEntries(prev.model.workingEntries, rawEntries) ? prev.model.workingEntries : rawEntries.length === 0 ? EMPTY_WORKING_ENTRIES : rawEntries;
-  const model = prev && prev.model.steps === steps && prev.model.trace === trace && prev.model.workingEntries === workingEntries ? prev.model : { steps, trace, workingEntries };
+  const needsYouCount = countActivityRowsNeedingYou(tasks);
+  const model =
+    prev && prev.model.steps === steps && prev.model.trace === trace && prev.model.workingEntries === workingEntries && prev.model.needsYouCount === needsYouCount
+      ? prev.model
+      : { steps, trace, workingEntries, needsYouCount };
   modelCache.delete(cacheKey);
   modelCache.set(cacheKey, { snapshot, tasks, model });
   while (modelCache.size > MAX_CACHED_CONVERSATIONS) {

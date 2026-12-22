@@ -10,13 +10,13 @@ import { sectionCollapseStore, useSectionCollapsed } from "@/shell/section-colla
 import { activityExpansionStore, loadActivityExpansion } from "@/shell/activity-expansion-store";
 import {
   activityRowKey,
-  compareActivityRowsByLifecycleStart,
+  activityRowTask,
   deriveTopLevelActivityTasks,
   flattenActivityTasks,
-  getActivityRowPause,
   getActivityRowSearchText,
-  getActivityRowStatus,
   groupActivityTasks,
+  groupedRunningRows,
+  isActivityTaskWorking,
   getTaskAgentUpdates,
   summarizeCompactActivity,
   type ActivityRow,
@@ -35,15 +35,15 @@ import type { ScheduleToolAffectedRef } from "@stella/contracts/scheduling";
 import type { CloudBrowserInteractionSummary } from "@stella/contracts/cloud-browser";
 import { useWindowFocus } from "@/shared/hooks/use-window-focus";
 import { ACTIVITY_INDICATOR_MENU_MAX_ROWS } from "@stella/contracts/activity-indicator";
-import { agentPauseKey, type AgentPause } from "@stella/contracts/agent-pause";
+import type { TaskGroup } from "@stella/contracts/task-condition";
 import { nextRunText } from "@/shell/sidebar-sections/schedule-labels";
 import { StepChecklist } from "./StepChecklist";
-import { currentTaskLine } from "./task-line-text";
+import { activeHelper, taskConditionLine } from "./task-condition-text";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { Icon, Icons } from "../../kit";
 import { look, mixOklch, useTokens } from "../../theme";
 import { ActivityTaskLabel, AgentAssistantUpdates, CompactChildState, TaskStatusIcon, stripLook, useActivityScale, useActivityText } from "./activity-rows";
-import { currentStepText, type ActivitySnapshot, type TaskStep, type TaskTrace } from "@stella/contracts/backend/activity";
+import type { ActivitySnapshot, TaskStep, TaskTrace } from "@stella/contracts/backend/activity";
 import { OpenAction, Reveal, useActivity, useRowControls } from "./ActivityParts";
 import { TaskInk } from "./TaskInk";
 
@@ -94,7 +94,10 @@ const sameTaskItem = (a: TaskItem, b: TaskItem): boolean =>
     a.assistantMessagesUpdatedSequence === b.assistantMessagesUpdatedSequence &&
     a.waitingFor === b.waitingFor &&
     a.waitingForHelpers === b.waitingForHelpers &&
-    a.helpersWorking === b.helpersWorking &&
+    sameOptionalArray(a.wakers, b.wakers) &&
+    sameShallowObject(a.need, b.need) &&
+    sameShallowObject(a.helperAtWork, b.helperAtWork) &&
+    JSON.stringify(a.condition) === JSON.stringify(b.condition) &&
     sameOptionalArray(a.assistantMessages, b.assistantMessages) &&
     sameShallowObject(a.paused, b.paused) &&
     sameShallowObject(a.longCall, b.longCall) &&
@@ -164,19 +167,6 @@ function WorkspaceSection({ title, sectionId, hideHeader = false, children }: { 
   );
 }
 
-const agentPauseLabel = (pause: AgentPause): string => {
-  switch (pause.reason) {
-    case "computer-off":
-      return pause.computer
-        ? translateNow("shell.workspace.pause.computerOffNamed", { computer: pause.computer })
-        : translateNow("shell.workspace.pause.computerOff");
-    case "usage-limit":
-      return translateNow("shell.workspace.pause.usageLimit");
-    case "sign-in":
-      return translateNow("shell.workspace.pause.signIn");
-  }
-};
-
 const taskSourceLabel = (task: TaskItem): string | undefined => (task.source === "claude-native" ? translateNow("shell.workspace.claudeReadOnly") : undefined);
 
 const FileRow = memo(function FileRow({ file, onOpen }: { file: ConversationFileEntry; onOpen: (file: ConversationFileEntry) => void }) {
@@ -202,12 +192,14 @@ const TaskRow = memo(function TaskRow({
   onSelect,
   files,
   onOpenFile,
+  onAct,
   metaText,
   childContent,
   compactChildren,
   compactFailurePriority = false,
   isTopLevel,
-  trace,
+  line,
+  ink,
   steps,
   nestedListProps,
 }: {
@@ -218,12 +210,17 @@ const TaskRow = memo(function TaskRow({
   onSelect: (task: TaskItem) => void;
   files: ReadonlyArray<ConversationFileEntry>;
   onOpenFile: (entry: ConversationFileEntry) => void;
+  /** Takes the person to what the task needs from them. */
+  onAct?: () => void;
   metaText?: string;
   childContent?: ReactNode;
   compactChildren?: readonly ActivityRow[];
   compactFailurePriority?: boolean;
   isTopLevel: boolean;
-  trace?: TaskTrace;
+  /** What it needs, does or sleeps until. */
+  line?: string;
+  /** The trace of whoever is doing its work: itself, or the helper at it. */
+  ink?: { trace: TaskTrace; id: string; startedAtMs: number };
   steps?: readonly TaskStep[];
   nestedListProps?: {
     isTaskExpanded: (task: TaskItem) => boolean;
@@ -250,8 +247,8 @@ const TaskRow = memo(function TaskRow({
   const label = effectiveTask.description.trim();
   const sourceLabel = taskSourceLabel(effectiveTask);
   const hasSubagents = Boolean(compactChildren);
-  const paused = effectiveTask.status === "running" && Boolean(effectiveTask.paused);
-  const waiting = !paused && Boolean(effectiveTask.waitingFor);
+  const group = effectiveTask.status === "running" ? effectiveTask.condition?.group ?? (isActivityTaskWorking(effectiveTask) ? "working" : "sleeping") : undefined;
+  const still = group === "sleeping" || group === "needs-you";
   const agentUpdates = !hasSubagents && effectiveTask.status === "running" ? getTaskAgentUpdates(effectiveTask) : EMPTY_UPDATES;
   const [filesExpanded, setFilesExpanded] = useState(false);
   const hasAgentUpdates = agentUpdates.length > 0;
@@ -272,19 +269,11 @@ const TaskRow = memo(function TaskRow({
   const hasSteps = !!steps?.length && effectiveTask.status === "running";
   const hasDetail = hasSteps || hasNestedChildren || Boolean(parentDetail) || hasAgentUpdates || hasFiles;
   const detailOpen = expanded && hasDetail;
-  const running = effectiveTask.status === "running";
-  const foldedLine = running ? currentStepText(steps) ?? currentTaskLine(effectiveTask, trace, agentUpdates) : undefined;
-  const thread = running && trace && trace.acts.length > 0 && !compactChildren ? trace : undefined;
+  const thread = group === "working" && ink && ink.trace.acts.length > 0 && !compactChildren ? ink : undefined;
   const threadW = Math.round(Math.min(112, Math.max(80, s.menu.w * 0.25)) / 4) * 4;
   const toggleText = text.label;
-  const title =
-    paused && effectiveTask.paused
-      ? tr("shell.workspace.taskTitleWithStatus", { label, status: agentPauseLabel(effectiveTask.paused) })
-      : waiting && effectiveTask.statusText
-        ? tr("shell.workspace.taskTitleWithStatus", { label, status: effectiveTask.statusText })
-        : effectiveTask.longCall && metaText
-          ? tr("shell.workspace.taskTitleWithStatus", { label, status: metaText })
-          : label;
+  const status = still ? line : effectiveTask.longCall ? metaText : undefined;
+  const title = status ? tr("shell.workspace.taskTitleWithStatus", { label, status }) : label;
   const dimCompact = effectiveTask.status === "completed" || effectiveTask.status === "canceled";
   const lit = hovered || focused;
   const keyboardFocus = useCallback((on: boolean, visible: boolean) => setFocused(on && visible), []);
@@ -303,7 +292,7 @@ const TaskRow = memo(function TaskRow({
   });
   const head = (
     <>
-      <TaskStatusIcon status={effectiveTask.status} waiting={waiting} paused={paused} />
+      <TaskStatusIcon status={effectiveTask.status} group={group} />
       <ActivityTaskLabel task={effectiveTask} text={label} isTopLevel={isTopLevel} color={lit ? t.c.textStrong : t.c.textBase} />
       {sourceLabel ? (
         <box>
@@ -321,7 +310,7 @@ const TaskRow = memo(function TaskRow({
           role="button"
           focusable
           label={label || tr("shell.workspace.activity")}
-          expanded={hasDetail ? expanded : undefined}
+          expanded={hasDetail && !onAct ? expanded : undefined}
           grow={1}
           minW={0}
           py={s.rowPy - 1}
@@ -330,7 +319,7 @@ const TaskRow = memo(function TaskRow({
           radius={s.radius - 2}
           focusRing={{ width: 0, color: "transparent" }}
           onFocus={keyboardFocus}
-          onPress={hasDetail ? toggle : open}
+          onPress={onAct ?? (hasDetail ? toggle : open)}
         >
           {compactSummary ? (
             <col grow={1} gap={5} minW={0}>
@@ -358,10 +347,10 @@ const TaskRow = memo(function TaskRow({
                   </box>
                 ) : null}
               </row>
-              {foldedLine ? (
-                <Reveal open={!detailOpen}>
-                  <text {...text.meta} color={t.c.textWeak} pl={indent} nowrap truncate minW={0}>
-                    {foldedLine}
+              {line ? (
+                <Reveal open={!detailOpen || still}>
+                  <text {...text.meta} color={group === "needs-you" ? t.c.textBase : t.c.textWeak} pl={indent} nowrap truncate minW={0}>
+                    {line}
                   </text>
                 </Reveal>
               ) : null}
@@ -369,7 +358,7 @@ const TaskRow = memo(function TaskRow({
           )}
           {thread ? (
             <box selfAlign="center" pl={8}>
-              <TaskInk trace={thread} state={paused ? "paused" : waiting ? "wait" : "work"} id={effectiveTask.id} startedAtMs={effectiveTask.startedAtMs} w={threadW} h={30} />
+              <TaskInk trace={thread.trace} state="work" id={thread.id} startedAtMs={thread.startedAtMs} w={threadW} h={30} />
             </box>
           ) : null}
         </row>
@@ -377,7 +366,7 @@ const TaskRow = memo(function TaskRow({
       </row>
       <Reveal open={detailOpen}>
         <col gap={4} pt={4} pl={indent} minW={0}>
-          {hasSteps ? <StepChecklist steps={steps} paused={paused || waiting} /> : null}
+          {hasSteps ? <StepChecklist steps={steps} paused={still} /> : null}
           {parentDetail ? (
             <text {...text.meta} color={t.c.textWeak} maxLines={2} truncate>
               {parentDetail}
@@ -436,8 +425,13 @@ const TaskRow = memo(function TaskRow({
   );
 });
 
+type LabelRow = { kind: "label"; group: TaskGroup; text: string };
+
+type RowActivity = { line?: string; ink?: { trace: TaskTrace; id: string; startedAtMs: number }; onAct?: () => void };
+
 const TasksList = memo(function TasksList({
   rows,
+  activityOf,
   isTaskExpanded,
   isCompactTaskExpanded,
   onToggleTask,
@@ -448,7 +442,8 @@ const TasksList = memo(function TasksList({
   steps,
   trace,
 }: {
-  rows: ReadonlyArray<ActivityRow>;
+  rows: ReadonlyArray<ActivityRow | LabelRow>;
+  activityOf?: (task: TaskItem) => RowActivity;
   isTaskExpanded: (task: TaskItem) => boolean;
   isCompactTaskExpanded: (task: TaskItem) => boolean;
   onToggleTask: (taskId: string, nextExpanded: boolean) => void;
@@ -460,15 +455,21 @@ const TasksList = memo(function TasksList({
   trace?: Readonly<Record<string, TaskTrace>>;
 }) {
   const t = useT();
+  const tk = useTokens();
   const s = useActivityScale();
+  const text = useActivityText();
   const nestedListProps = useMemo(
     () => ({ isTaskExpanded, isCompactTaskExpanded, agentFiles, allSteps: steps, allTrace: trace }),
     [isTaskExpanded, isCompactTaskExpanded, agentFiles, steps, trace],
   );
   return (
     <col role="list" gap={2} mt={nested ? 6 : 0} pl={nested ? s.iconBox + s.rowGap - 3 : 0} layout={0.32}>
-      {rows.map((row) =>
-        row.kind === "task" ? (
+      {rows.map((row, index) =>
+        row.kind === "label" ? (
+          <text key={`label:${row.group}`} {...text.label} color={tk.c.textWeak} mt={index > 0 ? 12 : 0} mb={2} nowrap truncate enter={ROW_ENTER} exit={ROW_EXIT}>
+            {row.text}
+          </text>
+        ) : row.kind === "task" ? (
           <TaskRow
             key={activityRowKey(row)}
             task={row.task}
@@ -479,13 +480,11 @@ const TasksList = memo(function TasksList({
             files={agentFiles.get(row.task.id) ?? EMPTY_FILES}
             onOpenFile={onOpenFile}
             isTopLevel={!nested}
-            {...(trace?.[row.task.id] ? { trace: trace[row.task.id] } : {})}
+            {...activityOf?.(row.task)}
             metaText={
-              row.task.waitingFor && !getActivityRowPause(row)
-                ? t("app.chat.activityPill.statusWaiting")
-                : row.task.longCall && !getActivityRowPause(row)
-                  ? t("app.chat.activityPill.longCall", { minutes: toolCallMinutes(row.task.longCall) })
-                  : undefined
+              row.task.longCall && isActivityTaskWorking(row.task)
+                ? t("app.chat.activityPill.longCall", { minutes: toolCallMinutes(row.task.longCall) })
+                : undefined
             }
           />
         ) : (
@@ -651,25 +650,14 @@ export const WorkspaceSections = memo(function WorkspaceSections({
   }, [expansion, tasksLoaded]);
 
   const { trace, steps } = useActivity(conversationId, chat.conversation.tasks);
-  const groupedRows = useMemo(() => groupActivityTasks(deriveTopLevelActivityTasks(allTasks)), [allTasks]);
+  const topLevelTasks = useStableTasks(useMemo(() => deriveTopLevelActivityTasks(allTasks), [allTasks]));
+  const tasksById = useMemo(() => new Map(allTasks.map((task) => [task.id, task])), [allTasks]);
 
-  const runningRows = useMemo(() => {
-    const ordered = groupedRows.filter((row) => getActivityRowStatus(row) === "running").sort(compareActivityRowsByLifecycleStart);
-    return searching ? ordered.filter((row) => getActivityRowSearchText(row).toLowerCase().includes(normalizedQuery)) : ordered;
-  }, [groupedRows, normalizedQuery, searching]);
-
-  const pausedGroups = useMemo(() => {
-    const groups = new Map<string, { pause: AgentPause; rows: ActivityRow[] }>();
-    for (const row of runningRows) {
-      const pause = getActivityRowPause(row);
-      if (!pause) continue;
-      const key = agentPauseKey(pause);
-      const group = groups.get(key);
-      if (group) group.rows.push(row);
-      else groups.set(key, { pause, rows: [row] });
-    }
-    return [...groups.entries()].map(([key, group]) => ({ key, ...group }));
-  }, [runningRows]);
+  const runningGroups = useMemo(
+    () => groupedRunningRows(groupActivityTasks(topLevelTasks).filter((row) => !searching || getActivityRowSearchText(row).toLowerCase().includes(normalizedQuery))),
+    [topLevelTasks, normalizedQuery, searching],
+  );
+  const runningRows = useMemo(() => runningGroups.flatMap((group) => group.rows), [runningGroups]);
 
   const agentFileEvents = useMemo(() => mergeAgentFileEvents(activity.activities, filesFeed.files), [activity.activities, filesFeed.files]);
   const agentFilesCacheRef = useRef<{ signature: string; result: Map<string, ConversationFileEntry[]> } | null>(null);
@@ -698,7 +686,11 @@ export const WorkspaceSections = memo(function WorkspaceSections({
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   const upNext = useMemo(() => (progressOnly ? [] : filteredSchedules.slice(0, caps.schedule)), [filteredSchedules, caps.schedule, progressOnly]);
-  const scheduleClockActive = !searching && upNext.length > 0;
+  const sleepsUntilTime = runningRows.some((row) => {
+    const condition = activityRowTask(row).condition;
+    return condition?.group === "sleeping" && condition.sleep.kind === "time";
+  });
+  const scheduleClockActive = sleepsUntilTime || (!searching && upNext.length > 0);
   const wasScheduleClockActiveRef = useRef(scheduleClockActive);
 
   useEffect(() => {
@@ -720,20 +712,24 @@ export const WorkspaceSections = memo(function WorkspaceSections({
     };
   }, [scheduleClockActive]);
 
-  const visibleActivity = useMemo(() => {
+  const listed = useMemo(() => {
     let room = quickSearch ? caps.activity : Number.POSITIVE_INFINITY;
-    const take = (rows: readonly ActivityRow[]): ActivityRow[] => {
+    const labels: Record<TaskGroup, string> = {
+      "needs-you": t("cloudBrowser.needsYou.title"),
+      working: t("shell.workspace.task.working"),
+      sleeping: t("shell.workspace.task.sleeping"),
+    };
+    return runningGroups.flatMap(({ group, rows }, index): (ActivityRow | LabelRow)[] => {
       const taken = rows.slice(0, Math.max(0, room));
       room -= taken.length;
-      return taken;
-    };
-    const active = take(runningRows.filter((row) => !getActivityRowPause(row)));
-    const paused = pausedGroups.map((group) => ({ ...group, rows: take(group.rows) })).filter((group) => group.rows.length > 0);
-    return { active, paused };
-  }, [caps.activity, pausedGroups, quickSearch, runningRows]);
+      // The moving rows at the top speak for themselves.
+      const named = group !== "working" || index > 0;
+      return taken.length === 0 ? [] : [...(named ? [{ kind: "label" as const, group, text: labels[group] }] : []), ...taken];
+    });
+  }, [caps.activity, quickSearch, runningGroups, t]);
   const visibleFiles = useMemo(() => filteredFiles.slice(0, caps.files), [caps.files, filteredFiles]);
 
-  const hasActivity = visibleActivity.active.length > 0 || visibleActivity.paused.length > 0;
+  const hasActivity = listed.length > 0;
   const hasNeedsYou = !progressOnly && visibleBrowserInteractions.length > 0;
   const hasFiles = searching && visibleFiles.length > 0;
   const hasSchedule = upNext.length > 0;
@@ -762,21 +758,32 @@ export const WorkspaceSections = memo(function WorkspaceSections({
     [expandOverrides, progressOnly, runningRows.length, steps],
   );
 
-  if (!hasNeedsYou && !hasActivity && !hasFiles && !hasSchedule) return renderEmpty ? <>{renderEmpty()}</> : null;
-
-  const list = (rows: readonly ActivityRow[]) => (
-    <TasksList
-      rows={rows}
-      isTaskExpanded={isRunningTaskExpanded}
-      isCompactTaskExpanded={isRunningTaskExpanded}
-      onToggleTask={toggleTask}
-      onSelectTask={handleSelectTask}
-      agentFiles={agentFiles}
-      onOpenFile={handleOpenFile}
-      trace={trace}
-      steps={steps}
-    />
+  const activityOf = useCallback(
+    (task: TaskItem): RowActivity => {
+      const { condition } = task;
+      const helper = activeHelper(condition, tasksById, trace);
+      const line = taskConditionLine(task, helper, { steps, trace }, schedules, nowMs, i18n);
+      const workerId = helper?.id ?? task.id;
+      const inkTrace = trace[workerId];
+      const need = condition?.group === "needs-you" ? condition.need : undefined;
+      return {
+        ...(line ? { line } : {}),
+        ...(inkTrace ? { ink: { trace: inkTrace, id: workerId, startedAtMs: (helper?.task ?? task).startedAtMs } } : {}),
+        ...(need && need.kind !== "sign-in" && onNavigate
+          ? {
+              onAct: () => {
+                if (need.kind === "browser-sign-in") sidebarSections.openLocation("takeover", need.interactionId);
+                // Its question is already on a card over the composer.
+                onNavigate();
+              },
+            }
+          : {}),
+      };
+    },
+    [i18n, nowMs, onNavigate, schedules, steps, tasksById, trace],
   );
+
+  if (!hasNeedsYou && !hasActivity && !hasFiles && !hasSchedule) return renderEmpty ? <>{renderEmpty()}</> : null;
 
   return (
     <>
@@ -788,15 +795,18 @@ export const WorkspaceSections = memo(function WorkspaceSections({
         ) : null}
         {hasActivity ? (
           <WorkspaceSection title={t("shell.workspace.activity")} sectionId="activity" hideHeader>
-            {visibleActivity.active.length > 0 ? list(visibleActivity.active) : null}
-            {visibleActivity.paused.map((group, index) => (
-              <col key={group.key} mt={index > 0 || visibleActivity.active.length > 0 ? 12 : 0}>
-                <text {...text.label} color={tk.c.textWeak} mb={2} nowrap truncate>
-                  {agentPauseLabel(group.pause)}
-                </text>
-                {list(group.rows)}
-              </col>
-            ))}
+            <TasksList
+              rows={listed}
+              activityOf={activityOf}
+              isTaskExpanded={isRunningTaskExpanded}
+              isCompactTaskExpanded={isRunningTaskExpanded}
+              onToggleTask={toggleTask}
+              onSelectTask={handleSelectTask}
+              agentFiles={agentFiles}
+              onOpenFile={handleOpenFile}
+              trace={trace}
+              steps={steps}
+            />
           </WorkspaceSection>
         ) : null}
         {hasFiles ? (

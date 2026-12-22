@@ -1,9 +1,10 @@
 import { StepChecklist } from "../workspace/StepChecklist";
-import { plainLine, type TaskTrace, type TaskStep } from "@stella/contracts/backend/activity";
+import { plainLine, type TaskTrace } from "@stella/contracts/backend/activity";
 import { getTaskAgentUpdates, type TaskItem } from "@/features/chat/lib/event-transforms";
-import { useT } from "@/shared/i18n";
+import { useI18n } from "@/shared/i18n";
 import { useTokens, look, fontSize, radius } from "../../theme";
 import { TaskStatusIcon } from "../workspace/activity-rows";
+import { activeHelper, taskConditionLine, type TaskActivity } from "../workspace/task-condition-text";
 import { currentTaskLine } from "../workspace/task-line-text";
 
 // Only user-facing updates, never reasoning or inferred checklist items. The trace can be a
@@ -25,26 +26,30 @@ function progressLines(task: TaskItem, trace?: TaskTrace) {
 
 export function ActivityPreview({
   task,
-  steps,
-  trace,
+  tasks,
+  activity,
   onOpen,
   onHover,
   onFocusWithin,
   onClose,
 }: {
   task: TaskItem;
-  steps?: readonly TaskStep[];
-  trace?: TaskTrace;
+  tasks: readonly TaskItem[];
+  activity: TaskActivity;
   onOpen: () => void;
   onHover: (inside: boolean) => void;
   onFocusWithin: (within: boolean) => void;
   onClose: () => void;
 }) {
-  const t = useT();
+  const i18n = useI18n();
+  const { t } = i18n;
   const tk = useTokens();
   const title = task.description.trim() || t("shell.workspace.activity");
-  const planned = !!steps?.length && task.status === "running" && !task.paused && !task.waitingFor;
-  const [current, ...previous] = planned ? [] : progressLines(task, trace);
+  const steps = activity.steps[task.id]?.steps;
+  const own = task.condition?.group === "working" && task.condition.working.via === "self";
+  const planned = !!steps?.length && task.status === "running" && own;
+  const helper = activeHelper(task.condition, new Map(tasks.map((item) => [item.id, item])), activity.trace);
+  const [current, ...previous] = planned || (task.status === "running" && !own) ? [] : progressLines(task, activity.trace?.[task.id]);
   const status =
     task.status === "completed"
       ? t("app.chat.activityPill.statusDone")
@@ -52,9 +57,7 @@ export function ActivityPreview({
         ? t("app.chat.activityPill.statusError")
         : task.status === "canceled"
           ? t("app.chat.activityPill.statusCanceled")
-          : task.paused || task.waitingFor
-            ? t("app.chat.activityPill.statusWaiting")
-            : current || t("app.chat.activityPill.statusRunning");
+          : current || taskConditionLine(task, helper, activity, [], Date.now(), i18n) || t("app.chat.activityPill.statusRunning");
   return (
     <col
       id="activity-pill-preview"
@@ -84,7 +87,7 @@ export function ActivityPreview({
       ) : (
         <>
           <row w="full" align="start" gap={8}>
-            <TaskStatusIcon status={task.status} paused={!!task.paused} waiting={!!task.waitingFor} />
+            <TaskStatusIcon status={task.status} group={task.condition?.group} />
             <text {...look(fontSize.md, 500, { lh: 1.42 })} minW={0} grow={1} maxLines={2} truncate color={tk.c.textBase}>
               {status}
             </text>

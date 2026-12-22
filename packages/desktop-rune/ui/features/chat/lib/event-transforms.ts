@@ -5,6 +5,7 @@ import {
 import type { AgentModelConfigSnapshot } from "@stella/contracts/agent-engine"
 import type { ActivityIndicatorEntry } from "@stella/contracts/activity-indicator"
 import { topLevelAgentActivity } from "@stella/contracts/agent-ledger"
+import { isAgentWorking, TASK_GROUPS, type TaskCondition, type HelperAtWork, type TaskGroup, type TaskNeed } from "@stella/contracts/task-condition"
 import { localAgentPause, type AgentPause } from "@stella/contracts/agent-pause"
 import { normalizeDisplayStatusText } from '@stella/contracts/working-status'
 import { normalizeTranslatedStatusText } from '@/features/chat/working-status-text'
@@ -100,9 +101,13 @@ export type TaskItem = {
   assistantMessagesUpdatedAtMs?: number
   assistantMessagesUpdatedSequence?: number
   waitingFor?: string
+  wakers?: readonly string[]
   waitingForHelpers?: boolean
   paused?: AgentPause
-  helpersWorking?: boolean
+  need?: TaskNeed
+  helperAtWork?: HelperAtWork
+  /** Set on a top-level task still going: what is true of it with its helpers (deriveTopLevelActivityTasks). */
+  condition?: TaskCondition
   longCall?: CurrentToolCall
 }
 
@@ -183,12 +188,11 @@ export function buildActivityTasks(
           : {}),
         anchorTurnId: decoration?.anchorTurnId,
         parentAgentId: record.parentAgentId,
-        ...(waitingFor ? { waitingFor } : {}),
+        ...(waitingFor ? { waitingFor, ...(record.wakers?.length ? { wakers: record.wakers } : {}) } : {}),
+        ...(recordOwnsAttempt && record.helperAtWork ? { helperAtWork: record.helperAtWork } : {}),
         ...(paused ? { paused } : {}),
         ...(longCall ? { longCall } : {}),
-        statusText: waitingFor
-          ? translateNow('app.chat.activity.waitingFor', { name: waitingFor })
-          : running
+        statusText: running && !waitingFor
           ? (normalizeTranslatedStatusText(decoration?.statusText) ??
             (isGenericTaskDescription(record.description)
               ? undefined
@@ -456,20 +460,14 @@ export const activityRowKey = (row: ActivityRow): string =>
     ? `task:${row.task.id}`
     : `hierarchy:${row.hierarchy.owner.id}`
 
-export const isActivityTaskWorking = (
-  task: Pick<
-    TaskItem,
-    'status' | 'waitingFor' | 'waitingForHelpers' | 'paused' | 'helpersWorking'
-  >,
-): boolean =>
+export const isActivityTaskWorking = (task: TaskItem): boolean =>
   task.status === 'running' &&
-  (task.helpersWorking === true ||
-    (!task.waitingFor && !task.waitingForHelpers && !task.paused))
+  (task.condition ? task.condition.group === 'working' : isAgentWorking(task))
 
 export const deriveTopLevelActivityTasks = (
   tasks: readonly TaskItem[],
 ): TaskItem[] =>
-  topLevelAgentActivity(tasks).map(({ task, status, working, paused, helpers }) => {
+  topLevelAgentActivity(tasks).map(({ task, status, condition, paused, helpers }) => {
     const completedAtMs =
       status === 'running'
         ? undefined
@@ -481,12 +479,10 @@ export const deriveTopLevelActivityTasks = (
                 : latest,
             task.completedAtMs,
           )
-    const helpersWorking =
-      working && status === 'running' && !isActivityTaskWorking(task)
     if (
       status === task.status &&
       paused === task.paused &&
-      helpersWorking === (task.helpersWorking ?? false) &&
+      condition === task.condition &&
       completedAtMs === task.completedAtMs
     ) {
       return task
@@ -494,14 +490,14 @@ export const deriveTopLevelActivityTasks = (
     const {
       completedAtMs: _completedAtMs,
       paused: _paused,
-      helpersWorking: _helpersWorking,
+      condition: _condition,
       ...rest
     } = task
     return {
       ...rest,
       status,
       ...(paused ? { paused } : {}),
-      ...(helpersWorking ? { helpersWorking } : {}),
+      ...(condition ? { condition } : {}),
       ...(completedAtMs !== undefined ? { completedAtMs } : {}),
     }
   })
@@ -533,10 +529,29 @@ export const isActivityRowWorking = (row: ActivityRow): boolean =>
     : row.hierarchy.status === 'running' &&
       isActivityTaskWorking({ ...row.hierarchy.owner, status: 'running' })
 
-export const getActivityRowPause = (row: ActivityRow): AgentPause | undefined =>
-  getActivityRowStatus(row) === 'running' && !isActivityRowWorking(row)
-    ? (row.kind === 'task' ? row.task : row.hierarchy.owner).paused
-    : undefined
+export const activityRowTask = (row: ActivityRow): TaskItem =>
+  row.kind === 'task' ? row.task : row.hierarchy.owner
+
+export const getActivityRowGroup = (row: ActivityRow): TaskGroup =>
+  activityRowTask(row).condition?.group ?? 'working'
+
+/** The unfinished rows by what is true of them, newest first in each: what needs the person, what is being worked on, what is asleep. */
+export const groupedRunningRows = (
+  rows: readonly ActivityRow[],
+): { group: TaskGroup; rows: ActivityRow[] }[] => {
+  const running = rows
+    .filter((row) => getActivityRowStatus(row) === 'running')
+    .sort(compareActivityRowsByLifecycleStart)
+  return TASK_GROUPS.map((group) => ({
+    group,
+    rows: running.filter((row) => getActivityRowGroup(row) === group),
+  })).filter(({ rows: held }) => held.length > 0)
+}
+
+export const countActivityRowsNeedingYou = (tasks: readonly TaskItem[]): number =>
+  latestTopLevelActivityRows(tasks).filter(
+    (row) => getActivityRowStatus(row) === 'running' && getActivityRowGroup(row) === 'needs-you',
+  ).length
 
 export const countActiveTopLevelActivityWorkUnits = (
   tasks: readonly TaskItem[],
@@ -560,10 +575,6 @@ export const deriveRunningActivityIndicatorEntries = (
       const task = row.kind === 'task' ? row.task : row.hierarchy.owner
       return { id: activityRowKey(row), title: task.description.trim(), taskId: task.id, startedAtMs: task.startedAtMs }
     })
-
-export const countPausedActivityRows = (tasks: readonly TaskItem[]): number =>
-  latestTopLevelActivityRows(tasks).filter((row) => getActivityRowPause(row))
-    .length
 
 export const getActivityRowStatus = (row: ActivityRow): TaskLifecycleStatus =>
   row.kind === 'task' ? row.task.status : row.hierarchy.status

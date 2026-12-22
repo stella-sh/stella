@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Aktivitet",
         "longCall": "{minutes} min på ett steg",
+        "needYou": {
+          "one": "{count} trenger deg",
+          "other": "{count} trenger deg"
+        },
         "openActivity": "{label} — åpne aktivitet",
         "statusCanceled": "Stoppet",
         "statusDone": "Fullført",
         "statusError": "Kunne ikke fullføre",
         "statusRunning": "Oppgave pågår",
-        "statusWaiting": "Venter",
         "tasksInProgress": {
-          "one": "{count} oppgave pågår",
-          "other": "{count} oppgaver pågår"
-        },
-        "tasksPaused": {
-          "one": "{count} oppgave satt på pause",
-          "other": "{count} oppgaver satt på pause"
+          "one": "{count} jobber",
+          "other": "{count} jobber"
         }
       },
       "addMenu": {
@@ -5180,6 +5179,23 @@
         "failed": "mislyktes",
         "stopped": "stoppet"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} og {count} til",
+          "other": "{name} og {count} til"
+        },
+        "checksAt": "Sjekker igjen kl. {time}",
+        "checksOn": "Sjekker igjen {day} kl. {time}",
+        "checksSoon": "Sjekker snart igjen",
+        "checksTomorrow": "Sjekker igjen i morgen kl. {time}",
+        "needsAnswer": "Trenger svaret ditt",
+        "needsDetails": "Trenger opplysninger fra deg",
+        "runningCommand": "Kjører en kommando",
+        "sleeping": "Sover",
+        "waitingForHelper": "Venter på hjelperen sin",
+        "watchingFor": "Følger med på {name}",
+        "working": "Jobber"
+      },
       "taskFallback": "Oppgave",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5194,10 +5210,10 @@
       "nothingInProgress": "Ingenting pågår akkurat nå",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Satt på pause · {computer} er slått av",
-        "computerOff": "Satt på pause · datamaskinen dens er slått av",
-        "usageLimit": "Satt på pause · bruksgrensen er nådd",
-        "signIn": "Satt på pause · krever innlogging"
+        "computerOffNamed": "{computer} er slått av",
+        "computerOff": "Datamaskinen dens er slått av",
+        "usageLimit": "Bruksgrensen er nådd",
+        "signIn": "Krever innlogging"
       }
     },
     "notifications": {

@@ -54,17 +54,16 @@
       "activityPill": {
         "idle": "กิจกรรม",
         "longCall": "{minutes} นาทีที่ขั้นตอนเดียว",
+        "needYou": {
+          "other": "{count} รอคุณอยู่"
+        },
         "openActivity": "{label} — เปิดกิจกรรม",
         "statusCanceled": "หยุดแล้ว",
         "statusDone": "เสร็จแล้ว",
         "statusError": "ทำไม่สำเร็จ",
         "statusRunning": "งานกำลังดำเนินการ",
-        "statusWaiting": "กำลังรอ",
         "tasksInProgress": {
-          "other": "{count} งานกำลังดำเนินการ"
-        },
-        "tasksPaused": {
-          "other": "{count} งานหยุดชั่วคราว"
+          "other": "กำลังทำ {count} งาน"
         }
       },
       "addMenu": {
@@ -5137,6 +5136,22 @@
         "failed": "ล้มเหลว",
         "stopped": "หยุดแล้ว"
       },
+      "task": {
+        "andMore": {
+          "other": "{name} และอีก {count}"
+        },
+        "checksAt": "ตรวจอีกครั้งเวลา {time}",
+        "checksOn": "ตรวจอีกครั้ง{day} เวลา {time}",
+        "checksSoon": "จะตรวจอีกครั้งเร็วๆ นี้",
+        "checksTomorrow": "ตรวจอีกครั้งพรุ่งนี้เวลา {time}",
+        "needsAnswer": "ต้องการคำตอบจากคุณ",
+        "needsDetails": "ต้องการข้อมูลจากคุณ",
+        "runningCommand": "กำลังรันคำสั่ง",
+        "sleeping": "พักอยู่",
+        "waitingForHelper": "กำลังรอผู้ช่วยของงานนี้",
+        "watchingFor": "กำลังเฝ้าดู {name}",
+        "working": "กำลังทำ"
+      },
       "taskFallback": "งาน",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5151,10 +5166,10 @@
       "nothingInProgress": "ตอนนี้ไม่มีอะไรกำลังดำเนินการ",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "หยุดชั่วคราว · {computer} ปิดอยู่",
-        "computerOff": "หยุดชั่วคราว · คอมพิวเตอร์ของงานนี้ปิดอยู่",
-        "usageLimit": "หยุดชั่วคราว · ถึงขีดจำกัดการใช้งานแล้ว",
-        "signIn": "หยุดชั่วคราว · ต้องลงชื่อเข้าใช้"
+        "computerOffNamed": "{computer} ปิดอยู่",
+        "computerOff": "คอมพิวเตอร์ของงานนี้ปิดอยู่",
+        "usageLimit": "ถึงขีดจำกัดการใช้งานแล้ว",
+        "signIn": "ต้องลงชื่อเข้าใช้"
       }
     },
     "notifications": {

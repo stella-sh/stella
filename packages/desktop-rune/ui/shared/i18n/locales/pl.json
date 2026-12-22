@@ -54,23 +54,22 @@
       "activityPill": {
         "idle": "Aktywność",
         "longCall": "{minutes} min na jednym kroku",
+        "needYou": {
+          "few": "Czeka na ciebie: {count}",
+          "many": "Czeka na ciebie: {count}",
+          "one": "Czeka na ciebie: {count}",
+          "other": "Czeka na ciebie: {count}"
+        },
         "openActivity": "{label} — otwórz aktywność",
         "statusCanceled": "Zatrzymano",
         "statusDone": "Zakończono",
         "statusError": "Nie udało się dokończyć",
         "statusRunning": "Zadanie w toku",
-        "statusWaiting": "Czeka",
         "tasksInProgress": {
-          "few": "{count} zadania w toku",
-          "many": "{count} zadań w toku",
-          "one": "{count} zadanie w toku",
-          "other": "{count} zadania w toku"
-        },
-        "tasksPaused": {
-          "few": "{count} zadania wstrzymane",
-          "many": "{count} zadań wstrzymanych",
-          "one": "{count} zadanie wstrzymane",
-          "other": "{count} zadania wstrzymane"
+          "few": "W toku: {count}",
+          "many": "W toku: {count}",
+          "one": "W toku: {count}",
+          "other": "W toku: {count}"
         }
       },
       "addMenu": {
@@ -5266,6 +5265,25 @@
         "failed": "niepowodzenie",
         "stopped": "zatrzymano"
       },
+      "task": {
+        "andMore": {
+          "few": "{name} i jeszcze {count}",
+          "many": "{name} i jeszcze {count}",
+          "one": "{name} i jeszcze {count}",
+          "other": "{name} i jeszcze {count}"
+        },
+        "checksAt": "Sprawdzi ponownie o {time}",
+        "checksOn": "Sprawdzi ponownie: {day}, {time}",
+        "checksSoon": "Wkrótce sprawdzi ponownie",
+        "checksTomorrow": "Sprawdzi ponownie jutro o {time}",
+        "needsAnswer": "Potrzebuje Twojej odpowiedzi",
+        "needsDetails": "Potrzebuje informacji od Ciebie",
+        "runningCommand": "Wykonuje polecenie",
+        "sleeping": "Uśpione",
+        "waitingForHelper": "Czeka na swojego pomocnika",
+        "watchingFor": "Obserwuje: {name}",
+        "working": "W toku"
+      },
       "taskFallback": "Zadanie",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5280,10 +5298,10 @@
       "nothingInProgress": "Nic nie jest teraz w toku",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Wstrzymano · {computer} jest wyłączony",
-        "computerOff": "Wstrzymano · jego komputer jest wyłączony",
-        "usageLimit": "Wstrzymano · osiągnięto limit użycia",
-        "signIn": "Wstrzymano · wymaga zalogowania"
+        "computerOffNamed": "{computer} jest wyłączony",
+        "computerOff": "Jego komputer jest wyłączony",
+        "usageLimit": "Osiągnięto limit użycia",
+        "signIn": "Wymaga zalogowania"
       }
     },
     "notifications": {

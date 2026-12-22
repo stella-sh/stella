@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Activity",
         "longCall": "{minutes} min on one step",
+        "needYou": {
+          "one": "{count} needs you",
+          "other": "{count} need you"
+        },
         "openActivity": "{label} — open activity",
         "statusCanceled": "Stopped",
         "statusDone": "Finished",
         "statusError": "Couldn’t finish",
         "statusRunning": "Task in progress",
-        "statusWaiting": "Waiting",
         "tasksInProgress": {
-          "one": "{count} task in progress",
-          "other": "{count} tasks in progress"
-        },
-        "tasksPaused": {
-          "one": "{count} paused task",
-          "other": "{count} paused tasks"
+          "one": "{count} working",
+          "other": "{count} working"
         }
       },
       "addMenu": {
@@ -5180,6 +5179,23 @@
         "failed": "failed",
         "stopped": "stopped"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} and {count} more",
+          "other": "{name} and {count} more"
+        },
+        "checksAt": "Checks again at {time}",
+        "checksOn": "Checks again {day} at {time}",
+        "checksSoon": "Checks again soon",
+        "checksTomorrow": "Checks again tomorrow at {time}",
+        "needsAnswer": "Needs your answer",
+        "needsDetails": "Needs details from you",
+        "runningCommand": "Running a command",
+        "sleeping": "Sleeping",
+        "waitingForHelper": "Waiting for its helper",
+        "watchingFor": "Watching for {name}",
+        "working": "Working"
+      },
       "taskFallback": "Task",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5194,10 +5210,10 @@
       "nothingInProgress": "Nothing currently in progress",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Paused · {computer} is off",
-        "computerOff": "Paused · its computer is off",
-        "usageLimit": "Paused · usage limit reached",
-        "signIn": "Paused · needs a sign-in"
+        "computerOffNamed": "{computer} is off",
+        "computerOff": "Its computer is off",
+        "usageLimit": "Usage limit reached",
+        "signIn": "Needs a sign-in"
       }
     },
     "notifications": {

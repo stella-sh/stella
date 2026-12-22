@@ -2,6 +2,7 @@ import { createContext, memo, useContext, useEffect, useMemo, useState, type Rea
 import { getCompactActivityStatusText, isActivityTaskWorking, type CompactActivitySummary, type TaskItem } from "@/features/chat/lib/event-transforms";
 import { selectLatestAgentAssistantMessage } from "@/features/chat/lib/agent-assistant-summary";
 import type { TaskLifecycleStatus } from "@stella/contracts/agent-runtime";
+import type { TaskGroup } from "@stella/contracts/task-condition";
 import { translateNow, useT } from "@/shared/i18n";
 import { Icon, type IconData } from "../../kit";
 import { APP_TRACKING, derive, fontSize, look, mixOklch, useTokens, type Tokens, radius } from "../../theme";
@@ -139,7 +140,7 @@ export const AgentLifecycleStatusIcon = memo(function AgentLifecycleStatusIcon({
   return <Icon icon={LIFECYCLE_ICON[status]} size={size} strokeWidth={strokeWidth} color={color} opacity={opacity} spin={moving && status === "running" ? 1.4 : undefined} />;
 });
 
-export const TaskStatusIcon = memo(function TaskStatusIcon({ status, waiting, paused }: { status: TaskItem["status"]; waiting?: boolean; paused?: boolean }) {
+export const TaskStatusIcon = memo(function TaskStatusIcon({ status, group }: { status: TaskItem["status"]; group?: TaskGroup }) {
   const t = useTokens();
   const s = useActivityScale();
   const box = (child: React.ReactNode) => (
@@ -147,8 +148,8 @@ export const TaskStatusIcon = memo(function TaskStatusIcon({ status, waiting, pa
       {child}
     </box>
   );
-  if (paused) return box(<Icon icon={STATUS_GLYPHS.paused} size={s.icon} color={t.c.textMuted} />);
-  if (waiting) return box(<Icon icon={STATUS_GLYPHS.waiting} size={s.icon} color={t.c.textBase} />);
+  if (group === "needs-you") return box(<box w={s.dot} h={s.dot} radius={radius.full} fill={t.c.interactive} />);
+  if (group === "sleeping") return box(<Icon icon={STATUS_GLYPHS.asleep} size={s.icon} color={t.c.textMuted} />);
   const color = status === "running" ? t.c.textStrong : status === "completed" ? t.c.textWeak : status === "error" ? t.c.destructive : t.c.textWeak;
   return box(<AgentLifecycleStatusIcon status={status} size={s.icon} color={color} opacity={status === "canceled" ? 0.5 : status === "completed" ? 0.8 : undefined} />);
 });

@@ -54,17 +54,16 @@
       "activityPill": {
         "idle": "Aktivitas",
         "longCall": "{minutes} mnt di satu langkah",
+        "needYou": {
+          "other": "{count} perlu Anda"
+        },
         "openActivity": "{label} — buka aktivitas",
         "statusCanceled": "Dihentikan",
         "statusDone": "Selesai",
         "statusError": "Tidak dapat menyelesaikan",
         "statusRunning": "Tugas sedang berjalan",
-        "statusWaiting": "Menunggu",
         "tasksInProgress": {
-          "other": "{count} tugas sedang berjalan"
-        },
-        "tasksPaused": {
-          "other": "{count} tugas dijeda"
+          "other": "{count} dikerjakan"
         }
       },
       "addMenu": {
@@ -5137,6 +5136,22 @@
         "failed": "gagal",
         "stopped": "dihentikan"
       },
+      "task": {
+        "andMore": {
+          "other": "{name} dan {count} lainnya"
+        },
+        "checksAt": "Memeriksa lagi pukul {time}",
+        "checksOn": "Memeriksa lagi {day} pukul {time}",
+        "checksSoon": "Segera memeriksa lagi",
+        "checksTomorrow": "Memeriksa lagi besok pukul {time}",
+        "needsAnswer": "Butuh jawaban Anda",
+        "needsDetails": "Butuh detail dari Anda",
+        "runningCommand": "Menjalankan perintah",
+        "sleeping": "Tidur",
+        "waitingForHelper": "Menunggu pembantunya",
+        "watchingFor": "Memantau {name}",
+        "working": "Dikerjakan"
+      },
       "taskFallback": "Tugas",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5151,10 +5166,10 @@
       "nothingInProgress": "Tidak ada yang sedang berjalan",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Dijeda · {computer} mati",
-        "computerOff": "Dijeda · komputernya mati",
-        "usageLimit": "Dijeda · batas penggunaan tercapai",
-        "signIn": "Dijeda · perlu masuk"
+        "computerOffNamed": "{computer} mati",
+        "computerOff": "Komputernya mati",
+        "usageLimit": "Batas penggunaan tercapai",
+        "signIn": "Perlu masuk"
       }
     },
     "notifications": {
