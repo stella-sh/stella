@@ -1,3 +1,6 @@
+import { watch } from "node:fs";
+import { stat } from "node:fs/promises";
+import { basename, dirname } from "node:path";
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useOptionalUiState } from "@/context/ui-state";
 import { getViewerViewState, patchViewerViewState } from "@/features/workspace-display/tab-store";
@@ -10,18 +13,23 @@ import { useT } from "@/shared/i18n";
 import { useRegisterViewerNav, ViewerItemContext } from "@/shell/workspace-stage/viewer-item-context";
 import type { PdfMatches, PdfState } from "../../../host/rune-jsx/props";
 import { FilePreviewCardShell } from "../../chat/FilePreviewCardShell";
-import { Button, IconButton, Icons, showContextMenu, TextField } from "../../kit";
+import { Button, IconButton, Icons, showContextMenu, TextField, useRetainedSurfaceActive } from "../../kit";
 import { APP_TRACKING, fontSize, look, radius, useTokens } from "../../theme";
 import { PreviewProblem } from "./preview-states";
 
 type Props = { filePath: string; title?: string; pageRail?: boolean; onPageChange?: (page: number, total: number) => void; onRetry: () => void };
 
-/** Whether this engine has `<pdf>`; an older one shows PDFs through pdf.js. */
-export const nativePdf = (): boolean => engineFeatures().has("pdf-view");
+/** On Windows the process that reads a PDF can still read other files and use the network, so PDFs stay in pdf.js there. */
+const PDF_READER_CONFINED = process.platform !== "win32";
+
+/** Whether PDFs are drawn by the engine's `<pdf>`; pdf.js shows them otherwise. */
+export const nativePdf = (): boolean => PDF_READER_CONFINED && engineFeatures().has("pdf-view");
 
 const RAIL_W = 112;
 const THUMB_W = 76;
 const FIND_KEYS = ["mod+F"];
+/** A file being written settles before it is opened again. */
+const SETTLE_MS = 200;
 
 export function PdfPanel(props: Props) {
   const source = useContext(DisplayFileSourceContext);
@@ -38,6 +46,41 @@ export function PdfPanel(props: Props) {
   }, [conversationId, props.filePath, source]);
   if (local === null) return null;
   return local ? <Panel {...props} url={props.filePath} error={null} missing={false} /> : <Loaded {...props} />;
+}
+
+/** Calls `onChange` when the file at `path` is written again, or was while its viewer was put away. */
+function useFileChanges(path: string | null, onChange: () => void) {
+  const active = useRetainedSurfaceActive();
+  const seen = useRef<string | null>(null);
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  useEffect(() => {
+    if (!path || !active) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => void stat(path).then((s) => {
+      const now = `${s.size}:${s.mtimeMs}`;
+      if (!live || seen.current === now) return;
+      const first = seen.current === null;
+      seen.current = now;
+      if (!first) changed.current();
+    }, () => {});
+    check();
+    let watcher: ReturnType<typeof watch> | null = null;
+    try {
+      watcher = watch(dirname(path), (_, name) => {
+        if (name && name !== basename(path)) return;
+        clearTimeout(timer);
+        timer = setTimeout(check, SETTLE_MS);
+      });
+      watcher.on("error", () => watcher?.close());
+    } catch {}
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      watcher?.close();
+    };
+  }, [active, path]);
 }
 
 /** A file only the UI can read (Drive, another computer): its bytes go to the engine under a name. */
@@ -63,6 +106,11 @@ function Panel({ filePath, title, pageRail, onPageChange, onRetry, url, bytes, e
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<PdfMatches | null>(null);
   const pdf = stella.engine.pdf;
+
+  useFileChanges(url === filePath ? filePath : null, () => {
+    if (failed) onRetry();
+    else void pdf.reload(id).catch(() => {});
+  });
 
   useEffect(() => {
     if (bytes) void pdf.load(id, url, bytes).catch(() => {});

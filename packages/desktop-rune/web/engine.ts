@@ -367,7 +367,7 @@ export const webEngine: Engine = {
   runepage: { post: () => unsupported("runepage.post") },
   pdf: {
     // The browser build has no <pdf> yet: it is drawn by the native engine.
-    load: () => unsupported("pdf.load"), unlock: () => unsupported("pdf.unlock"), goto: () => unsupported("pdf.goto"), zoom: () => unsupported("pdf.zoom"), search: () => unsupported("pdf.search"),
+    load: () => unsupported("pdf.load"), unlock: () => unsupported("pdf.unlock"), reload: () => unsupported("pdf.reload"), goto: () => unsupported("pdf.goto"), zoom: () => unsupported("pdf.zoom"), search: () => unsupported("pdf.search"),
     next: () => unsupported("pdf.next"), previous: () => unsupported("pdf.previous"), copy: () => unsupported("pdf.copy"),
     text: () => unsupported("pdf.text"), state: () => unsupported("pdf.state"),
   },
