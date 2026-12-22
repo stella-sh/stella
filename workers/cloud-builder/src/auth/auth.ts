@@ -26,7 +26,7 @@ import {
   getMagicLinkSubject,
   NEW_SIGN_IN_SUBJECT,
 } from "./email-templates.js";
-import { bindMagicLinkToRequest, bindOttToRequest, magicLinkLandingUrl, stellaHandoff, type HandoffApi } from "./handoff.js";
+import { MAGIC_LINK_EXPIRY_MS, bindMagicLinkToRequest, bindOttToRequest, magicLinkLandingUrl, stellaHandoff, type HandoffApi } from "./handoff.js";
 import { integrityErrorMessage, integrityPurposeForPath, verifyAuthRequestProof } from "./integrity.js";
 import { wrapLegacyConfirmationUrl } from "./legacy-link-challenge.js";
 import { reserveAuthMail } from "./mail-admission.js";
@@ -623,6 +623,7 @@ const buildOptions = (env: AuthEnv, api: () => HandoffApi, ingress?: MailIngress
       nativeOttRedirect(env),
       magicLink({
         storeToken: "hashed",
+        expiresIn: MAGIC_LINK_EXPIRY_MS / 1000,
         sendMagicLink: async ({ email, url, token }) => {
           const delivery = await deliveryFor(false);
           const landing = magicLinkLandingUrl(url);
