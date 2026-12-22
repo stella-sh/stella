@@ -963,18 +963,6 @@ personal web build and, for update/installer work, the slot check concurrently.
 | `compat`: backend contract relied on by older apps | Boot/update and exercise the previous client against a candidate Preview before deploying; record `compat.json` (`base`, `source`, `verdict: "pass"`, `evidence`) |
 | Explicit engine change | Add `--idle-chat` on Windows, Mac and Linux. The same engine must stay alive and responsive in a real chat for 65 seconds; a recovered panic also fails. |
 
-**Telemetry worker first (required, until it is live).** Before any desktop or
-launcher release that contains c8f0e8efd1 (exact exit codes in the counts),
-the `unsupported-cpu` failure cause (`launcher/supervisor/src/cpu.rs`) or a
-failed install's `fileError` (`file_error` in `launcher/supervisor/src/setup.rs`),
-deploy `workers/telemetry` to production from a commit that contains all three.
-Production's version from 2026-12-18 (`e4309161`) drops the whole failure
-report when it sees an exact code such as `exit-101`, so failed starts and
-failed updates would go uncounted. Look at what is live with
-`npx wrangler deployments list --env production` in `workers/telemetry`: while
-it is still `e4309161`, this isn't done. Delete this paragraph and its pointer
-under Launchers once it is.
-
 **At go** approve and stage only the prepared source. Use the normal release
 signing key on the coordinator; never send it to a helper. One `PROOF` folder
 per cut. See [release dispatch](scripts/release-verify/README.md#parallel-release-task)
@@ -1208,9 +1196,7 @@ uploads, other architectures, CI or backend deployment.
    and repair. Rehearse both full and delta paths on the actual cut.
 
 2. **Launchers** (only when `launcher/` changed): a push only builds and
-   self-tests them. **First deploy the telemetry worker to production** (see
-   "Telemetry worker first" above): the live one drops every failed-start report
-   these launchers send with an exact exit code. Publish with `gh workflow run build-launchers.yml --ref master -f publish=true`.
+   self-tests them. Publish with `gh workflow run build-launchers.yml --ref master -f publish=true`.
    It signs and notarizes macOS (DMG + zip), signs `Stella.exe`, builds the Linux
    binaries, signs `VERSION` + `SHA256SUMS` into `SHA256SUMS.sig` with the
    `LINUX_LAUNCHER_SIGNING_KEY` secret (Ed25519; Linux launchers refuse an
