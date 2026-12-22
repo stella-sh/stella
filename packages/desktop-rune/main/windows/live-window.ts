@@ -5,7 +5,7 @@ import { STELLA_CAPTURE_EXCLUDED_TITLE_PREFIXES } from "../window-capture.js";
 import { loadWindow } from "./window-load.js";
 
 /** Tall enough for the orb, its pill and the consent card; the rest of the strip is empty and lets clicks through. */
-const HEIGHT = 420;
+const HEIGHT = 460;
 /** The orb's middle, from the strip's top. */
 const ORB_Y = 44;
 

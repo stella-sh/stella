@@ -1448,7 +1448,10 @@ async function startRun() {
   const unseen = MAC && !headless && !has("--show");
   const launch = (command: string[], stdio: ("ignore" | number)[]) => {
     sealLauncherEnv();
-    const [bin, ...rest] = [...(winRun ? winRun.prefix : jailPrefix), ...command];
+    // A small program that starts the copy answering to macOS as itself (its own Accessibility and microphone access),
+    // for a copy opened from an app that has neither.
+    const own = MAC ? process.env.STELLA_VERIFY_OWN_ACCESS : undefined;
+    const [bin, ...rest] = [...(own ? [own] : []), ...(winRun ? winRun.prefix : jailPrefix), ...command];
     if (winRun) writeFileSync(winRun.spec, JSON.stringify({ ...(jail.account ? { account: TEST_ACCOUNT_RECORD } : {}), cwd: REPO, env } satisfies LaunchSpec), { mode: 0o600 });
     const child = winRun
       ? spawn(bin!, rest, { cwd: path.dirname(winRun.spec), env: winBrokerEnv(), stdio, detached: true })

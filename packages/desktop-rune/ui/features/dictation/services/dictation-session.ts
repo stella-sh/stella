@@ -95,6 +95,10 @@ const CATCH_UP_MS = 960;
 const CATCH_UP_MAX_AHEAD_MS = 6_000;
 const CATCH_UP_ONSET_MS = 320;
 const CATCH_UP_VOICE_MS = 100;
+// What a renewed stream hears of the time before it, sent at once. The service refuses a burst over about 10 s.
+const RENEW_TAIL_MAX_MS = 8_000;
+const RENEW_AHEAD_MS = 9_000;
+const RENEW_WAIT_MS = 20_000;
 
 const retryable = (error: unknown): boolean =>
   !(error instanceof DictationRequestError) ||
@@ -122,6 +126,8 @@ type DictationCallbacks = {
   onPartialTranscript?: (text: string) => void;
   onFinalTranscript?: (text: string) => void;
   onStateChange?: (state: DictationSessionState, error?: string) => void;
+  /** The live transcript stopped while listening. Taking this means renewing the stream; the recording goes on. */
+  onStreamLost?: () => void;
 };
 
 export function isDictationSuperFastEnabled(): boolean {
@@ -542,10 +548,7 @@ export class DictationSession {
       ) {
         throw this.streamFailure;
       }
-      this.durationLimitTimer = setTimeout(() => {
-        console.warn("[dictation] hit max segment duration, auto-stopping");
-        void this.stop();
-      }, MAX_DICTATION_DURATION_MS);
+      this.limitDuration();
       this.setState("listening");
     } catch (err) {
       console.error("[dictation] failed to start dictation:", err);
@@ -903,9 +906,10 @@ export class DictationSession {
     this.streamFailure = null;
   }
 
-  private openStream(): void {
-    const stream = new DictationStream(
+  private createStream(onDead?: () => void): DictationStream {
+    const stream: DictationStream = new DictationStream(
       (error) => {
+        onDead?.();
         if (this.stream !== stream) return;
         this.streamFailure = error;
         if (this.state === "listening" && !this.cancelled) {
@@ -916,6 +920,83 @@ export class DictationSession {
         if (this.stream === stream && !this.cancelled) this.callbacks.onPartialTranscript?.(text);
       },
     );
+    return stream;
+  }
+
+  /** Its words come from a stream that can be renewed while the microphone stays on. */
+  get renewable(): boolean {
+    return this.state === "listening" && this.streaming && this.stream !== null && this.onDevice === null;
+  }
+
+  get streamLost(): boolean {
+    return this.renewable && this.streamFailure !== null;
+  }
+
+  /** Lets go of sound already dealt with, so a session can run far longer than one recording may. */
+  trim(): void {
+    this.recording = new PcmRecording();
+    this.startTracking();
+    this.caughtUpToMs = -1;
+    this.limitDuration();
+  }
+
+  private startTracking(): void {
+    this.speech = createSpeechTracker();
+    this.endSpeech = this.options.handsFree ? createSpeechTracker(HANDS_FREE_SPEECH_TUNING) : null;
+    this.tailPeek = null;
+  }
+
+  /**
+   * Starts the transcript over without a gap: the next stream is open before this one closes, and the microphone stays
+   * on throughout. It changes over once `ready` allows it, hearing the last `tailMs()` again; `onSwap` runs at that
+   * moment. False when it didn't happen.
+   */
+  async renew(ready: () => boolean, tailMs: () => number, onSwap: () => void): Promise<boolean> {
+    if (!this.renewable) return false;
+    const old = this.stream!;
+    let dead = false;
+    const next = this.createStream(() => {
+      dead = true;
+    });
+    const recordingId = crypto.randomUUID();
+    const current = () => this.state === "listening" && !this.cancelled && this.stream === old;
+    try {
+      await next.open(recordingId);
+      const until = performance.now() + RENEW_WAIT_MS;
+      while (current() && !dead && !ready() && performance.now() < until) await wait(40);
+    } catch {
+      dead = true;
+    }
+    if (dead || !current() || !ready()) {
+      next.cancel();
+      return false;
+    }
+    const tail = this.recording.tail(Math.round((Math.min(RENEW_TAIL_MAX_MS, tailMs()) / 1000) * TARGET_SAMPLE_RATE));
+    this.resetStream();
+    this.stream = next;
+    this.ingress = new DictationIngressQueue((bytes) => next.send(bytes), Date.now, RENEW_AHEAD_MS);
+    this.ingress.start();
+    this.recordingId = recordingId;
+    this.trim();
+    this.recording.append(tail);
+    this.speech.push(tail);
+    this.endSpeech?.push(tail);
+    this.ingress.push(tail);
+    onSwap();
+    old.cancel();
+    return true;
+  }
+
+  private limitDuration(): void {
+    if (this.durationLimitTimer) clearTimeout(this.durationLimitTimer);
+    this.durationLimitTimer = setTimeout(() => {
+      console.warn("[dictation] hit max segment duration, auto-stopping");
+      void this.stop();
+    }, MAX_DICTATION_DURATION_MS);
+  }
+
+  private openStream(): void {
+    const stream = this.createStream();
     this.stream = stream;
     const ingress = new DictationIngressQueue((bytes) => stream.send(bytes));
     this.ingress = ingress;
@@ -938,6 +1019,11 @@ export class DictationSession {
   }
 
   private async failWhileListening(error: Error): Promise<void> {
+    if (this.callbacks.onStreamLost && this.renewable) {
+      console.warn("[dictation] live transcript stopped; opening another:", error.message);
+      this.callbacks.onStreamLost();
+      return;
+    }
     const recordingIsEnough =
       !this.onDevice &&
       (!(error instanceof DictationRefusedError) || (await this.onDeviceFallback));

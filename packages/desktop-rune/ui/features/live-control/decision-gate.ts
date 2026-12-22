@@ -21,9 +21,12 @@ export type DecisionTuning = {
   asideQuietMs: number;
   /** A silence this long asks again, now telling the judge how long it has been. */
   askAgainAtMs: readonly number[];
+  /** From this much quiet the answer is worked out ahead, however unsure the judge is. */
+  soonQuietMs: number;
   giveUpQuietMs: number;
-  /** With no answer by this much quiet, the pause rule decides. */
+  /** With no answer by this much quiet, the pause rule decides, once the judge has had this long with these words. */
   noAnswerQuietMs: number;
+  noAnswerWaitMs: number;
 };
 
 export const DECISION_TUNING: DecisionTuning = {
@@ -37,8 +40,10 @@ export const DECISION_TUNING: DecisionTuning = {
   asideSure: 0.5,
   asideQuietMs: 700,
   askAgainAtMs: [500, 1_000],
-  giveUpQuietMs: 2_500,
+  soonQuietMs: 900,
+  giveUpQuietMs: 1_800,
   noAnswerQuietMs: 1_000,
+  noAnswerWaitMs: 700,
 };
 
 export type TurnReading = "act" | "stop" | "aside" | "unsure";
@@ -67,9 +72,11 @@ export function createDecisionGate(
   ask: (question: TurnQuestion) => Promise<TurnVerdict | null>,
   doing: () => string | null = () => null,
   tuning: DecisionTuning = DECISION_TUNING,
+  trace?: (what: string, detail?: Record<string, unknown>) => void,
 ): DecisionGate {
   let recent: string[] = [];
   let askedKey = "";
+  let newWordsAt = 0;
   let askedQuiet = 0;
   let turn = 0;
   let verdict: { key: string; quietMs: number; value: TurnVerdict } | null = null;
@@ -78,11 +85,14 @@ export function createDecisionGate(
   const consider = (signal: TurnSignal, key: string) => {
     const reached = tuning.askAgainAtMs.filter((at) => signal.quietMs >= at).at(-1) ?? 0;
     if (key === askedKey && reached <= askedQuiet) return;
+    if (key !== askedKey) newWordsAt = Date.now();
     askedKey = key;
     askedQuiet = reached;
     const mine = turn;
+    const askedAt = Date.now();
     void ask({ heard: signal.partial.trim(), recent, doing: doing(), asked: signal.asked, quietMs: reached }).then(
       (value) => {
+        trace?.("judged", { heard: signal.partial.trim(), toldQuietMs: reached, tookMs: Date.now() - askedAt, ...(value ?? { answer: null }) });
         if (!value || mine !== turn || askedKey !== key) return;
         if (verdict?.key === key && verdict.quietMs > reached) return;
         verdict = { key, quietMs: reached, value };
@@ -93,6 +103,7 @@ export function createDecisionGate(
 
   const close = (as: TurnReading, text: string): "done" => {
     reading = as;
+    if (text.trim()) trace?.("decided", { as, text: text.trim() });
     if (as === "act") recent = [...recent, text.trim()].slice(-RECENT_KEPT);
     turn += 1;
     verdict = null;
@@ -113,7 +124,8 @@ export function createDecisionGate(
       if (PLAIN_STOP.test(key) && quietMs >= PLAIN_STOP_QUIET_MS) return close("stop", partial);
       const known = key && verdict?.key === key ? verdict.value : null;
       if (!known) {
-        if (quietMs < tuning.noAnswerQuietMs) return "more";
+        // Words often land after the voice has stopped: they get their answer before the pause may end the turn.
+        if (quietMs < tuning.noAnswerQuietMs || (key && Date.now() - newWordsAt < tuning.noAnswerWaitMs)) return "more";
         return pauseGate.judge(signal) === "done" ? close(key ? "act" : "unsure", partial) : "more";
       }
       if (known.stop >= tuning.stopSure) return close("stop", partial);
@@ -121,7 +133,7 @@ export function createDecisionGate(
       if (caughtUp && tuning.actAfter.some((step) => known.act >= step.sure && quietMs >= step.quietMs)) return close("act", partial);
       if (known.aside >= tuning.asideSure && quietMs >= tuning.asideQuietMs) return close("aside", partial);
       if (quietMs >= tuning.giveUpQuietMs) return close("unsure", partial);
-      return known.act >= tuning.soonSure ? "soon" : "more";
+      return known.act >= tuning.soonSure || (quietMs >= tuning.soonQuietMs && known.aside < tuning.asideSure) ? "soon" : "more";
     },
     forStella: (text) => reading !== "aside" && !!sameWords(text),
   };

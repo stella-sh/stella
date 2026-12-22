@@ -7,6 +7,7 @@ import { FireworksError } from './fireworks.js';
 import { LiveHelperError, openHelper, type HelperAction, type LiveHelper } from './helper.js';
 import { locate } from './locate.js';
 import type { MouseTarget } from './keys.js';
+import type { LiveTrace } from './trace.js';
 import { agrees, gaveWord, kindOf, needsWord, offLimits, repeats } from './risk.js';
 import { readScene, type Control, type Scene } from './scene.js';
 
@@ -20,6 +21,8 @@ export type LiveSessionOptions = {
   home: () => { x: number; y: number };
   /** Test copies only: the app to work on without bringing it to the front of somebody's screen. */
   only?: string;
+  trace?: LiveTrace;
+  logging?: () => boolean | null;
 };
 
 type Seen = { scene: Scene; picture?: string; at: number };
@@ -53,6 +56,7 @@ const OFF: LiveState = {
   muted: false,
   field: false,
   needsConsent: false,
+  logging: null,
   problem: null,
   timing: { respondMs: null, actMs: null },
 };
@@ -132,6 +136,10 @@ export function createLiveSession(options: LiveSessionOptions) {
   let idle: ReturnType<typeof setTimeout> | null = null;
 
   const emit = (patch: Partial<LiveState>) => {
+    if (options.trace) {
+      if (patch.timing && (patch.timing.respondMs !== null || patch.timing.actMs !== null)) options.trace({ what: 'timing', ...patch.timing });
+      if (patch.problem) options.trace({ what: 'problem', problem: patch.problem });
+    }
     state = { ...state, ...patch, revision: state.revision + 1 };
     options.changed(state);
   };
@@ -594,6 +602,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       } catch (error) {
         if (!live()) return;
         if (!stop.signal.aborted) {
+          options.trace?.({ what: 'failed', error: error instanceof Error ? error.message : String(error) });
           if (error instanceof LiveHelperError && ++still <= MAX_STILL) {
             results.push(`that failed: ${error.message}`);
             acted++;
@@ -608,6 +617,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         if (thinking === stop) thinking = null;
       }
       brain!.remember(note, lines.join('\n'));
+      options.trace?.({ what: 'answered', lines, ...(results.length ? { results } : {}) });
       note = results.length ? `RESULT ${results.join('; ')}` : '';
 
       if (halted) {
@@ -754,7 +764,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       life = new AbortController();
       inbox = [];
       const consented = options.consented();
-      emit({ ...OFF, revision: state.revision, session: state.session + 1, status: 'starting', home: options.home(), mic: input.mic, field: input.field && consented, needsConsent: !consented });
+      emit({ ...OFF, revision: state.revision, session: state.session + 1, status: 'starting', home: options.home(), mic: input.mic, field: input.field && consented, needsConsent: !consented, logging: options.logging?.() ?? null });
       if (consented) start();
       return state;
     },
@@ -791,6 +801,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       const text = heard.text.trim().slice(0, 1_200);
       if (!live() || !brain || state.needsConsent || !text) return;
       rest();
+      options.trace?.({ what: 'heard', text, source: heard.source, stop: heard.stop === true, sinceEndMs: Date.now() - heard.endedAt, busy: !!working });
       if (heard.stop || STOP.test(text)) {
         const busy = !!working;
         halt();
@@ -807,7 +818,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       thinking?.abort();
       wake();
     },
-    set(patch: Partial<Pick<LiveState, 'muted' | 'mic' | 'field'>>) {
+    set(patch: Partial<Pick<LiveState, 'muted' | 'mic' | 'field' | 'logging'>>) {
       if (live()) emit(patch);
     },
     /** The orb was put somewhere else. */

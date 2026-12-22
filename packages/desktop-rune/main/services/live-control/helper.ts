@@ -2,7 +2,9 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import type { ActionPayload, ListWindowsPayload, SnapshotDocument } from '@stella/node-shared/computer-use/mac-ax';
 import { resolveNativeHelperPath } from '../../native-helper-path.js';
+import { coverPlaces } from './cover.js';
 import { clickAt, dragBetween, typeInto, type MouseTarget } from './keys.js';
+import { privatePlaces } from './scene.js';
 import { openWindowsHelper } from './windows/helper.js';
 
 /**
@@ -30,6 +32,7 @@ export type HelperAction =
 
 const START_MS = 4_000;
 const REQUEST_MS = 8_000;
+const MOST_COVERED = 0.5;
 const MAX_REPLY = 32 * 1024 * 1024;
 
 type Reply<T> = {
@@ -155,15 +158,24 @@ function openMacHelper(shared: string | undefined, name: 'hands' | 'eyes' | 'len
         },
       });
     },
-    /** Only the window's picture. macOS can take seconds over one, so it is asked for apart from everything else. */
+    /**
+     * The window's picture, with anything private in it covered. macOS can take seconds over one, so it is asked for apart
+     * from everything else, together with the controls it shows: what to cover has to be where it was at that moment.
+     */
     picture: async (pid: number): Promise<string | undefined> => {
       budget ^= 1;
-      const { screenshot } = await request<SnapshotDocument>({
+      const { screenshot, nodes, windowFrame } = await request<SnapshotDocument>({
         type: 'snapshot',
         target: { pid },
-        state: { path: `${dir}/${name}-${pid}`, raise: false, maxNodes: 25 + budget, screenshotPolicy: 'always', inlineScreenshot: true },
+        state: { path: `${dir}/${name}-${pid}`, raise: false, maxNodes: 1400 + budget, screenshotPolicy: 'always', inlineScreenshot: true },
       });
-      return screenshot?.data ?? undefined;
+      if (!screenshot?.data) return undefined;
+      const places = privatePlaces(nodes);
+      if (!places.length) return screenshot.data;
+      // Something private with no place of its own, only the window's: this picture isn't sent.
+      if (!windowFrame || places.some((place) => place.width * place.height > windowFrame.width * windowFrame.height * MOST_COVERED)) return undefined;
+      const covered = await coverPlaces(Buffer.from(screenshot.data, 'base64'), places, windowFrame);
+      return covered ? Buffer.from(covered).toString('base64') : undefined;
     },
     type: (snapshot, text, signal) => typeInto(snapshot.pid, text, signal),
     clickAt,

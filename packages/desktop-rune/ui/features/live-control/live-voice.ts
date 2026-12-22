@@ -6,12 +6,27 @@ import { pauseGate, spokenText, type TurnGate, type TurnSignal } from "./turn-ga
 const TICK_MS = 40;
 const RECYCLE_SILENT_MS = 60_000;
 const RECYCLE_QUIET_MS = 1_500;
+const RENEW_AGAIN_MS = 10_000;
+/** One stream lasts the whole session; the relay ends one at an hour. */
+const RENEW_STREAM_MS = 55 * 60_000;
+/** The recording behind it is let go of far sooner: it may hold 15 minutes at most. */
+const TRIM_MS = 10 * 60_000;
+const RENEW_TAIL_MS = 1_500;
+/** In a noisy room, this long without a new word counts as nobody talking to Stella. */
+const NO_WORDS_IDLE_MS = 5_000;
+const LOST_WAITS_MS = [0, 300, 1_000, 2_500];
 const CATCH_UP_QUIET_MS = 100;
 /** After catching up, how long until the last words have surely arrived; without it, how long they take. */
 const CAUGHT_UP_MS = 250;
-const WORDS_BEHIND_MS = 900;
+const WORDS_BEHIND_MS = 750;
+const SOUND_BEHIND_MS = 900;
 const RETRY_MS = 900;
 const HUSH_MS = 60;
+/** How far the live words usually run behind the voice. */
+const WORD_LAG_MS = 500;
+/** Sound that never became a word: let go of after this much quiet. */
+const NO_WORDS_MS = 3_000;
+const REAL_SPEECH_MS = 600;
 const MAX_FAILURES = 4;
 
 const wordCount = (text: string): number => text.trim().split(/\s+/u).filter(Boolean).length;
@@ -36,6 +51,9 @@ export type LiveVoiceEvents = {
   context: () => Pick<TurnSignal, "asked" | "busy">;
 };
 
+/** One line of the test log: what was heard, judged and when. */
+export type LiveTrace = (what: string, detail?: Record<string, unknown>) => void;
+
 /**
  * The open microphone. It listens until it is stopped: one dictation session per spoken turn, the next opening the
  * moment the last one ends, so somebody who keeps talking is never cut off and silence never closes it.
@@ -47,6 +65,7 @@ export class LiveVoice {
   private ticker: ReturnType<typeof setInterval> | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
+  trace: LiveTrace | null = null;
 
   constructor(
     private readonly events: LiveVoiceEvents,
@@ -119,6 +138,8 @@ export class LiveVoice {
     let triedFor = -1;
     let caughtUpFor = -1;
     let caughtUpAt = 0;
+    let wordsAt = 0;
+    const openedAt = Date.now();
     const unheard = () => (takenWords ? partial.trim().split(/\s+/u).slice(takenWords).join(" ") : partial);
 
     const speech = () => {
@@ -130,10 +151,16 @@ export class LiveVoice {
     };
     const signal = (): TurnSignal => {
       const { audioMs, speechMs, lastSpeechEndMs } = session.speechSoFar();
-      const quietMs = speechMs ? audioMs - lastSpeechEndMs : 0;
+      const words = unheard();
+      const sinceWords = words.trim() && wordsAt ? Date.now() - wordsAt : 0;
+      const soundQuietMs = speechMs ? audioMs - lastSpeechEndMs : 0;
+      // A fan, music or a video can sound like somebody still talking. When no new words come, the person has stopped.
+      // And over that same noise a voice can be missed: a word that just arrived was said just now, whatever the meter shows.
+      const heard = session.streamsWords && words.trim() !== "" && wordsAt > 0;
+      const quietMs = heard ? Math.min(Math.max(soundQuietMs, sinceWords - WORD_LAG_MS), sinceWords + WORD_LAG_MS) : soundQuietMs;
       const reach = session.wordsReachMs;
-      const caughtUp = reach !== null ? reach >= lastSpeechEndMs : caughtUpFor >= lastSpeechEndMs ? Date.now() - caughtUpAt >= CAUGHT_UP_MS : quietMs >= WORDS_BEHIND_MS;
-      return { partial: unheard(), speechMs: speechMs - takenSpeechMs, quietMs, caughtUp, ...this.events.context() };
+      const caughtUp = sinceWords >= WORDS_BEHIND_MS || (reach !== null ? reach >= lastSpeechEndMs : caughtUpFor >= lastSpeechEndMs ? Date.now() - caughtUpAt >= CAUGHT_UP_MS : soundQuietMs >= SOUND_BEHIND_MS);
+      return { partial: words, speechMs: speechMs - takenSpeechMs, quietMs, soundQuietMs, caughtUp, ...this.events.context() };
     };
     const handOver = (text: string, context: TurnSignal, at: number) => {
       if (!text) return;
@@ -145,6 +172,55 @@ export class LiveVoice {
         },
         () => undefined,
       );
+    };
+    let renewing = false;
+    let renewAfter = 0;
+    /** Nothing said that hasn't been handed over, and nobody talking. */
+    const idle = () => {
+      const { audioMs, lastSpeechEndMs, speechMs } = session.speechSoFar();
+      if (unheard().trim()) return false;
+      if (Date.now() - Math.max(wordsAt, openedAt) >= NO_WORDS_IDLE_MS) return true;
+      return speechMs <= takenSpeechMs && (!speechMs || audioMs - lastSpeechEndMs >= RECYCLE_QUIET_MS);
+    };
+    let streamSince = openedAt;
+    let turnFromMs = 0;
+    /** Times count from here on; the words go on. */
+    const recount = () => {
+      takenSpeechMs = 0;
+      turnFromMs = 0;
+      triedFor = -1;
+      caughtUpFor = -1;
+    };
+    /** The live words stopped coming: another stream takes over and hears this turn again. */
+    const lost = async () => {
+      if (renewing) return;
+      renewing = true;
+      const since = Date.now();
+      for (const pause of LOST_WAITS_MS) {
+        if (pause) await new Promise((resolve) => setTimeout(resolve, pause));
+        if (!mine() || endedAt) return;
+        if (await session.renew(() => true, () => session.speechSoFar().audioMs - turnFromMs, startOver)) {
+          renewing = false;
+          this.trace?.("stream replaced after it failed", { tookMs: Date.now() - since });
+          return;
+        }
+      }
+      if (!mine() || endedAt) return;
+      this.trace?.("stream could not be replaced");
+      endedAt = Date.now();
+      dropped = true;
+      void session.cancel().catch(() => undefined);
+    };
+    /** A new stream counts from nothing. */
+    const startOver = () => {
+      partial = "";
+      final = "";
+      soon = "";
+      spoke = false;
+      takenWords = 0;
+      wordsAt = 0;
+      streamSince = Date.now();
+      recount();
     };
     const tick = () => {
       if (!mine() || endedAt) return;
@@ -159,15 +235,25 @@ export class LiveVoice {
       const now = signal();
       if (now.speechMs >= 80) speech();
       const verdict = this.gate.judge(now);
-      if (verdict === "done" && this.gate.keepsListening && session.streamsWords && now.partial.trim()) {
+      if (verdict === "done" && this.gate.keepsListening && session.streamsWords && !now.partial.trim() && (partial.trim() || now.quietMs < NO_WORDS_MS || now.speechMs < REAL_SPEECH_MS)) {
+        // A cough or a chair, not a turn. Reopening the recording for it would leave the next words waiting on a new connection.
+        if (now.quietMs < NO_WORDS_MS) return;
+        this.trace?.("sound without words", { speechMs: now.speechMs });
+        takenSpeechMs = speechMs;
+        spoke = false;
+        this.events.onPartial("");
+      } else if (verdict === "done" && this.gate.keepsListening && session.streamsWords && now.partial.trim()) {
+        this.trace?.("turn closed", { text: now.partial, quietMs: now.quietMs, soundQuietMs: now.soundQuietMs, sinceLastWordMs: Date.now() - wordsAt });
         takenWords = wordCount(partial);
         takenSpeechMs = speechMs;
         session.takeWords();
+        turnFromMs = audioMs;
         spoke = false;
         soon = "";
         this.events.onPartial("");
         handOver(spokenText(now.partial), now, Date.now() - now.quietMs);
       } else if (verdict === "done") {
+        this.trace?.("recording closed", { text: now.partial, quietMs: now.quietMs, speechMs: now.speechMs });
         endedAt = Date.now() - now.quietMs;
         void session.stop().catch(() => undefined);
       } else if (verdict === "soon") {
@@ -176,9 +262,27 @@ export class LiveVoice {
           soon = text;
           this.events.onSoon(text);
         }
+      } else if (session.renewable) {
+        if (renewing || Date.now() < renewAfter || !idle()) return;
+        if (Date.now() - streamSince < RENEW_STREAM_MS) {
+          if (audioMs < TRIM_MS) return;
+          session.trim();
+          recount();
+          this.trace?.("recording trimmed");
+          return;
+        }
+        renewing = true;
+        const startedAt = Date.now();
+        void session.renew(idle, () => RENEW_TAIL_MS, startOver).then((renewed) => {
+          renewing = false;
+          if (!renewed) renewAfter = Date.now() + RENEW_AGAIN_MS;
+          this.trace?.(renewed ? "stream renewed" : "stream not renewed", { tookMs: Date.now() - startedAt });
+          if (!renewed && session.streamLost) void lost();
+        });
       } else if (!now.speechMs && audioMs >= RECYCLE_SILENT_MS && (!speechMs || audioMs - lastSpeechEndMs >= RECYCLE_QUIET_MS)) {
         // A silent stretch is let go of rather than transcribed: nothing is sent while nobody speaks.
         dropped = true;
+        this.trace?.("recording renewed after silence");
         endedAt = Date.now();
         void session.cancel().catch(() => undefined);
       }
@@ -194,8 +298,14 @@ export class LiveVoice {
           },
           onPartialTranscript: (text) => {
             if (!mine()) return;
+            const before = unheard();
             partial = text;
             const words = unheard();
+            if (words !== before) {
+              wordsAt = Date.now();
+              const { quietMs, speechMs } = signal();
+              this.trace?.("words", { text: words, quietMs, speechMs });
+            }
             if (words.trim()) speech();
             this.events.onPartial(spokenText(words));
             if (!this.gate.keepsListening) return;
@@ -207,15 +317,20 @@ export class LiveVoice {
             }
             tick();
           },
+          onStreamLost: () => {
+            if (mine()) void lost();
+          },
           onFinalTranscript: (text) => {
             final = text;
           },
           onStateChange: (state, error) => {
             if (!mine()) return;
+            if (state !== "transcribing" && state !== "starting") this.trace?.(`microphone ${state}`, { afterMs: Date.now() - openedAt, ...(error ? { error } : {}) });
             if (state === "listening") {
               this.events.onListening(true);
               this.settle();
               this.ticker = setInterval(tick, TICK_MS);
+              if (session.streamLost) void lost();
               return;
             }
             if (state !== "idle" && state !== "error") return;

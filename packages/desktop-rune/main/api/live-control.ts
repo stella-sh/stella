@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { LiveHeard, LiveState } from '@stella/contracts/desktop/live-control';
 import type { RuntimeOneShotCompletionRequest } from '@stella/contracts/protocol';
 import { getLocalLlmCredential } from '@stella/node-shared/storage/llm-credentials';
@@ -9,6 +10,7 @@ import { fireworks } from '../services/live-control/fireworks.js';
 import { onDoubleEscape } from '../services/live-control/keys.js';
 import { onDoubleEscape as onDoubleEscapeWindows } from '../services/live-control/windows/helper.js';
 import { createLiveSession } from '../services/live-control/session.js';
+import { liveLog } from '../services/live-control/trace.js';
 import { judgeTurn } from '../services/live-control/turn-judge.js';
 import { hasMacPermission, requestMacPermission } from '../utils/macos-permissions.js';
 import type { LiveWindow } from '../windows/live-window.js';
@@ -36,6 +38,7 @@ export const LIVE_CONTROL_SHORTCUT = 'Control+Shift+Space';
 /** Raised when what Live control may see or send changes, so people are told again. */
 const CONSENT = 2;
 const CONSENT_FILE = 'live-control.json';
+const EMPTY_MS = 180;
 
 const SUPPORTED = process.platform === 'darwin' || process.platform === 'win32';
 
@@ -94,10 +97,16 @@ export const createLiveControlApi = (options: Options) => {
     }, 420);
   };
 
+  const log = liveLog(options.getDataDir);
+  /** A copy that keeps a log says so once each time it starts, whatever was agreed before. */
+  let toldOfLog = false;
   const session = createLiveSession({
+    trace: log?.write,
+    logging: () => (log ? log.on : null),
     changed,
     complete,
     consented: () => {
+      if (log?.on && !toldOfLog) return false;
       const file = consentPath();
       try {
         return !!file && existsSync(file) && (JSON.parse(readFileSync(file, 'utf8')) as { consent?: number }).consent === CONSENT;
@@ -106,6 +115,7 @@ export const createLiveControlApi = (options: Options) => {
       }
     },
     consent: () => {
+      toldOfLog = true;
       const file = consentPath();
       if (file) writeFileSync(file, `${JSON.stringify({ consent: CONSENT })}\n`);
     },
@@ -116,7 +126,14 @@ export const createLiveControlApi = (options: Options) => {
     void session.close();
   }
 
-  const open = async () => {
+  let opening: Promise<LiveState> | null = null;
+  const open = () => {
+    opening ??= begin().finally(() => {
+      opening = null;
+    });
+    return opening;
+  };
+  const begin = async (): Promise<LiveState> => {
     if (!SUPPORTED) return session.status();
     if (session.status().status !== 'off') return session.status();
     if (process.platform === 'darwin' && !hasMacPermission('accessibility') && !(await requestMacPermission('accessibility')).granted) {
@@ -124,6 +141,9 @@ export const createLiveControlApi = (options: Options) => {
     }
     shown = true;
     await Promise.all([options.window.show(), options.getOverlay()?.startLive()]);
+    // macOS cuts a see-through window's shadow from what it shows just after it appears, and keeps that outline. Nothing
+    // is drawn until then, so none stays behind; what we draw carries its own.
+    if (process.platform === 'darwin') await delay(EMPTY_MS);
     unwatch = process.platform === 'win32' ? onDoubleEscapeWindows(close) : onDoubleEscape(close);
     powerMonitor.on('lock-screen', close);
     powerMonitor.on('suspend', close);
@@ -176,9 +196,17 @@ export const createLiveControlApi = (options: Options) => {
           const dir = options.getDataDir();
           return dir ? judgeTurn(dir, data?.state, data?.questions) : null;
         })),
+        tracing: fromWindow(own(() => !!log)),
+        trace: notifyFromWindow(own((entry: Record<string, unknown>) => log?.write(entry))),
         anticipate: notifyFromWindow(own((text: string) => session.anticipate(text))),
         listening: notifyFromWindow(own(() => session.listening())),
-        set: notifyFromWindow(own((patch: { muted?: boolean; mic?: boolean; field?: boolean }) => session.set(patch))),
+        set: notifyFromWindow(own((patch: { muted?: boolean; mic?: boolean; field?: boolean; logging?: boolean }) => {
+          if (patch.logging !== undefined) {
+            if (!log) return;
+            log.set(patch.logging);
+          }
+          session.set(patch);
+        })),
         fail: notifyFromWindow(own((problem: string) => session.fail(problem))),
         clearMarks: notifyFromWindow(own(() => session.clear())),
         setInteractive: notifyFromWindow(own((on: boolean) => options.window.setInteractive(on))),

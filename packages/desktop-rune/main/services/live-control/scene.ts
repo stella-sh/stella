@@ -76,9 +76,27 @@ const isSecret = (node: SnapshotNode): boolean =>
 const isEditable = (node: SnapshotNode): boolean =>
   /^AX(?:TextField|TextArea|SearchField|ComboBox|SecureTextField)$/u.test(node.role) || (node.settable === true && node.valueType === 'string');
 
-/** Where a window shows what must not leave this computer, for covering it in the window's picture. */
-export const privatePlaces = (nodes: SnapshotNode[]): LiveRect[] =>
-  nodes.flatMap((node) => [...(node.frame && ((isEditable(node) && isSecret(node)) || SECRET_VALUE.test(node.value ?? '')) ? [node.frame] : []), ...privatePlaces(node.children)]);
+/** A card number's last digit follows from the rest, which tells one from an order or tracking number. */
+const isCard = (said: string): boolean =>
+  [...said.replace(/\D/gu, '')].reverse().reduce((sum, digit, at) => sum + (at % 2 ? [0, 2, 4, 6, 8, 1, 3, 5, 7, 9][Number(digit)]! : Number(digit)), 0) % 10 === 0;
+const saysSecret = (said: string | null | undefined): boolean => {
+  const found = said && SECRET_VALUE.exec(said)?.[0];
+  return !!found && (!/^[\d -]+$/u.test(found) || isCard(found));
+};
+
+/**
+ * Where a window shows something the text above would hide, for covering in its picture. Plain text comes without a
+ * place of its own: then it is the nearest thing around it that has one.
+ */
+export function privatePlaces(nodes: readonly SnapshotNode[], around: LiveRect | null = null): LiveRect[] {
+  return nodes.flatMap((node) => {
+    const place = node.frame ?? around;
+    const below = privatePlaces(node.children, place);
+    if (isSecret(node) && isEditable(node) && node.frame && (node.value || /Secure/u.test(node.subrole ?? node.role))) return [node.frame, ...below];
+    if (below.length || !place) return below;
+    return [node.value, node.title, node.description].some(saysSecret) ? [place] : [];
+  });
+}
 
 /**
  * What a window says, for the model: its controls numbered in reading order with the text around them. Fields come with

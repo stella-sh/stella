@@ -51,6 +51,8 @@ export type LiveState = {
   field: boolean;
   /** The first-run explanation is showing; nothing is seen or heard until it is accepted. */
   needsConsent: boolean;
+  /** Test copies only: whether turns are being saved to a log on this computer. Null where there is no such log. */
+  logging: boolean | null;
   problem: string | null;
   /** Milliseconds from the last direction to Stella's first visible response, and to its first action. */
   timing: { respondMs: number | null; actMs: number | null };

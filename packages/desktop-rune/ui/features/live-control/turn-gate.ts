@@ -6,6 +6,8 @@ export type TurnSignal = {
   /** Silence since the last speech, and speech so far, in milliseconds. */
   quietMs: number;
   speechMs: number;
+  /** The part of `quietMs` the sound alone shows, before the words are counted. */
+  soundQuietMs?: number;
   /** Stella has asked something and is waiting for the answer. */
   asked: boolean;
   /** A task is under way. */

@@ -99,12 +99,17 @@ function Orb({ live }: { live: LiveState }) {
   // With a key to ask with, a decision model judges the words as they are said. Without one, pauses decide.
   useEffect(() => {
     let current = true;
+    void control?.tracing().then((on) => {
+      if (on) voice.trace = (what, detail) => control.trace({ at: Date.now(), what, ...detail });
+    }, () => undefined);
     void control?.canJudge().then(
       (can) => {
         if (!current || !can) return;
         judged.current = createDecisionGate(
           async (question) => turnVerdict(await control.judge({ state: turnState(question), questions: turnQuestions })),
           () => liveRef.current.title,
+          undefined,
+          (what, detail) => voice.trace?.(what, detail),
         );
         voice.gate = judged.current;
       },
@@ -232,7 +237,7 @@ function Orb({ live }: { live: LiveState }) {
       </box>
       <col absolute={{ left: 0, top: TOP + ORB + 4 }} x={panelLeft} w={PANEL_W} align={align} gap={8} motion={drag === null ? SPRING : undefined} exit={{ opacity: 0, y: -8, dur: 0.18, bounce: 0 }}>
         {live.needsConsent ? (
-          <Consent family={family} onHover={hover} onAccept={() => control?.accept()} onDecline={stop} />
+          <Consent family={family} logging={live.logging} onLogging={(on) => control?.set({ logging: on })} onHover={hover} onAccept={() => control?.accept()} onDecline={stop} />
         ) : (
           <>
             <row
@@ -307,7 +312,22 @@ function Orb({ live }: { live: LiveState }) {
   );
 }
 
-function Consent({ family, onHover, onAccept, onDecline }: { family: string; onHover: (inside: boolean) => void; onAccept: () => void; onDecline: () => void }) {
+/** Only a test copy that keeps a log shows this, so it isn't translated. */
+const LOG_LABEL = "Save what I say and how fast Stella answers to a log on this Mac";
+
+function LogSwitch({ family, on, onChange }: { family: string; on: boolean; onChange: (on: boolean) => void }) {
+  const flip = () => onChange(!on);
+  return (
+    <row align="center" gap={14} role="switch" label={LOG_LABEL} focusable keys={["Enter", " "]} onKey={flip} onPress={flip} cursor="pointer">
+      <text family={family} size={fontSize.md} lineHeight={20} color={LIVE.text} grow={1} shrink>{LOG_LABEL}</text>
+      <box w={36} h={22} shrink={false} radius={radius.full} fill={on ? LIVE.blue : LIVE.press} motion={QUICK}>
+        <box absolute={{ left: 2, top: 2 }} x={on ? 14 : 0} w={18} h={18} radius={radius.full} fill={LIVE.casing} motion={QUICK} />
+      </box>
+    </row>
+  );
+}
+
+function Consent({ family, logging, onLogging, onHover, onAccept, onDecline }: { family: string; logging: boolean | null; onLogging: (on: boolean) => void; onHover: (inside: boolean) => void; onAccept: () => void; onDecline: () => void }) {
   const t = useT();
   return (
     <col w={PANEL_W} pad={18} gap={12} radius={radius["3xl"]} fill={LIVE.surface} border={LIVE.line} shadows={LIVE.shadow} enter={{ opacity: 0, y: -12, dur: 0.3, bounce: 0.1 }} role="dialog" label={t("app.chat.liveControl.title")} onHover={onHover}>
@@ -317,6 +337,7 @@ function Consent({ family, onHover, onAccept, onDecline }: { family: string; onH
           <text key={line} family={family} size={fontSize.md} lineHeight={20} color={LIVE.text}>{t(`app.chat.liveControl.disclosure.${line}`)}</text>
         ))}
       </col>
+      {logging === null ? null : <LogSwitch family={family} on={logging} onChange={onLogging} />}
       <row justify="end" gap={8} pt={4}>
         <box role="button" focusable h={32} px={14} center radius={radius.full} hoverFill={LIVE.hover} pressFill={LIVE.press} cursor="pointer" keys={["Enter", " "]} onKey={onDecline} onPress={onDecline}>
           <text family={family} size={fontSize.md} weight={500} lineHeight={18} color={LIVE.text}>{t("app.chat.liveControl.notNow")}</text>
