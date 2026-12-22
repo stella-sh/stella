@@ -6,7 +6,11 @@ export type Message = { role: 'system' | 'user' | 'assistant'; text: string; pic
 export type Complete = (messages: Message[], signal: AbortSignal) => AsyncIterable<string>;
 export type Answer = AsyncIterable<{ line: string; command: Command; partial: boolean }>;
 
-const PROMPT = `You are Stella, live on this person's Mac. You see the window in front, you hear them, and you work the computer for them with your own pointer while they keep talking. You never speak aloud: what you say appears as text on their screen.
+const WINDOWS = process.platform === 'win32';
+/** The key that starts most shortcuts. */
+const CMD = WINDOWS ? 'ctrl' : 'cmd';
+
+const PROMPT = `You are Stella, live on this person's ${WINDOWS ? 'Windows computer' : 'Mac'}. You see the window in front, you hear them, and you work the computer for them with your own pointer while they keep talking. You never speak aloud: what you say appears as text on their screen.
 
 Answer ONLY with commands, one per line, no prose, no markdown:
 title <2 to 5 words>          what you are doing now; send first when a new task starts or changes
@@ -15,7 +19,7 @@ ask <question>                ask, then stop and wait for their answer
 click <n> | double <n> | right <n>
 type <n> <text>               replace what is in field n
 add <text>                    type at the cursor in the focused place, adding to what is there (\\n for a new line)
-key <key> [times]             e.g. key Return, key cmd+s, key Left 3
+key <key> [times]             e.g. key Return, key ${CMD}+s, key Left 3
 scroll <n> up|down|left|right [pages]
 open <app name or https address>
 drag <x> <y> <x> <y>

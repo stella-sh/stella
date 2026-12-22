@@ -1,0 +1,227 @@
+import { dlopen, FFIType as F, ptr, type Pointer } from 'bun:ffi';
+import { setTimeout as delay } from 'node:timers/promises';
+import { exists, foreground, minimized, ownerOf, rootOf } from './windows.js';
+
+/** Keys and mouse as Windows takes them. They go to whatever is in front, so the window they are for is put there first and checked again as they are sent. */
+const user32 = dlopen('user32.dll', {
+  SendInput: { args: [F.u32, F.ptr, F.i32], returns: F.u32 },
+  SetForegroundWindow: { args: [F.ptr], returns: F.i32 },
+  ShowWindow: { args: [F.ptr, F.i32], returns: F.i32 },
+  GetCursorPos: { args: [F.ptr], returns: F.i32 },
+  SetCursorPos: { args: [F.i32, F.i32], returns: F.i32 },
+  WindowFromPoint: { args: [F.u64], returns: F.ptr },
+  GetAsyncKeyState: { args: [F.i32], returns: F.i16 },
+  MapVirtualKeyW: { args: [F.u32, F.u32], returns: F.u32 },
+  VkKeyScanW: { args: [F.u16], returns: F.i16 },
+}).symbols;
+
+export class InputRefused extends Error {}
+
+const SIZE = 40;
+const MOUSE = 0;
+const KEYBOARD = 1;
+const send = (events: Array<(at: DataView) => void>): void => {
+  const bytes = new ArrayBuffer(SIZE * events.length);
+  events.forEach((fill, i) => fill(new DataView(bytes, SIZE * i, SIZE)));
+  if (events.length && user32.SendInput(events.length, new Uint8Array(bytes), SIZE) !== events.length) throw new InputRefused('Windows didn’t let Stella type or click there. The app may be running as administrator.');
+};
+const RIGHT_SIDE = 1;
+const UP = 2;
+const UNICODE = 4;
+const key = (code: number, up: boolean) => (at: DataView) => {
+  at.setUint32(0, KEYBOARD, true);
+  at.setUint16(8, code, true);
+  at.setUint16(10, user32.MapVirtualKeyW(code, 0), true);
+  at.setUint32(12, (EXTENDED.has(code) ? RIGHT_SIDE : 0) | (up ? UP : 0), true);
+};
+const unit = (code: number, up: boolean) => (at: DataView) => {
+  at.setUint32(0, KEYBOARD, true);
+  at.setUint16(10, code, true);
+  at.setUint32(12, UNICODE | (up ? UP : 0), true);
+};
+const button = (flags: number) => (at: DataView) => {
+  at.setUint32(0, MOUSE, true);
+  at.setUint32(20, flags, true);
+};
+
+const CTRL = 0x11;
+const SHIFT = 0x10;
+const ALT = 0x12;
+const WIN = 0x5b;
+const RETURN = 0x0d;
+const TAB = 0x09;
+const ESCAPE = 0x1b;
+const EXTENDED = new Set([0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2d, 0x2e, WIN, 0x5d]);
+const HELD = [CTRL, SHIFT, ALT, WIN, 0x5c];
+const MODIFIERS: Record<string, number> = { ctrl: CTRL, control: CTRL, cmd: CTRL, command: CTRL, shift: SHIFT, alt: ALT, option: ALT, win: WIN, windows: WIN, super: WIN };
+const NAMED: Record<string, number> = {
+  return: RETURN, enter: RETURN, tab: TAB, escape: ESCAPE, esc: ESCAPE, space: 0x20, backspace: 0x08, delete: 0x2e, del: 0x2e, insert: 0x2d,
+  home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22, left: 0x25, up: 0x26, right: 0x27, down: 0x28, menu: 0x5d, plus: 0xbb, minus: 0xbd,
+};
+
+function codeOf(name: string): { code: number; shift: boolean } | null {
+  const plain = name.toLowerCase().replace(/^arrow/u, '').replace(/^page_/u, 'page');
+  const f = /^f(\d{1,2})$/u.exec(plain);
+  if (f && Number(f[1]) >= 1 && Number(f[1]) <= 24) return { code: 0x6f + Number(f[1]), shift: false };
+  if (NAMED[plain]) return { code: NAMED[plain], shift: false };
+  if (name.length !== 1) return null;
+  const scan = user32.VkKeyScanW(plain.charCodeAt(0));
+  return scan === -1 ? null : { code: scan & 0xff, shift: ((scan >> 8) & 1) === 1 };
+}
+
+const isDown = (code: number) => (user32.GetAsyncKeyState(code) & 0x8000) !== 0;
+/** Keys the person is holding down would turn typing into shortcuts. */
+async function handsOff(): Promise<void> {
+  for (let i = 0; i < 40 && HELD.some(isDown); i++) await delay(20);
+  if (HELD.some(isDown)) throw new InputRefused('A Ctrl, Alt, Shift or Windows key is being held down.');
+}
+
+const RESTORE = 9;
+const belongs = (hwnd: number, to: number): boolean => {
+  for (let at = hwnd, i = 0; at && i < 8; at = ownerOf(at), i++) if (at === to) return true;
+  return false;
+};
+/** The window itself, or a menu or dialog of its own over it. */
+export const inFront = (hwnd: number): boolean => belongs(rootOf(foreground()), hwnd);
+
+/** Windows only lets a program put a window in front when it had the last input, so an empty one goes first. */
+export async function bringForward(hwnd: number): Promise<boolean> {
+  if (!exists(hwnd)) return false;
+  if (minimized(hwnd)) user32.ShowWindow(hwnd as Pointer, RESTORE);
+  for (let i = 0; i < 12 && !inFront(hwnd); i++) {
+    if (i % 4 === 0) {
+      send([button(0)]);
+      user32.SetForegroundWindow(hwnd as Pointer);
+    }
+    await delay(15);
+  }
+  return inFront(hwnd);
+}
+async function take(hwnd: number): Promise<void> {
+  if (!(await bringForward(hwnd))) throw new InputRefused('That window could not be brought to the front.');
+}
+
+export async function press(hwnd: number, chord: string): Promise<void> {
+  const parts = chord === '+' ? ['+'] : chord.split('+').map((part) => part.trim() || '+');
+  const main = codeOf(parts.pop()!);
+  const held = parts.map((part) => MODIFIERS[part.toLowerCase()]);
+  if (!main || held.some((code) => !code)) throw new InputRefused(`There is no key called ${chord}.`);
+  if (main.shift && !held.includes(SHIFT)) held.push(SHIFT);
+  await take(hwnd);
+  await handsOff();
+  const codes = [...(held as number[]), main.code];
+  send([...codes.map((code) => key(code, false)), ...codes.reverse().map((code) => key(code, true))]);
+}
+
+const RUN = 12;
+const PACE_MS = 5;
+export async function type(hwnd: number, text: string, stopped: () => boolean): Promise<void> {
+  await take(hwnd);
+  await handsOff();
+  const units = [...text.replace(/\r\n?/gu, '\n')];
+  for (let i = 0; i < units.length; i += RUN) {
+    if (stopped()) return;
+    if (!inFront(hwnd)) throw new InputRefused('The person went to another window, so typing stopped partway.');
+    send(
+      units.slice(i, i + RUN).flatMap((character) => {
+        const code = character === '\n' ? RETURN : character === '\t' ? TAB : 0;
+        if (code) return [key(code, false), key(code, true)];
+        return Array.from({ length: character.length }, (_, n) => character.charCodeAt(n)).flatMap((half) => [unit(half, false), unit(half, true)]);
+      }),
+    );
+    await delay(PACE_MS);
+  }
+}
+
+// ---- The mouse. There is one on Windows, so it is borrowed and put back where the person had it. ----
+
+type Place = { x: number; y: number };
+const spot = new Int32Array(2);
+const cursor = (): Place => {
+  user32.GetCursorPos(ptr(spot));
+  return { x: spot[0]!, y: spot[1]! };
+};
+const move = (at: Place) => void user32.SetCursorPos(Math.round(at.x), Math.round(at.y));
+const near = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y) < 4;
+const windowAt = (at: Place): number => {
+  spot[0] = Math.round(at.x);
+  spot[1] = Math.round(at.y);
+  return rootOf(Number(user32.WindowFromPoint(new BigUint64Array(spot.buffer, 0, 1)[0]!) ?? 0));
+};
+const SIDES = { left: { down: 2, up: 4 }, right: { down: 8, up: 16 } };
+
+async function borrow(hwnd: number, at: Place, use: () => Promise<Place>): Promise<void> {
+  await take(hwnd);
+  if (!belongs(windowAt(at), hwnd)) throw new InputRefused('Something else is on top of that spot.');
+  const before = cursor();
+  move(at);
+  // A move of its own, so what lights up under the pointer does before it is pressed.
+  send([button(1)]);
+  await delay(12);
+  const last = await use();
+  await delay(14);
+  if (near(cursor(), last)) move(before);
+}
+
+export const clickAt = (hwnd: number, at: Place, side: 'left' | 'right', count: number): Promise<void> =>
+  borrow(hwnd, at, async () => {
+    for (let n = 0; n < count; n++) {
+      if (n) await delay(40);
+      send([button(SIDES[side].down)]);
+      await delay(24);
+      send([button(SIDES[side].up)]);
+    }
+    return at;
+  });
+
+export const drag = (hwnd: number, from: Place, to: Place, ms: number): Promise<void> =>
+  borrow(hwnd, from, async () => {
+    send([button(SIDES.left.down)]);
+    try {
+      const steps = Math.max(6, Math.round(ms / 12));
+      for (let i = 1; i <= steps; i++) {
+        await delay(12);
+        move({ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps });
+        send([button(1)]);
+      }
+      await delay(20);
+    } finally {
+      send([button(SIDES.left.up)]);
+    }
+    return to;
+  });
+
+const WHEEL = { up: { flag: 0x0800, amount: 120 }, down: { flag: 0x0800, amount: -120 }, left: { flag: 0x1000, amount: -120 }, right: { flag: 0x1000, amount: 120 } };
+const NOTCHES = 5;
+export const wheel = (hwnd: number, at: Place, direction: keyof typeof WHEEL, pages: number): Promise<void> =>
+  borrow(hwnd, at, async () => {
+    for (let i = 0; i < pages * NOTCHES; i++) {
+      send([
+        (event) => {
+          event.setUint32(0, MOUSE, true);
+          event.setInt32(16, WHEEL[direction].amount, true);
+          event.setUint32(20, WHEEL[direction].flag, true);
+        },
+      ]);
+      await delay(8);
+    }
+    return at;
+  });
+
+const DOUBLE_MS = 1_000;
+const POLL_MS = 24;
+/** Esc pressed twice within a second, in any app. Reads the key's state only: Esc still does its job where the person is. */
+export function onDoubleEscape(stop: () => void): () => void {
+  let wasDown = isDown(ESCAPE);
+  let last = -Infinity;
+  const timer = setInterval(() => {
+    const down = isDown(ESCAPE);
+    if (down && !wasDown) {
+      const now = performance.now();
+      if (now - last < DOUBLE_MS) stop();
+      last = now;
+    }
+    wasDown = down;
+  }, POLL_MS);
+  return () => clearInterval(timer);
+}

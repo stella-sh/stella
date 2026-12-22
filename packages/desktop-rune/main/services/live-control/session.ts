@@ -6,7 +6,7 @@ import type { Command, Point, Target } from './commands.js';
 import { FireworksError } from './fireworks.js';
 import { LiveHelperError, openHelper, type HelperAction, type LiveHelper } from './helper.js';
 import { locate } from './locate.js';
-import { clickAt, dragBetween, typeInto, type MouseTarget } from './keys.js';
+import type { MouseTarget } from './keys.js';
 import { agrees, gaveWord, kindOf, needsWord, offLimits, repeats } from './risk.js';
 import { readScene, type Control, type Scene } from './scene.js';
 
@@ -297,7 +297,7 @@ export function createLiveSession(options: LiveSessionOptions) {
           const window = mouseIn(scene);
           if (!window) return 'no window to click in';
           acting();
-          await clickAt(window, to, how.mouseButton, how.clickCount);
+          await helpers().hands.clickAt(window, to, how.mouseButton, how.clickCount);
         }
         return null;
       }
@@ -310,6 +310,9 @@ export function createLiveSession(options: LiveSessionOptions) {
         }
         const field = at === null ? (scene.controls.find((c) => c.focused && c.editable) ?? null) : scene.controls[at - 1]!;
         if (field?.secret) return 'not done: that field is private; the person fills it in themselves';
+        // A new line is Return to the app it is typed in: in a chat it sends, in a terminal it runs.
+        const stop = text.includes('\n') ? held(scene, null, 'return') : null;
+        if (stop) return stop;
         if (field) {
           await glide(spot(scene, { control: scene.controls.indexOf(field) + 1 })!, at !== null);
           if (at !== null && !field.focused) await act(scene, { kind: 'focus', ref: field.ref }).catch(() => act(scene, { kind: 'click', ref: field.ref }, true));
@@ -324,7 +327,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         }
         if (!scene.snapshot.pid) return 'nowhere to type';
         acting();
-        await typeInto(scene.snapshot.pid, text, life.signal);
+        await helpers().hands.type(scene.snapshot, text, life.signal);
         return null;
       }
       case 'key': {
@@ -352,7 +355,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         const window = mouseIn(scene)!;
         acting();
         void glide(to, false).catch(() => undefined);
-        await dragBetween(window, from, to, Math.min(380, 150 + Math.hypot(to.x - from.x, to.y - from.y) * 0.22));
+        await helpers().hands.dragBetween(window, from, to, Math.min(380, 150 + Math.hypot(to.x - from.x, to.y - from.y) * 0.22));
         return null;
       }
       case 'open':
@@ -405,10 +408,17 @@ export function createLiveSession(options: LiveSessionOptions) {
 
   async function open(name: string): Promise<string | null> {
     const url = /^https:\/\/\S{3,400}$/u.test(name) ? name : null;
-    if (options.only) return `${name} isn't on this Mac`;
+    if (options.only) return `${name} isn't on this computer`;
     if (!url && /[/\\]|^-/u.test(name)) return 'only an app name or an https address can be opened';
     const { windows } = await helpers().eyes.windows();
     const before = windows.find((w) => w.isActive)?.pid ?? 0;
+    const { hands } = helpers();
+    if (hands.open) {
+      const pid = await hands.open(name);
+      if (pid) target = { pid, since: before };
+      if (url) await delay(350, undefined, { signal: life.signal });
+      return null;
+    }
     const child = Bun.spawn(url ? ['/usr/bin/open', url] : ['/usr/bin/open', '-a', name], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
     if ((await child.exited) !== 0) return `there is no app called ${name}`;
     const until = performance.now() + 2_600;
@@ -785,8 +795,12 @@ export function createLiveSession(options: LiveSessionOptions) {
   };
 }
 
+/** How a JPEG begins, in base64. */
+const JPEG = '/9j/';
+
 /** The window as a small JPEG: a full-size PNG of a browser takes longer to upload than the model takes to answer. */
 async function toPicture(data: string): Promise<string> {
+  if (data.startsWith(JPEG)) return `data:image/jpeg;base64,${data}`;
   const jpeg = await new Bun.Image(Buffer.from(data, 'base64')).jpeg({ quality: 68 }).bytes();
   return `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`;
 }

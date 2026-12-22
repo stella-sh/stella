@@ -2,6 +2,8 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import type { ActionPayload, ListWindowsPayload, SnapshotDocument } from '@stella/node-shared/computer-use/mac-ax';
 import { resolveNativeHelperPath } from '../../native-helper-path.js';
+import { clickAt, dragBetween, typeInto, type MouseTarget } from './keys.js';
+import { openWindowsHelper } from './windows/helper.js';
 
 /**
  * A desktop_automation daemon of Live control's own, warm for the whole session and spoken to over its v2 socket. It
@@ -38,9 +40,26 @@ type Reply<T> = {
   error?: { code: string; message: string };
 };
 
-export type LiveHelper = ReturnType<typeof openHelper>;
+type Place = { x: number; y: number };
+export type LiveHelper = {
+  dir: string;
+  alive: () => boolean;
+  close: () => Promise<void>;
+  windows: () => Promise<ListWindowsPayload>;
+  snapshot: (pid: number) => Promise<SnapshotDocument>;
+  picture: (pid: number) => Promise<string | undefined>;
+  act: (snapshot: SnapshotDocument, action: HelperAction) => Promise<unknown>;
+  type: (snapshot: SnapshotDocument, text: string, signal: AbortSignal) => Promise<void>;
+  clickAt: (to: MouseTarget, at: Place, side: 'left' | 'right', count: number) => Promise<void>;
+  dragBetween: (to: MouseTarget, from: Place, end: Place, ms: number) => Promise<void>;
+  /** Brings an app or address up and gives back the process it is in. Only where the system has no command for it. */
+  open?: (what: string) => Promise<number>;
+};
 
-export function openHelper(shared?: string, name: 'hands' | 'eyes' | 'lens' = shared ? 'eyes' : 'hands') {
+export const openHelper = (shared?: string, name: 'hands' | 'eyes' | 'lens' = shared ? 'eyes' : 'hands'): LiveHelper =>
+  process.platform === 'win32' ? openWindowsHelper(name) : openMacHelper(shared, name);
+
+function openMacHelper(shared: string | undefined, name: 'hands' | 'eyes' | 'lens'): LiveHelper {
   const binary = process.platform === 'darwin' && resolveNativeHelperPath('desktop_automation');
   if (!binary) throw new LiveHelperError('missing', 'Live control isn’t available on this Mac.');
   // A private 0700 folder, short enough for a socket path.
@@ -146,6 +165,9 @@ export function openHelper(shared?: string, name: 'hands' | 'eyes' | 'lens' = sh
       });
       return screenshot?.data ?? undefined;
     },
+    type: (snapshot, text, signal) => typeInto(snapshot.pid, text, signal),
+    clickAt,
+    dragBetween,
     act: (snapshot: SnapshotDocument, action: HelperAction) =>
       request<ActionPayload>({
         type: 'action',

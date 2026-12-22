@@ -7,6 +7,7 @@ import { powerMonitor } from '../../host/platform/index.ts';
 import type { Complete } from '../services/live-control/brain.js';
 import { fireworks } from '../services/live-control/fireworks.js';
 import { onDoubleEscape } from '../services/live-control/keys.js';
+import { onDoubleEscape as onDoubleEscapeWindows } from '../services/live-control/windows/helper.js';
 import { createLiveSession } from '../services/live-control/session.js';
 import { judgeTurn } from '../services/live-control/turn-judge.js';
 import { hasMacPermission, requestMacPermission } from '../utils/macos-permissions.js';
@@ -35,6 +36,8 @@ export const LIVE_CONTROL_SHORTCUT = 'Control+Shift+Space';
 /** Raised when what Live control may see or send changes, so people are told again. */
 const CONSENT = 2;
 const CONSENT_FILE = 'live-control.json';
+
+const SUPPORTED = process.platform === 'darwin' || process.platform === 'win32';
 
 export const createLiveControlApi = (options: Options) => {
   let unwatch: (() => void) | null = null;
@@ -114,14 +117,14 @@ export const createLiveControlApi = (options: Options) => {
   }
 
   const open = async () => {
-    if (process.platform !== 'darwin') return session.status();
+    if (!SUPPORTED) return session.status();
     if (session.status().status !== 'off') return session.status();
-    if (!hasMacPermission('accessibility') && !(await requestMacPermission('accessibility')).granted) {
+    if (process.platform === 'darwin' && !hasMacPermission('accessibility') && !(await requestMacPermission('accessibility')).granted) {
       throw new Error(t('app.chat.liveControl.needsAccess'));
     }
     shown = true;
     await Promise.all([options.window.show(), options.getOverlay()?.startLive()]);
-    unwatch = onDoubleEscape(close);
+    unwatch = process.platform === 'win32' ? onDoubleEscapeWindows(close) : onDoubleEscape(close);
     powerMonitor.on('lock-screen', close);
     powerMonitor.on('suspend', close);
     return session.open({ mic: true, field: true });
@@ -134,7 +137,7 @@ export const createLiveControlApi = (options: Options) => {
     if (!state.needsConsent) session.set({ field: !state.field });
   };
 
-  if (process.platform === 'darwin') {
+  if (SUPPORTED) {
     applyShortcutRegistration({
       label: 'live-control',
       displayLabelKey: 'app.chat.liveControl.title',

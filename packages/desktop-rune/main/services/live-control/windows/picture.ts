@@ -1,0 +1,117 @@
+import { dlopen, FFIType as F } from 'bun:ffi';
+import type { LiveRect } from '@stella/contracts/desktop/live-control';
+import { bytesAt } from './com.js';
+import { frameOf, outerFrameOf } from './windows.js';
+
+/** One window's own picture, with its menus drawn over it: nothing that lies on top of it from another app. */
+// Drawing handles come sign-extended, past what a number holds exactly, so they stay 64-bit integers.
+const user32 = dlopen('user32.dll', {
+  GetDC: { args: [F.u64], returns: F.u64 },
+  ReleaseDC: { args: [F.u64, F.u64], returns: F.i32 },
+  PrintWindow: { args: [F.u64, F.u64, F.u32], returns: F.i32 },
+}).symbols;
+const gdi32 = dlopen('gdi32.dll', {
+  CreateCompatibleDC: { args: [F.u64], returns: F.u64 },
+  CreateDIBSection: { args: [F.u64, F.ptr, F.u32, F.ptr, F.u64, F.u32], returns: F.u64 },
+  SelectObject: { args: [F.u64, F.u64], returns: F.u64 },
+  DeleteObject: { args: [F.u64], returns: F.i32 },
+  DeleteDC: { args: [F.u64], returns: F.i32 },
+  BitBlt: { args: [F.u64, F.i32, F.i32, F.i32, F.i32, F.u64, F.i32, F.i32, F.u32], returns: F.i32 },
+  StretchBlt: { args: [F.u64, F.i32, F.i32, F.i32, F.i32, F.u64, F.i32, F.i32, F.i32, F.i32, F.u32], returns: F.i32 },
+  SetStretchBltMode: { args: [F.u64, F.i32], returns: F.i32 },
+  GdiFlush: { args: [], returns: F.i32 },
+}).symbols;
+
+const COPY = 0x00cc0020;
+const HALFTONE = 4;
+const FULL_CONTENT = 2;
+const HEADER = 40;
+const FILE_HEADER = 14;
+
+type Canvas = { dc: bigint; bits: number; close: () => void };
+function canvas(width: number, height: number): Canvas {
+  const screen = user32.GetDC(0n);
+  const dc = gdi32.CreateCompatibleDC(screen);
+  user32.ReleaseDC(0n, screen);
+  const at = new BigUint64Array(1);
+  const bitmap = gdi32.CreateDIBSection(dc, header(width, height), 0, at, 0n, 0);
+  if (!bitmap) throw new Error('No room for a picture');
+  const before = gdi32.SelectObject(dc, bitmap);
+  return {
+    dc,
+    bits: Number(at[0]),
+    close: () => {
+      gdi32.SelectObject(dc, before);
+      gdi32.DeleteObject(bitmap);
+      gdi32.DeleteDC(dc);
+    },
+  };
+}
+/** 32-bit, bottom row first: how a .bmp keeps it. */
+const header = (width: number, height: number): Uint8Array => {
+  const view = new DataView(new ArrayBuffer(HEADER));
+  view.setUint32(0, HEADER, true);
+  view.setInt32(4, width, true);
+  view.setInt32(8, height, true);
+  view.setUint16(12, 1, true);
+  view.setUint16(14, 32, true);
+  return new Uint8Array(view.buffer);
+};
+
+function draw(hwnd: number, to: Canvas, x: number, y: number): boolean {
+  const outer = outerFrameOf(hwnd);
+  const frame = frameOf(hwnd);
+  if (outer.width < 1 || outer.height < 1) return false;
+  const own = canvas(outer.width, outer.height);
+  try {
+    if (!user32.PrintWindow(BigInt(hwnd), own.dc, FULL_CONTENT)) return false;
+    gdi32.BitBlt(to.dc, x, y, frame.width, frame.height, own.dc, frame.x - outer.x, frame.y - outer.y, COPY);
+    return true;
+  } finally {
+    own.close();
+  }
+}
+
+export function photograph(hwnd: number, popups: number[], longest: number): Uint8Array | null {
+  const frame: LiveRect = frameOf(hwnd);
+  if (frame.width < 1 || frame.height < 1) return null;
+  const whole = canvas(frame.width, frame.height);
+  const scale = Math.min(1, longest / Math.max(frame.width, frame.height));
+  const width = Math.max(1, Math.round(frame.width * scale));
+  const height = Math.max(1, Math.round(frame.height * scale));
+  const small = canvas(width, height);
+  try {
+    if (!draw(hwnd, whole, 0, 0)) return null;
+    for (const popup of popups.toReversed()) {
+      const at = frameOf(popup);
+      draw(popup, whole, at.x - frame.x, at.y - frame.y);
+    }
+    gdi32.SetStretchBltMode(small.dc, HALFTONE);
+    gdi32.StretchBlt(small.dc, 0, 0, width, height, whole.dc, 0, 0, frame.width, frame.height, COPY);
+    gdi32.GdiFlush();
+    // Three bytes a pixel: the fourth is see-through or not, and most windows leave it unset.
+    const from = bytesAt(small.bits, width * height * 4);
+    const stride = (width * 3 + 3) & ~3;
+    const file = new Uint8Array(FILE_HEADER + HEADER + stride * height);
+    const view = new DataView(file.buffer);
+    file.set([0x42, 0x4d]);
+    view.setUint32(2, file.length, true);
+    view.setUint32(10, FILE_HEADER + HEADER, true);
+    file.set(header(width, height), FILE_HEADER);
+    view.setUint16(FILE_HEADER + 14, 24, true);
+    let lit = false;
+    for (let row = 0; row < height; row++) {
+      let to = FILE_HEADER + HEADER + row * stride;
+      for (let i = row * width * 4, end = i + width * 4; i < end; i += 4) {
+        file[to++] = from[i]!;
+        file[to++] = from[i + 1]!;
+        file[to++] = from[i + 2]!;
+        lit ||= from[i]! + from[i + 1]! + from[i + 2]! > 24;
+      }
+    }
+    return lit ? file : null;
+  } finally {
+    whole.close();
+    small.close();
+  }
+}

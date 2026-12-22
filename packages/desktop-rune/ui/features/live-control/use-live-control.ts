@@ -8,7 +8,7 @@ export type LiveControlApi = DesktopApi["liveControl"];
 export const openLiveControl = (): void => {
   void window.desktop?.liveControl?.open().catch((error: unknown) => console.warn("[live-control]", error));
 };
-export const liveControlAvailable = (): boolean => window.desktop?.platform === "darwin" && Boolean(window.desktop.liveControl);
+export const liveControlAvailable = (): boolean => (window.desktop?.platform === "darwin" || window.desktop?.platform === "win32") && Boolean(window.desktop.liveControl);
 
 /** The running session as this window sees it. Null while it is off. */
 export function useLiveControl(api: LiveControlApi | undefined): LiveState | null {
