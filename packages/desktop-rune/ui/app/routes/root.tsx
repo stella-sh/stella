@@ -42,7 +42,8 @@ import { ChatReach } from "../../looks/chat-reach";
 import { useLook } from "../../looks/seams";
 import { FileAudioHost } from "../../shell/display/media-tab/FileAudio";
 import { WorkspaceStage } from "../../shell/workspace-stage/WorkspaceStage";
-import { usePage } from "../../shell/workspace-stage/page-state";
+import { usePageValue } from "../../shell/workspace-stage/page-state";
+import { useSplitMoving } from "../../shell/workspace-stage/side-split";
 import { CloudStartupFailure } from "../../shell/CloudStartupFailure";
 import { SHELL_TOPBAR_HEIGHT } from "../../shell/metrics";
 import { TopInsetContext } from "../../shell/top-inset";
@@ -488,6 +489,17 @@ function RuntimeChatColumn({ conversationId }: { conversationId: string | null }
   );
 }
 
+/** The chat's side of the window: it glides when something opens or closes beside it, and stays on the edge while that is dragged. */
+function ChatSurface({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+  const sidePane = usePageValue((page) => page.sidePane);
+  const dragged = useSplitMoving();
+  return (
+    <col id="persistent-chat-surface" absolute={{ left: 0, top: 0, right: sidePane, bottom: 0 }} motion={{ dur: 0.28 }} instant={dragged} hidden={hidden}>
+      {children}
+    </col>
+  );
+}
+
 function RootChrome({ conversationId, confirmedConversationId }: {
   conversationId: string | null;
   confirmedConversationId: string | null;
@@ -501,7 +513,6 @@ function RootChrome({ conversationId, confirmedConversationId }: {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isOnChatRoute = pathname === "/chat";
   const stage = useLook()?.layout?.stage;
-  const { sidePane } = usePage();
 
   useEffect(() => {
     const root = document.documentElement;
@@ -604,11 +615,11 @@ function RootChrome({ conversationId, confirmedConversationId }: {
 
       <col id="content-area" grow={1} minW={0} h="full" {...stage}>
         <box absolute={{ left: 0, top: 0, right: 0 }} h={SHELL_TOPBAR_HEIGHT} windowDrag />
-        <col id="persistent-chat-surface" absolute={{ left: 0, top: 0, right: sidePane, bottom: 0 }} motion={{ dur: 0.28 }} hidden={!isOnChatRoute}>
+        <ChatSurface hidden={!isOnChatRoute}>
           <ChatCover isOnChatRoute={isOnChatRoute}>
             <RuntimeChatColumn conversationId={conversationId} />
           </ChatCover>
-        </col>
+        </ChatSurface>
         <col id="route-outlet-surface" absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} hidden={isOnChatRoute}>
           <TopInsetContext.Provider value={SHELL_TOPBAR_HEIGHT}>{isOnChatRoute ? null : <Outlet />}</TopInsetContext.Provider>
         </col>

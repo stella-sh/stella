@@ -5061,6 +5061,7 @@
         "workspace": "Spazio di lavoro",
         "shrinkToWindow": "Riduci a finestra mobile",
         "closeEsc": "Chiudi (Esc)",
+        "resizePanel": "Ridimensiona il pannello",
         "saved": "Salvato",
         "saveFailed": "Impossibile salvare",
         "copied": "Copiato",

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
 /**
  * The chat column's full width (its bubbles' measure plus its side padding). Apps, files and Views open beside the chat
- * only while the window still has this much left for it, so only the empty margins give way, never the bubbles.
+ * only while the window has this much for it; the edge between them can then be dragged either way (side-split.ts).
  */
 export const CHAT_FULL_W = 16 * 50;
 
@@ -52,18 +52,5 @@ const subscribePage = (listener: () => void) => {
 };
 
 export const getPage = (): PageState => page;
-export const usePage = (): PageState => useSyncExternalStore(subscribePage, getPage, getPage);
-
-/**
- * True in the commit where the pane beside the chat opens, closes or changes width. The chat surface rides its own glide
- * then; the composer's glass and the row's pill land with it (`instant`) instead of springing after it on their own.
- */
-export const useSidePaneSnap = (): boolean => {
-  const { sidePane } = usePage();
-  const last = useRef(sidePane);
-  const snap = last.current !== sidePane;
-  useEffect(() => {
-    last.current = sidePane;
-  });
-  return snap;
-};
+/** One fact about the page: a reader of something else stays still while a dragged edge changes the pane's width. */
+export const usePageValue = <T extends string | number | boolean>(read: (page: PageState) => T): T => useSyncExternalStore(subscribePage, () => read(page), () => read(page));

@@ -5041,6 +5041,7 @@
         "workspace": "Workspace",
         "shrinkToWindow": "Shrink to a floating window",
         "closeEsc": "Close (Esc)",
+        "resizePanel": "Resize panel",
         "saved": "Saved",
         "saveFailed": "Couldn't save",
         "copied": "Copied",

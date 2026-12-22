@@ -5205,6 +5205,7 @@
         "workspace": "مساحة العمل",
         "shrinkToWindow": "تصغير إلى نافذة عائمة",
         "closeEsc": "إغلاق (Esc)",
+        "resizePanel": "تغيير حجم اللوحة",
         "saved": "تم الحفظ",
         "saveFailed": "تعذّر الحفظ",
         "copied": "تم النسخ",

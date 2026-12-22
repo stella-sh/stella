@@ -5123,6 +5123,7 @@
         "workspace": "Pracovní prostor",
         "shrinkToWindow": "Zmenšit do plovoucího okna",
         "closeEsc": "Zavřít (Esc)",
+        "resizePanel": "Změnit velikost panelu",
         "saved": "Uloženo",
         "saveFailed": "Nepodařilo se uložit",
         "copied": "Zkopírováno",

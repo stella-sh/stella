@@ -8,6 +8,7 @@ import { chromeGlass } from "../shell/glass";
 import { derive, mixOklch, useOwnTokens, type Tokens } from "../theme";
 import { LOOKS, lookEntry } from "./registry";
 import { dismissKeptNotice, keepLook, setKeptLook, undoTryOn, useLookState, wearTryOn } from "./store";
+import { composerPadX } from "../chat/Composer";
 
 export const TRY_ON_MATCH = "look-try-on";
 
@@ -208,10 +209,10 @@ const TryOnPill = memo(function TryOnPill({ narrow, menuOpen, setMenuOpen }: { n
 export type TryOnMenu = { menuOpen: boolean; setMenuOpen: (open: boolean) => void };
 
 export function TryOnRow(menu: TryOnMenu) {
-  const [narrow, setNarrow] = useState(false);
+  const [chatW, setChatW] = useState(0);
   return (
-    <row id="look-try-on-row" w="full" justify="center" px={narrow ? 8 : 48} mb={10} onSize={(r) => setNarrow(r.w < NARROW_W)}>
-      <TryOnPill narrow={narrow} {...menu} />
+    <row id="look-try-on-row" w="full" justify="center" px={composerPadX(chatW)} mb={10} onSize={(r) => setChatW(r.w)}>
+      <TryOnPill narrow={chatW > 0 && chatW < NARROW_W} {...menu} />
     </row>
   );
 }

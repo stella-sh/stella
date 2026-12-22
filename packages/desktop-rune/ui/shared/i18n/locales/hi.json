@@ -5041,6 +5041,7 @@
         "workspace": "वर्कस्पेस",
         "shrinkToWindow": "फ़्लोटिंग विंडो में छोटा करें",
         "closeEsc": "बंद करें (Esc)",
+        "resizePanel": "पैनल का आकार बदलें",
         "saved": "सहेजा गया",
         "saveFailed": "सहेजा नहीं जा सका",
         "copied": "कॉपी हो गया",

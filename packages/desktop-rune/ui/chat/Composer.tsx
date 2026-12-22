@@ -30,7 +30,7 @@ import { ComposerLeadRow } from "./ComposerLeadRow";
 import type { AssistantReplyPeekProps } from "./AssistantReplyPeek";
 import { ComposerAddMenu } from "./ComposerAddMenu";
 import { ComposerMicButton, ComposerRealtimeVoiceButton, ComposerSubmitButton, ComposerTextarea } from "./ComposerPrimitives";
-import { useSidePaneSnap } from "../shell/workspace-stage/page-state";
+import { useSidePaneSnap } from "../shell/workspace-stage/side-split";
 import { ScreenshotPreviewOverlay, useScreenshotPreview } from "./ScreenshotPreview";
 import { BrowserAttachmentTray } from "./BrowserAttachmentTray";
 import { panelSurface } from "./surfaces";
@@ -56,14 +56,22 @@ const EXPANDED_RADIUS = 20;
 const SHELL_SPRING = CHAT_GLIDE;
 const LINE = fontSize.md * 1.5;
 const PILL_INPUT_PAD_X = 4;
-export const COMPOSER_NARROW_W = 600;
 export const COMPOSER_PAD_TOP = 4;
 export const COMPOSER_GAP = 8;
 const COMPOSER_PAD_X = 24;
 
 const COMPOSER_SHELL_INSET = 24;
 export const COMPOSER_CAPPED_PAD_X = COMPOSER_PAD_X + COMPOSER_SHELL_INSET;
-export const composerShellMaxW = (composerW: number, max = COMPOSER_MAX_W, padX = COMPOSER_CAPPED_PAD_X) => (composerW > 0 ? Math.min(max, composerW - padX * 2) : max);
+const COMPOSER_TIGHT_PAD_X = 8;
+const COMPOSER_TIGHT_W = 480;
+const COMPOSER_ROOMY_W = 640;
+/** The composer's side inset: its full one while there is room, giving way evenly as the chat narrows, so a dragged edge never makes it jump. */
+export const composerPadX = (composerW: number, padX = COMPOSER_CAPPED_PAD_X) => {
+  if (composerW <= 0 || composerW >= COMPOSER_ROOMY_W || padX <= COMPOSER_TIGHT_PAD_X) return padX;
+  const room = Math.max(0, (composerW - COMPOSER_TIGHT_W) / (COMPOSER_ROOMY_W - COMPOSER_TIGHT_W));
+  return Math.round((COMPOSER_TIGHT_PAD_X + (padX - COMPOSER_TIGHT_PAD_X) * room) * 2) / 2;
+};
+export const composerShellMaxW = (composerW: number, max = COMPOSER_MAX_W, padX = COMPOSER_CAPPED_PAD_X) => (composerW > 0 ? Math.min(max, composerW - composerPadX(composerW, padX) * 2) : max);
 // The dock row under the composer (see ComposerDock) has no surface of its own. With messages behind it, the
 // composer's glass gives it one: a pill reaches down and holds the row, a rounded rectangle lets a pill of the same width
 // out below itself. Only the glass moves; the row and what's in the composer stay where they are.
@@ -399,7 +407,8 @@ function ComposerImpl({
   const [modelMentionTrigger, setModelMentionTrigger] = useState<ComposerModelMentionTrigger | null>(null);
   const modelMentionTriggerRef = useRef<ComposerModelMentionTrigger | null>(null);
   modelMentionTriggerRef.current = modelMentionTrigger;
-  const [narrow, setNarrow] = useState(false);
+  const lookPadX = useLook()?.layout?.chat?.composerPadX;
+  const [padX, setPadX] = useState(lookPadX ?? COMPOSER_CAPPED_PAD_X);
   const caretRef = useRef<number | null>(null);
   const valueRef = useRef(message);
   valueRef.current = message;
@@ -622,14 +631,13 @@ function ComposerImpl({
     (r: { w: number }) => (isExpandedRef.current ? wrap.noteFieldW(r.w) : pill.notePillFieldW(r.w)),
     [pill.notePillFieldW, wrap.noteFieldW],
   );
-  const onColumnSize = useCallback((r: { w: number }) => setNarrow(r.w > 0 && r.w < COMPOSER_NARROW_W), []);
+  const onColumnSize = useCallback((r: { w: number }) => setPadX(composerPadX(r.w, lookPadX)), [lookPadX]);
   const closeScreenshotPreview = useCallback(() => setPreviewScreenshotIndex(null), [setPreviewScreenshotIndex]);
 
   const look = composerShellLook(tokens);
   const mentionMarks = useMentionMarks(message, tokens);
-  const capped = !narrow;
-  const shellMaxW = capped ? (wornLook?.layout?.chat?.composerMaxW ?? COMPOSER_MAX_W) : undefined;
-  const column = { gap: COMPOSER_GAP, pt: COMPOSER_PAD_TOP, pb: COMPOSER_COLUMN_PAD_BOTTOM, px: capped ? (wornLook?.layout?.chat?.composerPadX ?? COMPOSER_CAPPED_PAD_X) : 8 };
+  const shellMaxW = wornLook?.layout?.chat?.composerMaxW ?? COMPOSER_MAX_W;
+  const column = { gap: COMPOSER_GAP, pt: COMPOSER_PAD_TOP, pb: COMPOSER_COLUMN_PAD_BOTTOM, px: padX };
   const rounded = isExpanded || hasAttachedChips;
   const radius = rounded ? EXPANDED_RADIUS : MIN_COMPOSER_SHELL_HEIGHT / 2;
   const underDock = useChatScrollFlag(dockFlags, "isUnderDock", false);

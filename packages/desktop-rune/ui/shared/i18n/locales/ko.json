@@ -5000,6 +5000,7 @@
         "workspace": "작업 공간",
         "shrinkToWindow": "플로팅 창으로 축소",
         "closeEsc": "닫기 (Esc)",
+        "resizePanel": "패널 크기 조절",
         "saved": "저장됨",
         "saveFailed": "저장하지 못했습니다",
         "copied": "복사됨",

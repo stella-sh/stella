@@ -5041,6 +5041,7 @@
         "workspace": "Arbeitsbereich",
         "shrinkToWindow": "Zu einem schwebenden Fenster verkleinern",
         "closeEsc": "Schließen (Esc)",
+        "resizePanel": "Bereichsgröße ändern",
         "saved": "Gespeichert",
         "saveFailed": "Speichern nicht möglich",
         "copied": "Kopiert",

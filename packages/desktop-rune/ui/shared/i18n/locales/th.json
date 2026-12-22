@@ -5000,6 +5000,7 @@
         "workspace": "พื้นที่ทำงาน",
         "shrinkToWindow": "ย่อเป็นหน้าต่างลอย",
         "closeEsc": "ปิด (Esc)",
+        "resizePanel": "ปรับขนาดแผง",
         "saved": "บันทึกแล้ว",
         "saveFailed": "บันทึกไม่สำเร็จ",
         "copied": "คัดลอกแล้ว",

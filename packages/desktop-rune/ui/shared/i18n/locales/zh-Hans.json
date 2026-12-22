@@ -5000,6 +5000,7 @@
         "workspace": "工作区",
         "shrinkToWindow": "缩小为浮动窗口",
         "closeEsc": "关闭（Esc）",
+        "resizePanel": "调整面板大小",
         "saved": "已保存",
         "saveFailed": "无法保存",
         "copied": "已复制",

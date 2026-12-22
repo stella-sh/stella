@@ -6,10 +6,10 @@ import { useT } from "@/shared/i18n";
 import { showToast, Button, Icon, Icons } from "../kit";
 import { APP_TRACKING, derive, mixOklch, radius, useTokens } from "../theme";
 import { useComposerFocusReturn } from "./composer-focus-return";
+import { composerPadX } from "./Composer";
 
 type Phase = "offer" | "connecting" | "connected" | "error";
 
-const NARROW_W = 600;
 
 export function ConnectorCardFrame({
   compact,
@@ -30,7 +30,7 @@ export function ConnectorCardFrame({
 }) {
   const t = useTokens();
   const tile = derive(t, "connector-card-tile", (k) => mixOklch(k.c.foreground, 5, "transparent"));
-  const [narrow, setNarrow] = useState(false);
+  const [chatW, setChatW] = useState(0);
   const onFocusWithin = useComposerFocusReturn();
   const iconSize = compact ? 14 : 16;
   const tileSize = compact ? 28 : 34;
@@ -89,7 +89,7 @@ export function ConnectorCardFrame({
   );
   if (compact) return <col w="full" mb={8}>{card}</col>;
   return (
-    <row w="full" justify="center" px={narrow ? 8 : 48} mb={10} onSize={(r) => setNarrow(r.w < NARROW_W)} onFocusWithin={onFocusWithin}>
+    <row w="full" justify="center" px={composerPadX(chatW)} mb={10} onSize={(r) => setChatW(r.w)} onFocusWithin={onFocusWithin}>
       {card}
     </row>
   );

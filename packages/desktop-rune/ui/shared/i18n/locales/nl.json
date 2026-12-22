@@ -5041,6 +5041,7 @@
         "workspace": "Werkruimte",
         "shrinkToWindow": "Verkleinen tot zwevend venster",
         "closeEsc": "Sluiten (Esc)",
+        "resizePanel": "Formaat van paneel wijzigen",
         "saved": "Opgeslagen",
         "saveFailed": "Kon niet opslaan",
         "copied": "Gekopieerd",

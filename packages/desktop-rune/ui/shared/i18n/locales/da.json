@@ -5041,6 +5041,7 @@
         "workspace": "Arbejdsområde",
         "shrinkToWindow": "Formindsk til flydende vindue",
         "closeEsc": "Luk (Esc)",
+        "resizePanel": "Tilpas panelets størrelse",
         "saved": "Gemt",
         "saveFailed": "Kunne ikke gemme",
         "copied": "Kopieret",

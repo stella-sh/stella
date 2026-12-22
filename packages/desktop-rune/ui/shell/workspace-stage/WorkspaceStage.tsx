@@ -43,9 +43,12 @@ import { DeferredDisplayContent } from "../sidebar-sections/DeferredDisplayConte
 import { ViewerStrip } from "./ViewerStrip";
 import { stepViewer } from "./sibling-nav";
 import { viewerTear } from "./viewer-drag";
+import { notEmptySpace, toggleFromEmptySpace } from "../dock/empty-space";
 import { minimizedTray, sectionItemId, useMinimizedTray } from "../dock/minimized-tray-store";
 import { chromeGlass, GlassSheen } from "../glass";
-import { CHAT_FULL_W, getPage, reportPage, type PageState } from "./page-state";
+import { getPage, reportPage, usePageValue, type PageState } from "./page-state";
+import { paneWidth, useSplit } from "./side-split";
+import { SplitHandle } from "./SplitHandle";
 import { ObjectFrameContext, ObjectSizeContext, useObjectSize } from "./object-size";
 import { useIndexedViews, viewKindOf } from "../../apps/view-kind";
 import { useCatalogLaunch } from "../catalog/catalog-launch";
@@ -112,7 +115,7 @@ function TabStage({ visible, activeTab }: { visible: boolean; activeTab: Sidebar
   const rect = appFrame.rect;
   const edgeless = appFrame.full;
   const appPageKey = JSON.stringify(appFrame.page);
-  useEffect(() => {
+  useLayoutEffect(() => {
     reportPage("stage", visible ? appFrame.page : null);
     // appFrame.page is new each render; its key says when it changed.
   }, [visible, appPageKey]);
@@ -137,6 +140,7 @@ function TabStage({ visible, activeTab }: { visible: boolean; activeTab: Sidebar
         hidden={hidden}
         inert={!visible}
         label={visible ? undefined : ""}
+        onContextMenu={notEmptySpace}
       >
         <col id="workspace-stage-body" grow={1} minH={0} minW={0} clip={edgeless ? 0 : STAGE_RADIUS - 1} pt={4}>
           <TopInsetContext.Provider value={0}>
@@ -466,6 +470,7 @@ function ObjectChrome({ item, rect, onClose, nav, closeInPill = false, full, onT
         motion={{ dur: 0.22 }}
         instant
         onPress={onClose}
+        onContextMenu={notEmptySpace}
       >
         <GlassSheen radius={OBJECT_X / 2} />
         <Icon icon={withStroke(Icons.stella.X, 2)} size={14} color={tk.c.textStrong} />
@@ -489,6 +494,7 @@ function ObjectChrome({ item, rect, onClose, nav, closeInPill = false, full, onT
           noWindowDrag
           // Over the chat, a drag on the pill carries the object with it; a click on a control is still that control.
           onDrag={onMove}
+          onContextMenu={notEmptySpace}
         >
           <ButtonDragCarry.Provider value={onMove}>
           <GlassSheen radius={OBJECT_PILL_H / 2} />
@@ -533,7 +539,7 @@ function PlacePill({ rect, full, onToggleFull, onMove, onClose }: { rect: FileVi
   const glass = chromeGlass(tk).controls;
   return (
     <row absolute={{ left: Math.round(rect.x), top: Math.round(full ? rect.y + rect.height - OBJECT_PILL_H - 16 : rect.y + rect.height + OBJECT_PILL_GAP) }} w={Math.round(rect.width)} h={OBJECT_PILL_H} justify="center">
-      <row id="place-pill" role="toolbar" h={OBJECT_PILL_H} px={5} gap={2} align="center" radius={OBJECT_PILL_H / 2} fx={glass.fx} fill={glass.fill} border={glass.border} shadows={glass.shadows} noWindowDrag onDrag={onMove}>
+      <row id="place-pill" role="toolbar" h={OBJECT_PILL_H} px={5} gap={2} align="center" radius={OBJECT_PILL_H / 2} fx={glass.fx} fill={glass.fill} border={glass.border} shadows={glass.shadows} noWindowDrag onDrag={onMove} onContextMenu={notEmptySpace}>
         <ButtonDragCarry.Provider value={onMove}>
         <GlassSheen radius={OBJECT_PILL_H / 2} />
         <IconButton noWindowDrag id="place-fullscreen" label={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} title={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} onPress={onToggleFull} active={full} icon={full ? MinimizeIcon : withStroke(Icons.stella.Maximize2, 1.75)} />
@@ -696,7 +702,9 @@ const noteStageBox = (r: { w: number; h: number }) => {
   stageBox = { w: r.w, h: r.h };
   for (const listener of stageBoxListeners) listener();
 };
-const useStageGeometry = (): Geometry => {
+/** `pane`: beside the chat, 0 when things open over it. `pull`: how far a drag has pushed it off to the right, at its minimum width. */
+type StageGeometry = Geometry & { pane: number; pull: number };
+const useStageGeometry = (): StageGeometry => {
   const geo = useGeometry();
   const box = useSyncExternalStore(
     (listener) => {
@@ -706,8 +714,31 @@ const useStageGeometry = (): Geometry => {
     () => stageBox,
     () => null,
   );
-  return useMemo(() => (box && box.w > 0 && box.h > 0 ? { ...geo, viewportWidth: box.w, viewportHeight: box.h, floor: Math.min(geo.floor, box.h) } : geo), [box, geo]);
+  const { chatW, pull } = useSplit();
+  return useMemo(() => {
+    const placed = box && box.w > 0 && box.h > 0 ? { ...geo, viewportWidth: box.w, viewportHeight: box.h, floor: Math.min(geo.floor, box.h) } : geo;
+    const pane = paneWidth(placed.viewportWidth, chatW);
+    return { ...placed, pane, pull: pane > 0 ? pull : 0 };
+  }, [box, chatW, geo, pull]);
 };
+
+/** What shows of the pane around whatever is open in it (above and below it, beside it, around its pill): empty space, like the chat's. */
+function PaneGround() {
+  const geo = useStageGeometry();
+  const beside = usePageValue((p) => p.sidePane > 0);
+  if (!beside || geo.pane === 0) return null;
+  return <box id="side-pane-ground" enter="none" exit="none" instant absolute={{ left: geo.viewportWidth - geo.pane + geo.pull, top: 0, right: 0, bottom: 0 }} onContextMenu={toggleFromEmptySpace} />;
+}
+
+/** The edge of whatever is beside the chat: the one place its width is set, the same for Apps, places, files and Views. */
+function StageSplit() {
+  const geo = useStageGeometry();
+  const beside = usePageValue((p) => p.sidePane > 0);
+  if (!beside || geo.pane === 0) return null;
+  const frame = hybridFrame(geo, true);
+  return <SplitHandle windowW={geo.viewportWidth} edge={frame.x - 3} top={frame.y} height={frame.height} />;
+}
+
 const StageMeasure = () => <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} inert a11yHidden onLayout={noteStageBox} />;
 
 /** Whether a viewer item is one of the account's Apps (its index entry says so, or it is the App this install came with). */
@@ -729,26 +760,19 @@ const PILL_ROOM = OBJECT_PILL_GAP + OBJECT_PILL_H + 6;
 const MEDIA_FRAMELESS: ReadonlySet<DisplayTab["kind"]> = new Set(["image", "video"]);
 
 /* Apps, places, files and Views: beside the chat while the window has room for both, else over it. */
-const HYBRID_PANE_MIN = 420;
 const HYBRID_INSET = 16;
 
-/**
- * pane beside the chat: everything the window has past the chat's full width, once that is enough to use.
- * 0 = no room without narrowing the chat's bubbles, so things open over it instead.
- */
-const hybridPane = (geo: Geometry): number => {
-  const pane = Math.floor(geo.viewportWidth - CHAT_FULL_W);
-  return pane >= HYBRID_PANE_MIN ? pane : 0;
-};
+/** What the pane takes from the chat. Pushed all the way out it still counts as open, so its edge stays in the hand. */
+const paneShown = (geo: StageGeometry): number => (geo.pane > 0 ? Math.max(1, geo.pane - geo.pull) : 0);
 
 /** frame for an App, a place or a View: that pane, or everything above the composer. `pill` keeps room under it for the action pill. */
-const hybridFrame = (geo: Geometry, pill: boolean): FileViewerRect => {
-  const pane = hybridPane(geo);
+const hybridFrame = (geo: StageGeometry, pill: boolean): FileViewerRect => {
+  const { pane } = geo;
   const room = pill ? PILL_ROOM : 0;
   if (pane > 0) {
     const y = geo.topbar + 4;
     // 24 on the right: room for a file's corner X.
-    return { x: geo.viewportWidth - pane + 4, y, width: pane - 4 - 24, height: Math.round(geo.viewportHeight - y - HYBRID_INSET - room) };
+    return { x: geo.viewportWidth - pane + 4 + geo.pull, y, width: pane - 4 - 24, height: Math.round(geo.viewportHeight - y - HYBRID_INSET - room) };
   }
   return { x: HYBRID_INSET, y: HYBRID_INSET, width: geo.viewportWidth - HYBRID_INSET * 2, height: Math.round(geo.floor - HYBRID_INSET - room) };
 };
@@ -815,12 +839,12 @@ type HybridAppFrame = {
 };
 
 /** App frame (Apps and places share it): beside the chat, floating over it, or filling Stella. */
-function useHybridAppFrame(geo: Geometry, idBase: string): HybridAppFrame {
+function useHybridAppFrame(geo: StageGeometry, idBase: string): HybridAppFrame {
   const state = useSyncExternalStore(subscribeHybridApp, readHybridApp, readHybridApp);
   const [live, setLive] = useState<FileViewerRect | null>(null);
   const gesture = useRef<FileViewerRect | null>(null);
   const full = state.full;
-  const pane = full ? 0 : hybridPane(geo);
+  const pane = full ? 0 : geo.pane;
   const bounds = hybridFrame(geo, true);
   const floating = !full && pane === 0;
   const rect: FileViewerRect = full
@@ -880,7 +904,7 @@ function useHybridAppFrame(geo: Geometry, idBase: string): HybridAppFrame {
       ? { active: true, app: true }
       : floating
         ? { active: true, app: true, overlay: true, clearTop: rect.y >= geo.topbar }
-        : { active: false, app: true, sidePane: pane },
+        : { active: false, app: true, sidePane: paneShown(geo) },
   };
 }
 
@@ -970,8 +994,8 @@ function useHybridObjectFrame(geo: Geometry, item: DisplayTab | null, base: File
 }
 
 /** Where a file or View may sit: the pane beside the chat, or over the chat a little wider than the composer. */
-const objectArea = (geo: Geometry): FileViewerRect => {
-  if (hybridPane(geo) > 0) return hybridFrame(geo, true);
+const objectArea = (geo: StageGeometry): FileViewerRect => {
+  if (geo.pane > 0) return hybridFrame(geo, true);
   const top = geo.topbar + 10;
   // Between the window less its margins and the composer's width and a little.
   const wide = geo.viewportWidth - 56;
@@ -1020,7 +1044,7 @@ function DockedViewer({ item: docked, carried, bodies }: { item: DisplayTab | nu
   const area = objectArea(sgeo);
   // A View is a page of its own: it takes the whole room the object may have.
   const objRect = framed ? objectRect(area, framed.kind, natural, isStellaView(framed)) : area;
-  const pane = hybridPane(sgeo);
+  const pane = paneShown(sgeo);
   // Over the chat a file or View can be moved (by its pill) and sized (by its edges); beside it, it stays put.
   const objectFloats = pane === 0 && !appOpen && !hidden;
   const shape = framed && (framed.kind === "image" || framed.kind === "video") && natural && natural.h > 0 ? natural.w / natural.h : null;
@@ -1035,7 +1059,7 @@ function DockedViewer({ item: docked, carried, bodies }: { item: DisplayTab | nu
     setViewerWindowBackground(t.c.background);
   }, [t.c.background]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (hidden) {
       reportPage("viewer", null);
       return;
@@ -1425,8 +1449,10 @@ export const WorkspaceStage = memo(
     return (
       <>
         <StageMeasure />
+        <PaneGround />
         <TabStage visible={tabStageVisible} activeTab={activeTab} />
         <Viewers hiddenForExclusiveTab={exclusiveTabShown} />
+        <StageSplit />
       </>
     );
   }),

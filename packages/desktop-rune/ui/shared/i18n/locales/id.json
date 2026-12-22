@@ -5000,6 +5000,7 @@
         "workspace": "Ruang kerja",
         "shrinkToWindow": "Perkecil ke jendela mengambang",
         "closeEsc": "Tutup (Esc)",
+        "resizePanel": "Ubah ukuran panel",
         "saved": "Tersimpan",
         "saveFailed": "Tidak dapat menyimpan",
         "copied": "Disalin",

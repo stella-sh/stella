@@ -5041,6 +5041,7 @@
         "workspace": "Arbetsyta",
         "shrinkToWindow": "Krymp till flytande fönster",
         "closeEsc": "Stäng (Esc)",
+        "resizePanel": "Ändra panelens storlek",
         "saved": "Sparat",
         "saveFailed": "Det gick inte att spara",
         "copied": "Kopierat",

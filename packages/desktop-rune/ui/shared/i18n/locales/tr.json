@@ -5041,6 +5041,7 @@
         "workspace": "Çalışma alanı",
         "shrinkToWindow": "Kayan pencereye küçült",
         "closeEsc": "Kapat (Esc)",
+        "resizePanel": "Paneli yeniden boyutlandır",
         "saved": "Kaydedildi",
         "saveFailed": "Kaydedilemedi",
         "copied": "Kopyalandı",

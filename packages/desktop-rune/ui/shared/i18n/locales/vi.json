@@ -5000,6 +5000,7 @@
         "workspace": "Không gian làm việc",
         "shrinkToWindow": "Thu nhỏ thành cửa sổ nổi",
         "closeEsc": "Đóng (Esc)",
+        "resizePanel": "Đổi kích thước bảng",
         "saved": "Đã lưu",
         "saveFailed": "Không lưu được",
         "copied": "Đã sao chép",

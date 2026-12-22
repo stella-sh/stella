@@ -5041,6 +5041,7 @@
         "workspace": "Munkaterület",
         "shrinkToWindow": "Lebegő ablakká kicsinyítés",
         "closeEsc": "Bezárás (Esc)",
+        "resizePanel": "Panel átméretezése",
         "saved": "Mentve",
         "saveFailed": "Nem sikerült menteni",
         "copied": "Másolva",

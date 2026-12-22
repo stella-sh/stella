@@ -5063,6 +5063,7 @@
         "workspace": "Espacio de trabajo",
         "shrinkToWindow": "Reducir a una ventana flotante",
         "closeEsc": "Cerrar (Esc)",
+        "resizePanel": "Cambiar el tamaño del panel",
         "saved": "Guardado",
         "saveFailed": "No se pudo guardar",
         "copied": "Copiado",

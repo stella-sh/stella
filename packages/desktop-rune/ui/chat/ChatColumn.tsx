@@ -37,7 +37,7 @@ import { parseWelcomeMark } from "@stella/contracts/welcome-message";
 import { WelcomeLayoutContext } from "@/features/welcome/welcome-room";
 import { chromeGlass, composerGroupGlass, GlassSheen } from "../shell/glass";
 import { useFileDrop } from "./use-file-drop";
-import { COMPOSER_GAP, COMPOSER_NARROW_W, COMPOSER_PAD_TOP, composerShellMaxW } from "./Composer";
+import { COMPOSER_GAP, COMPOSER_PAD_TOP, composerShellMaxW } from "./Composer";
 import { reportComposerArea } from "../shell/workspace-stage/viewer-geometry";
 import { reportChatColumnEdges } from "../shell/chat-column-edges";
 import type { Layout } from "../../host/rune-jsx/props";
@@ -46,7 +46,7 @@ import { useStaticHomeLook } from "./static-home";
 import { ComposerStackPeek } from "./ComposerLeadRow";
 import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
 import { COMPOSER_STACK_BOTTOM as COMPOSER_BOTTOM } from "../shell/dock/composer-dock-metrics";
-import { CHAT_FULL_W, usePage } from "../shell/workspace-stage/page-state";
+import { CHAT_FULL_W, usePageValue } from "../shell/workspace-stage/page-state";
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "@/shared/lib/stella-send-message";
 import { isInlineViewPath } from "./inline-views";
 
@@ -122,8 +122,7 @@ function useComposerAreaReport() {
     const area = parts.current;
     const composer = area.composer;
     if (!composer || composer.w <= 0) return reportComposerArea(null);
-    const narrow = composer.w < COMPOSER_NARROW_W;
-    const width = narrow ? composer.w - 16 : composerShellMaxW(composer.w, lookChat.current?.composerMaxW, lookChat.current?.composerPadX);
+    const width = composerShellMaxW(composer.w, lookChat.current?.composerMaxW, lookChat.current?.composerPadX);
     const shellTop = composer.y + COMPOSER_PAD_TOP + COMPOSER_GAP;
     const top = area.above && area.above.h > 0 ? Math.min(area.above.y, shellTop) : shellTop;
     reportComposerArea({ top, left: composer.x + (composer.w - width) / 2, width });
@@ -374,10 +373,9 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     return () => window.removeEventListener(STELLA_SEND_MESSAGE_EVENT, onSent);
   }, [focusComposer]);
 
-  const page = usePage();
   // An App or a place filling Stella: the chat steps out of sight (kept, scroll and all) so it doesn't show around or
   // through the composer. One floating over the chat leaves it shown and live.
-  const chatAway = page.active && !page.overlay;
+  const chatAway = usePageValue((p) => p.active && !p.overlay);
   const ownPlaces = Boolean(lookLayout?.places);
   const composerDock = !ownPlaces && lookLayout?.rail !== "hidden";
   const renderComposer = (replyPeek: ComponentProps<typeof Composer>["replyPeek"]) => {

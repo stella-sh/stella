@@ -5082,6 +5082,7 @@
         "workspace": "Spațiu de lucru",
         "shrinkToWindow": "Micșorează la fereastră flotantă",
         "closeEsc": "Închide (Esc)",
+        "resizePanel": "Redimensionează panoul",
         "saved": "Salvat",
         "saveFailed": "Nu s-a putut salva",
         "copied": "Copiat",

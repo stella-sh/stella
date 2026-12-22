@@ -37,8 +37,7 @@ import {
   createRowVisibilityStore,
   useChatRowHydrated,
 } from "./row-visibility";
-import { hasPendingContextMenu } from "./context-menu";
-import { minimizedTray } from "../shell/dock/minimized-tray-store";
+import { toggleFromEmptySpace } from "../shell/dock/empty-space";
 import { CHAT_GLIDE } from "./glide";
 import { SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
 
@@ -684,10 +683,7 @@ export const ChatTimeline = memo(function ChatTimeline({
 
   const onEmptyCanvasContextMenu = useCallback(() => {
     if (surfaceVariant === "sidebar") return;
-    setTimeout(() => {
-      if (hasPendingContextMenu()) return;
-      minimizedTray.toggleLast();
-    }, 0);
+    toggleFromEmptySpace();
   }, [surfaceVariant]);
 
   const onFallbackLayout = useCallback(() => {

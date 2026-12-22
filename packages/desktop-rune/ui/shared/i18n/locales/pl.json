@@ -5123,6 +5123,7 @@
         "workspace": "Obszar roboczy",
         "shrinkToWindow": "Zmniejsz do pływającego okna",
         "closeEsc": "Zamknij (Esc)",
+        "resizePanel": "Zmień rozmiar panelu",
         "saved": "Zapisano",
         "saveFailed": "Nie udało się zapisać",
         "copied": "Skopiowano",

@@ -5082,6 +5082,7 @@
         "workspace": "סביבת העבודה",
         "shrinkToWindow": "כיווץ לחלון צף",
         "closeEsc": "סגירה (Esc)",
+        "resizePanel": "שינוי גודל החלונית",
         "saved": "נשמר",
         "saveFailed": "לא ניתן היה לשמור",
         "copied": "הועתק",

@@ -5041,6 +5041,7 @@
         "workspace": "Työtila",
         "shrinkToWindow": "Pienennä kelluvaksi ikkunaksi",
         "closeEsc": "Sulje (Esc)",
+        "resizePanel": "Muuta paneelin kokoa",
         "saved": "Tallennettu",
         "saveFailed": "Ei voitu tallentaa",
         "copied": "Kopioitu",

@@ -5075,6 +5075,7 @@
         "workspace": "Espace de travail",
         "shrinkToWindow": "Réduire en fenêtre flottante",
         "closeEsc": "Fermer (Échap)",
+        "resizePanel": "Redimensionner le panneau",
         "saved": "Enregistré",
         "saveFailed": "Impossible d’enregistrer",
         "copied": "Copié",
