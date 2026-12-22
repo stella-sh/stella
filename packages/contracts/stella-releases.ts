@@ -217,6 +217,7 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-22",
+    at: "2026-12-22T17:00:47.685Z",
     release: 127,
     title: "Clearer help with Gemini",
     summary: "When Gemini stops or can’t answer, the chat shows you what to do next.",
@@ -474,6 +475,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   },
   {
     date: "2026-12-22",
+    at: "2026-12-22T15:39:16.000Z",
     release: 126,
     title: "Pictures in replies, and Apps to use together",
     summary: "Stella now draws in her replies, and you can share an App that everyone uses at the same time.",
