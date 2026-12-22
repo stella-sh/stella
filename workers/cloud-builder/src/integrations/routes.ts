@@ -242,7 +242,7 @@ const googleCallback = async (request: Request, env: RouteEnv): Promise<Response
   }
   if (!response.ok) return failed(response.error.message, rpcErrorStatus(response.error.code));
   const outcome = response.value as
-    | { email: string; connectCode: string }
+    | { email: string; connectCode: string; connected: boolean }
     | { email: string; missing: { name?: string }; retryUrl: string };
   if ("retryUrl" in outcome) {
     const name = outcome.missing.name;
@@ -256,9 +256,10 @@ const googleCallback = async (request: Request, env: RouteEnv): Promise<Response
       { label: "Sign in again", href: outcome.retryUrl },
     );
   }
-  const { email, connectCode } = outcome;
+  const { email, connectCode, connected } = outcome;
   const claimCode = formatConnectCode(connectCode);
-  return googleConnectCodePage(email, claimCode, connectClaimLinkFor(request.headers.get("user-agent"), claimCode));
+  // Connected or not, the link goes to the app: it brings the person back, and closes the phone's sign-in window.
+  return googleConnectCodePage(email, claimCode, connectClaimLinkFor(request.headers.get("user-agent"), claimCode), connected);
 };
 
 const methodNotAllowed = () => fail(405, "Method not allowed.");
