@@ -181,7 +181,7 @@ function giveWordsRoom(node: ViewNode): ViewNode {
   const { runeTag } = node.p ?? {};
   if (node.t !== "Rune" || !BOXES.has(String(runeTag)) || isDot(node.p ?? {}) || !holds(node, isWords)) return node;
   const p = { ...node.p };
-  const placed = holds(node, (child) => child.p?.pin != null || child.p?.runeTag === "vector");
+  const placed = holds(node, (child) => child.p?.pin != null || child.p?.runeTag === "vector" || child.p?.runeTag === "picture");
   if (typeof p.h === "number" && !placed) {
     p.minH = Math.max(p.h, typeof p.minH === "number" ? p.minH : 0);
     delete p.h;
@@ -252,7 +252,7 @@ const WIDE = 280;
 function giveWay(node: ViewNode): ViewNode {
   const p = node.p ?? {};
   if (!BOXES.has(String(p.runeTag)) || typeof p.w !== "number" || p.w <= WIDE) return node;
-  if ((node.c ?? []).some((child) => isNode(child) && (child.p?.pin != null || child.p?.runeTag === "vector"))) return node;
+  if ((node.c ?? []).some((child) => isNode(child) && (child.p?.pin != null || child.p?.runeTag === "vector" || child.p?.runeTag === "picture"))) return node;
   return { ...node, p: { ...p, w: "full", maxW: p.w } };
 }
 

@@ -704,6 +704,7 @@ function lines(v: Value): string[] {
   if (tag === "ui.Choices") return Array.isArray(props.options) ? [props.options.map(cell).filter(Boolean).join(" / ")] : [];
   if (tag === "ui.Checklist") return Array.isArray(props.items) ? props.items.map(cell).filter(Boolean) : [];
   if (tag === "ui.Flow") return Array.isArray(props.steps) ? props.steps.map((step) => (Array.isArray(step) ? step.map(cell).map(squash).filter(Boolean).join(": ") : squash(cell(step)))).filter(Boolean) : [];
+  if (tag === "ui.Svg" || tag.startsWith("ui.Svg.") || tag === "ui.Play") return typeof props.label === "string" && tag === "ui.Svg" ? [props.label] : [];
   if (tag === "ui.Cards" || tag === "ui.List") return Array.isArray(props.items) ? props.items.map((item) => itemLine(item)).filter(Boolean) : [];
   if (tag.startsWith("ui.")) return tableLines(props);
   if (tag === "input") return [];
