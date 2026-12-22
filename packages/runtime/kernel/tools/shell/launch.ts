@@ -8,7 +8,7 @@ import { resolveToolFallbackCwd } from "../cwd.js";
 import { getStellaComputerSessionId } from "../stella-computer-session.js";
 import { stellaAgentShellEnvironment } from "../stella-agent-env.js";
 import type { ShellState } from "./sessions.js";
-import { isStellaShellShim, isStellaShellShimDir } from "./shims.js";
+import { isStellaShellShim, isStellaShellShimDir, powerShellShimFallback } from "./shims.js";
 import { withHeavyShimPath } from "./heavy-lease.js";
 import { bunExecutable } from "../../shared/bun-executable.js";
 import { agentGitConfigEnvironment } from "./git-config-env.js";
@@ -134,6 +134,17 @@ const windowsGitSystemConfig = (env: NodeJS.ProcessEnv, stateRoot: string | unde
     return undefined;
   }
 };
+
+/**
+ * Windows treats `Path` and `PATH` as one variable, a plain object doesn't: with both in it (the system's
+ * `Path` and an override's `PATH`), a child gets only one of them, and what was added to the other is lost.
+ */
+const keepOnePath = (env: NodeJS.ProcessEnv, overrides?: Record<string, string>): void => {
+  const value = pathEnvironmentValue(overrides ?? {}) ?? pathEnvironmentValue(env);
+  for (const key of Object.keys(env)) if (key.toLowerCase() === "path") delete env[key];
+  if (value !== undefined) env.PATH = value;
+};
+
 export const buildShellEnv = (
   envOverrides?: Record<string, string>,
   options?: {
@@ -152,6 +163,11 @@ export const buildShellEnv = (
   const mergedEnv: NodeJS.ProcessEnv = tty
     ? { ...process.env, ...(envOverrides ?? {}) }
     : { ...process.env, ...DETERMINISTIC_PIPE_ENV, ...(envOverrides ?? {}) };
+  if (process.platform === "win32") {
+    keepOnePath(mergedEnv, envOverrides);
+    // Windows' default policy refuses every .ps1, Stella's own command shims and npm's included.
+    mergedEnv.PSExecutionPolicyPreference ??= "Bypass";
+  }
   mergedEnv.STELLA_NODE_BIN = resolveShellNodeBinary(mergedEnv);
   mergedEnv.STELLA_BUN_PATH =
     process.env.STELLA_BUN_PATH?.trim() ||
@@ -159,7 +175,13 @@ export const buildShellEnv = (
   mergedEnv.STELLA_RUNTIME_WORKER_PID = String(process.pid);
   Object.assign(mergedEnv, agentGitConfigEnvironment(mergedEnv));
   if (options?.secretStateRoot) mergedEnv.STELLA_DATA_DIR = options.secretStateRoot;
-  if (options?.stellaOfficeBinPath) mergedEnv.STELLA_OFFICE_BIN = options.stellaOfficeBinPath;
+  if (options?.stellaOfficeBinPath) {
+    mergedEnv.STELLA_OFFICE_BIN = options.stellaOfficeBinPath;
+    // Run without its wrapper, the native binary otherwise replaces itself with the newest release (on Windows
+    // the command running at that moment then crashes on its next library load) and installs itself.
+    mergedEnv.OFFICECLI_SKIP_UPDATE = "1";
+    mergedEnv.OFFICECLI_NO_AUTO_INSTALL = "1";
+  }
   if (options?.stellaComputerCliPath) mergedEnv.STELLA_COMPUTER_CLI = options.stellaComputerCliPath;
   if (options?.stellaMediaCliPath) mergedEnv.STELLA_MEDIA_CLI = options.stellaMediaCliPath;
   if (options?.stellaXApiCliPath) mergedEnv.STELLA_X_API_CLI = options.stellaXApiCliPath;
@@ -218,9 +240,15 @@ export const buildShellEnv = (
       if (realGit) mergedEnv.STELLA_REAL_GIT_BIN = realGit;
       else delete mergedEnv.STELLA_REAL_GIT_BIN;
     }
-    mergedEnv[pathKey] = existingPath
-      ? `${shellShimDirs.join(path.delimiter)}${path.delimiter}${existingPath}`
-      : shellShimDirs.join(path.delimiter);
+    // On Windows the shims come last: Stella's own commands exist nowhere else, and the person's own
+    // node.exe and python.exe take arguments a .cmd in front of them would break.
+    mergedEnv[pathKey] = (
+      process.platform === "win32"
+        ? [existingPath, ...shellShimDirs]
+        : [...shellShimDirs, existingPath]
+    )
+      .filter(Boolean)
+      .join(path.delimiter);
     if (options?.nodeShimDir) {
       mergedEnv.STELLA_NODE_SHIM_DIR = options.nodeShimDir;
     }
@@ -431,7 +459,7 @@ const withPowerShellExitPropagation = (command: string): string =>
     // `pwsh -EncodedCommand` otherwise normalizes some native failures to a
     // generic process status. Capture the command's own success bit and native
     // status immediately, before the epilogue itself can overwrite `$?`.
-    "$global:LASTEXITCODE = 0",
+    `${process.platform === "win32" ? powerShellShimFallback(command) : ""}$global:LASTEXITCODE = 0`,
     command,
     "$__stella_command_succeeded = $?",
     "$__stella_native_exit = $global:LASTEXITCODE",

@@ -127,7 +127,7 @@ const renderOfficeHtml = async (
     const child = spawn(binaryPath, ["view", sourcePath, "html"], {
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
-      env: { ...process.env, OFFICECLI_SKIP_UPDATE: "1" },
+      env: { ...process.env, OFFICECLI_SKIP_UPDATE: "1", OFFICECLI_NO_AUTO_INSTALL: "1" },
     });
     let stdout = "";
     let stderr = "";

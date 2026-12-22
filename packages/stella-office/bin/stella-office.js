@@ -21,6 +21,10 @@ const withoutTaskProcessOwnership = (env) => {
   return next;
 };
 
+// Stella ships this binary: it must not replace itself with a newer release, nor, when it is run without
+// arguments, install itself for the user (their PATH, a copy of the binary, skills for other agents).
+const OWN_COPY_ENV = { OFFICECLI_SKIP_UPDATE: "1", OFFICECLI_NO_AUTO_INSTALL: "1" };
+
 const __dirname = import.meta.dirname;
 const CURRENT_FILE_PATH = import.meta.filename;
 const PREVIEW_ROOT_DIRNAME = "office-previews";
@@ -222,7 +226,7 @@ function runNative(binaryPath, argv, options = {}) {
       windowsHide: true,
       env: {
         ...process.env,
-        OFFICECLI_SKIP_UPDATE: "1",
+        ...OWN_COPY_ENV,
       },
     });
 
@@ -303,7 +307,7 @@ async function startPreviewSession(binaryPath, argv) {
       windowsHide: true,
       env: {
         ...withoutTaskProcessOwnership(process.env),
-        OFFICECLI_SKIP_UPDATE: "1",
+        ...OWN_COPY_ENV,
       },
     },
   );
@@ -397,7 +401,7 @@ async function main() {
     windowsHide: true,
     env: {
       ...process.env,
-      OFFICECLI_SKIP_UPDATE: "1",
+      ...OWN_COPY_ENV,
     },
   });
 

@@ -66,7 +66,10 @@ RUN node --input-type=commonjs -e \
   && rm -rf /root/.bun/install/cache
 
 COPY .image/packages ./packages
-RUN node packages/stella-office/scripts/download-native.js
+# On PATH by name, as agents call it: the cloud's tool shells don't get the desktop's command shims.
+RUN node packages/stella-office/scripts/download-native.js \
+  && chmod 0755 packages/stella-office/bin/stella-office.js \
+  && ln -s /opt/stella/packages/stella-office/bin/stella-office.js /usr/local/bin/stella-office
 
 COPY --chmod=0755 .image/bin ./bin
 
