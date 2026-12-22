@@ -237,6 +237,9 @@ pub fn poll(s: &mut Win, tx: &mut Tx) -> bool {
     let spoken = !s.pdfs.is_empty() && tx.assistive_technology();
     changed |= spoken != s.spoken;
     s.spoken = spoken;
+    if worker::FULL.swap(false, Ordering::Relaxed) {
+        s.pdfs.values().filter_map(|x| x.view.document()).for_each(Document::trim_text);
+    }
     for (&n, slot) in s.pdfs.iter_mut() {
         read_ahead(n, slot);
         changed |= slot.view.poll(tx);

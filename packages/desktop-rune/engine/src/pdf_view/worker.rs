@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLock};
 use std::time::{Duration, Instant};
@@ -33,6 +33,11 @@ const ANSWER_MAX: usize = 256 << 20;
 /// What the window lays out, whatever the file or its worker says: this many pages, each between a point and this.
 const PAGES_MAX: usize = 100_000;
 const SIDE_MAX: f32 = 1e6;
+/// Letters of one page the window takes (about 600 bytes each there), and of its dense pages, which no book or form
+/// has, before it lets go of the text it keeps.
+const PAGE_LETTERS: usize = 100_000;
+const DENSE_LETTERS: usize = 10_000;
+const KEPT_LETTERS: usize = 250_000;
 const LETTER: Size = Size::new(612.0, 792.0);
 const PATIENCE: Duration = Duration::from_secs(30);
 /// The window's thread draws frames: it waits this long for what a pointer needs, then goes without.
@@ -183,7 +188,7 @@ fn content_from(head: &Value, mut body: &[u8]) -> Option<PageContent> {
     }
     let b = &mut body;
     let mut c = PageContent { paths: index(head, "paths"), ..Default::default() };
-    for _ in 0..index(head, "glyphs") {
+    for _ in 0..index(head, "glyphs").min(PAGE_LETTERS) {
         let len = u16::from_le_bytes(take(b)?) as usize;
         let (text, rest) = b.split_at_checked(len)?;
         *b = rest;
@@ -191,8 +196,11 @@ fn content_from(head: &Value, mut body: &[u8]) -> Option<PageContent> {
         let (quad, size, [flags], mcid) = (quad(b)?, finite(f32::from_le_bytes(take(b)?)), take::<1>(b)?, i32::from_le_bytes(take(b)?));
         c.glyphs.push(RawGlyph { text, quad, size, invisible: flags & INVISIBLE != 0, covered: flags & COVERED != 0, mcid: (mcid >= 0).then_some(mcid), ..Default::default() });
     }
-    for _ in 0..index(head, "images") {
-        c.images.push(quad(b)?);
+    // Past the limit the images' place in the body isn't known.
+    if c.glyphs.len() == index(head, "glyphs") {
+        for _ in 0..index(head, "images").min(PAGE_LETTERS) {
+            c.images.push(quad(b)?);
+        }
     }
     Some(c)
 }
@@ -387,12 +395,15 @@ struct Remote {
     turns: RwLock<()>,
     bad: Mutex<Vec<usize>>,
     links: Mutex<HashMap<usize, Vec<PageLink>>>,
+    letters: AtomicUsize,
     opening: Frame,
     pages: usize,
     first: Size,
     sizes: OnceLock<Vec<Size>>,
 }
 
+/// Some document's pages have given more text than the window keeps.
+pub static FULL: AtomicBool = AtomicBool::new(false);
 /// Files a new worker found changed since they were opened, for the window to open again.
 pub static CHANGED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
@@ -483,7 +494,7 @@ pub fn open(source: Source, password: Option<String>) -> Result<Document> {
         read.resize(pages, first);
         let _ = sizes.set(read);
     }
-    Ok(Document::from_backend(Box::new(Remote { source, password, worker: Mutex::new((Some(Arc::new(worker)), 0)), turns: RwLock::default(), bad: Mutex::default(), links: Mutex::default(), opening, pages, first, sizes })))
+    Ok(Document::from_backend(Box::new(Remote { source, password, worker: Mutex::new((Some(Arc::new(worker)), 0)), turns: RwLock::default(), bad: Mutex::default(), links: Mutex::default(), letters: AtomicUsize::new(0), opening, pages, first, sizes })))
 }
 
 enum Outcome {
@@ -657,7 +668,13 @@ impl Backend for Remote {
     }
     fn content(&self, page: usize) -> Result<PageContent> {
         let (head, body) = self.ask(json!({ "op": "content", "page": page }), Some(page), None)?;
-        content_from(&head, &body).ok_or_else(|| lost("this page's text can't be read"))
+        let content = content_from(&head, &body).ok_or_else(|| lost("this page's text can't be read"))?;
+        let letters = content.glyphs.len();
+        if letters > DENSE_LETTERS && self.letters.fetch_add(letters, Ordering::Relaxed) + letters > KEPT_LETTERS {
+            self.letters.store(0, Ordering::Relaxed);
+            FULL.store(true, Ordering::Relaxed);
+        }
+        Ok(content)
     }
     fn rasterizer(&self) -> &dyn Rasterizer {
         self
