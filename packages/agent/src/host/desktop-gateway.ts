@@ -234,9 +234,15 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
     const requestId = request.headers.get(GATEWAY_REQUEST_ID_HEADER)?.trim();
     if (!requestId || !isRelayCall(request)) return call();
     let finished = false;
+    const cancelled = new Set<string>();
+    // Runs for the abort event and for the failure it causes: each id is cancelled once.
     const onAbort = (): void => {
       if (finished) return;
-      for (const id of [requestId, ...laterIds()]) void sendCancel(request.url, id);
+      for (const id of [requestId, ...laterIds()]) {
+        if (cancelled.has(id)) continue;
+        cancelled.add(id);
+        void sendCancel(request.url, id);
+      }
     };
     const done = (): void => {
       finished = true;
