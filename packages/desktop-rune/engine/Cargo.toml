@@ -11,15 +11,15 @@ path = "src/main.rs"
 
 [dependencies]
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
-rune = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242", features = ["tooling", "native-file-dialog", "woff2", "avif-builtin", "apple-private-apis"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242", features = ["markdown", "mermaid"] }
-rune-notify = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242" }
-rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242" }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242" }
-rune-audio = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242" }
+rune = { git = "https://github.com/stella-sh/rune", rev = "bc10ee801e16fca898b57e8960b0222a9a533750", features = ["tooling", "native-file-dialog", "woff2", "avif-builtin", "apple-private-apis"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "bc10ee801e16fca898b57e8960b0222a9a533750", features = ["markdown", "mermaid"] }
+rune-notify = { git = "https://github.com/stella-sh/rune", rev = "bc10ee801e16fca898b57e8960b0222a9a533750" }
+rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "bc10ee801e16fca898b57e8960b0222a9a533750" }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "bc10ee801e16fca898b57e8960b0222a9a533750" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "bc10ee801e16fca898b57e8960b0222a9a533750" }
+rune-audio = { git = "https://github.com/stella-sh/rune", rev = "bc10ee801e16fca898b57e8960b0222a9a533750" }
 # Stella's shaders share bindings across entry points and use the full WGSL dialect.
-rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242", features = ["stella-wgsl"] }
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "bc10ee801e16fca898b57e8960b0222a9a533750", features = ["stella-wgsl"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 stella-p2p = { path = "../p2p" }
@@ -34,7 +34,7 @@ stella-native = { path = "native", optional = true }
 cpal = "0.15.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 wry = { version = "0.58", optional = true, default-features = false, features = ["os-webview"] }
-psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "b7aececf1963763dac52d62a5fac12c4df63ba35", default-features = false, features = ["locale"] }
+psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "174f734a22fe17276ab7f4d8edb49d575bb557eb", default-features = false, features = ["locale"] }
 
 
 
@@ -115,8 +115,8 @@ webview = ["dep:wry", "dep:webview2-com", "dep:gtk", "dep:webkit2gtk", "dep:wayl
 
 # Darkline names Anomaly's Rune; here it draws with the same fork as everything else. A Rune pin moves these with the rest.
 [patch."https://github.com/anomalyco/rune"]
-rune = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242" }
-rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242" }
+rune = { git = "https://github.com/stella-sh/rune", rev = "bc10ee801e16fca898b57e8960b0222a9a533750" }
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "bc10ee801e16fca898b57e8960b0222a9a533750" }
 
 [patch.crates-io]
 # Darkline's fixes to its PDF engine (limits on hostile files, lazy page trees, missing fonts); its Cargo.toml says why each.
