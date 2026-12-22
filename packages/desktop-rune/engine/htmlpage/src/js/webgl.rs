@@ -20,19 +20,51 @@ pub(super) const INSTALL: &str = concat!(
     "));"
 );
 
+/// The name webgl.js knows a lost context by.
+const LOST: &str = "WebGLContextLost";
+thread_local! {
+    /// Canvases whose graphics process died, until they get a new context. A call that comes before the page heard of
+    /// it finds the loss here rather than no context at all.
+    static CRASHED: RefCell<HashMap<u64, String>> = RefCell::new(HashMap::new());
+}
+
+/// A dead graphics process is the page's to hear about first, as in a browser: webgl.js raises `webglcontextlost` and
+/// opens a new context for a page that asks for one. The last picture stays up meanwhile.
+fn announce(lost: Vec<(u64, String)>) {
+    for (key, reason) in lost {
+        CRASHED.with_borrow_mut(|m| m.insert(key, reason.clone()));
+        super::call(vec![
+            "gllost".into(),
+            Value::Number(super::num(NodeId::from_u64(key))),
+            reason.into(),
+        ]);
+    }
+}
 fn fatal(reason: String) -> JsError {
     host::fail(reason.clone());
     err(reason)
 }
 fn access<T>(id: NodeId, f: impl FnOnce(&mut Context) -> Result<T, String>) -> Result<T, JsError> {
-    CONTEXTS
-        .with_borrow_mut(|map| {
-            let c = map
-                .get_mut(&id.as_u64())
-                .ok_or_else(|| "WebGL context not available".to_owned())?;
-            f(c)
+    CONTEXTS.with_borrow_mut(|map| {
+        let Some(c) = map.get_mut(&id.as_u64()) else {
+            return Err(
+                match CRASHED.with_borrow(|m| m.get(&id.as_u64()).cloned()) {
+                    Some(reason) => JsError::named(LOST, reason),
+                    None => fatal("WebGL context not available".into()),
+                },
+            );
+        };
+        let result = f(c);
+        let lost = c.lost();
+        result.map_err(|reason| {
+            if !lost {
+                return fatal(reason);
+            }
+            map.remove(&id.as_u64());
+            CRASHED.with_borrow_mut(|m| m.insert(id.as_u64(), reason.clone()));
+            JsError::named(LOST, reason)
         })
-        .map_err(fatal)
+    })
 }
 
 pub(super) fn module(m: Module) -> Module {
@@ -62,6 +94,7 @@ pub(super) fn module(m: Module) -> Module {
                         return Err("WebGL context limit".to_owned());
                     }
                     let gl = Context::new(w, h, attrs)?;
+                    CRASHED.with_borrow_mut(|m| m.remove(&id.as_u64()));
                     map.insert(id.as_u64(), gl);
                     Ok(())
                 })
@@ -78,6 +111,7 @@ pub(super) fn module(m: Module) -> Module {
         .sync("glClose", |_, a| {
             let id = nid(a, 0)?;
             CONTEXTS.with_borrow_mut(|m| m.remove(&id.as_u64()));
+            CRASHED.with_borrow_mut(|m| m.remove(&id.as_u64()));
             #[cfg(feature = "desktop")]
             DISPLAY.with_borrow_mut(|m| m.remove(&id.as_u64()));
             Ok(Value::Undefined)
@@ -97,7 +131,11 @@ pub(super) fn module(m: Module) -> Module {
                 }
                 #[cfg(feature = "desktop")]
                 {
-                    g.submit_gpu()?;
+                    if !g.submit_gpu()? {
+                        // Still dirty: the next frame tries again.
+                        super::worker::invalidate_next();
+                        return Ok(Value::Null);
+                    }
                     let frame = g.acquire()?;
                     super::worker::present_gl(
                         token,
@@ -282,49 +320,79 @@ fn connected(key: u64) -> bool {
 
 #[cfg(feature = "desktop")]
 fn submit_attached() -> Result<(), String> {
-    CONTEXTS.with_borrow_mut(|contexts| {
-        DISPLAY.with_borrow_mut(|display| {
-            for (&key, g) in contexts.iter_mut() {
-                if g.width == 0 || g.height == 0 || !connected(key) {
-                    // A detached canvas still has a drawing buffer. Only explicit
-                    // snapshots may copy it to the CPU; don't present or discard it.
-                    display.remove(&key);
-                    g.flush(0)?;
-                    g.dirty = false;
-                    continue;
-                }
-                if g.dirty || !display.contains_key(&key) {
-                    g.submit_gpu()?;
-                } else {
-                    g.flush(0)?;
-                }
+    let mut starved = false;
+    each_context(|key, g| {
+        let shown = DISPLAY.with_borrow_mut(|display| {
+            if g.width == 0 || g.height == 0 || !connected(key) {
+                // A detached canvas still has a drawing buffer. Only explicit
+                // snapshots may copy it to the CPU; don't present or discard it.
+                display.remove(&key);
+                None
+            } else {
+                Some(display.contains_key(&key))
             }
-            Ok(())
-        })
-    })
+        });
+        match shown {
+            None => {
+                g.flush(0)?;
+                g.dirty = false;
+            }
+            Some(shown) if g.dirty || !shown => starved |= !g.submit_gpu()?,
+            Some(_) => {
+                g.flush(0)?;
+            }
+        }
+        Ok(())
+    })?;
+    if starved {
+        host::retry_frame();
+    }
+    Ok(())
+}
+
+/// Runs `f` on every context. One whose graphics process died leaves the table and the page is told; any other failure
+/// is the page's own and ends the pass.
+#[cfg(feature = "desktop")]
+fn each_context(mut f: impl FnMut(u64, &mut Context) -> Result<(), String>) -> Result<(), String> {
+    let mut lost = Vec::new();
+    let result = CONTEXTS.with_borrow_mut(|contexts| {
+        for (&key, g) in contexts.iter_mut() {
+            if let Err(reason) = f(key, g) {
+                if !g.lost() {
+                    return Err(reason);
+                }
+                lost.push((key, reason));
+            }
+        }
+        for (key, _) in &lost {
+            contexts.remove(key);
+        }
+        Ok(())
+    });
+    if result.is_ok() {
+        announce(lost);
+    }
+    result
 }
 
 #[cfg(feature = "desktop")]
 fn publish_attached() -> Result<(), String> {
-    CONTEXTS.with_borrow_mut(|contexts| {
-        for (&key, g) in contexts.iter_mut() {
-            if !g.submitted_gpu() {
-                continue;
-            }
-            let frame = g.acquire()?;
-            if (frame.width(), frame.height()) != (g.width, g.height) {
-                return Err("WebGL presentation size mismatch".into());
-            }
-            attach(
-                NodeId::from_u64(key),
-                crate::GpuImage {
-                    frame,
-                    alpha: g.attrs.alpha,
-                    premultiplied: g.attrs.premultiplied,
-                },
-            )?;
+    each_context(|key, g| {
+        if !g.submitted_gpu() {
+            return Ok(());
         }
-        Ok(())
+        let frame = g.acquire()?;
+        if (frame.width(), frame.height()) != (g.width, g.height) {
+            return Err("WebGL presentation size mismatch".into());
+        }
+        attach(
+            NodeId::from_u64(key),
+            crate::GpuImage {
+                frame,
+                alpha: g.attrs.alpha,
+                premultiplied: g.attrs.premultiplied,
+            },
+        )
     })
 }
 

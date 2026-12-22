@@ -258,6 +258,13 @@ pub(crate) fn report(message: &str) -> bool {
     })
 }
 
+thread_local! { static RETRY: Cell<bool> = const { Cell::new(false) }; }
+/// Asks for one more frame after this one: a picture is waiting for a free drawing buffer.
+#[cfg(feature = "desktop")]
+pub(super) fn invalidate_next() {
+    RETRY.set(true);
+}
+
 pub(crate) fn invalidate() {
     if IN_FRAME.get() {
         return;
@@ -299,7 +306,7 @@ pub(super) fn frame() {
                             call(vec!["canvas".into()]);
                         }
                         IN_FRAME.set(false);
-                        if super::wants_frames() {
+                        if RETRY.replace(false) || super::wants_frames() {
                             invalidate();
                         }
                     }),

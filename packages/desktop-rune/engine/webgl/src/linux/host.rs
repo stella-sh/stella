@@ -325,13 +325,15 @@ pub(crate) struct Slots {
     pending: Option<Handles>,
 }
 impl Worker {
+    /// None when the compositor holds every image for longer than `wait`.
     pub(crate) fn frame(
         &mut self,
-        _socket: &mut Socket,
+        wait: Duration,
         w: u32,
         h: u32,
-    ) -> Result<(Frame, u8), String> {
-        let deadline = Instant::now() + Duration::from_millis(500);
+    ) -> Result<Option<(Frame, u8)>, String> {
+        let (device, _) = crate::gpu::device().ok_or("no Rune GPU")?;
+        let deadline = Instant::now() + wait;
         let (index, slot) = loop {
             if let Some(found) = self
                 .slots
@@ -342,12 +344,16 @@ impl Worker {
             {
                 break found;
             }
+            // A finished copy gives its lease back in a callback, which otherwise runs only when the window draws.
+            let _ = device.poll(rune_gpu::PollType::Poll);
+            if self.slots.pool.iter().any(|s| s.lease.strong_count() == 0) {
+                continue;
+            }
             if Instant::now() >= deadline {
-                return Err("WebGL frame leases exhausted".into());
+                return Ok(None);
             }
             std::thread::sleep(Duration::from_millis(1));
         };
-        let (device, _) = crate::gpu::device().ok_or("no Rune GPU")?;
         let mut id = index as u8;
         if !slot.image.as_ref().is_some_and(|s| {
             s.size.width == w && s.size.height == h && crate::gpu::same_device(&s.device, &device)
@@ -359,14 +365,14 @@ impl Worker {
         }
         let lease = Arc::new(());
         slot.lease = Arc::downgrade(&lease);
-        Ok((
+        Ok(Some((
             Frame {
                 image: slot.image.as_ref().unwrap().clone(),
                 lease,
                 result: Default::default(),
             },
             id,
-        ))
+        )))
     }
     pub(crate) fn sent(&mut self, socket: &mut Socket, slot: u8) -> Result<(), String> {
         if slot & NEW != 0 {

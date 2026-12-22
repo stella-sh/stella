@@ -8,6 +8,7 @@
 //! existing WebView fallback, never a placeholder node or device. A file that can't
 //! be read is not one of those: it is its element's error, and the page plays on.
 mod decoder;
+mod opus;
 mod output;
 mod synth;
 
@@ -20,8 +21,13 @@ use synth::{Graph, Node};
 
 const RATE: f64 = 48_000.0;
 const MAX_SAMPLES: usize = 4 * 1024 * 1024;
-const MAX_VOICES: usize = 32;
-const MAX_TRACKS: usize = 2;
+/// Sources sounding or waiting to. One more takes the place of the sound nearest its end (see [`Graph::make_room`]).
+const MAX_VOICES: usize = 128;
+/// Samples those sources hold, counting a buffer once however many of them play it.
+const MAX_LIVE_SAMPLES: usize = 16 * 1024 * 1024;
+const MAX_NODES: usize = 2048;
+/// Audio elements playing at once, each with its own decoder. One more is refused on its own; the game plays on.
+const MAX_TRACKS: usize = 32;
 
 struct Track {
     id: u32,
@@ -210,7 +216,12 @@ fn call(f: impl FnOnce(&mut Session) -> Result<Value, String>) -> Result<Value, 
 fn open(src: &str) -> Result<Decoder, JsError> {
     std::panic::catch_unwind(|| Decoder::open(media_bytes(src)?))
         .unwrap_or_else(|_| Err("damaged audio file".into()))
-        .map_err(|reason| JsError::named("NotSupportedError", reason))
+        .map_err(|reason| {
+            if reason == opus::OTHER_CODEC {
+                return fail(reason);
+            }
+            JsError::named("NotSupportedError", reason)
+        })
 }
 
 fn media_bytes(src: &str) -> Result<Vec<u8>, String> {
@@ -221,19 +232,28 @@ fn media_bytes(src: &str) -> Result<Vec<u8>, String> {
         return Err("inline media length".into());
     }
     let typ = header.to_ascii_lowercase();
+    // The parameters between the type and `base64` only repeat what the file says itself.
+    let typ = typ
+        .strip_suffix(";base64")
+        .and_then(|t| t.split(';').next())
+        .unwrap_or_default();
     if !matches!(
-        typ.as_str(),
-        "data:audio/mp4;base64"
-            | "data:audio/x-m4a;base64"
-            | "data:audio/mpeg;base64"
-            | "data:audio/wav;base64"
+        typ,
+        "data:audio/mp4"
+            | "data:audio/x-m4a"
+            | "data:audio/mpeg"
+            | "data:audio/wav"
+            | "data:audio/ogg"
+            | "data:audio/opus"
+            | "data:audio/webm"
     ) {
         return Err("inline audio format".into());
     }
     let b = crate::net::data_url(src).map_err(|_| "invalid audio data")?;
-    let valid = match typ.as_str() {
-        "data:audio/wav;base64" => b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WAVE"),
-        "data:audio/mpeg;base64" => {
+    let valid = match typ {
+        "data:audio/ogg" | "data:audio/opus" | "data:audio/webm" => opus::is_container(&b),
+        "data:audio/wav" => b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WAVE"),
+        "data:audio/mpeg" => {
             b.starts_with(b"ID3") || (b.len() >= 2 && b[0] == 255 && b[1] & 0xe0 == 0xe0)
         }
         _ => b.get(4..8) == Some(b"ftyp"),
@@ -310,7 +330,7 @@ pub(crate) fn natives(m: Module) -> Module {
             let raw = a.bytes(3)?;
             let events = a.bytes(4)?;
             call(|s| {
-                let m = s.mix()?;
+                let mut m = s.mix()?;
                 if !m.context
                     || raw.len() % 4 != 0
                     || events.len() % 40 != 0
@@ -318,10 +338,16 @@ pub(crate) fn natives(m: Module) -> Module {
                 {
                     return Err("audio node limit".into());
                 }
-                m.graph.check(id, &kind, raw.len() / 4)?;
+                m.graph.check(id)?;
                 let now = m.time();
+                // A sound played many times over keeps one copy of its samples.
+                let mut playing = m.graph.buffers();
                 drop(m);
-                let mut node = Node::new(id, &kind, now, &settings(options)?, raw)?;
+                playing.retain(|b| b.len() * 4 == raw.len());
+                let shared = playing
+                    .into_iter()
+                    .find(|b| bytemuck::cast_slice::<f32, u8>(b) == raw);
+                let mut node = Node::new(id, &kind, now, &settings(options)?, raw, shared)?;
                 for e in events.as_chunks::<40>().0 {
                     let mut fields = [0.; 5];
                     for (field, b) in fields.iter_mut().zip(e.as_chunks::<8>().0) {
@@ -331,7 +357,7 @@ pub(crate) fn natives(m: Module) -> Module {
                     node.param(index as usize)?
                         .schedule(kind as u32, value, at, tau)?;
                 }
-                s.mix()?.graph.push(node);
+                s.mix()?.graph.push(node, now);
                 Ok(Value::Undefined)
             })
         })
@@ -411,16 +437,21 @@ pub(crate) fn natives(m: Module) -> Module {
             }
             let src = a.string(3)?;
             let routed = a.bool(4)?;
+            let mut full = false;
             call(|s| {
                 let m = s.mix()?;
-                if m.tracks.len() >= MAX_TRACKS
-                    || m.tracks.iter().any(|t| t.id == id)
-                    || !(0.0..=1.0).contains(&volume)
-                {
-                    return Err("media limit".into());
+                if m.tracks.iter().any(|t| t.id == id) || !(0.0..=1.0).contains(&volume) {
+                    return Err("media element".into());
                 }
+                full = m.tracks.len() >= MAX_TRACKS;
                 Ok(Value::Undefined)
             })?;
+            if full {
+                return Err(JsError::named(
+                    "NotSupportedError",
+                    "too many audio elements playing at once",
+                ));
+            }
             let decoder = open(&src)?;
             call(|s| {
                 let duration = decoder.duration;

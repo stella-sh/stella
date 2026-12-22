@@ -878,8 +878,9 @@
     var owner = controllers.get(canvas);
     if (owner && !offscreens.get(owner).detached) canvas = owner;
     if (offscreens.has(canvas)) live(canvas);
-    if (canvas._gl) N.glSnapshot(canvas._id);
-    else if (owner && N.glPlaceholderSnapshot) N.glPlaceholderSnapshot(canvas._id);
+    if (canvas._gl) {
+      if (!glBridge.isLost(canvas)) try { N.glSnapshot(canvas._id); } catch (e) { if (!glBridge.lostBy(canvas, e)) throw e; }
+    } else if (owner && N.glPlaceholderSnapshot) N.glPlaceholderSnapshot(canvas._id);
     if (canvas._ctx2d) canvas._ctx2d._flush();
     return canvas;
   }
@@ -1202,7 +1203,9 @@
         workerOutputs.forEach(function (canvas, token) {
           var state = live(canvas), frame;
           if (canvas._gl) {
-            var bytes = N.glWorkerFrame(canvas._id, token);
+            if (glBridge.isLost(canvas)) return;
+            var bytes;
+            try { bytes = N.glWorkerFrame(canvas._id, token); } catch (e) { if (!glBridge.lostBy(canvas, e)) throw e; }
             if (bytes == null) return;
             frame = { bytes: bytes, width: canvas.width, height: canvas.height };
           } else {
@@ -2368,6 +2371,7 @@
         case "game": gameInput(a, b, c, d, e, f); break;
         case "frame": frame(); break;
         case "canvas": flushCanvases(); break;
+        case "gllost": glBridge.gone(wrap(a), b); break;
         case "message": bridgeMessage(a); break;
         case "worker": workerEvent(a, b, c, d); break;
         case "visibility": visible = !!a; fireSimple(g.document, "visibilitychange", true, false); break;

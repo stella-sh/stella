@@ -97,12 +97,13 @@
     var order = [], edges = [], seen = Object.create(null);
     function visit(node) {
       if (node === ctx.destination || seen[node._id] === 2) return;
-      if (seen[node._id] || order.length >= 128) unsupported("graph cycle or limit");
+      if (seen[node._id] || order.length >= 2048) unsupported("graph cycle or limit");
       seen[node._id] = 1;
       node._outputs.forEach(visit);
       seen[node._id] = 2; order.push(node);
     }
     ctx._sources.forEach(visit); order.reverse();
+    order.forEach(function (node, i) { node._at = i + 1; });
     ctx._nodes.forEach(function (node) {
       if (seen[node._id]) return;
       node._params.forEach(function (p) {
@@ -120,7 +121,7 @@
         node._live = true;
       }
       edges.push(node._id, node._outputs.length);
-      node._outputs.forEach(function (to) { edges.push(to === ctx.destination ? 0 : 1 + order.indexOf(to)); });
+      node._outputs.forEach(function (to) { edges.push(to === ctx.destination ? 0 : to._at); });
     });
     N.audioRoute(new Uint8Array(new Uint32Array(edges).buffer));
     ctx._nodes = order;
@@ -244,15 +245,30 @@
     this._offset = offset === undefined ? 0 : time(offset);
     this._duration = duration === undefined ? -1 : time(duration);
     this._started = true;
-    var self = this, ctx = this.context;
+    var ctx = this.context;
+    // Many sounds started in one go: let go of those already over before the
+    // timer comes round to them, so the graph stays the size of what plays.
+    if (ctx._sources.length >= 128) sweep(ctx);
     ctx._sources.push(this); route(ctx);
-    function check() {
-      if (ctx._closed) return;
-      if (N.audioAlive(self._id)) { setTimeout(check, 50); return; }
-      ctx._sources.splice(ctx._sources.indexOf(self), 1); route(ctx); emit(self,"ended");
+    if (!ctx._sweeping) {
+      ctx._sweeping = true;
+      setTimeout(function again() {
+        ctx._sweeping = false;
+        if (ctx._closed) return;
+        if (sweep(ctx)) route(ctx);
+        if (!ctx._sweeping && ctx._sources.some(scheduled)) { ctx._sweeping = true; setTimeout(again, 50); }
+      }, 50);
     }
-    setTimeout(check, 50);
   };
+  function scheduled(node) { return node instanceof AudioScheduledSourceNode; }
+  // Drops the sources that have ended and tells them so. The caller routes.
+  function sweep(ctx) {
+    var ended = ctx._sources.filter(function (node) { return scheduled(node) && !N.audioAlive(node._id); });
+    if (!ended.length) return false;
+    ctx._sources = ctx._sources.filter(function (node) { return ended.indexOf(node) < 0; });
+    ended.forEach(function (node) { fireLater(node, "ended"); });
+    return true;
+  }
   AudioScheduledSourceNode.prototype.stop = function (when) {
     if (!this._started) invalid("Source has not started");
     if (this._live && !this.context._closed) N.audioStop(this._id, when === undefined ? 0 : time(when));
@@ -406,7 +422,7 @@
   media.setAttribute = function (name, value) {
     if (String(name).toLowerCase() === "src") {
       value = String(value);
-      if (value && (value.length > 16777216 || !/^data:audio\/(mp4|x-m4a|mpeg|wav);base64,/i.test(value))) unsupported("inline media required");
+      if (value && (value.length > 16777216 || !/^data:audio\/(mp4|x-m4a|mpeg|wav|((ogg|opus|webm)(;\s*codecs="?opus"?)?));base64,/i.test(value))) unsupported("inline media required");
       unload(this);
     }
     setAttr.call(this, name, value);
@@ -442,7 +458,10 @@
   prop(media, "srcObject", function () { return null; }, function (v) { if (v != null) unsupported("media streams"); });
   rejectMethods(media, "captureStream setSinkId");
   prop(media, "playbackRate", function () { return 1; }, function (v) { if (+v !== 1) unsupported("media playback rate"); });
-  media.canPlayType = function (type) { return /^audio\/(mp4|x-m4a|mpeg|wav)(;|$)/i.test(type) ? "maybe" : ""; };
+  media.canPlayType = function (type) {
+    if (/^audio\/(ogg|opus|webm)\s*(;|$)/i.test(type)) return !/codecs/i.test(type) ? "maybe" : /codecs="?opus"?\s*$/i.test(type) ? "probably" : "";
+    return /^audio\/(mp4|x-m4a|mpeg|wav)(;|$)/i.test(type) ? "maybe" : "";
+  };
   function load(el, m) {
     var fresh = !Number.isFinite(m.duration);
     m.duration = N.audioLoad(m.id, m.muted ? 0 : m.volume, m.loop, el.src, !!m.route);

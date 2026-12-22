@@ -517,6 +517,14 @@ pub(crate) fn next_gpu_frame() {
     }
 }
 
+/// A picture the compositor had no room for goes out with the next display tick, even if nothing else changes.
+#[cfg(feature = "desktop")]
+pub(crate) fn retry_frame() {
+    if let Some(c) = ctx() && !c.failed {
+        ask_frame(c);
+    }
+}
+
 /// One frame: animation frame callbacks, observers and canvas drawing, then style, layout and the raster when something
 /// changed or animates. Asks for the next frame while the document animates or scripts want frames.
 fn draw() {

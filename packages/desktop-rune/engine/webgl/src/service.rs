@@ -48,7 +48,20 @@ fn commands(d: &mut dispatch::Dispatch, mut packet: &[u8]) -> Result<Reply, Stri
     }
     Ok(result)
 }
-fn serve(socket: &mut Socket) -> Result<(), String> {
+/// What the driver says of the context after a GPU reset, by any of the names ANGLE may give it.
+fn reset_status(surface: &angle::Surface) -> Option<unsafe extern "system" fn() -> u32> {
+    ["glGetGraphicsResetStatusEXT", "glGetGraphicsResetStatusKHR"]
+        .iter()
+        .map(|name| surface.proc(name))
+        .find(|address| !address.is_null())
+        // SAFETY: both names have this exact GLES signature.
+        .map(|address| unsafe {
+            std::mem::transmute::<*const std::ffi::c_void, unsafe extern "system" fn() -> u32>(
+                address,
+            )
+        })
+}
+fn serve(socket: &mut Socket, lost: &mut bool) -> Result<(), String> {
     #[cfg(windows)]
     crate::windows::select_adapter(socket)?;
     #[cfg(unix)]
@@ -87,8 +100,15 @@ fn serve(socket: &mut Socket) -> Result<(), String> {
     sandbox::lock_down()?;
     d.resize(w.max(1), h.max(1))?;
     reply(socket, &Reply::default())?;
+    let reset = reset_status(&surface);
+    // SAFETY: the context stays current on this thread for the whole loop.
+    let was_reset = || reset.is_some_and(|status| unsafe { status() } != glow::NO_ERROR);
     let mut packet = Vec::new();
     loop {
+        if was_reset() {
+            *lost = true;
+            return Err("the graphics driver restarted".into());
+        }
         let n = length(socket, MAX_PACKET)?;
         if n == 0 {
             return Ok(());
@@ -98,6 +118,13 @@ fn serve(socket: &mut Socket) -> Result<(), String> {
         let mut body = &packet[1..];
         let res = match packet[0] {
             SUBMIT => commands(&mut d, body)?,
+            POST => {
+                commands(&mut d, body)?;
+                if packet.capacity() > 1 << 20 {
+                    packet = Vec::new()
+                }
+                continue;
+            }
             RESIZE => {
                 (w, h) = size(&mut body)?;
                 surface.resize(w.max(1), h.max(1))?;
@@ -161,10 +188,12 @@ pub fn run_worker() {
         }
         socket
     };
-    if let Err(error) = serve(&mut socket) {
+    let mut lost = false;
+    if let Err(error) = serve(&mut socket, &mut lost) {
+        let error = error.chars().take(256).collect::<String>();
         let _ = reply(
             &mut socket,
-            &serde_json::json!({"workerError":error.chars().take(256).collect::<String>()}).into(),
+            &serde_json::json!({"workerError": error, "contextLost": lost}).into(),
         );
     }
 }

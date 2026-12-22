@@ -13,7 +13,7 @@ use rune_objc::metal::MTLPixelFormat;
 use std::{
     io,
     sync::{Arc, Mutex, mpsc},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const SLOTS: usize = 3;
@@ -156,20 +156,37 @@ impl Pool {
     }
 }
 impl Worker {
+    /// None when the compositor holds every image for longer than `wait`.
     pub(crate) fn frame(
         &mut self,
-        _socket: &mut Socket,
+        wait: Duration,
         w: u32,
         h: u32,
-    ) -> Result<(Frame, u8), String> {
+    ) -> Result<Option<(Frame, u8)>, String> {
         let pool = &mut self.1;
         if let Channel::Starting(inbox) = &pool.channel {
             pool.channel = Channel::Connected(inbox.receive()?);
         }
-        let index = pool
-            .ready
-            .recv_timeout(Duration::from_millis(750))
-            .map_err(|_| "WebGL Metal slots did not retire")?;
+        let deadline = Instant::now() + wait;
+        let index = loop {
+            if let Ok(index) = pool.ready.try_recv() {
+                break index;
+            }
+            // A finished draw gives its lease back in a callback. Run those that are due here: the window's own
+            // thread may be busy resizing.
+            if let Some((device, _)) = crate::gpu::device() {
+                let _ = device.poll(rune_gpu::PollType::Poll);
+            }
+            if let Ok(index) = pool.ready.try_recv() {
+                break index;
+            }
+            if Instant::now() >= deadline {
+                return Ok(None);
+            }
+            if let Ok(index) = pool.ready.recv_timeout(Duration::from_millis(1)) {
+                break index;
+            }
+        };
         let slot = &mut pool.slots[index];
         let mut token = index as u8;
         if slot
@@ -190,7 +207,7 @@ impl Worker {
             *slot = Some(Arc::new(image));
         }
         let image = slot.as_ref().unwrap().clone();
-        Ok((
+        Ok(Some((
             Frame {
                 imported: Default::default(),
                 lease: Arc::new(Lease {
@@ -200,7 +217,7 @@ impl Worker {
                 }),
             },
             token,
-        ))
+        )))
     }
     pub(crate) fn sent(&mut self, _socket: &mut Socket, _slot: u8) -> Result<(), String> {
         Ok(())

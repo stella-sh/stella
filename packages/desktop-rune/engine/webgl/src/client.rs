@@ -59,6 +59,8 @@ pub fn available() -> bool {
 struct Transport {
     _worker: Worker,
     socket: Socket,
+    /// The worker or its GPU is gone, not refusing a command: the page can start over in a new one.
+    lost: bool,
     _permit: Permit,
 }
 impl Transport {
@@ -73,7 +75,7 @@ impl Transport {
                 .set_read_timeout(Some(Duration::from_secs(10)))
                 .map_err(io_error)?;
             socket
-                .set_write_timeout(Some(Duration::from_secs(5)))
+                .set_write_timeout(Some(Duration::from_secs(10)))
                 .map_err(io_error)?;
             // Fixed-role invocation. The worker has no file, account or environment
             // capabilities and only speaks on the inherited full-duplex socket.
@@ -83,15 +85,40 @@ impl Transport {
         Ok(Self {
             _worker: worker,
             socket,
+            lost: false,
             _permit: permit,
         })
     }
     fn exchange(&mut self, packet: &[u8], max_bytes: usize) -> Result<Reply, String> {
-        let wire = &mut self.socket;
-        send(wire, packet)?;
+        self.send(packet)?;
         self.receive(max_bytes)
     }
+    /// A worker that refused an earlier posted batch has left its reason on the wire and gone. Prefer that to the
+    /// broken pipe: only a worker that went without a word is a lost context.
+    fn send(&mut self, packet: &[u8]) -> Result<(), String> {
+        send(&mut self.socket, packet).map_err(|broken| match self.receive(0) {
+            Err(reason) if !self.lost => reason,
+            _ => {
+                self.lost = true;
+                broken
+            }
+        })
+    }
     fn receive(&mut self, max_bytes: usize) -> Result<Reply, String> {
+        let reply = self.read(max_bytes);
+        if let Ok(Reply { value, .. }) = &reply
+            && let Some(e) = value.get("workerError").and_then(|x| x.as_str())
+        {
+            self.lost = value.get("contextLost").and_then(|x| x.as_bool()) == Some(true);
+            return Err(format!(
+                "WebGL: {}",
+                e.chars().take(256).collect::<String>()
+            ));
+        }
+        self.lost |= reply.is_err();
+        reply
+    }
+    fn read(&mut self, max_bytes: usize) -> Result<Reply, String> {
         let wire = &mut self.socket;
         let count = length(wire, MAX_REPLY)?;
         let mut json = vec![0; count];
@@ -104,12 +131,6 @@ impl Transport {
         } else {
             serde_json::from_slice(&json).map_err(|_| "invalid WebGL response")?
         };
-        if let Some(e) = value.get("workerError").and_then(|x| x.as_str()) {
-            return Err(format!(
-                "WebGL: {}",
-                e.chars().take(256).collect::<String>()
-            ));
-        }
         Ok(Reply { value, bytes })
     }
 }
@@ -128,6 +149,9 @@ pub struct Context {
     #[cfg(unix)]
     mailbox: mailbox::Reader,
     pending: bool,
+    /// The compositor still held every drawing buffer at the last frame.
+    #[cfg(feature = "desktop")]
+    starved: bool,
     draw_framebuffer: f64,
     buf: Vec<u8>,
     pub width: u32,
@@ -161,6 +185,8 @@ impl Context {
             #[cfg(unix)]
             mailbox,
             pending: false,
+            #[cfg(feature = "desktop")]
+            starved: false,
             draw_framebuffer: 0.,
             width,
             height,
@@ -181,6 +207,10 @@ impl Context {
         self.height = height;
         self.dirty = true;
         Ok(())
+    }
+    /// Whether the last error means the graphics process is gone, rather than that it refused the page.
+    pub fn lost(&self) -> bool {
+        self.transport.lost
     }
     fn idle(&self) -> Result<(), String> {
         if self.pending {
@@ -203,7 +233,7 @@ impl Context {
         }
         let extra = 6 + op.len() + 8 * args.len() + data.len();
         if self.buf.len() + extra > MAX_PACKET || self.buf.len() > 1 << 20 {
-            self.flush(0)?;
+            self.post()?;
         }
         self.buf.reserve(extra);
         self.buf.push(op.len() as u8);
@@ -236,7 +266,22 @@ impl Context {
         {
             self.dirty = true;
         }
+        // The batch starts now, as the call promises, but its results are nobody's to wait for.
+        if op == "flush" {
+            self.post()?;
+        }
         Ok(())
+    }
+    /// Hands the batch to the worker without waiting for it to run. The socket's own buffer is the only backlog.
+    fn post(&mut self) -> Result<(), String> {
+        self.idle()?;
+        if self.buf.len() == 1 {
+            return Ok(());
+        }
+        self.buf[0] = POST;
+        let sent = self.transport.send(&self.buf);
+        self.reset_queue();
+        sent
     }
     pub fn flush(&mut self, max_bytes: usize) -> Result<Reply, String> {
         self.idle()?;
@@ -252,21 +297,40 @@ impl Context {
     }
     /// Submit the page's actual draws and a private slot token. The token is
     /// sent by the host, never supplied by a script or returned by the worker.
+    ///
+    /// False when the compositor still holds every drawing buffer (a window changing size, a busy GPU): the draws
+    /// have run, the picture stays the last one, and the context stays dirty for the next frame. Script waits for a
+    /// buffer at most [`FRAME_WAIT`], and only once until one is free again.
     #[cfg(feature = "desktop")]
-    pub fn submit_gpu(&mut self) -> Result<(), String> {
+    pub fn submit_gpu(&mut self) -> Result<bool, String> {
         self.idle()?;
         let t = &mut self.transport;
-        let (frame, slot) =
-            t._worker
-                .frame(&mut t.socket, self.width.max(1), self.height.max(1))?;
+        let wait = if self.starved {
+            std::time::Duration::ZERO
+        } else {
+            FRAME_WAIT
+        };
+        let next = t
+            ._worker
+            .frame(wait, self.width.max(1), self.height.max(1))?;
+        self.starved = next.is_none();
+        let Some((frame, slot)) = next else {
+            // Wait for the draws themselves, as a presented frame does, so an unseen one can't run ahead of the GPU.
+            self.push("finish", &[], &[])?;
+            self.flush(0)?;
+            return Ok(false);
+        };
         self.buf[0] = GPU_PRESENT;
         self.buf.push(slot);
-        send(&mut t.socket, &self.buf)?;
-        t._worker.sent(&mut t.socket, slot)?;
+        t.send(&self.buf)?;
+        if let Err(reason) = t._worker.sent(&mut t.socket, slot) {
+            t.lost = true;
+            return Err(reason);
+        }
         self.in_flight = Some(frame);
         self.pending = true;
         self.reset_queue();
-        Ok(())
+        Ok(true)
     }
     #[cfg(feature = "desktop")]
     pub fn submitted_gpu(&self) -> bool {
@@ -283,7 +347,7 @@ impl Context {
     pub fn submit(&mut self, present: bool) -> Result<(), String> {
         self.idle()?;
         self.buf[0] = if present { PRESENT } else { SNAPSHOT };
-        send(&mut self.transport.socket, &self.buf)?;
+        self.transport.send(&self.buf)?;
         self.pending = true;
         self.reset_queue();
         Ok(())

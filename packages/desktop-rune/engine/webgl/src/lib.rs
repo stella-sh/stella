@@ -54,6 +54,11 @@ const PRESENT: u8 = 4;
 const SNAPSHOT: u8 = 5;
 #[cfg(feature = "desktop")]
 const GPU_PRESENT: u8 = 6;
+/// Runs like SUBMIT, but answers only if it fails: script doesn't wait for it.
+const POST: u8 = 7;
+/// Longest a frame may hold script for a free drawing buffer (see [`Context::submit_gpu`]).
+#[cfg(feature = "desktop")]
+const FRAME_WAIT: std::time::Duration = std::time::Duration::from_millis(12);
 
 #[derive(Default)]
 pub struct Reply {

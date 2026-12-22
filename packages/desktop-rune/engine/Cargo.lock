@@ -9162,6 +9162,7 @@ dependencies = [
  "png",
  "rayon",
  "regex",
+ "rune-audio",
  "serde_json",
  "stella-jsvm",
  "stella-webgl",

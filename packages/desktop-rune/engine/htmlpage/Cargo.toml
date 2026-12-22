@@ -9,7 +9,7 @@ publish = false
 default = []
 desktop = ["js", "stella-webgl/desktop"]
 # Page scripts run on the embedded Hermes VM (stella-jsvm); without it a page with scripts falls back.
-js = ["dep:oxc", "dep:image", "dep:stella-jsvm", "stella-jsvm/hermes", "dep:stella-webgl", "dep:rayon", "dep:cpal", "dep:symphonia"]
+js = ["dep:oxc", "dep:image", "dep:stella-jsvm", "stella-jsvm/hermes", "dep:stella-webgl", "dep:rayon", "dep:cpal", "dep:symphonia", "dep:rune-audio"]
 
 [dependencies]
 oxc = { version = "=0.158.0", features = ["semantic"], optional = true }
@@ -27,6 +27,8 @@ png = "0.18"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"], optional = true }
 stella-jsvm = { path = "../jsvm", optional = true }
 cpal = { version = "0.15.3", optional = true }
+# Opus, which Symphonia can't read. Same revision as the engine's own Rune crates.
+rune-audio = { git = "https://github.com/stella-sh/rune", rev = "2f1735758bf442f3b0186e9cadc20ac39bd65d4b", optional = true }
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "isomp4", "mp3", "pcm", "wav"], optional = true }
 serde_json = "1"
 url = "2.5"

@@ -1,5 +1,6 @@
 //! Both HTMLAudioElement and decodeAudioData read bounded, in-memory bytes.
 //! Long tracks keep just one decoded packet, not minutes of uncompressed PCM.
+use super::opus::{self, Opus};
 use super::{MAX_SAMPLES, RATE};
 use std::io::{Cursor, ErrorKind};
 use symphonia::core::audio::SampleBuffer;
@@ -75,23 +76,33 @@ fn check_boxes(mut bytes: &[u8], depth: usize) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) struct Decoder {
+/// One audio file as 48 kHz stereo frames, whatever reads it.
+enum Source {
+    File(File),
+    Opus(Opus),
+}
+struct File {
     format: Box<dyn FormatReader>,
     codec: Box<dyn Codec>,
     rate: u32,
     channels: usize,
     id: u32,
-    pub duration: f64,
     pcm: Option<SampleBuffer<f32>>,
     pos: usize,
+}
+pub(super) struct Decoder {
+    source: Source,
+    rate: u32,
+    pub duration: f64,
     current: Option<[f32; 2]>,
     next: Option<[f32; 2]>,
     // Integer source ticks per 48 kHz frame: no extra sample at the end
     // of 32 kHz AAC streams (2/3 cannot be represented exactly in binary).
     phase: u32,
 }
-impl Decoder {
-    pub fn open(mut bytes: Vec<u8>) -> Result<Self, String> {
+impl File {
+    /// The file and its length in seconds.
+    fn open(mut bytes: Vec<u8>) -> Result<(Self, f64), String> {
         let mut hint = Hint::default();
         // Cargo unifies features with the engine's file player. Do not let
         // its broader probe open other formats through this page API.
@@ -155,26 +166,16 @@ impl Decoder {
         let codec = get_codecs()
             .make(p, &DecoderOptions::default())
             .map_err(|e| e.to_string())?;
-        let mut d = Self {
+        let file = Self {
             format,
             codec,
             rate,
             channels,
             id,
-            duration,
             pcm: None,
             pos: 0,
-            current: None,
-            next: None,
-            phase: 0,
         };
-        // Verify actual decodability before play() resolves; retain this packet.
-        d.current = d.frame()?;
-        if d.current.is_none() {
-            return Err("empty audio stream".into());
-        }
-        d.next = d.frame()?;
-        Ok(d)
+        Ok((file, duration))
     }
     fn frame(&mut self) -> Result<Option<[f32; 2]>, String> {
         for _ in 0..16 {
@@ -220,14 +221,8 @@ impl Decoder {
         }
         Err("empty audio packets".into())
     }
-    pub fn seek(&mut self, time: f64) -> Result<(), String> {
-        self.current = None;
-        self.next = None;
-        self.phase = 0;
+    fn seek(&mut self, time: f64) -> Result<(), String> {
         self.pcm = None;
-        if time >= self.duration {
-            return Ok(());
-        }
         let ts = (time * self.rate as f64) as u64;
         let pos = self
             .format
@@ -248,6 +243,62 @@ impl Decoder {
             if self.frame()?.is_none() {
                 return Ok(());
             }
+        }
+        Ok(())
+    }
+}
+impl Decoder {
+    pub fn open(bytes: Vec<u8>) -> Result<Self, String> {
+        let (source, rate, duration) = if opus::is_container(&bytes) {
+            if bytes.len() > MAX_BYTES {
+                return Err("audio input limit".into());
+            }
+            let opus = Opus::open(&bytes)?;
+            let duration = opus.length as f64 / RATE;
+            (Source::Opus(opus), RATE as u32, duration)
+        } else {
+            let (file, duration) = File::open(bytes)?;
+            let rate = file.rate;
+            (Source::File(file), rate, duration)
+        };
+        let mut d = Self {
+            source,
+            rate,
+            duration,
+            current: None,
+            next: None,
+            phase: 0,
+        };
+        // Verify actual decodability before play() resolves; retain this packet.
+        d.current = d.frame()?;
+        if d.current.is_none() {
+            return Err("empty audio stream".into());
+        }
+        d.next = d.frame()?;
+        Ok(d)
+    }
+    fn frame(&mut self) -> Result<Option<[f32; 2]>, String> {
+        match &mut self.source {
+            Source::File(file) => file.frame(),
+            Source::Opus(opus) => opus.frame(),
+        }
+    }
+    fn channels(&self) -> usize {
+        match &self.source {
+            Source::File(file) => file.channels,
+            Source::Opus(opus) => opus.channels,
+        }
+    }
+    pub fn seek(&mut self, time: f64) -> Result<(), String> {
+        self.current = None;
+        self.next = None;
+        self.phase = 0;
+        if time >= self.duration {
+            return Ok(());
+        }
+        match &mut self.source {
+            Source::File(file) => file.seek(time)?,
+            Source::Opus(opus) => opus.seek((time * RATE) as u64),
         }
         self.current = self.frame()?;
         self.next = self.frame()?;
@@ -278,7 +329,7 @@ impl Decoder {
     }
     pub fn decode(bytes: Vec<u8>) -> Result<Vec<Vec<u8>>, String> {
         let mut d = Self::open(bytes)?;
-        let mut channels = vec![Vec::new(); d.channels];
+        let mut channels = vec![Vec::new(); d.channels()];
         let mut pcm = [0.0; 1024];
         loop {
             pcm.fill(0.0);
@@ -286,7 +337,7 @@ impl Decoder {
             if n == 0 {
                 return Ok(channels);
             }
-            if (channels[0].len() / 4 + n) * d.channels > MAX_SAMPLES {
+            if (channels[0].len() / 4 + n) * channels.len() > MAX_SAMPLES {
                 return Err("decoded audio buffer limit".into());
             }
             for frame in pcm[..n * 2].chunks_exact(2) {

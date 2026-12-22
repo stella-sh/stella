@@ -236,7 +236,10 @@
     function invoke(s, args) {
       if (args.length < arity) throw new TypeError(op + " requires at least " + arity + " arguments");
       if (s.lost && op !== "getError" && op !== "isContextLost") return lostResult(op);
-      return fn(s, args);
+      try { return fn(s, args); } catch (e) {
+        if (!died(s, e)) throw e;
+        return op === "getError" ? s.errors.shift() : lostResult(op);
+      }
     }
     function install(C) {
       var wrapper = function () {
@@ -298,7 +301,49 @@
     var ctx = canvases.get(canvas);
     if (!ctx) return;
     var s = state(ctx);
-    if (!s.lost) N.glResize(s.id, canvas.width, canvas.height);
+    if (s.lost) return;
+    try { N.glResize(s.id, canvas.width, canvas.height); } catch (e) { if (!died(s, e)) throw e; }
+  }
+  function isLost(canvas) {
+    var ctx = canvases.get(canvas);
+    return !!ctx && state(ctx).lost;
+  }
+  // For the callers outside this file that reach the context by its canvas.
+  function lostBy(canvas, e) {
+    var ctx = canvases.get(canvas);
+    return !!ctx && died(state(ctx), e);
+  }
+  function died(s, e) {
+    if (!e || e.name !== "WebGLContextLost") return false;
+    crashed(s, e.message);
+    return true;
+  }
+  // The graphics process ended by itself. The page hears of it first, and one that
+  // handles the event gets a new context, as in a browser. One that doesn't could
+  // only stand still, so it moves to the WebView as before. So does one that keeps
+  // losing contexts: its own drawing may be what ends them.
+  function crashed(s, reason) {
+    if (s.lost) return;
+    s.lost = true; s.canRestore = false;
+    s.errors = [GL.CONTEXT_LOST_WEBGL];
+    s.objects = s.program = null;
+    var now = Date.now();
+    s.crashes = (s.crashes || []).filter(function (at) { return now - at < 60000; }).concat(now);
+    g.setTimeout(function () {
+      if (s.destroyed) return;
+      var event = new WebGLContextEvent("webglcontextlost", { cancelable: true, statusMessage: reason });
+      s.canvas.dispatchEvent(event);
+      if (!event.defaultPrevented || s.crashes.length > 3) { N.fail(reason); return; }
+      g.setTimeout(function () {
+        if (!s.lost || s.destroyed) return;
+        open(s);
+        s.canvas.dispatchEvent(new WebGLContextEvent("webglcontextrestored"));
+      }, 100);
+    }, 0);
+  }
+  function gone(canvas, reason) {
+    var ctx = canvases.get(canvas);
+    if (ctx) crashed(state(ctx), reason);
   }
   function lose(s) {
     if (!s.lost) {
@@ -313,6 +358,7 @@
     if (!ctx) return;
     var s = state(ctx);
     s.destroyed = true;
+    if (s.lost) N.glClose(s.id); // a crashed context keeps its last picture until now
     lose(s);
     canvases.delete(canvas);
   }
@@ -715,11 +761,9 @@
         }
       }
       if ((op === "getShaderParameter" || op === "getProgramParameter") && args[3] === GL.DELETE_STATUS && names.get(a[0]).deleted) return true;
-      if (op === "finish" || op === "flush") {
-        // Both commands must submit the batch before returning to script.
-        N.glGet(s.id, op);
-        return;
-      }
+      // finish waits for the GPU. flush only sends the batch on its way (the
+      // native side does that as it queues the command): script never waits for it.
+      if (op === "finish") { N.glGet(s.id, op); return; }
       if (op === "beginQuery") names.get(a[1]).target = args[2];
       if (data !== undefined) args.splice(2, 0, data);
       if (query) {
@@ -1012,5 +1056,5 @@
     if (stride === w * bpp) dst.set(data.subarray(start, start + h * stride), start);
     else for (var row = 0; row < h; row++, start += stride) dst.set(data.subarray(start, start + w * bpp), start);
   });
-  return { context: context, resize: resize, destroy: destroy };
+  return { context: context, resize: resize, destroy: destroy, isLost: isLost, lostBy: lostBy, gone: gone };
 })

@@ -5,6 +5,7 @@
 use super::Worker;
 use crate::{Socket, angle::Surface, dispatch::Dispatch, io_error};
 use glow::HasContext;
+use rune_gpu::win_com::{DxWrapper, d3d12 as rune_d3d12};
 use std::io::{self, Read, Write};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::sync::Arc;
@@ -14,7 +15,6 @@ use windows::Win32::{
     Graphics::{Direct3D11::*, Direct3D12::*, Dxgi::Common::*},
     System::Threading::{CreateEventW, WaitForSingleObject},
 };
-use rune_gpu::win_com::{DxWrapper, d3d12 as rune_d3d12};
 use windows::core::Interface;
 
 const SLOTS: usize = 3;
@@ -119,7 +119,8 @@ impl Image {
                 .map_err(|e| format!("WebGL shared image: {e}"))?;
             let handle = OwnedHandle::from_raw_handle(handle.0);
             let resource = <rune_d3d12::ID3D12Resource as DxWrapper>::from_raw(resource.into_raw());
-            let texture = device.texture_from_d3d12(resource, &desc, rune_d3d12::D3D12_RESOURCE_STATE_COMMON);
+            let texture =
+                device.texture_from_d3d12(resource, &desc, rune_d3d12::D3D12_RESOURCE_STATE_COMMON);
             (texture, handle)
         };
         Ok(Self {
@@ -133,7 +134,13 @@ impl Image {
 #[derive(Default)]
 pub(super) struct Pool([Option<Arc<Image>>; SLOTS]);
 impl Worker {
-    pub(crate) fn frame(&mut self, _: &mut Socket, w: u32, h: u32) -> Result<(Frame, u8), String> {
+    /// None when the compositor holds every image for longer than `wait`.
+    pub(crate) fn frame(
+        &mut self,
+        wait: Duration,
+        w: u32,
+        h: u32,
+    ) -> Result<Option<(Frame, u8)>, String> {
         let (device, _) = crate::gpu::device().ok_or("missing Rune GPU")?;
         let start = Instant::now();
         loop {
@@ -153,13 +160,22 @@ impl Worker {
                     *slot = Some(Arc::new(Image::new(device, w, h)?));
                     tag |= NEW;
                 }
-                return Ok((Frame(slot.as_ref().unwrap().clone()), tag));
-            }
-            if start.elapsed() > Duration::from_secs(2) {
-                return Err("WebGL compositor held all images".into());
+                return Ok(Some((Frame(slot.as_ref().unwrap().clone()), tag)));
             }
             // A delayed completion shouldn't spin or recycle a live image.
             let _ = device.poll(rune_gpu::PollType::Poll);
+            if self
+                .images
+                .0
+                .iter()
+                .flatten()
+                .any(|image| Arc::strong_count(image) == 1)
+            {
+                continue;
+            }
+            if start.elapsed() >= wait {
+                return Ok(None);
+            }
             std::thread::sleep(Duration::from_millis(1));
         }
     }

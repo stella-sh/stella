@@ -190,6 +190,9 @@ pub(crate) fn lock_down() -> Result<(), String> {
         SYS_getgid,
         SYS_getegid,
         SYS_futex,
+        // How the kernel resumes a timed wait after a stop, a frozen process group, system sleep, or
+        // Landlock's own TSYNC. Refusing it returns EPERM from the wait, and glibc aborts the worker.
+        SYS_restart_syscall,
         SYS_set_tid_address,
         SYS_set_robust_list,
         SYS_rseq,

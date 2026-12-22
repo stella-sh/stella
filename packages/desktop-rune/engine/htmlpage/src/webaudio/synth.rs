@@ -3,6 +3,7 @@
 use super::RATE;
 use std::collections::VecDeque;
 use std::f64::consts::{PI, TAU};
+use std::sync::Arc;
 
 struct Event {
     kind: u32,
@@ -124,7 +125,7 @@ pub(super) const FRAMES: usize = 128;
 type Frame = [f32; 2];
 
 struct Source {
-    samples: Vec<f32>, // planar
+    samples: Arc<[f32]>, // planar
     channels: usize,
     rate: f64,
     phase: f64,
@@ -137,6 +138,20 @@ struct Source {
     ended: bool,
 }
 impl Source {
+    /// Seconds until it ends by itself; infinite for a loop or an oscillator nobody has stopped.
+    fn left(&self, now: f64) -> f64 {
+        let length = (self.samples.len() / self.channels) as f64;
+        let play = if self.looping || self.samples.is_empty() {
+            self.remaining
+        } else {
+            self.remaining.min(length - self.phase)
+        };
+        ((self.start - now).max(0.0) + play / self.rate).min(self.stop - now)
+    }
+    fn silence(&mut self) {
+        self.ended = true;
+        self.samples = Arc::default();
+    }
     fn read(&mut self, rate: f64) -> Option<Frame> {
         let length = self.samples.len() / self.channels;
         let end = if self.looping {
@@ -351,7 +366,14 @@ pub(super) struct Node {
     block: [Frame; FRAMES],
 }
 impl Node {
-    pub fn new(id: u32, kind: &str, now: f64, options: &[f64], raw: &[u8]) -> Result<Self, String> {
+    pub fn new(
+        id: u32,
+        kind: &str,
+        now: f64,
+        options: &[f64],
+        raw: &[u8],
+        shared: Option<Arc<[f32]>>,
+    ) -> Result<Self, String> {
         if id == 0 || options.iter().any(|n| !n.is_finite() || n.abs() > 1e10) {
             return Err("invalid audio node".into());
         }
@@ -389,14 +411,15 @@ impl Node {
                 } else {
                     (0.0, length)
                 };
-                let samples = raw
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .copied()
-                    .map(f32::from_le_bytes)
-                    .map(|x| if x.is_finite() { x } else { 0.0 })
-                    .collect();
+                let samples = shared.unwrap_or_else(|| {
+                    raw.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .copied()
+                        .map(f32::from_le_bytes)
+                        .map(|x| if x.is_finite() { x } else { 0.0 })
+                        .collect()
+                });
                 let source = Source {
                     samples,
                     channels: channels as usize,
@@ -641,33 +664,71 @@ impl Graph {
             self.node(id)?.param(index)
         }
     }
-    pub fn check(&self, id: u32, kind: &str, samples: usize) -> Result<(), String> {
-        let mut total = samples;
-        let mut count = 0;
-        for node in &self.nodes {
-            if node.id == id {
-                return Err("duplicate audio node".into());
-            }
-            if let Effect::Source(s) = &node.effect {
-                total += s.samples.len();
-                count += 1;
-            }
+    pub fn check(&self, id: u32) -> Result<(), String> {
+        if self.nodes.iter().any(|node| node.id == id) {
+            return Err("duplicate audio node".into());
         }
-        if (kind == "source" && count >= super::MAX_VOICES)
-            || total > super::MAX_SAMPLES
-            || self.nodes.len() >= 128
-        {
-            return Err("voice or buffer limit".into());
+        if self.nodes.len() >= super::MAX_NODES {
+            return Err("audio node limit".into());
         }
         Ok(())
     }
-    pub fn push(&mut self, node: Node) {
+    fn sounding(&mut self) -> impl Iterator<Item = &mut Source> {
+        self.nodes
+            .iter_mut()
+            .filter_map(|node| match &mut node.effect {
+                Effect::Source(s) if !s.ended => Some(s),
+                _ => None,
+            })
+    }
+    /// The sample buffers playing now, each once.
+    pub fn buffers(&mut self) -> Vec<Arc<[f32]>> {
+        let mut found = Vec::<Arc<[f32]>>::new();
+        for s in self.sounding() {
+            if !s.samples.is_empty() && !found.iter().any(|b| Arc::ptr_eq(b, &s.samples)) {
+                found.push(s.samples.clone());
+            }
+        }
+        found
+    }
+    pub fn push(&mut self, mut node: Node, now: f64) {
+        if let Effect::Source(new) = &mut node.effect
+            && !self.make_room(new, now)
+        {
+            new.silence();
+        }
         self.nodes.push(node);
+    }
+    /// A browser sets no limit on sounds playing at once, so reaching this one is never an error: the sound nearest its
+    /// end stops a little early, which spares music and loops. False if nothing playing would ever end, or the new sound
+    /// alone is too big: then that one stays silent, and ends at once.
+    fn make_room(&mut self, new: &Source, now: f64) -> bool {
+        loop {
+            let mut held: usize = self.buffers().iter().map(|b| b.len()).sum();
+            if !new.samples.is_empty()
+                && !self
+                    .sounding()
+                    .any(|s| Arc::ptr_eq(&s.samples, &new.samples))
+            {
+                held += new.samples.len();
+            }
+            if self.sounding().count() < super::MAX_VOICES && held <= super::MAX_LIVE_SAMPLES {
+                return true;
+            }
+            let Some(nearest) = self
+                .sounding()
+                .filter(|s| s.left(now).is_finite())
+                .min_by(|a, b| a.left(now).total_cmp(&b.left(now)))
+            else {
+                return false;
+            };
+            nearest.silence();
+        }
     }
     // The VM supplies nodes in source-to-destination order. Reject backward or
     // dangling edges before publishing a routing table to the output thread.
     pub fn route(&mut self, bytes: &[u8]) -> Result<(), String> {
-        if bytes.len() % 4 != 0 || bytes.len() > 4096 {
+        if bytes.len() % 4 != 0 || bytes.len() > 64 * super::MAX_NODES {
             return Err("audio routing limit".into());
         }
         let mut words = bytes
