@@ -3,6 +3,7 @@
 //! An unchanged row keeps its allocation all the way to the compositor.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use anyrender::{BoxShadowGeometry, ImageRenderer, PaintScene, Scene, recording::RenderCommand as Cmd};
@@ -235,7 +236,7 @@ impl Tiles {
         if miss_indices.len() == 1 {
             let idx = miss_indices[0];
             let p = &pending[idx];
-            let bytes = raster_with(&mut self.renderer, &p.scene, &p.indices, p.rect, p.canvas);
+            let bytes = try_raster_with(&mut self.renderer, &p.scene, &p.indices, p.rect, p.canvas)?;
             pending[idx].bytes = Some(bytes);
         } else if miss_indices.len() > 1 {
             let jobs: Vec<RasterJob> = miss_indices
@@ -250,7 +251,7 @@ impl Tiles {
                     }
                 })
                 .collect();
-            let results = tile_pool().run_batch(jobs, &mut self.renderer);
+            let results = tile_pool().run_batch(jobs, &mut self.renderer)?;
             for (idx, bytes) in miss_indices.into_iter().zip(results) {
                 pending[idx].bytes = Some(bytes);
             }
@@ -258,7 +259,7 @@ impl Tiles {
         let mut cache = Vec::with_capacity(pending.len());
         let mut tiles = Vec::with_capacity(pending.len());
         for p in pending {
-            let bytes = p.bytes.expect("all tile misses rasterized");
+            let bytes = p.bytes?;
             tiles.push(Tile {
                 motion: p.motion,
                 x: (p.rect.x0 / window.scale) as f32,
@@ -292,13 +293,31 @@ impl Tiles {
     }
 }
 
+fn try_raster_with(
+    slot: &mut Option<(u32, u32, VelloCpuImageRenderer)>,
+    scene: &Scene,
+    indices: &[usize],
+    rect: Rect,
+    canvas: Option<[u8; 3]>,
+) -> Option<Arc<[u8]>> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        raster_with(slot, scene, indices, rect, canvas)
+    })) {
+        Ok(Some(bytes)) => Some(bytes),
+        Ok(None) | Err(_) => {
+            *slot = None;
+            None
+        }
+    }
+}
+
 fn raster_with(
     slot: &mut Option<(u32, u32, VelloCpuImageRenderer)>,
     scene: &Scene,
     indices: &[usize],
     rect: Rect,
     canvas: Option<[u8; 3]>,
-) -> Arc<[u8]> {
+) -> Option<Arc<[u8]>> {
     let (width, height) = (rect.width() as u32, rect.height() as u32);
     let (w, h, renderer) = slot.get_or_insert_with(|| (width, height, VelloCpuImageRenderer::new(width, height)));
     if (*w, *h) != (width, height) {
@@ -311,7 +330,7 @@ fn raster_with(
     // SAFETY: zero is a valid u8. Render into the final allocation, not an
     // intermediate Vec that would need copying into an Arc for every row.
     let mut bytes: Arc<[u8]> = unsafe { Arc::new_zeroed_slice(width as usize * height as usize * 4).assume_init() };
-    let dst = Arc::get_mut(&mut bytes).unwrap();
+    let dst = Arc::get_mut(&mut bytes)?;
     renderer.render(
         |p| {
             if let Some([r, g, b]) = canvas {
@@ -338,7 +357,7 @@ fn raster_with(
             }
         }
     }
-    bytes
+    Some(bytes)
 }
 
 struct RasterJob {
@@ -351,12 +370,42 @@ struct RasterJob {
 struct Batch {
     outputs: Mutex<Vec<Option<Arc<[u8]>>>>,
     remaining: Mutex<usize>,
+    failed: AtomicBool,
     done: Condvar,
 }
 
+struct JobGuard {
+    batch: Arc<Batch>,
+    completed: bool,
+}
+
+impl Drop for JobGuard {
+    fn drop(&mut self) {
+        if !self.completed {
+            self.batch.failed.store(true, Ordering::Release);
+        }
+        let mut rem = self.batch.remaining.lock().unwrap_or_else(|e| e.into_inner());
+        *rem = rem.saturating_sub(1);
+        if *rem == 0 {
+            self.batch.done.notify_all();
+        }
+    }
+}
+
+struct WorkerGuard {
+    pool: Arc<TilePool>,
+}
+
+impl Drop for WorkerGuard {
+    fn drop(&mut self) {
+        self.pool.live_workers.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 struct TilePool {
-    queue: Mutex<VecDeque<(Arc<Batch>, usize, RasterJob)>>,
+    queue: Mutex<VecDeque<(JobGuard, usize, RasterJob)>>,
     wake: Condvar,
+    live_workers: AtomicUsize,
 }
 
 impl TilePool {
@@ -364,12 +413,15 @@ impl TilePool {
         let pool = Arc::new(Self {
             queue: Mutex::new(VecDeque::new()),
             wake: Condvar::new(),
+            live_workers: AtomicUsize::new(0),
         });
         for i in 0..workers {
             let p = pool.clone();
-            let _ = std::thread::Builder::new()
+            pool.live_workers.fetch_add(1, Ordering::AcqRel);
+            let spawn = std::thread::Builder::new()
                 .name(format!("html-tile-{i}"))
                 .spawn(move || {
+                    let _worker_guard = WorkerGuard { pool: p.clone() };
                     let mut renderer: Option<(u32, u32, VelloCpuImageRenderer)> = None;
                     loop {
                         let task = {
@@ -379,48 +431,87 @@ impl TilePool {
                             }
                             q.pop_front()
                         };
-                        let Some((batch, slot_idx, job)) = task else { continue };
-                        let bytes = raster_with(&mut renderer, &job.scene, &job.indices, job.rect, job.canvas);
-                        batch.outputs.lock().unwrap_or_else(|e| e.into_inner())[slot_idx] = Some(bytes);
-                        let mut rem = batch.remaining.lock().unwrap_or_else(|e| e.into_inner());
-                        *rem -= 1;
-                        if *rem == 0 {
-                            batch.done.notify_one();
+                        let Some((mut guard, slot_idx, job)) = task else { continue };
+                        if let Some(bytes) = try_raster_with(&mut renderer, &job.scene, &job.indices, job.rect, job.canvas) {
+                            guard.batch.outputs.lock().unwrap_or_else(|e| e.into_inner())[slot_idx] = Some(bytes);
+                            guard.completed = true;
                         }
                     }
                 });
+            if spawn.is_err() {
+                pool.live_workers.fetch_sub(1, Ordering::AcqRel);
+            }
         }
         pool
     }
 
     fn run_batch(
         &self,
-        mut jobs: Vec<RasterJob>,
+        jobs: Vec<RasterJob>,
         local_renderer: &mut Option<(u32, u32, VelloCpuImageRenderer)>,
-    ) -> Vec<Arc<[u8]>> {
+    ) -> Option<Vec<Arc<[u8]>>> {
         let total = jobs.len();
-        let first = jobs.remove(0);
-        let worker_count = jobs.len();
+        let mut iter = jobs.into_iter();
+        let Some(first) = iter.next() else {
+            return Some(Vec::new());
+        };
+        if self.live_workers.load(Ordering::Acquire) == 0 {
+            let mut out = Vec::with_capacity(total);
+            out.push(try_raster_with(local_renderer, &first.scene, &first.indices, first.rect, first.canvas)?);
+            for job in iter {
+                out.push(try_raster_with(local_renderer, &job.scene, &job.indices, job.rect, job.canvas)?);
+            }
+            return Some(out);
+        }
+        let worker_count = total - 1;
         let batch = Arc::new(Batch {
             outputs: Mutex::new(vec![None; total]),
             remaining: Mutex::new(worker_count),
+            failed: AtomicBool::new(false),
             done: Condvar::new(),
         });
         {
             let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
-            for (offset, job) in jobs.into_iter().enumerate() {
-                q.push_back((batch.clone(), offset + 1, job));
+            for (offset, job) in iter.enumerate() {
+                q.push_back((JobGuard { batch: batch.clone(), completed: false }, offset + 1, job));
             }
             self.wake.notify_all();
         }
-        let first_bytes = raster_with(local_renderer, &first.scene, &first.indices, first.rect, first.canvas);
-        batch.outputs.lock().unwrap_or_else(|e| e.into_inner())[0] = Some(first_bytes);
-        let mut rem = batch.remaining.lock().unwrap_or_else(|e| e.into_inner());
-        while *rem > 0 {
-            rem = batch.done.wait(rem).unwrap_or_else(|e| e.into_inner());
+        if let Some(first_bytes) = try_raster_with(local_renderer, &first.scene, &first.indices, first.rect, first.canvas) {
+            batch.outputs.lock().unwrap_or_else(|e| e.into_inner())[0] = Some(first_bytes);
+        } else {
+            batch.failed.store(true, Ordering::Release);
+        }
+        loop {
+            let rem = batch.remaining.lock().unwrap_or_else(|e| e.into_inner());
+            if *rem == 0 {
+                break;
+            }
+            if self.live_workers.load(Ordering::Acquire) == 0 {
+                drop(rem);
+                let drained: Vec<_> = {
+                    let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
+                    q.drain(..).collect()
+                };
+                for (mut guard, slot_idx, job) in drained {
+                    if let Some(bytes) = try_raster_with(local_renderer, &job.scene, &job.indices, job.rect, job.canvas) {
+                        guard.batch.outputs.lock().unwrap_or_else(|e| e.into_inner())[slot_idx] = Some(bytes);
+                        guard.completed = true;
+                    }
+                }
+                let rem = batch.remaining.lock().unwrap_or_else(|e| e.into_inner());
+                if *rem == 0 {
+                    break;
+                }
+                return None;
+            }
+            let _ = batch.done.wait_timeout(rem, std::time::Duration::from_millis(10));
+        }
+        if batch.failed.load(Ordering::Acquire) {
+            return None;
         }
         let mut outputs = batch.outputs.lock().unwrap_or_else(|e| e.into_inner());
-        outputs.drain(..).map(|o| o.expect("worker produced tile")).collect()
+        outputs.drain(..).collect::<Option<Vec<Arc<[u8]>>>>()
     }
 }
 

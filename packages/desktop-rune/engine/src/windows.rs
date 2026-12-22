@@ -1745,6 +1745,7 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
             }
         }
         if dirty {
+            crate::html_page::note_commit(node);
             apply_window_props(node, tx);
             sync_inputs(s);
             #[cfg(feature = "webview")]

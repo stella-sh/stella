@@ -44,6 +44,13 @@ use crate::props::{Kind, Props, Size};
 use crate::tree::Tree;
 use crate::windows::Win;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GuessState {
+    None,
+    Armed,
+    Committing,
+}
+
 struct Slot {
     key: u64,
     host: Option<PageHost>,
@@ -55,10 +62,11 @@ struct Slot {
     may_draw_gpu: bool,
     size: (u32, u32, f32),
     dark: bool,
-    last_rect_pt: Option<[f32; 2]>,
+    confirmed_rect_pt: Option<[f32; 2]>,
+    confirmed_size: Option<(u32, u32, f32)>,
     width_ancestor: Option<(u32, f32)>,
     height_ancestor: Option<(u32, f32)>,
-    pending_resize: Option<(u32, u32)>,
+    guess: GuessState,
     /// The document and where it resolves its links, until it opens.
     doc: Option<(String, Option<String>, bool)>,
     /// An offline App's one-shot document request, scoped to this element and this opening of the page.
@@ -121,7 +129,7 @@ impl Slot {
         { self.display = Arc::default(); }
         self.told = None;
         self.seen = false;
-        self.pending_resize = None;
+        self.guess = GuessState::None;
         fail_requests(n);
     }
 
@@ -196,6 +204,16 @@ pub fn poll(window: u32, tx: &mut Tx) {
     }
 }
 
+pub fn note_commit(window: u32) {
+    PAGES.with(|m| {
+        for slot in m.borrow_mut().values_mut() {
+            if slot.window == Some(window) && slot.guess == GuessState::Armed {
+                slot.guess = GuessState::Committing;
+            }
+        }
+    });
+}
+
 /// After each frame a window ran, drawn or not (a page whose new pixels are not in yet still gets the next frame):
 /// counts it. A window that is covered or minimised runs none, and `poll` gives no page a frame while it is not shown.
 pub fn on_frame(f: &rune::FrameEncoded) {
@@ -205,6 +223,26 @@ pub fn on_frame(f: &rune::FrameEncoded) {
     };
     if let Some(window) = window {
         FRAMES.with(|f| *f.borrow_mut().entry(window).or_insert(0) += 1);
+        PAGES.with(|m| {
+            let mut pages = m.borrow_mut();
+            for (&n, slot) in pages.iter_mut() {
+                if slot.window == Some(window) && slot.guess == GuessState::Committing {
+                    let (w_anc, h_anc) = crate::engine::read(|e| find_size_ancestors(&e.tree, n));
+                    slot.width_ancestor = w_anc;
+                    slot.height_ancestor = h_anc;
+                    slot.guess = GuessState::None;
+                    if let Some((cw, ch, cscale)) = slot.confirmed_size
+                        && slot.size != (cw, ch, cscale)
+                    {
+                        slot.size = (cw, ch, cscale);
+                        if let Some(host) = &slot.host {
+                            host.resize(cw, ch, cscale, slot.dark);
+                            slot.settle();
+                        }
+                    }
+                }
+            }
+        });
     }
 }
 
@@ -493,10 +531,11 @@ impl Slot {
             may_draw_gpu: false,
             size: (0, 0, 1.0),
             dark: false,
-            last_rect_pt: None,
+            confirmed_rect_pt: None,
+            confirmed_size: None,
             width_ancestor: None,
             height_ancestor: None,
-            pending_resize: None,
+            guess: GuessState::None,
             doc: None,
             offline: false,
             game: false,
@@ -629,49 +668,55 @@ pub fn pre_resize() {
         crate::engine::read(|eng| {
             for slot in pages.values_mut() {
                 let Some(host) = &slot.host else { continue };
+                if slot.game {
+                    continue;
+                }
+                #[cfg(feature = "hermes")]
+                if slot.may_draw_gpu {
+                    continue;
+                }
                 if !slot.on_screen || !slot.drawn || !slot.window_shown {
                     continue;
                 }
-                let Some(mut last_pt) = slot.last_rect_pt else { continue };
+                let Some(base_pt) = slot.confirmed_rect_pt else { continue };
                 let Some(window) = slot.window else { continue };
                 let mut dw = 0.0f32;
                 let mut dh = 0.0f32;
                 let mut changed = false;
-                if let Some((anc, old_w)) = slot.width_ancestor
+                if let Some((anc, confirmed_w)) = slot.width_ancestor
                     && let Some(Size::Pt(new_w)) = eng.tree.get(anc).and_then(|n| n.props.w.as_ref())
-                    && (*new_w - old_w).abs() > 0.01
+                    && (*new_w - confirmed_w).abs() > 0.01
                 {
-                    dw = *new_w - old_w;
-                    slot.width_ancestor = Some((anc, *new_w));
+                    dw = *new_w - confirmed_w;
                     changed = true;
                 }
-                if let Some((anc, old_h)) = slot.height_ancestor
+                if let Some((anc, confirmed_h)) = slot.height_ancestor
                     && let Some(Size::Pt(new_h)) = eng.tree.get(anc).and_then(|n| n.props.h.as_ref())
-                    && (*new_h - old_h).abs() > 0.01
+                    && (*new_h - confirmed_h).abs() > 0.01
                 {
-                    dh = *new_h - old_h;
-                    slot.height_ancestor = Some((anc, *new_h));
+                    dh = *new_h - confirmed_h;
                     changed = true;
                 }
                 if !changed {
                     continue;
                 }
-                last_pt[0] = (last_pt[0] + dw).max(1.0);
-                last_pt[1] = (last_pt[1] + dh).max(1.0);
                 let scale = eng
                     .windows
                     .get(&window)
                     .and_then(|w| w.handle.as_ref()?.scale())
                     .map(|k| k as f32)
                     .unwrap_or(slot.size.2);
-                let pred_w = (last_pt[0] * scale).round().max(1.0) as u32;
-                let pred_h = (last_pt[1] * scale).round().max(1.0) as u32;
-                slot.last_rect_pt = Some(last_pt);
+                let pred_w = ((base_pt[0] + dw).max(1.0) * scale).round().max(1.0) as u32;
+                let pred_h = ((base_pt[1] + dh).max(1.0) * scale).round().max(1.0) as u32;
+                slot.guess = if slot.confirmed_size == Some((pred_w, pred_h, scale)) {
+                    GuessState::None
+                } else {
+                    GuessState::Armed
+                };
                 if slot.size == (pred_w, pred_h, scale) {
                     continue;
                 }
                 slot.size = (pred_w, pred_h, scale);
-                slot.pending_resize = Some((pred_w, pred_h));
                 host.resize(pred_w, pred_h, scale, slot.dark);
                 slot.settle();
             }
@@ -679,7 +724,7 @@ pub fn pre_resize() {
     });
 }
 
-pub fn build(_eng: &Engine, n: u32, p: &Props, game: bool) -> El {
+pub fn build(window: u32, _eng: &Engine, n: u32, p: &Props, game: bool) -> El {
     let focus_key = crate::view::rune_key(n, p);
     let source = if game { p.game_source.as_deref() } else { p.html.as_deref() }.unwrap_or_default();
     let offline = p.url.as_deref().is_some_and(|url| url.starts_with("stella-view-bundle://localhost/"));
@@ -736,18 +781,20 @@ pub fn build(_eng: &Engine, n: u32, p: &Props, game: bool) -> El {
             .pin(Some(0.),Some(0.),Some(0.),Some(0.)).transition(rune::Transition::none());
         page.child(layer)
     } else {page};
-    let page = page.on_layout_tx(move |s: &mut Win, r: [f32; 4], _tx: &mut Tx| {
+    let page = page.on_layout_any_exact(move |r: [f32; 4], tx: &mut Tx| {
             let (scale, width_ancestor, height_ancestor) = crate::engine::read(|e| {
-                let scale = e.windows.get(&s.node).and_then(|w| w.handle.as_ref()?.scale()).unwrap_or(1.0) as f32;
+                let scale = e.windows.get(&window).and_then(|w| w.handle.as_ref()?.scale()).unwrap_or(1.0) as f32;
                 let (w_anc, h_anc) = find_size_ancestors(&e.tree, n);
                 (scale, w_anc, h_anc)
             });
             let (w, h) = ((r[2] * scale).round().max(1.0) as u32, (r[3] * scale).round().max(1.0) as u32);
             with_slot(n, |slot| {
-                slot.window = Some(s.node);
-                slot.last_rect_pt = Some([r[2], r[3]]);
+                slot.window = Some(window);
+                slot.confirmed_rect_pt = Some([r[2], r[3]]);
+                slot.confirmed_size = Some((w, h, scale));
                 slot.width_ancestor = width_ancestor;
                 slot.height_ancestor = height_ancestor;
+                slot.guess = GuessState::None;
                 if slot.size == (w, h, scale) {
                     return;
                 }
@@ -761,6 +808,7 @@ pub fn build(_eng: &Engine, n: u32, p: &Props, game: bool) -> El {
                     None => {}
                 }
             });
+            tx.live_only();
         })
         .on_intersection(rune::IntersectionSpec::new(), move |_s: &mut Win, e: rune::IntersectionEntry, tx: &mut Tx| {
             // Any part on screen counts: a page half scrolled away still animates where it shows.

@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use blitz_traits::events::{
@@ -188,39 +188,19 @@ pub(crate) struct Ctx {
     shown: Arc<AtomicBool>,
     /// Whether the page's timers are held now (after its first frame, while it doesn't show).
     held: bool,
-    resize: Arc<ResizeState>,
 }
 
 const REFILL_DELAY: Duration = Duration::from_millis(100);
 
 #[derive(Default)]
-struct ResizeSync {
-    done: (u32, u32),
-    closed: bool,
-}
-
-#[derive(Default)]
 struct ResizeState {
     pending: Mutex<Option<(u32, u32, f32, bool)>>,
     queued: AtomicBool,
-    sync: Mutex<ResizeSync>,
-    cv: Condvar,
     refill_at: Mutex<Option<Instant>>,
     refill_running: AtomicBool,
 }
 
 impl ResizeState {
-    fn mark_done(&self, size: (u32, u32)) {
-        let mut s = self.sync.lock().unwrap_or_else(|e| e.into_inner());
-        s.done = size;
-        self.cv.notify_all();
-    }
-
-    fn mark_closed(&self) {
-        let mut s = self.sync.lock().unwrap_or_else(|e| e.into_inner());
-        s.closed = true;
-        self.cv.notify_all();
-    }
 
     fn schedule_refill(self: &Arc<Self>, runner: &Runner, closed: &Arc<AtomicBool>) {
         *self.refill_at.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now() + REFILL_DELAY);
@@ -598,7 +578,6 @@ fn draw_with_tight(tight: bool) {
                 scroll.clear();
             }
         }
-        c.resize.mark_done(c.page.size());
         let first = !c.painted;
         c.painted = true;
         (c.embed.state)(PageState::Painted { first, ms: c.opened.elapsed().as_secs_f64() * 1000.0 });
@@ -648,7 +627,6 @@ pub(crate) fn fail(reason: String) {
         && !c.failed
     {
         c.failed = true;
-        c.resize.mark_closed();
         #[cfg(feature = "js")]
         crate::js::worker::stop_all();
         #[cfg(feature = "js")]
@@ -867,7 +845,6 @@ impl PageHost {
         };
         let shown2 = shown.clone();
         let resize = Arc::new(ResizeState::default());
-        let resize2 = resize.clone();
         runner.post(Box::new(move || {
             let pump_queued = Arc::new(AtomicBool::new(false));
             let waker_runner = r2.clone();
@@ -891,7 +868,7 @@ impl PageHost {
             let mut page = Page::surface(config, game.is_some());
             page.doc.set_navigation_provider(Arc::new(Nav(embed.state.clone())));
             let scroll = publish.filter(|_| !webgl).map(crate::scroll::Scroll::new);
-            let c = Box::new(Ctx { page, game: game.is_some(), embed, scroll, policy, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, booting: false, glide: None, clock, asked: false, in_frame: false, shown: shown2, held: false, resize: resize2 });
+            let c = Box::new(Ctx { page, game: game.is_some(), embed, scroll, policy, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, booting: false, glide: None, clock, asked: false, in_frame: false, shown: shown2, held: false });
             CTX.with(|p| p.set(Box::into_raw(c)));
             if scripts {
                 #[cfg(feature = "js")]
@@ -942,11 +919,9 @@ impl PageHost {
                     return;
                 };
                 let Some(c) = ctx() else {
-                    state.mark_closed();
                     return;
                 };
                 if c.failed {
-                    state.mark_closed();
                     return;
                 }
                 if c.page.set_viewport(w, h, scale, dark) {
@@ -954,7 +929,7 @@ impl PageHost {
                     #[cfg(feature = "js")]
                     crate::js::resized();
                     if let Some(c) = ctx() {
-                        if c.painted && !c.failed && !c.booting {
+                        if c.painted && !c.failed && !c.booting && !c.game && c.scroll.is_some() {
                             draw_with_tight(true);
                             if let Some(c) = ctx()
                                 && c.scroll.as_ref().is_some_and(|s| s.is_tight())
@@ -966,7 +941,6 @@ impl PageHost {
                         }
                     }
                 }
-                state.mark_done((w, h));
                 if state.pending.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
                     return;
                 }
@@ -976,31 +950,6 @@ impl PageHost {
             }
         })) {
             self.resize.queued.store(false, Ordering::Release);
-            self.resize.mark_closed();
-        }
-    }
-
-    /// Waits up to `timeout` for the latest raster for `(width, height)` to publish.
-    pub fn wait_for_size(&self, width: u32, height: u32, timeout: Duration) -> bool {
-        let target = (width.max(1), height.max(1));
-        let mut guard = self.resize.sync.lock().unwrap_or_else(|e| e.into_inner());
-        if guard.closed || guard.done == target {
-            return guard.done == target;
-        }
-        let deadline = Instant::now() + timeout;
-        loop {
-            let rem = deadline.saturating_duration_since(Instant::now());
-            if rem.is_zero() {
-                return false;
-            }
-            let (g, res) = self.resize.cv.wait_timeout(guard, rem).unwrap_or_else(|e| e.into_inner());
-            guard = g;
-            if guard.closed || guard.done == target {
-                return guard.done == target;
-            }
-            if res.timed_out() {
-                return false;
-            }
         }
     }
 
@@ -1092,7 +1041,6 @@ impl Drop for PageHost {
         if self.closed.swap(true, Ordering::AcqRel) {
             return;
         }
-        self.resize.mark_closed();
         if let Some(t) = &self.ticker {
             t.stop();
         }

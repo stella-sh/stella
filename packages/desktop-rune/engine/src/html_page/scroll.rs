@@ -233,11 +233,6 @@ impl Plane {
 
 pub(crate) fn updates(window: u32, tx: &mut Tx) -> Vec<u32> {
     PAGES.with_borrow_mut(|pages| {
-        for slot in pages.values_mut() {
-            if slot.window == Some(window) {
-                slot.pending_resize = None;
-            }
-        }
         pages
             .iter_mut()
             .filter_map(|(&n, slot)| (slot.window == Some(window) && slot.scroll.take(n, tx)).then_some(n))
