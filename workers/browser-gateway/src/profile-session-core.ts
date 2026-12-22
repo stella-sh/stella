@@ -5,11 +5,13 @@ import {
 import {
   isBrowserStorageSnapshot,
   type BrowserBackend,
+  type BrowserCookie,
   type BrowserHandoff,
   type BrowserStorageCookie,
   type BrowserStorageCapture,
   type BrowserStorageSnapshot,
   type SafeObservation,
+  type SignInState,
   type TrustedVerification,
 } from "./browser-provider.js";
 import type {
@@ -29,6 +31,7 @@ import { splitBySignInSite } from "./sign-in-site.js";
 import {
   MAX_STORAGE_STATE_BYTES,
   PROFILE_KEY_VERSION,
+  decodeKekV1,
   decryptStorageState,
   encryptStorageState,
   snapshotContentMac,
@@ -253,6 +256,13 @@ const allowedUrl = (
   }
   return url.toString();
 };
+
+const sessionCookieDigests = (cookies: readonly BrowserCookie[]): Promise<string[]> =>
+  Promise.all(
+    cookies
+      .filter((cookie) => cookie.httpOnly)
+      .map(({ name, domain = "", value }) => sha256Hex(stableJson([name, domain, value]))),
+  );
 
 const digestAuthority = async (authority: TurnAuthority) => ({
   conversationDigest: await sha256Hex(
@@ -1472,6 +1482,8 @@ export class BrowserProfileSessionCore {
           value.verification,
           allowedOrigins,
         );
+        // Nobody should type a password into a sign-in that can't be kept.
+        decodeKekV1(this.kekV1);
         if (verification.expectedOrigin !== displayOrigin) {
           throw new GatewayError("navigation_denied", 403);
         }
@@ -1494,6 +1506,7 @@ export class BrowserProfileSessionCore {
         state = await this.configure(state, allowedOrigins);
         state = await this.ensureBrowser(state, true);
         let handoff: BrowserHandoff;
+        let signedOutCookies: string[];
         try {
           const observation = this.validateObservation(
             await this.browser.navigate(startUrl),
@@ -1505,6 +1518,7 @@ export class BrowserProfileSessionCore {
           if (!(await this.browser.trustedVerify(verification, "logged_out"))) {
             throw new GatewayError("verification_failed", 409);
           }
+          signedOutCookies = await sessionCookieDigests(await this.browser.cookies([startUrl]));
           handoff = await this.browser.startHandoff({
             expectedOrigin: displayOrigin,
             resumeUrl: verification.resumeUrl,
@@ -1535,7 +1549,7 @@ export class BrowserProfileSessionCore {
           expiresAt: now + expiresInMs,
           createdAt: now,
           updatedAt: now,
-          verification,
+          verification: { ...verification, signInPage: startUrl, signedOutCookies },
           publicDetails: { loginUrl },
           handoffId: handoff.handoffId,
           targetId: handoff.targetId,
@@ -1902,7 +1916,10 @@ export class BrowserProfileSessionCore {
       );
       throw error;
     }
-    const verification: TrustedVerification = {
+    const { signInPage, signedOutCookies } = interaction.verification ?? {};
+    const verification = {
+      signInPage,
+      signedOutCookies,
       expectedOrigin: String(interaction.verification?.expectedOrigin ?? ""),
       authenticatedSelector: String(
         interaction.verification?.authenticatedSelector ?? "",
@@ -2407,22 +2424,46 @@ export class BrowserProfileSessionCore {
         authenticatedSelector: interaction.verification?.authenticatedSelector,
         loggedOutSelector: interaction.verification?.loggedOutSelector,
         resumeUrl: interaction.verification?.resumeUrl,
+        signInPage: interaction.verification?.signInPage,
+        signedOutCookies: interaction.verification?.signedOutCookies,
       },
     };
     this.store.putInteraction(interaction);
     const verification = interaction.verification as TrustedVerification;
-    const resumedSignedIn = async (): Promise<boolean> => {
-      try {
-        await this.browser.navigate(verification.resumeUrl);
-      } catch {
-        return false;
-      }
-      return await this.browser.trustedVerify(verification, "authenticated");
+    const { signInPage, signedOutCookies } = interaction.verification ?? {};
+    // The assistant names the signed-in marker without having seen a signed-in page, so it is often wrong.
+    // Then the evidence is the page that showed the sign-in form no longer showing it, with a new session.
+    let markerSeen = false;
+    const signedIn = async (stage: "done" | "restored"): Promise<boolean> => {
+      const seen: string[] = [];
+      const look = async (url: string | undefined, timeoutMs: number): Promise<SignInState> => {
+        const state = await (url ? this.browser.navigate(url) : Promise.resolve())
+          .then(() => this.browser.signInState(verification, timeoutMs))
+          .catch((): SignInState => "no_page");
+        seen.push(state);
+        if (state === "signed_in") markerSeen = true;
+        return state;
+      };
+      const check = async (): Promise<boolean> => {
+        if (stage === "done" && (await look(undefined, 1_000)) === "signed_in") return true;
+        // Some sign-in pages end the session when opened again, so they come last.
+        if (stage === "done" || markerSeen) {
+          const resumed = await look(verification.resumeUrl, markerSeen ? 5_000 : 3_000);
+          if (resumed === "signed_in" || resumed === "signed_out") return resumed === "signed_in";
+        }
+        if (typeof signInPage !== "string" || !Array.isArray(signedOutCookies)) return false;
+        const there = await look(signInPage, stage === "done" ? 3_000 : 2_000);
+        if (there !== "unclear") return there === "signed_in";
+        const digests = await sessionCookieDigests(await this.browser.cookies([signInPage]));
+        return digests.some((digest) => !signedOutCookies.includes(digest));
+      };
+      const result = await check();
+      console.log(
+        JSON.stringify({ service: "browser-gateway", event: "sign_in_checked", stage, result, seen }),
+      );
+      return result;
     };
-    // The site may have stopped on a page of its own after signing in, such as "Save your login info?".
-    const verified =
-      (await this.browser.trustedVerify(verification, "authenticated")) ||
-      (await resumedSignedIn());
+    const verified = await signedIn("done");
     if (!verified) {
       state = await this.closeBrowser(state);
       interaction = {
@@ -2451,7 +2492,7 @@ export class BrowserProfileSessionCore {
     state = await this.checkpoint(state);
     await this.browser.closeContext();
     state = await this.ensureBrowser(state);
-    const restoredVerified = await resumedSignedIn();
+    const restoredVerified = await signedIn("restored");
     state = await this.closeBrowser(state);
     if (!restoredVerified) {
       const saved = await this.loadSnapshot(state);

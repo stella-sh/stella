@@ -143,11 +143,15 @@ export const snapshotContentMac = async (args: {
 };
 
 export const decodeKekV1 = (encoded: string): Uint8Array => {
-  const bytes = fromBase64Url(encoded.trim(), AES_KEY_BYTES);
-  if (bytes.byteLength !== AES_KEY_BYTES) {
-    throw new GatewayError("internal_error", 500);
-  }
-  return bytes;
+  const text = encoded.trim();
+  const bytes = /^[0-9a-f]{64}$/iu.test(text)
+    ? Buffer.from(text, "hex")
+    : /^[\w+/-]{43}=?$/u.test(text)
+      ? Buffer.from(text, "base64")
+      : undefined;
+  if (bytes?.byteLength === AES_KEY_BYTES) return new Uint8Array(bytes);
+  console.error(JSON.stringify({ service: "browser-gateway", event: "profile_key_invalid" }));
+  throw new GatewayError("internal_error", 500);
 };
 
 const randomBytes = (

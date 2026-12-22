@@ -16,6 +16,7 @@ export type SafeObservation = Readonly<{
   title: string;
   text: string;
   elements: readonly SafeElement[];
+  blockedOrigins?: readonly string[];
 }>;
 
 export type SafeScreenshot = Readonly<{
@@ -80,6 +81,8 @@ export type TrustedVerification = Readonly<{
 }>;
 
 export type TrustedVerificationState = "authenticated" | "logged_out";
+
+export type SignInState = "signed_in" | "signed_out" | "no_page" | "unclear";
 
 export type RemoteCloseOutcome = "closed" | "already_closed" | "pending";
 
@@ -202,6 +205,7 @@ export interface BrowserBackend {
     verification: TrustedVerification,
     expectedState: TrustedVerificationState,
   ): Promise<boolean>;
+  signInState(verification: TrustedVerification, timeoutMs: number): Promise<SignInState>;
   closeContext(): Promise<void>;
   closeRemote(sessionId?: string): Promise<RemoteCloseOutcome>;
 }

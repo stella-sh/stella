@@ -39,6 +39,7 @@ import type {
   SafeTab,
   ScreenshotRequest,
   ScrollRequest,
+  SignInState,
   TrustedVerification,
   TrustedVerificationState,
 } from "./browser-provider.js";
@@ -168,6 +169,8 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
     entry: NetworkEntry;
     response?: import("@cloudflare/playwright").Response;
   }> = [];
+  private allowedDomains: readonly string[] | undefined;
+  private readonly blockedOrigins = new Set<string>();
   private topPageLeftOrigin = false;
   private closePopup: ((popup: Page) => void) | undefined;
   private liveViewport: LiveViewViewport | undefined;
@@ -241,6 +244,7 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
       args.allowedOrigins,
       args.signInOrigin,
     );
+    this.allowedDomains = guardrails?.allowedDomains;
     if (
       this.browser &&
       this.context &&
@@ -367,9 +371,21 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
         response,
       ),
     );
-    context.on("requestfailed", (request) =>
-      remember(request, { failure: request.failure()?.errorText ?? "failed" }),
+    context.on("requestfailed", (request) => {
+      remember(request, { failure: request.failure()?.errorText ?? "failed" });
+      if (/^(stylesheet|script)$/u.test(request.resourceType())) this.noteBlocked(request.url());
+    });
+    context.on("request", (request) => {
+      if (request.isNavigationRequest() && !request.frame().parentFrame()) this.blockedOrigins.clear();
+    });
+  }
+
+  private noteBlocked(url: string): void {
+    const { hostname, origin } = new URL(url);
+    const covered = this.allowedDomains?.some((domain) =>
+      domain.startsWith("*.") ? hostname.endsWith(domain.slice(1)) : hostname === domain,
     );
+    if (covered === false && this.blockedOrigins.size < 10) this.blockedOrigins.add(origin);
   }
 
   pageUrl(): string | undefined {
@@ -416,6 +432,7 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
         // innerText excludes form control values.
         text: redactVisibleText(text),
         elements: rawElements.map(safeElement),
+        ...(this.blockedOrigins.size ? { blockedOrigins: [...this.blockedOrigins] } : {}),
       };
     } catch {
       throw new GatewayError("browser_unavailable", 503);
@@ -940,6 +957,28 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
       verification,
       expectedState,
     );
+  }
+
+  async signInState(
+    verification: TrustedVerification,
+    timeoutMs: number,
+  ): Promise<SignInState> {
+    if (this.topPageLeftOrigin) return "no_page";
+    const seen = await trustedVerifyPageResult(
+      this.requiredPage(),
+      verification,
+      "authenticated",
+      { timeoutMs },
+    );
+    if (seen.verified) return "signed_in";
+    if (seen.loggedOutVisible) return "signed_out";
+    if (!seen.originMatches) return "no_page";
+    const status = await this.requiredPage().evaluate(
+      () =>
+        (performance.getEntriesByType("navigation")[0] as { responseStatus?: number } | undefined)
+          ?.responseStatus ?? 0,
+    );
+    return status >= 400 ? "no_page" : "unclear";
   }
 
   async closeContext(): Promise<void> {
