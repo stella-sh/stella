@@ -5,7 +5,8 @@
 //! One 48 kHz context, an acyclic stereo graph and up to two streaming inline
 //! elements per page. The JS wrappers own disconnected nodes. Native limits
 //! apply independently to all commands; unknown graphs/codecs must use the
-//! existing WebView fallback, never a placeholder node or device.
+//! existing WebView fallback, never a placeholder node or device. A file that can't
+//! be read is not one of those: it is its element's error, and the page plays on.
 mod decoder;
 mod output;
 mod synth;
@@ -30,9 +31,15 @@ struct Track {
     playing: bool,
     routed: bool,
     ended: bool,
+    /// Its file can't be read any further. That ends this element, never the page.
+    broken: bool,
     time: f64,
 }
 impl Track {
+    fn stop_broken(&mut self) {
+        self.broken = true;
+        self.playing = false;
+    }
     fn seek(&mut self, value: f64) -> Result<(), String> {
         if !value.is_finite() {
             return Err("invalid audio time".into());
@@ -42,7 +49,14 @@ impl Track {
         self.ended = false;
         Ok(())
     }
-    fn render(&mut self, output: &mut [f32]) -> bool {
+    fn render(&mut self, output: &mut [f32]) {
+        // A damaged packet may also make the codec panic: keep both to this track.
+        let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.fill(output)));
+        if !matches!(read, Ok(true)) {
+            self.stop_broken();
+        }
+    }
+    fn fill(&mut self, output: &mut [f32]) -> bool {
         if !self.playing {
             return true;
         }
@@ -96,21 +110,18 @@ impl Mix {
             return;
         }
         if self.running() {
-            if !self.graph.render(self.frame, output, &mut self.tracks) {
-                self.failed = true;
-            }
+            self.graph.render(self.frame, output, &mut self.tracks);
             self.frame += (output.len() / 2) as u64;
         }
         // Suspending a context silences its graph, not the media element's own
         // timeline. The visibility gate instead stops the entire output clock.
         let running = self.running();
         for track in &mut self.tracks {
-            let ok = if !track.routed {
-                track.render(output)
-            } else {
-                running || track.render(&mut [0.; 2 * synth::FRAMES])
-            };
-            self.failed |= !ok;
+            if !track.routed {
+                track.render(output);
+            } else if !running {
+                track.render(&mut [0.; 2 * synth::FRAMES]);
+            }
         }
         for sample in output {
             *sample = if sample.is_finite() {
@@ -192,6 +203,14 @@ fn call(f: impl FnOnce(&mut Session) -> Result<Value, String>) -> Result<Value, 
                 .and_then(f)
         })
         .map_err(fail)
+}
+
+/// Opens a media element's file. One this player can't read is that element's own error, as in a browser:
+/// the game keeps running, so this never goes through [`fail`].
+fn open(src: &str) -> Result<Decoder, JsError> {
+    std::panic::catch_unwind(|| Decoder::open(media_bytes(src)?))
+        .unwrap_or_else(|_| Err("damaged audio file".into()))
+        .map_err(|reason| JsError::named("NotSupportedError", reason))
 }
 
 fn media_bytes(src: &str) -> Result<Vec<u8>, String> {
@@ -400,8 +419,10 @@ pub(crate) fn natives(m: Module) -> Module {
                 {
                     return Err("media limit".into());
                 }
-                drop(m);
-                let decoder = Decoder::open(media_bytes(&src)?)?;
+                Ok(Value::Undefined)
+            })?;
+            let decoder = open(&src)?;
+            call(|s| {
                 let duration = decoder.duration;
                 s.mix()?.tracks.push(Track {
                     id,
@@ -411,6 +432,7 @@ pub(crate) fn natives(m: Module) -> Module {
                     playing: false,
                     routed,
                     ended: false,
+                    broken: false,
                     time: 0.0,
                 });
                 Ok(duration.into())
@@ -431,8 +453,11 @@ pub(crate) fn natives(m: Module) -> Module {
                     match op.as_str() {
                         "pause" => track.playing = false,
                         "play" if s.allowed() => {
-                            if track.ended {
-                                track.seek(0.0)?;
+                            if track.ended && track.seek(0.0).is_err() {
+                                track.stop_broken();
+                            }
+                            if track.broken {
+                                return Ok(Value::Null);
                             }
                             track.playing = true;
                         }
@@ -440,7 +465,13 @@ pub(crate) fn natives(m: Module) -> Module {
                         "route" => track.routed = true,
                         "loop" => track.looping = value != 0.0,
                         "time" => return Ok(track.time.into()),
-                        "seek" => track.seek(value)?,
+                        "seek" => {
+                            if track.seek(value).is_err() {
+                                track.stop_broken();
+                            }
+                        }
+                        // Null: the element stopped because its file can't be read, not because it ended.
+                        "ended" if track.broken => return Ok(Value::Null),
                         "ended" if !track.ended => return Ok(false.into()),
                         "ended" => (),
                         _ => return Err("unknown media operation".into()),

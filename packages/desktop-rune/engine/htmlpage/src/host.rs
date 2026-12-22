@@ -190,6 +190,70 @@ pub(crate) struct Ctx {
     held: bool,
 }
 
+const REFILL_DELAY: Duration = Duration::from_millis(100);
+
+#[derive(Default)]
+struct ResizeState {
+    pending: Mutex<Option<(u32, u32, f32, bool)>>,
+    queued: AtomicBool,
+    refill_at: Mutex<Option<Instant>>,
+    refill_running: AtomicBool,
+}
+
+impl ResizeState {
+
+    fn schedule_refill(self: &Arc<Self>, runner: &Runner, closed: &Arc<AtomicBool>) {
+        *self.refill_at.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now() + REFILL_DELAY);
+        if self.refill_running.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let state = self.clone();
+        let runner = runner.clone();
+        let closed = closed.clone();
+        let _ = std::thread::Builder::new().name("html-page-refill".into()).spawn(move || {
+            loop {
+                if closed.load(Ordering::Acquire) {
+                    state.refill_running.store(false, Ordering::Release);
+                    return;
+                }
+                let deadline = *state.refill_at.lock().unwrap_or_else(|e| e.into_inner());
+                let Some(deadline) = deadline else {
+                    state.refill_running.store(false, Ordering::Release);
+                    return;
+                };
+                let now = Instant::now();
+                if deadline > now {
+                    std::thread::sleep(deadline - now);
+                    continue;
+                }
+                *state.refill_at.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                state.refill_running.store(false, Ordering::Release);
+                if state.refill_at.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+                    && !state.refill_running.swap(true, Ordering::AcqRel)
+                {
+                    continue;
+                }
+                if closed.load(Ordering::Acquire) {
+                    return;
+                }
+                runner.post(Box::new(|| {
+                    if let Some(c) = ctx()
+                        && !c.failed
+                        && !c.dirty
+                        && !c.booting
+                        && let Some(scroll) = &mut c.scroll
+                        && scroll.is_tight()
+                        && !scroll.present(&mut c.page, false)
+                    {
+                        invalidate();
+                    }
+                }));
+                return;
+            }
+        });
+    }
+}
+
 /// Where a page's frames come from.
 enum Clock {
     Display(Arc<dyn Fn() + Send + Sync>),
@@ -456,6 +520,10 @@ pub(crate) fn next_gpu_frame() {
 /// One frame: animation frame callbacks, observers and canvas drawing, then style, layout and the raster when something
 /// changed or animates. Asks for the next frame while the document animates or scripts want frames.
 fn draw() {
+    draw_with_tight(false);
+}
+
+fn draw_with_tight(tight: bool) {
     let Some(c) = ctx() else { return };
     if c.failed || c.booting {
         return;
@@ -502,7 +570,7 @@ fn draw() {
         };
         #[cfg(not(feature = "desktop"))]
         let presented = false;
-        if !presented && !c.scroll.as_mut().is_some_and(|scroll| scroll.present(&mut c.page)) {
+        if !presented && !c.scroll.as_mut().is_some_and(|scroll| scroll.present(&mut c.page, tight)) {
             c.page.render();
             let (w, h) = c.page.size();
             (c.embed.frame)(w, h, std::mem::take(&mut c.page.frame));
@@ -582,6 +650,7 @@ pub struct PageHost {
     frames: Arc<Frames>,
     shown: Arc<AtomicBool>,
     ticker: Option<Arc<Ticker>>,
+    resize: Arc<ResizeState>,
 }
 
 /// Input waiting for the page's thread. One task takes all of it, so input that arrives while a frame renders is
@@ -747,11 +816,13 @@ impl PageHost {
         Self::open_with_policy(o, embed, crate::policy::Policy::offline(), None, game)
     }
 
-    fn open_with_policy(o: Open, embed: Embed, policy: crate::policy::Policy, publish: Option<crate::scroll::Publish>, game: Option<String>) -> Result<PageHost, Vec<String>> {
-        let verdict = if game.is_some() {
-            crate::Verdict { scripts: true, webgl: true, reasons: Vec::new() }
+    fn open_with_policy(mut o: Open, embed: Embed, policy: crate::policy::Policy, publish: Option<crate::scroll::Publish>, game: Option<String>) -> Result<PageHost, Vec<String>> {
+        let (verdict, inert) = if game.is_some() {
+            (crate::Verdict { scripts: true, webgl: true, reasons: Vec::new() }, crate::inert::InertScripts::default())
         } else {
-            crate::scan(&o.html, cfg!(feature = "js"))
+            let (html, inert) = crate::inert::extract(o.html);
+            o.html = html;
+            (crate::scan(&o.html, cfg!(feature = "js")), inert)
         };
         if policy.is_offline() && !verdict.webgl {
             return Err(vec!["standalone page requires the WebView".into()]);
@@ -775,6 +846,7 @@ impl PageHost {
             (None, None) => unreachable!("a page without a display clock has its own"),
         };
         let shown2 = shown.clone();
+        let resize = Arc::new(ResizeState::default());
         runner.post(Box::new(move || {
             let pump_queued = Arc::new(AtomicBool::new(false));
             let waker_runner = r2.clone();
@@ -795,7 +867,7 @@ impl PageHost {
             let pending = net.pending.clone();
             let shell = Arc::new(Shell { redraw: wake, cursor: Mutex::new(None), clipboard: embed.clipboard.clone() });
             let config = PageConfig { html: o.html, base_url: o.base_url, width: o.width, height: o.height, scale: o.scale, dark: o.dark, net, shell };
-            let mut page = Page::surface(config, game.is_some());
+            let mut page = Page::surface_with_inert(config, inert, game.is_some());
             page.doc.set_navigation_provider(Arc::new(Nav(embed.state.clone())));
             let scroll = publish.filter(|_| !webgl).map(crate::scroll::Scroll::new);
             let c = Box::new(Ctx { page, game: game.is_some(), embed, scroll, policy, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, booting: false, glide: None, clock, asked: false, in_frame: false, shown: shown2, held: false });
@@ -809,7 +881,7 @@ impl PageHost {
             }
             pump();
         }));
-        Ok(PageHost { runner, closed, offsets: Default::default(), inbox: Arc::default(), frames, shown, ticker })
+        Ok(PageHost { runner, closed, offsets: Default::default(), inbox: Arc::default(), frames, shown, ticker, resize })
     }
 
     /// A display refresh for a page that asked for a frame ([`Embed::frames`]): it runs its animation frame callbacks
@@ -835,16 +907,52 @@ impl PageHost {
     }
 
     pub fn resize(&self, width: u32, height: u32, scale: f32, dark: bool) {
-        self.runner.post(Box::new(move || {
-            if let Some(c) = ctx()
-                && c.page.set_viewport(width, height, scale, dark)
-            {
-                c.dirty = true;
-                #[cfg(feature = "js")]
-                crate::js::resized();
-                pump();
+        let (width, height) = (width.max(1), height.max(1));
+        *self.resize.pending.lock().unwrap_or_else(|e| e.into_inner()) = Some((width, height, scale, dark));
+        if self.resize.queued.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let state = self.resize.clone();
+        let closed = self.closed.clone();
+        if !self.runner.post(Box::new(move || {
+            loop {
+                state.queued.store(false, Ordering::Release);
+                let Some((w, h, scale, dark)) = state.pending.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+                    return;
+                };
+                let Some(c) = ctx() else {
+                    return;
+                };
+                if c.failed {
+                    return;
+                }
+                if c.page.set_viewport(w, h, scale, dark) {
+                    c.dirty = true;
+                    #[cfg(feature = "js")]
+                    crate::js::resized();
+                    if let Some(c) = ctx() {
+                        if c.painted && !c.failed && !c.booting && !c.game && c.scroll.is_some() {
+                            draw_with_tight(true);
+                            if let Some(c) = ctx()
+                                && c.scroll.as_ref().is_some_and(|s| s.is_tight())
+                            {
+                                state.schedule_refill(&c.runner, &closed);
+                            }
+                        } else {
+                            pump();
+                        }
+                    }
+                }
+                if state.pending.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
+                    return;
+                }
+                if state.queued.swap(true, Ordering::AcqRel) {
+                    return;
+                }
             }
-        }));
+        })) {
+            self.resize.queued.store(false, Ordering::Release);
+        }
     }
 
     pub fn input(&self, input: Input) {

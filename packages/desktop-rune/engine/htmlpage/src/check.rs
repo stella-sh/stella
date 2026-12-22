@@ -84,6 +84,8 @@ pub fn gpu_candidate(code: &str) -> bool {
 /// which carries `window.stella` plus the view's data and saved values) is left out of the rules, so a word in the
 /// data (a base64 picture that happens to spell "gojs", a note that mentions WebGL) can't send the page to the WebView.
 pub fn scan(html: &str, js: bool) -> Verdict {
+    let stripped = crate::inert::strip_for_scan(html);
+    let html = stripped.as_ref();
     let mut v = Verdict { scripts: script_re().is_match(html), ..Default::default() };
     let code = without_view_bridge(html);
     // Data URLs in inert media elements can accidentally spell a library name.

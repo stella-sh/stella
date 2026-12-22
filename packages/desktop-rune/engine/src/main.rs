@@ -24,6 +24,7 @@ mod engine;
 mod font_files;
 mod fx;
 mod html_page;
+mod pdf_view;
 mod rune_page;
 #[cfg(feature = "hermes")]
 mod gl_compositor;
@@ -584,9 +585,9 @@ macro_rules! hermes_features {
 /// `html-page-confined`: `<htmlpage>` pages load only what the WebView let them (their own folder, the WebView's
 /// origins, the public internet; stella_htmlpage::policy), so the UI may draw local HTML and HTML Views natively.
 #[cfg(not(target_os = "macos"))]
-const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream local-dictation local-dictation-v2 wake-word fx-prewarm open-on-content warm-gpu-cache scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn html-page-confined rune-page-v1", hermes_features!());
+const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream local-dictation local-dictation-v2 wake-word fx-prewarm open-on-content warm-gpu-cache scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn html-page-confined rune-page-v1 pdf-view", hermes_features!());
 #[cfg(target_os = "macos")]
-const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream wake-word fx-prewarm open-on-content scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn html-page-confined rune-page-v1", hermes_features!());
+const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream wake-word fx-prewarm open-on-content scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn html-page-confined rune-page-v1 pdf-view", hermes_features!());
 
 pub fn rune_root() -> String {
     std::env::var("STELLA_RUNE_ROOT").unwrap_or_else(|_| {
@@ -796,6 +797,9 @@ fn main() {
         stella_htmlpage::run_webgl_worker();
         return;
     }
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new(pdf_view::worker::ARG)) {
+        std::process::exit(pdf_view::worker::run());
+    }
     match std::env::args().nth(1).as_deref() {
         Some("--version" | "-V") => {
             println!("stella-engine {}", env!("CARGO_PKG_VERSION"));
@@ -943,7 +947,7 @@ fn main() {
     windows::main_opened(&p, min);
     let mut spec = windows::app_spec(&p);
     spec.min_size = Some(min);
-    let app = App::new(spec).init(|| Win { node: 0, main: true, inputs: Default::default(), rune_fields: Default::default(), bg: None }).keep_running().allow_unmodified_shortcuts().on_key_capture(dormant_input::key_capture);
+    let app = App::new(spec).init(|| Win { node: 0, main: true, inputs: Default::default(), rune_fields: Default::default(), pdfs: Default::default(), spoken: false, bg: None }).keep_running().allow_unmodified_shortcuts().on_key_capture(dormant_input::key_capture);
     let app = match release_gpu_after() {
         Some(after) => app.release_gpu_after(after),
         None => app,

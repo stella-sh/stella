@@ -381,7 +381,13 @@
   }
   Audio.prototype = media; g.Audio = Audio;
   function state(el) {
-    return el._media || (el._media = { id: nextId++, volume: 1, muted: el.hasAttribute("muted"), loop: el.hasAttribute("loop"), loaded: false, paused: true, ended: false, time: 0, duration: NaN });
+    return el._media || (el._media = { id: nextId++, volume: 1, muted: el.hasAttribute("muted"), loop: el.hasAttribute("loop"), loaded: false, paused: true, ended: false, time: 0, duration: NaN, error: null });
+  }
+  // The element's own error, as in a browser: 3 stopped on damaged audio, 4 can't be read at all.
+  function mediaFailed(el, m, code, message) {
+    if (m.loaded) park(m);
+    clearTimeout(m.timer); m.paused = true; m.error = { code: code, message: message };
+    fireLater(el, "error");
   }
   function command(m, op, v) { return N.audioMedia(m.id, op, v === undefined ? 0 : v); }
   // A playlist may rotate through many short-lived elements. Only elements
@@ -394,7 +400,7 @@
   function unload(el) {
     var m = state(el); clearTimeout(m.timer);
     if (m.loaded) command(m, "unload");
-    m.loaded = m.ended = false; m.paused = true; m.time = 0; m.duration = NaN;
+    m.loaded = m.ended = false; m.paused = true; m.time = 0; m.duration = NaN; m.error = null;
   }
   var setAttr = media.setAttribute, removeAttr = media.removeAttribute;
   media.setAttribute = function (name, value) {
@@ -411,7 +417,7 @@
   };
   prop(media, "src", function () { return this.getAttribute("src") || ""; }, function (v) { this.setAttribute("src", String(v)); });
   prop(media, "currentSrc", function () { return Number.isFinite(state(this).duration) ? this.src : ""; });
-  ["ended", "paused", "duration"].forEach(function (name) { prop(media, name, function () { return state(this)[name]; }); });
+  ["ended", "paused", "duration", "error"].forEach(function (name) { prop(media, name, function () { return state(this)[name]; }); });
   prop(media,"readyState",function () { return Number.isFinite(state(this).duration) ? 4 : 0; });
   ["ended", "timeupdate", "play", "playing", "pause", "error", "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "volumechange"].forEach(function (name) { handler(media, name); });
   ["volume", "muted", "loop"].forEach(function (name) {
@@ -448,7 +454,8 @@
     unload(this);
     // Never decode on construction or on speculative loads before activation.
     if (this.hasAttribute("src") && N.audioAllowed()) {
-      try { var m = state(this); load(this, m); park(m); } catch (e) { fireLater(this, "error"); }
+      var m = state(this);
+      try { load(this, m); park(m); } catch (e) { mediaFailed(this, m, 4, e.message); }
     }
   };
   media.pause = function () {
@@ -462,13 +469,13 @@
     try {
       if (m.ended) m.time = 0;
       if (!m.loaded) load(el, m);
-      command(m, "play");
-      m.paused = m.ended = false;
+      if (command(m, "play") === null) throw new g.DOMException("damaged audio file", "NotSupportedError");
+      m.paused = m.ended = false; m.error = null;
       fireLater(el, "play"); fireLater(el, "playing");
       function update() {
         if (m.paused) return;
-        var end;
-        try { end = command(m, "ended"); } catch (e) { m.paused = true; emit(el, "error"); return; }
+        var end = command(m, "ended");
+        if (end === null) { mediaFailed(el, m, 3, "damaged audio file"); return; }
         if (end) { m.paused = m.ended = true; park(m); }
         emit(el, "timeupdate");
         if (m.ended) emit(el, "ended");
@@ -476,6 +483,6 @@
       }
       m.timer = setTimeout(update, 200);
       return Promise.resolve();
-    } catch (e) { fireLater(el, "error"); return Promise.reject(e); }
+    } catch (e) { mediaFailed(el, m, 4, e.message); return Promise.reject(e); }
   };
 })

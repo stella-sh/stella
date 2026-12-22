@@ -39,7 +39,7 @@ use selectors::matching::QuirksMode;
 use smallvec::SmallVec;
 use std::any::Any;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, Bound, HashMap, HashSet};
+use std::collections::{BTreeMap, Bound, HashMap, HashSet, VecDeque};
 use std::ops::{Deref, DerefMut};
 use std::rc::Rc;
 use std::str::FromStr;
@@ -414,6 +414,11 @@ pub struct BaseDocument {
     /// Value is a list of (node_id, image_type) pairs waiting for the image.
     pub(crate) pending_images: HashMap<String, Vec<(NodeId, ImageType)>>,
 
+    /// Images a script asked for with [`DocumentMutator::request_image`] and hasn't heard about yet.
+    pub(crate) requested_images: HashSet<NodeId>,
+    /// How requested images ended, oldest first: true once the element holds its picture.
+    pub(crate) image_results: VecDeque<(NodeId, bool)>,
+
     /// Nodes whose `background-image`/`mask-image` layers need flushing to
     /// dedicated storage on the node because their style changed (populated by
     /// the style traversal and by pseudo-element box construction).
@@ -589,6 +594,8 @@ impl BaseDocument {
             deferred_construction_nodes: Vec::new(),
             image_cache: HashMap::new(),
             pending_images: HashMap::new(),
+            requested_images: HashSet::new(),
+            image_results: VecDeque::new(),
             pending_style_image_nodes: Vec::new(),
             pending_critical_resources: HashSet::new(),
             controls_to_form: HashMap::new(),
@@ -1574,7 +1581,12 @@ impl BaseDocument {
                         "Resource load failed"
                     );
                     #[cfg(not(feature = "tracing"))]
-                    let _ = (waiting_nodes, err);
+                    let _ = err;
+                    for (node_id, image_type) in waiting_nodes {
+                        if image_type == ImageType::Image {
+                            self.image_settled(node_id, false);
+                        }
+                    }
                 } else {
                     #[cfg(feature = "tracing")]
                     tracing::warn!(error = err.as_str(), "Resource load failed (no url)");
@@ -1671,6 +1683,22 @@ impl BaseDocument {
         }
     }
 
+    pub(crate) fn image_settled(&mut self, node_id: NodeId, loaded: bool) {
+        if self.requested_images.remove(&node_id) {
+            self.image_results.push_back((node_id, loaded));
+        }
+    }
+
+    /// How many images asked for with [`DocumentMutator::request_image`] ended since they were taken.
+    pub fn image_results(&self) -> usize {
+        self.image_results.len()
+    }
+
+    /// The oldest of them: the element, and whether it holds its picture.
+    pub fn take_image_result(&mut self) -> Option<(NodeId, bool)> {
+        self.image_results.pop_front()
+    }
+
     /// Cache a loaded image and apply it to all nodes waiting on it
     /// (`<img>` elements, `background-image` layers and `mask-image` layers).
     fn apply_loaded_image(&mut self, url: &str, image: ImageData) {
@@ -1683,8 +1711,12 @@ impl BaseDocument {
             waiting_nodes.len()
         );
 
-        // Cache the image
-        self.image_cache.insert(url.to_string(), image.clone());
+        // Cache the image. One that only a script holds (`new Image()`) lives on its element alone:
+        // a game's textures must not stay decoded here for the life of the page.
+        let shown = |id| self.get_node(id).is_none_or(|n| n.flags.is_in_document());
+        if waiting_nodes.is_empty() || waiting_nodes.iter().any(|&(id, _)| shown(id)) {
+            self.image_cache.insert(url.to_string(), image.clone());
+        }
 
         // Apply to all waiting nodes
         for (node_id, image_type) in waiting_nodes {
@@ -1704,6 +1736,7 @@ impl BaseDocument {
                     // Clear layout cache
                     node.clear_layout_cache();
                     node.insert_damage(ALL_DAMAGE);
+                    self.image_settled(node_id, true);
                 }
                 ImageType::Background(idx) | ImageType::Mask(idx) => {
                     let layer_image = node.element_data_mut().and_then(|el| {

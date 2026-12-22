@@ -54,6 +54,8 @@ struct Image {
     h: i32,
     d: i32,
     bpp: usize,
+    // The block format of a compressed image, which `bpp` can't describe; 0 for others.
+    block: u32,
 }
 impl Image {
     fn dimensions_ok(self) -> bool {
@@ -62,6 +64,9 @@ impl Image {
             .all(|n| (0..=MAX_DIM).contains(&n))
     }
     fn bytes(self) -> usize {
+        if self.block != 0 {
+            return compressed::storage(self.block, self);
+        }
         self.bpp
             .saturating_mul(self.w as usize)
             .saturating_mul(self.h as usize)
@@ -81,14 +86,18 @@ impl Image {
     }
 }
 
-// RGB formats may be backed by RGBA, including the 16/32-bit variants.
+// What an image takes on the GPU. RGB formats may be backed by RGBA, including the
+// 16/32-bit variants. Every device keeps a sized one-channel format as such; the unsized
+// ones may still be widened.
 fn storage_bpp(internal: u32, ty: u32) -> Option<usize> {
     use gl::*;
     Some(match internal {
         RGBA32I | RGBA32UI | RGBA32F | RGB32I | RGB32UI | RGB32F => 16,
         RGBA16I | RGBA16UI | RGBA16F | RGB16I | RGB16UI | RGB16F | RG32I | RG32UI | RG32F
         | DEPTH32F_STENCIL8 => 8,
-        R8 | R8_SNORM | R8UI | R8I | R16F | R16UI | R16I | R32F | R32UI | R32I | RG8
+        R8 | R8_SNORM | R8UI | R8I => 1,
+        R16F | R16UI | R16I => 2,
+        R32F | R32UI | R32I | RG8
         | RG8_SNORM | RG8UI | RG8I | RG16F | RG16I | RG16UI | RGB8 | RGB8_SNORM | RGB8I
         | RGB8UI | SRGB8 | RGB565 | R11F_G11F_B10F | RGB9_E5 | RGBA8 | RGBA8_SNORM | RGBA8I
         | RGBA8UI | SRGB8_ALPHA8 | RGBA4 | RGB5_A1 | RGB10_A2 | RGB10_A2UI | DEPTH_COMPONENT16
@@ -140,7 +149,7 @@ struct Layout {
 impl Layout {
     fn new(gl: &gl::Context, image: Image, pack: bool, volume: bool) -> Option<Self> {
         use gl::*;
-        let Image { w, h, d, bpp } = image;
+        let Image { w, h, d, bpp, .. } = image;
         let (w, h, d) = (w as usize, h as usize, d as usize);
         // GLES 2 only has the alignment pnames. It has no row/skip state.
         let get = |p| {
@@ -335,14 +344,17 @@ impl Dispatch {
 
     fn texture_storage(&mut self, a: Args, id: u32, volume: bool) -> Response {
         let (target, levels, internal) = (a.u(0)?, a.i(1)?, a.u(2)?);
+        let (bpp, block) = match storage_bpp(internal, 0) {
+            Some(bpp) => (bpp, 0),
+            None if self.compressed_formats().any(|f| f == internal) => (0, internal),
+            None => return self.error(gl::INVALID_ENUM),
+        };
         let image = Image {
             w: a.i(3)?,
             h: a.i(4)?,
             d: if volume { a.i(5)? } else { 1 },
-            bpp: match storage_bpp(internal, 0).or_else(|| self.compressed_storage(internal)) {
-                Some(bpp) => bpp,
-                None => return self.error(gl::INVALID_ENUM),
-            },
+            bpp,
+            block,
         };
         if !image.dimensions_ok() || image.bytes() == 0 || !(1..=15).contains(&levels) {
             return self.error(gl::INVALID_VALUE);
@@ -466,6 +478,7 @@ impl Dispatch {
                     Some(bpp) => bpp,
                     None => return self.error(gl::INVALID_ENUM),
                 },
+                block: 0,
             },
         );
         self.redefine(id, levels, |gl| unsafe {
@@ -489,7 +502,7 @@ impl Dispatch {
         let Some(bpp) = transfer_bpp(format, ty) else {
             return self.error(gl::INVALID_ENUM);
         };
-        let image = Image { w, h, d: 1, bpp };
+        let image = Image { w, h, d: 1, bpp, block: 0 };
         if !image.dimensions_ok() {
             return self.error(gl::INVALID_VALUE);
         }
@@ -567,7 +580,7 @@ impl Dispatch {
         let Some(bpp) = transfer_bpp(format, ty) else {
             return self.error(gl::INVALID_ENUM);
         };
-        let image = Image { w, h, d, bpp };
+        let image = Image { w, h, d, bpp, block: 0 };
         if !image.dimensions_ok() || !(0..=14).contains(&level) || (!sub && a.i(f - 1)? != 0) {
             return self.error(gl::INVALID_VALUE);
         }
@@ -861,7 +874,7 @@ impl Pixels {
             RGBA | RGBA_INTEGER | SRGB_ALPHA_EXT => 4,
             _ => return Err("unsupported DOM texture format".into()),
         };
-        let Image { w, h, d, bpp } = image;
+        let Image { w, h, d, bpp, .. } = image;
         let (w, h, d) = (w as usize, h as usize, d as usize);
         let mut out = vec![0; image.bytes()];
         for z in 0..d {

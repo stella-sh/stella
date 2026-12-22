@@ -17,6 +17,9 @@ pub struct Win {
     pub main: bool,
     pub inputs: HashMap<u32, InputState>,
     pub rune_fields: crate::rune_page::Fields,
+    pub pdfs: HashMap<u32, crate::pdf_view::Slot>,
+    /// Whether a screen reader is on while a PDF is open: its lines are then in the accessibility tree.
+    pub spoken: bool,
     pub bg: Option<rune::Color>,
 }
 
@@ -853,7 +856,7 @@ fn open(node: u32, p: &Props) {
     let props = p.clone();
     let spec = WindowSpec::new(format!("w{node}"), app_spec(p))
         .options(options(p))
-        .state(Win { node, main: false, inputs: HashMap::new(), rune_fields: Default::default(), bg: None })
+        .state(Win { node, main: false, inputs: HashMap::new(), rune_fields: Default::default(), pdfs: HashMap::new(), spoken: false, bg: None })
         .map_app(move |a| decorate(a, &props, Some(node)).on_key_capture(crate::dormant_input::key_capture).on_frame_encoded(crate::html_page::on_frame));
     let handle = rune::open_window(spec);
     engine::with(|e| {
@@ -1104,6 +1107,17 @@ fn holds_shown(node: u32, visible: Option<bool>) -> bool {
 
 pub const RESIZE_ECHO: std::time::Duration = std::time::Duration::from_millis(250);
 
+pub fn note_split_drag(node: u32, phase: rune::Phase) {
+    engine::with(|e| {
+        if let Some(slot) = e.windows.get_mut(&node) {
+            slot.split_drag_at = match phase {
+                rune::Phase::Down | rune::Phase::Move => Some(std::time::Instant::now()),
+                rune::Phase::Up => None,
+            };
+        }
+    });
+}
+
 /// The displays and appearance the main window reported once it opened, as JSON for the first generation's first render (`rune.windowState`).
 pub static BOOT_WINDOW_STATE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
@@ -1273,6 +1287,7 @@ fn drain_bridge(polling: u32) -> bool {
     }
     retire_dead_host(&added, &mut gone);
     engine::with(|e| e.tree.settle());
+    crate::html_page::pre_resize();
     if crate::boot_probe::enabled() {
         engine::with(|e| crate::boot_probe::after_batch(e));
     }
@@ -1310,6 +1325,7 @@ fn drain_bridge(polling: u32) -> bool {
         crate::media::forget(*n);
         crate::surface::forget(*n);
         crate::html_page::forget(*n);
+        crate::pdf_view::forget(*n);
         crate::rune_page::forget(*n);
         forget_selection(*n);
     }
@@ -1662,11 +1678,15 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
         wake_dirty(s.node);
     }
     crate::media::tell_drawn();
-    let mut decoded = crate::media::decoded_since_built();
-    decoded.extend(crate::html_page::updates(s.node, tx));
+    let decoded = crate::media::decoded_since_built();
     let sized = !decoded.is_empty();
-    if sized {
-        engine::with(|e| decoded.into_iter().for_each(|n| e.tree.touch(n)));
+    let page_updates = crate::html_page::updates(s.node, tx);
+    if sized || !page_updates.is_empty() {
+        engine::with(|e| {
+            for n in decoded.into_iter().chain(page_updates) {
+                e.tree.touch(n);
+            }
+        });
         wake_dirty(s.node);
     }
     if s.main && s.node == 0
@@ -1708,7 +1728,8 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     let taken = engine::with(|e| {
         let settling = e.swap_settle.is_some_and(|(until, input)| std::time::Instant::now() < until && crate::swap_view::USER_INPUT.load(std::sync::atomic::Ordering::Relaxed) == input);
         let slot = e.windows.get_mut(&node)?;
-        let resizing = slot.resized_at.is_some_and(|at| at.elapsed() < RESIZE_ECHO);
+        let resizing = slot.resized_at.is_some_and(|at| at.elapsed() < RESIZE_ECHO)
+            || slot.split_drag_at.is_some_and(|at| at.elapsed() < RESIZE_ECHO);
         let dirty = std::mem::take(&mut slot.dirty);
         let cmds = std::mem::take(&mut slot.cmds);
         let first_commit = dirty && !slot.committed;
@@ -1728,8 +1749,10 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
             }
         }
         if dirty {
+            crate::html_page::note_commit(node);
             apply_window_props(node, tx);
             sync_inputs(s);
+            crate::pdf_view::sync(s);
             #[cfg(feature = "webview")]
             sync_webviews(node);
             if first_commit || sized || settling {
@@ -1760,6 +1783,7 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     }
     minimize_when_shown(node, tx);
     crate::html_page::poll(node, tx);
+    changed |= crate::pdf_view::poll(s, tx);
     changed |= crate::rune_page::poll(s, tx);
     crate::control::tick(s, tx);
     crate::dormant_input::poll(s, tx);
