@@ -234,7 +234,11 @@ pub fn dir_of(paths: &Paths, rel: &str) -> PathBuf {
 
 /// A slot is startable when its host entry is there.
 pub fn slot_ok(dir: &Path) -> bool {
-    dir.join("packages/desktop-rune/host/main.tsx").is_file()
+    host_entry(dir).is_file()
+}
+
+pub fn host_entry(dir: &Path) -> PathBuf {
+    dir.join("packages/desktop-rune/host/main.tsx")
 }
 
 pub fn git_head(git: &Path, app: &Path) -> Option<String> {

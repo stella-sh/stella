@@ -90,6 +90,23 @@ export const SETUP_FAILURE_CAUSES = [
 ] as const;
 export type SetupFailureCause = (typeof SETUP_FAILURE_CAUSES)[number];
 
+/** The install's file step the system refused. */
+export const SETUP_FILE_STEPS = [
+  "create-folder",
+  "download-clear",
+  "download-rename",
+  "unpack",
+  "remove-old",
+  "final-rename",
+  "links",
+] as const;
+
+/** Which step, and the system's own error code (Windows 5: access denied, 32: open in another program). Never a path. */
+export interface SetupFileError {
+  at: (typeof SETUP_FILE_STEPS)[number];
+  code: number;
+}
+
 export const SETUP_ATTEMPT_MAX = 99;
 
 export const SETUP_OUTCOME_MAX_SECONDS = 7 * 24 * 60 * 60;
@@ -459,6 +476,7 @@ export type AnonymousCountEvent =
       step?: SetupOutcomeStep | SetupStartKind;
       cause?: SetupFailureCause;
       startup?: SetupStartup;
+      fileError?: SetupFileError;
       seconds: number;
       attempt?: number;
     }
@@ -549,6 +567,14 @@ const isSetupRevision = (value: unknown) =>
 const EXACT_TERMINATION = /^(?:exit-(?:0|[1-9][0-9]{0,9})|signal-[1-9][0-9]{0,2}|windows-[0-9a-f]{8})$/;
 export const isStartupTermination = (value: unknown): value is StartupTermination =>
   isOneOf(value, SETUP_STARTUP_TERMINATIONS) || (typeof value === "string" && EXACT_TERMINATION.test(value));
+const isSetupFileError = (value: unknown): value is SetupFileError =>
+  isRecord(value) &&
+  hasOnlyKeys(value, ["at", "code"]) &&
+  isOneOf(value.at, SETUP_FILE_STEPS) &&
+  typeof value.code === "number" &&
+  Number.isInteger(value.code) &&
+  value.code >= 1 &&
+  value.code <= 65_535;
 const isSetupStartup = (value: unknown): value is SetupStartup =>
   isRecord(value) &&
   hasOnlyKeys(value, ["appRelease", "engineVersion", "termination", "phase"]) &&
@@ -698,7 +724,7 @@ const isEvent = (value: unknown): value is AnonymousCountEvent => {
       return hasOnlyKeys(value, ["type", "from"]) && isSignInFrom(value.from);
     case "setup_outcome":
       return (
-        hasOnlyKeys(value, ["type", "stage", "outcome", "step", "cause", "seconds", "startup", "attempt"]) &&
+        hasOnlyKeys(value, ["type", "stage", "outcome", "step", "cause", "seconds", "startup", "attempt", "fileError"]) &&
         isOneOf(value.stage, SETUP_OUTCOME_STAGES) &&
         isOneOf(value.outcome, SETUP_OUTCOMES) &&
         (value.step === undefined ||
@@ -714,6 +740,8 @@ const isEvent = (value: unknown): value is AnonymousCountEvent => {
           (((value.stage === "install" && value.outcome === "failed") ||
             (value.stage === "start" && (value.outcome === "failed" || value.outcome === "abandoned"))) &&
             isSetupStartup(value.startup))) &&
+        (value.fileError === undefined ||
+          (value.stage === "install" && value.outcome === "failed" && isSetupFileError(value.fileError))) &&
         typeof value.seconds === "number" &&
         Number.isInteger(value.seconds) &&
         value.seconds >= 0 &&
@@ -889,7 +917,7 @@ export const anonymousCountDetail = (event: AnonymousCountEvent): string => {
     case "signin_started":
       return event.from;
     case "setup_outcome":
-      return [event.stage, event.outcome, event.step, event.cause].filter(Boolean).join(":");
+      return [event.stage, event.outcome, event.step, event.cause, event.fileError?.at, event.fileError?.code].filter(Boolean).join(":");
     case "plan_started":
       return `${event.plan}:${event.seen}`;
     case "starter_tap":

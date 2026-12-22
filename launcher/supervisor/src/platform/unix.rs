@@ -26,6 +26,9 @@ pub fn plain_path(p: PathBuf) -> PathBuf {
 pub fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
     std::fs::rename(from, to)
 }
+pub fn held_elsewhere(_e: &io::Error) -> bool {
+    false
+}
 pub fn is_link(p: &Path) -> bool {
     std::fs::symlink_metadata(p).map(|m| m.file_type().is_symlink()).unwrap_or(false)
 }

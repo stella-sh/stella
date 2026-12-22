@@ -5,6 +5,7 @@
 #![allow(clippy::missing_safety_doc, non_snake_case)]
 use super::{Exit, Member, SpawnSpec};
 use crate::log;
+use crate::setup::file_error;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{c_void, OsStr};
 use std::fs::File;
@@ -166,6 +167,11 @@ pub fn install_engine_app(_zip: &Path, _dir: &Path, app: &str) -> Result<(), Str
 
 // ---- Files ----
 
+/// How Windows refuses a file, or a folder with a file in it, that another program has open.
+pub fn held_elsewhere(e: &io::Error) -> bool {
+    matches!(e.raw_os_error().map(|c| c as u32), Some(ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION))
+}
+
 /// MoveFileEx over the target, retried while an indexer or antivirus holds either file for a moment.
 pub fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
     let (f, t) = (wide(from), wide(to));
@@ -176,8 +182,9 @@ pub fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
         }
         let e = last_error();
         attempt += 1;
-        if attempt >= 6 || !(e == ERROR_ACCESS_DENIED || e == ERROR_SHARING_VIOLATION || e == ERROR_LOCK_VIOLATION) {
-            return Err(io::Error::from_raw_os_error(e as i32));
+        let e = io::Error::from_raw_os_error(e as i32);
+        if attempt >= 6 || !held_elsewhere(&e) {
+            return Err(e);
         }
         crate::util::sleep_ms(50 * attempt);
     }
@@ -396,12 +403,12 @@ pub fn make_links(dir: &Path, marker: &serde_json::Value) -> Result<(), String> 
             }
         }
         if let Some(p) = link.parent() {
-            std::fs::create_dir_all(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            std::fs::create_dir_all(p).map_err(|e| format!("{}: {}", p.display(), file_error("links", &e)))?;
         }
         if to.is_dir() {
-            make_junction(&link, &to).map_err(|e| format!("could not link {path} to {target}: {e}"))?;
+            make_junction(&link, &to).map_err(|e| format!("could not link {path} to {target}: {}", file_error("links", &e)))?;
         } else if to.is_file() {
-            std::fs::copy(&to, &link).map_err(|e| format!("could not copy {target} to {path}: {e}"))?;
+            std::fs::copy(&to, &link).map_err(|e| format!("could not copy {target} to {path}: {}", file_error("links", &e)))?;
         } else {
             return Err(format!("the bundle link {path} points at {target}, which the bundle doesn't have"));
         }

@@ -95,6 +95,23 @@ pub struct Startup {
     pub phase: String,
 }
 
+/// A file operation of the install the system refused: where, and the system's own error code. Never the path.
+static FILE_ERROR: Mutex<Option<(&'static str, i32)>> = Mutex::new(None);
+
+/// Notes it for the failed install's count, and says it in words with its code (tar names only the file).
+pub fn file_error(at: &'static str, e: &std::io::Error) -> String {
+    let mut code = e.raw_os_error();
+    let mut source = std::error::Error::source(e);
+    while let (None, Some(s)) = (code, source) {
+        code = s.downcast_ref::<std::io::Error>().and_then(|e| e.raw_os_error());
+        source = s.source();
+    }
+    let Some(code) = code else { return e.to_string() };
+    *FILE_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = Some((at, code));
+    log!("install: {at} was refused (os error {code})");
+    if e.raw_os_error().is_some() { e.to_string() } else { format!("{e}: {}", std::io::Error::from_raw_os_error(code)) }
+}
+
 #[derive(Default, Clone)]
 struct StageState {
     active: bool,
@@ -552,23 +569,25 @@ fn queue_add_locked(line: &str, gen: &str) {
     log_dropped(dropped, stale);
 }
 
-fn count_line(event_id: &str, stage: &str, outcome: &str, step: Option<&str>, cause: Option<&str>, ms: i64, startup: Option<&Startup>, attempt: u32) -> String {
+fn count_line(event_id: &str, stage: &str, outcome: &str, step: Option<&str>, cause: Option<&str>, ms: i64, startup: Option<&Startup>, attempt: u32, file_error: Option<(&str, i32)>) -> String {
     let seconds = if ms < 0 { 0 } else { ((ms + 500) / 1000).min(7 * 24 * 3600) };
     let step = step.filter(|st| !(stage == "start" && *st == "other"));
     let (wire, numbered) = if attempt > 0 { (format!(",\"attempt\":{attempt}"), format!(" (attempt {attempt})")) } else { (String::new(), String::new()) };
     let fields = startup
         .map(|st| format!(",\"startup\":{{\"appRelease\":\"{}\",\"engineVersion\":\"{}\",\"termination\":\"{}\",\"phase\":\"{}\"}}", st.app_release, st.engine_version, st.termination, st.phase))
         .unwrap_or_default();
+    let file = file_error.map(|(at, code)| format!(",\"fileError\":{{\"at\":\"{at}\",\"code\":{code}}}")).unwrap_or_default();
     let line = format!(
-        "{{\"eventId\":\"{event_id}\",\"occurredAtMs\":{},\"event\":{{\"type\":\"setup_outcome\",\"stage\":\"{stage}\",\"outcome\":\"{outcome}\"{}{},\"seconds\":{seconds}{wire}{fields}}}}}\n",
+        "{{\"eventId\":\"{event_id}\",\"occurredAtMs\":{},\"event\":{{\"type\":\"setup_outcome\",\"stage\":\"{stage}\",\"outcome\":\"{outcome}\"{}{},\"seconds\":{seconds}{wire}{fields}{file}}}}}\n",
         util::wall_ms(),
         step.map(|s| format!(",\"step\":\"{s}\"")).unwrap_or_default(),
         cause.map(|c| format!(",\"cause\":\"{c}\"")).unwrap_or_default(),
     );
     log!(
-        "counts: setup {stage} {outcome}{}{} after {seconds}s{numbered}",
+        "counts: setup {stage} {outcome}{}{}{} after {seconds}s{numbered}",
         step.map(|s| format!(" at {s}")).unwrap_or_default(),
-        cause.map(|c| format!(" {c}")).unwrap_or_default()
+        cause.map(|c| format!(" {c}")).unwrap_or_default(),
+        file_error.map(|(at, code)| format!(" ({at}, os error {code})")).unwrap_or_default()
     );
     line
 }
@@ -596,6 +615,7 @@ pub fn begin(stage: Stage, step: &str) {
         if stages[i].active {
             return;
         }
+        *FILE_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = None;
         let st = StageState { active: true, step: step_name(step), started_ms: util::wall_ms(), event_id: uuid(), gen: stage_gen() };
         if stage != Stage::Install {
             save_stage(i, &st, None);
@@ -605,7 +625,7 @@ pub fn begin(stage: Stage, step: &str) {
             if noted(state) {
                 let id = install_id();
                 let attempt = claim_attempt(id.as_deref());
-                line = Some(count_line(&uuid(), "install", "started", None, None, 0, None, attempt));
+                line = Some(count_line(&uuid(), "install", "started", None, None, 0, None, attempt, None));
             }
             let _l = queue_lock();
             if let Some(line) = &line {
@@ -625,6 +645,7 @@ pub fn step(step: &str) {
     let i = if stages[Stage::Hydrate as usize].active { 1 } else if stages[0].active { 0 } else { return };
     let name = step_name(step);
     if stages[i].step != name {
+        *FILE_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = None;
         stages[i].step = name;
         save_stage(i, &stages[i], None);
     }
@@ -654,7 +675,8 @@ pub fn end(stage: Stage, outcome: Option<&str>, failure: Option<&str>) {
                 let su = if with_startup { Some(startup.unwrap_or(default_startup)) } else { None };
                 let step = if outcome != "done" || stage == Stage::Start { Some(st.step.as_str()) } else { None };
                 let cause = failure.map(failure_cause);
-                line = Some(count_line(&st.event_id, STAGE_NAMES[i], outcome, step, cause.as_deref(), util::wall_ms() - st.started_ms, su.as_ref(), 0));
+                let refused = if stage == Stage::Install && failed { *FILE_ERROR.lock().unwrap_or_else(|e| e.into_inner()) } else { None };
+                line = Some(count_line(&st.event_id, STAGE_NAMES[i], outcome, step, cause.as_deref(), util::wall_ms() - st.started_ms, su.as_ref(), 0, refused));
             }
         }
         let _l = queue_lock();
@@ -782,7 +804,7 @@ pub fn note_abandoned() {
                         } else {
                             let num = |k: &str| json.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
                             let step = step_name(json.get("step").and_then(|v| v.as_str()).unwrap_or(""));
-                            let line = count_line(&ended, STAGE_NAMES[i], "abandoned", Some(&step), None, (num("atMs") - num("startedAtMs")) as i64, None, 0);
+                            let line = count_line(&ended, STAGE_NAMES[i], "abandoned", Some(&step), None, (num("atMs") - num("startedAtMs")) as i64, None, 0, None);
                             queue_add_locked(&line, &gen);
                         }
                     }

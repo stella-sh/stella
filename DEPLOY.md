@@ -964,9 +964,10 @@ personal web build and, for update/installer work, the slot check concurrently.
 | Explicit engine change | Add `--idle-chat` on Windows, Mac and Linux. The same engine must stay alive and responsive in a real chat for 65 seconds; a recovered panic also fails. |
 
 **Telemetry worker first (required, until it is live).** Before any desktop or
-launcher release that contains c8f0e8efd1 (exact exit codes in the counts) or
-the `unsupported-cpu` failure cause (`launcher/supervisor/src/cpu.rs`), deploy
-`workers/telemetry` to production from a commit that contains both.
+launcher release that contains c8f0e8efd1 (exact exit codes in the counts),
+the `unsupported-cpu` failure cause (`launcher/supervisor/src/cpu.rs`) or a
+failed install's `fileError` (`file_error` in `launcher/supervisor/src/setup.rs`),
+deploy `workers/telemetry` to production from a commit that contains all three.
 Production's version from 2026-12-18 (`e4309161`) drops the whole failure
 report when it sees an exact code such as `exit-101`, so failed starts and
 failed updates would go uncounted. Look at what is live with
