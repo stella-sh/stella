@@ -9,6 +9,8 @@ function runeControls(ui, stella) {
   const dark = () => stella.theme.dark;
   const accent = () => dark() ? "#7ba5f7" : "#3f70d6";
   const surface = () => dark() ? "#ffffff0f" : "#ffffffa6";
+  // A button's own ground, a step above a card's.
+  const raised = () => dark() ? "#ffffff21" : "#ffffff";
   const track = () => dark() ? "#ffffff1a" : "#1523481a";
   // What is drawn runs as wide as the text around it, so both share their edges.
   const wide = () => Math.max(200, stella.viewport.width || 280);
@@ -30,8 +32,9 @@ function runeControls(ui, stella) {
     const stored = stella.storage.get(id);
     return [stored == null ? initial : stored, (next) => stella.storage.set(id, next)];
   }
-  // Remembers the pick itself (per message for a reply block, synced to the person's other devices) unless the author
-  // passes `selected`, so a tapped option stays marked. Pressing another option moves the mark and calls onPick again.
+  // Answers to tap, or, with `selected`, a switch between states. Remembers an answer itself (per message for a reply
+  // block, synced to the person's other devices), so it stays marked; pressing another moves it and calls onPick again.
+  // In a reply they take the whole width: a few short ones as equal parts of a row, more or longer ones as a list.
   function Choices({ id, options, onPick, selected }) {
     let hash = 5381;
     const all = options.join("\n");
@@ -39,19 +42,45 @@ function runeControls(ui, stella) {
     const [picked, setPicked] = value("ui.choice." + (id != null ? String(id) : hash.toString(36)), null);
     const own = selected === undefined;
     const current = own ? picked : selected;
-    return row({ w: "full", gap: 8, wrap: true }, options.map((name) => {
+    const night = dark(), on = night ? "#101723" : "#ffffff", n = options.length, answered = own && options.includes(picked);
+    const press = (name) => ({ key: name, label: name, role: "button", selected: current === name, onPress: () => {
+      if (own && picked !== name) setPicked(name);
+      onPick(name);
+    } });
+    if (!ui.picture) return row({ w: "full", gap: 8, wrap: true }, options.map((name) => {
       const active = current === name;
-      return row({ key: name, center: true, radius: 18, px: 16, minH: 36, py: 7,
-        label: name, role: "button", selected: active, fill: active ? accent() : surface(),
-        borderWidth: 1, border: active ? accent() : "separator", pressScale: 0.97,
-        onPress: () => {
-          if (own && picked !== name) setPicked(name);
-          onPick(name);
-        } }, [
-        text(name, { size: 14, weight: "medium", color: active ? (dark() ? "#101723" : "#ffffff") : "text" }),
+      return row({ ...press(name), center: true, radius: 18, px: 16, minH: 36, py: 7, fill: active ? accent() : surface(), borderWidth: 1, border: active ? accent() : "separator", pressScale: 0.97 }, [
+        text(name, { size: 14, weight: "medium", color: active ? on : "text" }),
       ]);
     }));
+    const longest = Math.max(...options.map((name) => String(name).length)), gap = own ? 8 : 2;
+    // A label's room, with a check beside it once it is the answer; `tight` is without one, where the color alone says it.
+    const least = Math.ceil(longest * 8.1) + (own ? 48 : 24), tight = least - (own ? 24 : 12);
+    const fits = (cols, each) => each * cols + gap * (cols - 1) + (own ? 0 : 6) <= wide() + 1;
+    const cols = [n, n / 2, n / 3].find((c) => (c === n || (own && c > 1 && c % 1 === 0 && longest < 16)) && fits(c, tight));
+    if (cols) {
+      const roomy = fits(cols, least), size = roomy ? { grow: 1, minW: least } : { grow: 1, w: 0 };
+      const parts = options.map((name) => {
+        const active = current === name;
+        return own
+          ? row({ ...press(name), ...size, minH: 44, px: roomy ? 10 : 4, gap: 6, center: true, radius: 12, pressScale: 0.98, fill: active ? accent() : raised(), hover: active ? accent() : night ? "#ffffff30" : "#f4f6fa", press: active ? accent() : night ? "#ffffff17" : "#e8ecf3", borderWidth: 1, border: active ? accent() : night ? "#ffffff14" : "#1523481f", ...(answered && !active ? { opacity: 0.5 } : {}) }, [
+            ...(active && roomy ? [icon({ name: "check", size: 15, color: on })] : []), text(name, { size: 15, weight: "medium", noWrap: true, color: active ? on : "text" })])
+          : row({ ...press(name), ...size, minH: 34, px: roomy ? 8 : 3, center: true, radius: 9, ...(active ? { fill: night ? "#ffffff33" : "#ffffff", shadow: "sm" } : { hover: night ? "#ffffff12" : "#ffffff80" }) }, [
+            text(name, { size: 14, weight: active ? "semibold" : "medium", noWrap: true, color: active ? "text" : "text-secondary" })]);
+      });
+      const line = (from) => row({ key: "line" + from, w: "full", gap, ...(own ? {} : { pad: 3, radius: 12, fill: track() }) }, parts.slice(from, from + cols));
+      return cols === n ? line(0) : col({ w: "full", gap }, Array.from({ length: n / cols }, (_, i) => line(i * cols)));
+    }
+    return col({ w: "full", radius: 14, clip: true, fill: raised(), borderWidth: 1, border: night ? "#ffffff14" : "#1523481f" }, options.flatMap((name, i) => {
+      const active = current === name;
+      return [...(i ? [box({ key: "rule" + i, w: "full", h: 1, fill: "separator" })] : []),
+        row({ ...press(name), w: "full", minH: 46, px: 14, py: 10, gap: 12, align: "center", hover: night ? "#ffffff14" : "#1523480a", press: night ? "#ffffff0a" : "#15234814" }, [
+          text(name, { size: 15, weight: active ? "semibold" : "medium", grow: 1, w: 0, minW: 0, color: active ? accent() : answered ? "text-secondary" : "text" }),
+          box({ w: 18, h: 18, center: true }, active ? [icon({ name: "check", size: 17, color: accent() })] : own && !answered ? [icon({ name: "chevron-right", size: 16, color: "text-secondary" })] : []),
+        ])];
+    }));
   }
+
   function Slider({ label, value, onChange, min = 0, max = 100, step = 1, prefix = "", suffix = "", show, ticks }) {
     if (!(max > min && step > 0)) throw new Error("Slider needs max > min and step > 0.");
     const clamp = (n) => Math.min(max, Math.max(min, n));
@@ -79,19 +108,18 @@ function runeControls(ui, stella) {
   function Checklist({ id, items }) {
     const [saved, set] = value(id, []);
     const done = Array.isArray(saved) ? saved : [];
-    return col({ w: "full" }, items.map((name) => {
+    return col({ w: "full" }, items.flatMap((name, i) => {
       const yes = done.indexOf(name) !== -1;
-      return row({ key: name, w: "full", minH: 36, py: 5, gap: 10, align: "center",
-        label: name, selected: yes, role: "checkbox", radius: 6, hover: "hover",
+      return [...(i ? [box({ key: "rule" + i, w: "full", h: 1, fill: "separator" })] : []), row({ key: name, w: "full", minH: 42, py: 6, gap: 11, align: "center",
+        label: name, selected: yes, role: "checkbox",
         onPress: () => set(yes ? done.filter((item) => item !== name) : done.concat([name])) }, [
-        box({ w: 19, h: 19, radius: 6, center: true, borderWidth: 1,
+        box({ w: 20, h: 20, radius: 6, center: true, borderWidth: 1,
           border: yes ? accent() : "control-off", fill: yes ? accent() : surface() },
           yes ? [icon({ name: "check", size: 14, color: dark() ? "#101723" : "#ffffff" })] : []),
-        text(name, { size: 15, grow: 1, minW: 0, color: yes ? "text-secondary" : "text" }),
-      ]);
+        text(name, { size: 15, grow: 1, w: 0, minW: 0, color: yes ? "text-secondary" : "text" }),
+      ])];
     }));
-  }
-  // A few things side by side: each its name, one figure or word that stands out, and a note. Too narrow, they stack.
+  }  // A few things side by side: each its name, one figure or word that stands out, and a note. Too narrow, they stack.
   function Cards({ items }) {
     const all = items.map(entry), n = all.length;
     const fits = (cols, size) => { const room = (wide() - 8 * (cols - 1)) / cols - 28; return all.every((it) => longest(it.name) * 7.2 + (it.icon ? 20 : 0) <= room && longest(it.note) * 7.2 <= room && (size > 17 ? it.value.length : longest(it.value)) * size * 0.6 <= room); };
@@ -436,14 +464,13 @@ function runeControls(ui, stella) {
   function Stepper({ label, value, onChange, min = 0, max = 999, step = 1, prefix = "", suffix = "" }) {
     const go = (by) => () => onChange(Math.min(max, Math.max(min, Number((value + by).toFixed(8)))));
     const end = (name, by, off) => box({ w: 36, h: 36, radius: 18, center: true, fill: surface(), borderWidth: 1, border: "separator", role: "button", label: (by > 0 ? "More " : "Fewer ") + (label || ""), pressScale: 0.94, ...(off ? { opacity: 0.4 } : { onPress: go(by) }) }, [icon({ name, size: 16 })]);
+    const shown = text(prefix + value + suffix, { minW: 34, textAlign: "center", weight: "semibold", size: 18, tabular: true });
+    if (!label) return row({ w: "full", align: "center", justify: "between", pad: 4, radius: 22, fill: track() }, [end("minus", -step, value <= min), shown, end("plus", step, value >= max)]);
     return row({ w: "full", align: "center", gap: 10 }, [
-      text(label || "", { grow: 1, minW: 0, w: 0, weight: "medium" }),
-      end("minus", -step, value <= min),
-      text(prefix + value + suffix, { minW: 34, textAlign: "center", weight: "semibold", size: 18, tabular: true }),
-      end("plus", step, value >= max),
+      text(label, { grow: 1, minW: 0, w: 0, weight: "medium" }),
+      end("minus", -step, value <= min), shown, end("plus", step, value >= max),
     ]);
-  }
-  // Moves what it holds: children is a function of how far round it is, 0 to 1. Runs only once pressed, a minute at most.
+  }  // Moves what it holds: children is a function of how far round it is, 0 to 1. Runs only once pressed, a minute at most.
   const plays = {};
   function Play({ id, seconds = 3, loop = true, label = "Play", children }) {
     const it = plays[id || label] ??= { at: 0, timer: 0 }, draw = kidsOf(children).find((c) => typeof c === "function");
@@ -456,14 +483,23 @@ function runeControls(ui, stella) {
         if ((!loop && gone >= 1) || Date.now() > until) stop();
       }, 40);
     };
+    const move = ({ fx }) => { const going = it.timer; if (going) stop(); it.at = Math.min(1, Math.max(0, fx)); if (going) start(); };
+    const pc = 100 * it.at, on = dark() ? "#101723" : "#ffffff";
+    // The button, and beside it how far round it is, which can be dragged.
     return col({ w: "full", gap: 12 }, [
       draw(it.at),
-      row({ w: "full" }, [row({ align: "center", gap: 8, radius: 20, px: 16, h: 40, fill: accent(), role: "button", label: it.timer ? "Pause" : label, pressScale: 0.97, onPress: () => it.timer ? stop() : start() }, [
-        icon({ name: it.timer ? "pause" : "play", size: 16, color: dark() ? "#101723" : "#ffffff" }), text(it.timer ? "Pause" : label, { size: 15, weight: "medium", color: dark() ? "#101723" : "#ffffff" }),
-      ])]),
+      row({ w: "full", gap: 14, align: "center" }, [
+        row({ w: 42, h: 42, center: true, radius: 21, fill: accent(), role: "button", label: it.timer ? "Pause" : label, pressScale: 0.94, onPress: () => it.timer ? stop() : start() }, [icon({ name: it.timer ? "pause" : "play", size: 18, color: on })]),
+        ...(label !== "Play" && label.length < 25 ? [text(label, { size: 14, weight: "medium", noWrap: true })] : []),
+        row({ grow: 1, w: 0, h: 42, align: "center", role: "slider", label: "Position", cursor: "ew-resize", onDrag: move }, [
+          row({ h: 6, w: "full", radius: 3, fill: track(), align: "center" }, [
+            box({ h: 6, radius: 3, w: pc + "%", fill: accent() }),
+            box({ w: 16, h: 16, ml: -16 * it.at, radius: 8, fill: "#ffffff", shadow: "raised", borderWidth: 1, border: "#1523481f" }),
+          ]),
+        ]),
+      ]),
     ]);
-  }
-  function Table({ head, rows, total, turned }) {
+  }  function Table({ head, rows, total, turned }) {
     // A first row of amounts ("bread flour", "525 g") is already the first of the things, not a heading.
     const started = !head && rows[0] && rows[0].length > 1 && rows[0].every((c, i) => i ? FIGURE.test(cell(c)) && /\d/.test(cell(c)) && /[^\d\s]/.test(cell(c)) : cell(c));
     const body = head || started ? rows : rows.slice(1);

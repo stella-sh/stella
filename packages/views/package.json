@@ -51,7 +51,7 @@
     "./owner-route": "./src/owner-route.ts"
   },
   "scripts": {
-    "gen": "bun scripts/gen-runtime.ts && bun scripts/gen-icons.ts && bun scripts/gen-icon-aliases.ts",
+    "gen": "bun scripts/gen-stand-ins.ts && bun scripts/gen-runtime.ts && bun scripts/gen-icons.ts && bun scripts/gen-icon-aliases.ts",
     "check": "bun scripts/check.ts",
     "typecheck": "tsc -p tsconfig.json"
   },

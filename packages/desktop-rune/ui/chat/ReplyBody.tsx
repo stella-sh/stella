@@ -71,7 +71,7 @@ export const ReplyBody = memo(function ReplyBody({ text, conversationId, message
       const part = prose++;
       return <Markdown key={`md:${part}`} text={segment.text} cacheKey={`${cacheKey}:part${part}`} hideHorizontalRules hiddenFilePaths={hiddenFilePaths} onContextMenu={onContextMenu} joinSelection textWidth={textWidth} driveOwner={driveOwner} />;
     }
-    if (segment.kind === "part") return <DrawnPart key={`part:${segment.index}`} at={parts.indexOf(segment)} index={segment.index} />;
+    if (segment.kind === "part") return <DrawnPart key={`part:${segment.index}`} at={parts.indexOf(segment)} index={segment.index} end={index === segments.length - 1} />;
     if (segment.kind === "results") {
       return segment.card ? <ResultCards key={`results:${segment.index}`} card={segment.card} /> : null;
     }

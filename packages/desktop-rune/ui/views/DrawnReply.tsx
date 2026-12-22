@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { drawnPartsModule, PART_PROBLEM_LABEL, type DrawnPart as Part } from "@stella/contracts/drawn-parts";
 import { isRemoteConversation } from "@stella/contracts/remote-conversations";
-import { fitDrawnPart, isCompactPart } from "@stella/views/layout";
+import { endsSolid, fitDrawnPart, isCompactPart } from "@stella/views/layout";
 import type { ViewChild, ViewNode } from "@stella/views/protocol";
 import { useT } from "@/shared/i18n";
 import { assistantBubbleSurface, SurfaceScope, useTokens } from "../theme";
+import { useChatSurfaceLook } from "../chat/chat-text";
 import { inlineViewPath } from "../chat/inline-views";
 import { InlineViewHold, InlineViewNote, useInlineRun, type InlineProblem } from "./InlineView";
 import { rememberedHeight, rememberHeight } from "./inline-view-memory";
@@ -98,9 +99,10 @@ function DrawnReplyRun({ conversationId, messageKey, parts, onDropped, onCompact
 
 const NONE: ReadonlySet<number> = new Set();
 
-/** One drawn part, in the text's own column and type. `at` is its place among the reply's parts. */
-export function DrawnPart({ at, index }: { at: number; index: number }) {
+/** One drawn part, in the text's own column and type. `at` is its place among the reply's parts, `end` whether the reply ends with it. */
+export function DrawnPart({ at, index, end }: { at: number; index: number; end: boolean }) {
   const tk = useTokens();
+  const { assistant: bubble } = useChatSurfaceLook();
   const run = useContext(RunContext);
   const node = partNode(run?.tree ?? null, at);
   const fitted = useMemo(() => (node ? fitDrawnPart(node, tk.dark, run!.room) : null), [node, tk.dark, run?.room]);
@@ -114,8 +116,10 @@ export function DrawnPart({ at, index }: { at: number; index: number }) {
   if (!run) return null;
   if (!fitted) return run.undrawn ? null : <InlineViewHold h={rememberedHeight(heightKey) ?? PART_HOLD_H} />;
   const scope = `${run.scope}-${at}`;
+  // The bubble's margin is thinner below than beside, which words even out and a button's or picture's edge doesn't.
+  const pb = end && endsSolid(fitted) ? Math.max(0, bubble.px - bubble.py) : 0;
   return (
-    <col id={scope} w="full" onHover={run.onHover} onSize={onDrawn}>
+    <col id={scope} w="full" pb={pb} onHover={run.onHover} onSize={onDrawn}>
       <SurfaceScope fill={assistantBubbleSurface(tk)}>
         <ViewRoot tree={fitted} dispatch={run.dispatch} scope={scope} front={run.front} subscribeCanvas={run.subscribeCanvas} bindCanvas={run.bindCanvas} bodyText={run.bodyText} mode={FLOWING} openDrive={run.openDrive} />
       </SurfaceScope>
