@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { currentModelReference } from "@stella/contracts/engine-model-catalog";
-import { openModelPicker } from "@/features/workspace-display/default-tabs";
 import { OPEN_MODEL_PICKER_EVENT } from "@/global/billing/byok-action";
 import { engineOverlay, useEngineOverlayFocus, useEngineOverlayOpen } from "@/shell/display/engine-overlay-store";
 import { composerModelPin, useComposerModelPinned } from "@/features/chat/composer-model-pin-store";
@@ -165,7 +164,7 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
     const handleOpenModelPicker = (event: Event) => {
       const provider = event instanceof CustomEvent ? (event.detail as { provider?: unknown } | null)?.provider : undefined;
       if (typeof provider === "string" && provider) engineOverlay.openAt(provider);
-      else openModelPicker();
+      else engineOverlay.setOpen(true);
     };
     window.addEventListener(OPEN_MODEL_PICKER_EVENT, handleOpenModelPicker);
     return () => window.removeEventListener(OPEN_MODEL_PICKER_EVENT, handleOpenModelPicker);
