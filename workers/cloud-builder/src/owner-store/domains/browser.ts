@@ -228,7 +228,7 @@ const gateway = async (env: Cloudflare.Env, route: string, body: unknown): Promi
       redirect: "manual",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(route.endsWith("/decision") ? 60_000 : 30_000),
     });
   } catch {
     throw new RpcError("UNAVAILABLE", "Stella could not reach the secure browser. Try again.");
