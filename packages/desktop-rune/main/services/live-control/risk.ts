@@ -34,6 +34,14 @@ export function needsWord(scene: Scene, control: Pick<Control, 'label' | 'editab
   }
   return null;
 }
+
+/** What throwing away everything in a window is called when asking for it. */
+export const WIPE = 'delete everything';
+const CLEARS =
+  /\b(?:clear|empty|wipe|erase|delete|remove|clean|reset|scrap|get rid|start (?:over|again|afresh|fresh)|borra\w*|elimina\w*|limpia\w*|vac[ií]a\w*|efface\w*|supprime\w*|vide\w*|lösch\w*|leer\w*|cancella\w*|svuota\w*|apaga\w*|limpa\w*|exclu\w*)\b|очист|удал|стер|清空|清除|删除|刪除|消して|削除|クリア|지워|삭제|비워/iu;
+/** Whether the person's own latest words ask for things to be cleared away. */
+export const asksToClear = (said: string): boolean => CLEARS.test(said) && !refuses(said);
+
 const WINDOWS = process.platform === 'win32';
 const MAIL = /outlook|\bolk\b|\bmail\b|thunderbird/iu;
 const MESSENGER = /messages|mobilesms|whatsapp|telegram|slack|discord|signal|messenger|wechat|teams/iu;

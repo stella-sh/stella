@@ -9,7 +9,7 @@ import { FireworksError } from './fireworks.js';
 import { realHands, windowHands, type Hands } from './hands.js';
 import { LiveHelperError, openHelper, type LiveHelper } from './helper.js';
 import type { LiveTrace } from './trace.js';
-import { agrees, gaveWord, keepsSecrets, kindOf, needsWord, offLimits, repeats } from './risk.js';
+import { WIPE, agrees, asksToClear, gaveWord, keepsSecrets, kindOf, needsWord, offLimits, repeats } from './risk.js';
 import { addPopup, readScene, type Control, type Scene } from './scene.js';
 import { openSight, sameShot, type ScreenWindow, type Shot, type Sight, type Under } from './sight.js';
 
@@ -333,6 +333,8 @@ export function createLiveSession(options: LiveSessionOptions) {
     return `It may be inside a menu or panel you have not opened${menus.length ? `, such as ${menus.map((c) => `${c.n} "${c.label}"`).join(', ')}` : ''}. Look there, or ask.`;
   }
   let peeked = '';
+  /** Select All was the last thing done: the next Delete takes everything. */
+  let allSelected = false;
   /** A drawing tool that was just switched on and has not touched the canvas yet. */
   let tool: { name: string; dragHeld: boolean } | null = null;
   const mark = (next: LiveMark) => emit({ marks: [...state.marks.filter((m) => m.id !== next.id), next].slice(-60) });
@@ -454,6 +456,15 @@ export function createLiveSession(options: LiveSessionOptions) {
         const focused = scene.controls.find((c) => c.focused) ?? null;
         const stop = held(scene, /^(?:space|return|enter)$/iu.test(command.key) && focused && !focused.editable ? focused : null, command.key);
         if (stop) return stop;
+        // Everything selected and then Delete empties a board or a page: only when that is what they asked for, never to undo a slip of her own.
+        const chord = command.key.toLowerCase().replace(/_/gu, '');
+        const oneLine = !!focused?.editable && !/TextArea/u.test(focused.role) && /Text|Search|Combo|Edit/iu.test(focused.role);
+        if (allSelected && !oneLine && /^(?:(?:cmd|command|ctrl|control|shift|alt|option)\+)*(?:delete|del|backspace|forwarddelete)$|^(?:cmd|command|ctrl|control)\+x$/u.test(chord) && !asksToClear(lastSaid) && !granted.has('delete')) {
+          asked.add('delete');
+          askedAt = Date.now();
+          return `not done: that would ${WIPE} here, their work included, and they did not ask for it. Take away only what you made yourself, or ask them first`;
+        }
+        allSelected = /^(?:cmd|command|ctrl|control)\+a$/u.test(chord) || (allSelected && /^(?:shift|escape|esc)$/u.test(chord));
         for (let i = 0; i < command.times; i++) {
           if (i) await delay(30, undefined, { signal: life.signal });
           const astray = await keysAstray(view);
@@ -752,6 +763,7 @@ export function createLiveSession(options: LiveSessionOptions) {
             break;
           }
           if (tool && /^(?:click|double|right|drag|open)$/u.test(command.verb)) tool = null;
+          if (/^(?:click|double|right|drag|type|open)$/u.test(command.verb)) allSelected = false;
           const problem = await perform(command, view);
           if (problem) {
             results.push(`${line}: ${problem}`);
