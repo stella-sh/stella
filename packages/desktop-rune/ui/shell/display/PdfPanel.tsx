@@ -1,5 +1,5 @@
 import { watch } from "node:fs";
-import { stat } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useOptionalUiState } from "@/context/ui-state";
@@ -33,6 +33,17 @@ const LINKS = new Set(["http:", "https:", "mailto:"]);
 /** A file being written settles before it is opened again. */
 const SETTLE_MS = 200;
 
+/** Reads a byte of the file here first: macOS asks the person about a folder like Downloads for Stella, not for the confined process that reads PDFs. */
+async function readHere(path: string): Promise<boolean> {
+  const file = await open(path, "r");
+  try {
+    await file.read(new Uint8Array(1), 0, 1, 0);
+  } finally {
+    await file.close();
+  }
+  return true;
+}
+
 export function PdfPanel(props: Props) {
   const source = useContext(DisplayFileSourceContext);
   const conversationId = useOptionalUiState()?.state.conversationId ?? null;
@@ -41,9 +52,8 @@ export function PdfPanel(props: Props) {
     if (source) return;
     let live = true;
     void window.desktop!.display.statPath(props.filePath, { conversationId }).then(
-      (r) => live && setLocal(Boolean(r && r.kind === "file" && !r.deviceId && !r.deviceName)),
-      () => live && setLocal(false),
-    );
+      (r) => Boolean(r && r.kind === "file" && !r.deviceId && !r.deviceName) && readHere(props.filePath),
+    ).catch(() => false).then((here) => live && setLocal(here));
     return () => { live = false; };
   }, [conversationId, props.filePath, source]);
   if (local === null) return null;
