@@ -217,6 +217,264 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-22",
+    at: "2026-12-22T17:00:47.685Z",
+    release: 127,
+    title: "Clearer help with Gemini",
+    summary: "When Gemini stops or can’t answer, the chat shows you what to do next.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      { title: "Verify with Google", text: "If Google wants you to verify your account before Gemini can answer, the chat says so and has a button that opens the page." },
+      { title: "When a reply stops", text: "If a Gemini reply stops partway, you can choose “Try again” or “Continue”." },
+    ],
+    more: ["“Choose model” in chat messages opens the list of models again."],
+    translations: {
+      es: {
+        title: "Ayuda más clara con Gemini",
+        summary: "Cuando Gemini se detiene o no puede responder, el chat te muestra qué hacer.",
+        highlights: [
+          { title: "Verificar con Google", text: "Si Google quiere que verifiques tu cuenta antes de que Gemini pueda responder, el chat te lo dice y tiene un botón que abre la página." },
+          { title: "Cuando una respuesta se detiene", text: "Si una respuesta de Gemini se queda a medias, puedes elegir «Intentar de nuevo» o «Continuar»." },
+        ],
+        more: ["«Elegir modelo» en los mensajes del chat vuelve a abrir la lista de modelos."],
+      },
+      fr: {
+        title: "Une aide plus claire avec Gemini",
+        summary: "Quand Gemini s’arrête ou ne peut pas répondre, le chat vous montre quoi faire.",
+        highlights: [
+          { title: "Valider auprès de Google", text: "Si Google vous demande de valider votre compte avant que Gemini puisse répondre, le chat vous le dit et affiche un bouton qui ouvre la page." },
+          { title: "Quand une réponse s’arrête", text: "Si une réponse de Gemini s’arrête en cours de route, vous pouvez choisir « Réessayer » ou « Continuer »." },
+        ],
+        more: ["« Choisir un modèle » dans les messages du chat ouvre de nouveau la liste des modèles."],
+      },
+      de: {
+        title: "Klarere Hilfe bei Gemini",
+        summary: "Wenn Gemini abbricht oder nicht antworten kann, zeigt dir der Chat, was du tun kannst.",
+        highlights: [
+          { title: "Bei Google bestätigen", text: "Wenn Google möchte, dass du dein Konto bestätigst, bevor Gemini antworten kann, sagt dir das der Chat und zeigt einen Knopf, der die Seite öffnet." },
+          { title: "Wenn eine Antwort abbricht", text: "Bricht eine Antwort von Gemini mittendrin ab, kannst du „Erneut versuchen“ oder „Fortsetzen“ wählen." },
+        ],
+        more: ["„Modell auswählen“ in Chatnachrichten öffnet wieder die Liste der Modelle."],
+      },
+      it: {
+        title: "Un aiuto più chiaro con Gemini",
+        summary: "Quando Gemini si ferma o non riesce a rispondere, la chat ti mostra cosa fare.",
+        highlights: [
+          { title: "Verifica con Google", text: "Se Google ti chiede di verificare l’account prima che Gemini possa rispondere, la chat te lo dice e ha un pulsante che apre la pagina." },
+          { title: "Quando una risposta si ferma", text: "Se una risposta di Gemini si ferma a metà, puoi scegliere «Riprova» o «Continua»." },
+        ],
+        more: ["«Scegli modello» nei messaggi della chat apre di nuovo l’elenco dei modelli."],
+      },
+      pt: {
+        title: "Ajuda mais clara com o Gemini",
+        summary: "Quando o Gemini para ou não consegue responder, o chat mostra o que fazer.",
+        highlights: [
+          { title: "Verificar com o Google", text: "Se o Google quiser que você verifique sua conta antes de o Gemini responder, o chat avisa e tem um botão que abre a página." },
+          { title: "Quando uma resposta para", text: "Se uma resposta do Gemini parar no meio, você pode escolher “Tentar novamente” ou “Continuar”." },
+        ],
+        more: ["“Escolher modelo” nas mensagens do chat volta a abrir a lista de modelos."],
+      },
+      nl: {
+        title: "Duidelijkere hulp bij Gemini",
+        summary: "Als Gemini stopt of niet kan antwoorden, laat de chat zien wat je kunt doen.",
+        highlights: [
+          { title: "Verifiëren bij Google", text: "Als Google wil dat je je account verifieert voordat Gemini kan antwoorden, zegt de chat dat en is er een knop die de pagina opent." },
+          { title: "Als een antwoord stopt", text: "Stopt een antwoord van Gemini halverwege, dan kun je ‘Opnieuw proberen’ of ‘Doorgaan’ kiezen." },
+        ],
+        more: ["‘Model kiezen’ in chatberichten opent weer de lijst met modellen."],
+      },
+      pl: {
+        title: "Jaśniejsza pomoc przy Gemini",
+        summary: "Gdy Gemini się zatrzyma lub nie może odpowiedzieć, czat pokazuje, co zrobić.",
+        highlights: [
+          { title: "Zweryfikuj w Google", text: "Jeśli Google chce zweryfikować konto, zanim Gemini odpowie, czat o tym informuje i ma przycisk, który otwiera odpowiednią stronę." },
+          { title: "Gdy odpowiedź się urwie", text: "Jeśli odpowiedź Gemini urwie się w połowie, możesz wybrać „Spróbuj ponownie” lub „Kontynuuj”." },
+        ],
+        more: ["„Wybierz model” w wiadomościach na czacie znów otwiera listę modeli."],
+      },
+      ru: {
+        title: "Понятнее, что делать с Gemini",
+        summary: "Если Gemini останавливается или не может ответить, чат показывает, что делать дальше.",
+        highlights: [
+          { title: "Подтвердить в Google", text: "Если Google просит подтвердить аккаунт, прежде чем Gemini сможет ответить, чат сообщает об этом и показывает кнопку, которая открывает нужную страницу." },
+          { title: "Если ответ прервался", text: "Если ответ Gemini прервался на середине, можно выбрать «Попробовать ещё раз» или «Продолжить»." },
+        ],
+        more: ["Кнопка «Выбрать модель» в сообщениях чата снова открывает список моделей."],
+      },
+      ja: {
+        title: "Gemini で困ったときの案内がわかりやすく",
+        summary: "Gemini が途中で止まったり答えられなかったりしたとき、次にすることがチャットに表示されます。",
+        highlights: [
+          { title: "Google で確認", text: "Gemini が答える前に Google がアカウントの確認を求めている場合、チャットでお知らせし、そのページを開くボタンを表示します。" },
+          { title: "返信が止まったとき", text: "Gemini の返信が途中で止まったら、「もう一度試す」か「続ける」を選べます。" },
+        ],
+        more: ["チャットのメッセージにある「モデルを選択」を押すと、モデルの一覧がまた開くようになりました。"],
+      },
+      ko: {
+        title: "Gemini 안내가 더 분명해졌어요",
+        summary: "Gemini가 멈추거나 답하지 못하면 채팅에서 다음에 할 일을 알려 줍니다.",
+        highlights: [
+          { title: "Google에서 확인", text: "Gemini가 답하기 전에 Google에서 계정 확인을 요청하면 채팅에서 알려 주고, 해당 페이지를 여는 버튼을 보여 줍니다." },
+          { title: "답변이 멈췄을 때", text: "Gemini의 답변이 도중에 멈추면 ‘다시 시도’ 또는 ‘계속’을 선택할 수 있습니다." },
+        ],
+        more: ["채팅 메시지의 ‘모델 선택’ 버튼을 누르면 다시 모델 목록이 열립니다."],
+      },
+      "zh-Hans": {
+        title: "Gemini 出问题时，提示更清楚",
+        summary: "当 Gemini 中断或无法回答时，聊天会告诉你接下来该怎么做。",
+        highlights: [
+          { title: "前往 Google 验证", text: "如果 Google 要求你先验证账号，Gemini 才能回答，聊天会说明这一点，并提供打开该页面的按钮。" },
+          { title: "回答中断时", text: "如果 Gemini 的回答中途停止，你可以选择“重试”或“继续”。" },
+        ],
+        more: ["聊天消息中的“选择模型”现在又能打开模型列表了。"],
+      },
+      "zh-Hant": {
+        title: "Gemini 出問題時，提示更清楚",
+        summary: "當 Gemini 中斷或無法回答時，聊天會告訴你接下來該怎麼做。",
+        highlights: [
+          { title: "前往 Google 驗證", text: "如果 Google 要求你先驗證帳戶，Gemini 才能回答，聊天會說明這一點，並提供開啟該頁面的按鈕。" },
+          { title: "回答中斷時", text: "如果 Gemini 的回答中途停止，你可以選擇「重試」或「繼續」。" },
+        ],
+        more: ["聊天訊息中的「選擇模型」現在又能開啟模型列表了。"],
+      },
+      ar: {
+        title: "مساعدة أوضح مع Gemini",
+        summary: "عندما يتوقف Gemini أو لا يستطيع الرد، تعرض لك المحادثة ما يمكنك فعله.",
+        highlights: [
+          { title: "إثبات الملكية عبر Google", text: "إذا طلبت Google إثبات ملكية حسابك قبل أن يتمكن Gemini من الرد، تخبرك المحادثة بذلك وتعرض زرًا يفتح الصفحة." },
+          { title: "عندما يتوقف الرد", text: "إذا توقف رد Gemini قبل أن يكتمل، يمكنك اختيار «حاول مرة أخرى» أو «متابعة»." },
+        ],
+        more: ["زر «اختيار نموذج» في رسائل المحادثة يفتح قائمة النماذج من جديد."],
+      },
+      he: {
+        title: "עזרה ברורה יותר עם Gemini",
+        summary: "כש‑Gemini נעצר או לא יכול לענות, הצ'אט מראה מה לעשות.",
+        highlights: [
+          { title: "אימות מול Google", text: "אם Google מבקשת שתאמתו את החשבון לפני ש‑Gemini יוכל לענות, הצ'אט אומר זאת ומציג כפתור שפותח את הדף." },
+          { title: "כשתשובה נעצרת", text: "אם תשובה של Gemini נעצרת באמצע, אפשר לבחור \"נסו שוב\" או \"המשך\"." },
+        ],
+        more: ["\"בחירת מודל\" בהודעות בצ'אט שוב פותח את רשימת המודלים."],
+      },
+      hi: {
+        title: "Gemini के साथ अब ज़्यादा साफ़ मदद",
+        summary: "जब Gemini रुक जाए या जवाब न दे सके, तो चैट बताती है कि आगे क्या करें।",
+        highlights: [
+          { title: "Google पर सत्यापित करें", text: "अगर Google चाहता है कि Gemini के जवाब देने से पहले आप अपना खाता सत्यापित करें, तो चैट यह बताती है और उस पेज को खोलने वाला बटन दिखाती है।" },
+          { title: "जब जवाब रुक जाए", text: "अगर Gemini का जवाब बीच में रुक जाए, तो आप “फिर से कोशिश करें” या “जारी रखें” चुन सकते हैं।" },
+        ],
+        more: ["चैट संदेशों में “मॉडल चुनें” से मॉडल की सूची फिर से खुलती है।"],
+      },
+      id: {
+        title: "Bantuan yang lebih jelas untuk Gemini",
+        summary: "Saat Gemini berhenti atau tidak bisa menjawab, chat menunjukkan apa yang bisa Anda lakukan.",
+        highlights: [
+          { title: "Verifikasi dengan Google", text: "Jika Google meminta Anda memverifikasi akun sebelum Gemini bisa menjawab, chat memberi tahu Anda dan menampilkan tombol yang membuka halamannya." },
+          { title: "Saat jawaban terhenti", text: "Jika jawaban Gemini berhenti di tengah jalan, Anda bisa memilih “Coba lagi” atau “Lanjutkan”." },
+        ],
+        more: ["“Pilih model” di pesan chat kembali membuka daftar model."],
+      },
+      tr: {
+        title: "Gemini için daha açık yardım",
+        summary: "Gemini durduğunda veya yanıt veremediğinde sohbet, ne yapabileceğinizi gösterir.",
+        highlights: [
+          { title: "Google ile doğrula", text: "Gemini yanıt vermeden önce Google hesabınızı doğrulamanızı isterse sohbet bunu söyler ve sayfayı açan bir düğme gösterir." },
+          { title: "Yanıt yarıda kalırsa", text: "Bir Gemini yanıtı yarıda kalırsa “Tekrar dene” veya “Devam et” seçeneğini kullanabilirsiniz." },
+        ],
+        more: ["Sohbet mesajlarındaki “Model seç” düğmesi model listesini yeniden açıyor."],
+      },
+      vi: {
+        title: "Hướng dẫn rõ hơn khi dùng Gemini",
+        summary: "Khi Gemini dừng lại hoặc không trả lời được, cuộc trò chuyện cho bạn biết cần làm gì.",
+        highlights: [
+          { title: "Xác minh với Google", text: "Nếu Google muốn bạn xác minh tài khoản trước khi Gemini có thể trả lời, cuộc trò chuyện sẽ cho biết và có nút mở trang đó." },
+          { title: "Khi câu trả lời bị dừng", text: "Nếu câu trả lời của Gemini dừng giữa chừng, bạn có thể chọn “Thử lại” hoặc “Tiếp tục”." },
+        ],
+        more: ["“Chọn mô hình” trong tin nhắn trò chuyện lại mở được danh sách mô hình."],
+      },
+      th: {
+        title: "คำแนะนำเรื่อง Gemini ที่ชัดเจนขึ้น",
+        summary: "เมื่อ Gemini หยุดหรือตอบไม่ได้ แชตจะบอกว่าคุณทำอะไรต่อได้",
+        highlights: [
+          { title: "ยืนยันกับ Google", text: "หาก Google ต้องการให้คุณยืนยันบัญชีก่อนที่ Gemini จะตอบได้ แชตจะแจ้งให้ทราบและมีปุ่มสำหรับเปิดหน้านั้น" },
+          { title: "เมื่อคำตอบหยุดกลางคัน", text: "หากคำตอบของ Gemini หยุดกลางคัน คุณเลือก “ลองอีกครั้ง” หรือ “ดำเนินการต่อ” ได้" },
+        ],
+        more: ["“เลือกโมเดล” ในข้อความแชตเปิดรายการโมเดลได้อีกครั้ง"],
+      },
+      sv: {
+        title: "Tydligare hjälp med Gemini",
+        summary: "När Gemini stannar eller inte kan svara visar chatten vad du kan göra.",
+        highlights: [
+          { title: "Verifiera hos Google", text: "Om Google vill att du verifierar ditt konto innan Gemini kan svara säger chatten det och har en knapp som öppnar sidan." },
+          { title: "När ett svar stannar", text: "Om ett svar från Gemini stannar halvvägs kan du välja ”Försök igen” eller ”Fortsätt”." },
+        ],
+        more: ["”Välj modell” i chattmeddelanden öppnar listan med modeller igen."],
+      },
+      da: {
+        title: "Tydeligere hjælp med Gemini",
+        summary: "Når Gemini stopper eller ikke kan svare, viser chatten, hvad du kan gøre.",
+        highlights: [
+          { title: "Bekræft hos Google", text: "Hvis Google vil have dig til at bekræfte din konto, før Gemini kan svare, siger chatten det og har en knap, der åbner siden." },
+          { title: "Når et svar stopper", text: "Hvis et svar fra Gemini stopper undervejs, kan du vælge »Prøv igen« eller »Fortsæt«." },
+        ],
+        more: ["»Vælg model« i chatbeskeder åbner igen listen over modeller."],
+      },
+      nb: {
+        title: "Tydeligere hjelp med Gemini",
+        summary: "Når Gemini stopper eller ikke kan svare, viser chatten hva du kan gjøre.",
+        highlights: [
+          { title: "Bekreft hos Google", text: "Hvis Google vil at du skal bekrefte kontoen din før Gemini kan svare, sier chatten det og har en knapp som åpner siden." },
+          { title: "Når et svar stopper", text: "Hvis et svar fra Gemini stopper underveis, kan du velge «Prøv igjen» eller «Fortsett»." },
+        ],
+        more: ["«Velg modell» i chatmeldinger åpner listen over modeller igjen."],
+      },
+      fi: {
+        title: "Selkeämpää apua Geminin kanssa",
+        summary: "Kun Gemini pysähtyy tai ei voi vastata, keskustelu näyttää, mitä voit tehdä.",
+        highlights: [
+          { title: "Vahvista Googlessa", text: "Jos Google pyytää sinua vahvistamaan tilisi ennen kuin Gemini voi vastata, keskustelu kertoo siitä ja näyttää painikkeen, joka avaa sivun." },
+          { title: "Kun vastaus katkeaa", text: "Jos Geminin vastaus katkeaa kesken, voit valita ”Yritä uudelleen” tai ”Jatka”." },
+        ],
+        more: ["Keskustelun viesteissä oleva ”Valitse malli” avaa taas malliluettelon."],
+      },
+      cs: {
+        title: "Jasnější pomoc s Gemini",
+        summary: "Když se Gemini zastaví nebo nemůže odpovědět, chat vám ukáže, co dělat.",
+        highlights: [
+          { title: "Ověřit u Googlu", text: "Pokud Google chce, abyste ověřili svůj účet, než Gemini odpoví, chat vám to řekne a zobrazí tlačítko, které stránku otevře." },
+          { title: "Když se odpověď zastaví", text: "Pokud se odpověď Gemini zastaví v půlce, můžete zvolit „Zkusit znovu“ nebo „Pokračovat“." },
+        ],
+        more: ["„Vybrat model“ ve zprávách v chatu znovu otevírá seznam modelů."],
+      },
+      hu: {
+        title: "Érthetőbb segítség a Geminihez",
+        summary: "Ha a Gemini leáll, vagy nem tud válaszolni, a csevegés megmutatja, mit tehetsz.",
+        highlights: [
+          { title: "Igazolás a Google-nál", text: "Ha a Google a fiókod igazolását kéri, mielőtt a Gemini válaszolhatna, a csevegés ezt jelzi, és egy gombbal megnyithatod az oldalt." },
+          { title: "Ha egy válasz megszakad", text: "Ha a Gemini válasza félbeszakad, választhatod a „Újra” vagy a „Folytatás” lehetőséget." },
+        ],
+        more: ["A csevegés üzeneteiben a „Modell választása” újra megnyitja a modellek listáját."],
+      },
+      ro: {
+        title: "Ajutor mai clar cu Gemini",
+        summary: "Când Gemini se oprește sau nu poate răspunde, chatul îți arată ce poți face.",
+        highlights: [
+          { title: "Verifică la Google", text: "Dacă Google îți cere să îți verifici contul înainte ca Gemini să poată răspunde, chatul îți spune și are un buton care deschide pagina." },
+          { title: "Când un răspuns se oprește", text: "Dacă un răspuns Gemini se oprește la jumătate, poți alege „Încearcă din nou” sau „Continuă”." },
+        ],
+        more: ["„Alege modelul” din mesajele din chat deschide din nou lista de modele."],
+      },
+      el: {
+        title: "Πιο σαφής βοήθεια με το Gemini",
+        summary: "Όταν το Gemini σταματά ή δεν μπορεί να απαντήσει, η συνομιλία σάς δείχνει τι να κάνετε.",
+        highlights: [
+          { title: "Επαλήθευση στην Google", text: "Αν η Google ζητά να επαληθεύσετε τον λογαριασμό σας πριν μπορέσει να απαντήσει το Gemini, η συνομιλία σάς το λέει και έχει ένα κουμπί που ανοίγει τη σελίδα." },
+          { title: "Όταν μια απάντηση σταματά", text: "Αν μια απάντηση του Gemini σταματήσει στη μέση, μπορείτε να επιλέξετε «Δοκιμάστε ξανά» ή «Συνέχεια»." },
+        ],
+        more: ["Το «Επιλογή μοντέλου» στα μηνύματα της συνομιλίας ανοίγει ξανά τη λίστα μοντέλων."],
+      },
+    },
+  },
+  {
+    date: "2026-12-22",
     at: "2026-12-22T15:39:16.000Z",
     release: 126,
     title: "Pictures in replies, and Apps to use together",
