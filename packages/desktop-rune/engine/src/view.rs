@@ -575,14 +575,20 @@ pub fn handlers(mut e: El, n: u32, p: &Props, is_input: bool) -> El {
             "drag" if p.stage_drag.as_deref() == Some("close") => {
                 e.on_drag(move |_s: &mut Win, d: &mut rune::Drag, _tx: &mut Tx| crate::windows::stage_close_drag(d.phase, d.dx, d.dy, d.cancelled()))
             }
-            "drag" => e.on_drag(move |_s: &mut Win, d: &mut rune::Drag, tx: &mut Tx| {
-                let phase = match d.phase {
-                    rune::Phase::Down => "start",
-                    rune::Phase::Move => "move",
-                    rune::Phase::Up => "end",
-                };
-                element_event(n, "drag", json!({ "phase": phase, "dx": d.dx, "dy": d.dy, "x": d.x, "y": d.y }), Some(tx))
-            }),
+            "drag" => {
+                let separator = p.role.as_deref() == Some("separator");
+                e.on_drag(move |s: &mut Win, d: &mut rune::Drag, tx: &mut Tx| {
+                    if separator {
+                        crate::windows::note_split_drag(s.node, d.phase);
+                    }
+                    let phase = match d.phase {
+                        rune::Phase::Down => "start",
+                        rune::Phase::Move => "move",
+                        rune::Phase::Up => "end",
+                    };
+                    element_event(n, "drag", json!({ "phase": phase, "dx": d.dx, "dy": d.dy, "x": d.x, "y": d.y }), Some(tx))
+                })
+            },
             _ => e,
         };
     }

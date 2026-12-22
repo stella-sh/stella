@@ -40,7 +40,8 @@ use serde_json::{Value, json};
 use stella_htmlpage::{Button, Embed, Input, Open, PageHost, PageState, WheelKind, WheelPhase};
 
 use crate::engine::Engine;
-use crate::props::{Kind, Props};
+use crate::props::{Kind, Props, Size};
+use crate::tree::Tree;
 use crate::windows::Win;
 
 struct Slot {
@@ -53,6 +54,11 @@ struct Slot {
     #[cfg(feature = "hermes")]
     may_draw_gpu: bool,
     size: (u32, u32, f32),
+    dark: bool,
+    last_rect_pt: Option<[f32; 2]>,
+    width_ancestor: Option<(u32, f32)>,
+    height_ancestor: Option<(u32, f32)>,
+    pending_resize: Option<(u32, u32)>,
     /// The document and where it resolves its links, until it opens.
     doc: Option<(String, Option<String>, bool)>,
     /// An offline App's one-shot document request, scoped to this element and this opening of the page.
@@ -115,6 +121,7 @@ impl Slot {
         { self.display = Arc::default(); }
         self.told = None;
         self.seen = false;
+        self.pending_resize = None;
         fail_requests(n);
     }
 
@@ -485,6 +492,11 @@ impl Slot {
             #[cfg(feature = "hermes")]
             may_draw_gpu: false,
             size: (0, 0, 1.0),
+            dark: false,
+            last_rect_pt: None,
+            width_ancestor: None,
+            height_ancestor: None,
+            pending_resize: None,
             doc: None,
             offline: false,
             game: false,
@@ -580,6 +592,93 @@ fn press(n: u32, tx: &mut Tx) {
     }
 }
 
+fn find_size_ancestors(tree: &Tree, mut id: u32) -> (Option<(u32, f32)>, Option<(u32, f32)>) {
+    let mut w_anc = None;
+    let mut h_anc = None;
+    for _ in 0..4096 {
+        let Some(node) = tree.get(id) else { break };
+        if id == 0 || node.kind == Kind::Window {
+            break;
+        }
+        if w_anc.is_none()
+            && let Some(Size::Pt(w)) = node.props.w
+        {
+            w_anc = Some((id, w));
+        }
+        if h_anc.is_none()
+            && let Some(Size::Pt(h)) = node.props.h
+        {
+            h_anc = Some((id, h));
+        }
+        if w_anc.is_some() && h_anc.is_some() {
+            break;
+        }
+        id = node.parent;
+    }
+    (w_anc, h_anc)
+}
+
+/// Kicks off background rasterization as soon as a UI commit mutates an ancestor's explicit
+/// size, before Rune builds and lays out the frame, so the new tiles can land in the same frame.
+pub fn pre_resize() {
+    PAGES.with(|m| {
+        let mut pages = m.borrow_mut();
+        if pages.is_empty() {
+            return;
+        }
+        crate::engine::read(|eng| {
+            for slot in pages.values_mut() {
+                let Some(host) = &slot.host else { continue };
+                if !slot.on_screen || !slot.drawn || !slot.window_shown {
+                    continue;
+                }
+                let Some(mut last_pt) = slot.last_rect_pt else { continue };
+                let Some(window) = slot.window else { continue };
+                let mut dw = 0.0f32;
+                let mut dh = 0.0f32;
+                let mut changed = false;
+                if let Some((anc, old_w)) = slot.width_ancestor
+                    && let Some(Size::Pt(new_w)) = eng.tree.get(anc).and_then(|n| n.props.w.as_ref())
+                    && (*new_w - old_w).abs() > 0.01
+                {
+                    dw = *new_w - old_w;
+                    slot.width_ancestor = Some((anc, *new_w));
+                    changed = true;
+                }
+                if let Some((anc, old_h)) = slot.height_ancestor
+                    && let Some(Size::Pt(new_h)) = eng.tree.get(anc).and_then(|n| n.props.h.as_ref())
+                    && (*new_h - old_h).abs() > 0.01
+                {
+                    dh = *new_h - old_h;
+                    slot.height_ancestor = Some((anc, *new_h));
+                    changed = true;
+                }
+                if !changed {
+                    continue;
+                }
+                last_pt[0] = (last_pt[0] + dw).max(1.0);
+                last_pt[1] = (last_pt[1] + dh).max(1.0);
+                let scale = eng
+                    .windows
+                    .get(&window)
+                    .and_then(|w| w.handle.as_ref()?.scale())
+                    .map(|k| k as f32)
+                    .unwrap_or(slot.size.2);
+                let pred_w = (last_pt[0] * scale).round().max(1.0) as u32;
+                let pred_h = (last_pt[1] * scale).round().max(1.0) as u32;
+                slot.last_rect_pt = Some(last_pt);
+                if slot.size == (pred_w, pred_h, scale) {
+                    continue;
+                }
+                slot.size = (pred_w, pred_h, scale);
+                slot.pending_resize = Some((pred_w, pred_h));
+                host.resize(pred_w, pred_h, scale, slot.dark);
+                slot.settle();
+            }
+        });
+    });
+}
+
 pub fn build(_eng: &Engine, n: u32, p: &Props, game: bool) -> El {
     let focus_key = crate::view::rune_key(n, p);
     let source = if game { p.game_source.as_deref() } else { p.html.as_deref() }.unwrap_or_default();
@@ -599,6 +698,7 @@ pub fn build(_eng: &Engine, n: u32, p: &Props, game: bool) -> El {
             slot.settle();
             slot.tell(Instant::now());
         }
+        slot.dark = dark;
         if slot.key != k || slot.offline != offline || slot.game != game {
             // A page re-opened for new html, url or dark starts with nothing queued; the first open keeps what was
             // posted before it.
@@ -637,17 +737,24 @@ pub fn build(_eng: &Engine, n: u32, p: &Props, game: bool) -> El {
         page.child(layer)
     } else {page};
     let page = page.on_layout_tx(move |s: &mut Win, r: [f32; 4], _tx: &mut Tx| {
-            let scale = crate::engine::read(|e| e.windows.get(&s.node).and_then(|w| w.handle.as_ref()?.scale())).unwrap_or(1.0) as f32;
+            let (scale, width_ancestor, height_ancestor) = crate::engine::read(|e| {
+                let scale = e.windows.get(&s.node).and_then(|w| w.handle.as_ref()?.scale()).unwrap_or(1.0) as f32;
+                let (w_anc, h_anc) = find_size_ancestors(&e.tree, n);
+                (scale, w_anc, h_anc)
+            });
             let (w, h) = ((r[2] * scale).round().max(1.0) as u32, (r[3] * scale).round().max(1.0) as u32);
             with_slot(n, |slot| {
                 slot.window = Some(s.node);
+                slot.last_rect_pt = Some([r[2], r[3]]);
+                slot.width_ancestor = width_ancestor;
+                slot.height_ancestor = height_ancestor;
                 if slot.size == (w, h, scale) {
                     return;
                 }
                 slot.size = (w, h, scale);
                 match &slot.host {
                     Some(host) => {
-                        host.resize(w, h, scale, false);
+                        host.resize(w, h, scale, slot.dark);
                         slot.settle();
                     }
                     None if !slot.refused => open(n, slot),
