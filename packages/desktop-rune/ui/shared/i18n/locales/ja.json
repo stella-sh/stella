@@ -54,17 +54,16 @@
       "activityPill": {
         "idle": "アクティビティ",
         "longCall": "1つの手順で{minutes}分",
+        "needYou": {
+          "other": "要対応 {count}件"
+        },
         "openActivity": "{label} — アクティビティを開く",
         "statusCanceled": "停止しました",
         "statusDone": "完了しました",
         "statusError": "完了できませんでした",
         "statusRunning": "タスクを実行中",
-        "statusWaiting": "待機中",
         "tasksInProgress": {
-          "other": "{count} 件のタスクを実行中"
-        },
-        "tasksPaused": {
-          "other": "{count} 件のタスクを一時停止中"
+          "other": "{count}件が作業中"
         }
       },
       "addMenu": {
@@ -1775,6 +1774,11 @@
       "geminiLogin": {
         "title": "このコンピュータでは Gemini からサインアウトしています",
         "description": "アカウントメニューから Google でサインインするか、別のモデルを選んでください。"
+      },
+      "geminiVerify": {
+        "title": "Google がアカウントの確認を求めています",
+        "description": "ブラウザで Google アカウントを確認すると、Gemini が回答できるようになります。その後、もう一度メッセージを送信してください。",
+        "action": "Google で確認"
       },
       "providerUsageLimit": {
         "title": "モデルプロバイダの上限に達しました",
@@ -4974,6 +4978,18 @@
         "restoreFailed": "このバージョンを復元できませんでした"
       },
       "viewShare": {
+        "useTogether": "一緒に使う",
+        "useTogetherHint": "全員が同じものを見て変更します",
+        "sendCopy": "コピーを送る",
+        "sendCopyHint": "相手には専用のコピーが届き、あなたのものは変わりません",
+        "togetherRefused": "このアプリでは使えません。あなたのファイルやStellaを使うためです",
+        "you": "あなた",
+        "owner": "オーナー",
+        "guest": "ゲスト {n}",
+        "addName": "名前を追加",
+        "reconnecting": "再接続中です。変更は保持されています。",
+        "togetherEnded": "このアプリはもう共有されていません",
+        "togetherFull": "現在、参加者が多すぎます。後でもう一度お試しください。",
         "notSynced": "このビューはまだアカウントに届いていません。少ししてからもう一度お試しください。",
         "madeWithStella": "Stella で作成",
         "openInStella": "Stellaで開く",
@@ -5030,6 +5046,7 @@
         "workspace": "ワークスペース",
         "shrinkToWindow": "フローティングウィンドウに縮小",
         "closeEsc": "閉じる (Esc)",
+        "resizePanel": "パネルのサイズを変更",
         "saved": "保存しました",
         "saveFailed": "保存できませんでした",
         "copied": "コピーしました",
@@ -5045,7 +5062,17 @@
         "nextPage": "次のページ",
         "pages": "ページ",
         "page": "{number} ページ",
-        "pageDetail": "p.{page}"
+        "pageDetail": "p.{page}",
+        "find": "PDF内を検索",
+        "fitWidth": "幅に合わせる",
+        "matches": "{current} / {total}",
+        "previousMatch": "前の一致",
+        "nextMatch": "次の一致",
+        "locked": "このPDFはロックされています",
+        "password": "パスワード",
+        "wrongPassword": "パスワードが正しくありません",
+        "pageFailed": "このページは表示できません",
+        "reading": "{name}、{page} / {total}ページ"
       },
       "viewKit": {
         "trendFromTo": "{from} から {to} への推移",
@@ -5154,6 +5181,22 @@
         "failed": "失敗",
         "stopped": "停止"
       },
+      "task": {
+        "andMore": {
+          "other": "{name}ほか{count}件"
+        },
+        "checksAt": "{time}に再確認",
+        "checksOn": "{day} {time}に再確認",
+        "checksSoon": "まもなく再確認",
+        "checksTomorrow": "明日{time}に再確認",
+        "needsAnswer": "あなたの回答が必要です",
+        "needsDetails": "あなたからの情報が必要です",
+        "runningCommand": "コマンドを実行中",
+        "sleeping": "待機中",
+        "waitingForHelper": "ヘルパーを待っています",
+        "watchingFor": "{name}を監視中",
+        "working": "作業中"
+      },
       "taskFallback": "タスク",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5168,10 +5211,10 @@
       "nothingInProgress": "現在実行中のものはありません",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "一時停止中 · {computer} の電源がオフ",
-        "computerOff": "一時停止中 · 実行先のコンピュータの電源がオフ",
-        "usageLimit": "一時停止中 · 利用上限に到達",
-        "signIn": "一時停止中 · サインインが必要"
+        "computerOffNamed": "{computer} の電源がオフ",
+        "computerOff": "実行先のコンピュータの電源がオフ",
+        "usageLimit": "利用上限に到達",
+        "signIn": "サインインが必要"
       }
     },
     "notifications": {
@@ -6922,6 +6965,8 @@
       "stoppingAHelper": "ヘルパーを停止中",
       "lookingAtStella": "Stella の画面を見ています",
       "waitingForYou": "あなたを待っています",
+      "askingAQuestion": "質問しています",
+      "askingForDetails": "詳細を確認しています",
       "fillingInASavedValue": "保存済みの値を入力中",
       "movingToAnotherComputer": "別のコンピュータへ移動中",
       "findingATool": "ツールを探しています",

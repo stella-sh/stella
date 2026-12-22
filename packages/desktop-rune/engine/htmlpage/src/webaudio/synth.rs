@@ -549,15 +549,15 @@ impl Node {
         n: usize,
         listener: &[[f64; 9]],
         tracks: &mut [super::Track],
-    ) -> bool {
+    ) {
         let p = &mut self.params;
         let mut stereo = self.stereo;
         if let Effect::Media(id) = self.effect {
             self.stereo = true;
-            return tracks
-                .iter_mut()
-                .find(|t| t.id == id)
-                .is_none_or(|t| t.render(self.block[..n].as_flattened_mut()));
+            if let Some(track) = tracks.iter_mut().find(|t| t.id == id) {
+                track.render(self.block[..n].as_flattened_mut());
+            }
+            return;
         }
         for (i, pair) in self.block[..n].iter_mut().enumerate() {
             let now = (frame + i as u64) as f64 / RATE;
@@ -609,7 +609,6 @@ impl Node {
             };
         }
         self.stereo = stereo;
-        true
     }
 }
 pub(super) struct Graph {
@@ -709,7 +708,7 @@ impl Graph {
         self.active = num;
         Ok(())
     }
-    pub fn render(&mut self, frame: u64, output: &mut [f32], tracks: &mut [super::Track]) -> bool {
+    pub fn render(&mut self, frame: u64, output: &mut [f32], tracks: &mut [super::Track]) {
         let n = output.len() / 2;
         let nodes = &mut self.nodes[..self.active];
         let mut listener = [[0.; 9]; FRAMES];
@@ -733,9 +732,7 @@ impl Graph {
         for i in 0..nodes.len() {
             let (before, after) = nodes.split_at_mut(i + 1);
             let node = &mut before[i];
-            if !node.process(frame, n, &listener, tracks) {
-                return false;
-            }
+            node.process(frame, n, &listener, tracks);
             for &to in &node.outputs {
                 let target = if to == 0 {
                     &mut *output
@@ -749,6 +746,5 @@ impl Graph {
                 }
             }
         }
-        true
     }
 }

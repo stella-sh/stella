@@ -4,6 +4,7 @@ import {
   agentStatusOf,
   type AgentStatus,
 } from "./agent-status.js";
+import { isAgentWorking, taskConditionOf, type ConditionAgent, type TaskCondition } from "./task-condition.js";
 import type { AgentThreadSummary } from "./backend/agent-threads.js";
 
 type LedgerAgent = {
@@ -49,21 +50,16 @@ export type TopLevelAgentActivity<T> = {
   task: T;
   status: TaskLifecycleStatus;
   working: boolean;
+  /** What is true of an unfinished task now; a finished one has none. */
+  condition?: TaskCondition;
   paused?: AgentPause;
   helpers: readonly T[];
 };
 
-type ActivityAgent = {
-  id: string;
+type ActivityAgent = ConditionAgent & {
   parentAgentId?: string;
   status: TaskLifecycleStatus;
-  waitingFor?: string;
-  waitingForHelpers?: boolean;
-  paused?: AgentPause;
 };
-
-export const isAgentWorking = (agent: ActivityAgent): boolean =>
-  agent.status === "running" && !agent.waitingFor && !agent.waitingForHelpers && !agent.paused;
 
 export const topLevelAgentActivity = <T extends ActivityAgent>(
   tasks: readonly T[],
@@ -87,14 +83,17 @@ export const topLevelAgentActivity = <T extends ActivityAgent>(
       helpers.push(next);
       pending.push(...(childrenByParent.get(next.id) ?? []));
     }
-    const helperWorking = helpers.some(isAgentWorking);
-    const helperPause = helpers.find((helper) => helper.status === "running" && helper.paused)?.paused;
-    const status: TaskLifecycleStatus =
-      task.status === "completed" && (helperWorking || helperPause) ? "running" : task.status;
-    const working = isAgentWorking(task) || helperWorking;
+    const helperLive = helpers.some((helper) => helper.status === "running" && (isAgentWorking(helper) || helper.paused || helper.need));
+    const status: TaskLifecycleStatus = task.status === "completed" && helperLive ? "running" : task.status;
+    const condition = status === "running" ? taskConditionOf(task, helpers, tasks) : undefined;
+    const working = condition?.group === "working";
     const paused =
-      status === "running" && !working ? (task.paused ?? (task.waitingFor ? undefined : helperPause)) : undefined;
-    return { task, status, working, ...(paused ? { paused } : {}), helpers };
+      condition?.group === "sleeping" && condition.sleep.kind === "paused"
+        ? condition.sleep.pause
+        : condition?.group === "needs-you" && condition.need.kind === "sign-in"
+          ? ({ reason: "sign-in" } as const)
+          : undefined;
+    return { task, status, working, ...(condition ? { condition } : {}), ...(paused ? { paused } : {}), helpers };
   });
 };
 

@@ -54,21 +54,20 @@
       "activityPill": {
         "idle": "פעילות",
         "longCall": "{minutes} דק׳ בשלב אחד",
+        "needYou": {
+          "one": "{count} מחכה לך",
+          "other": "{count} מחכים לך",
+          "two": "{count} מחכים לך"
+        },
         "openActivity": "{label} — פתח פעילות",
         "statusCanceled": "הופסק",
         "statusDone": "הסתיים",
         "statusError": "לא ניתן היה לסיים",
         "statusRunning": "משימה בתהליך",
-        "statusWaiting": "ממתין",
         "tasksInProgress": {
-          "one": "משימה {count} בתהליך",
-          "other": "{count} משימות בתהליך",
-          "two": "{count} משימות בתהליך"
-        },
-        "tasksPaused": {
-          "one": "משימה {count} מושהית",
-          "other": "{count} משימות מושהות",
-          "two": "{count} משימות מושהות"
+          "one": "{count} בעבודה",
+          "other": "{count} בעבודה",
+          "two": "{count} בעבודה"
         }
       },
       "addMenu": {
@@ -1805,6 +1804,11 @@
       "geminiLogin": {
         "title": "Gemini מנותק במחשב הזה",
         "description": "התחברו עם Google מתפריט החשבון, או בחרו מודל אחר."
+      },
+      "geminiVerify": {
+        "title": "Google מבקשת שתאמתו את החשבון",
+        "description": "Gemini יוכל לענות אחרי שתאמתו את חשבון Google בדפדפן. לאחר מכן שלחו שוב את ההודעה.",
+        "action": "אימות מול Google"
       },
       "providerUsageLimit": {
         "title": "הגעתם למגבלה של ספק המודל",
@@ -5044,6 +5048,18 @@
         "restoreFailed": "לא ניתן היה לשחזר את הגרסה הזו"
       },
       "viewShare": {
+        "useTogether": "שימוש משותף",
+        "useTogetherHint": "כולם רואים ומשנים את אותו הדבר",
+        "sendCopy": "שליחת עותק",
+        "sendCopyHint": "הם מקבלים עותק משלהם, שלך נשאר כמו שהוא",
+        "togetherRefused": "לא לאפליקציה הזו: היא משתמשת בקבצים שלך או ב-Stella שלך",
+        "you": "את/ה",
+        "owner": "בעלים",
+        "guest": "אורח {n}",
+        "addName": "הוספת שם",
+        "reconnecting": "מתחבר מחדש. השינויים שלך נשמרים.",
+        "togetherEnded": "האפליקציה הזו כבר לא משותפת",
+        "togetherFull": "יש כאן יותר מדי אנשים כרגע. אפשר לנסות מאוחר יותר.",
         "notSynced": "התצוגה הזו עדיין לא הגיעה לחשבון שלך. אפשר לנסות שוב בעוד רגע.",
         "madeWithStella": "נוצר עם Stella",
         "openInStella": "פתיחה ב-Stella",
@@ -5112,6 +5128,7 @@
         "workspace": "סביבת העבודה",
         "shrinkToWindow": "כיווץ לחלון צף",
         "closeEsc": "סגירה (Esc)",
+        "resizePanel": "שינוי גודל החלונית",
         "saved": "נשמר",
         "saveFailed": "לא ניתן היה לשמור",
         "copied": "הועתק",
@@ -5127,7 +5144,17 @@
         "nextPage": "העמוד הבא",
         "pages": "עמודים",
         "page": "עמוד {number}",
-        "pageDetail": "עמ׳ {page}"
+        "pageDetail": "עמ׳ {page}",
+        "find": "חיפוש ב-PDF",
+        "fitWidth": "התאמה לרוחב",
+        "matches": "{current} מתוך {total}",
+        "previousMatch": "התוצאה הקודמת",
+        "nextMatch": "התוצאה הבאה",
+        "locked": "קובץ ה-PDF הזה נעול",
+        "password": "סיסמה",
+        "wrongPassword": "הסיסמה שגויה",
+        "pageFailed": "אי אפשר להציג את העמוד הזה",
+        "reading": "{name}, עמוד {page} מתוך {total}"
       },
       "viewKit": {
         "trendFromTo": "מגמה מ-{from} עד {to}",
@@ -5240,6 +5267,24 @@
         "failed": "נכשלה",
         "stopped": "הופסקה"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} ועוד {count}",
+          "other": "{name} ועוד {count}",
+          "two": "{name} ועוד {count}"
+        },
+        "checksAt": "בודק שוב בשעה {time}",
+        "checksOn": "בודק שוב ב{day} בשעה {time}",
+        "checksSoon": "בודק שוב בקרוב",
+        "checksTomorrow": "בודק שוב מחר בשעה {time}",
+        "needsAnswer": "צריך את התשובה שלך",
+        "needsDetails": "צריך ממך פרטים",
+        "runningCommand": "מריץ פקודה",
+        "sleeping": "במנוחה",
+        "waitingForHelper": "ממתין לעוזר שלו",
+        "watchingFor": "עוקב אחרי {name}",
+        "working": "בעבודה"
+      },
       "taskFallback": "משימה",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5254,10 +5299,10 @@
       "nothingInProgress": "אין כרגע שום דבר בתהליך",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "מושהית · {computer} כבוי",
-        "computerOff": "מושהית · המחשב שלה כבוי",
-        "usageLimit": "מושהית · הגעתם למגבלת השימוש",
-        "signIn": "מושהית · נדרשת התחברות"
+        "computerOffNamed": "{computer} כבוי",
+        "computerOff": "המחשב שלה כבוי",
+        "usageLimit": "הגעתם למגבלת השימוש",
+        "signIn": "נדרשת התחברות"
       }
     },
     "notifications": {
@@ -7104,6 +7149,8 @@
       "stoppingAHelper": "עוצרת עוזר",
       "lookingAtStella": "מסתכלת על Stella",
       "waitingForYou": "ממתינה לך",
+      "askingAQuestion": "שואלת שאלה",
+      "askingForDetails": "מבקשת פרטים",
       "fillingInASavedValue": "ממלאת ערך שמור",
       "movingToAnotherComputer": "עוברת למחשב אחר",
       "findingATool": "מחפשת כלי",

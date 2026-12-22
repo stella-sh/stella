@@ -2,11 +2,13 @@
 //! a --source checkout (tests and development), and the bun / stella-engine runtimes a slot pins.
 use crate::ffi::{self, SarStatement};
 use crate::paths::Paths;
+use crate::setup::file_error;
 use crate::util::{self, short};
 use crate::{log, Ctx};
 use serde_json::Value;
 use std::ffi::CString;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -74,7 +76,7 @@ pub fn download_verified(url: &str, dest: &Path, sha256: &str) -> Result<(), Str
     let partial = PathBuf::from(format!("{}.download", dest.display()));
     // A previous process may have been interrupted before opening/truncating the output.
     match fs::remove_file(&partial) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.to_string()),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(file_error("download-clear", &e)),
         _ => {}
     }
     if let Err(e) = fetch_to(url, &partial, true) {
@@ -86,17 +88,114 @@ pub fn download_verified(url: &str, dest: &Path, sha256: &str) -> Result<(), Str
         let _ = fs::remove_file(&partial);
         return Err(format!("checksum mismatch for {url}: expected {sha256}, got {actual}"));
     }
-    fs::rename(&partial, dest).map_err(|e| e.to_string())
+    move_into_place(&partial, dest).map_err(|e| {
+        let _ = fs::remove_file(&partial);
+        file_error("download-rename", &e)
+    })
+}
+
+/// How long a move waits for whatever holds the files (an antivirus scan of what was just written, an indexer).
+const MOVE_WAIT_SECONDS: f64 = 15.0;
+
+/// A rename that waits while Windows refuses it because something else has the file, or anything in the folder, open.
+fn move_into_place(from: &Path, to: &Path) -> io::Result<()> {
+    let start = util::monotonic();
+    let mut wait = 50;
+    loop {
+        match fs::rename(from, to) {
+            Err(e) if crate::platform::held_elsewhere(&e) && util::monotonic() - start < MOVE_WAIT_SECONDS => {
+                if wait == 50 {
+                    log!("install: {} can't be moved into place yet ({e}); trying again", from.display());
+                }
+                util::sleep_ms(wait);
+                wait = (wait * 2).min(1000);
+            }
+            r => return r,
+        }
+    }
+}
+
+/// Removes a folder (or file), waiting a little for whatever holds something in it; Err when it is still there.
+fn clear_path(path: &Path) -> io::Result<()> {
+    let start = util::monotonic();
+    loop {
+        let r = match fs::symlink_metadata(path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => Err(e),
+            Ok(m) if m.is_dir() && !crate::platform::is_link(path) => fs::remove_dir_all(path),
+            Ok(_) => fs::remove_file(path).or_else(|_| fs::remove_dir(path)),
+        };
+        if let Err(e) = r {
+            if util::monotonic() - start > 3.0 {
+                return Err(e);
+            }
+            util::sleep_ms(200);
+        }
+    }
+}
+
+/// Removes everything in a folder that can be removed: a file something else holds open doesn't keep the rest of an
+/// unpacked release (over 250 MB) on the disk.
+fn remove_what_goes(path: &Path) {
+    if path.is_dir() && !crate::platform::is_link(path) {
+        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+            remove_what_goes(&entry.path());
+        }
+        let _ = fs::remove_dir(path);
+    } else {
+        util::remove_tree(path);
+    }
+}
+
+/// Downloads and staging folders an earlier try left in releases/: ".download-…-<pid>.tar.gz(.download)" and
+/// ".staging-…-<pid>", as this launcher and release-bundle-fetcher.ts name them. Only a process that is gone, or this
+/// one (which stages one release at a time), has left them behind.
+fn sweep_leftovers(releases: &Path) {
+    let Ok(dir) = fs::read_dir(releases) else { return };
+    for e in dir.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.starts_with(".staging-") && !name.starts_with(".download-") {
+            continue;
+        }
+        let Some(pid) = name.trim_end_matches(".download").trim_end_matches(".tar.gz").rsplit('-').next().and_then(|p| p.parse::<u32>().ok()) else { continue };
+        if pid == std::process::id() || !crate::platform::pid_alive(pid) {
+            remove_what_goes(&e.path());
+        }
+    }
+}
+
+/// Windows moves no folder while a file in it is open, but such a file can often still be read: the release is copied
+/// into place instead. The file slot_ok looks for goes last, under its name only once whole, so a copy that stopped
+/// half-way is never taken for a release.
+fn copy_release(staging: &Path, dest: &Path) -> io::Result<()> {
+    fn copy_tree(from: &Path, to: &Path, last: &Path) -> io::Result<()> {
+        fs::create_dir_all(to)?;
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            let (src, dst) = (entry.path(), to.join(entry.file_name()));
+            if entry.file_type()?.is_dir() {
+                copy_tree(&src, &dst, last)?;
+            } else if src != last {
+                fs::copy(&src, &dst)?;
+            }
+        }
+        Ok(())
+    }
+    let (first, last) = (crate::slots::host_entry(staging), crate::slots::host_entry(dest));
+    copy_tree(staging, dest, &first)?;
+    let partial = PathBuf::from(format!("{}.partial", last.display()));
+    fs::copy(&first, &partial)?;
+    move_into_place(&partial, &last)
 }
 
 pub fn extract_tar_gz(archive: &Path, dir: &Path) -> Result<(), String> {
-    let f = fs::File::open(archive).map_err(|e| e.to_string())?;
+    let f = fs::File::open(archive).map_err(|e| file_error("unpack", &e))?;
     let mut t = tar::Archive::new(flate2::read::GzDecoder::new(f));
     t.set_preserve_permissions(true);
     t.set_overwrite(true);
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(dir).map_err(|e| file_error("create-folder", &e))?;
     for entry in t.entries().map_err(|e| e.to_string())? {
-        let mut e = entry.map_err(|e| e.to_string())?;
+        let mut e = entry.map_err(|e| file_error("unpack", &e))?;
         let p = e.path().map_err(|e| e.to_string())?.to_path_buf();
         if p.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_))) {
             return Err(format!("the archive names {} outside its folder", p.display()));
@@ -104,21 +203,24 @@ pub fn extract_tar_gz(archive: &Path, dir: &Path) -> Result<(), String> {
         if cfg!(windows) && e.header().entry_type().is_symlink() {
             continue; // made as junctions from the release marker's links
         }
-        e.unpack_in(dir).map_err(|err| format!("{}: {err}", p.display()))?;
+        e.unpack_in(dir).map_err(|err| format!("{}: {}", p.display(), file_error("unpack", &err)))?;
     }
     Ok(())
 }
 
 pub fn extract_zip_member(archive: &Path, member: &str, dest: &Path) -> Result<(), String> {
-    let f = fs::File::open(archive).map_err(|e| e.to_string())?;
+    let f = fs::File::open(archive).map_err(|e| file_error("unpack", &e))?;
     let mut z = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
     let mut m = z.by_name(member).map_err(|_| format!("the archive has no {member}"))?;
     let tmp = PathBuf::from(format!("{}.partial", dest.display()));
-    let mut out = fs::File::create(&tmp).map_err(|e| e.to_string())?;
-    std::io::copy(&mut m, &mut out).map_err(|e| e.to_string())?;
+    let mut out = fs::File::create(&tmp).map_err(|e| file_error("unpack", &e))?;
+    std::io::copy(&mut m, &mut out).map_err(|e| file_error("unpack", &e))?;
     drop(out);
     crate::platform::set_executable(&tmp);
-    fs::rename(&tmp, dest).map_err(|e| e.to_string())
+    move_into_place(&tmp, dest).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        file_error("final-rename", &e)
+    })
 }
 
 pub fn extract_zip_all(archive: &Path, dir: &Path) -> Result<(), String> {
@@ -168,7 +270,7 @@ pub fn ensure_bun(ctx: &Ctx, slot: &Path) -> Result<PathBuf, String> {
         return Ok(bin);
     }
     log!("install: downloading bun {version} ({key})");
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| file_error("create-folder", &e))?;
     let zip = ctx.paths.runtimes().join(format!(".bun-{version}.zip"));
     download_verified(url, &zip, sha)?;
     let r = extract_zip_member(&zip, member, &bin);
@@ -219,7 +321,7 @@ pub fn ensure_engine(ctx: &Ctx, slot: &Path) -> Result<(PathBuf, String), String
         util::remove_tree(&dir);
     }
     log!("install: downloading stella-engine {version} from {url}");
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| file_error("create-folder", &e))?;
     let zip = ctx.paths.runtimes().join(format!(".stella-engine-{version}.download.zip"));
     download_verified(url, &zip, sha)?;
     let r = if let Some(app) = app {
@@ -413,6 +515,26 @@ pub fn commit_floor(paths: &Paths, p: &Published) -> Result<(), String> {
     Ok(())
 }
 
+/// The unpacked bundle becomes releases/<commit>: moved there, or copied when Windows won't have it moved.
+fn place_release(staging: &Path, dest: &Path) -> Result<(), String> {
+    if !crate::slots::slot_ok(staging) {
+        return Err("the bundle holds no packages/desktop-rune/host/main.tsx".into());
+    }
+    clear_path(dest).map_err(|e| file_error("remove-old", &e))?;
+    let Err(e) = move_into_place(staging, dest) else { return Ok(()) };
+    if crate::platform::held_elsewhere(&e) {
+        log!("install: the release still can't be moved into place ({e}); copying it");
+        match copy_release(staging, dest) {
+            Ok(_) => return Ok(()),
+            Err(copy) => {
+                log!("install: the release couldn't be copied either: {copy}");
+                let _ = clear_path(dest);
+            }
+        }
+    }
+    Err(file_error("final-rename", &e))
+}
+
 /// Unpacks the published bundle into releases/<commit> (atomically: a staging folder renamed into place).
 pub fn stage_release(ctx: &Ctx, p: &Published) -> Result<PathBuf, String> {
     let dest = ctx.paths.releases().join(&p.commit);
@@ -420,21 +542,18 @@ pub fn stage_release(ctx: &Ctx, p: &Published) -> Result<PathBuf, String> {
         link_release(&dest)?;
         return Ok(dest);
     }
-    fs::create_dir_all(ctx.paths.releases()).map_err(|e| e.to_string())?;
+    fs::create_dir_all(ctx.paths.releases()).map_err(|e| file_error("create-folder", &e))?;
+    sweep_leftovers(&ctx.paths.releases());
     let archive = ctx.paths.releases().join(format!(".download-{}-{}.tar.gz", short(&p.commit), std::process::id()));
     log!("install: downloading release {} ({})", short(&p.commit), p.archive_url);
     download_verified(&p.archive_url, &archive, &p.archive_sha)?;
-    let staging = ctx.paths.releases().join(format!(".staging-{}-{}", short(&p.commit), std::process::id()));
-    util::remove_tree(&staging);
+    let staging = ctx.paths.releases().join(format!(".staging-{}-{}-{}", short(&p.commit), util::wall_ms(), std::process::id()));
     let r = extract_tar_gz(&archive, &staging);
     let _ = fs::remove_file(&archive);
+    let r = r.and_then(|_| place_release(&staging, &dest));
+    // Gone already when it was moved; a file still held now goes at the next try.
+    remove_what_goes(&staging);
     r?;
-    if !crate::slots::slot_ok(&staging) {
-        util::remove_tree(&staging);
-        return Err("the bundle holds no packages/desktop-rune/host/main.tsx".into());
-    }
-    util::remove_tree(&dest);
-    fs::rename(&staging, &dest).map_err(|e| e.to_string())?;
     util::fsync_dir(&ctx.paths.releases());
     if let Err(e) = link_release(&dest) {
         util::remove_tree(&dest);

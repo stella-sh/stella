@@ -6783,7 +6783,9 @@ const presentedSummary = (
     ...summary(row, ownerId),
     ...(runsOnDeviceId ? { runsOnDeviceId } : {}),
   };
-  return endedWaiting(row) ? { ...presented, status: "waiting" } : presented;
+  if (endedWaiting(row)) return { ...presented, status: "waiting" };
+  const idle = row.status === "running" ? threadIdleWaitOf(row) : undefined;
+  return idle ? { ...presented, waitingFor: idle.waitingFor, ...(idle.wakers ? { wakers: idle.wakers } : {}) } : presented;
 };
 
 const boundedPage = (ctx: OwnerViewContext, args: AgentThreadViews["agentThreads.forConversation"]["args"]) => {

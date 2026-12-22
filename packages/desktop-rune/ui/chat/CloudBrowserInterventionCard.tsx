@@ -8,6 +8,7 @@ import { useT } from "@/shared/i18n";
 import { showToast, Button, Icon, Icons, type IconData } from "../kit";
 import { APP_TRACKING, derive, fontSize, mixOklch, useTokens, radius } from "../theme";
 import { ReturnFocusWhenGone } from "./composer-focus-return";
+import { composerPadX } from "./Composer";
 
 const publicVerificationUrl = (value: string): string | null => {
   try {
@@ -31,7 +32,6 @@ const displayName = (interaction: CloudBrowserInteractionSummary): string => {
 const deviceCodeDetail = (detail: CloudBrowserInteractionDetail | null | undefined): CloudBrowserDeviceCodeDetail | null => (detail?.kind === "device_code" ? detail : null);
 
 const WRAP_W = 720;
-const NARROW_W = 600;
 
 export function CloudBrowserInterventionCard({ compact = false, conversationId }: { compact?: boolean; conversationId?: string | null }) {
   const t = useT();
@@ -173,7 +173,7 @@ export function CloudBrowserInterventionCard({ compact = false, conversationId }
 
   if (compact) return <col w="full" mb={8}>{card}</col>;
   return (
-    <row w="full" justify="center" px={width < NARROW_W ? 8 : 48} mb={10} onSize={(r) => setWidth(r.w)} onFocusWithin={(within) => (focused.current = within)}>
+    <row w="full" justify="center" px={composerPadX(width)} mb={10} onSize={(r) => setWidth(r.w)} onFocusWithin={(within) => (focused.current = within)}>
       <ReturnFocusWhenGone within={focused} />
       {card}
     </row>

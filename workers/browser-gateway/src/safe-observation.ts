@@ -14,7 +14,10 @@ export const sanitizePageUrl = (raw: string): string => {
 
 export const redactVisibleText = (value: string): string =>
   value
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/giu, "[redacted-email]")
+    .replace(
+      /[A-Z0-9._%+-]+(@[A-Z0-9.-]+\.[A-Z]{2,})?/giu,
+      (run, domain) => (domain ? "[redacted-email]" : run),
+    )
     .replace(
       /\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}(?:\.[A-Za-z0-9_-]{10,})?\b/gu,
       "[redacted-token]",
@@ -29,6 +32,8 @@ export const redactVisibleText = (value: string): string =>
     )
     .replace(/\b(?:\+?1[ .-]?)?(?:\d{3}[ .-]?){2}\d{4}\b/gu, "[redacted-phone]")
     .slice(0, 12_000);
+
+export const UNRENDERED_OBSERVATION_SELECTOR = "script,style,template,noscript";
 
 export const SENSITIVE_OBSERVATION_SELECTOR = [
   "input",

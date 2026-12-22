@@ -9,12 +9,15 @@ import {
 import { HEADER_OWNER } from "../../conversation-types.js";
 import type { TurnEventEvent } from "@stella/contracts/turn-plane/owner-events";
 import { sha256Hex } from "../../hash.js";
+import { log } from "../../log.js";
 import { builderServiceSecret, builderServiceSecrets } from "../../secret-rotation.js";
 import { APP_BUILD_ROOT, IN_TOOL_TREE, WORLD_ROOT } from "../../workspace.js";
 import type { OwnerGateRefusalCode } from "../../owner-gate.js";
 import { AgentTurnAuthorityLostError } from "./errors.js";
 import type { Env } from "./env.js";
 import type { TurnRequest } from "./types.js";
+
+export { log };
 
 export const OWNER_EVENT_DEBT_KEY = "ownerEventDebt";
 
@@ -221,21 +224,6 @@ export const withInfrastructureDeadline = async <T>(
         Effect.flatMap(() => Effect.fail(new Error(message))),
       ),
     ),
-  );
-};
-
-export const log = (
-  level: "info" | "error",
-  event: string,
-  fields: Record<string, unknown> = {},
-) => {
-  console[level](
-    JSON.stringify({
-      service: "stella-v2-cloud-builder",
-      event,
-      timestamp: new Date().toISOString(),
-      ...fields,
-    }),
   );
 };
 

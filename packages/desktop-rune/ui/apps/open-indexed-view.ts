@@ -20,12 +20,25 @@ type Followed = {
 };
 const followed = new Map<string, Followed>();
 
+class AccountEpochChangedError extends Error {
+  readonly code = "ACCOUNT_EPOCH_CHANGED";
+  readonly fromEpoch: number;
+  constructor(fromEpoch: number) {
+    super("Account changed while opening view.");
+    this.fromEpoch = fromEpoch;
+  }
+}
+
+const isAccountEpochChanged = (error: unknown): error is AccountEpochChangedError =>
+  error instanceof AccountEpochChangedError ||
+  (typeof error === "object" && error !== null && (error as { code?: unknown }).code === "ACCOUNT_EPOCH_CHANGED");
+
 const resetFollowed = () => {
   for (const [, entry] of followed) {
     try {
       entry.stop();
     } catch {}
-    const err = new Error("Account changed while opening view.");
+    const err = new AccountEpochChangedError(entry.epoch);
     for (const w of entry.waiters.splice(0)) w.reject(err);
   }
   followed.clear();
@@ -46,7 +59,7 @@ const offer = (view: IndexedViewSource) => {
             timestamp: view.updatedAt,
             payload: {
               toolName: "view",
-              details: { filePath: view.filePath, slug: view.slug, title: view.title, source: view.source, kind: indexedViewKind(view), createdAt: view.updatedAt, ...(view.data !== undefined ? { data: view.data } : {}) },
+              details: { indexed: true, filePath: view.filePath, slug: view.slug, title: view.title, source: view.source, kind: indexedViewKind(view), createdAt: view.updatedAt, ...(view.data !== undefined ? { data: view.data } : {}) },
             },
           },
         ],
@@ -135,7 +148,7 @@ const ensureFollow = (id: string, epoch: number): Followed => {
   return entry;
 };
 
-export async function followIndexedView(view: IndexedView): Promise<IndexedViewSource> {
+export async function followIndexedView(view: IndexedView, retriesLeft = 2): Promise<IndexedViewSource> {
   const epoch = readBackendAccountEpoch();
   const entry = ensureFollow(view.id, epoch);
   let latest = entry.latest;
@@ -168,6 +181,9 @@ export async function followIndexedView(view: IndexedView): Promise<IndexedViewS
     } catch (error) {
       // An optimistic open still needs the live source after the waiter times out.
       evictIdleFollowed();
+      if (isAccountEpochChanged(error) && retriesLeft > 0 && (error.fromEpoch === 0 || readBackendAccountEpoch() > error.fromEpoch)) {
+        return followIndexedView(view, retriesLeft - 1);
+      }
       throw error;
     }
   }

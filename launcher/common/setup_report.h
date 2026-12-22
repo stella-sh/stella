@@ -26,7 +26,7 @@ static const char *setup_failure_cause(const char *message) {
     if (setup_report_has(lower, "permission denied") || setup_report_has(lower, "access is denied") ||
         setup_report_has(lower, "access denied") || setup_report_has(lower, "operation not permitted") ||
         setup_report_has(lower, "eacces") || setup_report_has(lower, "eperm") ||
-        setup_report_has(lower, "error 5)") || setup_report_has(lower, "error 32)") ||
+        setup_report_has(lower, "error 5)") || setup_report_has(lower, "error 32)") || setup_report_has(lower, "error 33)") ||
         setup_report_has(lower, "being used by another process") || setup_report_has(lower, "read-only file system"))
         return "access";
     if (setup_report_has(lower, "timed out") || setup_report_has(lower, "timeout") ||

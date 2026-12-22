@@ -1,4 +1,4 @@
-const engineFeatures = (): Set<string> =>
+export const engineFeatures = (): Set<string> =>
   new Set((typeof process !== "undefined" ? (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "") : "").split(/[\s,]+/u).filter(Boolean));
 
 /**

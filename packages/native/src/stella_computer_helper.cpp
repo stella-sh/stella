@@ -2,6 +2,12 @@
 #include <windows.h>
 #include <UIAutomationClient.h>
 #include <dwmapi.h>
+#include <d3d11.h>
+#include <wrl.h>
+#include <wrl/wrappers/corewrappers.h>
+#include <windows.graphics.capture.h>
+#include <Windows.Graphics.Capture.Interop.h>
+#include <windows.graphics.directx.direct3d11.interop.h>
 #include <gdiplus.h>
 #include <objidl.h>
 #include <shellapi.h>
@@ -29,6 +35,8 @@
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "dwmapi.lib")
+#pragma comment(lib, "d3d11.lib")
+#pragma comment(lib, "runtimeobject.lib")
 
 #ifndef PW_RENDERFULLCONTENT
 #define PW_RENDERFULLCONTENT 0x00000002
@@ -37,11 +45,10 @@
 struct ComInit {
     bool ok = false;
     ComInit() {
-        HRESULT hr = CoInitializeEx(NULL, COINIT_MULTITHREADED);
-        ok = SUCCEEDED(hr) || hr == RPC_E_CHANGED_MODE;
+        ok = SUCCEEDED(RoInitialize(RO_INIT_MULTITHREADED));
     }
     ~ComInit() {
-        if (ok) CoUninitialize();
+        if (ok) RoUninitialize();
     }
 };
 
@@ -325,7 +332,7 @@ struct Snapshot {
     std::vector<ElementRecord> elements;
     std::vector<std::string> warnings;
     std::string captureMethod;
-    bool captureOccluded = false;
+    std::string popupState;
     int screenshotWidth = 0;
     int screenshotHeight = 0;
     std::string appInstructions;
@@ -393,20 +400,15 @@ public:
     AgentCursorOverlay(const AgentCursorOverlay&) = delete;
     AgentCursorOverlay& operator=(const AgentCursorOverlay&) = delete;
 
-    bool moveToAndWait(POINT target, HWND targetWindow) {
-        std::unique_lock<std::mutex> lock(mutex_);
-        if (!startupOk_ || stopping_) return false;
+    void moveTo(POINT target, HWND targetWindow) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!startupOk_ || stopping_) return;
         target_ = target;
         targetWindow_ = targetWindow;
         hasTarget_ = true;
         visible_ = true;
-        const unsigned long long request = ++requestGeneration_;
         lastActivity_ = std::chrono::steady_clock::now();
         wake_.notify_all();
-        const bool completed = arrived_.wait_for(lock, std::chrono::seconds(5), [this, request] {
-            return stopping_ || arrivedGeneration_ >= request;
-        });
-        return completed && !stopping_ && arrivedGeneration_ >= request;
     }
 
     void hide() {
@@ -614,10 +616,9 @@ private:
                 const HWND targetWindow = targetWindow_;
                 const double startX = currentX_;
                 const double startY = currentY_;
-                const unsigned long long request = requestGeneration_;
                 hasTarget_ = false;
                 const double distance = std::hypot((double)target.x - startX, (double)target.y - startY);
-                const double duration = std::max(0.25, std::min(0.85, distance / 900.0));
+                const double duration = std::max(0.045, std::min(0.12, distance / 4500.0));
                 const bool useScoot = distance <= 196.0;
                 const double directX = distance > 0.001 ? ((double)target.x - startX) / distance : 0.0;
                 const double directY = distance > 0.001 ? ((double)target.y - startY) / distance : 0.0;
@@ -680,11 +681,9 @@ private:
                 lock.lock();
                 currentX_ = (double)target.x;
                 currentY_ = (double)target.y;
-                arrivedGeneration_ = std::max(arrivedGeneration_, request);
                 wobbleStartedAt_ = std::chrono::steady_clock::now();
                 wobbling_ = true;
                 lastActivity_ = wobbleStartedAt_;
-                arrived_.notify_all();
                 continue;
             }
 
@@ -706,8 +705,9 @@ private:
                                 * envelope * kThinkAmplitudeDegrees;
                         }
                     }
+                    const HWND targetWindow = targetWindow_;
                     lock.unlock();
-                    render(currentX_, currentY_, rotation, targetWindow_);
+                    render(currentX_, currentY_, rotation, targetWindow);
                     lock.lock();
                 }
             }
@@ -729,7 +729,6 @@ private:
     std::mutex mutex_;
     std::condition_variable wake_;
     std::condition_variable started_;
-    std::condition_variable arrived_;
     bool startedReady_ = false;
     bool startupOk_ = false;
     bool stopping_ = false;
@@ -741,8 +740,6 @@ private:
     HWND attachedTargetWindow_ = nullptr;
     std::unique_ptr<Gdiplus::Bitmap> cursorAsset_;
     POINT target_ = {};
-    unsigned long long requestGeneration_ = 0;
-    unsigned long long arrivedGeneration_ = 0;
     double currentX_ = 0;
     double currentY_ = 0;
     std::chrono::steady_clock::time_point lastActivity_ = std::chrono::steady_clock::now();
@@ -1029,16 +1026,19 @@ static WindowProcess resolveApp(IUIAutomation* uia, const std::wstring& query, l
     std::wstring lowerProcessQuery = lowerW(processQuery);
     DWORD pidQuery = (DWORD)_wtoi(normalized.c_str());
 
-    std::vector<WindowProcess> windows = listWindowProcesses(uia);
-    for (const auto& win : windows) {
-        if (pidQuery > 0 && win.pid == pidQuery) return win;
-    }
-    for (const auto& win : windows) {
-        std::wstring name = lowerW(win.processName);
-        std::wstring title = lowerW(win.title);
-        if (name == lowerProcessQuery || name + L".exe" == lowerQuery || title == lowerQuery ||
-            (!lowerQuery.empty() && title.find(lowerQuery) != std::wstring::npos)) {
-            return win;
+    std::vector<WindowProcess> windows = listWindowProcesses();
+    for (int pass = 0; pass < 2; ++pass) {
+        if (pass == 1) appendUiaWindows(uia, windows);
+        for (const auto& win : windows) {
+            if (pidQuery > 0 && win.pid == pidQuery) return win;
+        }
+        for (const auto& win : windows) {
+            std::wstring name = lowerW(win.processName);
+            std::wstring title = lowerW(win.title);
+            if (name == lowerProcessQuery || name + L".exe" == lowerQuery || title == lowerQuery ||
+                (!lowerQuery.empty() && title.find(lowerQuery) != std::wstring::npos)) {
+                return win;
+            }
         }
     }
 
@@ -1180,6 +1180,86 @@ static Frame windowBounds(HWND hwnd, IUIAutomationElement* element) {
     }
     return {};
 }
+
+static bool sameFrame(const Frame& a, const Frame& b) {
+    return a.present && b.present && a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
+}
+
+static HWND popupOwner(HWND hwnd) {
+    HWND owner = GetWindow(hwnd, GW_OWNER);
+    if (!owner && classNameForWindow(hwnd) == L"#32768") {
+        GUITHREADINFO info = {sizeof(info)};
+        if (GetGUIThreadInfo(GetWindowThreadProcessId(hwnd, nullptr), &info)) owner = info.hwndMenuOwner;
+    }
+    return owner ? GetAncestor(owner, GA_ROOT) : nullptr;
+}
+
+struct PopupLayout {
+    HWND root;
+    DWORD pid;
+    std::string key;
+    std::vector<std::pair<HWND, RECT>> windows;
+
+    void add(HWND hwnd) {
+        DWORD pidNow = 0;
+        GetWindowThreadProcessId(hwnd, &pidNow);
+        if (pidNow != pid || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return;
+        DWORD cloaked = 0;
+        RECT rect = {};
+        if ((SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked) ||
+            !GetWindowRect(hwnd, &rect) || IsRectEmpty(&rect)) return;
+        for (const auto& window : windows) if (window.first == hwnd) return;
+        windows.emplace_back(hwnd, rect);
+        key += ";" + std::to_string(hwndValue(hwnd)) + ":" + std::to_string(rect.left) + "," +
+               std::to_string(rect.top) + "," + std::to_string(rect.right) + "," + std::to_string(rect.bottom);
+    }
+
+    static BOOL CALLBACK combo(HWND hwnd, LPARAM context) {
+        // A ComboLBox is a desktop child, not an owned top-level window.
+        if (classNameForWindow(hwnd) != L"ComboBox") return TRUE;
+        COMBOBOXINFO info = {sizeof(info)};
+        if (GetComboBoxInfo(hwnd, &info) && info.hwndList && !IsChild(hwnd, info.hwndList)) {
+            reinterpret_cast<PopupLayout*>(context)->add(info.hwndList);
+        }
+        return TRUE;
+    }
+
+    static BOOL CALLBACK visit(HWND hwnd, LPARAM context) {
+        auto& layout = *reinterpret_cast<PopupLayout*>(context);
+        if (hwnd == layout.root) return FALSE;
+        DWORD pid = 0;
+        GetWindowThreadProcessId(hwnd, &pid);
+        if (pid != layout.pid || !IsWindowVisible(hwnd) || IsIconic(hwnd) ||
+            (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TRANSPARENT)) return TRUE;
+        HWND owner = popupOwner(hwnd);
+        for (int i = 0; owner && owner != layout.root && i < 8; ++i) owner = popupOwner(owner);
+        if (owner != layout.root || lowerW(classNameForWindow(hwnd)) == L"tooltips_class32") return TRUE;
+        layout.add(hwnd);
+        return TRUE;
+    }
+
+    explicit PopupLayout(const WindowProcess& target) : root(target.hwnd), pid(target.pid) {
+        key = std::to_string(hwndValue(popupOwner(root))) + ":" + toUtf8(classNameForWindow(root)) +
+              ":" + std::to_string(GetDpiForWindow(root));
+        EnumWindows(visit, reinterpret_cast<LPARAM>(this));
+        EnumChildWindows(root, combo, reinterpret_cast<LPARAM>(this));
+    }
+
+    void describe(Snapshot& snapshot) const {
+        if (windows.empty()) return;
+        std::vector<std::string> labels = {"Separate popups (front first). Observe and act with each popup's window_id, not the underlying window:"};
+        for (const auto& item : windows) {
+            HWND hwnd = item.first;
+            const RECT& r = item.second;
+            labels.push_back("Popup window_id=" + std::to_string(hwndValue(hwnd)) + " " + toUtf8(classNameForWindow(hwnd)) +
+                " " + jsonString(toUtf8(getWindowText(hwnd).substr(0, 100))) + " at (" +
+                std::to_string(r.left - (int)snapshot.windowBounds.x) + "," + std::to_string(r.top - (int)snapshot.windowBounds.y) +
+                ") " + std::to_string(r.right - r.left) + "x" + std::to_string(r.bottom - r.top) + " window pixels");
+            if (labels.size() > 8) break;
+        }
+        snapshot.treeLines.insert(snapshot.treeLines.begin(), labels.begin(), labels.end());
+    }
+};
 
 static std::vector<int> runtimeIdVector(SAFEARRAY* runtime) {
     std::vector<int> values;
@@ -1414,11 +1494,14 @@ static void appendTreeLine(const ElementRecord& record, int depth, std::vector<s
     lines.push_back(line);
 }
 
-static void renderTreeVisit(IUIAutomation* uia, IUIAutomationElement* node, int depth, const Frame& windowFrame,
+static void renderTreeVisit(IUIAutomation* uia, IUIAutomationElement* node, int depth, HWND root, const Frame& windowFrame,
                             std::set<std::string>& visited, std::vector<ElementRecord>& records,
                             std::vector<std::string>& lines,
                             std::map<std::string, IUIAutomationElement*>* liveElements = nullptr) {
     if (!node || records.size() >= MAX_TREE_ELEMENTS || depth > MAX_TREE_DEPTH) return;
+    UIA_HWND native = nullptr;
+    if (depth > 0 && SUCCEEDED(node->get_CurrentNativeWindowHandle(&native)) && native &&
+        (HWND)native != root && !IsChild(root, (HWND)native)) return;
     std::vector<int> runtime = getRuntimeId(node);
     std::string runtimeKey = runtimeIdKey(runtime);
     if (runtimeKey.empty()) runtimeKey = std::to_string((uintptr_t)node);
@@ -1442,7 +1525,7 @@ static void renderTreeVisit(IUIAutomation* uia, IUIAutomationElement* node, int 
         for (int i = 0; i < length; i++) {
             IUIAutomationElement* child = nullptr;
             if (SUCCEEDED(children->GetElement(i, &child))) {
-                renderTreeVisit(uia, child, depth + 1, windowFrame, visited, records, lines, liveElements);
+                renderTreeVisit(uia, child, depth + 1, root, windowFrame, visited, records, lines, liveElements);
             }
             safeRelease(child);
         }
@@ -1483,9 +1566,8 @@ static std::string base64Encode(const std::vector<BYTE>& bytes) {
     return out;
 }
 
-static std::string encodeBitmapPngBase64(HBITMAP bitmap, int* widthOut = nullptr, int* heightOut = nullptr) {
+static std::string encodeBitmapPngBase64(Gdiplus::Bitmap& gdipBitmap, int* widthOut = nullptr, int* heightOut = nullptr) {
     std::string out;
-    Gdiplus::Bitmap gdipBitmap(bitmap, NULL);
     UINT sourceWidth = gdipBitmap.GetWidth();
     UINT sourceHeight = gdipBitmap.GetHeight();
     UINT outputWidth = sourceWidth;
@@ -1546,88 +1628,129 @@ static bool sampledBitmapLooksBlack(HDC dc, int width, int height) {
     return sampleCount > 0 && visibleCount == 0;
 }
 
-static bool rectsOverlapEnough(const RECT& a, const RECT& b) {
-    RECT intersection = {};
-    if (!IntersectRect(&intersection, &a, &b)) return false;
-    LONG width = intersection.right - intersection.left;
-    LONG height = intersection.bottom - intersection.top;
-    return width > 16 && height > 16;
-}
+namespace window_capture {
+using Microsoft::WRL::ComPtr;
+using Microsoft::WRL::Wrappers::HStringReference;
+namespace Graphics = ABI::Windows::Graphics;
+namespace Capture = Graphics::Capture;
+namespace Dx = Graphics::DirectX;
 
-static bool isWindowLikelyOccluded(HWND hwnd, const Frame& bounds) {
-    if (!hwnd || !bounds.present) return false;
-    RECT target = {
-        (LONG)std::round(bounds.x),
-        (LONG)std::round(bounds.y),
-        (LONG)std::round(bounds.x + bounds.width),
-        (LONG)std::round(bounds.y + bounds.height),
-    };
-    for (HWND candidate = GetTopWindow(NULL); candidate; candidate = GetWindow(candidate, GW_HWNDNEXT)) {
-        if (candidate == hwnd) return false;
-        if (!IsWindowVisible(candidate)) continue;
-        RECT rect = {};
-        if (!GetWindowRect(candidate, &rect) || rect.right <= rect.left || rect.bottom <= rect.top) continue;
-        if (rectsOverlapEnough(target, rect)) return true;
+struct Still {
+    ComPtr<Capture::IDirect3D11CaptureFramePool> pool;
+    ComPtr<Capture::IGraphicsCaptureSession> session;
+
+    ~Still() {
+        ComPtr<ABI::Windows::Foundation::IClosable> closable;
+        if (session && SUCCEEDED(session.As(&closable))) closable->Close();
+        if (pool && SUCCEEDED(pool.As(&closable))) closable->Close();
     }
-    return false;
-}
+};
 
-static std::string captureScreenRegionPngBase64(const Frame& bounds, int* widthOut, int* heightOut) {
-    if (!bounds.present || bounds.width <= 0 || bounds.height <= 0) return "";
-    int width = std::max(1, (int)std::round(bounds.width));
-    int height = std::max(1, (int)std::round(bounds.height));
-    HDC screen = GetDC(NULL);
-    HDC mem = CreateCompatibleDC(screen);
-    HBITMAP bitmap = CreateCompatibleBitmap(screen, width, height);
-    HGDIOBJ old = SelectObject(mem, bitmap);
-    BOOL ok = BitBlt(mem, 0, 0, width, height, screen, (int)std::round(bounds.x), (int)std::round(bounds.y), SRCCOPY | CAPTUREBLT);
+static std::string capture(HWND hwnd, int width, int height, int* widthOut, int* heightOut) {
+    ComPtr<IGraphicsCaptureItemInterop> factory;
+    ComPtr<Capture::IGraphicsCaptureItem> item;
+    Graphics::SizeInt32 size = {};
+    if (FAILED(RoGetActivationFactory(HStringReference(RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureItem).Get(),
+                                     IID_PPV_ARGS(&factory))) ||
+        FAILED(factory->CreateForWindow(hwnd, IID_PPV_ARGS(&item))) || FAILED(item->get_Size(&size)) ||
+        size.Width != width || size.Height != height) return {};
 
-    std::string out;
-    if (ok) {
-        out = encodeBitmapPngBase64(bitmap, widthOut, heightOut);
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    ComPtr<IDXGIDevice> dxgi;
+    ComPtr<IInspectable> wrapped;
+    ComPtr<Dx::Direct3D11::IDirect3DDevice> direct3d;
+    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                                 nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context)) ||
+        FAILED(device.As(&dxgi)) || FAILED(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(), &wrapped)) ||
+        FAILED(wrapped.As(&direct3d))) return {};
+
+    ComPtr<Capture::IDirect3D11CaptureFramePoolStatics2> pools;
+    Still still;
+    if (FAILED(RoGetActivationFactory(HStringReference(RuntimeClass_Windows_Graphics_Capture_Direct3D11CaptureFramePool).Get(),
+                                     IID_PPV_ARGS(&pools))) ||
+        FAILED(pools->CreateFreeThreaded(direct3d.Get(), static_cast<Dx::DirectXPixelFormat>(DXGI_FORMAT_B8G8R8A8_UNORM),
+                                         1, size, &still.pool)) ||
+        FAILED(still.pool->CreateCaptureSession(item.Get(), &still.session))) return {};
+    ComPtr<Capture::IGraphicsCaptureSession2> cursor;
+    if (SUCCEEDED(still.session.As(&cursor))) cursor->put_IsCursorCaptureEnabled(false);
+    if (FAILED(still.session->StartCapture())) return {};
+    ComPtr<Capture::IDirect3D11CaptureFrame> frame;
+    const ULONGLONG deadline = GetTickCount64() + 250;
+    do {
+        if (FAILED(still.pool->TryGetNextFrame(&frame))) return {};
+        if (!frame) Sleep(4);
+    } while (!frame && GetTickCount64() < deadline);
+    ComPtr<Dx::Direct3D11::IDirect3DSurface> surface;
+    ComPtr<Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess> access;
+    ComPtr<ID3D11Texture2D> texture;
+    if (!frame || FAILED(frame->get_ContentSize(&size)) || size.Width != width || size.Height != height ||
+        FAILED(frame->get_Surface(&surface)) || FAILED(surface.As(&access)) ||
+        FAILED(access->GetInterface(IID_PPV_ARGS(&texture)))) return {};
+
+    D3D11_TEXTURE2D_DESC desc = {};
+    texture->GetDesc(&desc);
+    if (desc.Width != (UINT)width || desc.Height != (UINT)height || desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM) return {};
+    desc.BindFlags = desc.MiscFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    desc.Usage = D3D11_USAGE_STAGING;
+    ComPtr<ID3D11Texture2D> staging;
+    if (FAILED(device->CreateTexture2D(&desc, nullptr, &staging))) return {};
+    context->CopyResource(staging.Get(), texture.Get());
+    D3D11_MAPPED_SUBRESOURCE mapped = {};
+    if (FAILED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped))) return {};
+    BYTE* data = static_cast<BYTE*>(mapped.pData);
+    bool visible = false;
+    for (int y = 0; y < height && !visible; y += std::max(1, height / 20)) {
+        for (int x = 0; x < width; x += std::max(1, width / 20)) {
+            const BYTE* p = data + y * mapped.RowPitch + x * 4;
+            if (p[0] || p[1] || p[2]) { visible = true; break; }
+        }
     }
-
-    SelectObject(mem, old);
-    DeleteObject(bitmap);
-    DeleteDC(mem);
-    ReleaseDC(NULL, screen);
-    return out;
+    std::string result;
+    if (visible) {
+        Gdiplus::Bitmap pixels(width, height, mapped.RowPitch, PixelFormat32bppRGB, data);
+        result = encodeBitmapPngBase64(pixels, widthOut, heightOut);
+    }
+    context->Unmap(staging.Get(), 0);
+    return result;
+}
 }
 
 static std::string capturePrintWindowPngBase64(HWND hwnd, const Frame& bounds, int* widthOut, int* heightOut) {
-    if (!hwnd || !bounds.present || bounds.width <= 0 || bounds.height <= 0) return "";
-    int width = std::max(1, (int)std::round(bounds.width));
-    int height = std::max(1, (int)std::round(bounds.height));
+    RECT full = {};
+    if (IsHungAppWindow(hwnd) || !GetWindowRect(hwnd, &full)) return {};
+    int width = (int)bounds.width, height = (int)bounds.height;
+    // PrintWindow includes invisible resize borders. Crop to the DWM frame used by UIA and clicks.
+    int dx = (int)bounds.x - full.left, dy = (int)bounds.y - full.top;
+    if (dx < 0 || dy < 0 || width + dx > full.right - full.left || height + dy > full.bottom - full.top) return {};
     HDC screen = GetDC(NULL);
     HDC mem = CreateCompatibleDC(screen);
-    HBITMAP bitmap = CreateCompatibleBitmap(screen, width, height);
+    int fullWidth = full.right - full.left, fullHeight = full.bottom - full.top;
+    HBITMAP bitmap = CreateCompatibleBitmap(screen, fullWidth, fullHeight);
     HGDIOBJ old = SelectObject(mem, bitmap);
-    RECT fill = {0, 0, width, height};
-    FillRect(mem, &fill, (HBRUSH)GetStockObject(BLACK_BRUSH));
-    BOOL ok = PrintWindow(hwnd, mem, PW_RENDERFULLCONTENT);
-    if (!ok) ok = PrintWindow(hwnd, mem, 0);
-
     std::string out;
-    if (ok && !sampledBitmapLooksBlack(mem, width, height)) {
-        out = encodeBitmapPngBase64(bitmap, widthOut, heightOut);
+    if (old) {
+        RECT fill = {0, 0, fullWidth, fullHeight};
+        FillRect(mem, &fill, (HBRUSH)GetStockObject(BLACK_BRUSH));
+        BOOL ok = PrintWindow(hwnd, mem, PW_RENDERFULLCONTENT);
+        if (!ok) ok = PrintWindow(hwnd, mem, 0);
+        bool usable = ok && !sampledBitmapLooksBlack(mem, fullWidth, fullHeight);
+        SelectObject(mem, old);
+        if (usable) {
+            Gdiplus::Bitmap pixels(bitmap, NULL);
+            std::unique_ptr<Gdiplus::Bitmap> crop;
+            if (width != fullWidth || height != fullHeight) {
+                crop.reset(pixels.Clone(dx, dy, width, height, PixelFormat32bppRGB));
+                usable = crop && crop->GetLastStatus() == Gdiplus::Ok;
+            }
+            if (usable) out = encodeBitmapPngBase64(crop ? *crop : pixels, widthOut, heightOut);
+        }
     }
-
-    SelectObject(mem, old);
-    DeleteObject(bitmap);
     DeleteDC(mem);
+    DeleteObject(bitmap);
     ReleaseDC(NULL, screen);
     return out;
-}
-
-static std::string captureWindowPngBase64(HWND hwnd, const Frame& bounds, std::string* methodOut = nullptr,
-                                          int* widthOut = nullptr, int* heightOut = nullptr) {
-    std::string out = capturePrintWindowPngBase64(hwnd, bounds, widthOut, heightOut);
-    if (!out.empty()) {
-        if (methodOut) *methodOut = "printwindow";
-        return out;
-    }
-    if (methodOut) *methodOut = "bitblt";
-    return captureScreenRegionPngBase64(bounds, widthOut, heightOut);
 }
 
 static std::wstring focusedSummary(IUIAutomation* uia, DWORD pid) {
@@ -1861,6 +1984,14 @@ static TargetState& targetStateFor(IUIAutomation* uia, const WindowProcess& proc
         return *existing->second;
     }
 
+    for (auto it = targetStates.begin(); it != targetStates.end();) {
+        if (IsWindow(it->second->process.hwnd)) {
+            ++it;
+        } else {
+            releaseTargetState(uia, *it->second);
+            it = targetStates.erase(it);
+        }
+    }
     std::unique_ptr<TargetState> state(new TargetState());
     state->process = process;
     if (FAILED(uia->ElementFromHandle(process.hwnd, &state->root)) || !state->root) {
@@ -1882,23 +2013,20 @@ struct AdaptiveSettle {
     int pendingActionCount = 0;
 };
 
+static Snapshot snapshotForTarget(IUIAutomation* uia, TargetState& state, const std::string& screenshotPolicy);
+
 static bool targetShowsLoading(IUIAutomation* uia, TargetState& state) {
-    VARIANT value;
-    VariantInit(&value);
-    value.vt = VT_I4;
-    value.lVal = UIA_ProgressBarControlTypeId;
-    IUIAutomationCondition* condition = nullptr;
-    IUIAutomationElement* progress = nullptr;
-    bool loading = false;
-    if (SUCCEEDED(uia->CreatePropertyCondition(UIA_ControlTypePropertyId, value, &condition)) && condition &&
-        SUCCEEDED(state.root->FindFirst(TreeScope_Subtree, condition, &progress)) && progress) {
-        BOOL offscreen = TRUE;
-        loading = FAILED(progress->get_CurrentIsOffscreen(&offscreen)) || !offscreen;
+    // A provider can expose desktop siblings under a dropdown. Only inspect the window-scoped tree.
+    if (!state.hasSnapshot || (state.tracker && state.materializedRevision != state.tracker->revision.load())) {
+        snapshotForTarget(uia, state, "never");
     }
-    safeRelease(progress);
-    safeRelease(condition);
-    VariantClear(&value);
-    return loading;
+    for (const auto& record : state.cachedSnapshot.elements) {
+        if (record.controlType != L"ControlType.ProgressBar") continue;
+        auto it = state.liveElements.find(runtimeIdKey(record.runtimeId));
+        BOOL offscreen = TRUE;
+        if (it != state.liveElements.end() && SUCCEEDED(it->second->get_CurrentIsOffscreen(&offscreen)) && !offscreen) return true;
+    }
+    return false;
 }
 
 static AdaptiveSettle waitForTargetQuiet(
@@ -1914,7 +2042,7 @@ static AdaptiveSettle waitForTargetQuiet(
     unsigned long long deadline = start + adaptiveSettleTimeoutMs;
     unsigned long long nextLoadingCheck = start;
     bool loading = false;
-    const unsigned long long graceDeadline = start + (state.pendingActionCount > 0 ? 700 : 60);
+    const unsigned long long graceDeadline = start + (state.pendingActionCount > 0 ? adaptiveQuietMs : 60);
     while (GetTickCount64() < graceDeadline) {
         if (state.pendingActionCount > 0 && state.tracker &&
             state.tracker->eventCount.load() > state.lastActionBaselineEventCount) break;
@@ -1924,12 +2052,12 @@ static AdaptiveSettle waitForTargetQuiet(
         unsigned long long now = GetTickCount64();
         unsigned long long revision = state.tracker ? state.tracker->revision.load() : baselineRevision;
         unsigned long long lastEvent = state.tracker ? state.tracker->lastEventTickMs.load() : start;
-        if (now >= nextLoadingCheck) {
+        bool changed = revision > baselineRevision;
+        bool quiet = !changed || now >= lastEvent + adaptiveQuietMs;
+        if (quiet && now >= nextLoadingCheck) {
             loading = targetShowsLoading(uia, state);
             nextLoadingCheck = now + 100;
         }
-        bool changed = revision > baselineRevision;
-        bool quiet = !changed || now >= lastEvent + adaptiveQuietMs;
         if (quiet && !loading) break;
         if (now >= deadline) {
             settle.timedOut = true;
@@ -1945,28 +2073,39 @@ static AdaptiveSettle waitForTargetQuiet(
 }
 
 static void captureSnapshotImage(Snapshot& snapshot, HWND hwnd) {
-    snapshot.screenshotBase64 = captureWindowPngBase64(
-        hwnd,
-        snapshot.windowBounds,
-        &snapshot.captureMethod,
-        &snapshot.screenshotWidth,
-        &snapshot.screenshotHeight);
-    snapshot.captureOccluded = snapshot.captureMethod == "bitblt" && isWindowLikelyOccluded(hwnd, snapshot.windowBounds);
-    if (snapshot.captureOccluded) {
-        snapshot.warnings.push_back("Screenshot used screen-region capture while another window appears to overlap the target; pixels may include the covering window.");
+    const Frame& bounds = snapshot.windowBounds;
+    if (!bounds.present || bounds.width <= 0 || bounds.height <= 0 || bounds.width * bounds.height > 33554432 ||
+        !IsWindowVisible(hwnd) || IsIconic(hwnd)) {
+        snapshot.warnings.push_back("Screenshot unavailable: window is hidden, minimized or has invalid bounds.");
+        return;
+    }
+    snapshot.captureMethod = "printwindow";
+    snapshot.screenshotBase64 = capturePrintWindowPngBase64(hwnd, bounds, &snapshot.screenshotWidth, &snapshot.screenshotHeight);
+    if (snapshot.screenshotBase64.empty()) {
+        snapshot.captureMethod = "windows.graphics.capture";
+        snapshot.screenshotBase64 = window_capture::capture(hwnd, (int)bounds.width, (int)bounds.height,
+                                                            &snapshot.screenshotWidth, &snapshot.screenshotHeight);
+    }
+    DWORD currentPid = 0;
+    GetWindowThreadProcessId(hwnd, &currentPid);
+    if (currentPid != snapshot.pid || !sameFrame(bounds, windowBounds(hwnd, nullptr))) {
+        snapshot.screenshotBase64.clear();
+        snapshot.screenshotWidth = snapshot.screenshotHeight = 0;
+        snapshot.warnings.push_back("Window changed during capture; observe it again.");
+    } else if (snapshot.screenshotBase64.empty()) {
+        snapshot.warnings.push_back("Screenshot unavailable: Windows could not capture this window in isolation.");
     }
 }
 
-static Snapshot materializeSnapshot(IUIAutomation* uia, TargetState& state, const std::string& screenshotPolicy) {
+static Snapshot materializeSnapshot(IUIAutomation* uia, TargetState& state, const Frame& bounds) {
     Snapshot snapshot;
     snapshot.appName = state.process.processName;
     snapshot.pid = state.process.pid;
     snapshot.windowId = hwndValue(state.process.hwnd);
     snapshot.windowTitle = getWindowText(state.process.hwnd);
-    snapshot.windowBounds = windowBounds(state.process.hwnd, state.root);
+    snapshot.windowBounds = bounds;
     snapshot.appInstructions = appInstructionsFor(state.process.processName);
     snapshot.cacheKey = "hwnd:" + std::to_string(snapshot.windowId);
-    snapshot.screenshotPolicy = screenshotPolicy;
     snapshot.uiaEventsObserved = state.handlersInstalled;
     state.clearLiveElements();
     std::set<std::string> visited;
@@ -1974,46 +2113,45 @@ static Snapshot materializeSnapshot(IUIAutomation* uia, TargetState& state, cons
         uia,
         state.root,
         0,
+        state.process.hwnd,
         snapshot.windowBounds,
         visited,
         snapshot.elements,
         snapshot.treeLines,
         &state.liveElements);
-    snapshot.focusedSummary = focusedSummary(uia, state.process.pid);
-    snapshot.selectedText = selectedText(uia, state.process.pid);
-    bool capture = screenshotPolicy == "always" ||
-                   (screenshotPolicy == "auto" && (state.visualContextNeeded || snapshot.elements.size() < 3));
-    if (capture) captureSnapshotImage(snapshot, state.process.hwnd);
+    if (GetForegroundWindow() == state.process.hwnd) {
+        snapshot.focusedSummary = focusedSummary(uia, state.process.pid);
+        snapshot.selectedText = selectedText(uia, state.process.pid);
+    }
     unsigned long long revision = state.tracker ? state.tracker->revision.load() : 0;
     snapshot.revision = revision;
     snapshot.materializedRevision = revision;
     snapshot.pendingActionCount = state.pendingActionCount;
     snapshot.elementCacheValidated = true;
     state.materializedRevision = revision;
-    state.cachedSnapshot = snapshot;
-    state.hasSnapshot = true;
     return snapshot;
 }
 
 static Snapshot snapshotForTarget(IUIAutomation* uia, TargetState& state, const std::string& screenshotPolicy) {
     unsigned long long revision = state.tracker ? state.tracker->revision.load() : 0;
-    if (!state.hasSnapshot || state.materializedRevision != revision) {
-        return materializeSnapshot(uia, state, screenshotPolicy);
+    const Frame bounds = windowBounds(state.process.hwnd, state.root);
+    PopupLayout layout(state.process);
+    const bool reuse = state.hasSnapshot && state.handlersInstalled && state.materializedRevision == revision &&
+                       layout.key == state.cachedSnapshot.popupState &&
+                       sameFrame(bounds, state.cachedSnapshot.windowBounds) && state.process.title == state.cachedSnapshot.windowTitle;
+    if (!reuse) {
+        state.cachedSnapshot = materializeSnapshot(uia, state, bounds);
+        state.cachedSnapshot.popupState = layout.key;
+        state.hasSnapshot = true;
     }
     Snapshot snapshot = state.cachedSnapshot;
-    snapshot.cacheHit = true;
-    snapshot.revision = revision;
-    snapshot.materializedRevision = state.materializedRevision;
+    snapshot.cacheHit = reuse;
     snapshot.pendingActionCount = state.pendingActionCount;
     snapshot.screenshotPolicy = screenshotPolicy;
-    snapshot.screenshotBase64.clear();
-    snapshot.captureMethod.clear();
-    snapshot.captureOccluded = false;
-    snapshot.warnings.clear();
-    snapshot.screenshotWidth = 0;
-    snapshot.screenshotHeight = 0;
+    layout.describe(snapshot);
     bool capture = screenshotPolicy == "always" ||
-                   (screenshotPolicy == "auto" && state.visualContextNeeded);
+                   (screenshotPolicy == "auto" && (state.visualContextNeeded || snapshot.elements.size() < 3 ||
+                                                    !layout.windows.empty() || popupOwner(state.process.hwnd)));
     if (capture) captureSnapshotImage(snapshot, state.process.hwnd);
     return snapshot;
 }
@@ -2061,10 +2199,10 @@ static std::vector<int> parseRuntimeId(const Json* element) {
     return out;
 }
 
-static Frame parseFrame(const Json* element) {
+static Frame parseFrame(const Json* element, const char* key = "frame") {
     Frame frame;
     if (!element) return frame;
-    const Json* f = element->get("frame");
+    const Json* f = element->get(key);
     if (!f || f->type != Json::Object) return frame;
     frame.present = true;
     frame.x = f->num("x");
@@ -2112,6 +2250,7 @@ static IUIAutomationElement* findElement(IUIAutomation* uia, IUIAutomationElemen
         }
     }
     for (IUIAutomationElement* element : all) {
+        if (!wantedRuntime.empty()) break;
         std::wstring automationId = getBstrProperty(&IUIAutomationElement::get_CurrentAutomationId, element);
         std::wstring name = getBstrProperty(&IUIAutomationElement::get_CurrentName, element);
         CONTROLTYPEID ctid = 0;
@@ -2152,6 +2291,62 @@ static POINT screenPointFromFrame(const Frame& local, const Frame& window) {
     return p;
 }
 
+struct PointerTarget {
+    bool present = false;
+    POINT start = {}, end = {};
+};
+
+static PointerTarget pointerTarget(const Json& operation, const Frame& bounds) {
+    const std::string tool = operation.str("tool");
+    if (!operation.get("element") && tool != "click" && tool != "drag" && tool != "scroll") return {};
+    if (!bounds.present) throw std::runtime_error("Target bounds unavailable. Observe the window again.");
+    const Frame element = parseFrame(operation.get("element"));
+    if (element.present) {
+        POINT p = screenPointFromFrame(element, bounds);
+        return {true, p, p};
+    }
+    if (tool == "scroll") {
+        POINT p = {(LONG)std::round(bounds.x + bounds.width / 2), (LONG)std::round(bounds.y + bounds.height / 2)};
+        return {true, p, p};
+    }
+    if (operation.get("element")) return {};
+    const double width = operation.num("screenshot_width", bounds.width);
+    const double height = operation.num("screenshot_height", bounds.height);
+    auto point = [&](const char* xName, const char* yName) -> POINT {
+        const double x = operation.num(xName, -1), y = operation.num(yName, -1);
+        if (!(x >= 0 && x < width && y >= 0 && y < height)) throw std::runtime_error("Point outside the observed screenshot.");
+        return {(LONG)std::min(bounds.x + bounds.width - 1, std::round(bounds.x + x * bounds.width / width)),
+                (LONG)std::min(bounds.y + bounds.height - 1, std::round(bounds.y + y * bounds.height / height))};
+    };
+    if (tool == "drag") return {true, point("from_x", "from_y"), point("to_x", "to_y")};
+    POINT p = point("x", "y");
+    return {true, p, p};
+}
+
+static std::string dispatchBlocker(const WindowProcess& target, const Json& operation, const Frame& bounds,
+                                   const PointerTarget& pointer) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(target.hwnd, &pid);
+    if (pid != target.pid || !IsWindowVisible(target.hwnd) || IsIconic(target.hwnd)) {
+        return "Target window is no longer visible. Observe it again.";
+    }
+    if (pointer.present && !sameFrame(windowBounds(target.hwnd, nullptr), bounds)) {
+        return "Target window moved or resized before dispatch. Observe it again.";
+    }
+    PopupLayout layout(target);
+    for (const auto& popup : layout.windows) {
+        if (!IsWindowEnabled(target.hwnd) || (pointer.present &&
+            (PtInRect(&popup.second, pointer.start) || PtInRect(&popup.second, pointer.end)))) {
+            return "A popup blocks the target. Observe and act on window_id=" + std::to_string(hwndValue(popup.first)) + ".";
+        }
+    }
+    if (!IsWindowEnabled(target.hwnd)) return "Target window is disabled. Check list_windows for a modal dialog.";
+    if (operation.get("popup_state") && operation.str("popup_state") != layout.key) {
+        return "The window's popup layout changed. Observe the window again.";
+    }
+    return {};
+}
+
 static LPARAM toLParam(int x, int y) {
     return (LPARAM)(((y & 0xffff) << 16) | (x & 0xffff));
 }
@@ -2181,6 +2376,55 @@ static HWND resolveMessageTarget(HWND root, POINT screen, POINT* clientOut) {
     *clientOut = screen;
     ScreenToClient(target, clientOut);
     return target;
+}
+
+static HMENU popupMenu(HWND hwnd) {
+    DWORD_PTR result = 0;
+    if (!SendMessageTimeoutW(hwnd, MN_GETHMENU, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 100, &result)) return nullptr;
+    return reinterpret_cast<HMENU>(result);
+}
+
+static void selectMenuItem(HWND hwnd, POINT screen) {
+    // TrackPopupMenu reads the physical cursor for mouse messages. Navigate the menu's own
+    // queue instead, and only commit when the intended row is still highlighted.
+    HMENU menu = popupMenu(hwnd);
+    const int count = menu ? GetMenuItemCount(menu) : 0;
+    int target = -1;
+    RECT item = {};
+    for (int i = 0; i < count; ++i) {
+        if (GetMenuItemRect(nullptr, menu, i, &item) && PtInRect(&item, screen)) {
+            target = i;
+            break;
+        }
+    }
+    if (target < 0 || (GetMenuState(menu, target, MF_BYPOSITION) & (MF_SEPARATOR | MF_GRAYED | MF_DISABLED))) {
+        throw std::runtime_error("No enabled menu item at this point. Observe the menu again.");
+    }
+    const UINT id = GetMenuItemID(menu, target);
+    auto highlighted = [&]() {
+        for (int i = 0; i < count; ++i) {
+            UINT flags = GetMenuState(menu, i, MF_BYPOSITION);
+            if (flags != (UINT)-1 && (flags & MF_HILITE)) return i;
+        }
+        return -1;
+    };
+    int current = highlighted();
+    const ULONGLONG deadline = GetTickCount64() + 500;
+    for (int moves = 0; current != target && moves < count && GetTickCount64() < deadline; ++moves) {
+        if (popupMenu(hwnd) != menu || !PostMessageW(hwnd, WM_KEYDOWN, current < 0 || current < target ? VK_DOWN : VK_UP, 1)) break;
+        const ULONGLONG until = GetTickCount64() + 80;
+        int previous = current;
+        do {
+            Sleep(2);
+            current = highlighted();
+        } while (current == previous && GetTickCount64() < until);
+        if (current == previous) break;
+    }
+    if (popupMenu(hwnd) != menu || highlighted() != target || GetMenuItemID(menu, target) != id ||
+        !GetMenuItemRect(nullptr, menu, target, &item) || !PtInRect(&item, screen) ||
+        !PostMessageW(hwnd, WM_KEYDOWN, VK_RETURN, 1)) {
+        throw std::runtime_error("The popup menu did not select the requested row. Observe it again.");
+    }
 }
 
 static void sendMouseClick(HWND hwnd, POINT screen, const std::string& button, int count) {
@@ -2370,6 +2614,15 @@ static bool shouldUseForegroundDispatch(const WindowProcess& process, const std:
     return false;
 }
 
+static void guardForegroundPoint(HWND hwnd, POINT screen, const InputState& state) {
+    POINT cursor = {};
+    if (GetForegroundWindow() != hwnd || !GetCursorPos(&cursor) || cursor.x != screen.x || cursor.y != screen.y ||
+        !withinRoot(hwnd, WindowFromPoint(screen))) {
+        restoreInputState(state);
+        throw std::runtime_error("Foreground point is covered or no longer on the target window. Observe again.");
+    }
+}
+
 static void sendForegroundClick(HWND hwnd, POINT screen, const std::string& button, int count) {
     InputState state = captureInputState();
     ensureForegroundInputTarget(hwnd);
@@ -2383,6 +2636,7 @@ static void sendForegroundClick(HWND hwnd, POINT screen, const std::string& butt
         up = MOUSEEVENTF_MIDDLEUP;
     }
     for (int i = 0; i < std::max(1, count); i++) {
+        guardForegroundPoint(hwnd, screen, state);
         mouse_event(down, 0, 0, 0, 0);
         Sleep(35);
         mouse_event(up, 0, 0, 0, 0);
@@ -2395,6 +2649,11 @@ static void sendForegroundDrag(HWND hwnd, POINT from, POINT to) {
     InputState state = captureInputState();
     ensureForegroundInputTarget(hwnd);
     SetCursorPos(from.x, from.y);
+    guardForegroundPoint(hwnd, from, state);
+    if (!withinRoot(hwnd, WindowFromPoint(to))) {
+        restoreInputState(state);
+        throw std::runtime_error("Drag endpoint is covered or outside the target window. Observe again.");
+    }
     mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
     for (int i = 1; i <= 16; i++) {
         int x = (int)std::round(from.x + (to.x - from.x) * i / 16.0);
@@ -2414,6 +2673,7 @@ static void sendForegroundScroll(HWND hwnd, POINT screen, const std::string& dir
     DWORD flag = MOUSEEVENTF_WHEEL;
     if (direction == "down" || direction == "right") delta *= -1;
     if (direction == "left" || direction == "right") flag = MOUSEEVENTF_HWHEEL;
+    guardForegroundPoint(hwnd, screen, state);
     mouse_event(flag, 0, 0, (DWORD)delta, 0);
     restoreInputState(state);
 }
@@ -2518,30 +2778,6 @@ static bool invokePreferredClick(IUIAutomationElement* element) {
     return false;
 }
 
-static bool hasPreferredClickPattern(IUIAutomationElement* element) {
-    IUIAutomationInvokePattern* invoke = getPattern<IUIAutomationInvokePattern>(element, UIA_InvokePatternId);
-    if (invoke) {
-        invoke->Release();
-        return true;
-    }
-    IUIAutomationSelectionItemPattern* select = getPattern<IUIAutomationSelectionItemPattern>(element, UIA_SelectionItemPatternId);
-    if (select) {
-        select->Release();
-        return true;
-    }
-    IUIAutomationTogglePattern* toggle = getPattern<IUIAutomationTogglePattern>(element, UIA_TogglePatternId);
-    if (toggle) {
-        toggle->Release();
-        return true;
-    }
-    IUIAutomationExpandCollapsePattern* expand = getPattern<IUIAutomationExpandCollapsePattern>(element, UIA_ExpandCollapsePatternId);
-    if (expand) {
-        expand->Release();
-        return true;
-    }
-    return false;
-}
-
 static bool elementContainsScreenPoint(IUIAutomationElement* element, DWORD pid, POINT screen, const Frame& windowFrame, double* areaOut) {
     if (!element) return false;
     int elementPid = 0;
@@ -2559,23 +2795,25 @@ static bool elementContainsScreenPoint(IUIAutomationElement* element, DWORD pid,
     return true;
 }
 
-static bool invokeClickableElementAtPoint(IUIAutomation* uia, IUIAutomationElement* root, DWORD pid, POINT screen, const Frame& windowFrame) {
-    std::vector<IUIAutomationElement*> all;
-    collectAllElements(uia, root, all);
+static bool invokeClickableElementAtPoint(TargetState& state, POINT screen, const Frame& bounds) {
     IUIAutomationElement* best = nullptr;
     double bestArea = 1.0e300;
-    for (IUIAutomationElement* candidate : all) {
+    for (const auto& record : state.cachedSnapshot.elements) {
+        const Frame& f = record.frame;
+        if (!f.present || screen.x < bounds.x + f.x || screen.x >= bounds.x + f.x + f.width ||
+            screen.y < bounds.y + f.y || screen.y >= bounds.y + f.y + f.height) continue;
+        if (std::none_of(record.actions.begin(), record.actions.end(), [](const std::string& action) {
+            return action == "Invoke" || action == "Select" || action == "Toggle" || action == "Expand" || action == "Collapse";
+        })) continue;
+        auto entry = state.liveElements.find(runtimeIdKey(record.runtimeId));
+        if (entry == state.liveElements.end()) continue;
         double area = 0;
-        if (!elementContainsScreenPoint(candidate, pid, screen, windowFrame, &area)) continue;
-        if (!hasPreferredClickPattern(candidate)) continue;
-        if (area < bestArea) {
-            best = candidate;
+        if (elementContainsScreenPoint(entry->second, state.process.pid, screen, bounds, &area) && area < bestArea) {
+            best = entry->second;
             bestArea = area;
         }
     }
-    bool handled = best && invokePreferredClick(best);
-    for (IUIAutomationElement* candidate : all) candidate->Release();
-    return handled;
+    return best && invokePreferredClick(best);
 }
 
 static void invokeSecondaryAction(IUIAutomationElement* element, const std::string& action, int index) {
@@ -2720,7 +2958,7 @@ static bool invokeScroll(IUIAutomationElement* element, const std::string& direc
 static bool isTextCandidate(HWND rootHwnd, IUIAutomationElement* element) {
     if (!element) return false;
     UIA_HWND native = NULL;
-    if (FAILED(element->get_CurrentNativeWindowHandle(&native)) || native == 0 || (HWND)(intptr_t)native == rootHwnd) return false;
+    if (FAILED(element->get_CurrentNativeWindowHandle(&native)) || native == 0 || !IsChild(rootHwnd, (HWND)(intptr_t)native)) return false;
     std::wstring control = controlTypeName([&] { CONTROLTYPEID c = 0; element->get_CurrentControlType(&c); return c; }());
     std::wstring cls = getBstrProperty(&IUIAutomationElement::get_CurrentClassName, element);
     std::wstring hay = lowerW(control + L" " + cls);
@@ -2728,9 +2966,10 @@ static bool isTextCandidate(HWND rootHwnd, IUIAutomationElement* element) {
            hay.find(L"rich") != std::wstring::npos || hay.find(L"text") != std::wstring::npos;
 }
 
-static IUIAutomationElement* findTextEntryElement(IUIAutomation* uia, IUIAutomationElement* root, DWORD pid) {
+static IUIAutomationElement* findTextEntryElement(IUIAutomation* uia, IUIAutomationElement* root, const WindowProcess& target) {
+    DWORD pid = target.pid;
     IUIAutomationElement* focused = nullptr;
-    if (SUCCEEDED(uia->GetFocusedElement(&focused)) && focused) {
+    if (GetForegroundWindow() == target.hwnd && SUCCEEDED(uia->GetFocusedElement(&focused)) && focused) {
         int focusedPid = 0;
         if (SUCCEEDED(focused->get_CurrentProcessId(&focusedPid)) && (DWORD)focusedPid == pid) {
             IUIAutomationValuePattern* value = getPattern<IUIAutomationValuePattern>(focused, UIA_ValuePatternId);
@@ -2746,6 +2985,14 @@ static IUIAutomationElement* findTextEntryElement(IUIAutomation* uia, IUIAutomat
 
     std::vector<IUIAutomationElement*> all;
     collectAllElements(uia, root, all);
+    all.erase(std::remove_if(all.begin(), all.end(), [&](IUIAutomationElement* element) {
+        int owner = 0;
+        UIA_HWND native = nullptr;
+        if (SUCCEEDED(element->get_CurrentProcessId(&owner)) && (DWORD)owner == pid &&
+            SUCCEEDED(element->get_CurrentNativeWindowHandle(&native)) && (!native || withinRoot(target.hwnd, (HWND)native))) return false;
+        element->Release();
+        return true;
+    }), all.end());
     IUIAutomationElement* candidate = nullptr;
     for (IUIAutomationElement* element : all) {
         IUIAutomationValuePattern* value = getPattern<IUIAutomationValuePattern>(element, UIA_ValuePatternId);
@@ -2796,7 +3043,7 @@ static HWND findTextEntryWindowHandle(IUIAutomation* uia, IUIAutomationElement* 
 }
 
 static bool invokeTypeText(IUIAutomation* uia, IUIAutomationElement* root, const WindowProcess& process, const std::wstring& text) {
-    IUIAutomationElement* element = findTextEntryElement(uia, root, process.pid);
+    IUIAutomationElement* element = findTextEntryElement(uia, root, process);
     HWND target = findTextEntryWindowHandle(uia, root, process.hwnd, element);
     if (target && sendTextToEditHandle(target, text, element)) {
         safeRelease(element);
@@ -2908,6 +3155,7 @@ static std::string snapshotJson(const Snapshot& snapshot) {
         << ",\"bundleIdentifier\":" << jsonString(toUtf8(snapshot.appName))
         << ",\"pid\":" << snapshot.pid << "},\"windowId\":" << snapshot.windowId
         << ",\"windowTitle\":" << jsonString(toUtf8(snapshot.windowTitle))
+        << ",\"popupState\":" << jsonString(snapshot.popupState)
         << ",\"windowBounds\":" << frameJson(snapshot.windowBounds)
         << ",\"screenshotPngBase64\":";
     if (snapshot.screenshotBase64.empty()) out << "null";
@@ -2956,11 +3204,7 @@ static std::string snapshotJson(const Snapshot& snapshot) {
     out << "],\"capture\":{\"method\":";
     if (snapshot.captureMethod.empty()) out << "null";
     else out << jsonString(snapshot.captureMethod);
-    out << ",\"occluded\":" << (snapshot.captureOccluded ? "true" : "false");
-    if (snapshot.captureOccluded && !snapshot.warnings.empty()) {
-        out << ",\"warning\":" << jsonString(snapshot.warnings.front());
-    }
-    out << "}";
+    out << ",\"occluded\":false}";
     out << ",\"elements\":[";
     for (size_t i = 0; i < snapshot.elements.size(); i++) {
         if (i) out << ",";
@@ -3345,6 +3589,11 @@ static std::string validateAtomicPrecondition(
                 "Observed Windows target window changed before dispatch.");
         }
     }
+    const Frame bounds = parseFrame(&command, "windowBounds");
+    if (bounds.present) {
+        const std::string reason = dispatchBlocker(process, command, bounds, pointerTarget(command, bounds));
+        if (!reason.empty()) return staleObservationJson(precondition, currentRevision, reason);
+    }
     if (currentRevision != expectedRevision ||
         targetState.materializedRevision != expectedMaterialized) {
         return staleObservationJson(
@@ -3461,6 +3710,14 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
     std::wstring app = toWide(operation.str("app"));
     long long windowId = operationWindowId(operation);
     if (tool == "get_app_state") {
+        if (operationBool(operation, "resolve_only")) {
+            WindowProcess process = resolveApp(uia, app, windowId);
+            Snapshot identity;
+            identity.appName = process.processName;
+            identity.pid = process.pid;
+            identity.windowId = hwndValue(process.hwnd);
+            return okSnapshotJson(identity);
+        }
         return okSnapshotJson(buildSnapshot(uia, app, windowId, operationScreenshotPolicy(operation)));
     }
     if (tool == "launch_app") {
@@ -3485,17 +3742,10 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
     const Json* elementJsonValue = operation.get("element");
     element = findValidatedCachedElement(targetState, elementJsonValue);
     if (!element) element = findElement(uia, root, elementJsonValue);
-    Frame windowFrame = parseFrame(&operation);
-    const Json* wb = operation.get("windowBounds");
-    if (wb && wb->type == Json::Object) {
-        windowFrame.present = true;
-        windowFrame.x = wb->num("x");
-        windowFrame.y = wb->num("y");
-        windowFrame.width = wb->num("width");
-        windowFrame.height = wb->num("height");
-    } else {
-        windowFrame = windowBounds(process.hwnd, root);
-    }
+    if (elementJsonValue && !element) throw std::runtime_error("The selected element disappeared. Observe the window again.");
+    Frame windowFrame = parseFrame(&operation, "windowBounds");
+    if (!windowFrame.present) windowFrame = windowBounds(process.hwnd, root);
+    const PointerTarget pointer = pointerTarget(operation, windowFrame);
     ActionProbe probe = captureProbe();
     unsigned long long baselineRevision = targetState.tracker ? targetState.tracker->revision.load() : 0;
     unsigned long long baselineEventCount = targetState.tracker ? targetState.tracker->eventCount.load() : 0;
@@ -3505,61 +3755,37 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
         throw std::runtime_error("unsupported dispatch mode: " + dispatch);
     }
 
-    if (!envFlag("STELLA_COMPUTER_NO_OVERLAY") && gAgentCursorOverlay &&
-        (tool == "click" || tool == "drag")) {
-        POINT visualPoint = {};
-        bool haveVisualPoint = false;
-        if (tool == "click") {
-            Frame elementFrame = parseFrame(elementJsonValue);
-            if (elementFrame.present && windowFrame.present) {
-                visualPoint = screenPointFromFrame(elementFrame, windowFrame);
-                haveVisualPoint = true;
-            } else if (windowFrame.present && operation.get("x") && operation.get("y")) {
-                double screenshotWidth = operation.num("screenshot_width", windowFrame.width);
-                double screenshotHeight = operation.num("screenshot_height", windowFrame.height);
-                double scaleX = screenshotWidth > 0 ? windowFrame.width / screenshotWidth : 1.0;
-                double scaleY = screenshotHeight > 0 ? windowFrame.height / screenshotHeight : 1.0;
-                visualPoint.x = (LONG)std::lround(windowFrame.x + operation.num("x") * scaleX);
-                visualPoint.y = (LONG)std::lround(windowFrame.y + operation.num("y") * scaleY);
-                haveVisualPoint = true;
-            }
-        } else if (windowFrame.present && operation.get("from_x") && operation.get("from_y")) {
-            double screenshotWidth = operation.num("screenshot_width", windowFrame.width);
-            double screenshotHeight = operation.num("screenshot_height", windowFrame.height);
-            double scaleX = screenshotWidth > 0 ? windowFrame.width / screenshotWidth : 1.0;
-            double scaleY = screenshotHeight > 0 ? windowFrame.height / screenshotHeight : 1.0;
-            visualPoint.x = (LONG)std::lround(windowFrame.x + operation.num("from_x") * scaleX);
-            visualPoint.y = (LONG)std::lround(windowFrame.y + operation.num("from_y") * scaleY);
-            haveVisualPoint = true;
-        }
-        if (haveVisualPoint) {
-            gAgentCursorOverlay->moveToAndWait(visualPoint, process.hwnd);
-        }
+    const std::string blocker = dispatchBlocker(process, operation, windowFrame, pointer);
+    if (!blocker.empty()) throw std::runtime_error(blocker);
+    if (targetState.tracker && targetState.tracker->revision.load() != baselineRevision) {
+        throw std::runtime_error("Target changed during dispatch preparation. Observe it again.");
+    }
+    if (gAgentCursorOverlay && pointer.present && (tool == "click" || tool == "drag")) {
+        gAgentCursorOverlay->moveTo(pointer.start, process.hwnd);
     }
 
     if (tool == "click") {
         std::string button = operation.str("mouse_button", "left");
         bool handled = false;
-        if (element && button != "right" && button != "middle") {
+        const std::wstring pointerClass = classNameForWindow(process.hwnd);
+        if (pointerClass == L"#32768" && dispatch != "foreground") {
+            if (!pointer.present || button != "left" || operation.num("click_count", 1) != 1) {
+                throw std::runtime_error("background_unavailable: Native popup menus require a single left click.");
+            }
+            ensureCanPostMessages(process.pid);
+            selectMenuItem(process.hwnd, pointer.start);
+            route = "hwnd.postmessage.menu";
+            handled = true;
+        } else if (pointerClass != L"ComboLBox" && element && button != "right" && button != "middle") {
             handled = invokePreferredClick(element);
             if (handled) route = "uia.pattern.click";
         }
         if (!handled) {
-            POINT point = {};
-            Frame elementFrame = parseFrame(elementJsonValue);
-            if (elementFrame.present && windowFrame.present) {
-                point = screenPointFromFrame(elementFrame, windowFrame);
-            } else {
-                double screenshotWidth = operation.num("screenshot_width", windowFrame.width);
-                double screenshotHeight = operation.num("screenshot_height", windowFrame.height);
-                double scaleX = screenshotWidth > 0 ? windowFrame.width / screenshotWidth : 1.0;
-                double scaleY = screenshotHeight > 0 ? windowFrame.height / screenshotHeight : 1.0;
-                point.x = (LONG)std::round(windowFrame.x + operation.num("x") * scaleX);
-                point.y = (LONG)std::round(windowFrame.y + operation.num("y") * scaleY);
-            }
+            if (!pointer.present) throw std::runtime_error("The element has no clickable bounds. Observe the window again.");
+            POINT point = pointer.start;
             int clickCount = (int)operation.num("click_count", 1);
-            if (button == "left" && clickCount == 1) {
-                handled = invokeClickableElementAtPoint(uia, root, process.pid, point, windowFrame);
+            if (pointerClass != L"ComboLBox" && button == "left" && clickCount == 1) {
+                handled = invokeClickableElementAtPoint(targetState, point, windowFrame);
                 if (handled) route = "uia.hit_test.click";
             }
             if (!handled) {
@@ -3585,9 +3811,7 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
         if (handled) {
             route = "uia.scroll";
         } else {
-            Frame elementFrame = parseFrame(elementJsonValue);
-            POINT point = elementFrame.present ? screenPointFromFrame(elementFrame, windowFrame)
-                                               : POINT{(LONG)std::round(windowFrame.x + windowFrame.width / 2), (LONG)std::round(windowFrame.y + windowFrame.height / 2)};
+            POINT point = pointer.start;
             if (shouldUseForegroundDispatch(process, "scroll", dispatch)) {
                 sendForegroundScroll(process.hwnd, point, direction, pages);
                 route = "foreground.sendinput.scroll";
@@ -3598,12 +3822,7 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
             }
         }
     } else if (tool == "drag") {
-        double screenshotWidth = operation.num("screenshot_width", windowFrame.width);
-        double screenshotHeight = operation.num("screenshot_height", windowFrame.height);
-        double scaleX = screenshotWidth > 0 ? windowFrame.width / screenshotWidth : 1.0;
-        double scaleY = screenshotHeight > 0 ? windowFrame.height / screenshotHeight : 1.0;
-        POINT from = {(LONG)std::round(windowFrame.x + operation.num("from_x") * scaleX), (LONG)std::round(windowFrame.y + operation.num("from_y") * scaleY)};
-        POINT to = {(LONG)std::round(windowFrame.x + operation.num("to_x") * scaleX), (LONG)std::round(windowFrame.y + operation.num("to_y") * scaleY)};
+        POINT from = pointer.start, to = pointer.end;
         if (shouldUseForegroundDispatch(process, "drag", dispatch)) {
             sendForegroundDrag(process.hwnd, from, to);
             route = "foreground.sendinput.drag";

@@ -807,6 +807,10 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
                 let n = target(&v).ok_or("no target")?;
                 return crate::html_page::command(c, n, &v, command_blob(&v));
             }
+            c if c.starts_with("pdf.") => {
+                let n = target(&v).ok_or("no target")?;
+                return crate::pdf_view::command(st, c, n, &v, command_blob(&v));
+            }
             c if c.starts_with("control.") => return crate::control::command(st, tx, rid, c, &v),
             "resize" => tx.resize_window((f(&v, "w").unwrap_or(1280.0), f(&v, "h").unwrap_or(820.0))),
             "resizeAnim" => crate::control::resize_anim(&v),

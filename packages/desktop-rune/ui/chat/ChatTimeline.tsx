@@ -17,7 +17,7 @@ import { useConversationUserAskRecords } from "@/features/user-ask/user-ask-stor
 import { createReplyHandoffController, ReplyHandoffContext } from "@/app/chat/reply-handoff";
 import { useT } from "@/shared/i18n";
 import { Icon, Icons, withStroke } from "../kit";
-import { fontSize, radius, useTokens } from "../theme";
+import { fontSize, radius, ReplyScope, useTokens } from "../theme";
 import { ChatTimeDivider } from "./ChatTimeDivider";
 import { InlineWorkingIndicator, type InlineIndicatorPhase, type InlineWorkingIndicatorMountProps } from "./InlineWorkingIndicator";
 import { ASSISTANT_RUN_GAP, AssistantMessageRow, UserMessageRow, rowViewPayloads } from "./MessageRow";
@@ -25,6 +25,7 @@ import { SendLiftGhosts } from "./send-lift";
 import { UserAskRecordCard } from "./UserAskRecordCard";
 import { panelSurface } from "./surfaces";
 import { isViewFile } from "../views/ViewTabContent";
+import { useSplitMoving } from "../shell/workspace-stage/side-split";
 import { viewLiveKey } from "@stella/views/paths";
 import {
   ChatColumnWidthContext,
@@ -37,8 +38,7 @@ import {
   createRowVisibilityStore,
   useChatRowHydrated,
 } from "./row-visibility";
-import { hasPendingContextMenu } from "./context-menu";
-import { minimizedTray } from "../shell/dock/minimized-tray-store";
+import { toggleFromEmptySpace } from "../shell/dock/empty-space";
 import { CHAT_GLIDE } from "./glide";
 import { SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
 
@@ -303,7 +303,9 @@ const TimelineRow = memo(
             h={leaving ? 0 : undefined}
           >
             {item.type === "ask-record" ? (
-              <UserAskRecordCard record={item.record} />
+              <ReplyScope>
+                <UserAskRecordCard record={item.record} />
+              </ReplyScope>
             ) : item.type === "working-indicator" ? (
               indicator ? <WorkingIndicatorRow indicator={indicator} onVacated={onVacated} /> : null
             ) : (
@@ -313,7 +315,9 @@ const TimelineRow = memo(
                   {item.row.kind === "user" ? (
                     <UserMessageRow row={item.row} />
                   ) : (
-                    <AssistantMessageRow row={item.row} conversationId={conversationId} latestMedia={latestMedia} liveViews={liveViews} />
+                    <ReplyScope>
+                      <AssistantMessageRow row={item.row} conversationId={conversationId} latestMedia={latestMedia} liveViews={liveViews} />
+                    </ReplyScope>
                   )}
                 </box>
               </>
@@ -543,6 +547,7 @@ export const ChatTimeline = memo(function ChatTimeline({
     [released],
   );
 
+  const splitMoving = useSplitMoving();
   const [landed, setLanded] = useState<string | null>(null);
   const landedRef = useRef<string | null>(null);
   const landingRef = useRef<string | null>(null);
@@ -684,10 +689,7 @@ export const ChatTimeline = memo(function ChatTimeline({
 
   const onEmptyCanvasContextMenu = useCallback(() => {
     if (surfaceVariant === "sidebar") return;
-    setTimeout(() => {
-      if (hasPendingContextMenu()) return;
-      minimizedTray.toggleLast();
-    }, 0);
+    toggleFromEmptySpace();
   }, [surfaceVariant]);
 
   const onFallbackLayout = useCallback(() => {
@@ -827,7 +829,7 @@ export const ChatTimeline = memo(function ChatTimeline({
                   <HistoryEnd text={historyNotice} />
                 </col>
               ) : null}
-              <list {...column} estimate={estimatedItemSize} growth={landingId !== null ? false : MESSAGE_GROWTH} onVisibleRows={onVisibleRows}>
+              <list {...column} estimate={estimatedItemSize} growth={landingId !== null || splitMoving ? false : MESSAGE_GROWTH} onVisibleRows={onVisibleRows}>
                 {messageRows}
                 {workingItem ? renderRow(workingItem, indicator) : null}
                 {tail ? (

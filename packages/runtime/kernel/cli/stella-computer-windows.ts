@@ -66,6 +66,7 @@ export type WinSnapshot = {
   };
   windowId?: number;
   windowTitle?: string;
+  popupState?: string;
   windowBounds?: WinFrame | null;
   screenshotPngBase64?: string | null;
   screenshot?: {
@@ -152,6 +153,8 @@ export type WinHelperRequest = {
   dispatch?: "background" | "foreground";
   start_minimized?: boolean;
   defer_observation?: boolean;
+  resolve_only?: boolean;
+  popup_state?: string;
   screenshot_policy?: ScreenshotPolicy;
   screenshot_width?: number;
   screenshot_height?: number;
@@ -202,6 +205,7 @@ type WindowsTargetRecord = {
   windowId?: number | null;
   statePath: string;
   screenshotPath: string;
+  screenshotHashes?: string[];
   updatedAt: string;
 };
 
@@ -743,17 +747,29 @@ export const rememberWindowsComputerSnapshot = (
 
   const key = canonicalWindowsTargetKey(snapshot);
   const statePath = windowsTargetStatePath(sessionId, key);
-  const screenshotPath = targetScreenshotPathForKey(sessionId, key);
-  const png = snapshot.screenshotPngBase64
-    ? Buffer.from(snapshot.screenshotPngBase64, "base64")
-    : null;
-
-  writeJsonAtomic(statePath, snapshot);
-  if (png) {
-    fs.writeFileSync(screenshotPath, png);
-  }
-
   const registry = readTargetRegistry(sessionId);
+  let screenshotPath = targetScreenshotPathForKey(sessionId, key);
+  const screenshotHashes = registry.targets[key]?.screenshotHashes ?? [];
+  if (snapshot.screenshotPngBase64) {
+    const png = Buffer.from(snapshot.screenshotPngBase64, "base64");
+    const hash = createHash("sha256").update(png).digest("hex");
+    const directory = path.dirname(statePath);
+    fs.mkdirSync(directory, { recursive: true });
+    screenshotPath = path.join(directory, hash + ".png");
+    const previous = screenshotHashes.indexOf(hash);
+    if (previous >= 0) screenshotHashes.splice(previous, 1);
+    if (!fs.existsSync(screenshotPath)) {
+      fs.writeFileSync(screenshotPath, png, { flag: "wx" });
+    }
+    screenshotHashes.push(hash);
+    if (screenshotHashes.length > 24) {
+      const oldest = screenshotHashes.shift()!;
+      if (/^[a-f0-9]{64}$/.test(oldest)) {
+        fs.rmSync(path.join(directory, oldest + ".png"), { force: true });
+      }
+    }
+  }
+  writeJsonAtomic(statePath, snapshot);
   registry.activeTargetKey = key;
   registry.targets[key] = {
     key,
@@ -763,6 +779,7 @@ export const rememberWindowsComputerSnapshot = (
     windowId: snapshot.windowId ?? null,
     statePath,
     screenshotPath,
+    screenshotHashes,
     updatedAt: new Date().toISOString(),
   };
   for (const alias of aliases) {
@@ -925,7 +942,16 @@ const parseWindowsDaemonResponse = (
   }
 
   try {
-    return JSON.parse(envelope.stdout) as WinHelperResponse;
+    const response = JSON.parse(envelope.stdout) as WinHelperResponse;
+    const snapshot = response.snapshot;
+    if (snapshot?.capture?.occluded) {
+      snapshot.screenshotPngBase64 = null;
+      snapshot.screenshot = null;
+      snapshot.warnings = [
+        "Screenshot withheld: another window may be covering this target. Observe it again when uncovered.",
+      ];
+    }
+    return response;
   } catch (error) {
     throw new WindowsDaemonChannelError(
       `Windows stella-computer helper returned invalid JSON: ${
@@ -1289,10 +1315,10 @@ export const windowsSurfaceNotes = (snapshot: WinSnapshot): string[] => {
 export const windowsComputerSnapshotLines = (snapshot: WinSnapshot) => {
   const lines: string[] = ["<app_state>"];
   const appRef = snapshot.app.bundleIdentifier || snapshot.app.name;
-  lines.push(`App=${appRef} (pid ${snapshot.app.pid})`);
+  lines.push(`App=${appRef} (pid ${snapshot.app.pid}, window_id=${snapshot.windowId})`);
   const title = snapshot.windowTitle || snapshot.app.name;
   lines.push(`Window: "${title}", App: ${snapshot.app.name}.`);
-  if (snapshot.capture?.method) {
+  if (snapshot.capture?.method && snapshot.screenshotPngBase64) {
     const warning = snapshot.capture.warning
       ? ` (${snapshot.capture.warning})`
       : "";

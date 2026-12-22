@@ -54,23 +54,22 @@
       "activityPill": {
         "idle": "Активность",
         "longCall": "{minutes} мин на одном шаге",
+        "needYou": {
+          "few": "Ждут вас: {count}",
+          "many": "Ждут вас: {count}",
+          "one": "Ждут вас: {count}",
+          "other": "Ждут вас: {count}"
+        },
         "openActivity": "{label} — открыть активность",
         "statusCanceled": "Остановлено",
         "statusDone": "Завершено",
         "statusError": "Не удалось завершить",
         "statusRunning": "Задача выполняется",
-        "statusWaiting": "Ожидает",
         "tasksInProgress": {
-          "few": "{count} задачи выполняются",
-          "many": "{count} задач выполняются",
-          "one": "{count} задача выполняется",
-          "other": "{count} задачи выполняются"
-        },
-        "tasksPaused": {
-          "few": "{count} задачи приостановлены",
-          "many": "{count} задач приостановлено",
-          "one": "{count} задача приостановлена",
-          "other": "{count} задачи приостановлены"
+          "few": "В работе: {count}",
+          "many": "В работе: {count}",
+          "one": "В работе: {count}",
+          "other": "В работе: {count}"
         }
       },
       "addMenu": {
@@ -1820,6 +1819,11 @@
       "geminiLogin": {
         "title": "На этом компьютере выполнен выход из Gemini",
         "description": "В меню аккаунта войдите через Google или выберите другую модель."
+      },
+      "geminiVerify": {
+        "title": "Google просит подтвердить аккаунт",
+        "description": "Gemini сможет ответить, когда вы подтвердите аккаунт Google в браузере. Затем отправьте сообщение ещё раз.",
+        "action": "Подтвердить в Google"
       },
       "providerUsageLimit": {
         "title": "Достигнут лимит провайдера модели",
@@ -5079,6 +5083,18 @@
         "restoreFailed": "Не удалось восстановить эту версию"
       },
       "viewShare": {
+        "useTogether": "Использовать вместе",
+        "useTogetherHint": "Все видят и меняют одно и то же",
+        "sendCopy": "Отправить копию",
+        "sendCopyHint": "У них будет своя, ваша останется как есть",
+        "togetherRefused": "Не для этого приложения: оно использует ваши файлы или вашу Stella",
+        "you": "Вы",
+        "owner": "Владелец",
+        "guest": "Гость {n}",
+        "addName": "Добавьте имя",
+        "reconnecting": "Переподключение. Ваши изменения сохранены.",
+        "togetherEnded": "Доступ к этому приложению закрыт",
+        "togetherFull": "Сейчас здесь слишком много людей. Попробуйте позже.",
         "notSynced": "Это представление ещё не попало в ваш аккаунт. Попробуйте ещё раз через минуту.",
         "madeWithStella": "Сделано в Stella",
         "openInStella": "Открыть в Stella",
@@ -5153,6 +5169,7 @@
         "workspace": "Рабочее пространство",
         "shrinkToWindow": "Свернуть в плавающее окно",
         "closeEsc": "Закрыть (Esc)",
+        "resizePanel": "Изменить размер панели",
         "saved": "Сохранено",
         "saveFailed": "Не удалось сохранить",
         "copied": "Скопировано",
@@ -5168,7 +5185,17 @@
         "nextPage": "Следующая страница",
         "pages": "Страницы",
         "page": "Страница {number}",
-        "pageDetail": "с. {page}"
+        "pageDetail": "с. {page}",
+        "find": "Найти в PDF",
+        "fitWidth": "По ширине",
+        "matches": "{current} из {total}",
+        "previousMatch": "Предыдущее совпадение",
+        "nextMatch": "Следующее совпадение",
+        "locked": "Этот PDF защищён паролем",
+        "password": "Пароль",
+        "wrongPassword": "Пароль не подошёл",
+        "pageFailed": "Не удаётся показать эту страницу",
+        "reading": "{name}, страница {page} из {total}"
       },
       "viewKit": {
         "trendFromTo": "Тренд от {from} до {to}",
@@ -5283,6 +5310,25 @@
         "failed": "ошибка",
         "stopped": "остановлено"
       },
+      "task": {
+        "andMore": {
+          "few": "{name} и ещё {count}",
+          "many": "{name} и ещё {count}",
+          "one": "{name} и ещё {count}",
+          "other": "{name} и ещё {count}"
+        },
+        "checksAt": "Проверит снова в {time}",
+        "checksOn": "Проверит снова: {day}, {time}",
+        "checksSoon": "Скоро проверит снова",
+        "checksTomorrow": "Проверит снова завтра в {time}",
+        "needsAnswer": "Нужен ваш ответ",
+        "needsDetails": "Нужны данные от вас",
+        "runningCommand": "Выполняет команду",
+        "sleeping": "Спят",
+        "waitingForHelper": "Ждёт своего помощника",
+        "watchingFor": "Следит: {name}",
+        "working": "В работе"
+      },
       "taskFallback": "Задача",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5297,10 +5343,10 @@
       "nothingInProgress": "Сейчас ничего не выполняется",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Приостановлено · {computer} выключен",
-        "computerOff": "Приостановлено · её компьютер выключен",
-        "usageLimit": "Приостановлено · достигнут лимит использования",
-        "signIn": "Приостановлено · нужен вход"
+        "computerOffNamed": "{computer} выключен",
+        "computerOff": "Её компьютер выключен",
+        "usageLimit": "Достигнут лимит использования",
+        "signIn": "Нужен вход"
       }
     },
     "notifications": {
@@ -7195,6 +7241,8 @@
       "stoppingAHelper": "Останавливает помощника",
       "lookingAtStella": "Смотрит на Stella",
       "waitingForYou": "Ждёт вас",
+      "askingAQuestion": "Задаёт вопрос",
+      "askingForDetails": "Запрашивает данные",
       "fillingInASavedValue": "Подставляет сохранённое значение",
       "movingToAnotherComputer": "Переходит на другой компьютер",
       "findingATool": "Ищет инструмент",

@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Aktivitet",
         "longCall": "{minutes} min på ett steg",
+        "needYou": {
+          "one": "{count} trenger deg",
+          "other": "{count} trenger deg"
+        },
         "openActivity": "{label} — åpne aktivitet",
         "statusCanceled": "Stoppet",
         "statusDone": "Fullført",
         "statusError": "Kunne ikke fullføre",
         "statusRunning": "Oppgave pågår",
-        "statusWaiting": "Venter",
         "tasksInProgress": {
-          "one": "{count} oppgave pågår",
-          "other": "{count} oppgaver pågår"
-        },
-        "tasksPaused": {
-          "one": "{count} oppgave satt på pause",
-          "other": "{count} oppgaver satt på pause"
+          "one": "{count} jobber",
+          "other": "{count} jobber"
         }
       },
       "addMenu": {
@@ -1790,6 +1789,11 @@
       "geminiLogin": {
         "title": "Gemini er logget ut på denne datamaskinen",
         "description": "Logg inn med Google fra kontomenyen, eller velg en annen modell."
+      },
+      "geminiVerify": {
+        "title": "Google vil at du skal bekrefte kontoen din",
+        "description": "Gemini kan svare når du har bekreftet Google-kontoen din i nettleseren. Send deretter meldingen på nytt.",
+        "action": "Bekreft hos Google"
       },
       "providerUsageLimit": {
         "title": "Grensen hos modelleverandøren din er nådd",
@@ -5009,6 +5013,18 @@
         "restoreFailed": "Kunne ikke gjenopprette denne versjonen"
       },
       "viewShare": {
+        "useTogether": "Bruk sammen",
+        "useTogetherHint": "Alle ser og endrer den samme",
+        "sendCopy": "Send en kopi",
+        "sendCopyHint": "De får sin egen, din forblir som den er",
+        "togetherRefused": "Ikke for denne appen: den bruker filene dine eller din Stella",
+        "you": "Du",
+        "owner": "Eier",
+        "guest": "Gjest {n}",
+        "addName": "Legg til navnet ditt",
+        "reconnecting": "Kobler til på nytt. Endringene dine beholdes.",
+        "togetherEnded": "Denne appen deles ikke lenger",
+        "togetherFull": "Det er for mange her akkurat nå. Prøv igjen senere.",
         "notSynced": "Denne visningen har ikke kommet til kontoen din ennå. Prøv igjen om et øyeblikk.",
         "madeWithStella": "Laget med Stella",
         "openInStella": "Åpne i Stella",
@@ -5071,6 +5087,7 @@
         "workspace": "Arbeidsområde",
         "shrinkToWindow": "Krymp til flytende vindu",
         "closeEsc": "Lukk (Esc)",
+        "resizePanel": "Endre størrelse på panelet",
         "saved": "Lagret",
         "saveFailed": "Kunne ikke lagre",
         "copied": "Kopiert",
@@ -5086,7 +5103,17 @@
         "nextPage": "Neste side",
         "pages": "Sider",
         "page": "Side {number}",
-        "pageDetail": "s. {page}"
+        "pageDetail": "s. {page}",
+        "find": "Finn i PDF",
+        "fitWidth": "Tilpass til bredden",
+        "matches": "{current} av {total}",
+        "previousMatch": "Forrige treff",
+        "nextMatch": "Neste treff",
+        "locked": "Denne PDF-en er låst",
+        "password": "Passord",
+        "wrongPassword": "Passordet fungerte ikke",
+        "pageFailed": "Denne siden kan ikke vises",
+        "reading": "{name}, side {page} av {total}"
       },
       "viewKit": {
         "trendFromTo": "Trend fra {from} til {to}",
@@ -5197,6 +5224,23 @@
         "failed": "mislyktes",
         "stopped": "stoppet"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} og {count} til",
+          "other": "{name} og {count} til"
+        },
+        "checksAt": "Sjekker igjen kl. {time}",
+        "checksOn": "Sjekker igjen {day} kl. {time}",
+        "checksSoon": "Sjekker snart igjen",
+        "checksTomorrow": "Sjekker igjen i morgen kl. {time}",
+        "needsAnswer": "Trenger svaret ditt",
+        "needsDetails": "Trenger opplysninger fra deg",
+        "runningCommand": "Kjører en kommando",
+        "sleeping": "Sover",
+        "waitingForHelper": "Venter på hjelperen sin",
+        "watchingFor": "Følger med på {name}",
+        "working": "Jobber"
+      },
       "taskFallback": "Oppgave",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5211,10 +5255,10 @@
       "nothingInProgress": "Ingenting pågår akkurat nå",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Satt på pause · {computer} er slått av",
-        "computerOff": "Satt på pause · datamaskinen dens er slått av",
-        "usageLimit": "Satt på pause · bruksgrensen er nådd",
-        "signIn": "Satt på pause · krever innlogging"
+        "computerOffNamed": "{computer} er slått av",
+        "computerOff": "Datamaskinen dens er slått av",
+        "usageLimit": "Bruksgrensen er nådd",
+        "signIn": "Krever innlogging"
       }
     },
     "notifications": {
@@ -7013,6 +7057,8 @@
       "stoppingAHelper": "Stopper en hjelper",
       "lookingAtStella": "Ser på Stella",
       "waitingForYou": "Venter på deg",
+      "askingAQuestion": "Stiller et spørsmål",
+      "askingForDetails": "Ber om opplysninger",
       "fillingInASavedValue": "Fyller inn en lagret verdi",
       "movingToAnotherComputer": "Flytter til en annen datamaskin",
       "findingATool": "Finner et verktøy",

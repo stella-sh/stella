@@ -54,17 +54,16 @@
       "activityPill": {
         "idle": "Aktivitas",
         "longCall": "{minutes} mnt di satu langkah",
+        "needYou": {
+          "other": "{count} perlu Anda"
+        },
         "openActivity": "{label} — buka aktivitas",
         "statusCanceled": "Dihentikan",
         "statusDone": "Selesai",
         "statusError": "Tidak dapat menyelesaikan",
         "statusRunning": "Tugas sedang berjalan",
-        "statusWaiting": "Menunggu",
         "tasksInProgress": {
-          "other": "{count} tugas sedang berjalan"
-        },
-        "tasksPaused": {
-          "other": "{count} tugas dijeda"
+          "other": "{count} dikerjakan"
         }
       },
       "addMenu": {
@@ -1775,6 +1774,11 @@
       "geminiLogin": {
         "title": "Gemini sudah keluar di komputer ini",
         "description": "Masuk dengan Google dari menu akun, atau pilih model lain."
+      },
+      "geminiVerify": {
+        "title": "Google meminta Anda memverifikasi akun",
+        "description": "Gemini dapat menjawab setelah Anda memverifikasi akun Google di browser. Lalu kirim lagi pesan Anda.",
+        "action": "Verifikasi dengan Google"
       },
       "providerUsageLimit": {
         "title": "Batas penyedia modelmu tercapai",
@@ -4974,6 +4978,18 @@
         "restoreFailed": "Tidak dapat memulihkan versi ini"
       },
       "viewShare": {
+        "useTogether": "Gunakan bersama",
+        "useTogetherHint": "Semua orang melihat dan mengubah yang sama",
+        "sendCopy": "Kirim salinan",
+        "sendCopyHint": "Mereka punya sendiri, milik Anda tetap seperti semula",
+        "togetherRefused": "Tidak untuk App ini: App ini memakai file atau Stella Anda",
+        "you": "Anda",
+        "owner": "Pemilik",
+        "guest": "Tamu {n}",
+        "addName": "Tambahkan nama Anda",
+        "reconnecting": "Menghubungkan kembali. Perubahan Anda tersimpan.",
+        "togetherEnded": "App ini tidak dibagikan lagi",
+        "togetherFull": "Terlalu banyak orang di sini sekarang. Coba lagi nanti.",
         "notSynced": "Tampilan ini belum sampai ke akunmu. Coba lagi sebentar lagi.",
         "madeWithStella": "Dibuat dengan Stella",
         "openInStella": "Buka di Stella",
@@ -5030,6 +5046,7 @@
         "workspace": "Ruang kerja",
         "shrinkToWindow": "Perkecil ke jendela mengambang",
         "closeEsc": "Tutup (Esc)",
+        "resizePanel": "Ubah ukuran panel",
         "saved": "Tersimpan",
         "saveFailed": "Tidak dapat menyimpan",
         "copied": "Disalin",
@@ -5045,7 +5062,17 @@
         "nextPage": "Halaman berikutnya",
         "pages": "Halaman",
         "page": "Halaman {number}",
-        "pageDetail": "hlm. {page}"
+        "pageDetail": "hlm. {page}",
+        "find": "Cari di PDF",
+        "fitWidth": "Paskan lebar",
+        "matches": "{current} dari {total}",
+        "previousMatch": "Hasil sebelumnya",
+        "nextMatch": "Hasil berikutnya",
+        "locked": "PDF ini terkunci",
+        "password": "Kata sandi",
+        "wrongPassword": "Kata sandi salah",
+        "pageFailed": "Halaman ini tidak dapat ditampilkan",
+        "reading": "{name}, halaman {page} dari {total}"
       },
       "viewKit": {
         "trendFromTo": "Tren dari {from} ke {to}",
@@ -5154,6 +5181,22 @@
         "failed": "gagal",
         "stopped": "dihentikan"
       },
+      "task": {
+        "andMore": {
+          "other": "{name} dan {count} lainnya"
+        },
+        "checksAt": "Memeriksa lagi pukul {time}",
+        "checksOn": "Memeriksa lagi {day} pukul {time}",
+        "checksSoon": "Segera memeriksa lagi",
+        "checksTomorrow": "Memeriksa lagi besok pukul {time}",
+        "needsAnswer": "Butuh jawaban Anda",
+        "needsDetails": "Butuh detail dari Anda",
+        "runningCommand": "Menjalankan perintah",
+        "sleeping": "Tidur",
+        "waitingForHelper": "Menunggu pembantunya",
+        "watchingFor": "Memantau {name}",
+        "working": "Dikerjakan"
+      },
       "taskFallback": "Tugas",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5168,10 +5211,10 @@
       "nothingInProgress": "Tidak ada yang sedang berjalan",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Dijeda · {computer} mati",
-        "computerOff": "Dijeda · komputernya mati",
-        "usageLimit": "Dijeda · batas penggunaan tercapai",
-        "signIn": "Dijeda · perlu masuk"
+        "computerOffNamed": "{computer} mati",
+        "computerOff": "Komputernya mati",
+        "usageLimit": "Batas penggunaan tercapai",
+        "signIn": "Perlu masuk"
       }
     },
     "notifications": {
@@ -6922,6 +6965,8 @@
       "stoppingAHelper": "Menghentikan agen pembantu",
       "lookingAtStella": "Melihat Stella",
       "waitingForYou": "Menunggu Anda",
+      "askingAQuestion": "Mengajukan pertanyaan",
+      "askingForDetails": "Meminta detail",
       "fillingInASavedValue": "Mengisi nilai tersimpan",
       "movingToAnotherComputer": "Pindah ke komputer lain",
       "findingATool": "Mencari alat",

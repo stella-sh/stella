@@ -57,7 +57,8 @@ export const stellaPromptTools = (
 
 type FenceCondition =
   | Readonly<{ kind: "env"; env: StellaPromptEnvironment }>
-  | Readonly<{ kind: "tool"; name: string; negated: boolean }>;
+  | Readonly<{ kind: "tool"; name: string; negated: boolean }>
+  | Readonly<{ kind: "drawn-parts"; negated: boolean }>;
 
 type FenceLine =
   | Readonly<{ kind: "text" }>
@@ -77,6 +78,9 @@ const classifyLine = (line: string): FenceLine => {
     const condition = open[1]!;
     if (condition === "desktop" || condition === "cloud") {
       return { kind: "open", condition: { kind: "env", env: condition } };
+    }
+    if (condition === "drawn-parts" || condition === "!drawn-parts") {
+      return { kind: "open", condition: { kind: "drawn-parts", negated: condition[0] === "!" } };
     }
     const tool = TOOL_CONDITION.exec(condition);
     if (!tool) {
@@ -140,7 +144,18 @@ const conditionHolds = (
 ): boolean =>
   condition.kind === "env"
     ? condition.env === context.env
+    : condition.kind === "drawn-parts"
+    ? !condition.negated
     : context.tools.has(condition.name) !== condition.negated;
+
+const DRAWN_PARTS_FENCE = /^<!-- when (!?)drawn-parts -->\n([\s\S]*?)^<!-- end -->\n?/gmu;
+
+/**
+ * Drawn parts are JSX written straight into a reply. Every app that evaluates this condition can draw them; a desktop from
+ * before them would show the JSX as text, so the server resolves these fences for it (they never nest another fence).
+ */
+export const withoutDrawnParts = (source: string): string =>
+  source.replace(DRAWN_PARTS_FENCE, (_fence, negated: string, body: string) => (negated ? body : ""));
 
 // Inline agent capabilities describe delegation, not tools the orchestrator can call.
 export const renderAgentGpuClause = (source: string, available: boolean): string =>

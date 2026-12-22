@@ -1,4 +1,5 @@
 import { open, stat } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import type { Shadow, Tokens } from "../../theme/tokens";
 
 export const PDF_SCHEME = "stella-pdf";
@@ -13,8 +14,13 @@ export const pdfViewerUrl = (path: string) => `${PDF_SCHEME}://localhost/${path}
  * The system WebViews (WebKit, WebView2) lag Chromium's newest built-ins, which pdf.js's modern build expects.
  * desktop-rune declares the pdfjs-dist react-pdf pins, so Electron's react-pdf and this page show PDFs the same way.
  */
-const PDFJS = Bun.resolveSync("pdfjs-dist/legacy/build/pdf.min.mjs", import.meta.dir);
-const PDFJS_WORKER = Bun.resolveSync("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.dir);
+const PDFJS = dirname(Bun.resolveSync("pdfjs-dist/package.json", import.meta.dir));
+const PDFJS_ASSETS: Record<string, { path: string; contentType: string }> = {
+  "pdf.min.mjs": { path: join(PDFJS, "legacy/build/pdf.min.mjs"), contentType: "text/javascript; charset=utf-8" },
+  "pdf.worker.min.mjs": { path: join(PDFJS, "legacy/build/pdf.worker.min.mjs"), contentType: "text/javascript; charset=utf-8" },
+  "wasm/jbig2.wasm": { path: join(PDFJS, "wasm/jbig2.wasm"), contentType: "application/wasm" },
+  "wasm/openjpeg.wasm": { path: join(PDFJS, "wasm/openjpeg.wasm"), contentType: "application/wasm" },
+};
 
 const cssShadow = (shadows: Shadow[]) => shadows.map((s) => `${s.inset ? "inset " : ""}${s.x}px ${s.y}px ${s.blur}px ${s.spread ?? 0}px ${s.color}`).join(", ");
 
@@ -54,6 +60,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL("./pdf.worker.min.mjs", location.h
 const RAIL_MAX = ${PDF_RAIL_MAX_PAGES};
 const THUMB = ${PAGE_RAIL_THUMB_WIDTH};
 const MAX_RANGE_CHUNK = ${PDF_MAX_RANGE_CHUNK};
+const wasmUrl = new URL("./wasm/", location.href).href;
 const post = (data) => window.parent.postMessage(data, "*");
 const rail = document.querySelector(".rail");
 const scroll = document.querySelector(".scroll");
@@ -250,6 +257,8 @@ class StellaRangeTransport extends pdfjs.PDFDataRangeTransport {
     if (this._aborted || rangeFailed) return;
     (async () => {
       try {
+        // pdf.js takes exactly one onDataRange per request, keyed by its begin offset.
+        const range = new Uint8Array(total);
         let cursor = begin;
         while (cursor < end) {
           if (this._aborted || rangeFailed) return;
@@ -268,9 +277,10 @@ class StellaRangeTransport extends pdfjs.PDFDataRangeTransport {
           if (buf.byteLength !== expectedLen) {
             throw new Error("PDF short range read (" + buf.byteLength + " of " + expectedLen + " bytes)");
           }
-          this.onDataRange(cursor, new Uint8Array(buf));
+          range.set(new Uint8Array(buf), cursor - begin);
           cursor += step;
         }
+        this.onDataRange(begin, range);
       } catch (err) {
         if (this._aborted || rangeFailed) return;
         rangeFailed = true;
@@ -291,8 +301,9 @@ try {
         rangeChunkSize: 65536,
         disableAutoFetch: true,
         disableStream: true,
+        wasmUrl,
       })
-    : pdfjs.getDocument({ url: new URL("./document.pdf", location.href).href });
+    : pdfjs.getDocument({ url: new URL("./document.pdf", location.href).href, wasmUrl });
   pdf = await docTask.promise;
   const count = Math.max(pdf.numPages, 1);
   const startPage = Math.min(count, initialPage);
@@ -381,22 +392,20 @@ export const pdfPageHtml = (themeCss: string, rail: boolean, labels: PdfPageLabe
 <body data-rail="${rail ? "true" : "false"}" data-stream-size="${streamSizeBytes > 0 ? Math.floor(streamSizeBytes) : 0}" data-initial-page="${Math.max(1, Math.floor(initialPage))}" data-page-label="${escapeAttr(labels.page)}"><div class="layout"><nav class="rail" aria-label="${escapeAttr(labels.pages)}" hidden></nav><div class="scroll"><div class="document"></div></div></div>
 <script type="module">${PAGE_SCRIPT}</script></body></html>`;
 
-export const pdfjsAsset = (name: string) => (name === "pdf.min.mjs" ? Bun.file(PDFJS) : name === "pdf.worker.min.mjs" ? Bun.file(PDFJS_WORKER) : null);
-
 const assetBytesCache = new Map<string, Promise<Uint8Array>>();
 
-export const pdfjsAssetBytes = (name: string): Promise<Uint8Array> | null => {
-  const file = pdfjsAsset(name);
-  if (!file) return null;
+export const pdfjsAsset = (name: string): { contentType: string; bytes: Promise<Uint8Array> } | null => {
+  const asset = Object.hasOwn(PDFJS_ASSETS, name) ? PDFJS_ASSETS[name]! : null;
+  if (!asset) return null;
   let pending = assetBytesCache.get(name);
   if (!pending) {
-    pending = file.bytes().catch((error) => {
+    pending = Bun.file(asset.path).bytes().catch((error) => {
       assetBytesCache.delete(name);
       throw error;
     });
     assetBytesCache.set(name, pending);
   }
-  return pending;
+  return { contentType: asset.contentType, bytes: pending };
 };
 
 export type PdfRangeRevision = {

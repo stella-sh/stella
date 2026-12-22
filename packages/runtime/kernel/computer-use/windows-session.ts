@@ -275,7 +275,7 @@ const coordinatePixelChange = (
 };
 
 const COORDINATE_STALE_HINT =
-  'Take a fresh get_app_state with screenshot_policy: "always" and pick the point again from that screenshot. If this window never stops animating (a game, a video, a live background), pass stale_check: "window" on the click or drag: Stella then only checks that it is still the same window at the same size.';
+  'Take a fresh get_app_state with screenshot_policy: "always" and pick the point again from that screenshot. If this window never stops animating (a game, a video, a live background), pass stale_check: "window" on the click or drag: the window, its size and popup layout must still match.';
 
 const decodeSnapshotScreenshot = (snapshot: WinSnapshot) => {
   if (!snapshot.screenshotPngBase64) return null;
@@ -376,7 +376,8 @@ const actionOperation = (
         },
       );
     }
-  } else if (command.observedStateId) {
+  }
+  if (command.observedStateId) {
     const currentStateId = windowsSnapshotStateId(snapshot);
     if (currentStateId !== command.observedStateId) {
       throw new ComputerUseResourceStaleError(
@@ -391,6 +392,7 @@ const actionOperation = (
     windowBounds:
       options.liveSnapshot?.windowBounds ?? snapshot.windowBounds ?? null,
     dispatch: options.dispatch,
+    popup_state: snapshot.popupState,
     defer_observation: true,
     screenshot_policy: "auto" as const,
   };
@@ -523,7 +525,7 @@ const actionReceipt = (
 const windowsSemanticSnapshotLines = (snapshot: WinSnapshot) => {
   const lines = ["<app_state>"];
   const appRef = snapshot.app.bundleIdentifier || snapshot.app.name;
-  lines.push(`App=${appRef} (pid ${snapshot.app.pid})`);
+  lines.push(`App=${appRef} (pid ${snapshot.app.pid}, window_id=${snapshot.windowId})`);
   lines.push(
     `Window: "${snapshot.windowTitle || snapshot.app.name}", App: ${snapshot.app.name}.`,
   );
@@ -661,6 +663,7 @@ const waitChangeKinds = (
   }
   if (
     afterVisualStateId &&
+    current.screenshotPngBase64 &&
     windowsVisualStateId(current) !== afterVisualStateId
   ) {
     kinds.push("visual");
@@ -773,10 +776,6 @@ export const createWindowsComputerUseSession = (
 
               if (typedRequest.type === "resolve_target") {
                 const target = targetDetails(typedRequest.selector);
-                const stateKey = committedStateKey(
-                  typedRequest.sessionId,
-                  target.snapshotAlias,
-                );
                 const response = await requestHelper(
                   typedRequest.sessionId,
                   {
@@ -784,6 +783,7 @@ export const createWindowsComputerUseSession = (
                     app: target.app,
                     windowId: target.windowId,
                     screenshot_policy: "never",
+                    resolve_only: true,
                   },
                   signal,
                 );
@@ -795,13 +795,6 @@ export const createWindowsComputerUseSession = (
                       response,
                       `Windows runtime could not resolve ${target.snapshotAlias}.`,
                     ),
-                  );
-                }
-                if (!committedStateKeys.has(stateKey)) {
-                  rememberWindowsComputerSnapshot(
-                    typedRequest.sessionId,
-                    target.snapshotAlias,
-                    response.snapshot,
                   );
                 }
                 const bundleIdentifier =
@@ -947,11 +940,9 @@ export const createWindowsComputerUseSession = (
                         tool: "get_app_state",
                         app: target.app,
                         windowId: target.windowId,
-                        screenshot_policy:
-                          typedRequest.afterVisualStateId &&
-                          typedRequest.screenshotPolicy === "auto"
-                            ? "always"
-                            : typedRequest.screenshotPolicy,
+                        screenshot_policy: typedRequest.afterVisualStateId
+                          ? "always"
+                          : typedRequest.screenshotPolicy,
                       },
                       signal,
                     );
@@ -969,6 +960,10 @@ export const createWindowsComputerUseSession = (
                       typedRequest.afterVisualStateId,
                     );
                     if (changeKinds.length > 0) {
+                      if (typedRequest.screenshotPolicy === "never") {
+                        finalResponse.snapshot.screenshotPngBase64 = null;
+                        finalResponse.snapshot.screenshot = null;
+                      }
                       rememberWindowsComputerSnapshot(
                         typedRequest.sessionId,
                         target.snapshotAlias,
@@ -1069,6 +1064,16 @@ export const createWindowsComputerUseSession = (
                     },
                   );
                 }
+                if (observed && observed.popupState !== live.popupState) {
+                  throw new ComputerUseResourceStaleError(
+                    observedStateId,
+                    windowsSnapshotStateId(live),
+                    {
+                      nativeReason: "the window or its popup layout changed",
+                      hint: "Observe the window again and use the popup's window_id for controls in it.",
+                    },
+                  );
+                }
                 if (!coordinates) {
                   if (windowOnly) return live;
                   const currentStateId = windowsSnapshotStateId(live);
@@ -1098,15 +1103,27 @@ export const createWindowsComputerUseSession = (
                     },
                   );
                 }
-                if (windowOnly) return live;
+                const width = observed?.screenshot?.widthPx;
+                const height = observed?.screenshot?.heightPx;
+                const points = actionPoints(command);
+                if (
+                  !width ||
+                  !height ||
+                  !observed?.screenshotPngBase64 ||
+                  points.some(({ x, y }) => x < 0 || y < 0 || x >= width || y >= height)
+                ) {
+                  throw new Error("Use points inside the latest screenshot of this window.");
+                }
+                if (
+                  windowOnly ||
+                  observed.screenshotPngBase64 === live.screenshotPngBase64
+                ) return live;
                 if (!live.screenshotPngBase64) {
                   throw new Error(
                     `Stella could not take the screenshot needed to check the window before this ${command.action.type}: ${live.capture?.warning ?? live.warnings?.join(" ") ?? "Windows returned no pixels."} Pass stale_check: "window" to act on window-relative coordinates without that check.`,
                   );
                 }
-                const observedImage = observed
-                  ? decodeSnapshotScreenshot(observed)
-                  : null;
+                const observedImage = decodeSnapshotScreenshot(observed);
                 const liveImage = decodeSnapshotScreenshot(live);
                 if (!observedImage || !liveImage) {
                   if (
@@ -1124,7 +1141,7 @@ export const createWindowsComputerUseSession = (
                 const change = coordinatePixelChange(
                   observedImage,
                   liveImage,
-                  actionPoints(command),
+                  points,
                 );
                 if (change) {
                   throw new ComputerUseResourceStaleError(
@@ -1146,6 +1163,12 @@ export const createWindowsComputerUseSession = (
                   response.current_revision == null
                     ? "native_state_changed"
                     : `native_revision_${response.current_revision}`,
+                  {
+                    nativeReason: response.error?.includes("popup")
+                      ? "a popup blocks this action"
+                      : undefined,
+                    hint: response.error,
+                  },
                 );
               };
 

@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Activity",
         "longCall": "{minutes} min on one step",
+        "needYou": {
+          "one": "{count} needs you",
+          "other": "{count} need you"
+        },
         "openActivity": "{label} — open activity",
         "statusCanceled": "Stopped",
         "statusDone": "Finished",
         "statusError": "Couldn’t finish",
         "statusRunning": "Task in progress",
-        "statusWaiting": "Waiting",
         "tasksInProgress": {
-          "one": "{count} task in progress",
-          "other": "{count} tasks in progress"
-        },
-        "tasksPaused": {
-          "one": "{count} paused task",
-          "other": "{count} paused tasks"
+          "one": "{count} working",
+          "other": "{count} working"
         }
       },
       "addMenu": {
@@ -1790,6 +1789,11 @@
       "geminiLogin": {
         "title": "Gemini is signed out on this computer",
         "description": "Sign in with Google from the Account menu, or choose another model."
+      },
+      "geminiVerify": {
+        "title": "Google wants you to verify your account",
+        "description": "Gemini can answer once you verify your Google account in your browser. Then send your message again.",
+        "action": "Verify with Google"
       },
       "providerUsageLimit": {
         "title": "Your model provider's limit was reached",
@@ -5009,6 +5013,18 @@
         "restoreFailed": "Couldn't restore this version"
       },
       "viewShare": {
+        "useTogether": "Use together",
+        "useTogetherHint": "Everyone sees and changes the same one",
+        "sendCopy": "Send a copy",
+        "sendCopyHint": "They get their own, yours stays as it is",
+        "togetherRefused": "Not for this App: it uses your files or your Stella",
+        "you": "You",
+        "owner": "Owner",
+        "guest": "Guest {n}",
+        "addName": "Add your name",
+        "reconnecting": "Reconnecting. Your changes are kept.",
+        "togetherEnded": "This App isn't shared anymore",
+        "togetherFull": "Too many people are here right now. Try again later.",
         "notSynced": "This view hasn't reached your account yet. Try again in a moment.",
         "madeWithStella": "Made with Stella",
         "openInStella": "Open in Stella",
@@ -5071,6 +5087,7 @@
         "workspace": "Workspace",
         "shrinkToWindow": "Shrink to a floating window",
         "closeEsc": "Close (Esc)",
+        "resizePanel": "Resize panel",
         "saved": "Saved",
         "saveFailed": "Couldn't save",
         "copied": "Copied",
@@ -5086,7 +5103,17 @@
         "nextPage": "Next page",
         "pages": "Pages",
         "page": "Page {number}",
-        "pageDetail": "p. {page}"
+        "pageDetail": "p. {page}",
+        "find": "Find in PDF",
+        "fitWidth": "Fit to width",
+        "matches": "{current} of {total}",
+        "previousMatch": "Previous match",
+        "nextMatch": "Next match",
+        "locked": "This PDF is locked",
+        "password": "Password",
+        "wrongPassword": "That password didn’t work",
+        "pageFailed": "This page can’t be shown",
+        "reading": "{name}, page {page} of {total}"
       },
       "viewKit": {
         "trendFromTo": "Trend from {from} to {to}",
@@ -5197,6 +5224,23 @@
         "failed": "failed",
         "stopped": "stopped"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} and {count} more",
+          "other": "{name} and {count} more"
+        },
+        "checksAt": "Checks again at {time}",
+        "checksOn": "Checks again {day} at {time}",
+        "checksSoon": "Checks again soon",
+        "checksTomorrow": "Checks again tomorrow at {time}",
+        "needsAnswer": "Needs your answer",
+        "needsDetails": "Needs details from you",
+        "runningCommand": "Running a command",
+        "sleeping": "Sleeping",
+        "waitingForHelper": "Waiting for its helper",
+        "watchingFor": "Watching for {name}",
+        "working": "Working"
+      },
       "taskFallback": "Task",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5211,10 +5255,10 @@
       "nothingInProgress": "Nothing currently in progress",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Paused · {computer} is off",
-        "computerOff": "Paused · its computer is off",
-        "usageLimit": "Paused · usage limit reached",
-        "signIn": "Paused · needs a sign-in"
+        "computerOffNamed": "{computer} is off",
+        "computerOff": "Its computer is off",
+        "usageLimit": "Usage limit reached",
+        "signIn": "Needs a sign-in"
       }
     },
     "notifications": {
@@ -7013,6 +7057,8 @@
       "stoppingAHelper": "Stopping a helper",
       "lookingAtStella": "Looking at Stella",
       "waitingForYou": "Waiting for you",
+      "askingAQuestion": "Asking a question",
+      "askingForDetails": "Asking for details",
       "fillingInASavedValue": "Filling in a saved value",
       "movingToAnotherComputer": "Moving to another computer",
       "findingATool": "Finding a tool",

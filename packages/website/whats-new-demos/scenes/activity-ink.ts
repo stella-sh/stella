@@ -38,7 +38,7 @@ const TASKS: Task[] = [
     title: "Draft the quarterly report",
     start: -28,
     acts: (s) => (s > 7 ? 0 : s >= -12 && s <= -7 ? 0 : steady(s, 3)),
-    steps: { 0: { line: "Reading last quarter's numbers" }, 8: { line: "Asked which chart style you'd like", wait: true } },
+    steps: { 0: { line: "Reading last quarter's numbers" }, 8: { line: "Needs your answer", wait: true } },
   },
 ];
 
@@ -93,11 +93,10 @@ demo({
     const rows = TASKS.map((task, i) => {
       const first = stepAt(task, 0);
       const spin = glyph(STATUS_GLYPHS.working.body, 15, v("text-strong"));
-      const wait = glyph(STATUS_GLYPHS.waiting.body, 15, v("text-base"));
+      const wait = div({ width: 7, height: 7, borderRadius: "50%", background: v("primary"), flex: "none" });
       wait.style.display = "none";
       if (!reduced) clock.animate(spin, [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { duration: 1000 / 1.4, iterations: Infinity, easing: "linear" });
       const title = text(task.title, { ...font(14, 400, 18.9), color: v("text-base"), display: "inline-block", minWidth: 0, flex: "0 1 auto", overflow: "hidden", textOverflow: "ellipsis" });
-      const meta = text("Waiting", { ...font(12, 400, 16.8), color: v("text-weak"), display: "none", marginLeft: 9, flex: "none" });
       const line = text(first.line ?? "", { ...font(12, 400, 16.8), color: v("text-weak"), display: "block", overflow: "hidden", textOverflow: "ellipsis", maxWidth: inkX - 8 - 33 });
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("width", String(inkW));
@@ -107,12 +106,12 @@ demo({
       const el = div(
         { ...at(MENU.px, MENU.padTop + i * (MENU.row + MENU.gap), rowW, MENU.row) },
         div({ ...at(ROW.px, ROW.py, ROW.iconBox, 19), display: "flex", alignItems: "center", justifyContent: "center" }, spin, wait),
-        div({ ...at(34, ROW.py), maxWidth: inkX - 8 - 34, display: "flex", alignItems: "baseline", whiteSpace: "nowrap" }, title, meta),
+        div({ ...at(34, ROW.py), maxWidth: inkX - 8 - 34, display: "flex", alignItems: "baseline", whiteSpace: "nowrap" }, title),
         div({ ...at(33, ROW.py + 20) }, line),
         svg,
         div({ ...at(rowW - ROW.chevron, 2, ROW.chevron, ROW.chevron), display: "flex", alignItems: "center", justifyContent: "center" }, icon("ChevronDown", 14, v("text-weaker"))),
       );
-      return { task, el, spin, wait, title, meta, line, svg, shown: "", seed: seedOf(task.id), shimmer: null as Animation | null };
+      return { task, el, spin, wait, title, line, svg, shown: "", seed: seedOf(task.id), shimmer: null as Animation | null };
     });
     const menuH = MENU.padTop + TASKS.length * MENU.row + (TASKS.length - 1) * MENU.gap + MENU.padBottom;
     const content = div({ ...at(0, 0, menuW, menuH), opacity: "0" }, ...rows.map((r) => r.el));
@@ -141,12 +140,10 @@ demo({
         if (waiting !== (row.wait.style.display !== "none")) {
           row.wait.style.display = waiting ? "inline-flex" : "none";
           row.spin.style.display = waiting ? "none" : "inline-flex";
-          row.meta.style.display = waiting ? "inline" : "none";
           if (waiting) {
             row.shimmer?.cancel();
             row.title.style.backgroundImage = "none";
             row.title.style.color = "var(--text-base)";
-            if (slot > 0) clock.animate(row.meta, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
           }
         }
       }

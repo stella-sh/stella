@@ -61,11 +61,15 @@ impl Scroll {
         }
     }
 
-    pub fn present(&mut self, page: &mut Page) -> bool {
+    pub fn is_tight(&self) -> bool {
+        self.tiles.is_tight()
+    }
+
+    pub fn present(&mut self, page: &mut Page, tight: bool) -> bool {
         let (w, h) = page.size();
         let scale = page.scale();
         let dark = page.dark;
-        let Some(tiles) = self.tiles.update(&mut page.doc, w, h, scale, dark) else {
+        let Some(tiles) = self.tiles.update(&mut page.doc, w, h, scale, dark, tight) else {
             // Keep the last valid layer set until a replacement raster is ready.
             return false;
         };
@@ -165,7 +169,7 @@ fn scrolled(epoch: u64, y: f32) {
         && !c.failed
         && !c.dirty
         && let Some(scroll) = &mut c.scroll
-        && !scroll.present(&mut c.page)
+        && !scroll.present(&mut c.page, false)
     {
         crate::host::invalidate();
     }

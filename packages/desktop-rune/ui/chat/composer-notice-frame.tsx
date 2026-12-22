@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { lookMaterial, useLook } from "../looks/seams";
 import { derive, over, radius, type Tokens } from "../theme";
 import { useComposerFocusReturn } from "./composer-focus-return";
-import { COMPOSER_CAPPED_PAD_X, COMPOSER_MAX_W, COMPOSER_NARROW_W } from "./Composer";
+import { COMPOSER_MAX_W, composerPadX } from "./Composer";
 
 /** The radius of cards above the composer, close to the composer's own expanded radius. */
 export const NOTICE_RADIUS = radius["3xl"];
@@ -25,25 +25,25 @@ const ENTER = { opacity: 0, y: 6, dur: 0.2, bounce: 0 } as const;
 
 /**
  * Lines what stacks above the composer up with the composer's glass: the same side inset and width cap (which a look
- * may change), and the whole width less 8 on each side in a narrow window.
+ * may change), the inset giving way as the chat narrows.
  */
 export function ComposerAlignedRow({ mb = 10, hidden, children }: { mb?: number; hidden?: boolean; children: ReactNode }) {
-  const [narrow, setNarrow] = useState(false);
+  const [chatW, setChatW] = useState(0);
   const chat = useLook()?.layout?.chat;
   const onFocusWithin = useComposerFocusReturn();
   return (
     <row
       w="full"
       justify="center"
-      px={narrow ? 8 : (chat?.composerPadX ?? COMPOSER_CAPPED_PAD_X)}
+      px={composerPadX(chatW, chat?.composerPadX)}
       mb={mb}
       opacity={hidden ? 0 : 1}
       inert={hidden}
       motion={hidden === undefined ? undefined : HIDE_MOTION}
-      onSize={(r) => setNarrow(r.w < COMPOSER_NARROW_W)}
+      onSize={(r) => setChatW(r.w)}
       onFocusWithin={onFocusWithin}
     >
-      <row w="full" maxW={narrow ? undefined : (chat?.composerMaxW ?? COMPOSER_MAX_W)} justify="center" minW={0} enter={ENTER}>
+      <row w="full" maxW={chat?.composerMaxW ?? COMPOSER_MAX_W} justify="center" minW={0} enter={ENTER}>
         {children}
       </row>
     </row>

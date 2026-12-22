@@ -7,7 +7,7 @@ import { isSafeguardBlock, isSafeguardBlockText } from "@stella/contracts/safegu
 import { answerEngineOf, type AnswerEngine } from "@stella/contracts/telemetry/answer-engine";
 import { engineFailureMarkOf } from "@stella/contracts/engine-failure-marks";
 import { isMessageDiagnostic, type MessageDiagnostic, messageErrorOutcome, type MessageOutcome } from "@stella/contracts/telemetry/anonymous-counts";
-import { classifyStellaProviderError, turnErrorCause } from "@/features/chat/streaming/stella-provider-error-classifier";
+import { classifyStellaProviderError, geminiWarningCause, turnErrorCause } from "@/features/chat/streaming/stella-provider-error-classifier";
 import { userMessageEventId } from "@/features/cloud/sent-message-ids";
 import { uiState } from "@/platform/ui-state";
 import { recordAnonymousCountNow } from "./record-anonymous-count";
@@ -121,6 +121,8 @@ const sendDiagnostic = (result: PiSendResult): MessageDiagnostic | undefined => 
   }
 };
 
+const ACCOUNT_REFUSALS = new Set(["account_disabled", "verification_required", "location_refused", "access_denied"]);
+
 const failed = (error?: string): Outcome => {
   if (isSafeguardBlockText(error)) return "blocked:content-blocked";
   const code = turnErrorCause(error).split(":").at(-1);
@@ -128,7 +130,7 @@ const failed = (error?: string): Outcome => {
   if (code && NETWORK_CAUSES.has(code)) return "technical:network";
   const { kind } = classifyStellaProviderError(error);
   // A CLI warning can be a Google-side execution problem too. Do not infer an account wall from its shape.
-  if (kind === "provider-access" && errorDiagnostic(error) === "agy-warning" && !error?.includes("Google refused this Gemini request")) return "no_reply";
+  if (kind === "provider-access" && errorDiagnostic(error) === "agy-warning" && !ACCOUNT_REFUSALS.has(geminiWarningCause(error!.toLowerCase()))) return "no_reply";
   // Unlike an unmarked error, these identify a confirmed engine failure, not a possibly deliberate quiet turn.
   if (kind === "unknown" && !["agy-empty-result", "agy-spawn-failed", "agy-process-ended", "agy-result-error"].includes(errorDiagnostic(error))) return "no_reply";
   return messageErrorOutcome(kind);

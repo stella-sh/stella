@@ -26,6 +26,7 @@ import { useRuntimePrewarm } from "@/features/chat/pi/use-runtime-prewarm";
 import { useStreamingChat } from "@/features/chat/hooks/use-streaming-chat";
 import { useThreadActivity } from "@/features/chat/hooks/use-thread-activity";
 import { buildActivityTasks } from "@/features/chat/lib/event-transforms";
+import { useTaskNeeds } from "@/features/chat/hooks/use-task-needs";
 import { useCapturedChatContext } from "./use-captured-chat-context";
 import { useTurnHandoff } from "./use-turn-handoff";
 import { useChatScrollManagement } from "@/chat/use-chat-scroll-management";
@@ -448,7 +449,7 @@ export function useFullShellChat({
     }
     return mergeEvents(cloudChat.files, replyFiles, completedAgents);
   }, [cloudChat.files, piAgentEvents, replyFiles]);
-  const tasks = cloudChat.tasks;
+  const tasks = useTaskNeeds(activeConversationId, cloudChat.tasks);
   const desktopOptimisticEvents = useDesktopSendOutbox({
     conversationId: activeConversationId,
     enabled: !cloudChat.sendsThroughJournal,

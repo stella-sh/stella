@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import type { ViewIndexRecordArgs } from "@stella/contracts/backend/view-index";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync, type Stats } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { ViewLiveDataSync, newestViewData, sameViewData, type TimedViewData, type ViewDataBackend } from "@stella/views/live-data";
 import { homedir } from "node:os";
@@ -11,6 +12,7 @@ import { hostWindows } from "../platform/browser-window";
 import { VIEW_HOST_FEATURES } from "@stella/views/protocol";
 import { latestConversationViews, supersedesConversationView, viewOwnedBy, type ConversationView, type ViewToolEvent } from "@stella/views/conversation";
 import {
+  VIEW_FILE_RE,
   applyViewRestore,
   conversationViewRelPath,
   isViewPath,
@@ -284,6 +286,7 @@ function fileStorage(filePath: string): ViewStorage {
     }, 150);
   };
   return {
+    loadSync: () => ({ ...read() }),
     load: async () => ({ ...read() }),
     set: async (key, value) => {
       read()[key] = value;
@@ -305,6 +308,7 @@ const syncedDisk = (): ViewStorageDisk => {
     join(dataDir(), "views", "synced", ...(account === null ? [] : [`a-${hash(account)}`]), `${viewId.split("/").pop()!.replace(/[^\w.-]+/gu, "_").slice(0, 60)}-${hash(viewId)}.json`);
   return {
     read: async (viewId, account) => normalizeViewStorageRecord(readJsonFile(fileFor(viewId, account))),
+    readSync: (viewId, account) => normalizeViewStorageRecord(readJsonFile(fileFor(viewId, account))),
     write: async (viewId, record, account) => writeJsonFile(fileFor(viewId, account), record),
   };
 };
@@ -592,6 +596,7 @@ type Entry = {
   fullCloseAt: number;
   lastSource: string | null;
   lastData: string | null;
+  lastRemoteData?: unknown;
   sourceHash: string;
   remote: boolean;
   preview?: string;
@@ -612,7 +617,8 @@ type Entry = {
 const remoteViewData = (view: ConversationView | undefined, live: TimedViewData | null): TimedViewData | null =>
   newestViewData(view && view.data !== undefined ? { data: view.data, at: view.dataAt ?? view.createdAt } : null, live);
 
-export type DesktopViewsBackend = ViewStorageBackend & ViewDataBackend & Partial<ViewPublishBackend>;
+export type ViewIndexBackend = { call(name: "viewIndex.record", args: ViewIndexRecordArgs): Promise<unknown> };
+export type DesktopViewsBackend = ViewStorageBackend & ViewDataBackend & Partial<ViewPublishBackend> & Partial<ViewIndexBackend>;
 
 const isLocalViewFile = (filePath: string): boolean => isAbsolute(filePath) && existsSync(filePath) && !elsewhere.has(filePath);
 
@@ -744,6 +750,141 @@ export function createViewsHost(engine: Engine, on: On) {
   });
   const entriesBySessionId = new Map<string, Entry>();
   const known = new Map<string, ConversationView>();
+  /** The kind of views the chat has only a shortened copy of so far. */
+  const cutKinds = new Map<string, ConversationView["kind"]>();
+  let currentAccount: string | null | undefined = undefined;
+  const indexedCacheTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const MAX_REPLACED_BACKUPS_PER_VIEW = 5;
+  let replacedBackupSeq = 0;
+  const backupReplacedSource = (filePath: string, oldStat: Stats | null): string => {
+    const replacedDir = join(dataDir(), "views", "replaced");
+    mkdirSync(replacedDir, { recursive: true });
+    const rawName = basename(filePath);
+    const ext = VIEW_FILE_RE.exec(rawName)?.[0] ?? "";
+    const stem = (ext ? rawName.slice(0, -ext.length) : rawName).replace(/[^\w.-]+/gu, "_") || "view";
+    const prefix = `${stem}--${hash(filePath)}--`;
+    const stamp = new Date().toISOString().replace(/[:.]/gu, "-");
+    let backupPath = join(replacedDir, `${prefix}${stamp}${ext}`);
+    if (existsSync(backupPath)) {
+      const seq = String(++replacedBackupSeq).padStart(4, "0");
+      backupPath = join(replacedDir, `${prefix}${stamp}~${seq}${ext}`);
+    }
+    copyFileSync(filePath, backupPath);
+    if (oldStat) {
+      try {
+        utimesSync(backupPath, oldStat.atime, oldStat.mtime);
+      } catch {
+        // Preserving the replaced file's mtime is best-effort once the copy succeeded.
+      }
+    }
+    try {
+      const siblings = readdirSync(replacedDir)
+        .filter((name) => name.startsWith(prefix) && !name.slice(prefix.length).includes("--"))
+        .sort();
+      if (siblings.length > MAX_REPLACED_BACKUPS_PER_VIEW) {
+        for (const old of siblings.slice(0, siblings.length - MAX_REPLACED_BACKUPS_PER_VIEW)) {
+          try {
+            rmSync(join(replacedDir, old), { force: true });
+          } catch {
+            // Best-effort pruning.
+          }
+        }
+      }
+    } catch {
+      // Best-effort pruning.
+    }
+    return backupPath;
+  };
+  const indexedCacheRoot = (account: string | null | undefined) =>
+    join(dataDir(), "cache", "views", "indexed", !account ? "local" : `a-${hash(account)}`);
+  const writeAtomicJson = (file: string, value: unknown) => {
+    mkdirSync(dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+    writeFileSync(tmp, JSON.stringify(value));
+    renameSync(tmp, file);
+  };
+  const persistIndexedCache = (view: ConversationView, viewId: string | null) => {
+    const account = currentAccount ?? null;
+    const prev = indexedCacheTimers.get(view.filePath);
+    if (prev) clearTimeout(prev);
+    const payload = {
+      filePath: view.filePath,
+      ...(viewId ? { viewId } : {}),
+      ...(view.slug ? { slug: view.slug } : {}),
+      ...(view.title ? { title: view.title } : {}),
+      source: view.source,
+      createdAt: view.createdAt,
+      ...(view.kind ? { kind: view.kind } : {}),
+      ...(view.data !== undefined ? { data: view.data, ...(view.dataAt !== undefined ? { dataAt: view.dataAt } : {}) } : {}),
+    };
+    const timer = setTimeout(() => {
+      indexedCacheTimers.delete(view.filePath);
+      if ((currentAccount ?? null) !== account) return;
+      try {
+        const root = indexedCacheRoot(account);
+        writeAtomicJson(join(root, "by-path", `${hash(view.filePath)}.json`), payload);
+        if (viewId) writeAtomicJson(join(root, "by-id", `${hash(viewId)}.json`), payload);
+      } catch {
+        // Cache write is best-effort.
+      }
+    }, 80);
+    (timer as { unref?: () => void }).unref?.();
+    indexedCacheTimers.set(view.filePath, timer);
+  };
+  const readIndexedCache = (filePath: string, viewId: string | null): ConversationView | null => {
+    const root = indexedCacheRoot(currentAccount);
+    const candidates = [join(root, "by-path", `${hash(filePath)}.json`)];
+    if (viewId) candidates.push(join(root, "by-id", `${hash(viewId)}.json`));
+    for (const file of candidates) {
+      const parsed = readJsonFile(file) as Record<string, unknown> | null;
+      if (!parsed || typeof parsed.source !== "string" || typeof parsed.createdAt !== "number") continue;
+      return {
+        filePath,
+        ...(typeof parsed.slug === "string" ? { slug: parsed.slug } : {}),
+        ...(typeof parsed.title === "string" ? { title: parsed.title } : {}),
+        source: parsed.source,
+        createdAt: parsed.createdAt,
+        ...(parsed.kind === "view" || parsed.kind === "app" ? { kind: parsed.kind } : {}),
+        ...(Object.prototype.hasOwnProperty.call(parsed, "data")
+          ? { data: parsed.data, ...(typeof parsed.dataAt === "number" ? { dataAt: parsed.dataAt } : {}) }
+          : {}),
+      };
+    }
+    return null;
+  };
+  const seedRemoteKnown = (filePath: string, hintViewId?: string | null): ConversationView | null => {
+    const named = viewIdentityFromPath(filePath);
+    const cacheViewId = hintViewId ?? viewIdFromPath(filePath) ?? identities.lookup(filePath, null);
+    const cached = readIndexedCache(filePath, cacheViewId);
+    if (cached) {
+      known.set(filePath, cached);
+      return cached;
+    }
+    if (named && currentAccount) {
+      const mirrorPath = join(outputs, named.conversationId, basename(filePath));
+      const expectedId = syncedViewId(named.conversationId, named.slug);
+      if (mirrorPath !== filePath && isLocalViewFile(mirrorPath) && identities.lookup(mirrorPath, null) === expectedId) {
+        try {
+          const mirrorSource = readFileSync(mirrorPath, "utf8");
+          const mirrorStat = statSync(mirrorPath);
+          const mirrorDataPath = dataPathFor(mirrorPath);
+          const mirrorData = existsSync(mirrorDataPath) ? readJsonFile(mirrorDataPath) : undefined;
+          const seeded: ConversationView = {
+            filePath,
+            slug: named.slug,
+            source: mirrorSource,
+            createdAt: Math.floor(mirrorStat.mtimeMs),
+            ...(mirrorData !== undefined && mirrorData !== null ? { data: mirrorData } : {}),
+          };
+          known.set(filePath, seeded);
+          return seeded;
+        } catch {
+          // Fall through to remote fetch if the local mirror cannot be read.
+        }
+      }
+    }
+    return null;
+  };
   const scanned = new WeakMap<readonly ViewToolEvent[], Map<string, ConversationView>>();
   const emptyEvents = new WeakSet<readonly ViewToolEvent[]>();
   let lastOfferedMessages: readonly Message[] | null = null;
@@ -808,7 +949,7 @@ export function createViewsHost(engine: Engine, on: On) {
     if (entry.viewId === viewId) return;
     entry.viewId = viewId;
     const filePath = entry.filePath;
-    void entry.storage.move(sync.storage(viewId, async () => readLegacy(filePath)));
+    void entry.storage.move(sync.storage(viewId, async () => readLegacy(filePath), () => readLegacy(filePath)));
     watchLive(entry);
   };
   setViewCompileStore(createViewCompileStore(join(dataDir(), "cache", "views")));
@@ -925,10 +1066,10 @@ export function createViewsHost(engine: Engine, on: On) {
     const view = known.get(entry.filePath);
     if (!view) return;
     const next = remoteViewData(view, entry.live);
-    const data = next === null ? null : JSON.stringify(next.data);
-    if (data !== entry.lastData) {
-      entry.lastData = data;
-      entry.session.setData(next?.data ?? null);
+    const nextData = next?.data ?? null;
+    if (!sameViewData(nextData, entry.lastRemoteData ?? null)) {
+      entry.lastRemoteData = nextData;
+      entry.session.setData(nextData);
     }
     if (view.source === entry.lastSource) return;
     entry.lastSource = view.source;
@@ -1000,6 +1141,9 @@ export function createViewsHost(engine: Engine, on: On) {
     const inline = isInlineViewPath(filePath);
     const remote = inline || !isLocalViewFile(filePath);
     const named = inline ? null : viewIdentityFromPath(filePath);
+    if (remote && !inline && !known.has(filePath)) {
+      seedRemoteKnown(filePath);
+    }
     const liveNow = named && !elsewhere.has(filePath) ? liveData.current(`${named.conversationId}/${named.slug}`) : null;
     let data: unknown = remote ? (remoteViewData(known.get(filePath), liveNow)?.data ?? null) : null;
     let rawDataText: string | null = null;
@@ -1024,7 +1168,7 @@ export function createViewsHost(engine: Engine, on: On) {
       }
     }
     const viewId = inline ? inlineViewStorageId(filePath) : identities.lookup(filePath, source);
-    const storage = new MovableViewStorage(viewId ? sync.storage(viewId, async () => readLegacy(filePath)) : fileStorage(filePath));
+    const storage = new MovableViewStorage(viewId ? sync.storage(viewId, async () => readLegacy(filePath), () => readLegacy(filePath)) : fileStorage(filePath));
     if (viewId && !inline) identities.remember(filePath, viewId, source);
     let self: Entry | null = null;
     const session = new ViewSession({
@@ -1032,7 +1176,7 @@ export function createViewsHost(engine: Engine, on: On) {
       title: titleFor(filePath),
       vm: vmFor(() => (self && entries.get(filePath) === self ? self : null)),
       nativeRune: ENGINE_FEATURES.has("rune-page-v1"),
-      kind: known.get(filePath)?.kind,
+      kind: known.get(filePath)?.kind ?? cutKinds.get(filePath),
       features: FEATURES,
       memoCheck: MEMO_CHECK,
       storage,
@@ -1048,8 +1192,8 @@ export function createViewsHost(engine: Engine, on: On) {
         if (process.env.STELLA_VIEWS_LOG === "1" || log.level === "error") console.error(`[view ${basename(filePath)}] ${log.level}: ${log.text}`);
       },
     });
-    const lastData = !remote ? rawDataText : data === null ? null : JSON.stringify(data);
-    const entry: Entry = { session, filePath, storage, viewId, unwatch: null, refs: 0, shown: 0, closeTimer: null, fullCloseAt: 0, lastSource: null, lastData, sourceHash: "", remote, live: null, liveOff: null, liveWrittenAt: 0 };
+    const lastData = !remote ? rawDataText : null;
+    const entry: Entry = { session, filePath, storage, viewId, unwatch: null, refs: 0, shown: 0, closeTimer: null, fullCloseAt: 0, lastSource: null, lastData, lastRemoteData: remote ? data : undefined, sourceHash: "", remote, live: null, liveOff: null, liveWrittenAt: 0 };
     self = entry;
     session.setVisible(false);
     if (!inline) {
@@ -1125,7 +1269,8 @@ export function createViewsHost(engine: Engine, on: On) {
     const meta = historyPath ? known.get(historyPath) : version;
     let data: unknown = meta?.data ?? null;
     try {
-      if (live?.lastData) data = JSON.parse(live.lastData);
+      if (live?.lastRemoteData !== undefined && live.lastRemoteData !== null) data = live.lastRemoteData;
+      else if (live?.lastData) data = JSON.parse(live.lastData);
     } catch {
       // The live view's data is half-written: the conversation's copy.
     }
@@ -1319,6 +1464,23 @@ export function createViewsHost(engine: Engine, on: On) {
       if (entry) readSource(entry);
     }
     if (!conversationId || !backend?.call) return { restored: true, shared: false };
+    if (currentAccount === "local-owner") {
+      try {
+        const kind = known.get(filePath)?.kind ?? cutKinds.get(filePath);
+        await backend.call("viewIndex.record", {
+          conversationId,
+          filePath: args.filePath,
+          slug: args.slug,
+          title: args.title,
+          source: args.source,
+          createdAt: args.createdAt,
+          ...(kind !== undefined ? { kind } : {}),
+        });
+      } catch (error) {
+        console.error("[views] couldn't index a local restore:", error);
+      }
+      return { restored: true, shared: false };
+    }
     try {
       const { posted } = await backend.call("conversations.publishView", args);
       return { restored: true, shared: posted };
@@ -1456,12 +1618,108 @@ export function createViewsHost(engine: Engine, on: On) {
         for (const view of views.values()) {
           if (!viewOwnedBy(view, conversationId)) continue;
           if (onComputer) elsewhere.add(view.filePath);
+          if (view.cut) {
+            if (view.kind && !known.get(view.filePath)?.kind) {
+              cutKinds.set(view.filePath, view.kind);
+              entries.get(view.filePath)?.session.setKind(view.kind);
+            }
+            continue;
+          }
+          cutKinds.delete(view.filePath);
           const previous = known.get(view.filePath);
-          if (previous && (!supersedesConversationView(view, previous) || (previous.source === view.source && previous.data === view.data && previous.problems === view.problems && previous.kind === (view.kind ?? previous.kind)))) continue;
-          known.set(view.filePath, view.kind || !previous?.kind ? view : { ...view, kind: previous.kind });
+          const stored = view.kind || !previous?.kind ? view : { ...view, kind: previous.kind };
+          const fromChat = conversationId ? syncedViewId(conversationId, view.slug ?? viewSlugFromPath(view.filePath)) : null;
+          const resolvedViewId = onComputer ? fromChat : (viewIdFromPath(view.filePath) ?? fromChat ?? identities.lookup(view.filePath, view.source));
+          if (previous) {
+            if (!supersedesConversationView(view, previous)) continue;
+            if (previous.source === view.source && sameViewData(previous.data, view.data) && previous.problems === view.problems && previous.kind === (view.kind ?? previous.kind)) {
+              if (view.createdAt > previous.createdAt) {
+                known.set(view.filePath, stored);
+                persistIndexedCache(stored, resolvedViewId);
+              }
+              continue;
+            }
+          }
+          known.set(view.filePath, stored);
+          persistIndexedCache(stored, resolvedViewId);
           const entry = entries.get(view.filePath);
           entry?.session.setKind(view.kind);
-          if (entry?.remote) readSource(entry);
+          if (entry?.remote) {
+            readSource(entry);
+          } else if (view.indexed === true && isLocalViewFile(view.filePath)) {
+            let localStat: Stats | null = null;
+            let localDiskSource: string | null = null;
+            try {
+              localStat = statSync(view.filePath);
+              localDiskSource = readFileSync(view.filePath, "utf8");
+            } catch {
+              localStat = null;
+            }
+            const sourceNewer =
+              localStat !== null &&
+              localDiskSource !== null &&
+              localDiskSource !== view.source &&
+              typeof view.createdAt === "number" &&
+              view.createdAt > Math.ceil(localStat.mtimeMs) + 50;
+            const dataPath = dataPathFor(view.filePath);
+            const dataMissing = view.data !== undefined && !existsSync(dataPath);
+            const nextDataText = dataMissing ? JSON.stringify(view.data, null, 2) : null;
+            if (sourceNewer || dataMissing) {
+              if (view.filePath.startsWith(outputs + sep)) {
+                let wroteSource = false;
+                let wroteData = false;
+                if (sourceNewer) {
+                  const tmp = `${view.filePath}.${process.pid}.tmp`;
+                  try {
+                    backupReplacedSource(view.filePath, localStat);
+                    writeFileSync(tmp, view.source);
+                    const at = view.createdAt / 1000;
+                    utimesSync(tmp, at, at);
+                    renameSync(tmp, view.filePath);
+                    wroteSource = true;
+                  } catch (error) {
+                    try {
+                      rmSync(tmp, { force: true });
+                    } catch {}
+                    console.error(`[views] couldn't update local view ${basename(view.filePath)}:`, error);
+                  }
+                }
+                if (dataMissing && nextDataText !== null && (!sourceNewer || wroteSource)) {
+                  const dataTmp = `${dataPath}.${process.pid}.tmp`;
+                  try {
+                    writeFileSync(dataTmp, nextDataText);
+                    // viewIndex.get carries no data_at (only code updatedAt); mtime 0 lets liveData's real dataAt win until edited locally.
+                    utimesSync(dataTmp, 0, 0);
+                    if (!existsSync(dataPath)) {
+                      renameSync(dataTmp, dataPath);
+                      wroteData = true;
+                    } else {
+                      rmSync(dataTmp, { force: true });
+                    }
+                  } catch (error) {
+                    try {
+                      rmSync(dataTmp, { force: true });
+                    } catch {}
+                    console.error(`[views] couldn't write missing data for ${basename(view.filePath)}:`, error);
+                  }
+                }
+                if (entry) {
+                  if (wroteData) readData(entry);
+                  if (wroteSource) readSource(entry, view.source);
+                }
+              } else if (entry) {
+                if (dataMissing && nextDataText !== null && entry.lastData === null) {
+                  entry.lastData = nextDataText;
+                  entry.session.setData(view.data);
+                }
+                if (sourceNewer) {
+                  entry.lastSource = view.source;
+                  entry.sourceHash = viewSourceHash(view.source);
+                  void entry.session.load(view.source, basename(entry.filePath), { freshIfStateBreaks: view.by?.kind === "restore" });
+                }
+              }
+            }
+          }
           const latest = history.latest(view.filePath);
           if (latest?.by.kind === "restore" && !landed.has(latest.id)) {
             landed.add(latest.id);
@@ -1476,7 +1734,7 @@ export function createViewsHost(engine: Engine, on: On) {
           const viewId = isRemoteConversationId(conversationId) ? fromChat : (viewIdFromPath(view.filePath) ?? fromChat);
           if (!viewId) continue;
           const entry = entries.get(view.filePath);
-          identities.remember(view.filePath, viewId, entry?.lastSource ?? view.source);
+          identities.remember(view.filePath, viewId, entry?.lastSource ?? (view.cut ? null : view.source));
           if (entry) bind(entry, viewId);
         }
       }
@@ -1491,18 +1749,45 @@ export function createViewsHost(engine: Engine, on: On) {
       liveData.connect(client && account !== null ? client : null);
       const remote = client ? remoteFor(client) : null;
       if (account === undefined) return sync.setRemote(remote);
-      if (!sync.connect(client ? account : null, remote)) return;
+      const nextAccount = client ? account : null;
+      const firstAccount = currentAccount === undefined;
+      const changedAccount = !firstAccount && nextAccount !== currentAccount;
+      if (firstAccount || changedAccount) {
+        for (const timer of indexedCacheTimers.values()) clearTimeout(timer);
+        indexedCacheTimers.clear();
+        currentAccount = nextAccount;
+        if (changedAccount) {
+          known.clear();
+          cutKinds.clear();
+          elsewhere.clear();
+          lastOfferedMessages = null;
+          lastOfferedLength = -1;
+          lastOfferedTail = undefined;
+          lastOfferedConversation = undefined;
+        } else if (nextAccount !== null) {
+          for (const [fp, v] of known) {
+            persistIndexedCache(v, viewIdFromPath(fp) ?? identities.lookup(fp, v.source));
+          }
+        }
+        for (const entry of entries.values()) {
+          if (!entry.remote || entry.preview !== undefined || entry.lastSource !== null || known.has(entry.filePath)) continue;
+          if (seedRemoteKnown(entry.filePath, entry.viewId)) {
+            readSource(entry);
+          }
+        }
+      }
+      if (!sync.connect(nextAccount, remote)) return;
       for (const entry of entries.values()) {
         if (!entry.viewId) continue;
         const filePath = entry.filePath;
-        void entry.storage.move(sync.storage(entry.viewId, async () => readLegacy(filePath)));
+        void entry.storage.move(sync.storage(entry.viewId, async () => readLegacy(filePath), () => readLegacy(filePath)));
       }
     },
-    syncState: (filePath: string): { viewId: string | null; account: string | null; connected: boolean; synced: boolean } | null => {
+    syncState: (filePath: string): { viewId: string | null; account: string | null; connected: boolean; synced: boolean; guests?: "live" | "past" } | null => {
       const entry = entries.get(filePath);
       if (!entry) return null;
       const target = entry.storage.target as { synced?: boolean; account?: string | null };
-      return { viewId: entry.viewId, account: target.account ?? null, connected: sync.connected, synced: target.synced ?? true };
+      return { viewId: entry.viewId, account: target.account ?? null, connected: sync.connected, synced: target.synced ?? true, guests: entry.storage.guests() };
     },
     onNotice(listener: (notice: ViewNotice) => void): () => void {
       noticeListeners.add(listener);
@@ -1513,6 +1798,8 @@ export function createViewsHost(engine: Engine, on: On) {
       readSource(e);
     }),
     dispose() {
+      for (const timer of indexedCacheTimers.values()) clearTimeout(timer);
+      indexedCacheTimers.clear();
       dropHibernateHold();
       stopParking();
       clearTimeout(prewarm);

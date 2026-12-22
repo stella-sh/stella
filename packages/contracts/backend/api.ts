@@ -28,6 +28,7 @@ import type { EmailCalls, EmailViews } from "./email.js";
 import type { McpServerCalls } from "./mcp-servers.js";
 import type { SavedValueCalls, SavedValueViews } from "./saved-values.js";
 import type { ViewStorageCalls, ViewStorageViews } from "./view-storage.js";
+import type { TogetherCalls, TogetherViews } from "./together.js";
 import type { ViewCalls } from "./views.js";
 import type { ViewIndexCalls, ViewIndexViews } from "./view-index.js";
 import type { ActivityCalls, ActivityViews } from "./activity.js";
@@ -67,6 +68,7 @@ export type BackendCalls = SystemCalls &
   McpServerCalls &
   SavedValueCalls &
   ViewStorageCalls &
+  TogetherCalls &
   ViewCalls &
   ViewIndexCalls &
   ActivityCalls &
@@ -95,6 +97,7 @@ export type BackendViews = ConversationViews &
   EmailViews &
   SavedValueViews &
   ViewStorageViews &
+  TogetherViews &
   ViewIndexViews &
   ActivityViews &
   PresenceViews;

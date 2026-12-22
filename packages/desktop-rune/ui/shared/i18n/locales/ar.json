@@ -54,27 +54,26 @@
       "activityPill": {
         "idle": "النشاط",
         "longCall": "{minutes} د على خطوة واحدة",
+        "needYou": {
+          "few": "تحتاجك: {count}",
+          "many": "تحتاجك: {count}",
+          "one": "تحتاجك: {count}",
+          "other": "تحتاجك: {count}",
+          "two": "تحتاجك: {count}",
+          "zero": "تحتاجك: {count}"
+        },
         "openActivity": "{label} — افتح النشاط",
         "statusCanceled": "متوقف",
         "statusDone": "انتهى",
         "statusError": "تعذّر الإنهاء",
         "statusRunning": "مهمة قيد التنفيذ",
-        "statusWaiting": "في الانتظار",
         "tasksInProgress": {
-          "few": "{count} مهام قيد التنفيذ",
-          "many": "{count} مهمة قيد التنفيذ",
-          "one": "{count} مهمة قيد التنفيذ",
-          "other": "{count} مهمة قيد التنفيذ",
-          "two": "{count} مهمتان قيد التنفيذ",
-          "zero": "{count} مهمة قيد التنفيذ"
-        },
-        "tasksPaused": {
-          "few": "{count} مهام متوقفة مؤقتًا",
-          "many": "{count} مهمة متوقفة مؤقتًا",
-          "one": "{count} مهمة متوقفة مؤقتًا",
-          "other": "{count} مهمة متوقفة مؤقتًا",
-          "two": "{count} مهمتان متوقفتان مؤقتًا",
-          "zero": "{count} مهمة متوقفة مؤقتًا"
+          "few": "{count} قيد العمل",
+          "many": "{count} قيد العمل",
+          "one": "{count} قيد العمل",
+          "other": "{count} قيد العمل",
+          "two": "{count} قيد العمل",
+          "zero": "{count} قيد العمل"
         }
       },
       "addMenu": {
@@ -1850,6 +1849,11 @@
       "geminiLogin": {
         "title": "تم تسجيل الخروج من Gemini على هذا الكمبيوتر",
         "description": "سجّل الدخول باستخدام Google من قائمة الحساب، أو اختر نموذجًا آخر."
+      },
+      "geminiVerify": {
+        "title": "تطلب Google إثبات ملكية حسابك",
+        "description": "سيتمكن Gemini من الرد بعد إثبات ملكية حسابك على Google في المتصفح. ثم أرسل رسالتك مرة أخرى.",
+        "action": "إثبات الملكية عبر Google"
       },
       "providerUsageLimit": {
         "title": "تم بلوغ الحد لدى مزوّد النموذج",
@@ -5149,6 +5153,18 @@
         "restoreFailed": "تعذّرت استعادة هذا الإصدار"
       },
       "viewShare": {
+        "useTogether": "استخدموه معًا",
+        "useTogetherHint": "الجميع يرون النسخة نفسها ويغيّرونها",
+        "sendCopy": "إرسال نسخة",
+        "sendCopyHint": "يحصلون على نسختهم، وتبقى نسختك كما هي",
+        "togetherRefused": "غير متاح لهذا التطبيق: فهو يستخدم ملفاتك أو Stella الخاصة بك",
+        "you": "أنت",
+        "owner": "المالك",
+        "guest": "ضيف {n}",
+        "addName": "أضف اسمك",
+        "reconnecting": "جارٍ إعادة الاتصال. تغييراتك محفوظة.",
+        "togetherEnded": "لم يعد هذا التطبيق مشتركًا",
+        "togetherFull": "يوجد عدد كبير من الأشخاص هنا الآن. حاول لاحقًا.",
         "notSynced": "لم يصل هذا العرض إلى حسابك بعد. حاول مرة أخرى بعد لحظة.",
         "madeWithStella": "صُنع باستخدام Stella",
         "openInStella": "افتح في Stella",
@@ -5235,6 +5251,7 @@
         "workspace": "مساحة العمل",
         "shrinkToWindow": "تصغير إلى نافذة عائمة",
         "closeEsc": "إغلاق (Esc)",
+        "resizePanel": "تغيير حجم اللوحة",
         "saved": "تم الحفظ",
         "saveFailed": "تعذّر الحفظ",
         "copied": "تم النسخ",
@@ -5250,7 +5267,17 @@
         "nextPage": "الصفحة التالية",
         "pages": "الصفحات",
         "page": "الصفحة {number}",
-        "pageDetail": "ص {page}"
+        "pageDetail": "ص {page}",
+        "find": "البحث في ملف PDF",
+        "fitWidth": "ملاءمة العرض",
+        "matches": "{current} من {total}",
+        "previousMatch": "النتيجة السابقة",
+        "nextMatch": "النتيجة التالية",
+        "locked": "ملف PDF هذا مقفل",
+        "password": "كلمة المرور",
+        "wrongPassword": "كلمة المرور غير صحيحة",
+        "pageFailed": "يتعذر عرض هذه الصفحة",
+        "reading": "{name}، الصفحة {page} من {total}"
       },
       "viewKit": {
         "trendFromTo": "الاتجاه من {from} إلى {to}",
@@ -5369,6 +5396,27 @@
         "failed": "فشلت",
         "stopped": "متوقفة"
       },
+      "task": {
+        "andMore": {
+          "few": "{name} و{count} أخرى",
+          "many": "{name} و{count} أخرى",
+          "one": "{name} و{count} أخرى",
+          "other": "{name} و{count} أخرى",
+          "two": "{name} و{count} أخرى",
+          "zero": "{name} و{count} أخرى"
+        },
+        "checksAt": "يتحقق مجددًا الساعة {time}",
+        "checksOn": "يتحقق مجددًا {day} الساعة {time}",
+        "checksSoon": "يتحقق مجددًا قريبًا",
+        "checksTomorrow": "يتحقق مجددًا غدًا الساعة {time}",
+        "needsAnswer": "يحتاج إلى إجابتك",
+        "needsDetails": "يحتاج إلى تفاصيل منك",
+        "runningCommand": "يشغّل أمرًا",
+        "sleeping": "في وضع السكون",
+        "waitingForHelper": "بانتظار مساعده",
+        "watchingFor": "يراقب {name}",
+        "working": "قيد العمل"
+      },
       "taskFallback": "مهمة",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5383,10 +5431,10 @@
       "nothingInProgress": "لا شيء قيد التنفيذ حاليًا",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "متوقفة مؤقتًا · {computer} مطفأ",
-        "computerOff": "متوقفة مؤقتًا · كمبيوترها مطفأ",
-        "usageLimit": "متوقفة مؤقتًا · تم بلوغ حد الاستخدام",
-        "signIn": "متوقفة مؤقتًا · تحتاج إلى تسجيل الدخول"
+        "computerOffNamed": "{computer} مطفأ",
+        "computerOff": "كمبيوترها مطفأ",
+        "usageLimit": "تم بلوغ حد الاستخدام",
+        "signIn": "تحتاج إلى تسجيل الدخول"
       }
     },
     "notifications": {
@@ -7377,6 +7425,8 @@
       "stoppingAHelper": "جارٍ إيقاف مساعد",
       "lookingAtStella": "جارٍ النظر إلى Stella",
       "waitingForYou": "في انتظارك",
+      "askingAQuestion": "يطرح سؤالاً",
+      "askingForDetails": "يطلب بيانات",
       "fillingInASavedValue": "جارٍ تعبئة قيمة محفوظة",
       "movingToAnotherComputer": "جارٍ الانتقال إلى كمبيوتر آخر",
       "findingATool": "جارٍ البحث عن أداة",

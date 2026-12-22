@@ -294,6 +294,23 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
     runepage: {
       post: (target: string, session: string, message: string) => request("runepage.post", { target, session, message }),
     },
+    pdf: {
+      load: (target: string, name: string, bytes: Uint8Array) => {
+        const b = blob(bytes);
+        return request("pdf.load", { target, name, blob: b }).finally(() => freeBlob(b));
+      },
+      unlock: (target: string, password: string) => request("pdf.unlock", { target, password }),
+      /** Opens the file again where it was, after it changed. */
+      reload: (target: string) => request("pdf.reload", { target }),
+      goto: (target: string, page: number) => request("pdf.goto", { target, page }),
+      zoom: (target: string, to: "in" | "out" | "width" | "page" | number) => request("pdf.zoom", { target, to }),
+      search: (target: string, query: string) => request("pdf.search", { target, query }),
+      next: (target: string) => request("pdf.next", { target }),
+      previous: (target: string) => request("pdf.previous", { target }),
+      copy: (target: string) => request("pdf.copy", { target }),
+      text: (target: string) => request<{ text: string | null }>("pdf.text", { target }),
+      state: (target: string) => request<{ page: number; pages: number; zoom: number; scroll: [number, number]; tiles: number }>("pdf.state", { target }),
+    },
     htmlpage: {
       /** Sends `data` (JSON) to the page's `window.__stellaBridge.receive`; held until the page opens and sets it. */
       post: (target: string, data: unknown) => request("htmlpage.post", { target, data }),

@@ -60,6 +60,8 @@ export type TypedAutomationState = {
   path: string;
   sessionId: string;
   screenshotPath?: string;
+  windowId?: number;
+  expandSurfaces?: boolean;
   screenshotPolicy?: "auto" | "always" | "never";
   inlineScreenshot?: boolean;
   raise?: boolean;

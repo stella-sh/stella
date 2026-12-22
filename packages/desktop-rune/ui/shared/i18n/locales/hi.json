@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "गतिविधि",
         "longCall": "एक चरण पर {minutes} मिनट",
+        "needYou": {
+          "one": "{count} को आपकी ज़रूरत है",
+          "other": "{count} को आपकी ज़रूरत है"
+        },
         "openActivity": "{label} — गतिविधि खोलें",
         "statusCanceled": "रोका गया",
         "statusDone": "पूरा हुआ",
         "statusError": "पूरा नहीं हो सका",
         "statusRunning": "कार्य प्रगति पर",
-        "statusWaiting": "प्रतीक्षा में",
         "tasksInProgress": {
-          "one": "{count} कार्य प्रगति पर",
-          "other": "{count} कार्य प्रगति पर"
-        },
-        "tasksPaused": {
-          "one": "{count} कार्य रुका हुआ",
-          "other": "{count} कार्य रुके हुए"
+          "one": "{count} पर काम जारी",
+          "other": "{count} पर काम जारी"
         }
       },
       "addMenu": {
@@ -1790,6 +1789,11 @@
       "geminiLogin": {
         "title": "इस कंप्यूटर पर Gemini साइन आउट है",
         "description": "खाता मेनू में Google से साइन इन करें, या कोई दूसरा मॉडल चुनें।"
+      },
+      "geminiVerify": {
+        "title": "Google चाहता है कि आप अपना खाता सत्यापित करें",
+        "description": "ब्राउज़र में अपना Google खाता सत्यापित करने के बाद Gemini जवाब दे पाएगा। फिर अपना संदेश दोबारा भेजें।",
+        "action": "Google पर सत्यापित करें"
       },
       "providerUsageLimit": {
         "title": "आपके मॉडल प्रदाता की सीमा पूरी हो गई",
@@ -5009,6 +5013,18 @@
         "restoreFailed": "यह संस्करण वापस नहीं लाया जा सका"
       },
       "viewShare": {
+        "useTogether": "साथ में इस्तेमाल करें",
+        "useTogetherHint": "सब लोग एक ही ऐप देखते और बदलते हैं",
+        "sendCopy": "एक कॉपी भेजें",
+        "sendCopyHint": "उन्हें अपनी कॉपी मिलती है, आपकी वैसी ही रहती है",
+        "togetherRefused": "इस ऐप के लिए नहीं: यह आपकी फ़ाइलें या आपकी Stella इस्तेमाल करता है",
+        "you": "आप",
+        "owner": "मालिक",
+        "guest": "मेहमान {n}",
+        "addName": "अपना नाम जोड़ें",
+        "reconnecting": "फिर से कनेक्ट हो रहा है। आपके बदलाव सुरक्षित हैं।",
+        "togetherEnded": "यह ऐप अब शेयर नहीं है",
+        "togetherFull": "अभी यहाँ बहुत ज़्यादा लोग हैं। बाद में कोशिश करें।",
         "notSynced": "यह व्यू अभी आपके खाते तक नहीं पहुँचा है। थोड़ी देर में फिर से कोशिश करें।",
         "madeWithStella": "Stella से बनाया गया",
         "openInStella": "Stella में खोलें",
@@ -5071,6 +5087,7 @@
         "workspace": "वर्कस्पेस",
         "shrinkToWindow": "फ़्लोटिंग विंडो में छोटा करें",
         "closeEsc": "बंद करें (Esc)",
+        "resizePanel": "पैनल का आकार बदलें",
         "saved": "सहेजा गया",
         "saveFailed": "सहेजा नहीं जा सका",
         "copied": "कॉपी हो गया",
@@ -5086,7 +5103,17 @@
         "nextPage": "अगला पेज",
         "pages": "पेज",
         "page": "पेज {number}",
-        "pageDetail": "पृ॰ {page}"
+        "pageDetail": "पृ॰ {page}",
+        "find": "PDF में खोजें",
+        "fitWidth": "चौड़ाई में फ़िट करें",
+        "matches": "{total} में से {current}",
+        "previousMatch": "पिछला मिलान",
+        "nextMatch": "अगला मिलान",
+        "locked": "यह PDF लॉक है",
+        "password": "पासवर्ड",
+        "wrongPassword": "यह पासवर्ड सही नहीं है",
+        "pageFailed": "यह पेज नहीं दिखाया जा सकता",
+        "reading": "{name}, {total} में से पेज {page}"
       },
       "viewKit": {
         "trendFromTo": "{from} से {to} तक का रुझान",
@@ -5197,6 +5224,23 @@
         "failed": "विफल",
         "stopped": "रोका गया"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} और {count} अन्य",
+          "other": "{name} और {count} अन्य"
+        },
+        "checksAt": "{time} पर फिर जाँचेगा",
+        "checksOn": "{day} को {time} पर फिर जाँचेगा",
+        "checksSoon": "जल्द फिर जाँचेगा",
+        "checksTomorrow": "कल {time} पर फिर जाँचेगा",
+        "needsAnswer": "आपका जवाब चाहिए",
+        "needsDetails": "आपसे जानकारी चाहिए",
+        "runningCommand": "कमांड चला रहा है",
+        "sleeping": "रुके हुए",
+        "waitingForHelper": "अपने सहायक का इंतज़ार",
+        "watchingFor": "{name} पर नज़र है",
+        "working": "काम जारी"
+      },
       "taskFallback": "कार्य",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5211,10 +5255,10 @@
       "nothingInProgress": "फ़िलहाल कुछ भी प्रगति पर नहीं है",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "रुका हुआ · {computer} बंद है",
-        "computerOff": "रुका हुआ · इसका कंप्यूटर बंद है",
-        "usageLimit": "रुका हुआ · उपयोग सीमा पूरी हो गई",
-        "signIn": "रुका हुआ · साइन इन चाहिए"
+        "computerOffNamed": "{computer} बंद है",
+        "computerOff": "इसका कंप्यूटर बंद है",
+        "usageLimit": "उपयोग सीमा पूरी हो गई",
+        "signIn": "साइन इन चाहिए"
       }
     },
     "notifications": {
@@ -7013,6 +7057,8 @@
       "stoppingAHelper": "सहायक रोक रहा है",
       "lookingAtStella": "Stella को देख रहा है",
       "waitingForYou": "आपका इंतज़ार है",
+      "askingAQuestion": "सवाल पूछा जा रहा है",
+      "askingForDetails": "जानकारी मांगी जा रही है",
       "fillingInASavedValue": "सहेजी गई वैल्यू भर रहा है",
       "movingToAnotherComputer": "दूसरे कंप्यूटर पर जा रहा है",
       "findingATool": "टूल ढूँढ रहा है",

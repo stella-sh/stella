@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Aktivitet",
         "longCall": "{minutes} min på ett steg",
+        "needYou": {
+          "one": "{count} behöver dig",
+          "other": "{count} behöver dig"
+        },
         "openActivity": "{label} — öppna aktivitet",
         "statusCanceled": "Stoppad",
         "statusDone": "Klar",
         "statusError": "Kunde inte slutföra",
         "statusRunning": "Uppgift pågår",
-        "statusWaiting": "Väntar",
         "tasksInProgress": {
-          "one": "{count} uppgift pågår",
-          "other": "{count} uppgifter pågår"
-        },
-        "tasksPaused": {
-          "one": "{count} uppgift pausad",
-          "other": "{count} uppgifter pausade"
+          "one": "{count} arbetar",
+          "other": "{count} arbetar"
         }
       },
       "addMenu": {
@@ -1790,6 +1789,11 @@
       "geminiLogin": {
         "title": "Gemini är utloggat på den här datorn",
         "description": "Logga in med Google från kontomenyn eller välj en annan modell."
+      },
+      "geminiVerify": {
+        "title": "Google vill att du verifierar ditt konto",
+        "description": "Gemini kan svara när du har verifierat ditt Google-konto i webbläsaren. Skicka sedan ditt meddelande igen.",
+        "action": "Verifiera hos Google"
       },
       "providerUsageLimit": {
         "title": "Din modelleverantörs gräns har nåtts",
@@ -5009,6 +5013,18 @@
         "restoreFailed": "Det gick inte att återställa den här versionen"
       },
       "viewShare": {
+        "useTogether": "Använd tillsammans",
+        "useTogetherHint": "Alla ser och ändrar samma",
+        "sendCopy": "Skicka en kopia",
+        "sendCopyHint": "De får en egen, din förblir som den är",
+        "togetherRefused": "Inte för den här appen: den använder dina filer eller din Stella",
+        "you": "Du",
+        "owner": "Ägare",
+        "guest": "Gäst {n}",
+        "addName": "Lägg till ditt namn",
+        "reconnecting": "Återansluter. Dina ändringar finns kvar.",
+        "togetherEnded": "Den här appen delas inte längre",
+        "togetherFull": "Det är för många här just nu. Försök igen senare.",
         "notSynced": "Den här vyn har inte nått ditt konto än. Försök igen om en stund.",
         "madeWithStella": "Skapad med Stella",
         "openInStella": "Öppna i Stella",
@@ -5071,6 +5087,7 @@
         "workspace": "Arbetsyta",
         "shrinkToWindow": "Krymp till flytande fönster",
         "closeEsc": "Stäng (Esc)",
+        "resizePanel": "Ändra panelens storlek",
         "saved": "Sparat",
         "saveFailed": "Det gick inte att spara",
         "copied": "Kopierat",
@@ -5086,7 +5103,17 @@
         "nextPage": "Nästa sida",
         "pages": "Sidor",
         "page": "Sida {number}",
-        "pageDetail": "s. {page}"
+        "pageDetail": "s. {page}",
+        "find": "Sök i PDF",
+        "fitWidth": "Anpassa till bredden",
+        "matches": "{current} av {total}",
+        "previousMatch": "Föregående träff",
+        "nextMatch": "Nästa träff",
+        "locked": "Den här PDF:en är låst",
+        "password": "Lösenord",
+        "wrongPassword": "Lösenordet fungerade inte",
+        "pageFailed": "Sidan kan inte visas",
+        "reading": "{name}, sida {page} av {total}"
       },
       "viewKit": {
         "trendFromTo": "Trend från {from} till {to}",
@@ -5197,6 +5224,23 @@
         "failed": "misslyckades",
         "stopped": "stoppad"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} och {count} till",
+          "other": "{name} och {count} till"
+        },
+        "checksAt": "Kollar igen kl. {time}",
+        "checksOn": "Kollar igen {day} kl. {time}",
+        "checksSoon": "Kollar snart igen",
+        "checksTomorrow": "Kollar igen i morgon kl. {time}",
+        "needsAnswer": "Behöver ditt svar",
+        "needsDetails": "Behöver uppgifter från dig",
+        "runningCommand": "Kör ett kommando",
+        "sleeping": "Vilar",
+        "waitingForHelper": "Väntar på sin hjälpare",
+        "watchingFor": "Håller utkik efter {name}",
+        "working": "Arbetar"
+      },
       "taskFallback": "Uppgift",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5211,10 +5255,10 @@
       "nothingInProgress": "Inget pågår just nu",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Pausad · {computer} är avstängd",
-        "computerOff": "Pausad · dess dator är avstängd",
-        "usageLimit": "Pausad · användningsgränsen har nåtts",
-        "signIn": "Pausad · kräver inloggning"
+        "computerOffNamed": "{computer} är avstängd",
+        "computerOff": "Dess dator är avstängd",
+        "usageLimit": "Användningsgränsen har nåtts",
+        "signIn": "Kräver inloggning"
       }
     },
     "notifications": {
@@ -7013,6 +7057,8 @@
       "stoppingAHelper": "Stoppar en hjälpare",
       "lookingAtStella": "Tittar på Stella",
       "waitingForYou": "Väntar på dig",
+      "askingAQuestion": "Ställer en fråga",
+      "askingForDetails": "Ber om uppgifter",
       "fillingInASavedValue": "Fyller i ett sparat värde",
       "movingToAnotherComputer": "Flyttar till en annan dator",
       "findingATool": "Letar upp ett verktyg",

@@ -394,20 +394,17 @@ layers. A pruned cache or a different machine rebuilds them with new
 timestamps and a new digest, and every snapshot resets once (containers start
 from the image and the owner's dependency archive).
 
-Claude Code is the one tool turns do not run from the image. The image's pinned
-copy (`scripts/prepare-image.mjs`) is only what a container falls back to:
-moving that pin changes the image and resets every snapshot, and Claude Code
-ships almost daily. Turns run a native install that Claude Code's own
-installer keeps root-owned under `/opt/stella/claude-cli`
-(`packages/executor-cloud/src/claude-cli.ts`): `stella-executor --warm`
-installs it at container start and afterwards lets it check for a newer
-release at most twice a day, and snapshots carry it. A Claude Code turn on a
-container that has no copy yet waits for the install (up to a minute, about
-15 s in practice) rather than run a model alias on the old pin. The executor
-logs `claude_cli_refreshed`, `claude_cli_refresh_failed` or
-`claude_cli_image_fallback`; `cat /opt/stella/claude-cli/refresh.json` in a
-container shows its last check.
-
+Claude Code runs from the image. Turns use the image's pinned copy
+(`CLAUDE_CODE_VERSION` in `scripts/prepare-image.mjs`), so moving that pin is
+what gives cloud tasks a newer Claude Code, and with it the models its
+`opus` and `sonnet` names stand for: move it, run `bun run image:lock:refresh`
+and deploy cloud-builder. That changes the image, so every snapshot resets
+once. Only a container whose image copy is older than `IMAGE_CLI_FLOOR`
+(`packages/executor-cloud/src/claude-cli.ts`) uses a native install under
+`/opt/stella/claude-cli` instead: `stella-executor --warm` installs it at
+container start, and a turn that finds none waits up to a minute for it. The
+executor logs `claude_cli_refreshed`, `claude_cli_refresh_failed` or
+`claude_cli_image_fallback` for that install.
 Which code a container runs: the stored logs (`scripts/worker-logs.mjs`, below) show
 `sandbox_container_started` with `source` (`snapshot` or `image`, plus
 `snapshotSkipped: "image_changed"` when the image moved), `codeBundle` (the
@@ -900,6 +897,26 @@ after the app-source publish; stella.sh after the website deploy.
 
 ### Desktop release train (production, including hotfixes)
 
+**Six rules for every release:**
+
+1. **Engine updates and Rune catch-ups land on their own day, never inside a
+   release.** A release ships the engine master already carries, built and
+   checked before the freeze, and only on an explicit engine go. An engine
+   fault found during a release goes to the next engine day.
+2. **Freeze first.** Pick the input commit before checking anything. Late work
+   rides the next, smaller release; nothing waits for it.
+3. **Servers ship when they're ready,** each on its own go, not saved up for a
+   desktop release. The desktop waits only for a server it can't run without.
+4. **Only a fault the live release doesn't have blocks.** Reproduce a finding on
+   the live release first; if it's there too, list it for later and go on.
+5. **Every push to master runs the whole check,** lint and the website build
+   included: `swarm-push` runs it before the push, CI after it. Freeze only a
+   commit that is green in both.
+6. **Never wait for GitHub's Apple silicon machines.** Launcher, native helper
+   and engine builds use its Intel Macs. If a Mac job gets no machine in 10
+   minutes, cancel the run and build that part on our own Mac with the
+   workflow's own steps, so there is one publisher.
+
 **App by default.** A Rune catch-up, a green engine build or a pin on master is
 not permission to ship a new engine. Only an explicit engine go changes the
 engine; that track requires a real idle chat on all three operating systems.
@@ -965,17 +982,6 @@ personal web build and, for update/installer work, the slot check concurrently.
 | `storage`: irreversible saved data | Boot/update and `old-reader` once on the relevant store; prove recovery before irreversible writes |
 | `compat`: backend contract relied on by older apps | Boot/update and exercise the previous client against a candidate Preview before deploying; record `compat.json` (`base`, `source`, `verdict: "pass"`, `evidence`) |
 | Explicit engine change | Add `--idle-chat` on Windows, Mac and Linux. The same engine must stay alive and responsive in a real chat for 65 seconds; a recovered panic also fails. |
-
-**Telemetry worker first (required, until it is live).** Before any desktop or
-launcher release that contains c8f0e8efd1 (exact exit codes in the counts) or
-the `unsupported-cpu` failure cause (`launcher/supervisor/src/cpu.rs`), deploy
-`workers/telemetry` to production from a commit that contains both.
-Production's version from 2026-12-18 (`e4309161`) drops the whole failure
-report when it sees an exact code such as `exit-101`, so failed starts and
-failed updates would go uncounted. Look at what is live with
-`npx wrangler deployments list --env production` in `workers/telemetry`: while
-it is still `e4309161`, this isn't done. Delete this paragraph and its pointer
-under Launchers once it is.
 
 **At go** approve and stage only the prepared source. Use the normal release
 signing key on the coordinator; never send it to a helper. One `PROOF` folder
@@ -1210,9 +1216,7 @@ uploads, other architectures, CI or backend deployment.
    and repair. Rehearse both full and delta paths on the actual cut.
 
 2. **Launchers** (only when `launcher/` changed): a push only builds and
-   self-tests them. **First deploy the telemetry worker to production** (see
-   "Telemetry worker first" above): the live one drops every failed-start report
-   these launchers send with an exact exit code. Publish with `gh workflow run build-launchers.yml --ref master -f publish=true`.
+   self-tests them. Publish with `gh workflow run build-launchers.yml --ref master -f publish=true`.
    It signs and notarizes macOS (DMG + zip), signs `Stella.exe`, builds the Linux
    binaries, signs `VERSION` + `SHA256SUMS` into `SHA256SUMS.sig` with the
    `LINUX_LAUNCHER_SIGNING_KEY` secret (Ed25519; Linux launchers refuse an

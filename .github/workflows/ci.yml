@@ -85,6 +85,42 @@ jobs:
       - name: Check generated prompt defaults
         run: bun run prompts:check-defaults
 
+  website:
+    name: Website
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - name: Restore Bun package cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.BUN_INSTALL_CACHE_DIR }}
+          key: bun-install-v1-1.4.4-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Install dependencies
+        env:
+          STELLA_SKIP_BROWSER_HYDRATE: "1"
+          STELLA_SKIP_OFFICE_HYDRATE: "1"
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck the website
+        run: bun run website:typecheck
+
+      - name: Lint the website
+        run: bun run website:lint --quiet
+
+      - name: Build the website
+        run: bun run website:build
+
   runtime:
     name: Runtime and Effect ownership
     runs-on: ubuntu-latest

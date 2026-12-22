@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Δραστηριότητα",
         "longCall": "{minutes} λ. σε ένα βήμα",
+        "needYou": {
+          "one": "{count} σας χρειάζεται",
+          "other": "{count} σας χρειάζονται"
+        },
         "openActivity": "{label} — άνοιγμα δραστηριότητας",
         "statusCanceled": "Διακόπηκε",
         "statusDone": "Ολοκληρώθηκε",
         "statusError": "Δεν ολοκληρώθηκε",
         "statusRunning": "Εργασία σε εξέλιξη",
-        "statusWaiting": "Σε αναμονή",
         "tasksInProgress": {
-          "one": "{count} εργασία σε εξέλιξη",
-          "other": "{count} εργασίες σε εξέλιξη"
-        },
-        "tasksPaused": {
-          "one": "{count} εργασία σε παύση",
-          "other": "{count} εργασίες σε παύση"
+          "one": "{count} σε εξέλιξη",
+          "other": "{count} σε εξέλιξη"
         }
       },
       "addMenu": {
@@ -1790,6 +1789,11 @@
       "geminiLogin": {
         "title": "Το Gemini είναι αποσυνδεδεμένο σε αυτόν τον υπολογιστή",
         "description": "Συνδεθείτε με Google από το μενού λογαριασμού ή επιλέξτε άλλο μοντέλο."
+      },
+      "geminiVerify": {
+        "title": "Η Google ζητά να επαληθεύσετε τον λογαριασμό σας",
+        "description": "Το Gemini θα μπορεί να απαντήσει μόλις επαληθεύσετε τον λογαριασμό σας Google στο πρόγραμμα περιήγησης. Μετά στείλτε ξανά το μήνυμά σας.",
+        "action": "Επαλήθευση στην Google"
       },
       "providerUsageLimit": {
         "title": "Συμπληρώθηκε το όριο του παρόχου του μοντέλου σας",
@@ -5009,6 +5013,18 @@
         "restoreFailed": "Δεν ήταν δυνατή η επαναφορά αυτής της έκδοσης"
       },
       "viewShare": {
+        "useTogether": "Χρήση μαζί",
+        "useTogetherHint": "Όλοι βλέπουν και αλλάζουν το ίδιο",
+        "sendCopy": "Αποστολή αντιγράφου",
+        "sendCopyHint": "Παίρνουν το δικό τους, το δικό σας μένει όπως είναι",
+        "togetherRefused": "Όχι για αυτή την εφαρμογή: χρησιμοποιεί τα αρχεία σας ή τη Stella σας",
+        "you": "Εσείς",
+        "owner": "Κάτοχος",
+        "guest": "Επισκέπτης {n}",
+        "addName": "Προσθέστε το όνομά σας",
+        "reconnecting": "Επανασύνδεση. Οι αλλαγές σας διατηρούνται.",
+        "togetherEnded": "Αυτή η εφαρμογή δεν κοινοποιείται πλέον",
+        "togetherFull": "Υπάρχουν πάρα πολλά άτομα εδώ τώρα. Δοκιμάστε αργότερα.",
         "notSynced": "Αυτή η προβολή δεν έχει φτάσει ακόμη στον λογαριασμό σου. Δοκίμασε ξανά σε λίγο.",
         "madeWithStella": "Φτιαγμένο με το Stella",
         "openInStella": "Άνοιγμα στη Stella",
@@ -5071,6 +5087,7 @@
         "workspace": "Χώρος εργασίας",
         "shrinkToWindow": "Σμίκρυνση σε αιωρούμενο παράθυρο",
         "closeEsc": "Κλείσιμο (Esc)",
+        "resizePanel": "Αλλαγή μεγέθους πίνακα",
         "saved": "Αποθηκεύτηκε",
         "saveFailed": "Δεν ήταν δυνατή η αποθήκευση",
         "copied": "Αντιγράφηκε",
@@ -5086,7 +5103,17 @@
         "nextPage": "Επόμενη σελίδα",
         "pages": "Σελίδες",
         "page": "Σελίδα {number}",
-        "pageDetail": "σ. {page}"
+        "pageDetail": "σ. {page}",
+        "find": "Εύρεση στο PDF",
+        "fitWidth": "Προσαρμογή στο πλάτος",
+        "matches": "{current} από {total}",
+        "previousMatch": "Προηγούμενο αποτέλεσμα",
+        "nextMatch": "Επόμενο αποτέλεσμα",
+        "locked": "Αυτό το PDF είναι κλειδωμένο",
+        "password": "Κωδικός πρόσβασης",
+        "wrongPassword": "Ο κωδικός δεν είναι σωστός",
+        "pageFailed": "Δεν είναι δυνατή η εμφάνιση αυτής της σελίδας",
+        "reading": "{name}, σελίδα {page} από {total}"
       },
       "viewKit": {
         "trendFromTo": "Τάση από {from} έως {to}",
@@ -5197,6 +5224,23 @@
         "failed": "απέτυχε",
         "stopped": "διακόπηκε"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} και {count} ακόμη",
+          "other": "{name} και {count} ακόμη"
+        },
+        "checksAt": "Ελέγχει ξανά στις {time}",
+        "checksOn": "Ελέγχει ξανά {day} στις {time}",
+        "checksSoon": "Ελέγχει ξανά σύντομα",
+        "checksTomorrow": "Ελέγχει ξανά αύριο στις {time}",
+        "needsAnswer": "Χρειάζεται την απάντησή σας",
+        "needsDetails": "Χρειάζεται στοιχεία από εσάς",
+        "runningCommand": "Εκτελεί μια εντολή",
+        "sleeping": "Σε αναμονή",
+        "waitingForHelper": "Περιμένει τον βοηθό του",
+        "watchingFor": "Παρακολουθεί: {name}",
+        "working": "Σε εξέλιξη"
+      },
       "taskFallback": "Εργασία",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5211,10 +5255,10 @@
       "nothingInProgress": "Τίποτα σε εξέλιξη αυτή τη στιγμή",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Σε παύση · ο υπολογιστής {computer} είναι κλειστός",
-        "computerOff": "Σε παύση · ο υπολογιστής της είναι κλειστός",
-        "usageLimit": "Σε παύση · συμπληρώθηκε το όριο χρήσης",
-        "signIn": "Σε παύση · απαιτείται σύνδεση"
+        "computerOffNamed": "Ο υπολογιστής {computer} είναι κλειστός",
+        "computerOff": "Ο υπολογιστής της είναι κλειστός",
+        "usageLimit": "Συμπληρώθηκε το όριο χρήσης",
+        "signIn": "Απαιτείται σύνδεση"
       }
     },
     "notifications": {
@@ -7013,6 +7057,8 @@
       "stoppingAHelper": "Σταματά έναν βοηθό",
       "lookingAtStella": "Κοιτάζει τη Stella",
       "waitingForYou": "Περιμένει εσάς",
+      "askingAQuestion": "Κάνει μια ερώτηση",
+      "askingForDetails": "Ζητά στοιχεία",
       "fillingInASavedValue": "Συμπληρώνει μια αποθηκευμένη τιμή",
       "movingToAnotherComputer": "Μεταφέρεται σε άλλον υπολογιστή",
       "findingATool": "Ψάχνει εργαλείο",

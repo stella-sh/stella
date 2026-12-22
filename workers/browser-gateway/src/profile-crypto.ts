@@ -178,6 +178,9 @@ const assertAad = (aad: ProfileAad): void => {
   }
 };
 
+export const storageStateBytes = (storageState: unknown): number =>
+  TEXT_ENCODER.encode(stableJson(storageState)).byteLength;
+
 export const encryptStorageState = async (args: {
   storageState: unknown;
   canonicalJson?: string;

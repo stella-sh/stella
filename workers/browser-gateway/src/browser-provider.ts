@@ -137,12 +137,18 @@ export const isBrowserStorageSnapshot = (
   Array.isArray(value.origins) &&
   value.origins.every(isStorageOrigin);
 
+export type BrowserStorageCapture = Readonly<{
+  storageState: BrowserStorageSnapshot;
+  captured: "everything" | "cookies_and_local_storage" | "cookies";
+}>;
+
 export interface BrowserBackend {
   ensure(args: {
     sessionId?: string;
     storageState?: BrowserStorageSnapshot;
     loadStorageState?: () => Promise<BrowserStorageSnapshot | undefined>;
     allowedOrigins: readonly string[];
+    signInOrigin?: string;
     beforeAcquire?: () => Promise<void>;
     onSessionAcquired: (sessionId: string, policyDigest: string) => void;
   }): Promise<void>;
@@ -176,15 +182,14 @@ export interface BrowserBackend {
   wait(selector: string, timeoutMs: number): Promise<void>;
   tabs(): Promise<readonly SafeTab[]>;
   focusTab(tabId: string): Promise<void>;
-  storageState(): Promise<BrowserStorageSnapshot>;
+  storageState(): Promise<BrowserStorageCapture>;
   verifyImportedStorageState(args: {
     storageState: BrowserStorageSnapshot;
-    allowedOrigins: readonly string[];
     verification: TrustedVerification;
   }): Promise<void>;
   startHandoff(args: {
-    handoffTimeoutMs: number;
     expectedOrigin: string;
+    resumeUrl: string;
   }): Promise<BrowserHandoff>;
   renewLiveView(
     liveViewTtlMs: number,
@@ -192,7 +197,7 @@ export interface BrowserBackend {
     viewport?: LiveViewViewport,
   ): Promise<string>;
   handoffState(): Promise<HandoffState>;
-  completeHandoff(success: boolean): Promise<void>;
+  completeHandoff(): Promise<void>;
   trustedVerify(
     verification: TrustedVerification,
     expectedState: TrustedVerificationState,

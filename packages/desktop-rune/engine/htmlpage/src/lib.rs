@@ -9,6 +9,7 @@ pub mod check;
 #[cfg(target_os = "macos")]
 mod fonts;
 pub mod host;
+pub(crate) mod inert;
 #[cfg(feature = "desktop")]
 pub use stella_webgl::{gpu, backend::Frame as GlFrame};
 pub fn run_webgl_worker() {

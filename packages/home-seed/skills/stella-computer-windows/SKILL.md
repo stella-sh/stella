@@ -20,6 +20,7 @@ if (state.screenshot) await codeRuntime.emitImage(state.screenshot.url);
 - The state is a UI Automation diff when that suffices, with a screenshot only when visual context is needed. Prefer numbered `element_index` values over coordinates.
 - Every state has an opaque `state_id`, an immutable `observation_id`, `is_diff` and, for a diff, `base_state_id`; a screenshot adds `visual_state_id`. A diff is valid only on top of the full state its `base_state_id` names; pass `disable_diff: true` when that base is unavailable or you need the complete tree.
 - `list_apps()` only when an app name doesn't resolve. When the app has several top-level windows, call `list_windows()` and pass `window_id` instead of `app`.
+- A separate menu, drop-down or dialog can have its own `Popup window_id=…`. The owner's screenshot does not include it. Call `get_app_state({ window_id, screenshot_policy: "always" })` on that popup, then click using its ID, state and screenshot. Never click through it on the owner. After it closes, observe the owner again. If no ID appears, check `list_windows()`.
 - Don't add sleeps: `get_app_state` settles adaptively, waiting longer only while UI Automation events show the app still changing.
 
 ## Act
@@ -49,7 +50,7 @@ For a visible control missing from the tree, click screenshot pixel coordinates 
 
 Coordinates are screenshot pixels and require a state captured with `screenshot_policy: "always"`, its semantic `state_id`, and its immutable `observation_id` from the latest observation of that window. They are relative to the window, so they still land right if the window moved. Before sending, Stella checks that the window has the same size and that the pixels around each point (and most of the window) look the same as in that screenshot; small animations pass, a dialog over the point or a different screen does not.
 
-For a window that never stops changing (a game, a video, an animated launcher), pass `stale_check: "window"`: only the same window at the same size is required. You accept that what is under the point may have moved, so observe again after each action.
+For a window that never stops changing (a game, a video, an animated launcher), pass `stale_check: "window"`: the window, size and popup layout still have to match. You accept that what is under the point may have moved, so observe again after each action.
 
 ```js
 await sky.click({ window_id: 123456, x: 512, y: 300, state_id: state.state_id, observation_id: state.observation_id, stale_check: "window" });

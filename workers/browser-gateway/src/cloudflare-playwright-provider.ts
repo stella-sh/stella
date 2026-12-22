@@ -10,11 +10,11 @@ import {
 } from "@cloudflare/playwright";
 import { collectElements, type RawElement } from "./collect-elements.page.js";
 import { GatewayError } from "./errors.js";
-import { handoffNetworkRequestAllowed } from "./handoff-navigation-policy.js";
-import { browserGuardrailDomains } from "./network-policy.js";
-import { sha256Hex, stableJson, type LiveViewViewport } from "./protocol.js";
+import { browserNetworkPolicy } from "./network-policy.js";
+import type { LiveViewViewport } from "./protocol.js";
 import {
   SENSITIVE_OBSERVATION_SELECTOR,
+  UNRENDERED_OBSERVATION_SELECTOR,
   redactVisibleText,
   sanitizePageUrl,
 } from "./safe-observation.js";
@@ -23,11 +23,13 @@ import {
   exactRoleSelector,
   toPlaywrightSelector,
 } from "./selectors.js";
+import { topPageAnswer } from "./sign-in-site.js";
 import { trustedVerifyPageResult } from "./trusted-verification.js";
 import type {
   BrowserBackend,
   BrowserCookie,
   BrowserHandoff,
+  BrowserStorageCapture,
   HandoffState,
   NetworkEntry,
   RemoteCloseOutcome,
@@ -70,6 +72,36 @@ const SCREENSHOT_MAX_BYTES = 6 * 1024 * 1024;
 const NETWORK_LOG_SIZE = 500;
 const NETWORK_BODY_RETAINED = 100;
 const RESPONSE_BODY_MAX_CHARS = 8 * 1024 * 1024;
+const STORAGE_CAPTURE_TIMEOUT_MS = 15_000;
+const COOKIE_CAPTURE_TIMEOUT_MS = 5_000;
+
+class CaptureTimeout extends Error {}
+
+const withinTime = async <T>(work: Promise<T>, timeoutMs: number): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new CaptureTimeout("timed out")), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const logCaptureFailure = (stage: "indexed_db" | "local_storage" | "cookies", error: unknown): void => {
+  const firstLine = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+  console.error(
+    JSON.stringify({
+      service: "browser-gateway",
+      event: "storage_capture_failed",
+      stage,
+      reason: redactVisibleText(firstLine.replace(/[a-z][a-z+.-]*:\/\/\S+/giu, "<url>")).slice(0, 200),
+    }),
+  );
+};
 
 
 
@@ -136,9 +168,9 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
     entry: NetworkEntry;
     response?: import("@cloudflare/playwright").Response;
   }> = [];
-  private handoffOriginViolation = false;
-  private handoffRouteHandler:
-    Parameters<BrowserContext["route"]>[1] | undefined;
+  private topPageLeftOrigin = false;
+  private closePopup: ((popup: Page) => void) | undefined;
+  private liveViewport: LiveViewViewport | undefined;
 
   constructor(
     private readonly endpoint: BrowserWorker,
@@ -201,11 +233,14 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
     storageState?: BrowserStorageSnapshot;
     loadStorageState?: () => Promise<BrowserStorageSnapshot | undefined>;
     allowedOrigins: readonly string[];
+    signInOrigin?: string;
     beforeAcquire?: () => Promise<void>;
     onSessionAcquired: (sessionId: string, policyDigest: string) => void;
   }): Promise<void> {
-    const allowedDomains = [...browserGuardrailDomains(args.allowedOrigins)];
-    const policyDigest = await sha256Hex(stableJson(allowedDomains));
+    const { digest: policyDigest, guardrails } = await browserNetworkPolicy(
+      args.allowedOrigins,
+      args.signInOrigin,
+    );
     if (
       this.browser &&
       this.context &&
@@ -255,7 +290,7 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
         acquired = await acquire(this.endpoint, {
           keep_alive: this.keepAliveMs,
           recording: false,
-          guardrails: { allowedDomains },
+          ...(guardrails ? { guardrails } : {}),
         });
       } catch {
         throw new GatewayError("browser_unavailable", 503);
@@ -360,11 +395,11 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
               innerText?: string;
               textContent?: string | null;
             };
-            for (const sensitive of clone.querySelectorAll(selector)) {
-              sensitive.remove();
+            for (const left of clone.querySelectorAll(selector)) {
+              left.remove();
             }
             return clone.innerText || clone.textContent || "";
-          }, SENSITIVE_OBSERVATION_SELECTOR)
+          }, `${UNRENDERED_OBSERVATION_SELECTOR},${SENSITIVE_OBSERVATION_SELECTOR}`)
           .catch(() => ""),
         page
           .locator("body")
@@ -661,23 +696,40 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
     await page.bringToFront();
   }
 
-  async storageState(): Promise<BrowserStorageSnapshot> {
-    if (!this.context) throw new GatewayError("browser_unavailable", 503);
-    let state: unknown;
+  async storageState(): Promise<BrowserStorageCapture> {
+    const context = this.context;
+    if (!context) throw new GatewayError("browser_unavailable", 503);
+    for (const indexedDB of [true, false]) {
+      try {
+        const storageState: unknown = await withinTime(
+          context.storageState({ indexedDB }),
+          STORAGE_CAPTURE_TIMEOUT_MS,
+        );
+        if (!isBrowserStorageSnapshot(storageState)) throw new Error("unexpected shape");
+        return {
+          storageState,
+          captured: indexedDB ? "everything" : "cookies_and_local_storage",
+        };
+      } catch (error) {
+        logCaptureFailure(indexedDB ? "indexed_db" : "local_storage", error);
+        if (error instanceof CaptureTimeout) break;
+      }
+    }
     try {
-      state = await this.context.storageState({ indexedDB: true });
-    } catch {
+      const storageState: unknown = {
+        cookies: await withinTime(context.cookies(), COOKIE_CAPTURE_TIMEOUT_MS),
+        origins: [],
+      };
+      if (!isBrowserStorageSnapshot(storageState)) throw new Error("unexpected shape");
+      return { storageState, captured: "cookies" };
+    } catch (error) {
+      logCaptureFailure("cookies", error);
       throw new GatewayError("browser_unavailable", 503);
     }
-    if (!isBrowserStorageSnapshot(state)) {
-      throw new GatewayError("browser_unavailable", 503);
-    }
-    return state;
   }
 
   async verifyImportedStorageState(args: {
     storageState: BrowserStorageSnapshot;
-    allowedOrigins: readonly string[];
     verification: TrustedVerification;
   }): Promise<void> {
     let temporaryBrowser: Browser | undefined;
@@ -686,9 +738,6 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
       const acquired = await acquire(this.endpoint, {
         keep_alive: Math.min(this.keepAliveMs, 60_000),
         recording: false,
-        guardrails: {
-          allowedDomains: [...browserGuardrailDomains(args.allowedOrigins)],
-        },
       });
       temporaryBrowser = await connect(this.endpoint, acquired.sessionId);
       temporaryContext = await temporaryBrowser.newContext({
@@ -746,56 +795,101 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
   }
 
   async startHandoff(args: {
-    handoffTimeoutMs: number;
     expectedOrigin: string;
+    resumeUrl: string;
   }): Promise<BrowserHandoff> {
     try {
-      const cdp = await this.handoffCdp();
       this.activeHandoffId = undefined;
-      this.handoffOriginViolation = false;
-      await this.installHandoffNavigationFence(args.expectedOrigin);
-      const { targetInfo } = await cdp.send("Target.getTargetInfo");
+      this.topPageLeftOrigin = false;
+      const targetId = await this.lockTopPage(args.expectedOrigin, args.resumeUrl);
       const handoffId = crypto.randomUUID();
       this.activeHandoffId = handoffId;
-      return { handoffId, targetId: targetInfo.targetId };
+      return { handoffId, targetId };
     } catch {
-      await this.removeHandoffNavigationFence();
       throw new GatewayError("browser_unavailable", 503);
     }
   }
 
-  private async installHandoffNavigationFence(
+  // Playwright's route() sees only the first request of a redirect chain; Fetch pauses every hop.
+  private async lockTopPage(
     expectedOrigin: string,
-  ): Promise<void> {
-    if (!this.context) throw new GatewayError("browser_unavailable", 503);
-    await this.removeHandoffNavigationFence();
-    const handler: Parameters<BrowserContext["route"]>[1] = async (route) => {
-      const request = route.request();
-      if (
-        handoffNetworkRequestAllowed({
-          requestUrl: request.url(),
-          documentNavigation:
-            request.isNavigationRequest() &&
-            request.resourceType() === "document",
-          expectedOrigin,
-        })
-      ) {
-        await route.continue();
-        return;
-      }
-      this.handoffOriginViolation = true;
-      await route.abort("blockedbyclient").catch(() => undefined);
+    resumeUrl: string,
+  ): Promise<string> {
+    const context = this.context;
+    const page = this.requiredPage();
+    if (!context) throw new GatewayError("browser_unavailable", 503);
+    const cdp = await this.handoffCdp();
+    const { targetInfo } = await cdp.send("Target.getTargetInfo");
+    const sentBack = new Set<string>();
+    cdp.on("Fetch.requestPaused", (event) => {
+      const { requestId, redirectedRequestId } = event;
+      const alreadySentBack =
+        redirectedRequestId !== undefined && sentBack.has(redirectedRequestId);
+      const answer =
+        event.frameId === targetInfo.targetId
+          ? topPageAnswer({
+              requestUrl: event.request.url,
+              expectedOrigin,
+              redirected: redirectedRequestId !== undefined,
+              alreadySentBack,
+            })
+          : "continue";
+      if (alreadySentBack || answer === "send_back") sentBack.add(requestId);
+      const answered =
+        answer === "continue"
+          ? cdp.send("Fetch.continueRequest", { requestId })
+          : answer === "send_back"
+            ? cdp.send("Fetch.fulfillRequest", {
+                requestId,
+                responseCode: 302,
+                responseHeaders: [{ name: "Location", value: resumeUrl }],
+              })
+            : cdp.send("Fetch.fulfillRequest", { requestId, responseCode: 204 });
+      void answered.catch(() => undefined);
+    });
+    page.on("framenavigated", (frame) => {
+      if (frame !== page.mainFrame() || !/^https?:/u.test(frame.url())) return;
+      if (new URL(frame.url()).origin === expectedOrigin) return;
+      this.topPageLeftOrigin = true;
+      void page.goto("about:blank").catch(() => undefined);
+    });
+    // Live View shows one tab, so the person can't see what a popup asks for.
+    this.closePopup = (popup) => {
+      if (popup === page) return;
+      void popup
+        .close()
+        .then(() => this.restoreLiveViewport(page, cdp))
+        .catch(() => undefined);
     };
-    this.handoffRouteHandler = handler;
-    await this.context.route("**/*", handler);
+    context.on("page", this.closePopup);
+    await cdp.send("Page.setPrerenderingAllowed", { isAllowed: false });
+    await cdp.send("Fetch.enable", {
+      patterns: [{ urlPattern: "*", resourceType: "Document" }],
+    });
+    if (new URL(page.url()).origin !== expectedOrigin) {
+      throw new GatewayError("navigation_denied", 403);
+    }
+    return targetInfo.targetId;
   }
 
-  private async removeHandoffNavigationFence(): Promise<void> {
-    const handler = this.handoffRouteHandler;
-    this.handoffRouteHandler = undefined;
-    if (handler && this.context) {
-      await this.context.unroute("**/*", handler).catch(() => undefined);
+  // Chrome resizes the window shortly after a popup closes, which crops Live View.
+  private async restoreLiveViewport(page: Page, cdp: CDPSession): Promise<void> {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const viewport = this.liveViewport;
+      if (!viewport) return;
+      const { bounds } = await cdp.send("Browser.getWindowForTarget");
+      if (bounds.width === viewport.width && bounds.height === viewport.height) continue;
+      // Playwright skips a resize to the size it last set.
+      await page.setViewportSize({ ...viewport, height: viewport.height + 1 });
+      await page.setViewportSize(viewport);
+      return;
     }
+  }
+
+  private releasePopups(): void {
+    if (this.closePopup) this.context?.off("page", this.closePopup);
+    this.closePopup = undefined;
   }
 
   async renewLiveView(
@@ -804,11 +898,14 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
     viewport?: LiveViewViewport,
   ): Promise<string> {
     try {
-      if (this.handoffOriginViolation) {
+      if (this.topPageLeftOrigin) {
         throw new GatewayError("verification_failed", 409);
       }
       // Cloudflare's Live View draws the tab 1:1 and crops what doesn't fit.
-      if (viewport) await this.requiredPage().setViewportSize(viewport);
+      if (viewport) {
+        this.liveViewport = viewport;
+        await this.requiredPage().setViewportSize(viewport);
+      }
       const liveView = await (
         await this.handoffCdp()
       ).send("Cloudflare.getLiveView", {
@@ -823,30 +920,21 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
   }
 
   async handoffState(): Promise<HandoffState> {
-    if (
-      this.activeHandoffId &&
-      this.context &&
-      this.handoffRouteHandler
-    ) {
-      return { active: true, handoffId: this.activeHandoffId };
-    }
-    return { active: false };
+    return this.activeHandoffId && this.context
+      ? { active: true, handoffId: this.activeHandoffId }
+      : { active: false };
   }
 
-  async completeHandoff(success: boolean): Promise<void> {
-    if (success && this.handoffOriginViolation) {
-      await this.removeHandoffNavigationFence();
-      return;
-    }
+  async completeHandoff(): Promise<void> {
     this.activeHandoffId = undefined;
-    await this.removeHandoffNavigationFence();
+    this.releasePopups();
   }
 
   async trustedVerify(
     verification: TrustedVerification,
     expectedState: TrustedVerificationState,
   ): Promise<boolean> {
-    if (this.handoffOriginViolation) return false;
+    if (this.topPageLeftOrigin) return false;
     return await trustedVerifyPage(
       this.requiredPage(),
       verification,
@@ -855,10 +943,11 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
   }
 
   async closeContext(): Promise<void> {
-    await this.removeHandoffNavigationFence();
+    this.releasePopups();
+    this.liveViewport = undefined;
     this.cdp = undefined;
     this.activeHandoffId = undefined;
-    this.handoffOriginViolation = false;
+    this.topPageLeftOrigin = false;
     this.page = undefined;
     if (this.context) {
       await this.context.close().catch(() => undefined);

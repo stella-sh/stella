@@ -54,21 +54,20 @@
       "activityPill": {
         "idle": "Activitate",
         "longCall": "{minutes} min la un pas",
+        "needYou": {
+          "few": "{count} au nevoie de tine",
+          "one": "{count} are nevoie de tine",
+          "other": "{count} au nevoie de tine"
+        },
         "openActivity": "{label} — deschide activitatea",
         "statusCanceled": "Oprit",
         "statusDone": "Finalizat",
         "statusError": "Nu s-a putut finaliza",
         "statusRunning": "Sarcină în curs",
-        "statusWaiting": "În așteptare",
         "tasksInProgress": {
-          "few": "{count} sarcini în curs",
-          "one": "{count} sarcină în curs",
-          "other": "{count} de sarcini în curs"
-        },
-        "tasksPaused": {
-          "few": "{count} sarcini în pauză",
-          "one": "{count} sarcină în pauză",
-          "other": "{count} de sarcini în pauză"
+          "few": "{count} în lucru",
+          "one": "{count} în lucru",
+          "other": "{count} în lucru"
         }
       },
       "addMenu": {
@@ -1805,6 +1804,11 @@
       "geminiLogin": {
         "title": "Gemini este deconectat pe acest computer",
         "description": "Conectează-te cu Google din meniul contului sau alege alt model."
+      },
+      "geminiVerify": {
+        "title": "Google îți cere să îți verifici contul",
+        "description": "Gemini poate răspunde după ce îți verifici contul Google în browser. Apoi trimite din nou mesajul.",
+        "action": "Verifică la Google"
       },
       "providerUsageLimit": {
         "title": "Limita furnizorului tău de modele a fost atinsă",
@@ -5044,6 +5048,18 @@
         "restoreFailed": "Versiunea nu a putut fi restabilită"
       },
       "viewShare": {
+        "useTogether": "Folosiți împreună",
+        "useTogetherHint": "Toți văd și modifică aceeași aplicație",
+        "sendCopy": "Trimite o copie",
+        "sendCopyHint": "Primesc propria copie, a ta rămâne cum este",
+        "togetherRefused": "Nu pentru această aplicație: folosește fișierele tale sau Stella ta",
+        "you": "Tu",
+        "owner": "Proprietar",
+        "guest": "Invitat {n}",
+        "addName": "Adaugă-ți numele",
+        "reconnecting": "Se reconectează. Modificările tale sunt păstrate.",
+        "togetherEnded": "Această aplicație nu mai este partajată",
+        "togetherFull": "Sunt prea mulți oameni aici acum. Încearcă mai târziu.",
         "notSynced": "Această vizualizare nu a ajuns încă în contul tău. Încearcă din nou peste un moment.",
         "madeWithStella": "Creat cu Stella",
         "openInStella": "Deschide în Stella",
@@ -5112,6 +5128,7 @@
         "workspace": "Spațiu de lucru",
         "shrinkToWindow": "Micșorează la fereastră flotantă",
         "closeEsc": "Închide (Esc)",
+        "resizePanel": "Redimensionează panoul",
         "saved": "Salvat",
         "saveFailed": "Nu s-a putut salva",
         "copied": "Copiat",
@@ -5127,7 +5144,17 @@
         "nextPage": "Pagina următoare",
         "pages": "Pagini",
         "page": "Pagina {number}",
-        "pageDetail": "p. {page}"
+        "pageDetail": "p. {page}",
+        "find": "Caută în PDF",
+        "fitWidth": "Potrivește la lățime",
+        "matches": "{current} din {total}",
+        "previousMatch": "Rezultatul anterior",
+        "nextMatch": "Rezultatul următor",
+        "locked": "Acest PDF este blocat",
+        "password": "Parolă",
+        "wrongPassword": "Parola nu este corectă",
+        "pageFailed": "Această pagină nu poate fi afișată",
+        "reading": "{name}, pagina {page} din {total}"
       },
       "viewKit": {
         "trendFromTo": "Tendință de la {from} la {to}",
@@ -5240,6 +5267,24 @@
         "failed": "eșuată",
         "stopped": "oprită"
       },
+      "task": {
+        "andMore": {
+          "few": "{name} și încă {count}",
+          "one": "{name} și încă {count}",
+          "other": "{name} și încă {count}"
+        },
+        "checksAt": "Verifică din nou la {time}",
+        "checksOn": "Verifică din nou {day} la {time}",
+        "checksSoon": "Verifică din nou în curând",
+        "checksTomorrow": "Verifică din nou mâine la {time}",
+        "needsAnswer": "Are nevoie de răspunsul tău",
+        "needsDetails": "Are nevoie de detalii de la tine",
+        "runningCommand": "Rulează o comandă",
+        "sleeping": "În repaus",
+        "waitingForHelper": "Își așteaptă ajutorul",
+        "watchingFor": "Urmărește {name}",
+        "working": "În lucru"
+      },
       "taskFallback": "Sarcină",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5254,10 +5299,10 @@
       "nothingInProgress": "Nimic în curs momentan",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "În pauză · {computer} este oprit",
-        "computerOff": "În pauză · computerul ei este oprit",
-        "usageLimit": "În pauză · limita de utilizare a fost atinsă",
-        "signIn": "În pauză · necesită autentificare"
+        "computerOffNamed": "{computer} este oprit",
+        "computerOff": "Computerul ei este oprit",
+        "usageLimit": "Limita de utilizare a fost atinsă",
+        "signIn": "Necesită autentificare"
       }
     },
     "notifications": {
@@ -7104,6 +7149,8 @@
       "stoppingAHelper": "Se oprește un asistent",
       "lookingAtStella": "Se uită la Stella",
       "waitingForYou": "Te așteaptă",
+      "askingAQuestion": "Pune o întrebare",
+      "askingForDetails": "Cere date",
       "fillingInASavedValue": "Se completează o valoare salvată",
       "movingToAnotherComputer": "Se mută pe alt computer",
       "findingATool": "Se caută un instrument",

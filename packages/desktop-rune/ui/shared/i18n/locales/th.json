@@ -54,17 +54,16 @@
       "activityPill": {
         "idle": "กิจกรรม",
         "longCall": "{minutes} นาทีที่ขั้นตอนเดียว",
+        "needYou": {
+          "other": "{count} รอคุณอยู่"
+        },
         "openActivity": "{label} — เปิดกิจกรรม",
         "statusCanceled": "หยุดแล้ว",
         "statusDone": "เสร็จแล้ว",
         "statusError": "ทำไม่สำเร็จ",
         "statusRunning": "งานกำลังดำเนินการ",
-        "statusWaiting": "กำลังรอ",
         "tasksInProgress": {
-          "other": "{count} งานกำลังดำเนินการ"
-        },
-        "tasksPaused": {
-          "other": "{count} งานหยุดชั่วคราว"
+          "other": "กำลังทำ {count} งาน"
         }
       },
       "addMenu": {
@@ -1775,6 +1774,11 @@
       "geminiLogin": {
         "title": "Gemini ออกจากระบบอยู่บนคอมพิวเตอร์เครื่องนี้",
         "description": "ลงชื่อเข้าใช้ด้วย Google ที่เมนูบัญชี หรือเลือกโมเดลอื่น"
+      },
+      "geminiVerify": {
+        "title": "Google ต้องการให้คุณยืนยันบัญชี",
+        "description": "Gemini จะตอบได้เมื่อคุณยืนยันบัญชี Google ในเบราว์เซอร์แล้ว จากนั้นส่งข้อความของคุณอีกครั้ง",
+        "action": "ยืนยันกับ Google"
       },
       "providerUsageLimit": {
         "title": "ถึงขีดจำกัดของผู้ให้บริการโมเดลแล้ว",
@@ -4974,6 +4978,18 @@
         "restoreFailed": "กู้คืนเวอร์ชันนี้ไม่ได้"
       },
       "viewShare": {
+        "useTogether": "ใช้ด้วยกัน",
+        "useTogetherHint": "ทุกคนเห็นและแก้ไขอันเดียวกัน",
+        "sendCopy": "ส่งสำเนา",
+        "sendCopyHint": "พวกเขาได้ของตัวเอง ของคุณยังเหมือนเดิม",
+        "togetherRefused": "ใช้กับแอปนี้ไม่ได้ เพราะแอปใช้ไฟล์หรือ Stella ของคุณ",
+        "you": "คุณ",
+        "owner": "เจ้าของ",
+        "guest": "ผู้เยี่ยมชม {n}",
+        "addName": "เพิ่มชื่อของคุณ",
+        "reconnecting": "กำลังเชื่อมต่อใหม่ การแก้ไขของคุณยังอยู่",
+        "togetherEnded": "แอปนี้ไม่ได้แชร์แล้ว",
+        "togetherFull": "ตอนนี้มีคนมากเกินไป ลองใหม่ภายหลัง",
         "notSynced": "มุมมองนี้ยังไม่ถึงบัญชีของคุณ ลองอีกครั้งในอีกสักครู่",
         "madeWithStella": "สร้างด้วย Stella",
         "openInStella": "เปิดใน Stella",
@@ -5030,6 +5046,7 @@
         "workspace": "พื้นที่ทำงาน",
         "shrinkToWindow": "ย่อเป็นหน้าต่างลอย",
         "closeEsc": "ปิด (Esc)",
+        "resizePanel": "ปรับขนาดแผง",
         "saved": "บันทึกแล้ว",
         "saveFailed": "บันทึกไม่สำเร็จ",
         "copied": "คัดลอกแล้ว",
@@ -5045,7 +5062,17 @@
         "nextPage": "หน้าถัดไป",
         "pages": "หน้า",
         "page": "หน้า {number}",
-        "pageDetail": "น. {page}"
+        "pageDetail": "น. {page}",
+        "find": "ค้นหาใน PDF",
+        "fitWidth": "พอดีความกว้าง",
+        "matches": "{current} จาก {total}",
+        "previousMatch": "ผลลัพธ์ก่อนหน้า",
+        "nextMatch": "ผลลัพธ์ถัดไป",
+        "locked": "PDF นี้ถูกล็อก",
+        "password": "รหัสผ่าน",
+        "wrongPassword": "รหัสผ่านไม่ถูกต้อง",
+        "pageFailed": "แสดงหน้านี้ไม่ได้",
+        "reading": "{name} หน้า {page} จาก {total}"
       },
       "viewKit": {
         "trendFromTo": "แนวโน้มจาก {from} ถึง {to}",
@@ -5154,6 +5181,22 @@
         "failed": "ล้มเหลว",
         "stopped": "หยุดแล้ว"
       },
+      "task": {
+        "andMore": {
+          "other": "{name} และอีก {count}"
+        },
+        "checksAt": "ตรวจอีกครั้งเวลา {time}",
+        "checksOn": "ตรวจอีกครั้ง{day} เวลา {time}",
+        "checksSoon": "จะตรวจอีกครั้งเร็วๆ นี้",
+        "checksTomorrow": "ตรวจอีกครั้งพรุ่งนี้เวลา {time}",
+        "needsAnswer": "ต้องการคำตอบจากคุณ",
+        "needsDetails": "ต้องการข้อมูลจากคุณ",
+        "runningCommand": "กำลังรันคำสั่ง",
+        "sleeping": "พักอยู่",
+        "waitingForHelper": "กำลังรอผู้ช่วยของงานนี้",
+        "watchingFor": "กำลังเฝ้าดู {name}",
+        "working": "กำลังทำ"
+      },
       "taskFallback": "งาน",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5168,10 +5211,10 @@
       "nothingInProgress": "ตอนนี้ไม่มีอะไรกำลังดำเนินการ",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "หยุดชั่วคราว · {computer} ปิดอยู่",
-        "computerOff": "หยุดชั่วคราว · คอมพิวเตอร์ของงานนี้ปิดอยู่",
-        "usageLimit": "หยุดชั่วคราว · ถึงขีดจำกัดการใช้งานแล้ว",
-        "signIn": "หยุดชั่วคราว · ต้องลงชื่อเข้าใช้"
+        "computerOffNamed": "{computer} ปิดอยู่",
+        "computerOff": "คอมพิวเตอร์ของงานนี้ปิดอยู่",
+        "usageLimit": "ถึงขีดจำกัดการใช้งานแล้ว",
+        "signIn": "ต้องลงชื่อเข้าใช้"
       }
     },
     "notifications": {
@@ -6922,6 +6965,8 @@
       "stoppingAHelper": "กำลังหยุดตัวช่วย",
       "lookingAtStella": "กำลังดูหน้าจอ Stella",
       "waitingForYou": "กำลังรอคุณ",
+      "askingAQuestion": "กำลังถามคำถาม",
+      "askingForDetails": "กำลังขอข้อมูล",
       "fillingInASavedValue": "กำลังกรอกค่าที่บันทึกไว้",
       "movingToAnotherComputer": "กำลังย้ายไปคอมพิวเตอร์เครื่องอื่น",
       "findingATool": "กำลังหาเครื่องมือ",

@@ -24,6 +24,8 @@ const dispatch = (scope: string, e: KeyEvent) => {
 };
 
 const onKey = (e: KeyEvent) => dispatch(FULL, e);
+/** Runs a key a focused field kept from the window (the engine gives a field's Escape to nothing behind it). */
+export const passToWindowKeys = onKey;
 const noKeys: string[] = [];
 
 export function useWindowKeys(chords: readonly string[], run: Run, enabled = true, scope = FULL): void {

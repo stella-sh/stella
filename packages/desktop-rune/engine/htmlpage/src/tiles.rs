@@ -2,7 +2,9 @@
 //! is in the layer's own pixel grid, never relative to the current scroll offset.
 //! An unchanged row keeps its allocation all the way to the compositor.
 
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use anyrender::{BoxShadowGeometry, ImageRenderer, PaintScene, Scene, recording::RenderCommand as Cmd};
 use anyrender_vello_cpu::VelloCpuImageRenderer;
@@ -68,7 +70,7 @@ struct Window {
 }
 
 impl Window {
-    fn new(doc: &BaseDocument, w: u32, h: u32, scale: f32) -> Option<Self> {
+    fn new(doc: &BaseDocument, w: u32, h: u32, scale: f32, tight: bool) -> Option<Self> {
         let scroll = doc.viewport_scroll();
         if w == 0 || h == 0 || w > u16::MAX as u32 || h > u16::MAX as u32 || scroll.x != 0.0 {
             return None;
@@ -83,8 +85,14 @@ impl Window {
         }
         // Stay below Vello's worker-pool threshold. Whole multiples of its four-pixel
         // strips keep text, shadows and bilinear sampling in phase across boundaries.
-        let step = f64::from((512 * 1024 / w).clamp(64, 512) & !31);
-        let lead = (6_000_000.0 / width).clamp(height * 0.9, height * 1.25);
+        // During tight resize, keep a fixed strip height so atlas shelf bands and
+        // tile counts stay constant as width varies while splitting across worker cores.
+        let step = if tight {
+            224.0
+        } else {
+            f64::from((512 * 1024 / w).clamp(64, 512) & !31)
+        };
+        let lead = if tight { 0.0 } else { (6_000_000.0 / width).clamp(height * 0.9, height * 1.25) };
         let y = scroll.y * scale;
         let top = ((y - lead) / step).floor().max(0.0) * step;
         let bottom = (((y + height + lead) / step).ceil() * step).min(page);
@@ -119,6 +127,9 @@ impl Tiles {
     /// True while a scroll-only update (in CSS pixels) needs no new paint list.
     pub fn covers(&self, scroll_y: f64) -> bool {
         let Some(w) = self.window else { return false };
+        if w.lead <= 0.0 {
+            return false;
+        }
         let y = scroll_y * w.scale;
         let reserve = w.lead * 0.65;
         y >= w.top
@@ -127,18 +138,22 @@ impl Tiles {
             && (w.bottom == w.page || w.bottom - y - w.height >= reserve)
     }
 
+    pub fn is_tight(&self) -> bool {
+        self.window.is_some_and(|w| w.lead <= 0.0)
+    }
+
     /// None selects the existing viewport renderer. Never retain stale coverage
     /// across that transition, even if the next pump is another pure scroll.
-    pub fn update(&mut self, doc: &mut BaseDocument, w: u32, h: u32, scale: f32, dark: bool) -> Option<TileFrame> {
-        let frame = self.paint(doc, w, h, scale, dark);
+    pub fn update(&mut self, doc: &mut BaseDocument, w: u32, h: u32, scale: f32, dark: bool, tight: bool) -> Option<TileFrame> {
+        let frame = self.paint(doc, w, h, scale, dark, tight);
         if frame.is_none() {
             *self = Self::default();
         }
         frame
     }
 
-    fn paint(&mut self, doc: &BaseDocument, w: u32, h: u32, scale: f32, dark: bool) -> Option<TileFrame> {
-        let window = Window::new(doc, w, h, scale)?;
+    fn paint(&mut self, doc: &BaseDocument, w: u32, h: u32, scale: f32, dark: bool, tight: bool) -> Option<TileFrame> {
+        let window = Window::new(doc, w, h, scale, tight)?;
         let recording = blitz_paint::paint_scroll_scene(doc, window.scale, w, h, window.top, window.bottom)?;
         let [r, g, b, a] = recording
             .background
@@ -150,8 +165,18 @@ impl Tiles {
         let mut changed =
             self.window != Some(window) || self.exceptions != recording.exceptions || self.background != background;
         let mut old: Vec<_> = std::mem::take(&mut self.cache).into_iter().enumerate().collect();
-        let mut cache = Vec::new();
-        let mut tiles = Vec::new();
+        struct Pending {
+            rect: Rect,
+            width: u32,
+            height: u32,
+            canvas: Option<[u8; 3]>,
+            motion: ScrollMotion,
+            scene: Arc<Scene>,
+            indices: Vec<usize>,
+            bytes: Option<Arc<[u8]>>,
+        }
+        let mut pending: Vec<Pending> = Vec::new();
+        let mut miss_indices: Vec<usize> = Vec::new();
         // Also bound stacking/overlap: hundreds of full-window planes must not
         // multiply the working set. Fall back before allocating their pixels.
         let mut pixels = (u64::from(w) * u64::from(h) * 5).clamp(4_000_000, 32_000_000);
@@ -172,7 +197,7 @@ impl Tiles {
                 };
                 let (width, height) = (rect.width() as u32, rect.height() as u32);
                 pixels = pixels.checked_sub(u64::from(width) * u64::from(height))?;
-                if cache.len() >= 192 {
+                if pending.len() >= 192 {
                     return None;
                 }
                 let indices = row.indices;
@@ -189,22 +214,17 @@ impl Tiles {
                 // independently later; they must not alias a mutable GPU image.
                 let bytes = if let Some(i) = hit {
                     let (before, t) = old.swap_remove(i);
-                    changed |= before != cache.len() || t.motion != motion;
-                    t.bytes
+                    changed |= before != pending.len() || t.motion != motion;
+                    Some(t.bytes)
                 } else {
                     changed = true;
-                    self.raster(&scene, &indices, rect, canvas)
+                    miss_indices.push(pending.len());
+                    None
                 };
-                tiles.push(Tile {
-                    motion,
-                    x: (rect.x0 / window.scale) as f32,
-                    y: (rect.y0 / window.scale) as f32,
+                pending.push(Pending {
+                    rect,
                     width,
                     height,
-                    bytes: bytes.clone(),
-                });
-                cache.push(Cached {
-                    rect,
                     canvas,
                     motion,
                     scene: scene.clone(),
@@ -212,6 +232,50 @@ impl Tiles {
                     bytes,
                 });
             }
+        }
+        if miss_indices.len() == 1 {
+            let idx = miss_indices[0];
+            let p = &pending[idx];
+            let bytes = try_raster_with(&mut self.renderer, &p.scene, &p.indices, p.rect, p.canvas)?;
+            pending[idx].bytes = Some(bytes);
+        } else if miss_indices.len() > 1 {
+            let jobs: Vec<RasterJob> = miss_indices
+                .iter()
+                .map(|&idx| {
+                    let p = &pending[idx];
+                    RasterJob {
+                        scene: p.scene.clone(),
+                        indices: p.indices.clone(),
+                        rect: p.rect,
+                        canvas: p.canvas,
+                    }
+                })
+                .collect();
+            let results = tile_pool().run_batch(jobs, &mut self.renderer)?;
+            for (idx, bytes) in miss_indices.into_iter().zip(results) {
+                pending[idx].bytes = Some(bytes);
+            }
+        }
+        let mut cache = Vec::with_capacity(pending.len());
+        let mut tiles = Vec::with_capacity(pending.len());
+        for p in pending {
+            let bytes = p.bytes?;
+            tiles.push(Tile {
+                motion: p.motion,
+                x: (p.rect.x0 / window.scale) as f32,
+                y: (p.rect.y0 / window.scale) as f32,
+                width: p.width,
+                height: p.height,
+                bytes: bytes.clone(),
+            });
+            cache.push(Cached {
+                rect: p.rect,
+                canvas: p.canvas,
+                motion: p.motion,
+                scene: p.scene,
+                indices: p.indices,
+                bytes,
+            });
         }
         changed |= !old.is_empty();
         self.background = background;
@@ -227,51 +291,238 @@ impl Tiles {
             y_max: window.bottom / window.scale,
         })
     }
+}
 
-    fn raster(&mut self, scene: &Scene, indices: &[usize], rect: Rect, canvas: Option<[u8; 3]>) -> Arc<[u8]> {
-        let (width, height) = (rect.width() as u32, rect.height() as u32);
-        let (w, h, renderer) = self
-            .renderer
-            .get_or_insert_with(|| (width, height, VelloCpuImageRenderer::new(width, height)));
-        if (*w, *h) != (width, height) {
-            renderer.resize(width, height);
-            (*w, *h) = (width, height);
+fn try_raster_with(
+    slot: &mut Option<(u32, u32, VelloCpuImageRenderer)>,
+    scene: &Scene,
+    indices: &[usize],
+    rect: Rect,
+    canvas: Option<[u8; 3]>,
+) -> Option<Arc<[u8]>> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        raster_with(slot, scene, indices, rect, canvas)
+    })) {
+        Ok(Some(bytes)) => Some(bytes),
+        Ok(None) | Err(_) => {
+            *slot = None;
+            None
         }
-        renderer.reset();
-        let mut tile = Scene::new();
-        tile.commands.extend(indices.iter().map(|&i| scene.commands[i].clone()));
-        // SAFETY: zero is a valid u8. Render into the final allocation, not an
-        // intermediate Vec that would need copying into an Arc for every row.
-        let mut bytes: Arc<[u8]> = unsafe { Arc::new_zeroed_slice(width as usize * height as usize * 4).assume_init() };
-        let dst = Arc::get_mut(&mut bytes).unwrap();
-        renderer.render(
-            |p| {
-                if let Some([r, g, b]) = canvas {
-                    p.fill(
-                        peniko::Fill::NonZero,
-                        Affine::IDENTITY,
-                        peniko::Color::from_rgb8(r, g, b),
-                        None,
-                        &Rect::new(0., 0., rect.width(), rect.height()),
-                        anyrender::AntiAliasing::Enabled,
-                    );
-                }
-                tile.replay(p, Affine::translate((-rect.x0, -rect.y0)));
-            },
-            dst,
-        );
-        if canvas.is_none() {
-            for px in dst.as_chunks_mut::<4>().0 {
-                let a = u16::from(px[3]);
-                if a != 0 && a != 255 {
-                    for c in &mut px[..3] {
-                        *c = ((u16::from(*c) * 255 + a / 2) / a).min(255) as u8;
-                    }
+    }
+}
+
+fn raster_with(
+    slot: &mut Option<(u32, u32, VelloCpuImageRenderer)>,
+    scene: &Scene,
+    indices: &[usize],
+    rect: Rect,
+    canvas: Option<[u8; 3]>,
+) -> Option<Arc<[u8]>> {
+    let (width, height) = (rect.width() as u32, rect.height() as u32);
+    let (w, h, renderer) = slot.get_or_insert_with(|| (width, height, VelloCpuImageRenderer::new(width, height)));
+    if (*w, *h) != (width, height) {
+        renderer.resize(width, height);
+        (*w, *h) = (width, height);
+    }
+    renderer.reset();
+    let mut tile = Scene::new();
+    tile.commands.extend(indices.iter().map(|&i| scene.commands[i].clone()));
+    // SAFETY: zero is a valid u8. Render into the final allocation, not an
+    // intermediate Vec that would need copying into an Arc for every row.
+    let mut bytes: Arc<[u8]> = unsafe { Arc::new_zeroed_slice(width as usize * height as usize * 4).assume_init() };
+    let dst = Arc::get_mut(&mut bytes)?;
+    renderer.render(
+        |p| {
+            if let Some([r, g, b]) = canvas {
+                p.fill(
+                    peniko::Fill::NonZero,
+                    Affine::IDENTITY,
+                    peniko::Color::from_rgb8(r, g, b),
+                    None,
+                    &Rect::new(0., 0., rect.width(), rect.height()),
+                    anyrender::AntiAliasing::Enabled,
+                );
+            }
+            tile.replay(p, Affine::translate((-rect.x0, -rect.y0)));
+        },
+        dst,
+    );
+    if canvas.is_none() {
+        for px in dst.as_chunks_mut::<4>().0 {
+            let a = u16::from(px[3]);
+            if a != 0 && a != 255 {
+                for c in &mut px[..3] {
+                    *c = ((u16::from(*c) * 255 + a / 2) / a).min(255) as u8;
                 }
             }
         }
-        bytes
     }
+    Some(bytes)
+}
+
+struct RasterJob {
+    scene: Arc<Scene>,
+    indices: Vec<usize>,
+    rect: Rect,
+    canvas: Option<[u8; 3]>,
+}
+
+struct Batch {
+    outputs: Mutex<Vec<Option<Arc<[u8]>>>>,
+    remaining: Mutex<usize>,
+    failed: AtomicBool,
+    done: Condvar,
+}
+
+struct JobGuard {
+    batch: Arc<Batch>,
+    completed: bool,
+}
+
+impl Drop for JobGuard {
+    fn drop(&mut self) {
+        if !self.completed {
+            self.batch.failed.store(true, Ordering::Release);
+        }
+        let mut rem = self.batch.remaining.lock().unwrap_or_else(|e| e.into_inner());
+        *rem = rem.saturating_sub(1);
+        if *rem == 0 {
+            self.batch.done.notify_all();
+        }
+    }
+}
+
+struct WorkerGuard {
+    pool: Arc<TilePool>,
+}
+
+impl Drop for WorkerGuard {
+    fn drop(&mut self) {
+        self.pool.live_workers.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+struct TilePool {
+    queue: Mutex<VecDeque<(JobGuard, usize, RasterJob)>>,
+    wake: Condvar,
+    live_workers: AtomicUsize,
+}
+
+impl TilePool {
+    fn new(workers: usize) -> Arc<Self> {
+        let pool = Arc::new(Self {
+            queue: Mutex::new(VecDeque::new()),
+            wake: Condvar::new(),
+            live_workers: AtomicUsize::new(0),
+        });
+        for i in 0..workers {
+            let p = pool.clone();
+            pool.live_workers.fetch_add(1, Ordering::AcqRel);
+            let spawn = std::thread::Builder::new()
+                .name(format!("html-tile-{i}"))
+                .spawn(move || {
+                    let _worker_guard = WorkerGuard { pool: p.clone() };
+                    let mut renderer: Option<(u32, u32, VelloCpuImageRenderer)> = None;
+                    loop {
+                        let task = {
+                            let mut q = p.queue.lock().unwrap_or_else(|e| e.into_inner());
+                            while q.is_empty() {
+                                q = p.wake.wait(q).unwrap_or_else(|e| e.into_inner());
+                            }
+                            q.pop_front()
+                        };
+                        let Some((mut guard, slot_idx, job)) = task else { continue };
+                        if let Some(bytes) = try_raster_with(&mut renderer, &job.scene, &job.indices, job.rect, job.canvas) {
+                            guard.batch.outputs.lock().unwrap_or_else(|e| e.into_inner())[slot_idx] = Some(bytes);
+                            guard.completed = true;
+                        }
+                    }
+                });
+            if spawn.is_err() {
+                pool.live_workers.fetch_sub(1, Ordering::AcqRel);
+            }
+        }
+        pool
+    }
+
+    fn run_batch(
+        &self,
+        jobs: Vec<RasterJob>,
+        local_renderer: &mut Option<(u32, u32, VelloCpuImageRenderer)>,
+    ) -> Option<Vec<Arc<[u8]>>> {
+        let total = jobs.len();
+        let mut iter = jobs.into_iter();
+        let Some(first) = iter.next() else {
+            return Some(Vec::new());
+        };
+        if self.live_workers.load(Ordering::Acquire) == 0 {
+            let mut out = Vec::with_capacity(total);
+            out.push(try_raster_with(local_renderer, &first.scene, &first.indices, first.rect, first.canvas)?);
+            for job in iter {
+                out.push(try_raster_with(local_renderer, &job.scene, &job.indices, job.rect, job.canvas)?);
+            }
+            return Some(out);
+        }
+        let worker_count = total - 1;
+        let batch = Arc::new(Batch {
+            outputs: Mutex::new(vec![None; total]),
+            remaining: Mutex::new(worker_count),
+            failed: AtomicBool::new(false),
+            done: Condvar::new(),
+        });
+        {
+            let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
+            for (offset, job) in iter.enumerate() {
+                q.push_back((JobGuard { batch: batch.clone(), completed: false }, offset + 1, job));
+            }
+            self.wake.notify_all();
+        }
+        if let Some(first_bytes) = try_raster_with(local_renderer, &first.scene, &first.indices, first.rect, first.canvas) {
+            batch.outputs.lock().unwrap_or_else(|e| e.into_inner())[0] = Some(first_bytes);
+        } else {
+            batch.failed.store(true, Ordering::Release);
+        }
+        loop {
+            let rem = batch.remaining.lock().unwrap_or_else(|e| e.into_inner());
+            if *rem == 0 {
+                break;
+            }
+            if self.live_workers.load(Ordering::Acquire) == 0 {
+                drop(rem);
+                let drained: Vec<_> = {
+                    let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
+                    q.drain(..).collect()
+                };
+                for (mut guard, slot_idx, job) in drained {
+                    if let Some(bytes) = try_raster_with(local_renderer, &job.scene, &job.indices, job.rect, job.canvas) {
+                        guard.batch.outputs.lock().unwrap_or_else(|e| e.into_inner())[slot_idx] = Some(bytes);
+                        guard.completed = true;
+                    }
+                }
+                let rem = batch.remaining.lock().unwrap_or_else(|e| e.into_inner());
+                if *rem == 0 {
+                    break;
+                }
+                return None;
+            }
+            let _ = batch.done.wait_timeout(rem, std::time::Duration::from_millis(10));
+        }
+        if batch.failed.load(Ordering::Acquire) {
+            return None;
+        }
+        let mut outputs = batch.outputs.lock().unwrap_or_else(|e| e.into_inner());
+        outputs.drain(..).collect::<Option<Vec<Arc<[u8]>>>>()
+    }
+}
+
+fn tile_pool() -> &'static Arc<TilePool> {
+    static POOL: OnceLock<Arc<TilePool>> = OnceLock::new();
+    POOL.get_or_init(|| {
+        let workers = std::thread::available_parallelism()
+            .map(|n| n.get().saturating_sub(1).clamp(2, 8))
+            .unwrap_or(3);
+        TilePool::new(workers)
+    })
 }
 
 /// At fractional scale a degenerate border arc can contain a non-finite point.

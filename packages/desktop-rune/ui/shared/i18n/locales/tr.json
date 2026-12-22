@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Etkinlik",
         "longCall": "Tek adımda {minutes} dk",
+        "needYou": {
+          "one": "{count} sizi bekliyor",
+          "other": "{count} sizi bekliyor"
+        },
         "openActivity": "{label} — etkinliği aç",
         "statusCanceled": "Durduruldu",
         "statusDone": "Tamamlandı",
         "statusError": "Tamamlanamadı",
         "statusRunning": "Görev sürüyor",
-        "statusWaiting": "Bekliyor",
         "tasksInProgress": {
-          "one": "{count} görev sürüyor",
-          "other": "{count} görev sürüyor"
-        },
-        "tasksPaused": {
-          "one": "{count} görev duraklatıldı",
-          "other": "{count} görev duraklatıldı"
+          "one": "{count} çalışıyor",
+          "other": "{count} çalışıyor"
         }
       },
       "addMenu": {
@@ -1790,6 +1789,11 @@
       "geminiLogin": {
         "title": "Bu bilgisayarda Gemini oturumu kapalı",
         "description": "Hesap menüsünden Google ile oturum aç veya başka bir model seç."
+      },
+      "geminiVerify": {
+        "title": "Google, hesabınızı doğrulamanızı istiyor",
+        "description": "Google hesabınızı tarayıcınızda doğruladığınızda Gemini yanıt verebilir. Ardından mesajınızı yeniden gönderin.",
+        "action": "Google ile doğrula"
       },
       "providerUsageLimit": {
         "title": "Model sağlayıcının sınırına ulaşıldı",
@@ -5009,6 +5013,18 @@
         "restoreFailed": "Bu sürüm geri yüklenemedi"
       },
       "viewShare": {
+        "useTogether": "Birlikte kullanın",
+        "useTogetherHint": "Herkes aynısını görür ve değiştirir",
+        "sendCopy": "Kopya gönder",
+        "sendCopyHint": "Onlar kendi kopyasını alır, sizinki olduğu gibi kalır",
+        "togetherRefused": "Bu uygulama için değil: dosyalarınızı veya Stella'nızı kullanıyor",
+        "you": "Siz",
+        "owner": "Sahibi",
+        "guest": "Konuk {n}",
+        "addName": "Adınızı ekleyin",
+        "reconnecting": "Yeniden bağlanıyor. Değişiklikleriniz duruyor.",
+        "togetherEnded": "Bu uygulama artık paylaşılmıyor",
+        "togetherFull": "Şu anda burada çok fazla kişi var. Daha sonra deneyin.",
         "notSynced": "Bu görünüm henüz hesabına ulaşmadı. Birazdan tekrar dene.",
         "madeWithStella": "Stella ile yapıldı",
         "openInStella": "Stella'da aç",
@@ -5071,6 +5087,7 @@
         "workspace": "Çalışma alanı",
         "shrinkToWindow": "Kayan pencereye küçült",
         "closeEsc": "Kapat (Esc)",
+        "resizePanel": "Paneli yeniden boyutlandır",
         "saved": "Kaydedildi",
         "saveFailed": "Kaydedilemedi",
         "copied": "Kopyalandı",
@@ -5086,7 +5103,17 @@
         "nextPage": "Sonraki sayfa",
         "pages": "Sayfalar",
         "page": "Sayfa {number}",
-        "pageDetail": "s. {page}"
+        "pageDetail": "s. {page}",
+        "find": "PDF’de bul",
+        "fitWidth": "Genişliğe sığdır",
+        "matches": "{current} / {total}",
+        "previousMatch": "Önceki eşleşme",
+        "nextMatch": "Sonraki eşleşme",
+        "locked": "Bu PDF kilitli",
+        "password": "Parola",
+        "wrongPassword": "Parola doğru değil",
+        "pageFailed": "Bu sayfa gösterilemiyor",
+        "reading": "{name}, sayfa {page} / {total}"
       },
       "viewKit": {
         "trendFromTo": "Eğilim: {from} – {to}",
@@ -5197,6 +5224,23 @@
         "failed": "başarısız",
         "stopped": "durduruldu"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} ve {count} tane daha",
+          "other": "{name} ve {count} tane daha"
+        },
+        "checksAt": "Yeniden kontrol: {time}",
+        "checksOn": "Yeniden kontrol: {day} {time}",
+        "checksSoon": "Yakında yeniden kontrol edecek",
+        "checksTomorrow": "Yeniden kontrol: yarın {time}",
+        "needsAnswer": "Yanıtınız gerekiyor",
+        "needsDetails": "Sizden bilgi gerekiyor",
+        "runningCommand": "Komut çalıştırıyor",
+        "sleeping": "Uykuda",
+        "waitingForHelper": "Yardımcısını bekliyor",
+        "watchingFor": "İzliyor: {name}",
+        "working": "Çalışıyor"
+      },
       "taskFallback": "Görev",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5211,10 +5255,10 @@
       "nothingInProgress": "Şu anda süren bir şey yok",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Duraklatıldı · {computer} kapalı",
-        "computerOff": "Duraklatıldı · bilgisayarı kapalı",
-        "usageLimit": "Duraklatıldı · kullanım sınırına ulaşıldı",
-        "signIn": "Duraklatıldı · giriş yapılması gerekiyor"
+        "computerOffNamed": "{computer} kapalı",
+        "computerOff": "Bilgisayarı kapalı",
+        "usageLimit": "Kullanım sınırına ulaşıldı",
+        "signIn": "Giriş yapılması gerekiyor"
       }
     },
     "notifications": {
@@ -7013,6 +7057,8 @@
       "stoppingAHelper": "Yardımcı durduruluyor",
       "lookingAtStella": "Stella'ya bakılıyor",
       "waitingForYou": "Seni bekliyor",
+      "askingAQuestion": "Bir soru soruyor",
+      "askingForDetails": "Bilgi istiyor",
       "fillingInASavedValue": "Kayıtlı değer giriliyor",
       "movingToAnotherComputer": "Başka bir bilgisayara geçiyor",
       "findingATool": "Araç aranıyor",

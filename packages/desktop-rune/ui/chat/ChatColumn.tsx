@@ -33,11 +33,12 @@ import { derive, mix, useTokens } from "../theme";
 import { TimelineEndClearanceContext, UnderGlassContext, type LegendContentStyle } from "./ChatTimeline";
 import { CHAT_GLIDE } from "./glide";
 import { SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
+import { useSidePaneSnap } from "../shell/workspace-stage/side-split";
 import { parseWelcomeMark } from "@stella/contracts/welcome-message";
 import { WelcomeLayoutContext } from "@/features/welcome/welcome-room";
 import { chromeGlass, composerGroupGlass, GlassSheen } from "../shell/glass";
 import { useFileDrop } from "./use-file-drop";
-import { COMPOSER_GAP, COMPOSER_NARROW_W, COMPOSER_PAD_TOP, composerShellMaxW } from "./Composer";
+import { COMPOSER_GAP, COMPOSER_PAD_TOP, composerShellMaxW } from "./Composer";
 import { reportComposerArea } from "../shell/workspace-stage/viewer-geometry";
 import { reportChatColumnEdges } from "../shell/chat-column-edges";
 import type { Layout } from "../../host/rune-jsx/props";
@@ -46,7 +47,10 @@ import { useStaticHomeLook } from "./static-home";
 import { ComposerStackPeek } from "./ComposerLeadRow";
 import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
 import { COMPOSER_STACK_BOTTOM as COMPOSER_BOTTOM } from "../shell/dock/composer-dock-metrics";
-import { CHAT_FULL_W, usePage } from "../shell/workspace-stage/page-state";
+import { CHAT_FULL_W, usePageValue } from "../shell/workspace-stage/page-state";
+import { SPLIT_REACH } from "../shell/workspace-stage/side-split";
+import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "@/shared/lib/stella-send-message";
+import { isInlineViewPath } from "./inline-views";
 
 export type { ChatColumnProps };
 
@@ -120,8 +124,7 @@ function useComposerAreaReport() {
     const area = parts.current;
     const composer = area.composer;
     if (!composer || composer.w <= 0) return reportComposerArea(null);
-    const narrow = composer.w < COMPOSER_NARROW_W;
-    const width = narrow ? composer.w - 16 : composerShellMaxW(composer.w, lookChat.current?.composerMaxW, lookChat.current?.composerPadX);
+    const width = composerShellMaxW(composer.w, lookChat.current?.composerMaxW, lookChat.current?.composerPadX);
     const shellTop = composer.y + COMPOSER_PAD_TOP + COMPOSER_GAP;
     const top = area.above && area.above.h > 0 ? Math.min(area.above.y, shellTop) : shellTop;
     reportComposerArea({ top, left: composer.x + (composer.w - width) / 2, width });
@@ -181,13 +184,12 @@ function ScrollToBottomButton({ shown, onPress, bottom, measure }: { shown: bool
 const PAUSED_BANNER_ABS = { left: 0, top: SHELL_TOPBAR_HEIGHT, right: 0 } as const;
 const COMPOSER_STACK_ABS_FULL = { left: 0, right: 0, bottom: COMPOSER_BOTTOM } as const;
 const COMPOSER_STACK_ABS_START = { left: 0, right: undefined, bottom: COMPOSER_BOTTOM } as const;
-const SCROLLBAR_TRACK_ABS = { top: 0, right: 0, bottom: 0 } as const;
-const SCROLLBAR_INDICATOR_ABS = { top: 0, right: 2, bottom: 0 } as const;
 const SCROLLBAR_MOTION = { dur: 0.2, bounce: 0 } as const;
 
 const ChatScrollbar = memo(function ChatScrollbar({ scrollId, onDrag }: { scrollId: string; onDrag: (dy: number, phase: "start" | "move" | "end") => void }) {
   const tokens = useTokens();
   const [dragging, setDragging] = useState(false);
+  const inset = usePageValue((p) => p.sidePane > 0) ? SPLIT_REACH : 0;
   const look = derive(tokens, "chat-scrollbar", (k) => ({ rest: mix(k.c.foreground, 28, "transparent"), active: mix(k.c.foreground, 35, "transparent") }));
   const indicator = useMemo(
     () => ({
@@ -205,9 +207,9 @@ const ChatScrollbar = memo(function ChatScrollbar({ scrollId, onDrag }: { scroll
   );
   return (
     <>
-      <box absolute={SCROLLBAR_INDICATOR_ABS} w={6} raise={15} inert scrollIndicator={indicator} />
+      <box absolute={{ top: 0, right: inset ? inset + 1 : 2, bottom: 0 }} w={6} raise={15} inert scrollIndicator={indicator} />
       <box
-        absolute={SCROLLBAR_TRACK_ABS}
+        absolute={{ top: 0, right: inset, bottom: 0 }}
         w={SCROLLBAR_W}
         raise={16}
         cursor={dragging ? "grabbing" : undefined}
@@ -361,11 +363,20 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
   }, []);
 
   const focusComposer = useCallback(() => replyComposerRef.current.requestFocus?.(), []);
+  // A choice pressed inside a reply kept the keyboard, so the next words typed pressed it (and sent it) again. Not on a
+  // touch screen, where this would raise the on-screen keyboard.
+  useEffect(() => {
+    const onSent = (event: Event) => {
+      const { viewPath } = (event as CustomEvent<StellaSendMessageDetail>).detail ?? {};
+      if (viewPath && isInlineViewPath(viewPath) && !window.matchMedia?.("(pointer: coarse)").matches) focusComposer();
+    };
+    window.addEventListener(STELLA_SEND_MESSAGE_EVENT, onSent);
+    return () => window.removeEventListener(STELLA_SEND_MESSAGE_EVENT, onSent);
+  }, [focusComposer]);
 
-  const page = usePage();
   // An App or a place filling Stella: the chat steps out of sight (kept, scroll and all) so it doesn't show around or
   // through the composer. One floating over the chat leaves it shown and live.
-  const chatAway = page.active && !page.overlay;
+  const chatAway = usePageValue((p) => p.active && !p.overlay);
   const ownPlaces = Boolean(lookLayout?.places);
   const composerDock = !ownPlaces && lookLayout?.rail !== "hidden";
   const renderComposer = (replyPeek: ComponentProps<typeof Composer>["replyPeek"]) => {
@@ -428,6 +439,8 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     [conversationId, extraTail, replying],
   );
 
+  const snap = useSidePaneSnap();
+
   return (
     <row w="full" h="full" grow={1} minW={0} minH={0} align="stretch" inputScope={`conversation:${conversationId ?? ""}`}>
       <row grow={1} minW={0} minH={0} align="stretch">
@@ -436,7 +449,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
             <SessionPausedBanner />
           </col>
           <box grow={1} minH={0} w="full" clip={0} onLayout={onTimelineLayout}>
-            <box w="full" h="full" hidden={scroll.isOpeningScroll} inert={Boolean(focus) || chatAway} opacity={chatAway ? 0 : 1} motion={{ dur: 0.18 }}>
+            <box w="full" h="full" hidden={scroll.isOpeningScroll} inert={Boolean(focus) || chatAway} opacity={chatAway ? 0 : 1} motion={{ dur: 0.18 }} instant={snap}>
               <WelcomeLayoutContext.Provider value={welcomeLayout}>
               <MessageReplyContext.Provider value={handleReplyToMessage}>
                 <UnderGlassContext.Provider value>
@@ -470,7 +483,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
           {/* The composer stack (cards, peek, composer) resizes on the timeline's growth spring, so what sits above the composer and the end-clearance row move with its glass in lockstep. */}
           {chatAway ? <box absolute={{ left: 0, right: 0, bottom: 0 }} h={composerStackH + COMPOSER_BOTTOM} raise={1} windowDrag /> : null}
           {composerGround ? <box inert absolute={{ left: 0, right: 0, bottom: 0 }} h={composerStackH + COMPOSER_BOTTOM + COMPOSER_GROUND_RISE} raise={2} {...composerGround} /> : null}
-          <col absolute={atStart ? COMPOSER_STACK_ABS_START : COMPOSER_STACK_ABS_FULL} w={atStart ? "full" : undefined} maxW={startMeasure} raise={2} motion={CHAT_GLIDE} onLayout={onComposerStackLayout}>
+          <col absolute={atStart ? COMPOSER_STACK_ABS_START : COMPOSER_STACK_ABS_FULL} w={atStart ? "full" : undefined} maxW={startMeasure} raise={2} motion={CHAT_GLIDE} instant={snap} onLayout={onComposerStackLayout}>
             <col w="full" onLayout={composerArea.chatAbove}>
               <ComposerStackPeek replyPeek={chatReplyPeek} />
               <ComposerFocusContext.Provider value={focusComposer}>

@@ -150,7 +150,7 @@ function servedPrompts(stellaHome: string, backendUrl: string | undefined) {
   let pending: Promise<void> | undefined;
   const refresh = async () => {
     try {
-      const response = await fetch(`${normalizedUrl}${STELLA_PROMPTS_PATH}?agentClauses=1`, {
+      const response = await fetch(`${normalizedUrl}${STELLA_PROMPTS_PATH}?agentClauses=1&drawnParts=1`, {
         headers: current ? { "if-none-match": `"${current.revision}"` } : {},
         signal: AbortSignal.timeout(5_000),
       });

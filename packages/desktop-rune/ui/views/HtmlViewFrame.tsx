@@ -5,6 +5,7 @@ import { translateNow } from "@/shared/i18n";
 import type { ViewSnapshot } from "@stella/views/session";
 import { HTML_VIEW_DRIVE_OPEN, HTML_VIEW_PICTURE_SCHEME, htmlViewFontFaces, injectHtmlViewBridge, isHtmlViewPageMessage, runeGameDocument, runeGameScript, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
 import { viewDriveHrefPath, viewDriveMediaPath, viewDrivePicturePath } from "@stella/views/links";
+import { sameViewData } from "@stella/views/live-data";
 import type { HtmlPageRequest, HtmlPageState, WebviewMessage, WebviewRequest } from "../../host/rune-jsx/props";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { nativeHtmlAllowed } from "@/platform/desktop/native-html";
@@ -30,11 +31,60 @@ export function isScriptedPage(snapshot: ViewSnapshot | null): snapshot is Scrip
   return !!snapshot && !snapshot.tree && (snapshot.game !== undefined || !!snapshot.html);
 }
 
-export const nativePageAllowed = (page: ScriptedPage): boolean =>
-  // Responsive selection and CSS images need a browser's media loader.
-  !(page.html && (/<(?:video|audio)\b/iu.test(page.html) ||
-    (/stella:\/\/drive\/|stella\.data/iu.test(page.html) && /srcset|url\s*\(|new\s+(?:Audio|Image)\s*\(/iu.test(page.html)))) &&
-  nativeHtmlAllowed(page.game !== undefined ? ["html-page-bridge", "rune-game-v1"] : ["html-page-bridge"]);
+const DRIVE_LINK_RE = /stella:\/\/drive\//iu;
+const NATIVE_DRIVE_MEDIA_LOADER_RE = /\bsrcset\b|(?:^|[^\w$.])url\s*\(\s*['"]?\s*(?!#|data:)|\bnew\s+(?:Audio|Image)\s*\(/iu;
+const driveDataCache = new WeakMap<object, boolean>();
+
+const valueHasDriveLink = (value: unknown): boolean => {
+  if (value === null || value === undefined) return false;
+  if (typeof value === "string") return value.length >= 15 && DRIVE_LINK_RE.test(value);
+  if (typeof value !== "object") return false;
+  const cached = driveDataCache.get(value);
+  if (cached !== undefined) return cached;
+  const stack: unknown[] = [value];
+  let found = false;
+  while (stack.length > 0) {
+    const cur = stack.pop();
+    if (cur === null || cur === undefined) continue;
+    if (typeof cur === "string") {
+      if (cur.length >= 15 && DRIVE_LINK_RE.test(cur)) {
+        found = true;
+        break;
+      }
+      continue;
+    }
+    if (typeof cur !== "object") continue;
+    const sub = driveDataCache.get(cur);
+    if (sub === true) {
+      found = true;
+      break;
+    }
+    if (sub === false) continue;
+    if (Array.isArray(cur)) {
+      for (let i = 0; i < cur.length; i++) stack.push(cur[i]);
+    } else {
+      for (const v of Object.values(cur as Record<string, unknown>)) stack.push(v);
+    }
+  }
+  driveDataCache.set(value, found);
+  return found;
+};
+
+const hasDriveMedia = (page: ScriptedPage, code: string): boolean =>
+  DRIVE_LINK_RE.test(code) ||
+  (/\bstella\.data\b/u.test(code) && valueHasDriveLink(page.data)) ||
+  (/\bstella\.storage\b/u.test(code) && valueHasDriveLink(page.storage));
+
+export const nativePageAllowed = (page: ScriptedPage): boolean => {
+  if (page.html) {
+    const code = page.html.includes("<!--") ? page.html.replace(/<!--[\s\S]*?-->/gu, "") : page.html;
+    // Responsive selection and CSS images need a browser's media loader when resolving Drive media.
+    if (/<(?:video|audio)\b/iu.test(code) || (NATIVE_DRIVE_MEDIA_LOADER_RE.test(code) && hasDriveMedia(page, code))) {
+      return false;
+    }
+  }
+  return nativeHtmlAllowed(page.game !== undefined ? ["html-page-bridge", "rune-game-v1"] : ["html-page-bridge"]);
+};
 
 /** The engine serves a native page the picture links the frame answers (`protocols`, `pageRequest`); without it a natively drawn page shows no Drive pictures. */
 const nativePictures = (): boolean => nativeHtmlAllowed(["html-page-bridge", "html-page-schemes"]);
@@ -62,14 +112,7 @@ const nativeFontFaces = (() => {
   };
 })();
 
-const sameValue = (a: unknown, b: unknown): boolean => {
-  if (a === b) return true;
-  try {
-    return JSON.stringify(a) === JSON.stringify(b);
-  } catch {
-    return false;
-  }
-};
+const sameValue = sameViewData;
 
 const messageData = (raw: unknown): unknown => {
   if (typeof raw !== "string") return raw;
@@ -92,6 +135,8 @@ export type HtmlViewFrameProps = {
   still?: boolean | "webview";
   /** The page painted (natively) or must leave for the WebView, for a still that waits on it. */
   onPainted?: (state: { native: true; ms: number } | { native: false; reason: string }) => void;
+  /** Whether the surface is currently visible (used to nudge warm apps to refresh live feeds on reopen). */
+  active?: boolean;
   /** The page is on screen: painted by the engine, or written into the WebView. */
   onShown?: () => void;
   onError?: (message: string) => void;
@@ -109,7 +154,7 @@ export type HtmlViewFrameProps = {
  * view's session (`stella.views.call`), presses the renderer saw grant the session its gesture,
  * and saved values, data and the theme reach the page as messages.
  */
-export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = snapshot.game !== undefined ? snapshot.kind : undefined, insets, still = false, onPainted, onShown, onError, drive: driveGrant }: HtmlViewFrameProps) {
+export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = snapshot.game !== undefined ? snapshot.kind : undefined, insets, still = false, active = true, onPainted, onShown, onError, drive: driveGrant }: HtmlViewFrameProps) {
   const views = globalThis.stella.views;
   const [refused, setRefused] = useState<string | null>(null);
   const [failedGame, setFailedGame] = useState<string | null>(null);
@@ -170,6 +215,22 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = sna
   );
 
   const { audio, player } = useHtmlViewAudio(source, () => !still && !!driveGrantRef.current?.indexedOwner(), post);
+
+  const hiddenAtRef = useRef<number | null>(null);
+  const wasActiveRef = useRef(active);
+  useEffect(() => {
+    if (still) return;
+    if (!active) {
+      if (wasActiveRef.current) hiddenAtRef.current = Date.now();
+    } else if (!wasActiveRef.current) {
+      const hiddenAt = hiddenAtRef.current;
+      hiddenAtRef.current = null;
+      if (hiddenAt !== null && Date.now() - hiddenAt >= 15_000) {
+        post({ type: "stella:view-data", data: latest.current.snapshot.data ?? null });
+      }
+    }
+    wasActiveRef.current = active;
+  }, [active, still, post]);
 
   useEffect(() => {
     const page = known.current;
@@ -377,6 +438,9 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = sna
           hellos.current = 0;
         }
         if (e.phase === "finished") onShownRef.current?.();
+      }}
+      onCrashed={() => {
+        if (!still) onShownRef.current?.();
       }}
     />{player}</>
   );

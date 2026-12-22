@@ -1,3 +1,4 @@
+import { messageAsWritten } from "@stella/contracts/inline-views";
 import { HISTORY_IMAGE_OP, isImageRef, type HistoryImageResponse } from "@stella/contracts/conversation-image-ref";
 import { parseSafeguardBlockInfo } from "@stella/contracts/safeguard-block";
 import {
@@ -178,7 +179,7 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
       selection.rows,
     );
     return {
-      history: messages.map((message) => JSON.stringify(message)),
+      history: messages.map((message) => JSON.stringify(messageAsWritten(message))),
       contextStartSeq: selection.startSeq,
       contextEndSeq: selection.endSeq,
     };

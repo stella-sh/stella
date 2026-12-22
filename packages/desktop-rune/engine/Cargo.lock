@@ -3,6 +3,12 @@
 version = 4
 
 [[package]]
+name = "ab_glyph_rasterizer"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
+
+[[package]]
 name = "acto"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -175,11 +181,11 @@ dependencies = [
  "bytemuck",
  "color",
  "debug_timer",
- "glifo",
+ "glifo 0.5.0",
  "kurbo",
  "peniko",
- "vello_common",
- "vello_cpu",
+ "vello_common 0.4.0",
+ "vello_cpu 0.4.0",
 ]
 
 [[package]]
@@ -672,7 +678,7 @@ dependencies = [
  "png",
  "rayon",
  "selectors 0.43.0",
- "skrifa",
+ "skrifa 0.49.0",
  "slotmap",
  "smallvec",
  "stylo",
@@ -716,7 +722,7 @@ dependencies = [
  "kurbo",
  "parley",
  "peniko",
- "skrifa",
+ "skrifa 0.49.0",
  "smallvec",
  "stylo",
  "taffy",
@@ -777,6 +783,17 @@ checksum = "8a1f4a482976d8fcdf7c3077aace5d52caadd1a736cd79dbceeb339a934c6706"
 dependencies = [
  "bytes",
  "cfg_aliases",
+]
+
+[[package]]
+name = "brotli"
+version = "8.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5cc91aac060a7a1e25823bdccbfb6af1875b88f17c6daac97894eed8207166b3"
+dependencies = [
+ "alloc-no-stdlib 2.0.4",
+ "alloc-stdlib",
+ "brotli-decompressor 5.0.3",
 ]
 
 [[package]]
@@ -1379,7 +1396,7 @@ dependencies = [
  "cssparser-macros",
  "dtoa-short",
  "itoa",
- "phf",
+ "phf 0.14.0",
  "serde",
  "smallvec",
 ]
@@ -1934,6 +1951,12 @@ dependencies = [
 
 [[package]]
 name = "fearless_simd"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4beca3cb2444e3304ac30843cc091f44ed58932353cd492ce740067bfce6b12"
+
+[[package]]
+name = "fearless_simd"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6a7107516a8be9a4ffe92495f3dbfe04348be0ad18f17c67a1d846511f99e599"
@@ -2086,6 +2109,28 @@ dependencies = [
 
 [[package]]
 name = "fontique"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbf1df16263783918b7da396077521f92b729ef7c429444dfcf03581f1448b77"
+dependencies = [
+ "hashbrown 0.17.1",
+ "linebender_resource_handle",
+ "memmap2",
+ "objc2",
+ "objc2-core-foundation",
+ "objc2-core-text",
+ "objc2-foundation",
+ "parlance",
+ "read-fonts 0.41.0",
+ "roxmltree",
+ "smallvec",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+ "yeslogic-fontconfig-sys",
+]
+
+[[package]]
+name = "fontique"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eb17c03da08e75b2a84346a7548f34c038fa24d9d5cb12b1ed18c1ea8dbe86d8"
@@ -2098,7 +2143,7 @@ dependencies = [
  "objc2-core-text",
  "objc2-foundation",
  "parlance",
- "read-fonts",
+ "read-fonts 0.46.0",
  "roxmltree",
  "smallvec",
  "windows 0.62.2",
@@ -2442,6 +2487,23 @@ dependencies = [
 
 [[package]]
 name = "glifo"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9f1218dedd5348c1b166ec3b8b3cbca49d2f527bd43b3fa072ea5123c523ed3f"
+dependencies = [
+ "bytemuck",
+ "foldhash 0.2.0",
+ "hashbrown 0.17.1",
+ "log",
+ "peniko",
+ "png",
+ "skrifa 0.44.0",
+ "smallvec",
+ "vello_common 0.3.0",
+]
+
+[[package]]
+name = "glifo"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ae2e3b09ea1cc45c994a405e4d4154901d4caa867d3e1be3a02be641f62fefa"
@@ -2452,9 +2514,9 @@ dependencies = [
  "log",
  "peniko",
  "png",
- "skrifa",
+ "skrifa 0.49.0",
  "smallvec",
- "vello_common",
+ "vello_common 0.4.0",
 ]
 
 [[package]]
@@ -2641,7 +2703,7 @@ checksum = "865dcc4105d51c323d8fedbb2d75b5e9c8ecddf5613f74c82f851d0afbc97114"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
- "read-fonts",
+ "read-fonts 0.46.0",
  "smallvec",
  "yoke",
 ]
@@ -2681,6 +2743,90 @@ dependencies = [
  "allocator-api2",
  "equivalent",
  "foldhash 0.2.0",
+]
+
+[[package]]
+name = "hayro-ccitt"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "adbed896e99325bc312778bb9c9c289d795d51c12775c44dd5e4352f679c7e46"
+
+[[package]]
+name = "hayro-cmap"
+version = "0.1.1"
+source = "git+https://github.com/anomalyco/darkline?rev=c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3#c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3"
+dependencies = [
+ "brotli",
+ "hayro-postscript",
+]
+
+[[package]]
+name = "hayro-font"
+version = "0.5.0"
+dependencies = [
+ "bitflags 2.13.2",
+ "hayro-cmap",
+ "hayro-syntax",
+ "kurbo",
+ "phf 0.13.1",
+ "rustc-hash 2.1.3",
+ "siphasher",
+ "skrifa 0.49.0",
+]
+
+[[package]]
+name = "hayro-interpret"
+version = "0.9.0"
+source = "git+https://github.com/anomalyco/darkline?rev=c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3#c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3"
+dependencies = [
+ "bitflags 2.13.2",
+ "hayro-cmap",
+ "hayro-font",
+ "hayro-syntax",
+ "kurbo",
+ "moxcms",
+ "rustc-hash 2.1.3",
+ "siphasher",
+ "smallvec",
+]
+
+[[package]]
+name = "hayro-jbig2"
+version = "0.4.0"
+source = "git+https://github.com/anomalyco/darkline?rev=c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3#c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3"
+dependencies = [
+ "fearless_simd 1.3.0",
+ "hayro-ccitt",
+]
+
+[[package]]
+name = "hayro-jpeg2000"
+version = "0.5.0"
+source = "git+https://github.com/anomalyco/darkline?rev=c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3#c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3"
+dependencies = [
+ "fearless_simd 1.3.0",
+]
+
+[[package]]
+name = "hayro-postscript"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc2d80da85f31c3fdc0366431f44cfd645a9da1e242ed1f4a61f213d9765660f"
+
+[[package]]
+name = "hayro-syntax"
+version = "0.9.0"
+source = "git+https://github.com/anomalyco/darkline?rev=c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3#c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3"
+dependencies = [
+ "brotli-decompressor 5.0.3",
+ "flate2",
+ "hayro-ccitt",
+ "hayro-jbig2",
+ "hayro-jpeg2000",
+ "memchr",
+ "rustc-hash 2.1.3",
+ "smallvec",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -4245,7 +4391,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
 dependencies = [
  "num-traits",
- "pxfm",
+ "pxfm 0.1.30",
 ]
 
 [[package]]
@@ -5221,7 +5367,7 @@ version = "0.158.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e65142ee558d453f2d53bc20ebabccb4fbbccec3889fea4c5e595631ae70197e"
 dependencies = [
- "phf",
+ "phf 0.14.0",
  "proc-macro2",
  "quote",
  "syn 3.0.9",
@@ -5233,7 +5379,7 @@ version = "0.159.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fb36e1df5e540ebd898865ed79ffd8d8f9e06310521dc0d8e5b9cc4567fc6739"
 dependencies = [
- "phf",
+ "phf 0.14.0",
  "proc-macro2",
  "quote",
  "syn 3.0.9",
@@ -5540,7 +5686,7 @@ dependencies = [
  "oxc_diagnostics 0.158.0",
  "oxc_span 0.158.0",
  "oxc_str 0.158.0",
- "phf",
+ "phf 0.14.0",
  "rustc-hash 2.1.3",
  "unicode-id-start",
 ]
@@ -5558,7 +5704,7 @@ dependencies = [
  "oxc_diagnostics 0.159.0",
  "oxc_span 0.159.0",
  "oxc_str 0.159.0",
- "phf",
+ "phf 0.14.0",
  "rustc-hash 2.1.3",
  "unicode-id-start",
 ]
@@ -5718,7 +5864,7 @@ dependencies = [
  "oxc_index",
  "oxc_span 0.158.0",
  "oxc_str 0.158.0",
- "phf",
+ "phf 0.14.0",
  "serde",
  "unicode-id-start",
  "zmij_ecma",
@@ -5739,7 +5885,7 @@ dependencies = [
  "oxc_index",
  "oxc_span 0.159.0",
  "oxc_str 0.159.0",
- "phf",
+ "phf 0.14.0",
  "unicode-id-start",
  "zmij_ecma",
 ]
@@ -5906,7 +6052,7 @@ version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f00d9e3b12cd601fbd38535b7a8dbc1f761bcc842c4be4803f7ac2d89bb78e01"
 dependencies = [
- "fontique",
+ "fontique 0.13.0",
  "hashbrown 0.17.1",
  "linebender_resource_handle",
  "parlance",
@@ -5934,7 +6080,7 @@ checksum = "66dbd709d00551ad2305b8a9479ca04d722a3d21276eba3d74596359b8a64eaa"
 name = "parley_engine"
 version = "0.13.0"
 dependencies = [
- "fontique",
+ "fontique 0.13.0",
  "harfrust",
  "hashbrown 0.17.1",
  "icu_locale_core",
@@ -5946,7 +6092,7 @@ dependencies = [
  "parlance",
  "parley_data",
  "parley_emoji",
- "skrifa",
+ "skrifa 0.49.0",
 ]
 
 [[package]]
@@ -6013,12 +6159,22 @@ dependencies = [
 
 [[package]]
 name = "phf"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1562dc717473dbaa4c1f85a36410e03c047b2e7df7f45ee938fbef64ae7fadf"
+dependencies = [
+ "phf_macros 0.13.1",
+ "phf_shared 0.13.1",
+]
+
+[[package]]
+name = "phf"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "010378780309880b08997fae13be7834dba947d36393bd372f2b1556deb2a2f6"
 dependencies = [
- "phf_macros",
- "phf_shared",
+ "phf_macros 0.14.0",
+ "phf_shared 0.14.0",
  "serde",
 ]
 
@@ -6028,8 +6184,18 @@ version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "41b585a510fb76fdebead6897982ef2a03a21d8e6cbcca904999742a4afc6ffe"
 dependencies = [
- "phf_generator",
- "phf_shared",
+ "phf_generator 0.14.0",
+ "phf_shared 0.14.0",
+]
+
+[[package]]
+name = "phf_generator"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "135ace3a761e564ec88c03a77317a7c6b80bb7f7135ef2544dbe054243b89737"
+dependencies = [
+ "fastrand",
+ "phf_shared 0.13.1",
 ]
 
 [[package]]
@@ -6039,7 +6205,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aeb62e0959d5a1bebc965f4d15d9e2b7cea002b6b0f5ba8cde6cc26738467100"
 dependencies = [
  "fastrand",
- "phf_shared",
+ "phf_shared 0.14.0",
+]
+
+[[package]]
+name = "phf_macros"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "812f032b54b1e759ccd5f8b6677695d5268c588701effba24601f6932f8269ef"
+dependencies = [
+ "phf_generator 0.13.1",
+ "phf_shared 0.13.1",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -6048,11 +6227,20 @@ version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5fa8d0ca26d424d27630da600c6624696e7dec8bf7b3b492b383c5dc49e5e085"
 dependencies = [
- "phf_generator",
- "phf_shared",
+ "phf_generator 0.14.0",
+ "phf_shared 0.14.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "phf_shared"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e57fef6bc5981e38c2ce2d63bfa546861309f875b8a75f092d1d54ae2d64f266"
+dependencies = [
+ "siphasher",
 ]
 
 [[package]]
@@ -6062,6 +6250,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6fd9027e2d9319be6349febd1db4e8d02aa544921200c9b777720ac34a3aa89"
 dependencies = [
  "siphasher",
+]
+
+[[package]]
+name = "pic-scale"
+version = "0.7.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "45a58f792f64a1f3689df418e5dd22b6b0b6b9a9eaa054ec2781e529fcbb1fc3"
+dependencies = [
+ "num-traits",
+ "pxfm 0.2.2",
 ]
 
 [[package]]
@@ -6350,7 +6548,7 @@ dependencies = [
 [[package]]
 name = "procwatch"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "libc",
 ]
@@ -6358,7 +6556,7 @@ dependencies = [
 [[package]]
 name = "psychoscript"
 version = "0.10.3"
-source = "git+https://github.com/1missthesun/psychoscript?rev=b7aececf1963763dac52d62a5fac12c4df63ba35#b7aececf1963763dac52d62a5fac12c4df63ba35"
+source = "git+https://github.com/1missthesun/psychoscript?rev=174f734a22fe17276ab7f4d8edb49d575bb557eb#174f734a22fe17276ab7f4d8edb49d575bb557eb"
 dependencies = [
  "fixed_decimal",
  "hashbrown 0.17.1",
@@ -6396,7 +6594,7 @@ dependencies = [
 [[package]]
 name = "psychoscript-mobile"
 version = "0.4.9"
-source = "git+https://github.com/1missthesun/psychoscript?rev=b7aececf1963763dac52d62a5fac12c4df63ba35#b7aececf1963763dac52d62a5fac12c4df63ba35"
+source = "git+https://github.com/1missthesun/psychoscript?rev=174f734a22fe17276ab7f4d8edb49d575bb557eb#174f734a22fe17276ab7f4d8edb49d575bb557eb"
 dependencies = [
  "libc",
  "psychoscript",
@@ -6422,6 +6620,12 @@ name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
+
+[[package]]
+name = "pxfm"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
 
 [[package]]
 name = "quick-error"
@@ -6571,6 +6775,17 @@ dependencies = [
 
 [[package]]
 name = "read-fonts"
+version = "0.41.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "046a7d674daf459825b32f5062056d6882db0d2f5a479fbd76ccfc870ac18709"
+dependencies = [
+ "bytemuck",
+ "font-types",
+ "once_cell",
+]
+
+[[package]]
+name = "read-fonts"
 version = "0.46.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bdaa4fffe9ff3ca2c353fa9729792805b9b3e324695ff5a081f860612e81b330"
@@ -6581,6 +6796,68 @@ dependencies = [
  "once_cell",
  "smallvec",
  "yoke",
+]
+
+[[package]]
+name = "reader-3d"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/darkline?rev=c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3#c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3"
+dependencies = [
+ "bytemuck",
+ "flate2",
+ "png",
+ "rustc-hash 2.1.3",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "reader-core"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/darkline?rev=c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3#c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3"
+dependencies = [
+ "ab_glyph_rasterizer",
+ "bytemuck",
+ "fearless_simd 1.3.0",
+ "fontique 0.12.0",
+ "getrandom 0.4.3",
+ "hayro-interpret",
+ "kurbo",
+ "libc",
+ "memchr",
+ "memmap2",
+ "pic-scale",
+ "reader-3d",
+ "regex",
+ "rustc-hash 2.1.3",
+ "self_cell",
+ "similar",
+ "unicode-normalization",
+ "vello_common 0.3.0",
+ "vello_cpu 0.3.0",
+ "web-time",
+]
+
+[[package]]
+name = "reader-rune-view"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/darkline?rev=c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3#c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3"
+dependencies = [
+ "libc",
+ "reader-core",
+ "reader-view-core",
+ "rune",
+ "tracing",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "reader-view-core"
+version = "1.0.0"
+source = "git+https://github.com/anomalyco/darkline?rev=c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3#c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3"
+dependencies = [
+ "reader-core",
+ "rune",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -7056,7 +7333,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2a17ec4f2f16712d3b3ec198a0cb3eb002580d4647aff8bdd85eaf1798eb0ae2"
 dependencies = [
  "arcstr",
- "phf",
+ "phf 0.14.0",
  "rolldown_common",
  "rolldown_plugin",
  "rolldown_utils",
@@ -7191,7 +7468,7 @@ dependencies = [
 [[package]]
 name = "rune"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "bytemuck",
  "js-sys",
@@ -7240,38 +7517,39 @@ dependencies = [
 [[package]]
 name = "rune-a11y"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "rune-core",
  "rune-dbus",
  "rune-objc",
+ "rune-text-types",
  "rune-win32",
 ]
 
 [[package]]
 name = "rune-alloc"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-audio"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-avif-parse"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-brotli"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-codecs"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "rune-deflate",
 ]
@@ -7279,7 +7557,7 @@ dependencies = [
 [[package]]
 name = "rune-core"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "js-sys",
  "libc",
@@ -7295,7 +7573,7 @@ dependencies = [
 [[package]]
 name = "rune-cpu-boot"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "bytemuck",
  "procwatch",
@@ -7308,7 +7586,7 @@ dependencies = [
 [[package]]
 name = "rune-dbus"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "libc",
  "rune-core",
@@ -7317,12 +7595,12 @@ dependencies = [
 [[package]]
 name = "rune-deflate"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-devtools"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "bytemuck",
  "libc",
@@ -7350,7 +7628,7 @@ dependencies = [
 [[package]]
 name = "rune-edit"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "js-sys",
  "rune-core",
@@ -7361,7 +7639,7 @@ dependencies = [
 [[package]]
 name = "rune-el"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "procwatch",
  "rune-a11y",
@@ -7383,7 +7661,7 @@ dependencies = [
 [[package]]
 name = "rune-font"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "rune-alloc",
  "rune-unicode",
@@ -7392,7 +7670,7 @@ dependencies = [
 [[package]]
 name = "rune-fx"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "bytemuck",
  "rune-gpu",
@@ -7403,7 +7681,7 @@ dependencies = [
 [[package]]
 name = "rune-gpu"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "bytemuck",
  "js-sys",
@@ -7425,7 +7703,7 @@ dependencies = [
 [[package]]
 name = "rune-headless"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "rune",
 ]
@@ -7433,7 +7711,7 @@ dependencies = [
 [[package]]
 name = "rune-highlights"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "js-sys",
  "procwatch",
@@ -7446,7 +7724,7 @@ dependencies = [
 [[package]]
 name = "rune-host"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "bytemuck",
  "js-sys",
@@ -7485,12 +7763,12 @@ dependencies = [
 [[package]]
 name = "rune-hunspell"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-image"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "js-sys",
  "libc",
@@ -7512,22 +7790,22 @@ dependencies = [
 [[package]]
 name = "rune-jpeg"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-json"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-justify"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-kit"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "rune-kit-core",
 ]
@@ -7535,7 +7813,7 @@ dependencies = [
 [[package]]
 name = "rune-kit-core"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "procwatch",
  "rune",
@@ -7551,12 +7829,12 @@ dependencies = [
 [[package]]
 name = "rune-layout"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-light"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "bytemuck",
  "rune-gpu",
@@ -7566,12 +7844,12 @@ dependencies = [
 [[package]]
 name = "rune-markdown"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-media-av"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "bytemuck",
  "js-sys",
@@ -7592,7 +7870,7 @@ dependencies = [
 [[package]]
 name = "rune-media-surface"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "bytemuck",
  "js-sys",
@@ -7611,7 +7889,7 @@ dependencies = [
 [[package]]
 name = "rune-mermaid"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "js-sys",
  "procwatch",
@@ -7624,7 +7902,7 @@ dependencies = [
 [[package]]
 name = "rune-motion"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "rune-alloc",
 ]
@@ -7632,7 +7910,7 @@ dependencies = [
 [[package]]
 name = "rune-notify"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "js-sys",
  "rune-core",
@@ -7645,12 +7923,12 @@ dependencies = [
 [[package]]
 name = "rune-objc"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-paint"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "bytemuck",
  "rune-core",
@@ -7660,19 +7938,16 @@ dependencies = [
 [[package]]
 name = "rune-present"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
- "bytemuck",
- "procwatch",
  "rune-core",
  "rune-motion",
- "rune-paint",
 ]
 
 [[package]]
 name = "rune-preview"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "libc",
  "rune-json",
@@ -7681,7 +7956,7 @@ dependencies = [
 [[package]]
 name = "rune-psychoscript"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "oxc_allocator 0.159.0",
  "oxc_ast 0.159.0",
@@ -7697,7 +7972,7 @@ dependencies = [
 [[package]]
 name = "rune-render-core"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "bytemuck",
  "libc",
@@ -7717,7 +7992,7 @@ dependencies = [
 [[package]]
 name = "rune-render-fx"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "bytemuck",
  "procwatch",
@@ -7737,7 +8012,7 @@ dependencies = [
 [[package]]
 name = "rune-runtime"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "bytemuck",
  "procwatch",
@@ -7761,7 +8036,7 @@ dependencies = [
 [[package]]
 name = "rune-runtime-a11y"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "procwatch",
  "rune-a11y",
@@ -7777,7 +8052,7 @@ dependencies = [
 [[package]]
 name = "rune-runtime-paint"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "bytemuck",
  "procwatch",
@@ -7799,7 +8074,7 @@ dependencies = [
 [[package]]
 name = "rune-shape"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "rune-core",
 ]
@@ -7807,7 +8082,7 @@ dependencies = [
 [[package]]
 name = "rune-shell"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "js-sys",
  "libc",
@@ -7834,7 +8109,7 @@ dependencies = [
 [[package]]
 name = "rune-spell"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "js-sys",
  "procwatch",
@@ -7850,7 +8125,7 @@ dependencies = [
 [[package]]
 name = "rune-staging"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "rune-core",
  "rune-gpu",
@@ -7859,7 +8134,7 @@ dependencies = [
 [[package]]
 name = "rune-svg"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "rune-core",
  "rune-deflate",
@@ -7868,7 +8143,7 @@ dependencies = [
 [[package]]
 name = "rune-text"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "libc",
  "procwatch",
@@ -7892,7 +8167,7 @@ dependencies = [
 [[package]]
 name = "rune-text-fonts"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "libc",
  "procwatch",
@@ -7910,7 +8185,7 @@ dependencies = [
 [[package]]
 name = "rune-text-raster"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "bytemuck",
  "js-sys",
@@ -7934,7 +8209,7 @@ dependencies = [
 [[package]]
 name = "rune-text-types"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "js-sys",
  "rune-core",
@@ -7947,12 +8222,12 @@ dependencies = [
 [[package]]
 name = "rune-time"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-transfer"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "js-sys",
  "libc",
@@ -7970,12 +8245,12 @@ dependencies = [
 [[package]]
 name = "rune-unicode"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-unix"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "libc",
 ]
@@ -7983,7 +8258,7 @@ dependencies = [
 [[package]]
 name = "rune-vector"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "rune-core",
  "rune-deflate",
@@ -7995,7 +8270,7 @@ dependencies = [
 [[package]]
 name = "rune-vk-ffi"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "libc",
 ]
@@ -8003,7 +8278,7 @@ dependencies = [
 [[package]]
 name = "rune-wayland"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "libc",
 ]
@@ -8011,17 +8286,17 @@ dependencies = [
 [[package]]
 name = "rune-webp"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-wgsl"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-wgsl-gpu"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "rune-gpu",
  "rune-wgsl",
@@ -8030,7 +8305,7 @@ dependencies = [
 [[package]]
 name = "rune-win-com"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "rune-core",
  "rune-win32",
@@ -8039,12 +8314,12 @@ dependencies = [
 [[package]]
 name = "rune-win32"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 
 [[package]]
 name = "rune-window"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "js-sys",
  "libc",
@@ -8064,7 +8339,7 @@ dependencies = [
 [[package]]
 name = "rune-x11"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "libc",
 ]
@@ -8072,7 +8347,7 @@ dependencies = [
 [[package]]
 name = "rune-xkb"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=41a767b1b100e7ae3e1c9cecd255418f6e37feec#41a767b1b100e7ae3e1c9cecd255418f6e37feec"
+source = "git+https://github.com/stella-sh/rune?rev=bc10ee801e16fca898b57e8960b0222a9a533750#bc10ee801e16fca898b57e8960b0222a9a533750"
 dependencies = [
  "libc",
 ]
@@ -8591,6 +8866,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
+name = "similar"
+version = "2.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbbb5d9659141646ae647b42fe094daf6c6192d1620870b449d9557f748b2daa"
+
+[[package]]
 name = "simple-dns"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8616,13 +8897,23 @@ checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
 
 [[package]]
 name = "skrifa"
+version = "0.44.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "819ab7d62b1d3e72d9d9dea5650bac30424f9111364bb94928dbf5ecad1baa68"
+dependencies = [
+ "bytemuck",
+ "read-fonts 0.41.0",
+]
+
+[[package]]
+name = "skrifa"
 version = "0.49.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a7459fb60888ad9a5f367dd293fa2fb9df142cb451aa6bfd6cd66a7d6a9b739d"
 dependencies = [
  "bytemuck",
  "once_cell",
- "read-fonts",
+ "read-fonts 0.46.0",
  "smallvec",
  "yoke",
 ]
@@ -8814,6 +9105,7 @@ dependencies = [
  "objc2-screen-capture-kit",
  "objc2-web-kit",
  "psychoscript-mobile",
+ "reader-rune-view",
  "rune",
  "rune-audio",
  "rune-fx",
@@ -8858,7 +9150,7 @@ dependencies = [
  "cpal",
  "cursor-icon",
  "data-url",
- "fontique",
+ "fontique 0.13.0",
  "image",
  "keyboard-types",
  "kurbo",
@@ -9057,7 +9349,7 @@ checksum = "ffa8a5dbe8b3f0bbe29d4c3225daafaeead63afdc1b65fc4c01a1384166038e6"
 dependencies = [
  "new_debug_unreachable",
  "parking_lot",
- "phf_shared",
+ "phf_shared 0.14.0",
  "precomputed-hash",
  "serde",
 ]
@@ -9068,8 +9360,8 @@ version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "928dcdf75e47626b3617a976ec205d9f057584c371c1f23b782129268d0e6edc"
 dependencies = [
- "phf_generator",
- "phf_shared",
+ "phf_generator 0.14.0",
+ "phf_shared 0.14.0",
  "proc-macro2",
  "quote",
 ]
@@ -10414,7 +10706,7 @@ dependencies = [
  "roxmltree",
  "simplecss",
  "siphasher",
- "skrifa",
+ "skrifa 0.49.0",
  "strict-num",
  "svgtypes",
  "tiny-skia-path",
@@ -10489,12 +10781,27 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "vello_common"
+version = "0.3.0"
+source = "git+https://github.com/anomalyco/darkline?rev=c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3#c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3"
+dependencies = [
+ "bytemuck",
+ "fearless_simd 0.7.0",
+ "guillotiere",
+ "log",
+ "peniko",
+ "png",
+ "smallvec",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "vello_common"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6d9447018538224861c1bd825471dcc67ffa973c97de666bf6296b72dbb2f166"
 dependencies = [
  "bytemuck",
- "fearless_simd",
+ "fearless_simd 1.3.0",
  "fearless_simd_macros",
  "guillotiere",
  "log",
@@ -10506,20 +10813,36 @@ dependencies = [
 
 [[package]]
 name = "vello_cpu"
+version = "0.3.0"
+source = "git+https://github.com/anomalyco/darkline?rev=c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3#c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3"
+dependencies = [
+ "bytemuck",
+ "crossbeam-channel",
+ "glifo 0.4.0",
+ "hashbrown 0.17.1",
+ "ordered-channel",
+ "png",
+ "rayon",
+ "thread_local",
+ "vello_common 0.3.0",
+]
+
+[[package]]
+name = "vello_cpu"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d6b3db720c5d3aa8783cb1c042d8a77142df70bd0f742dc9005f6d6efe33ebf"
 dependencies = [
  "bytemuck",
  "crossbeam-channel",
- "fearless_simd",
+ "fearless_simd 1.3.0",
  "fearless_simd_macros",
- "glifo",
+ "glifo 0.5.0",
  "hashbrown 0.17.1",
  "ordered-channel",
  "rayon",
  "thread_local",
- "vello_common",
+ "vello_common 0.4.0",
 ]
 
 [[package]]
@@ -10749,7 +11072,7 @@ version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7572660c8890448ba236b7376f27e389c6a7e1c70195622faced601f855c0ada"
 dependencies = [
- "phf",
+ "phf 0.14.0",
  "phf_codegen",
  "string_cache",
  "string_cache_codegen",
@@ -11706,8 +12029,7 @@ checksum = "d56377fd46368984a170bc5aac5567e52ca5da874caa60bea39fcbca78fb658b"
 [[package]]
 name = "zune-jpeg"
 version = "0.5.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296"
+source = "git+https://github.com/anomalyco/darkline?rev=c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3#c4c4f8ed3440bc5cd7a931b9ab23337ed30449f3"
 dependencies = [
  "zune-core",
 ]

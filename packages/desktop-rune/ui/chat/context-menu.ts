@@ -31,6 +31,8 @@ type Point = { x: number; y: number; window?: string };
 type Capture = { at: Point; contributions: Contribution[] };
 
 const BUILD_TIMEOUT_MS = 260;
+/** The longest a menu waits on a lookup before it opens without the answer. */
+export const MENU_LOOKUP_MS = 50;
 const isMac = process.platform === "darwin";
 
 const NO_DOM_TARGET = { closest: () => null } as unknown as Element;

@@ -11,6 +11,7 @@
     "./shorthand": "./src/shorthand.ts",
     "./session": "./src/session.ts",
     "./rune-source": "./src/rune-source.ts",
+    "./rune-contract": "./src/rune-contract.ts",
     "./rune-bridge": "./src/rune-bridge.ts",
     "./html-view": "./src/html-view.ts",
     "./runtime": "./src/runtime.gen.ts",
@@ -26,6 +27,7 @@
     "./typecheck": "./src/typecheck.ts",
     "./kit-lookup": "./src/kit-lookup.ts",
     "./storage-sync": "./src/storage-sync.ts",
+    "./together": "./src/together.ts",
     "./live-data": "./src/live-data.ts",
     "./chart": "./src/chart.ts",
     "./map": "./src/map.ts",
@@ -33,6 +35,7 @@
     "./canvas": "./src/canvas.ts",
     "./format": "./src/format.ts",
     "./layout": "./src/layout.ts",
+    "./picture": "./src/picture.ts",
     "./share": "./src/share.ts",
     "./links": "./src/links.ts",
     "./network": "./src/network.ts",
@@ -49,7 +52,7 @@
     "./owner-route": "./src/owner-route.ts"
   },
   "scripts": {
-    "gen": "bun scripts/gen-runtime.ts && bun scripts/gen-icons.ts && bun scripts/gen-icon-aliases.ts",
+    "gen": "bun scripts/gen-stand-ins.ts && bun scripts/gen-runtime.ts && bun scripts/gen-icons.ts && bun scripts/gen-icon-aliases.ts",
     "check": "bun scripts/check.ts",
     "typecheck": "tsc -p tsconfig.json"
   },

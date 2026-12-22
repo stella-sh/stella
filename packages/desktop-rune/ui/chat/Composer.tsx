@@ -1,7 +1,7 @@
 import { lookMaterial, Surface, useLook } from "../looks/seams";
 import { chromeGlass, COMPOSER_GLASS_ID, composerGroupGlass } from "../shell/glass";
 import { COMPOSER_COLUMN_PAD_BOTTOM, COMPOSER_DOCK_GAP, COMPOSER_DOCK_ROW_H } from "../shell/dock/composer-dock-metrics";
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useComposerModelPinned } from "@/features/chat/composer-model-pin-store";
 import { useChatScrollFlag, type ChatScrollFlagStore } from "@/features/chat/chat-scroll-flags";
@@ -20,7 +20,7 @@ import { ComposerModelMentionMenu } from "./ComposerModelMentionMenu";
 import { MiniModelPicker } from "./MiniModelPicker";
 import { useUiState } from "@/context/ui-state";
 import { useStellaModelsSignIn } from "@/global/auth/hooks/use-stella-models-sign-in";
-import { platformCapabilities } from "@/platform/capabilities";
+import { isWebsiteHost, platformCapabilities } from "@/platform/capabilities";
 import { useRealtimeVoiceOffered } from "@/shared/lib/realtime-voice-visibility";
 import { useT } from "@/shared/i18n";
 import type { InputKeyEvent } from "../../host/rune-jsx/props";
@@ -30,7 +30,8 @@ import { ComposerLeadRow } from "./ComposerLeadRow";
 import type { AssistantReplyPeekProps } from "./AssistantReplyPeek";
 import { ComposerAddMenu } from "./ComposerAddMenu";
 import { ComposerMicButton, ComposerRealtimeVoiceButton, ComposerSubmitButton, ComposerTextarea } from "./ComposerPrimitives";
-import { useSidePaneSnap } from "../shell/workspace-stage/page-state";
+import { ChatWidthContext } from "../shell/workspace-stage/page-state";
+import { useSidePaneSnap } from "../shell/workspace-stage/side-split";
 import { ScreenshotPreviewOverlay, useScreenshotPreview } from "./ScreenshotPreview";
 import { BrowserAttachmentTray } from "./BrowserAttachmentTray";
 import { panelSurface } from "./surfaces";
@@ -40,6 +41,7 @@ import { useComputerModelKnown } from "../settings/model-preferences";
 import { CHAT_GLIDE } from "./glide";
 import { sendLift, useSendLiftHolding } from "./send-lift";
 import { composerTabMemory } from "../shell/composer-tab-memory";
+import { passToWindowKeys } from "../shell/window-keys";
 import { estimateTextWidth } from "@stella/views/format";
 
 const MemoComposerMicButton = memo(ComposerMicButton);
@@ -55,14 +57,22 @@ const EXPANDED_RADIUS = 20;
 const SHELL_SPRING = CHAT_GLIDE;
 const LINE = fontSize.md * 1.5;
 const PILL_INPUT_PAD_X = 4;
-export const COMPOSER_NARROW_W = 600;
 export const COMPOSER_PAD_TOP = 4;
 export const COMPOSER_GAP = 8;
 const COMPOSER_PAD_X = 24;
 
 const COMPOSER_SHELL_INSET = 24;
 export const COMPOSER_CAPPED_PAD_X = COMPOSER_PAD_X + COMPOSER_SHELL_INSET;
-export const composerShellMaxW = (composerW: number, max = COMPOSER_MAX_W, padX = COMPOSER_CAPPED_PAD_X) => (composerW > 0 ? Math.min(max, composerW - padX * 2) : max);
+const COMPOSER_TIGHT_PAD_X = 8;
+const COMPOSER_TIGHT_W = 480;
+const COMPOSER_ROOMY_W = 640;
+/** The composer's side inset: its full one while there is room, giving way evenly as the chat narrows, so a dragged edge never makes it jump. */
+export const composerPadX = (composerW: number, padX = COMPOSER_CAPPED_PAD_X) => {
+  if (composerW <= 0 || composerW >= COMPOSER_ROOMY_W || padX <= COMPOSER_TIGHT_PAD_X) return padX;
+  const room = Math.max(0, (composerW - COMPOSER_TIGHT_W) / (COMPOSER_ROOMY_W - COMPOSER_TIGHT_W));
+  return Math.round((COMPOSER_TIGHT_PAD_X + (padX - COMPOSER_TIGHT_PAD_X) * room) * 2) / 2;
+};
+export const composerShellMaxW = (composerW: number, max = COMPOSER_MAX_W, padX = COMPOSER_CAPPED_PAD_X) => (composerW > 0 ? Math.min(max, composerW - composerPadX(composerW, padX) * 2) : max);
 // The dock row under the composer (see ComposerDock) has no surface of its own. With messages behind it, the
 // composer's glass gives it one: a pill reaches down and holds the row, a rounded rectangle lets a pill of the same width
 // out below itself. Only the glass moves; the row and what's in the composer stay where they are.
@@ -132,6 +142,8 @@ function useDockPillDrawn(out: boolean): boolean {
 const MENU_KEYS = ["ArrowUp", "ArrowDown", "Tab", "Escape", "Enter"];
 const STOP_KEYS = ["Escape"];
 const NO_KEYS: string[] = [];
+// The engine blurs a field on an Escape nothing took, within a moment of the key.
+const ESCAPE_BLUR_MS = 250;
 export const INPUT_MAX_H = 200;
 const PASTE_AS_ATTACHMENT = { minChars: PASTE_AS_ATTACHMENT_MIN_CHARS, minLines: PASTE_AS_ATTACHMENT_MIN_LINES };
 
@@ -318,6 +330,7 @@ type ComposerRightControlsProps = {
   onMicFocus: (isFocused: boolean) => void;
   onToggleRealtimeVoice: () => void;
   onSubmit: () => void;
+  snap: boolean;
 };
 
 const ComposerRightControls = memo(function ComposerRightControls({
@@ -335,16 +348,17 @@ const ComposerRightControls = memo(function ComposerRightControls({
   onMicFocus,
   onToggleRealtimeVoice,
   onSubmit,
+  snap,
 }: ComposerRightControlsProps) {
   return (
     <>
       {showModelPicker ? (
-        <box key="model" shrink={false} matched={`${inputId}-model`} matchedInPlace motion={SHELL_SPRING} enter="fade" exit="fade">
+        <box key="model" shrink={false} matched={`${inputId}-model`} matchedInPlace motion={SHELL_SPRING} instant={snap} enter="fade" exit="fade">
           <MiniModelPicker />
         </box>
       ) : null}
       {dictationOwnsControls ? null : (
-        <row key="buttons" shrink={false} align="center" gap={8} matched={`${inputId}-right`} matchedInPlace motion={SHELL_SPRING}>
+        <row key="buttons" shrink={false} align="center" gap={8} matched={`${inputId}-right`} matchedInPlace motion={SHELL_SPRING} instant={snap}>
           <row align="center" gap={2}>
             {transcribingShown ? <DictationCancelButton onClick={onCancelDictation} /> : null}
             {dictationEnabled ? (
@@ -396,7 +410,8 @@ function ComposerImpl({
   const [modelMentionTrigger, setModelMentionTrigger] = useState<ComposerModelMentionTrigger | null>(null);
   const modelMentionTriggerRef = useRef<ComposerModelMentionTrigger | null>(null);
   modelMentionTriggerRef.current = modelMentionTrigger;
-  const [narrow, setNarrow] = useState(false);
+  const lookPadX = useLook()?.layout?.chat?.composerPadX;
+  const [measuredPadX, setPadX] = useState(lookPadX ?? COMPOSER_CAPPED_PAD_X);
   const caretRef = useRef<number | null>(null);
   const valueRef = useRef(message);
   valueRef.current = message;
@@ -520,14 +535,21 @@ function ComposerImpl({
     if (isFocused) dictationRef.current.prewarm({ microphone: true });
   }, []);
   useEffect(() => () => sendLift.dropField(inputId), [inputId]);
+  const passedEscape = useRef<{ event: InputKeyEvent; at: number } | null>(null);
   const onInputFocus = useCallback((isFocused: boolean) => {
     if (isFocused) sendLift.noteActive(inputId);
     if (isFocused) dictationRef.current.prewarm();
     else {
       composerTabMemory.flush();
       setModelMentionTrigger((prev) => (prev === null ? prev : null));
+      const escape = passedEscape.current;
+      passedEscape.current = null;
+      if (!escape || performance.now() - escape.at > ESCAPE_BLUR_MS) return;
+      // Nothing took this Escape: it closes what is open beside the chat, and the keyboard stays here.
+      passToWindowKeys(escape.event);
+      focusInput();
     }
-  }, []);
+  }, [focusInput]);
 
   const onEdit = useCallback(
     (value: string) => {
@@ -568,7 +590,10 @@ function ComposerImpl({
 
   const onKey = useCallback((event: InputKeyEvent) => {
     if (modelMentionTriggerRef.current && modelMentionMenuRef.current?.handleKeyDown({ key: event.key, preventDefault: () => {} } as never) === true) return;
-    if (event.key === "Escape" && canStopRef.current && !modelMentionTriggerRef.current && !dictationInFlightRef.current) requestStopRef.current();
+    if (event.key !== "Escape" || modelMentionTriggerRef.current) return;
+    if (canStopRef.current && !dictationInFlightRef.current) requestStopRef.current();
+    // A browser keeps the field focused and gives the window its Escape by itself.
+    else if (!isWebsiteHost()) passedEscape.current = { event, at: performance.now() };
   }, []);
 
   const onPaste = useCallback(
@@ -609,14 +634,16 @@ function ComposerImpl({
     (r: { w: number }) => (isExpandedRef.current ? wrap.noteFieldW(r.w) : pill.notePillFieldW(r.w)),
     [pill.notePillFieldW, wrap.noteFieldW],
   );
-  const onColumnSize = useCallback((r: { w: number }) => setNarrow(r.w > 0 && r.w < COMPOSER_NARROW_W), []);
+  const onColumnSize = useCallback((r: { w: number }) => setPadX(composerPadX(r.w, lookPadX)), [lookPadX]);
   const closeScreenshotPreview = useCallback(() => setPreviewScreenshotIndex(null), [setPreviewScreenshotIndex]);
 
   const look = composerShellLook(tokens);
   const mentionMarks = useMentionMarks(message, tokens);
-  const capped = !narrow;
-  const shellMaxW = capped ? (wornLook?.layout?.chat?.composerMaxW ?? COMPOSER_MAX_W) : undefined;
-  const column = { gap: COMPOSER_GAP, pt: COMPOSER_PAD_TOP, pb: COMPOSER_COLUMN_PAD_BOTTOM, px: capped ? (wornLook?.layout?.chat?.composerPadX ?? COMPOSER_CAPPED_PAD_X) : 8 };
+  const shellMaxW = wornLook?.layout?.chat?.composerMaxW ?? COMPOSER_MAX_W;
+  const besideW = useContext(ChatWidthContext);
+  const useBesideW = besideW !== null && !wornLook?.layout;
+  const padX = useBesideW ? composerPadX(besideW, lookPadX) : measuredPadX;
+  const column = { gap: COMPOSER_GAP, pt: COMPOSER_PAD_TOP, pb: COMPOSER_COLUMN_PAD_BOTTOM, px: padX };
   const rounded = isExpanded || hasAttachedChips;
   const radius = rounded ? EXPANDED_RADIUS : MIN_COMPOSER_SHELL_HEIGHT / 2;
   const underDock = useChatScrollFlag(dockFlags, "isUnderDock", false);
@@ -663,6 +690,7 @@ function ComposerImpl({
         marks={mentionMarks}
         pasteAsEvent={PASTE_AS_ATTACHMENT}
         keys={modelMentionTrigger ? MENU_KEYS : canStop && !dictationInFlight ? STOP_KEYS : NO_KEYS}
+        keysPass={STOP_KEYS}
         onKey={onKey}
         onInput={onInput}
         onSelection={onSelection}
@@ -689,11 +717,12 @@ function ComposerImpl({
       onMicFocus={onMicFocus}
       onToggleRealtimeVoice={toggleRealtimeVoice}
       onSubmit={submitComposer}
+      snap={snap}
     />
   );
 
   return (
-    <col w="full" shrink={false} align="center" justify="end" {...column} onSize={onColumnSize}>
+    <col w="full" shrink={false} align="center" justify="end" {...column} onSize={useBesideW ? undefined : onColumnSize}>
       <ComposerLeadRow replyPeek={replyPeek} maxW={shellMaxW} />
       <row w="full" maxW={shellMaxW} align="end" gap={10}>
         <Surface slot="composer" as="col"

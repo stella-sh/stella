@@ -54,17 +54,16 @@
       "activityPill": {
         "idle": "활동",
         "longCall": "한 단계에서 {minutes}분",
+        "needYou": {
+          "other": "확인 필요 {count}"
+        },
         "openActivity": "{label} — 활동 열기",
         "statusCanceled": "중지됨",
         "statusDone": "완료됨",
         "statusError": "완료하지 못함",
         "statusRunning": "작업 진행 중",
-        "statusWaiting": "대기 중",
         "tasksInProgress": {
-          "other": "작업 {count}개 진행 중"
-        },
-        "tasksPaused": {
-          "other": "작업 {count}개 일시 중지됨"
+          "other": "{count}개 작업 중"
         }
       },
       "addMenu": {
@@ -1775,6 +1774,11 @@
       "geminiLogin": {
         "title": "이 컴퓨터에서 Gemini가 로그아웃되어 있습니다",
         "description": "계정 메뉴에서 Google로 로그인하거나 다른 모델을 선택하세요."
+      },
+      "geminiVerify": {
+        "title": "Google에서 계정 확인을 요청합니다",
+        "description": "브라우저에서 Google 계정을 확인하면 Gemini가 답변할 수 있습니다. 그런 다음 메시지를 다시 보내세요.",
+        "action": "Google에서 확인"
       },
       "providerUsageLimit": {
         "title": "모델 제공업체의 한도에 도달했습니다",
@@ -4974,6 +4978,18 @@
         "restoreFailed": "이 버전을 복원할 수 없어요"
       },
       "viewShare": {
+        "useTogether": "함께 사용",
+        "useTogetherHint": "모두가 같은 앱을 보고 바꿔요",
+        "sendCopy": "사본 보내기",
+        "sendCopyHint": "상대방은 자기 사본을 받고, 내 앱은 그대로예요",
+        "togetherRefused": "이 앱은 안 돼요. 내 파일이나 내 Stella를 사용해요",
+        "you": "나",
+        "owner": "소유자",
+        "guest": "게스트 {n}",
+        "addName": "이름 추가",
+        "reconnecting": "다시 연결하는 중이에요. 변경 내용은 유지돼요.",
+        "togetherEnded": "이 앱은 더 이상 공유되지 않아요",
+        "togetherFull": "지금은 사람이 너무 많아요. 나중에 다시 시도하세요.",
         "notSynced": "이 뷰가 아직 계정에 도착하지 않았습니다. 잠시 후 다시 시도하세요.",
         "madeWithStella": "Stella로 제작",
         "openInStella": "Stella에서 열기",
@@ -5030,6 +5046,7 @@
         "workspace": "작업 공간",
         "shrinkToWindow": "플로팅 창으로 축소",
         "closeEsc": "닫기 (Esc)",
+        "resizePanel": "패널 크기 조절",
         "saved": "저장됨",
         "saveFailed": "저장하지 못했습니다",
         "copied": "복사됨",
@@ -5045,7 +5062,17 @@
         "nextPage": "다음 페이지",
         "pages": "페이지",
         "page": "{number}페이지",
-        "pageDetail": "{page}쪽"
+        "pageDetail": "{page}쪽",
+        "find": "PDF에서 찾기",
+        "fitWidth": "너비에 맞추기",
+        "matches": "{current}/{total}",
+        "previousMatch": "이전 결과",
+        "nextMatch": "다음 결과",
+        "locked": "잠긴 PDF입니다",
+        "password": "암호",
+        "wrongPassword": "암호가 올바르지 않습니다",
+        "pageFailed": "이 페이지를 표시할 수 없습니다",
+        "reading": "{name}, {total}페이지 중 {page}페이지"
       },
       "viewKit": {
         "trendFromTo": "{from}에서 {to}까지의 추이",
@@ -5154,6 +5181,22 @@
         "failed": "실패",
         "stopped": "중지됨"
       },
+      "task": {
+        "andMore": {
+          "other": "{name} 외 {count}개"
+        },
+        "checksAt": "{time}에 다시 확인",
+        "checksOn": "{day} {time}에 다시 확인",
+        "checksSoon": "곧 다시 확인",
+        "checksTomorrow": "내일 {time}에 다시 확인",
+        "needsAnswer": "답변이 필요해요",
+        "needsDetails": "정보가 필요해요",
+        "runningCommand": "명령 실행 중",
+        "sleeping": "대기 중",
+        "waitingForHelper": "도우미를 기다리는 중",
+        "watchingFor": "{name} 지켜보는 중",
+        "working": "작업 중"
+      },
       "taskFallback": "작업",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5168,10 +5211,10 @@
       "nothingInProgress": "현재 진행 중인 항목이 없습니다",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "일시 중지됨 · {computer} 꺼져 있음",
-        "computerOff": "일시 중지됨 · 해당 컴퓨터 꺼져 있음",
-        "usageLimit": "일시 중지됨 · 사용 한도 도달",
-        "signIn": "일시 중지됨 · 로그인 필요"
+        "computerOffNamed": "{computer} 꺼져 있음",
+        "computerOff": "해당 컴퓨터 꺼져 있음",
+        "usageLimit": "사용 한도 도달",
+        "signIn": "로그인 필요"
       }
     },
     "notifications": {
@@ -6922,6 +6965,8 @@
       "stoppingAHelper": "도우미 중지 중",
       "lookingAtStella": "Stella 화면 보는 중",
       "waitingForYou": "답변 기다리는 중",
+      "askingAQuestion": "질문하는 중",
+      "askingForDetails": "필요한 정보를 묻는 중",
       "fillingInASavedValue": "저장된 값 입력 중",
       "movingToAnotherComputer": "다른 컴퓨터로 이동 중",
       "findingATool": "도구 찾는 중",

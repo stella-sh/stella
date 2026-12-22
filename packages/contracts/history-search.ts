@@ -34,7 +34,13 @@ export const agentHistoryKind = (role: string, text: string): HistorySearchKind 
   return "user";
 };
 
-export const historyMessageText = (message: unknown): string => {
+/**
+ * How a reply's drawn parts read as words: `drawnPartsAsText` wherever Stella's own replies are read. It is passed in
+ * because its interpreter is large, and the owner-stores Worker, which holds only helpers' logs, must stay small.
+ */
+export type ReplyReader = (text: string) => string;
+
+export const historyMessageText = (message: unknown, readReply: ReplyReader): string => {
   if (!message || typeof message !== "object") return "";
   const content = (message as { content?: unknown }).content;
   const parts: string[] = typeof content === "string" ? [content] : [];
@@ -42,7 +48,7 @@ export const historyMessageText = (message: unknown): string => {
     if (!item || typeof item !== "object") continue;
     const record = item as { type?: unknown; text?: unknown; content?: unknown };
     if (record.type === "toolCall" || record.type === "thinking") continue;
-    if (typeof record.text === "string") parts.push(record.text);
+    if (typeof record.text === "string") parts.push((message as { role?: unknown }).role === "assistant" ? readReply(record.text) : record.text);
     else if (typeof record.content === "string") parts.push(record.content);
   }
   for (const pasted of journalPastedTexts(message)) parts.push(`[Pasted text]\n${pasted}`);
@@ -426,10 +432,10 @@ export const withoutThinking = (message: object): unknown => {
   return { ...message, content: content.filter((part) => (part as { type?: unknown } | null)?.type !== "thinking") };
 };
 
-export const ownHistoryRecords = (rows: readonly OwnHistoryRow[]): HistoryRecord[] =>
+export const ownHistoryRecords = (rows: readonly OwnHistoryRow[], readReply: ReplyReader): HistoryRecord[] =>
   rows.flatMap((row) => {
     if (row.role === "toolResult") return [];
-    const text = historyMessageText(row.payload).replace(/\s+/gu, " ").trim();
+    const text = historyMessageText(row.payload, readReply).replace(/\s+/gu, " ").trim();
     const kind = agentHistoryKind(row.role, text);
     return kind && text ? [{ seq: row.seq, kind, turnId: row.turnId, createdAtMs: row.createdAtMs, text }] : [];
   });
@@ -475,10 +481,10 @@ export const historyReadRange = <T extends Record<string, unknown>>(args: T, new
   return args.op === "read" ? { ...args, fromSeq: at(args.fromSeq), toSeq: at(args.toSeq) } : args;
 };
 
-export const answerOwnHistory = (rows: readonly OwnHistoryRow[], args: Record<string, unknown>): unknown =>
+export const answerOwnHistory = (rows: readonly OwnHistoryRow[], args: Record<string, unknown>, readReply: ReplyReader): unknown =>
   answerOwnHistoryWith(
     {
-      search: (text, options) => searchHistoryRecords(ownHistoryRecords(rows), text, options),
+      search: (text, options) => searchHistoryRecords(ownHistoryRecords(rows, readReply), text, options),
       read: (fromSeq, toSeq) => {
         const back = historyReadFromEnd({ op: "read", fromSeq, toSeq });
         if (back > 0) {
@@ -501,7 +507,7 @@ export type HistoryReadEntry = {
 
 type ReadEntry = { entry: HistoryReadEntry; kind: HistorySearchKind | null };
 
-const historyEntryOf = (input: unknown): ReadEntry | null => {
+const historyEntryOf = (input: unknown, readReply: ReplyReader): ReadEntry | null => {
   if (!input || typeof input !== "object") return null;
   const record = input as Record<string, unknown>;
   if (typeof record.seq !== "number") return null;
@@ -533,7 +539,7 @@ const historyEntryOf = (input: unknown): ReadEntry | null => {
     return part?.type === "toolCall" && typeof part.name === "string" ? [`[tool call: ${part.name}]`] : [];
   });
   const name = typeof payload.toolName === "string" ? `[${payload.toolName} result] ` : "";
-  const prose = historyMessageText(payload).trim();
+  const prose = historyMessageText(payload, readReply).trim();
   const text = [`${name}${prose}`.trim(), ...calls].filter(Boolean).join("\n");
   const kind = !prose
     ? null
@@ -581,14 +587,14 @@ const clipped = (text: string, maxChars: number | undefined): string =>
     ? text
     : `${text.slice(0, maxChars)}… [${text.length - maxChars} more chars]`;
 
-export const historyReadView = (result: unknown, options: HistoryReadOptions = {}): unknown => {
+export const historyReadView = (result: unknown, options: HistoryReadOptions, readReply: ReplyReader): unknown => {
   const rows = Array.isArray(result)
     ? result
     : result && typeof result === "object" && Array.isArray((result as { records?: unknown }).records)
       ? ((result as { records: unknown[] }).records)
       : null;
   if (!rows) return result;
-  const read = rows.map(historyEntryOf).filter((entry): entry is ReadEntry => entry !== null);
+  const read = rows.map((row) => historyEntryOf(row, readReply)).filter((entry): entry is ReadEntry => entry !== null);
   const kinds = options.kinds?.length ? new Set<string>(options.kinds) : undefined;
   const roles = options.roles?.length ? new Set(options.roles) : undefined;
   const kept = read.filter(

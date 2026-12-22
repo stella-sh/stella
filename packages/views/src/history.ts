@@ -1,6 +1,6 @@
 import type { PublishViewArgs } from "@stella/contracts/backend/conversations";
 import { VIEW_RESTORE_AUTHOR } from "@stella/contracts/view-card";
-import { viewAuthorOf, viewFromToolEvent, viewOwnedBy, viewResultHasProblems, viewToolCallArgs, type ViewAuthor, type ViewToolEvent } from "./conversation";
+import { viewAuthorOf, viewFromToolEvent, viewOwnedBy, viewResultHasProblems, viewToolCall, type ViewAuthor, type ViewToolCall, type ViewToolEvent } from "./conversation";
 import { viewLiveKey, viewSourceHash } from "./paths";
 import type { ViewStorage } from "./session";
 
@@ -21,18 +21,21 @@ const viewVersionId = (createdAt: number, source: string): string => `${Math.max
 
 const slugOf = (filePath: string) => (filePath.split(/[\\/]/u).pop() ?? filePath).replace(/\.view\.(tsx|ts|jsx|js)$/iu, "");
 
-export function viewVersionsOf(events: readonly ViewToolEvent[]): ViewVersion[] {
-  const calls = new Map<string, Record<string, unknown>>();
-  const out: ViewVersion[] = [];
+function scanHistoryEvents(events: readonly ViewToolEvent[]): { versions: ViewVersion[]; paths: { filePath: string; slug?: string }[] } {
+  const calls = new Map<string, ViewToolCall>();
+  const versions: ViewVersion[] = [];
+  const paths: { filePath: string; slug?: string }[] = [];
   for (const event of events) {
-    const args = viewToolCallArgs(event);
-    if (args) {
-      if (event.requestId) calls.set(event.requestId, args);
+    const call = viewToolCall(event);
+    if (call) {
+      if (event.requestId) calls.set(event.requestId, call);
       continue;
     }
     const view = viewFromToolEvent(event, event.requestId ? calls.get(event.requestId) : null);
-    if (!view || viewResultHasProblems(event.payload)) continue;
-    out.push({
+    if (!view) continue;
+    paths.push({ filePath: view.filePath, ...(view.slug !== undefined ? { slug: view.slug } : {}) });
+    if (view.cut || viewResultHasProblems(event.payload)) continue;
+    versions.push({
       id: viewVersionId(view.createdAt, view.source),
       filePath: view.filePath,
       slug: view.slug ?? slugOf(view.filePath),
@@ -42,8 +45,13 @@ export function viewVersionsOf(events: readonly ViewToolEvent[]): ViewVersion[] 
       by: view.by ?? viewAuthorOf({}),
     });
   }
-  return out;
+  return { versions, paths };
 }
+
+export function viewVersionsOf(events: readonly ViewToolEvent[]): ViewVersion[] {
+  return scanHistoryEvents(events).versions;
+}
+
 
 type Message = { toolEvents?: readonly ViewToolEvent[] };
 
@@ -51,7 +59,7 @@ export class ViewHistory {
   private byFile = new Map<string, ViewVersion[]>();
   private conversations = new Map<string, string>();
   private pending = new Map<string, ViewVersion[]>();
-  private scanned = new WeakMap<readonly ViewToolEvent[], ViewVersion[]>();
+  private scanned = new WeakMap<readonly ViewToolEvent[], { versions: ViewVersion[]; paths: { filePath: string; slug?: string }[] }>();
   private listeners = new Set<(filePath: string) => void>();
   private previews = new Map<string, string>();
 
@@ -62,10 +70,17 @@ export class ViewHistory {
       if (!events?.length) continue;
       let found = this.scanned.get(events);
       if (!found) {
-        found = viewVersionsOf(events);
+        found = scanHistoryEvents(events);
         this.scanned.set(events, found);
       }
-      versions.push(...found);
+      versions.push(...found.versions);
+      if (conversationId) {
+        for (const p of found.paths) {
+          if (viewOwnedBy(p, conversationId)) {
+            this.conversations.set(viewLiveKey(p.filePath), conversationId);
+          }
+        }
+      }
     }
     this.offerVersions(versions, conversationId);
   }
@@ -193,6 +208,7 @@ export function previewStorage(live: ViewStorage | null): ViewStorage {
     clear: async () => {
       values = {};
     },
+    guests: () => live?.guests?.(),
   };
 }
 

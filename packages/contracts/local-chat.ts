@@ -87,6 +87,8 @@ export type ThreadActivityRecord = {
   assistantMessagesUpdatedSequence?: number;
   updatedAt: number;
   waitingFor?: string;
+  wakers?: string[];
+  helperAtWork?: { threadId: string; description: string };
   paused?: LocalAgentPause;
   longCall?: { tool: string; since: number };
 };

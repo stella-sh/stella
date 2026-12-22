@@ -54,17 +54,16 @@
       "activityPill": {
         "idle": "活動",
         "longCall": "在同一步驟上已 {minutes} 分鐘",
+        "needYou": {
+          "other": "{count} 封需要你處理"
+        },
         "openActivity": "{label} — 開啟活動",
         "statusCanceled": "已停止",
         "statusDone": "已完成",
         "statusError": "無法完成",
         "statusRunning": "工作進行中",
-        "statusWaiting": "等待中",
         "tasksInProgress": {
-          "other": "{count} 項工作進行中"
-        },
-        "tasksPaused": {
-          "other": "{count} 項工作已暫停"
+          "other": "{count} 個進行中"
         }
       },
       "addMenu": {
@@ -1775,6 +1774,11 @@
       "geminiLogin": {
         "title": "這台電腦上的 Gemini 已登出",
         "description": "請在帳戶選單中使用 Google 登入，或選擇其他模型。"
+      },
+      "geminiVerify": {
+        "title": "Google 要求你驗證帳戶",
+        "description": "在瀏覽器中驗證 Google 帳戶後，Gemini 就能回答。接著請重新傳送訊息。",
+        "action": "前往 Google 驗證"
       },
       "providerUsageLimit": {
         "title": "已達到模型供應商的限制",
@@ -4974,6 +4978,18 @@
         "restoreFailed": "無法還原此版本"
       },
       "viewShare": {
+        "useTogether": "一起使用",
+        "useTogetherHint": "所有人看到並變更同一個",
+        "sendCopy": "傳送副本",
+        "sendCopyHint": "對方得到自己的一份，你的保持不變",
+        "togetherRefused": "此應用程式不支援：它會用到你的檔案或你的 Stella",
+        "you": "你",
+        "owner": "擁有者",
+        "guest": "訪客 {n}",
+        "addName": "加入你的名字",
+        "reconnecting": "正在重新連線，你的變更會保留。",
+        "togetherEnded": "此應用程式已不再分享",
+        "togetherFull": "現在人太多了，請稍後再試。",
         "notSynced": "此檢視尚未同步到你的帳戶。請稍後再試。",
         "madeWithStella": "以 Stella 製作",
         "openInStella": "在 Stella 中開啟",
@@ -5030,6 +5046,7 @@
         "workspace": "工作區",
         "shrinkToWindow": "縮小為浮動視窗",
         "closeEsc": "關閉（Esc）",
+        "resizePanel": "調整面板大小",
         "saved": "已儲存",
         "saveFailed": "無法儲存",
         "copied": "已複製",
@@ -5045,7 +5062,17 @@
         "nextPage": "下一頁",
         "pages": "頁面",
         "page": "第 {number} 頁",
-        "pageDetail": "第 {page} 頁"
+        "pageDetail": "第 {page} 頁",
+        "find": "在 PDF 中尋找",
+        "fitWidth": "符合寬度",
+        "matches": "第 {current} 個，共 {total} 個",
+        "previousMatch": "上一個相符項目",
+        "nextMatch": "下一個相符項目",
+        "locked": "此 PDF 已鎖定",
+        "password": "密碼",
+        "wrongPassword": "密碼不正確",
+        "pageFailed": "無法顯示此頁",
+        "reading": "{name}，第 {page} 頁，共 {total} 頁"
       },
       "viewKit": {
         "trendFromTo": "從 {from} 到 {to} 的趨勢",
@@ -5154,6 +5181,22 @@
         "failed": "失敗",
         "stopped": "已停止"
       },
+      "task": {
+        "andMore": {
+          "other": "{name} 等另外 {count} 個"
+        },
+        "checksAt": "{time} 再次檢查",
+        "checksOn": "{day} {time} 再次檢查",
+        "checksSoon": "即將再次檢查",
+        "checksTomorrow": "明天 {time} 再次檢查",
+        "needsAnswer": "需要你的回答",
+        "needsDetails": "需要你提供資訊",
+        "runningCommand": "正在執行指令",
+        "sleeping": "休眠中",
+        "waitingForHelper": "正在等待它的助手",
+        "watchingFor": "正在留意 {name}",
+        "working": "進行中"
+      },
       "taskFallback": "任務",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5168,10 +5211,10 @@
       "nothingInProgress": "目前沒有正在進行的任務",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "已暫停 · {computer} 已關機",
-        "computerOff": "已暫停 · 所在電腦已關機",
-        "usageLimit": "已暫停 · 已達到用量限制",
-        "signIn": "已暫停 · 需要登入"
+        "computerOffNamed": "{computer} 已關機",
+        "computerOff": "所在電腦已關機",
+        "usageLimit": "已達到用量限制",
+        "signIn": "需要登入"
       }
     },
     "notifications": {
@@ -6922,6 +6965,8 @@
       "stoppingAHelper": "正在停止助手",
       "lookingAtStella": "正在查看 Stella",
       "waitingForYou": "正在等你",
+      "askingAQuestion": "正在提問",
+      "askingForDetails": "正在詢問所需資訊",
       "fillingInASavedValue": "正在填入已儲存的值",
       "movingToAnotherComputer": "正在轉移到另一台電腦",
       "findingATool": "正在尋找工具",

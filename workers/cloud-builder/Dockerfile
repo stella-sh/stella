@@ -30,8 +30,9 @@ WORKDIR /opt/stella
 #                      / pdfunite — every PDF text and page operation (+12.8 MB)
 #   mediainfo          codec, duration and dimension probing for audio and video
 #                      at 1/40th the size of ffmpeg (+7.2 MB)
-#   libicu70           the OfficeCLI binary is a self-contained .NET build and
-#                      refuses to start without ICU
+#   libicu70           OfficeCLI, which the stella-office skill downloads when an
+#                      agent first needs it, refuses to start without ICU (libxml2
+#                      brings it in anyway)
 #   fonts-dejavu-core  pdftoppm renders blank glyphs for PDFs that do not embed
 #                      their fonts
 #   squashfs-tools     deterministic Stella-addressed native state archives
@@ -64,9 +65,6 @@ RUN node --input-type=commonjs -e \
   && bun install --production --frozen-lockfile --linker isolated \
   && rm -rf node_modules/.bun/@anthropic-ai+claude-code-linux-x64-musl@* \
   && rm -rf /root/.bun/install/cache
-
-COPY .image/packages ./packages
-RUN node packages/stella-office/scripts/download-native.js
 
 COPY --chmod=0755 .image/bin ./bin
 

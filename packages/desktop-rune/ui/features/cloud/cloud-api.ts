@@ -21,6 +21,8 @@ export type CloudAgentThread = {
   placement: string;
   agentType: string;
   status: string;
+  waitingFor?: string;
+  wakers?: string[];
   resultJson?: string;
   errorMessage?: string;
   createdAt: number;

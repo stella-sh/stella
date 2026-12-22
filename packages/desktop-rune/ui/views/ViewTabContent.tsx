@@ -7,7 +7,8 @@ import { useTokens } from "../theme";
 import { PreviewProblem } from "../shell/display/preview-states";
 import { ViewHistoryButton, ViewPreviewBar, useViewHistory } from "./ViewHistory";
 import { useRegisterViewerShare } from "../shell/workspace-stage/viewer-share";
-import { ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
+import { useViewId, ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
+import { OwnerTogetherBar } from "./OwnerTogetherBar";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { RunePageFrame } from "./RunePageFrame";
 import { ViewRoot } from "./ViewRenderer";
@@ -17,29 +18,32 @@ import { HtmlBundleFrame } from "./HtmlBundleFrame";
 import { HtmlViewFrame, isScriptedPage } from "./HtmlViewFrame";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
 import { prefetchIndexedView } from "../apps/open-indexed-view";
-import { ownViewDrive, useIndexedViewAlias, useOwnViewDriveOpener } from "./view-drive-access";
+import { ownViewDrive, useIndexedViewAlias, useIndexedViewEntry, useOwnViewDriveOpener } from "./view-drive-access";
+import { ViewOpenSurface } from "./ViewOpenSurface";
 import { noteViewScreen } from "./ViewPreviewCard";
 import { useViewFront } from "./view-front";
 import { ViewHelperAwayNote, useHelperAway } from "./ViewHelperAway";
 
 export { isViewFile } from "./view-file";
 
-type ViewTabProps = { filePath: string; shareable?: boolean };
+type ViewTabProps = { filePath: string; title?: string; shareable?: boolean };
 
 export function ViewTabContent(props: ViewTabProps) {
   return <IndexedViewSurface {...props} />;
 }
 
-function IndexedViewSurface({ filePath, shareable }: ViewTabProps) {
+function IndexedViewSurface({ filePath, title, shareable }: ViewTabProps) {
   const alias = useIndexedViewAlias(filePath);
-  useEffect(() => {
-    if (alias) prefetchIndexedView(alias);
-  }, [alias]);
   const path = alias?.filePath ?? filePath;
-  return <ViewSurface key={path} filePath={path} shareable={shareable} />;
+  const entry = useIndexedViewEntry(path);
+  useEffect(() => {
+    const target = entry ?? alias;
+    if (target) prefetchIndexedView(target);
+  }, [alias, entry?.id, entry?.version, entry?.updatedAt]);
+  return <ViewSurface key={path} filePath={path} title={title} shareable={shareable} />;
 }
 
-function ViewSurface({ filePath, shareable = true }: ViewTabProps) {
+function ViewSurface({ filePath, title: tabTitle, shareable = true }: ViewTabProps) {
   const t = useT();
   const tk = useTokens();
   const views = globalThis.stella.views;
@@ -122,36 +126,65 @@ function ViewSurface({ filePath, shareable = true }: ViewTabProps) {
   const scope = useMemo(() => `view-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);
   const helperAway = useHelperAway(filePath);
   const openDrive = useOwnViewDriveOpener(filePath);
+  const viewId = useViewId(filePath);
+  const indexed = useIndexedViewEntry(filePath);
+  const [readyPage, setReadyPage] = useState<string | null>(null);
 
   if (!views) return <PreviewProblem error={t("shell.display.preview.unavailable")} />;
   const snapshot = preview ? (previewed?.id === preview.id ? previewed.snapshot : null) : live;
   const problem = snapshot?.problem ?? null;
-  const title = preview?.title ?? versions.at(-1)?.title ?? "";
+  const title = preview?.title ?? versions.at(-1)?.title ?? tabTitle ?? indexed?.title ?? "";
   const bar = preview ? <ViewPreviewBar filePath={filePath} title={title} version={preview} snapshot={snapshot} scope={scope} /> : null;
   // Only the owner's current desktop tab can replace the small cover. Cards, history,
   // tool shots and shares render the cover (a native or portable Rune page for games).
   const desktop = !preview && stellaHostKind() === "desktop";
-  const bundled = (cover: ReactNode, bundle: HtmlViewBundle, game = false) => (
-    <HtmlBundleFrame key={`${target}:${bundle.path}:${bundle.sha256}`} id={`${scope}-bundle`} bundle={bundle} game={game}
-      cover={cover} title={title || undefined} drive={ownViewDrive(filePath)} />
+  const scripted = isScriptedPage(snapshot);
+  const gameBundle = (desktop && snapshot?.runeGameBundle) || null;
+  const bundle = gameBundle ?? (desktop && scripted && snapshot.html ? htmlViewBundle(snapshot.html) : null);
+  const isRuneGame = gameBundle !== null || snapshot?.game !== undefined;
+  const isGameSurface = isRuneGame || bundle !== null;
+  // One key per page that has to paint before there is anything to see; `null` while there is no page yet.
+  const page = bundle
+    ? `${target}:${bundle.path}:${bundle.sha256}`
+    : scripted && snapshot.game !== undefined
+      ? `${target}:game:${snapshot.sourceHash}`
+      : snapshot?.rune && !snapshot.tree
+        ? `${target}:rune:${snapshot.sourceHash}`
+        : scripted
+          ? target
+          : null;
+  const pageReady = (ready: boolean) => setReadyPage((prev) => (ready ? page : prev === page ? null : prev));
+  const onShown = () => pageReady(true);
+  const opened = page === null ? Boolean(snapshot?.tree || problem) : readyPage === page;
+  const bundled = (cover: ReactNode, bundle: HtmlViewBundle, coverReady: boolean) => (
+    <HtmlBundleFrame key={page} id={`${scope}-bundle`} bundle={bundle} game={gameBundle !== null}
+      cover={cover} coverReady={coverReady} title={title || undefined} drive={ownViewDrive(filePath)} onReady={pageReady} />
   );
   const frame = (body: ReactNode) => (
-    <col grow={1} minH={0} w="full" fill={tk.c.background} onHover={onHover}>
+    <col grow={1} minH={0} w="full" fill={tk.c.background} onHover={onHover} enter="none">
       {bar ?? (shareable && !inViewer && (versions.length > 1 || canShare) ? <ViewPanelActions filePath={filePath} scope={scope} /> : null)}
+      {canShare && !preview && shown ? <OwnerTogetherBar id={`${scope}-together`} viewId={viewId} /> : null}
       {helperAway ? <ViewHelperAwayNote id={`${scope}-helper-away`} message={helperAway} /> : null}
-      {desktop && snapshot?.runeGameBundle && (snapshot.rune || snapshot.tree) ? bundled(body, snapshot.runeGameBundle, true) : body}
+      <col grow={1} minH={0} w="full">
+        {gameBundle ? bundled(body, gameBundle, Boolean((snapshot?.tree && !snapshot.measuring) || snapshot?.rune)) : body}
+        <ViewOpenSurface
+          id={`${scope}-opening`}
+          variant={isGameSurface ? "game" : (snapshot?.kind ?? indexed?.kind ?? "view")}
+          title={title || undefined}
+          ready={opened}
+          immediate={isGameSurface}
+        />
+      </col>
     </col>
   );
   if (snapshot?.rune && !snapshot.tree) {
-    return frame(<RunePageFrame key={target} id={`${scope}-page`} filePath={target} snapshot={snapshot} theme={theme} title={title} active={shown} />);
+    return frame(<RunePageFrame key={target} id={`${scope}-page`} filePath={target} snapshot={snapshot} theme={theme} title={title} active={shown} onShown={onShown} onError={onShown} />);
   }
-  if (isScriptedPage(snapshot)) {
-    const key = snapshot.game === undefined ? target : `${target}:game:${snapshot.sourceHash}`;
-    const cover = <HtmlViewFrame key={key} id={`${scope}-page`} filePath={target} snapshot={snapshot} theme={theme} title={title || undefined} drive={ownViewDrive(filePath)} />;
-    const bundle = desktop && snapshot.html ? htmlViewBundle(snapshot.html) : null;
+  if (scripted) {
+    const cover = <HtmlViewFrame key={snapshot.game === undefined ? target : `${target}:game:${snapshot.sourceHash}`} id={`${scope}-page`} filePath={target} snapshot={snapshot} theme={theme} title={title || undefined} active={shown} drive={ownViewDrive(filePath)} onShown={onShown} />;
     return frame(
       <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full">
-        {bundle ? bundled(cover, bundle) : cover}
+        {bundle ? bundled(cover, bundle, false) : cover}
       </col>,
     );
   }

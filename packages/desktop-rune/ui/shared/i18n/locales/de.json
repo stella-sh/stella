@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Aktivität",
         "longCall": "{minutes} Min. bei einem Schritt",
+        "needYou": {
+          "one": "{count} braucht dich",
+          "other": "{count} brauchen dich"
+        },
         "openActivity": "{label} — Aktivität öffnen",
         "statusCanceled": "Gestoppt",
         "statusDone": "Fertig",
         "statusError": "Konnte nicht abgeschlossen werden",
         "statusRunning": "Aufgabe läuft",
-        "statusWaiting": "Wartet",
         "tasksInProgress": {
-          "one": "{count} Aufgabe läuft",
-          "other": "{count} Aufgaben laufen"
-        },
-        "tasksPaused": {
-          "one": "{count} Aufgabe pausiert",
-          "other": "{count} Aufgaben pausiert"
+          "one": "{count} in Arbeit",
+          "other": "{count} in Arbeit"
         }
       },
       "addMenu": {
@@ -1790,6 +1789,11 @@
       "geminiLogin": {
         "title": "Gemini ist auf diesem Computer abgemeldet",
         "description": "Melde dich über das Kontomenü mit Google an oder wähle ein anderes Modell."
+      },
+      "geminiVerify": {
+        "title": "Google möchte, dass du dein Konto bestätigst",
+        "description": "Gemini kann antworten, sobald du dein Google-Konto im Browser bestätigt hast. Sende deine Nachricht danach noch einmal.",
+        "action": "Bei Google bestätigen"
       },
       "providerUsageLimit": {
         "title": "Das Limit deines Modellanbieters ist erreicht",
@@ -5009,6 +5013,18 @@
         "restoreFailed": "Diese Version konnte nicht wiederhergestellt werden"
       },
       "viewShare": {
+        "useTogether": "Gemeinsam nutzen",
+        "useTogetherHint": "Alle sehen und ändern dieselbe App",
+        "sendCopy": "Kopie senden",
+        "sendCopyHint": "Sie bekommen ihre eigene, deine bleibt, wie sie ist",
+        "togetherRefused": "Nicht für diese App: Sie nutzt deine Dateien oder deine Stella",
+        "you": "Du",
+        "owner": "Besitzer",
+        "guest": "Gast {n}",
+        "addName": "Namen hinzufügen",
+        "reconnecting": "Verbindung wird wiederhergestellt. Deine Änderungen bleiben erhalten.",
+        "togetherEnded": "Diese App wird nicht mehr geteilt",
+        "togetherFull": "Gerade sind zu viele Leute hier. Versuche es später noch einmal.",
         "notSynced": "Diese Ansicht ist noch nicht in deinem Konto angekommen. Versuch es gleich noch einmal.",
         "madeWithStella": "Mit Stella erstellt",
         "openInStella": "In Stella öffnen",
@@ -5071,6 +5087,7 @@
         "workspace": "Arbeitsbereich",
         "shrinkToWindow": "Zu einem schwebenden Fenster verkleinern",
         "closeEsc": "Schließen (Esc)",
+        "resizePanel": "Bereichsgröße ändern",
         "saved": "Gespeichert",
         "saveFailed": "Speichern nicht möglich",
         "copied": "Kopiert",
@@ -5086,7 +5103,17 @@
         "nextPage": "Nächste Seite",
         "pages": "Seiten",
         "page": "Seite {number}",
-        "pageDetail": "S. {page}"
+        "pageDetail": "S. {page}",
+        "find": "In PDF suchen",
+        "fitWidth": "An Breite anpassen",
+        "matches": "{current} von {total}",
+        "previousMatch": "Vorheriger Treffer",
+        "nextMatch": "Nächster Treffer",
+        "locked": "Dieses PDF ist gesperrt",
+        "password": "Passwort",
+        "wrongPassword": "Das Passwort stimmt nicht",
+        "pageFailed": "Diese Seite kann nicht angezeigt werden",
+        "reading": "{name}, Seite {page} von {total}"
       },
       "viewKit": {
         "trendFromTo": "Trend von {from} bis {to}",
@@ -5197,6 +5224,23 @@
         "failed": "fehlgeschlagen",
         "stopped": "gestoppt"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} und {count} weitere",
+          "other": "{name} und {count} weitere"
+        },
+        "checksAt": "Prüft wieder um {time}",
+        "checksOn": "Prüft wieder {day} um {time}",
+        "checksSoon": "Prüft bald wieder",
+        "checksTomorrow": "Prüft wieder morgen um {time}",
+        "needsAnswer": "Braucht deine Antwort",
+        "needsDetails": "Braucht Angaben von dir",
+        "runningCommand": "Führt einen Befehl aus",
+        "sleeping": "Schläft",
+        "waitingForHelper": "Wartet auf den eigenen Helfer",
+        "watchingFor": "Achtet auf {name}",
+        "working": "In Arbeit"
+      },
       "taskFallback": "Aufgabe",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5211,10 +5255,10 @@
       "nothingInProgress": "Derzeit läuft nichts",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Pausiert · {computer} ist aus",
-        "computerOff": "Pausiert · der zugehörige Computer ist aus",
-        "usageLimit": "Pausiert · Nutzungslimit erreicht",
-        "signIn": "Pausiert · Anmeldung nötig"
+        "computerOffNamed": "{computer} ist aus",
+        "computerOff": "Der zugehörige Computer ist aus",
+        "usageLimit": "Nutzungslimit erreicht",
+        "signIn": "Anmeldung nötig"
       }
     },
     "notifications": {
@@ -7013,6 +7057,8 @@
       "stoppingAHelper": "Stoppt einen Helfer",
       "lookingAtStella": "Sieht sich Stella an",
       "waitingForYou": "Wartet auf dich",
+      "askingAQuestion": "Stellt eine Frage",
+      "askingForDetails": "Fragt nach Angaben",
       "fillingInASavedValue": "Trägt einen gespeicherten Wert ein",
       "movingToAnotherComputer": "Wechselt auf einen anderen Computer",
       "findingATool": "Sucht ein Tool",

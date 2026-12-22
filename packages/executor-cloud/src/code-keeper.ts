@@ -49,6 +49,8 @@ import {
   type CloudViewLookupResponse,
   type CloudViewRemoveRequest,
   type CloudViewRemoveResponse,
+  type CloudViewSavedRequest,
+  type CloudViewSavedResponse,
   type CloudViewRequest,
   type CloudViewResponse,
   type CloudViewShotRequest,
@@ -71,7 +73,6 @@ import {
   restartEventIdFor,
 } from "./code-keeper-protocol.js";
 import { CODE_WAKE_TEXT_MAX_CHARS } from "./code-wake-protocol.js";
-import { resolveOfficeBinPath } from "./cloud-tool-workspace.js";
 import { ensureFingerprints, storeFingerprints } from "./secure-value-fingerprints.js";
 import { WORLD_ROOT } from "./workspace-paths.js";
 
@@ -173,7 +174,6 @@ const nativeApi =
   };
 
 const createHost = (): ToolHost => {
-  const officeBinPath = resolveOfficeBinPath();
   return createToolHost({
     stellaAppDir: WORLD_ROOT,
     stellaDataDir: CLOUD_HOST_STATE,
@@ -186,7 +186,6 @@ const createHost = (): ToolHost => {
       call: async (method, args, signal) => await live("The cloud browser").browser.call(method, args, signal),
     },
     codeConnectClient: delegatingConnect,
-    ...(officeBinPath ? { stellaOfficeBinPath: officeBinPath } : {}),
     askUser: async (...args) => await live("ask_user").asks.handlers.askUser(...args),
     requestSecureInput: async (...args) => await live("request_secure_input").asks.handlers.requestSecureInput(...args),
     useSecureValue: async (...args) => {
@@ -251,6 +250,15 @@ const createHost = (): ToolHost => {
       if (!body) throw new Error(`the chat didn't answer (${response.status})`);
       if (!body.ok) throw new Error(body.error);
       return body.removed;
+    },
+    savedView: async ({ slug, changes }) => {
+      const turn = live("view");
+      const request: CloudViewSavedRequest = { turnId: turn.turnId, saved: true, slug, ...(changes ? { changes } : {}) };
+      const response = await postThrough(turn)(CLOUD_VIEW_PATH, request);
+      const body = (await response.json().catch(() => null)) as CloudViewSavedResponse | null;
+      if (!body) throw new Error(`the chat didn't answer (${response.status})`);
+      if (!body.ok) throw new Error(body.error);
+      return body.saved;
     },
     activityWriter: {
       trace: async ({ conversationId: _conversationId, agentId: _agentId, ...trace }) => {

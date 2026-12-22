@@ -19,8 +19,7 @@ import { provideRemoteConversations } from "@stella/contracts/remote-conversatio
 import { cloudAttachmentsStore } from "@/features/cloud/cloud-composer-store";
 import { retireCloudExecutionClientAuthority } from "@/features/cloud/cloud-execution-store";
 import type { WorkspaceStageHandle } from "@/shell/workspace-stage/WorkspaceStage";
-import { useFileViewerStageOpen } from "@/features/workspace-display/file-viewer-store";
-import { useTabStageVisible } from "@/features/workspace-display/tab-stage-visible";
+import { usePageValue } from "../../shell/workspace-stage/page-state";
 import { STELLA_COMPOSE_TEXT_EVENT, type StellaComposeTextDetail } from "@/shared/lib/stella-orb-chat";
 import { MobileActivityNotificationsBridge } from "@/global/mobile/MobileActivityNotificationsBridge";
 import { ScheduleZoneReporter } from "@/features/schedule/use-schedule-zone";
@@ -41,8 +40,9 @@ import { ShellTopBarFull } from "../../shell/ShellTopBarFull";
 import { ChatReach } from "../../looks/chat-reach";
 import { useLook } from "../../looks/seams";
 import { FileAudioHost } from "../../shell/display/media-tab/FileAudio";
-import { WorkspaceStage } from "../../shell/workspace-stage/WorkspaceStage";
-import { usePage } from "../../shell/workspace-stage/page-state";
+import { WorkspaceStage, useSidePane } from "../../shell/workspace-stage/WorkspaceStage";
+import { ChatWidthContext } from "../../shell/workspace-stage/page-state";
+import { useSplitMoving } from "../../shell/workspace-stage/side-split";
 import { CloudStartupFailure } from "../../shell/CloudStartupFailure";
 import { SHELL_TOPBAR_HEIGHT } from "../../shell/metrics";
 import { TopInsetContext } from "../../shell/top-inset";
@@ -423,10 +423,7 @@ export function RootLayout() {
   return (
     <>
       <SignOutDialog />
-      <TelemetryOptInDialog />
-      <UpkeepOptInDialog />
       <ShowStellaIntroDialog />
-      <AlwaysOnOptInDialog />
       <AccountSwitchGuard />
       <SignedOutLocalSync
         signedIn={authBootstrapStatus === "ready"}
@@ -438,6 +435,10 @@ export function RootLayout() {
         cloudSelectionUnconfirmed={cloudSelectionUnconfirmed}
         isOnChatRoute={isOnChatRoute}
       >
+        {/* Inside the chat's provider: once answered, they put the keyboard in the composer. */}
+        <TelemetryOptInDialog />
+        <UpkeepOptInDialog />
+        <AlwaysOnOptInDialog />
         {platformCapabilities.nativeBridges ? (
           <ChatMessageAlerts conversationId={confirmedConversationId} isOnChatRoute={isOnChatRoute} />
         ) : null}
@@ -460,9 +461,8 @@ export function RootLayout() {
 const COVER_SETTLE_MS = 320;
 
 function ChatCover({ isOnChatRoute, children }: { isOnChatRoute: boolean; children: ReactNode }) {
-  const viewerExpanded = useFileViewerStageOpen();
-  const stageShown = useTabStageVisible();
-  const hidden = !isOnChatRoute || viewerExpanded || stageShown;
+  const chatAway = usePageValue((p) => p.active && !p.overlay);
+  const hidden = !isOnChatRoute || chatAway;
   const [covered, setCovered] = useState(hidden);
   useEffect(() => {
     if (!hidden) {
@@ -487,6 +487,17 @@ function RuntimeChatColumn({ conversationId }: { conversationId: string | null }
   );
 }
 
+/** The chat's side of the window: it glides when something opens or closes beside it, and stays on the edge while that is dragged. */
+function ChatSurface({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+  const { width, chatW } = useSidePane();
+  const dragged = useSplitMoving();
+  return (
+    <col id="persistent-chat-surface" absolute={{ left: 0, top: 0, right: width, bottom: 0 }} motion={{ dur: 0.28 }} instant={dragged} hidden={hidden}>
+      <ChatWidthContext.Provider value={chatW}>{children}</ChatWidthContext.Provider>
+    </col>
+  );
+}
+
 function RootChrome({ conversationId, confirmedConversationId }: {
   conversationId: string | null;
   confirmedConversationId: string | null;
@@ -500,7 +511,6 @@ function RootChrome({ conversationId, confirmedConversationId }: {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isOnChatRoute = pathname === "/chat";
   const stage = useLook()?.layout?.stage;
-  const { sidePane } = usePage();
 
   useEffect(() => {
     const root = document.documentElement;
@@ -603,11 +613,11 @@ function RootChrome({ conversationId, confirmedConversationId }: {
 
       <col id="content-area" grow={1} minW={0} h="full" {...stage}>
         <box absolute={{ left: 0, top: 0, right: 0 }} h={SHELL_TOPBAR_HEIGHT} windowDrag />
-        <col id="persistent-chat-surface" absolute={{ left: 0, top: 0, right: sidePane, bottom: 0 }} motion={{ dur: 0.28 }} hidden={!isOnChatRoute}>
+        <ChatSurface hidden={!isOnChatRoute}>
           <ChatCover isOnChatRoute={isOnChatRoute}>
             <RuntimeChatColumn conversationId={conversationId} />
           </ChatCover>
-        </col>
+        </ChatSurface>
         <col id="route-outlet-surface" absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} hidden={isOnChatRoute}>
           <TopInsetContext.Provider value={SHELL_TOPBAR_HEIGHT}>{isOnChatRoute ? null : <Outlet />}</TopInsetContext.Provider>
         </col>

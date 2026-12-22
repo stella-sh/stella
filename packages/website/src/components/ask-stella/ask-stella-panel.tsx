@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type AnimationEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { DownloadButton, usePlatform } from "@/components/download-button";
 import { isPhonePlatform } from "@/lib/platform";
@@ -570,7 +571,7 @@ export default function AskStellaPanel({ onClose, closing = false }: { onClose: 
           </div>
         </form>
         <p className={styles.fine}>
-          {rich(t.fine, { link: (chunks, key) => <a key={key} href="/privacy">{chunks}</a> })}
+          {rich(t.fine, { link: (chunks, key) => <Link key={key} href="/privacy" prefetch={false} onClick={onClose}>{chunks}</Link> })}
         </p>
       </div>
     </div>

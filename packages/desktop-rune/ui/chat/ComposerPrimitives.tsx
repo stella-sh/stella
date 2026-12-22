@@ -77,6 +77,7 @@ export type ComposerTextareaProps = {
   marks?: { start: number; end: number; bg?: string; color?: string; radius?: number; pad?: number }[];
   pasteAsEvent?: { minChars?: number; minLines?: number };
   keys?: string[];
+  keysPass?: string[];
   onInput?: (value: string) => void;
   onSubmit?: (value: string) => void;
   onSelection?: (sel: { start: number; end: number }) => void;

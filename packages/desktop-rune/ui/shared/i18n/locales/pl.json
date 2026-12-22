@@ -54,23 +54,22 @@
       "activityPill": {
         "idle": "Aktywność",
         "longCall": "{minutes} min na jednym kroku",
+        "needYou": {
+          "few": "Czeka na ciebie: {count}",
+          "many": "Czeka na ciebie: {count}",
+          "one": "Czeka na ciebie: {count}",
+          "other": "Czeka na ciebie: {count}"
+        },
         "openActivity": "{label} — otwórz aktywność",
         "statusCanceled": "Zatrzymano",
         "statusDone": "Zakończono",
         "statusError": "Nie udało się dokończyć",
         "statusRunning": "Zadanie w toku",
-        "statusWaiting": "Czeka",
         "tasksInProgress": {
-          "few": "{count} zadania w toku",
-          "many": "{count} zadań w toku",
-          "one": "{count} zadanie w toku",
-          "other": "{count} zadania w toku"
-        },
-        "tasksPaused": {
-          "few": "{count} zadania wstrzymane",
-          "many": "{count} zadań wstrzymanych",
-          "one": "{count} zadanie wstrzymane",
-          "other": "{count} zadania wstrzymane"
+          "few": "W toku: {count}",
+          "many": "W toku: {count}",
+          "one": "W toku: {count}",
+          "other": "W toku: {count}"
         }
       },
       "addMenu": {
@@ -1820,6 +1819,11 @@
       "geminiLogin": {
         "title": "Gemini jest wylogowany na tym komputerze",
         "description": "Zaloguj się przez Google z menu konta lub wybierz inny model."
+      },
+      "geminiVerify": {
+        "title": "Google prosi o zweryfikowanie konta",
+        "description": "Gemini odpowie, gdy zweryfikujesz swoje konto Google w przeglądarce. Potem wyślij wiadomość ponownie.",
+        "action": "Zweryfikuj w Google"
       },
       "providerUsageLimit": {
         "title": "Osiągnięto limit dostawcy modelu",
@@ -5079,6 +5083,18 @@
         "restoreFailed": "Nie udało się przywrócić tej wersji"
       },
       "viewShare": {
+        "useTogether": "Używajcie razem",
+        "useTogetherHint": "Wszyscy widzą i zmieniają to samo",
+        "sendCopy": "Wyślij kopię",
+        "sendCopyHint": "Dostaną własną, Twoja zostanie bez zmian",
+        "togetherRefused": "Nie dla tej aplikacji: używa Twoich plików lub Twojej Stelli",
+        "you": "Ty",
+        "owner": "Właściciel",
+        "guest": "Gość {n}",
+        "addName": "Dodaj swoje imię",
+        "reconnecting": "Ponowne łączenie. Twoje zmiany są zachowane.",
+        "togetherEnded": "Ta aplikacja nie jest już udostępniana",
+        "togetherFull": "Jest tu teraz za dużo osób. Spróbuj później.",
         "notSynced": "Ten widok nie dotarł jeszcze do Twojego konta. Spróbuj ponownie za chwilę.",
         "madeWithStella": "Stworzone w Stelli",
         "openInStella": "Otwórz w Stelli",
@@ -5153,6 +5169,7 @@
         "workspace": "Obszar roboczy",
         "shrinkToWindow": "Zmniejsz do pływającego okna",
         "closeEsc": "Zamknij (Esc)",
+        "resizePanel": "Zmień rozmiar panelu",
         "saved": "Zapisano",
         "saveFailed": "Nie udało się zapisać",
         "copied": "Skopiowano",
@@ -5168,7 +5185,17 @@
         "nextPage": "Następna strona",
         "pages": "Strony",
         "page": "Strona {number}",
-        "pageDetail": "s. {page}"
+        "pageDetail": "s. {page}",
+        "find": "Szukaj w pliku PDF",
+        "fitWidth": "Dopasuj do szerokości",
+        "matches": "{current} z {total}",
+        "previousMatch": "Poprzedni wynik",
+        "nextMatch": "Następny wynik",
+        "locked": "Ten plik PDF jest zablokowany",
+        "password": "Hasło",
+        "wrongPassword": "To hasło jest nieprawidłowe",
+        "pageFailed": "Nie można wyświetlić tej strony",
+        "reading": "{name}, strona {page} z {total}"
       },
       "viewKit": {
         "trendFromTo": "Trend od {from} do {to}",
@@ -5283,6 +5310,25 @@
         "failed": "niepowodzenie",
         "stopped": "zatrzymano"
       },
+      "task": {
+        "andMore": {
+          "few": "{name} i jeszcze {count}",
+          "many": "{name} i jeszcze {count}",
+          "one": "{name} i jeszcze {count}",
+          "other": "{name} i jeszcze {count}"
+        },
+        "checksAt": "Sprawdzi ponownie o {time}",
+        "checksOn": "Sprawdzi ponownie: {day}, {time}",
+        "checksSoon": "Wkrótce sprawdzi ponownie",
+        "checksTomorrow": "Sprawdzi ponownie jutro o {time}",
+        "needsAnswer": "Potrzebuje Twojej odpowiedzi",
+        "needsDetails": "Potrzebuje informacji od Ciebie",
+        "runningCommand": "Wykonuje polecenie",
+        "sleeping": "Uśpione",
+        "waitingForHelper": "Czeka na swojego pomocnika",
+        "watchingFor": "Obserwuje: {name}",
+        "working": "W toku"
+      },
       "taskFallback": "Zadanie",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5297,10 +5343,10 @@
       "nothingInProgress": "Nic nie jest teraz w toku",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Wstrzymano · {computer} jest wyłączony",
-        "computerOff": "Wstrzymano · jego komputer jest wyłączony",
-        "usageLimit": "Wstrzymano · osiągnięto limit użycia",
-        "signIn": "Wstrzymano · wymaga zalogowania"
+        "computerOffNamed": "{computer} jest wyłączony",
+        "computerOff": "Jego komputer jest wyłączony",
+        "usageLimit": "Osiągnięto limit użycia",
+        "signIn": "Wymaga zalogowania"
       }
     },
     "notifications": {
@@ -7195,6 +7241,8 @@
       "stoppingAHelper": "Zatrzymuje pomocnika",
       "lookingAtStella": "Patrzy na Stellę",
       "waitingForYou": "Czeka na Ciebie",
+      "askingAQuestion": "Zadaje pytanie",
+      "askingForDetails": "Prosi o dane",
       "fillingInASavedValue": "Wpisuje zapisaną wartość",
       "movingToAnotherComputer": "Przenosi się na inny komputer",
       "findingATool": "Szuka narzędzia",

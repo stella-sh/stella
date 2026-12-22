@@ -1,8 +1,8 @@
 diff --git a/dist/api/anthropic-messages.js b/dist/api/anthropic-messages.js
-index d17cd6fa26e15081af504c0d5670439609ff6578..ea59cbae00ff020222d9513edcd930c3c6abc9fd 100644
+index 0f5d987..7d7ac62 100644
 --- a/dist/api/anthropic-messages.js
 +++ b/dist/api/anthropic-messages.js
-@@ -462,7 +462,7 @@ async function* iterateAnthropicEvents(response, signal) {
+@@ -467,7 +467,7 @@ const SCHEMA_ENFORCEMENT_FAILED = "schema_enforcement_failed";
  export const stream = (model, context, options) => {
      const stream = new AssistantMessageEventStream();
      const compat = getAnthropicCompat(model);
@@ -11,7 +11,7 @@ index d17cd6fa26e15081af504c0d5670439609ff6578..ea59cbae00ff020222d9513edcd930c3
      const currentTools = getCurrentTools(normalizedContext.messages);
      (async () => {
          const output = {
-@@ -576,6 +576,8 @@ export const stream = (model, context, options) => {
+@@ -585,6 +585,8 @@ export const stream = (model, context, options) => {
                      });
                  }
              }
@@ -21,7 +21,7 @@ index d17cd6fa26e15081af504c0d5670439609ff6578..ea59cbae00ff020222d9513edcd930c3
              stream.push({ type: "start", partial: output });
              // Stream state per Anthropic block index, kept off the content blocks so it never reaches partials.
 diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
-index add29251fd9bef7ff0b15d151328905548f24f40..77a635560e35164184910de0459697836a0d3e41 100644
+index add2925..77a6355 100644
 --- a/dist/api/openai-completions.js
 +++ b/dist/api/openai-completions.js
 @@ -77,7 +77,7 @@ function resolveCacheRetention(cacheRetention, env) {
@@ -43,7 +43,7 @@ index add29251fd9bef7ff0b15d151328905548f24f40..77a635560e35164184910de045969783
                  ...(options?.signal ? { signal: options.signal } : {}),
                  ...(options?.timeoutMs !== undefined ? { timeout: options.timeoutMs } : {}),
 diff --git a/dist/api/openai-responses.js b/dist/api/openai-responses.js
-index 78abc6efa0de12a6d7beb304cd32d4e48ff09f69..e3d9c15cc79106c9bbac9ab8ac9c546035207f04 100644
+index 78abc6e..e3d9c15 100644
 --- a/dist/api/openai-responses.js
 +++ b/dist/api/openai-responses.js
 @@ -107,7 +107,7 @@ function getPromptCacheOptions(compat, cacheRetention) {

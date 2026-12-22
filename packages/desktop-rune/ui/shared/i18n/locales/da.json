@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Aktivitet",
         "longCall": "{minutes} min på ét trin",
+        "needYou": {
+          "one": "{count} har brug for dig",
+          "other": "{count} har brug for dig"
+        },
         "openActivity": "{label} — åbn aktivitet",
         "statusCanceled": "Stoppet",
         "statusDone": "Færdig",
         "statusError": "Kunne ikke fuldføres",
         "statusRunning": "Opgave i gang",
-        "statusWaiting": "Venter",
         "tasksInProgress": {
-          "one": "{count} opgave i gang",
-          "other": "{count} opgaver i gang"
-        },
-        "tasksPaused": {
-          "one": "{count} opgave sat på pause",
-          "other": "{count} opgaver sat på pause"
+          "one": "{count} arbejder",
+          "other": "{count} arbejder"
         }
       },
       "addMenu": {
@@ -1790,6 +1789,11 @@
       "geminiLogin": {
         "title": "Gemini er logget ud på denne computer",
         "description": "Log ind med Google fra kontomenuen, eller vælg en anden model."
+      },
+      "geminiVerify": {
+        "title": "Google vil have dig til at bekræfte din konto",
+        "description": "Gemini kan svare, når du har bekræftet din Google-konto i browseren. Send derefter din besked igen.",
+        "action": "Bekræft hos Google"
       },
       "providerUsageLimit": {
         "title": "Din modeludbyders grænse er nået",
@@ -5009,6 +5013,18 @@
         "restoreFailed": "Kunne ikke gendanne denne version"
       },
       "viewShare": {
+        "useTogether": "Brug sammen",
+        "useTogetherHint": "Alle ser og ændrer den samme",
+        "sendCopy": "Send en kopi",
+        "sendCopyHint": "De får deres egen, din forbliver, som den er",
+        "togetherRefused": "Ikke til denne app: den bruger dine filer eller din Stella",
+        "you": "Dig",
+        "owner": "Ejer",
+        "guest": "Gæst {n}",
+        "addName": "Tilføj dit navn",
+        "reconnecting": "Opretter forbindelse igen. Dine ændringer er gemt.",
+        "togetherEnded": "Denne app deles ikke længere",
+        "togetherFull": "Der er for mange her lige nu. Prøv igen senere.",
         "notSynced": "Denne visning er ikke nået til din konto endnu. Prøv igen om et øjeblik.",
         "madeWithStella": "Lavet med Stella",
         "openInStella": "Åbn i Stella",
@@ -5071,6 +5087,7 @@
         "workspace": "Arbejdsområde",
         "shrinkToWindow": "Formindsk til flydende vindue",
         "closeEsc": "Luk (Esc)",
+        "resizePanel": "Tilpas panelets størrelse",
         "saved": "Gemt",
         "saveFailed": "Kunne ikke gemme",
         "copied": "Kopieret",
@@ -5086,7 +5103,17 @@
         "nextPage": "Næste side",
         "pages": "Sider",
         "page": "Side {number}",
-        "pageDetail": "s. {page}"
+        "pageDetail": "s. {page}",
+        "find": "Find i PDF",
+        "fitWidth": "Tilpas til bredden",
+        "matches": "{current} af {total}",
+        "previousMatch": "Forrige match",
+        "nextMatch": "Næste match",
+        "locked": "Denne PDF er låst",
+        "password": "Adgangskode",
+        "wrongPassword": "Adgangskoden virkede ikke",
+        "pageFailed": "Siden kan ikke vises",
+        "reading": "{name}, side {page} af {total}"
       },
       "viewKit": {
         "trendFromTo": "Tendens fra {from} til {to}",
@@ -5197,6 +5224,23 @@
         "failed": "mislykkedes",
         "stopped": "stoppet"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} og {count} mere",
+          "other": "{name} og {count} mere"
+        },
+        "checksAt": "Tjekker igen kl. {time}",
+        "checksOn": "Tjekker igen {day} kl. {time}",
+        "checksSoon": "Tjekker snart igen",
+        "checksTomorrow": "Tjekker igen i morgen kl. {time}",
+        "needsAnswer": "Har brug for dit svar",
+        "needsDetails": "Har brug for oplysninger fra dig",
+        "runningCommand": "Kører en kommando",
+        "sleeping": "Sover",
+        "waitingForHelper": "Venter på sin hjælper",
+        "watchingFor": "Holder øje med {name}",
+        "working": "Arbejder"
+      },
       "taskFallback": "Opgave",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5211,10 +5255,10 @@
       "nothingInProgress": "Intet i gang lige nu",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Sat på pause · {computer} er slukket",
-        "computerOff": "Sat på pause · dens computer er slukket",
-        "usageLimit": "Sat på pause · forbrugsgrænsen er nået",
-        "signIn": "Sat på pause · kræver login"
+        "computerOffNamed": "{computer} er slukket",
+        "computerOff": "Dens computer er slukket",
+        "usageLimit": "Forbrugsgrænsen er nået",
+        "signIn": "Kræver login"
       }
     },
     "notifications": {
@@ -7013,6 +7057,8 @@
       "stoppingAHelper": "Stopper en hjælper",
       "lookingAtStella": "Kigger på Stella",
       "waitingForYou": "Venter på dig",
+      "askingAQuestion": "Stiller et spørgsmål",
+      "askingForDetails": "Beder om oplysninger",
       "fillingInASavedValue": "Udfylder en gemt værdi",
       "movingToAnotherComputer": "Flytter til en anden computer",
       "findingATool": "Finder et værktøj",

@@ -42,7 +42,7 @@ import { ChipPreview, useHoverPreview } from "./HoverPreview";
 import { ChatTextColor, useChatSurfaceLook } from "./chat-text";
 import { ReplyBody } from "./ReplyBody";
 import { INLINE_VIEW_REPORT_WINDOW_MS, reportInlineViewFailure, reportsInlineViewFailures } from "./inline-view-reports";
-import { hasInlineBlocks, hasInlineViews, hasResultCards, inlineViewsAsText, splitInlineViews, stripInlineViews } from "./inline-views";
+import { hasDrawnParts, hasInlineBlocks, hasInlineViews, hasResultCards, inlineViewsAsText, splitReply, stripInlineViews } from "./inline-views";
 import { MessageActions } from "./MessageActions";
 import { USER_MESSAGE_TOGGLE_H, UserMessageBody, UserMessageMeasure, type UserMessageSize } from "./UserMessageBody";
 import { dictationTextLook, useVoiceMorph, VoiceFailedMark, VoicePlaceholder } from "./VoiceSendBubble";
@@ -729,7 +729,7 @@ export const AssistantMessageRow = memo(
       if (!hasCloudReplyFile) return replyFiles;
       const inlineDrivePaths = new Set(
         hasText
-          ? splitInlineViews(bodyText).flatMap((segment) =>
+          ? splitReply(bodyText).flatMap((segment) =>
               segment.kind === "markdown" && !shouldUseBoundedMarkdownPlaintext(segment.text.length) ? extractDriveTextLinkPaths(segment.text) : [],
             )
           : [],
@@ -763,16 +763,17 @@ export const AssistantMessageRow = memo(
       [reportsFailures, failureKey],
     );
     const hasBody = !row.reminder && bodyText.trim().length > 0 && blankText !== bodyText;
-    const blocks = hasBody && hasInlineBlocks(bodyText);
-    const prose = blocks ? stripInlineViews(bodyText) : bodyText;
+    const blocks = useMemo(() => hasBody && hasInlineBlocks(bodyText), [hasBody, bodyText]);
+    const drawnViews = useMemo(() => blocks && (hasInlineViews(bodyText) || hasDrawnParts(bodyText)), [blocks, bodyText]);
+    const prose = useMemo(() => (blocks ? stripInlineViews(bodyText) : bodyText), [blocks, bodyText]);
     // Drawn things and tables use the chat column's full width; plain text keeps hugging, and so does a reply that is only
     // something small (a couple of buttons, one figure) with at most a short line beside it.
     const [smallOnly, setSmallOnly] = useState(false);
     const small = smallOnly && prose.trim().length <= SMALL_REPLY_TEXT;
     // Result lists use the column's width; a booking alone is a ticket of its own width.
-    const resultList = useMemo(() => blocks && hasResultCards(bodyText) && splitInlineViews(bodyText).some((segment) => segment.kind === "results" && segment.card !== null && segment.card.kind !== "booking"), [blocks, bodyText]);
-    const wide = (blocks && ((hasInlineViews(bodyText) && !small) || resultList)) || (hasBody && tableWidth.hasTable);
-    const copyText = blocks ? inlineViewsAsText(text, () => "") : text;
+    const resultList = useMemo(() => blocks && hasResultCards(bodyText) && splitReply(bodyText).some((segment) => segment.kind === "results" && segment.card !== null && segment.card.kind !== "booking"), [blocks, bodyText]);
+    const wide = (blocks && ((drawnViews && !small) || resultList)) || (hasBody && tableWidth.hasTable);
+    const copyText = useMemo(() => (blocks ? inlineViewsAsText(text, () => "") : text), [blocks, text]);
     const inlineImages =
       row.inlineImagePayloads?.length
         ? row.inlineImagePayloads.filter(

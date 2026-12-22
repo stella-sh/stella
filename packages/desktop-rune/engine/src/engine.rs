@@ -28,6 +28,7 @@ pub struct WinSlot {
     pub size: Option<(f32, f32)>,
     pub size_reported: bool,
     pub resized_at: Option<std::time::Instant>,
+    pub split_drag_at: Option<std::time::Instant>,
     pub focused: bool,
     pub focus: Option<crate::swap_view::Seen>,
     pub typed: HashMap<u32, String>,

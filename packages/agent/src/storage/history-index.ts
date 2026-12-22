@@ -25,6 +25,7 @@ import {
   type OwnHistoryEngine,
   type OwnHistoryRow,
 } from "@stella/contracts/history-search";
+import { drawnPartsAsText } from "@stella/contracts/inline-views";
 import { historyEntryEffect, removedHistoryTargets, type HistoryEntriesAfter, type OwnHistoryIndex } from "../stella/own-history.ts";
 import { getAdditiveRuntime, HISTORY_ADDITIVE_SOURCE } from "./history-additive.ts";
 
@@ -133,7 +134,7 @@ const extractEntries = (entries: readonly EntryRecord[]): ExtractedEntry[] => {
     let text: string | undefined;
     let searchKind: HistorySearchKind | undefined;
     if (row.role !== "toolResult") {
-      const normalized = normalizeSpaces(historyMessageText(row.payload));
+      const normalized = normalizeSpaces(historyMessageText(row.payload, drawnPartsAsText));
       const kind = agentHistoryKind(row.role, normalized);
       if (kind && normalized) {
         text = normalized;
@@ -1088,7 +1089,7 @@ const addEntriesSync = (db: Database, entries: readonly EntryRecord[]): void => 
     if (isRemoved.get(row.seq)) return;
     insertRow.run(row.seq, row.kind, row.turnId, row.createdAtMs, row.role, JSON.stringify(row.payload));
     if (row.role === "toolResult") return;
-    const text = historyMessageText(row.payload).replace(/\s+/gu, " ").trim();
+    const text = historyMessageText(row.payload, drawnPartsAsText).replace(/\s+/gu, " ").trim();
     const kind = agentHistoryKind(row.role, text);
     if (!kind || !text) return;
     insertText.run(row.seq, text, row.turnId, kind, row.createdAtMs);
@@ -1695,7 +1696,7 @@ const buildFirstIndex = async (
           if (!row || removed.has(row.seq)) continue;
           insertRow.run(row.seq, row.kind, row.turnId, row.createdAtMs, row.role, JSON.stringify(row.payload));
           if (row.role === "toolResult") continue;
-          const normalized = normalizeSpaces(historyMessageText(row.payload));
+          const normalized = normalizeSpaces(historyMessageText(row.payload, drawnPartsAsText));
           const kind = agentHistoryKind(row.role, normalized);
           if (!kind || !normalized) continue;
           insertText.run(row.seq, normalized, row.turnId, kind, row.createdAtMs);

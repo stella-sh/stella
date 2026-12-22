@@ -1,12 +1,13 @@
 import { cloudViewLinks } from "../publish-cloud-files.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
-import type { CloudViewDataResponse, CloudViewLookupResponse, CloudViewRemoveResponse, CloudViewResponse, CloudViewShotResponse } from "@stella/executor-cloud/cloud-view-protocol";
+import type { CloudViewDataResponse, CloudViewLookupResponse, CloudViewRemoveResponse, CloudViewResponse, CloudViewSavedResponse, CloudViewShotResponse } from "@stella/executor-cloud/cloud-view-protocol";
 import { viewIndexId, type IndexedViewSource, type RemovedViewResult, type ViewIndexSetDataResult } from "@stella/contracts/backend/view-index";
 import { ownerGateStub } from "../rpc-release.js";
 import { renderCloudViewShot } from "../cloud-view-shot.js";
+import type { ViewSaved } from "@stella/contracts/backend/view-storage";
 import type { TurnRequest } from "./shared/types.js";
 
-const reply = (body: CloudViewResponse | CloudViewDataResponse | CloudViewLookupResponse | CloudViewRemoveResponse | CloudViewShotResponse) => Response.json(body, { headers: { "cache-control": "no-store" } });
+const reply = (body: CloudViewResponse | CloudViewDataResponse | CloudViewLookupResponse | CloudViewRemoveResponse | CloudViewSavedResponse | CloudViewShotResponse) => Response.json(body, { headers: { "cache-control": "no-store" } });
 
 export const serveAgentViewRequest = async (
   env: Pick<Cloudflare.Env, "OWNER_GATES"> & Partial<Pick<Cloudflare.Env, "BROWSER_GATEWAY">> & { CANVAS_SHARE_BASE_URL?: string },
@@ -49,7 +50,16 @@ export const serveAgentViewRequest = async (
     if (!removed.ok) return reply({ ok: false, error: removed.error.message });
     return reply({ ok: true, removed: removed.value });
   }
-  const source = typeof body.source === "string" ? body.source : "";
+  if (body.saved === true) {
+    if (typeof body.slug !== "string" || !body.slug) return reply({ ok: false, error: "saved needs a slug." });
+    const saved = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
+      name: "viewStorage.saved",
+      args: { conversationId, slug: body.slug, ...(body.changes !== undefined ? { changes: body.changes } : {}) },
+      ownerGeneration: turn.ownerGeneration,
+    })) as RpcResponse<ViewSaved>;
+    if (!saved.ok) return reply({ ok: false, error: saved.error.message });
+    return reply({ ok: true, saved: saved.value });
+  }  const source = typeof body.source === "string" ? body.source : "";
   // A task sends the result of an edit, not an edit list. Do not register
   // references that were merely inherited from a previous or imported View.
   let prior: IndexedViewSource | null = null;

@@ -2251,7 +2251,7 @@ const __sv_main = (() => {
           const v = typeof next === "function" ? next(prev) : next;
           if (Object.is(v, prev)) return;
           storage[k] = v;
-          call("storage.set", [k, v]).catch(() => {});
+          call("storage.set", [k, v, prev]).catch(() => {});
           scheduleStorageKey(k);
         };
       } else {
@@ -2265,7 +2265,7 @@ const __sv_main = (() => {
       const v = typeof next === "function" ? next(prev) : next;
       if (Object.is(v, prev)) return;
       storage[k] = v;
-      call("storage.set", [k, v]).catch(() => {});
+      call("storage.set", [k, v, prev]).catch(() => {});
       scheduleStorageKey(k);
     };
     return [value, set];
@@ -2443,9 +2443,10 @@ const __sv_main = (() => {
       },
       set: (key, value) => {
         const k = String(key);
+        const prev = storage[k];
         storage[k] = value;
         scheduleStorageKey(k);
-        return call("storage.set", [k, value]);
+        return call("storage.set", [k, value, prev]);
       },
       remove: (key) => {
         const k = String(key);

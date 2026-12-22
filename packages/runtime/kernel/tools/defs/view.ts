@@ -12,7 +12,7 @@ import { linkViewFiles, type ViewFilePublisher } from "./view-files.js";
 import { htmlCanvasSlug } from "./html-def.js";
 import { htmlViewProblems, isHtmlViewSource } from "@stella/views/html-view";
 import { checkViewHelper, readViewHelper, tryViewHelper, viewHelperExists, viewHelperOf, writeViewHelper, type ViewHelperArgs } from "./view-helper.js";
-import { VIEW_TOOL_DESCRIPTION, VIEW_TOOL_NAME, VIEW_TOOL_PARAMETERS, removeViewError, removedViewText } from "./view-def.js";
+import { VIEW_TOOL_DESCRIPTION, VIEW_TOOL_NAME, VIEW_TOOL_PARAMETERS, removeViewError, removedViewText, viewSavedValues, type ViewSavedCall } from "./view-def.js";
 import { keepViewShot, shootViewHere, viewShotImage, viewShotText, withViewShot, type ViewShotOutcome } from "./view-shot.js";
 
 export type PublishedView = {
@@ -49,6 +49,7 @@ export type ViewToolOptions = {
   setKind?: ViewKindSetter;
   setData?: ViewDataSetter;
   remove?: ViewRemover;
+  saved?: ViewSavedCall;
   statusWaitMs?: number;
   conversationId?: string;
   shoot?: ViewShooter;
@@ -192,6 +193,23 @@ export const cloudSessionViewRemover =
     }
   };
 
+export const cloudSessionViewSaved =
+  (getCloudBackendAuth: () => { baseUrl: string; authToken: string } | null): ViewSavedCall =>
+  async (args) => {
+    const auth = getCloudBackendAuth();
+    if (!auth) throw new Error("this computer isn't signed in to Stella Cloud");
+    const client = new BackendClient({
+      baseUrl: auth.baseUrl,
+      getToken: async () => getCloudBackendAuth()?.authToken ?? auth.authToken,
+      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(INDEX_TIMEOUT_MS) }),
+    });
+    try {
+      return await client.call("viewStorage.saved", args);
+    } finally {
+      client.dispose();
+    }
+  };
+
 export const cloudSessionViewLookup =
   (getCloudBackendAuth: () => { baseUrl: string; authToken: string } | null): ViewLookup =>
   async (conversationId, slug) => {
@@ -235,7 +253,7 @@ async function findView(filePath: string, conversationId: string, slug: string, 
       ...(indexed.data !== undefined ? { data: indexed.data } : local?.data !== undefined ? { data: local.data } : {}),
     };
   }
-  return local ? { title: "", ...local } : null;
+  return local ? { title: indexed?.title ?? "", ...local } : null;
 }
 
 const MAX_DATA_BYTES = 1024 * 1024;
@@ -329,6 +347,10 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
       let carried = false;
       let moved = "";
       if (args.remove === true) return await removeView(options.remove, context.conversationId ?? "", slugArg);
+      if (args.saved !== undefined && args.saved !== false) {
+        if (!slugArg) return { error: "slug is required with saved." };
+        return await viewSavedValues(options.saved, context.conversationId ?? "", htmlCanvasSlug(slugArg, slugArg), args.saved);
+      }
       if (args.read === true) {
         if (!slugArg) return { error: "slug is required with read." };
         const slug = htmlCanvasSlug(slugArg, slugArg);

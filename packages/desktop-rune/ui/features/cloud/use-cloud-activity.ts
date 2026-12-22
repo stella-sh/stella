@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ledgerThreadTaskStatus } from "@stella/contracts/agent-ledger";
 import { agentThreadPause } from "@stella/contracts/agent-pause";
 import type { DeviceDestination } from "@stella/contracts/turn-plane/placement";
-import { resultWaitingFor } from "@stella/contracts/agent-waiting";
+import { resultWaitingFor, resultWakers } from "@stella/contracts/agent-waiting";
 import { CONVERSATION_AGENT_THREADS_MAX } from "@stella/contracts/backend/agent-threads";
 import { isPlacementThreadId, placementAliases } from "@stella/contracts/placement-thread-id";
 import {
@@ -47,7 +47,12 @@ export const cloudThreadToTask = (
   const status = ledgerThreadTaskStatus(thread.status);
   const report = cloudThreadReport(thread);
   const waitingFor =
-    thread.status === "waiting" ? resultWaitingFor(thread.resultJson) ?? translateNow("cloudActivity.aMessage") : undefined;
+    thread.status === "waiting"
+      ? resultWaitingFor(thread.resultJson) ?? translateNow("cloudActivity.aMessage")
+      : thread.status === "running"
+        ? thread.waitingFor
+        : undefined;
+  const wakers = thread.status === "waiting" ? resultWakers(thread.resultJson) : waitingFor ? thread.wakers : undefined;
   const paused = agentThreadPause(thread, devices);
   return {
     id: thread.threadId,
@@ -56,7 +61,7 @@ export const cloudThreadToTask = (
     ...(thread.parentThreadId ? { parentAgentId: thread.parentThreadId } : {}),
     source: "stella",
     status,
-    ...(waitingFor ? { waitingFor, statusText: translateNow("app.chat.activity.waitingFor", { name: waitingFor }) } : {}),
+    ...(waitingFor ? { waitingFor, ...(wakers?.length ? { wakers } : {}) } : {}),
     ...(thread.status === "waiting_for_helpers" ? { waitingForHelpers: true } : {}),
     ...(paused ? { paused } : {}),
     startedAtMs: thread.createdAt,
@@ -287,13 +292,15 @@ export const mergeCloudConversationTasks = (
   const merged = canonical.map((task) => {
     const overlay = operationalById.get(task.id);
     if (!overlay || task.status !== "running") return task;
-    const waitingFor = task.waitingFor ?? overlay.waitingFor;
+    const waits = task.waitingFor ? task : overlay;
+    const { waitingFor, wakers } = waits;
     const paused = task.paused ?? overlay.paused;
     return {
       ...task,
       ...(paused ? { paused } : {}),
+      ...(!waitingFor && overlay.helperAtWork ? { helperAtWork: overlay.helperAtWork } : {}),
       ...(overlay.statusText ? { statusText: overlay.statusText } : {}),
-      ...(waitingFor ? { waitingFor, statusText: translateNow("app.chat.activity.waitingFor", { name: waitingFor }) } : {}),
+      ...(waitingFor ? { waitingFor, ...(wakers ? { wakers } : {}) } : {}),
       ...(!waitingFor && !paused && overlay.longCall ? { longCall: overlay.longCall } : {}),
       ...(overlay.reasoningText
         ? { reasoningText: overlay.reasoningText }

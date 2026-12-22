@@ -15,6 +15,7 @@ import {
 } from "../native-state-checkpoint.js";
 import { readThreadHistory, ThreadTranscriptError } from "../thread-transcript.js";
 import { answerOwnHistory, withoutThinking, type OwnHistoryRow } from "@stella/contracts/history-search";
+import { drawnPartsAsText } from "@stella/contracts/inline-views";
 
 const THREAD_HISTORY_QUERY_ROWS = 100_000;
 import type { ThreadMessageInput } from "../thread-transcript.js";
@@ -1059,7 +1060,7 @@ const serveThreadHistoryRequest = (sql: SqlStorage, body: Record<string, unknown
         },
       ];
     });
-    return Response.json({ ok: true, result: answerOwnHistory(rows, args) }, { headers });
+    return Response.json({ ok: true, result: answerOwnHistory(rows, args, drawnPartsAsText) }, { headers });
   } catch (error) {
     return Response.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, { headers });
   }

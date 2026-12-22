@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, type MutableRefObject, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import type { StellaCharacterShape, StellaCharacterState } from "@/ui/stella-character/rig-model";
 import { MarkDirector } from "./stella-mark/director";
 import type { MarkNode, MarkScene } from "./stella-mark/scene";
@@ -14,6 +14,8 @@ export type StellaCharacterProps = {
   eyeColor?: string;
   glow?: boolean;
   paused?: boolean;
+  /** Show a still of the mark on its first frame, until its animated drawings are in. */
+  stillFirst?: boolean;
   followPointer?: boolean;
   handleRef?: MutableRefObject<StellaMarkHandle | null>;
 };
@@ -96,10 +98,11 @@ function renderNode(node: Drawable, hidden: boolean, onDrawn: (() => void) | und
  * With an engine that says when a drawing is in (`vector-drawn`), the new elements mount hidden under the ones on
  * screen and take over in one commit once every one of them is drawn. Elements both scenes share stay as they are.
  */
-function useDrawnSwap(scene: MarkScene): ReactNode[] {
+function useDrawnSwap(scene: MarkScene, first: (() => MarkScene) | null): ReactNode[] {
   const wanted = useMemo(() => drawables(scene), [scene]);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
-  const shown = useRef<Drawable[]>([]);
+  const [opening] = useState(() => (first ? drawables(first()) : []));
+  const shown = useRef<Drawable[]>(opening);
   const drawn = useRef(new Set<string>());
   const handlers = useRef(new Map<string, () => void>());
   const heldSince = useRef<number | null>(null);
@@ -147,7 +150,7 @@ function useDrawnSwap(scene: MarkScene): ReactNode[] {
   return out;
 }
 
-export const StellaCharacter = memo(function StellaCharacter({ size, state = "idle", shape = "star", ink = "aurora", eyeColor, glow = false, paused = false, handleRef }: StellaCharacterProps) {
+export const StellaCharacter = memo(function StellaCharacter({ size, state = "idle", shape = "star", ink = "aurora", eyeColor, glow = false, paused = false, stillFirst = false, handleRef }: StellaCharacterProps) {
   const t = useTokens();
   const px = size ?? 22;
   const eye = resolveVar(eyeColor ?? "var(--stella-mark-bg, #101014)", t.vars);
@@ -208,7 +211,7 @@ export const StellaCharacter = memo(function StellaCharacter({ size, state = "id
     };
   }, [director, handleRef]);
 
-  const drawings = useDrawnSwap(director.scene);
+  const drawings = useDrawnSwap(director.scene, stillFirst ? () => director.still() : null);
   return (
     <box w={px} h={px} shrink={false} inert instant>
       {drawings}

@@ -3,13 +3,15 @@ import { flushSync } from "react-dom";
 import { type DisplayTabPayload, normalizeDisplayPayload } from "@stella/contracts/desktop/display-payload";
 import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
 import { DRIVE_TRASH_RETENTION_DAYS } from "@stella/contracts/backend/drive";
+import { htmlViewBundle } from "@stella/views/html-view";
 import { isViewPath } from "@stella/views/paths";
+import { readIndexedViewAlias } from "../../views/view-drive-access";
 import { ViewKindMenuItem } from "../../apps/ViewKindMenuItem";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useChatComposer } from "@/context/use-chat-runtime";
 import { getComposerAppSelections } from "@/features/chat/composer-context";
 import { detachedWindows } from "../../features/workspace-display/detached-windows";
-import { DOCKED, fileViewer, isExclusiveStageSection, useFileViewerActive, useFileViewerOpen, VIEWER_SELECTION_SURFACE, type FileViewerMode, type FileViewerRect, type ViewerSurface } from "@/features/workspace-display/file-viewer-store";
+import { DOCKED, fileViewer, isExclusiveStageSection, useFileViewerActive, useFileViewerOpen, useFileViewerStageOpen, VIEWER_SELECTION_SURFACE, type FileViewerMode, type FileViewerRect, type ViewerSurface } from "@/features/workspace-display/file-viewer-store";
 import { useViewerItem, viewerItems, type ViewerNav } from "@/features/workspace-display/viewer-items";
 import { useTabStageVisible } from "@/features/workspace-display/tab-stage-visible";
 import { addAgentDisplayPayload, openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
@@ -43,9 +45,12 @@ import { DeferredDisplayContent } from "../sidebar-sections/DeferredDisplayConte
 import { ViewerStrip } from "./ViewerStrip";
 import { stepViewer } from "./sibling-nav";
 import { viewerTear } from "./viewer-drag";
+import { notEmptySpace, toggleFromEmptySpace } from "../dock/empty-space";
 import { minimizedTray, sectionItemId, useMinimizedTray } from "../dock/minimized-tray-store";
 import { chromeGlass, GlassSheen } from "../glass";
-import { CHAT_FULL_W, getPage, reportPage, type PageState } from "./page-state";
+import { getPage, reportPage, usePageValue, type PageState } from "./page-state";
+import { paneWidth, useSplit } from "./side-split";
+import { SplitHandle } from "./SplitHandle";
 import { ObjectFrameContext, ObjectSizeContext, useObjectSize } from "./object-size";
 import { useIndexedViews, viewKindOf } from "../../apps/view-kind";
 import { useCatalogLaunch } from "../catalog/catalog-launch";
@@ -58,10 +63,10 @@ export interface WorkspaceStageHandle {
   close(): void;
 }
 
-const OBJECT_X = 30;
 const OBJECT_PILL_H = 40;
 const OBJECT_PILL_GAP = 12;
 const OBJECT_PILL_ROOM_W = 720;
+const CLOSE_GAP = 8;
 const OBJECT_RADIUS = 12;
 const STAGE_RADIUS = 14;
 const WIDE_VIEWER = 760;
@@ -112,7 +117,7 @@ function TabStage({ visible, activeTab }: { visible: boolean; activeTab: Sidebar
   const rect = appFrame.rect;
   const edgeless = appFrame.full;
   const appPageKey = JSON.stringify(appFrame.page);
-  useEffect(() => {
+  useLayoutEffect(() => {
     reportPage("stage", visible ? appFrame.page : null);
     // appFrame.page is new each render; its key says when it changed.
   }, [visible, appPageKey]);
@@ -137,6 +142,7 @@ function TabStage({ visible, activeTab }: { visible: boolean; activeTab: Sidebar
         hidden={hidden}
         inert={!visible}
         label={visible ? undefined : ""}
+        onContextMenu={notEmptySpace}
       >
         <col id="workspace-stage-body" grow={1} minH={0} minW={0} clip={edgeless ? 0 : STAGE_RADIUS - 1} pt={4}>
           <TopInsetContext.Provider value={0}>
@@ -300,7 +306,7 @@ function ViewerActionButtons({ item, a, onDetach, menuSide = "bottom", pulled = 
       {pulled && a.actions?.copy ? (
         <IconButton noWindowDrag id={`${idBase}-pill-copy`} label={a.actions.copyLabel ?? t("contextMenu.copy")} onPress={() => void a.copyBody()} icon={withStroke(Icons.stella.Copy, 1.75)} />
       ) : null}
-      {a.shareMenuTarget ? <ShareMenu key={item.id} id={`${idBase}-share`} target={a.shareMenuTarget} controlRef={a.shareControl} /> : null}
+      {a.shareMenuTarget ? <ShareMenu key={item.id} id={`${idBase}-share`} target={a.shareMenuTarget} controlRef={a.shareControl} onAppLinks={() => a.setLinksOpen(true)} /> : null}
       {a.viewPath ? (
         <ViewHistoryButton filePath={a.viewPath} scope={idBase} renderTrigger={(p) => <IconButton noWindowDrag id={p.id} label={p.label} onPress={p.toggle} active={p.active} icon={withStroke(Icons.stella.History, 1.75)} />} />
       ) : a.canSave ? (
@@ -427,120 +433,122 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
   );
 }
 
-/**
- * The file as the object itself: one round X on its top-right corner and a glass pill of its real actions under it.
- * No title, window, minimize, expand or pop-out. An App gets the same pill with its close (and full screen) in it.
- */
-function ObjectChrome({ item, rect, onClose, nav, closeInPill = false, full, onToggleFull, onMove }: { item: DisplayTab; rect: FileViewerRect; onClose: () => void; nav: ViewerNav | null; closeInPill?: boolean; full?: boolean; onToggleFull?: () => void; onMove?: (d: DragEvent) => void }) {
+/** Closes whatever is open beside or over the chat: the same round button for all of it, to the right of its pill. */
+function CloseCircle({ id, onClose }: { id: string; onClose: () => void }) {
+  const t = useT();
+  const tk = useTokens();
+  const glass = chromeGlass(tk).controls;
+  return (
+    <box
+      id={id}
+      role="button"
+      label={t("common.close")}
+      title={t("shell.display.viewer.closeEsc")}
+      focusable
+      noWindowDrag
+      w={OBJECT_PILL_H}
+      h={OBJECT_PILL_H}
+      shrink={false}
+      radius={OBJECT_PILL_H / 2}
+      center
+      fx={glass.fx}
+      fill={glass.fill}
+      border={glass.border}
+      shadows={glass.shadows}
+      hover={mixOklch(tk.c.foreground, 10, glass.fill ?? "transparent")}
+      focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: OBJECT_PILL_H / 2 }}
+      onPress={onClose}
+      onContextMenu={notEmptySpace}
+    >
+      <GlassSheen radius={OBJECT_PILL_H / 2} />
+      <Icon icon={withStroke(Icons.stella.X, 2)} size={16} color={tk.c.textStrong} />
+    </box>
+  );
+}
+
+const ObjectChromePill = memo(function ObjectChromePill({ item, onClose, nav, full, onToggleFull, onMove }: { item: DisplayTab; onClose: () => void; nav: ViewerNav | null; full?: boolean; onToggleFull?: () => void; onMove?: (d: DragEvent) => void }) {
   const t = useT();
   const tk = useTokens();
   const glass = chromeGlass(tk).controls;
   const a = useViewerActions(item, { placement: "float", onClose });
-  // Filling Stella, the pill is all that stays: over the App's lower edge.
-  const pillTop = full ? rect.y + rect.height - OBJECT_PILL_H - 16 : rect.y + rect.height + OBJECT_PILL_GAP;
-  const centre = rect.x + rect.width / 2;
   const siblings = useViewerSiblings(item.id, item.kind);
   const count = siblings.index >= 0 && siblings.items.length > 1 ? `${siblings.index + 1} / ${siblings.items.length}` : null;
   return (
     <>
-      {closeInPill ? null : (
-      <box
-        id="file-object-close"
-        role="button"
-        label={t("common.close")}
-        title={t("shell.display.viewer.closeEsc")}
-        focusable
-        noWindowDrag
-        absolute={{ left: Math.round(rect.x + rect.width - OBJECT_X / 2 - 2), top: Math.round(rect.y - OBJECT_X / 2 + 2) }}
-        w={OBJECT_X}
-        h={OBJECT_X}
-        radius={OBJECT_X / 2}
-        center
+      <row
+        id="file-object-pill"
+        role="toolbar"
+        label={item.title}
+        h={OBJECT_PILL_H}
+        px={5}
+        gap={2}
+        align="center"
+        radius={OBJECT_PILL_H / 2}
         fx={glass.fx}
         fill={glass.fill}
         border={glass.border}
         shadows={glass.shadows}
-        hover={mixOklch(tk.c.foreground, 10, glass.fill ?? "transparent")}
-        hoverGroup
-        focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: OBJECT_X / 2 }}
-        motion={{ dur: 0.22 }}
-        instant
-        onPress={onClose}
+        noWindowDrag
+        // Over the chat, a drag on the pill carries the object with it; a click on a control is still that control.
+        onDrag={onMove}
+        onContextMenu={notEmptySpace}
       >
-        <GlassSheen radius={OBJECT_X / 2} />
-        <Icon icon={withStroke(Icons.stella.X, 2)} size={14} color={tk.c.textStrong} />
-      </box>
-      )}
-      <row absolute={{ left: Math.round(centre - OBJECT_PILL_ROOM_W / 2), top: Math.round(pillTop) }} w={OBJECT_PILL_ROOM_W} h={OBJECT_PILL_H} justify="center" motion={{ dur: 0.22 }}
-        instant>
-        <row
-          id="file-object-pill"
-          role="toolbar"
-          label={item.title}
-          h={OBJECT_PILL_H}
-          px={5}
-          gap={2}
-          align="center"
-          radius={OBJECT_PILL_H / 2}
-          fx={glass.fx}
-          fill={glass.fill}
-          border={glass.border}
-          shadows={glass.shadows}
-          noWindowDrag
-          // Over the chat, a drag on the pill carries the object with it; a click on a control is still that control.
-          onDrag={onMove}
-        >
-          <ButtonDragCarry.Provider value={onMove}>
-          <GlassSheen radius={OBJECT_PILL_H / 2} />
-          {nav ? (
-            <>
-              <IconButton noWindowDrag id="file-object-previous" label={nav.previousLabel} disabled={!nav.canPrevious} onPress={nav.previous} icon={withStroke(Icons.stella.ChevronLeft, 2)} />
-              {count ? (
-                <text {...look(fontSize.xs, 500)} color={tk.c.textWeak} nowrap px={2}>
-                  {count}
-                </text>
-              ) : null}
-              <IconButton noWindowDrag id="file-object-next" label={nav.nextLabel} disabled={!nav.canNext} onPress={nav.next} icon={withStroke(Icons.stella.ChevronRight, 2)} />
-              <box w={1} h={16} mx={4} fill={tk.c.borderWeak} />
-            </>
-          ) : null}
-          <ViewerActionButtons item={item} a={a} onDetach={null} menuSide="top" pulled />
-          {/* An App's corner is its own (a game's, a toolbar's): its close sits in the pill instead. */}
-          {onToggleFull ? (
-            <IconButton noWindowDrag id="file-object-fullscreen" label={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} title={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} onPress={onToggleFull} active={full} icon={full ? MinimizeIcon : withStroke(Icons.stella.Maximize2, 1.75)} />
-          ) : null}
-          {closeInPill ? (
-            <>
-              <box w={1} h={16} mx={4} fill={tk.c.borderWeak} />
-              <IconButton noWindowDrag id="file-object-close" label={t("common.close")} title={t("shell.display.viewer.closeEsc")} onPress={onClose} icon={withStroke(Icons.stella.X, 2)} />
-            </>
-          ) : null}
-          {a.status ? (
-            <text {...look(fontSize.xs, 400)} color={tk.c.textWeak} nowrap pl={4} pr={8} role="status" enter="fade">
-              {a.status}
-            </text>
-          ) : null}
-          </ButtonDragCarry.Provider>
-        </row>
+        <ButtonDragCarry.Provider value={onMove}>
+        <GlassSheen radius={OBJECT_PILL_H / 2} />
+        {nav ? (
+          <>
+            <IconButton noWindowDrag id="file-object-previous" label={nav.previousLabel} disabled={!nav.canPrevious} onPress={nav.previous} icon={withStroke(Icons.stella.ChevronLeft, 2)} />
+            {count ? (
+              <text {...look(fontSize.xs, 500)} color={tk.c.textWeak} nowrap px={2}>
+                {count}
+              </text>
+            ) : null}
+            <IconButton noWindowDrag id="file-object-next" label={nav.nextLabel} disabled={!nav.canNext} onPress={nav.next} icon={withStroke(Icons.stella.ChevronRight, 2)} />
+            <box w={1} h={16} mx={4} fill={tk.c.borderWeak} />
+          </>
+        ) : null}
+        <ViewerActionButtons item={item} a={a} onDetach={null} menuSide="top" pulled />
+        {onToggleFull ? (
+          <IconButton noWindowDrag id="file-object-fullscreen" label={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} title={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} onPress={onToggleFull} active={full} icon={full ? MinimizeIcon : withStroke(Icons.stella.Maximize2, 1.75)} />
+        ) : null}
+        {a.status ? (
+          <text {...look(fontSize.xs, 400)} color={tk.c.textWeak} nowrap pl={4} pr={8} role="status" enter="fade">
+            {a.status}
+          </text>
+        ) : null}
+        </ButtonDragCarry.Provider>
       </row>
+      <CloseCircle id="file-object-close" onClose={onClose} />
     </>
   );
+});
+
+/** The file as the object itself: a glass pill of its real actions under it, and its close. No title, window, minimize, expand or pop-out. */
+function ObjectChrome({ item, rect, onClose, nav, full, onToggleFull, onMove }: { item: DisplayTab; rect: FileViewerRect; onClose: () => void; nav: ViewerNav | null; full?: boolean; onToggleFull?: () => void; onMove?: (d: DragEvent) => void }) {
+  // Filling Stella, the pill is all that stays: over the App's lower edge.
+  const pillTop = full ? rect.y + rect.height - OBJECT_PILL_H - 16 : rect.y + rect.height + OBJECT_PILL_GAP;
+  const centre = rect.x + rect.width / 2;
+  return (
+    <row absolute={{ left: Math.round(centre - OBJECT_PILL_ROOM_W / 2), top: Math.round(pillTop) }} w={OBJECT_PILL_ROOM_W} h={OBJECT_PILL_H} gap={CLOSE_GAP} justify="center" motion={{ dur: 0.22 }}
+      instant>
+      <ObjectChromePill item={item} onClose={onClose} nav={nav} full={full} onToggleFull={onToggleFull} onMove={onMove} />
+    </row>
+  );
 }
-/** The pill under a place (Music, Files and the like): it has no file actions, only its close. */
+/** The pill under a place (Music, Files and the like): it has no file actions, only full screen. */
 function PlacePill({ rect, full, onToggleFull, onMove, onClose }: { rect: FileViewerRect; full: boolean; onToggleFull: () => void; onMove?: (d: DragEvent) => void; onClose: () => void }) {
   const t = useT();
   const tk = useTokens();
   const glass = chromeGlass(tk).controls;
   return (
-    <row absolute={{ left: Math.round(rect.x), top: Math.round(full ? rect.y + rect.height - OBJECT_PILL_H - 16 : rect.y + rect.height + OBJECT_PILL_GAP) }} w={Math.round(rect.width)} h={OBJECT_PILL_H} justify="center">
-      <row id="place-pill" role="toolbar" h={OBJECT_PILL_H} px={5} gap={2} align="center" radius={OBJECT_PILL_H / 2} fx={glass.fx} fill={glass.fill} border={glass.border} shadows={glass.shadows} noWindowDrag onDrag={onMove}>
+    <row absolute={{ left: Math.round(rect.x), top: Math.round(full ? rect.y + rect.height - OBJECT_PILL_H - 16 : rect.y + rect.height + OBJECT_PILL_GAP) }} w={Math.round(rect.width)} h={OBJECT_PILL_H} gap={CLOSE_GAP} justify="center">
+      <row id="place-pill" role="toolbar" minW={OBJECT_PILL_H} h={OBJECT_PILL_H} justify="center" px={5} gap={2} align="center" radius={OBJECT_PILL_H / 2} fx={glass.fx} fill={glass.fill} border={glass.border} shadows={glass.shadows} noWindowDrag onDrag={onMove} onContextMenu={notEmptySpace}>
         <ButtonDragCarry.Provider value={onMove}>
         <GlassSheen radius={OBJECT_PILL_H / 2} />
         <IconButton noWindowDrag id="place-fullscreen" label={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} title={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} onPress={onToggleFull} active={full} icon={full ? MinimizeIcon : withStroke(Icons.stella.Maximize2, 1.75)} />
-        <box w={1} h={16} mx={4} fill={tk.c.borderWeak} />
-        <IconButton noWindowDrag id="place-close" label={t("common.close")} title={t("shell.display.viewer.closeEsc")} onPress={onClose} icon={withStroke(Icons.stella.X, 2)} />
         </ButtonDragCarry.Provider>
       </row>
+      <CloseCircle id="place-close" onClose={onClose} />
     </row>
   );
 }
@@ -696,7 +704,9 @@ const noteStageBox = (r: { w: number; h: number }) => {
   stageBox = { w: r.w, h: r.h };
   for (const listener of stageBoxListeners) listener();
 };
-const useStageGeometry = (): Geometry => {
+/** `pane`: beside the chat, 0 when things open over it. `pull`: how far a drag has pushed it off to the right, at its minimum width. */
+type StageGeometry = Geometry & { pane: number; pull: number };
+const useStageGeometry = (): StageGeometry => {
   const geo = useGeometry();
   const box = useSyncExternalStore(
     (listener) => {
@@ -706,8 +716,39 @@ const useStageGeometry = (): Geometry => {
     () => stageBox,
     () => null,
   );
-  return useMemo(() => (box && box.w > 0 && box.h > 0 ? { ...geo, viewportWidth: box.w, viewportHeight: box.h, floor: Math.min(geo.floor, box.h) } : geo), [box, geo]);
+  const { chatW, pull } = useSplit();
+  return useMemo(() => {
+    const placed = box && box.w > 0 && box.h > 0 ? { ...geo, viewportWidth: box.w, viewportHeight: box.h, floor: Math.min(geo.floor, box.h) } : geo;
+    const pane = paneWidth(placed.viewportWidth, chatW);
+    return { ...placed, pane, pull: pane > 0 ? pull : 0 };
+  }, [box, chatW, geo, pull]);
 };
+
+/** What the pane takes of the window's right. The chat ends here: read from the split itself, so both sides move in one commit. */
+export const useSidePane = (): { width: number; chatW: number | null } => {
+  const geo = useStageGeometry();
+  const beside = usePageValue((p) => p.sidePane > 0);
+  const width = beside ? paneShown(geo) : 0;
+  return { width, chatW: width > 0 ? geo.viewportWidth - width : null };
+};
+
+/** What shows of the pane around whatever is open in it (above and below it, beside it, around its pill): empty space, like the chat's. */
+function PaneGround() {
+  const geo = useStageGeometry();
+  const beside = usePageValue((p) => p.sidePane > 0);
+  if (!beside || geo.pane === 0) return null;
+  return <box id="side-pane-ground" enter="none" exit="none" instant absolute={{ left: geo.viewportWidth - geo.pane + geo.pull, top: 0, right: 0, bottom: 0 }} onContextMenu={toggleFromEmptySpace} />;
+}
+
+/** The edge of whatever is beside the chat: the one place its width is set, the same for Apps, places, files and Views. */
+function StageSplit() {
+  const geo = useStageGeometry();
+  const beside = usePageValue((p) => p.sidePane > 0);
+  if (!beside || geo.pane === 0) return null;
+  const frame = hybridFrame(geo, true);
+  return <SplitHandle windowW={geo.viewportWidth} edge={frame.x - 3} top={frame.y} height={frame.height} />;
+}
+
 const StageMeasure = () => <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} inert a11yHidden onLayout={noteStageBox} />;
 
 /** Whether a viewer item is one of the account's Apps (its index entry says so, or it is the App this install came with). */
@@ -729,26 +770,18 @@ const PILL_ROOM = OBJECT_PILL_GAP + OBJECT_PILL_H + 6;
 const MEDIA_FRAMELESS: ReadonlySet<DisplayTab["kind"]> = new Set(["image", "video"]);
 
 /* Apps, places, files and Views: beside the chat while the window has room for both, else over it. */
-const HYBRID_PANE_MIN = 420;
 const HYBRID_INSET = 16;
 
-/**
- * pane beside the chat: everything the window has past the chat's full width, once that is enough to use.
- * 0 = no room without narrowing the chat's bubbles, so things open over it instead.
- */
-const hybridPane = (geo: Geometry): number => {
-  const pane = Math.floor(geo.viewportWidth - CHAT_FULL_W);
-  return pane >= HYBRID_PANE_MIN ? pane : 0;
-};
+/** What the pane takes from the chat. Pushed all the way out it still counts as open, so its edge stays in the hand. */
+const paneShown = (geo: StageGeometry): number => (geo.pane > 0 ? Math.max(1, geo.pane - geo.pull) : 0);
 
 /** frame for an App, a place or a View: that pane, or everything above the composer. `pill` keeps room under it for the action pill. */
-const hybridFrame = (geo: Geometry, pill: boolean): FileViewerRect => {
-  const pane = hybridPane(geo);
+const hybridFrame = (geo: StageGeometry, pill: boolean): FileViewerRect => {
+  const { pane } = geo;
   const room = pill ? PILL_ROOM : 0;
   if (pane > 0) {
     const y = geo.topbar + 4;
-    // 24 on the right: room for a file's corner X.
-    return { x: geo.viewportWidth - pane + 4, y, width: pane - 4 - 24, height: Math.round(geo.viewportHeight - y - HYBRID_INSET - room) };
+    return { x: geo.viewportWidth - pane + 4 + geo.pull, y, width: pane - 4 - 24, height: Math.round(geo.viewportHeight - y - HYBRID_INSET - room) };
   }
   return { x: HYBRID_INSET, y: HYBRID_INSET, width: geo.viewportWidth - HYBRID_INSET * 2, height: Math.round(geo.floor - HYBRID_INSET - room) };
 };
@@ -814,13 +847,15 @@ type HybridAppFrame = {
   page: Partial<PageState>;
 };
 
+const toggleHybridAppFull = () => setHybridApp({ full: !hybridApp.full });
+
 /** App frame (Apps and places share it): beside the chat, floating over it, or filling Stella. */
-function useHybridAppFrame(geo: Geometry, idBase: string): HybridAppFrame {
+function useHybridAppFrame(geo: StageGeometry, idBase: string): HybridAppFrame {
   const state = useSyncExternalStore(subscribeHybridApp, readHybridApp, readHybridApp);
   const [live, setLive] = useState<FileViewerRect | null>(null);
   const gesture = useRef<FileViewerRect | null>(null);
   const full = state.full;
-  const pane = full ? 0 : hybridPane(geo);
+  const pane = full ? 0 : geo.pane;
   const bounds = hybridFrame(geo, true);
   const floating = !full && pane === 0;
   const rect: FileViewerRect = full
@@ -873,14 +908,14 @@ function useHybridAppFrame(geo: Geometry, idBase: string): HybridAppFrame {
     pane,
     floating,
     dragging: live !== null,
-    toggleFull: () => setHybridApp({ full: !hybridApp.full }),
+    toggleFull: toggleHybridAppFull,
     edges,
     onMove: floating ? onMove : undefined,
     page: full
       ? { active: true, app: true }
       : floating
         ? { active: true, app: true, overlay: true, clearTop: rect.y >= geo.topbar }
-        : { active: false, app: true, sidePane: pane },
+        : { active: false, app: true, sidePane: paneShown(geo) },
   };
 }
 
@@ -920,7 +955,7 @@ const withAspect = (r: FileViewerRect, start: FileViewerRect, edge: ResizeEdge |
   return clampInto({ x, y, width, height }, b, 0, 0);
 };
 
-/** Where a file or View may be moved and sized over the chat: below the top bar (its X stays clear of it), above the pill's room. */
+/** Where a file or View may be moved and sized over the chat: below the top bar, above the pill's room. */
 const hybridObjectBounds = (geo: Geometry): FileViewerRect => {
   const y = geo.topbar + 10;
   return { x: 24, y, width: geo.viewportWidth - 48, height: Math.round(geo.floor - y - PILL_ROOM) };
@@ -970,8 +1005,8 @@ function useHybridObjectFrame(geo: Geometry, item: DisplayTab | null, base: File
 }
 
 /** Where a file or View may sit: the pane beside the chat, or over the chat a little wider than the composer. */
-const objectArea = (geo: Geometry): FileViewerRect => {
-  if (hybridPane(geo) > 0) return hybridFrame(geo, true);
+const objectArea = (geo: StageGeometry): FileViewerRect => {
+  if (geo.pane > 0) return hybridFrame(geo, true);
   const top = geo.topbar + 10;
   // Between the window less its margins and the composer's width and a little.
   const wide = geo.viewportWidth - 56;
@@ -1020,7 +1055,7 @@ function DockedViewer({ item: docked, carried, bodies }: { item: DisplayTab | nu
   const area = objectArea(sgeo);
   // A View is a page of its own: it takes the whole room the object may have.
   const objRect = framed ? objectRect(area, framed.kind, natural, isStellaView(framed)) : area;
-  const pane = hybridPane(sgeo);
+  const pane = paneShown(sgeo);
   // Over the chat a file or View can be moved (by its pill) and sized (by its edges); beside it, it stays put.
   const objectFloats = pane === 0 && !appOpen && !hidden;
   const shape = framed && (framed.kind === "image" || framed.kind === "video") && natural && natural.h > 0 ? natural.w / natural.h : null;
@@ -1035,7 +1070,7 @@ function DockedViewer({ item: docked, carried, bodies }: { item: DisplayTab | nu
     setViewerWindowBackground(t.c.background);
   }, [t.c.background]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (hidden) {
       reportPage("viewer", null);
       return;
@@ -1046,11 +1081,12 @@ function DockedViewer({ item: docked, carried, bodies }: { item: DisplayTab | nu
   }, [hidden, appOpen, pane, appPageKey]);
   useEffect(() => () => reportPage("viewer", null), []);
 
-  const close = () => {
-    if (!framed) return;
+  const framedId = framed?.id ?? null;
+  const close = useCallback(() => {
+    if (!framedId) return;
     if (hybridApp.full) setHybridApp({ full: false });
-    minimizedTray.closeItem(framed.id);
-  };
+    minimizedTray.closeItem(framedId);
+  }, [framedId]);
   const frameless = framed ? MEDIA_FRAMELESS.has(framed.kind) : false;
   const rect = appOpen ? appFrame.rect : objFrame.rect;
   // An App keeps a window's edge (no strip, no title bar), so it reads as placed, not cut off; filling Stella it has none.
@@ -1090,7 +1126,6 @@ function DockedViewer({ item: docked, carried, bodies }: { item: DisplayTab | nu
           rect={rect}
           onClose={close}
           nav={appOpen ? null : (bodyNav ?? siblingNav)}
-          closeInPill={appOpen}
           full={appOpen ? appFrame.full : undefined}
           onToggleFull={appOpen ? appFrame.toggleFull : undefined}
           onMove={appOpen ? appFrame.onMove : objFrame.onMove}
@@ -1143,6 +1178,7 @@ type PlacedBody = { item: DisplayTab; surface: ViewerSurface; active: boolean };
 const NO_IDS: readonly string[] = [];
 
 const MAX_WARM_VIEWERS = 8;
+const MAX_WARM_STELLA_APPS = 6;
 const MAX_WARM_FRAMES = 3;
 const MAX_WARM_PDFS = 1;
 const MAX_WARM_IMAGES = 2;
@@ -1151,8 +1187,19 @@ const MAX_WARM_MEDIA = 2;
 
 const isStellaView = (tab: DisplayTab): boolean => tab.payload?.kind === "canvas-html" && isViewPath(tab.payload.filePath);
 
-const warmBucketOf = (tab: DisplayTab): "skip" | "frame" | "pdf" | "image" | "media" | "light" => {
-  if (isStellaView(tab)) return "skip";
+const isWarmableStellaView = (tab: DisplayTab): boolean => {
+  if (!isStellaView(tab) || tab.payload?.kind !== "canvas-html") return false;
+  const rawPath = tab.payload.filePath;
+  const resolvedPath = readIndexedViewAlias(rawPath)?.filePath ?? rawPath;
+  const snapshot = globalThis.stella.views?.snapshot(resolvedPath) ?? globalThis.stella.views?.snapshot(rawPath) ?? null;
+  if (!snapshot || snapshot.status === "failed") return false;
+  if (snapshot.game !== undefined || snapshot.runeGameBundle !== undefined) return false;
+  if (typeof snapshot.html === "string" && htmlViewBundle(snapshot.html) !== null) return false;
+  return true;
+};
+
+const warmBucketOf = (tab: DisplayTab): "skip" | "stella-app" | "frame" | "pdf" | "image" | "media" | "light" => {
+  if (isStellaView(tab)) return isWarmableStellaView(tab) ? "stella-app" : "skip";
   switch (tab.kind) {
     case "trash":
       return "skip";
@@ -1186,6 +1233,7 @@ const sameBodiesList = (a: readonly PlacedBody[] | undefined, b: readonly Placed
 const trimWarmPool = (recent: readonly string[], keepPreviewsWarm: boolean, trayIds: ReadonlySet<string>, tabOf: (id: string) => DisplayTab | null): readonly string[] => {
   const kept: string[] = [];
   let warmCount = 0;
+  let stellaApps = 0;
   let frames = 0;
   let pdfs = 0;
   let images = 0;
@@ -1198,7 +1246,13 @@ const trimWarmPool = (recent: readonly string[], keepPreviewsWarm: boolean, tray
       kept.push(id);
       continue;
     }
-    if (isStellaView(tab)) continue;
+    if (isStellaView(tab)) {
+      if (isWarmableStellaView(tab) && stellaApps < MAX_WARM_STELLA_APPS) {
+        kept.push(id);
+        stellaApps += 1;
+      }
+      continue;
+    }
     if (!keepPreviewsWarm) continue;
     const bucket = warmBucketOf(tab);
     if (bucket === "skip" || warmCount >= MAX_WARM_VIEWERS) continue;
@@ -1360,7 +1414,9 @@ export const WorkspaceStage = memo(
     const activeTab = sidebarTabs.find((tab) => tab.id === activeTabId) ?? null;
     const tabStageVisible = useTabStageVisible();
     const viewerOpen = useFileViewerOpen();
+    const viewerStageOpen = useFileViewerStageOpen();
     const exclusiveTabShown = tabStageVisible && isExclusiveStageSection(activeTab?.kind);
+    const stageVisible = tabStageVisible && (!viewerOpen || (exclusiveTabShown && !viewerStageOpen));
 
     useImperativeHandle(
       ref,
@@ -1386,8 +1442,8 @@ export const WorkspaceStage = memo(
     }, [activeTab, panelOpen]);
 
     useEffect(() => {
-      if (tabStageVisible && activeTab?.unread) sidebarSections.activateTab(activeTab.id);
-    }, [activeTab, tabStageVisible]);
+      if (stageVisible && activeTab?.unread) sidebarSections.activateTab(activeTab.id);
+    }, [activeTab, stageVisible]);
 
     useGeometryTracking(tabStageVisible || viewerOpen);
     const viewerFrame = useLook()?.layout?.viewerFrame;
@@ -1425,8 +1481,10 @@ export const WorkspaceStage = memo(
     return (
       <>
         <StageMeasure />
-        <TabStage visible={tabStageVisible} activeTab={activeTab} />
+        <PaneGround />
+        <TabStage visible={stageVisible} activeTab={activeTab} />
         <Viewers hiddenForExclusiveTab={exclusiveTabShown} />
+        <StageSplit />
       </>
     );
   }),

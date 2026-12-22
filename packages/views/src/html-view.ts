@@ -133,7 +133,11 @@ const safeJson = (value: unknown): string =>
 export const htmlViewFontFaces = (monaSansUrl: string): string =>
   `<style data-stella-view-fonts>@font-face{font-family:"Mona Sans";src:url(${JSON.stringify(monaSansUrl)});font-weight:200 900;font-style:normal}</style>`;
 
-const viewBridgeScript = (init: HtmlViewInit): string => `window.__stellaViewInit=${safeJson(init)};\n${HTML_VIEW_BRIDGE}`;
+const viewBridgeScript = (init: HtmlViewInit): string => {
+  const json = safeJson(init);
+  const assign = json.length > 4096 ? `JSON.parse(${safeJson(json)})` : json;
+  return `window.__stellaViewInit=${assign};\n${HTML_VIEW_BRIDGE}`;
+};
 
 /** Keep the module scope separate from the player, including top-level returns and bundler helpers. */
 function gameModule(game: string, synced: boolean): string {
@@ -960,10 +964,10 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     storage: {
       get: function (key) { return storage[String(key)]; },
       set: function (key, value) {
-        var k = String(key);
+        var k = String(key), prev = storage[k];
         if (value === undefined || value === null) delete storage[k];
         else storage[k] = value;
-        return call(value === undefined || value === null ? "storage.remove" : "storage.set", value === undefined || value === null ? [k] : [k, value]);
+        return call(value === undefined || value === null ? "storage.remove" : "storage.set", value === undefined || value === null ? [k] : [k, value, prev]);
       },
       remove: function (key) {
         var k = String(key);

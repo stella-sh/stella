@@ -6,28 +6,30 @@ import type { IconData } from "./catalog.gen";
 export * as Icons from "./catalog.gen";
 export type { IconData } from "./catalog.gen";
 
-const strokeCache = new Map<string, IconData>();
+/** Kept per icon, not per name: an icon redrawn by an update that came in without a restart has the same name. */
+const strokeCache = new WeakMap<IconData, Map<number, IconData>>();
 
 export function withStroke(icon: IconData, width: number): IconData {
-  const key = `${icon.name}@${width}`;
-  let hit = strokeCache.get(key);
+  let widths = strokeCache.get(icon);
+  if (!widths) strokeCache.set(icon, (widths = new Map()));
+  let hit = widths.get(width);
   if (!hit) {
-    hit = { ...icon, name: key, body: icon.body.replace(/^(<g[^>]*?)stroke-width="[^"]*"/, `$1stroke-width="${width}"`) };
-    strokeCache.set(key, hit);
+    hit = { ...icon, name: `${icon.name}@${width}`, body: icon.body.replace(/^(<g[^>]*?)stroke-width="[^"]*"/, `$1stroke-width="${width}"`) };
+    widths.set(width, hit);
   }
   return hit;
 }
 
 const ROOT_STROKE = /^<g[^>]*?stroke-width="([^"]*)"/;
-const heavierCache = new Map<string, IconData>();
+const heavierCache = new WeakMap<IconData, IconData>();
 
 export const DEFAULT_STROKE_SCALE = 1.1;
 function heavier(icon: IconData): IconData {
-  let hit = heavierCache.get(icon.name);
+  let hit = heavierCache.get(icon);
   if (!hit) {
     const w = Number(ROOT_STROKE.exec(icon.body)?.[1]);
     hit = Number.isFinite(w) && w > 0 ? withStroke(icon, Math.round(w * DEFAULT_STROKE_SCALE * 100) / 100) : icon;
-    heavierCache.set(icon.name, hit);
+    heavierCache.set(icon, hit);
   }
   return hit;
 }

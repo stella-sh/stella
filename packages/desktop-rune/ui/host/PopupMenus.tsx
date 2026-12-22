@@ -26,6 +26,7 @@ function PopupMenu({ menu }: { menu: DrawnMenu }) {
       maxH={480}
       returnFocus={menu.returnFocus ?? false}
       livePages={menu.page}
+      atOnce={at !== null}
       layer={base}
       trigger={(t) => at
         ? <box id={t.id} fixed absolute={{ left: at.x, top: at.y }} w={1} h={1} />

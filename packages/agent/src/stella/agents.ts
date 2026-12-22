@@ -254,6 +254,8 @@ export type StellaAgentRecord = {
   stopped?: true;
   agentStatus: AgentStatus;
   waitingFor?: string;
+  wakers?: string[];
+  helperAtWork?: { threadId: string; description: string };
 };
 
 type StellaAgents = {
@@ -907,6 +909,18 @@ const agentsBusy = async (read: BusyReader, conversationId: ConversationId, dept
     if (depth + 1 < MAX_AGENT_DEPTH && (await agentsBusy(read, id, depth + 1))) return true;
   }
   return false;
+};
+
+/** Of an agent's helpers here, one with a turn running, however deep. */
+const helperAtWorkOf = async (read: BusyReader, conversationId: ConversationId, depth = 0): Promise<{ threadId: string; description: string } | undefined> => {
+  for (const [threadId, agent] of Object.entries((await read.agents(conversationId))?.agents ?? {})) {
+    if (agent.remote || agent.conversationId < 0) continue;
+    const id = agent.conversationId as ConversationId;
+    if (await read.running(id)) return { threadId, description: agent.description };
+    const deeper = depth + 1 < MAX_AGENT_DEPTH ? await helperAtWorkOf(read, id, depth + 1) : undefined;
+    if (deeper) return deeper;
+  }
+  return undefined;
 };
 
 const helpersWaitingOnStarter = async (
@@ -1813,7 +1827,7 @@ export function stellaAgents(host: StellaAgentsHost) {
   type SwitchStore = {
     commit(change: (tx: Tx) => Promise<undefined>, context: Context): Promise<unknown>;
     snapshot: ToolExecutionApi["snapshot"];
-    conversation(id: ConversationId, context: Context): Promise<{ abort(context: Context): Promise<void> } | undefined>;
+    conversation(id: ConversationId, context: Context): Promise<Pick<ConversationHandle, "abort"> | undefined>;
   };
   const switchesInFlight = new Map<ConversationId, Promise<unknown>>();
   const switchSettled = async (agentConversationId: ConversationId): Promise<void> => {
@@ -4017,13 +4031,20 @@ export function stellaAgents(host: StellaAgentsHost) {
       const oldest = firstAt === undefined ? undefined : { timestamp: firstAt };
       const shown = deviceAgentStatus(standing);
       const longCall = standing.state === "running" ? await longCallOf(harness, live, context) : undefined;
+      const helperAtWork =
+        standing.state === "running" && live?.run === undefined
+          ? await helperAtWorkOf(busyReader(harness, context), conversationId).catch(() => undefined)
+          : undefined;
       records.push({
         threadId,
+        ...(helperAtWork ? { helperAtWork } : {}),
         ...(longCall ? { longCall } : {}),
         description: agent.description,
         placement: agent.placement,
         status: shown.status,
-        ...(shown.waitingFor !== undefined ? { waitingFor: shown.waitingFor } : {}),
+        ...(shown.waitingFor !== undefined
+          ? { waitingFor: shown.waitingFor, ...(agent.waiting?.wakers ? { wakers: agent.waiting.wakers } : {}) }
+          : {}),
         startedAt: oldest?.timestamp ?? latest?.timestamp ?? Date.now(),
         updatedAt: latest?.timestamp ?? oldest?.timestamp ?? Date.now(),
         assistantMessages: prose,

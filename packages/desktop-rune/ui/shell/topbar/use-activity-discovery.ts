@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { viewAtom } from "@/platform/view-state/view-state";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
 import { topModalRaise } from "../../kit/overlay-floor";
-import type { TaskItem } from "@/features/chat/lib/event-transforms";
+import { deriveTopLevelActivityTasks, type TaskItem } from "@/features/chat/lib/event-transforms";
 import type { ActivityModel } from "../workspace/ActivityParts";
 
 const LIMIT = 3;
@@ -58,7 +58,7 @@ export function useActivityDiscovery(
   }, [conversationId, entries, manual, visible, dismiss, peek]);
 
   const active = peek !== null && entries.some((entry) => entry.taskId === peek);
-  const task = peek && !manual ? tasks.find((item) => item.id === peek) : undefined;
+  const task = useMemo(() => (peek && !manual ? deriveTopLevelActivityTasks(tasks).find((item) => item.id === peek) : undefined), [manual, peek, tasks]);
   const hasTask = !!task;
   useEffect(() => {
     if (!peek) return;

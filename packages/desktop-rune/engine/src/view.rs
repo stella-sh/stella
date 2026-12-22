@@ -64,7 +64,7 @@ const ROWS_MIN: usize = 32;
 fn row_version(eng: &Engine, parent: &Node, c: u32) -> u64 {
     thread_local! { static LIVE: std::cell::Cell<u64> = const { std::cell::Cell::new(1 << 62) }; }
     let Some(x) = eng.tree.get(c) else { return 0 };
-    if eng.tree.live_above.contains(&c) || matches!(x.kind, Kind::Video | Kind::Audio | Kind::Webview) {
+    if eng.tree.live_above.contains(&c) || matches!(x.kind, Kind::Video | Kind::Audio | Kind::Webview | Kind::Pdf) {
         return LIVE.with(|l| {
             l.set(l.get() + 1);
             l.get()
@@ -90,7 +90,7 @@ fn memoized(n: &Node) -> bool {
 
 pub fn build(s: &Win, eng: &Engine, id: u32) -> El {
     let Some(n) = eng.tree.get(id) else { return el() };
-    if !OVER.with_borrow(|o| o.any()) && memoized(n) && !eng.tree.live_above.contains(&id) && !matches!(n.kind, Kind::Video | Kind::Audio | Kind::Webview) {
+    if !OVER.with_borrow(|o| o.any()) && memoized(n) && !eng.tree.live_above.contains(&id) && !matches!(n.kind, Kind::Video | Kind::Audio | Kind::Webview | Kind::Pdf) {
         let hash = (if WHOLE.get() { n.ver ^ (1 << 63) } else { n.ver }) ^ crate::motion::memo_bits();
         return match &n.props.id {
             Some(key) => rune::memo::memo_with_hash(key.clone(), hash, || build_node(s, eng, id, n)),
@@ -401,7 +401,9 @@ fn build_kind(s: &Win, eng: &Engine, id: u32, n: &Node, p: &Props) -> El {
         Kind::Icon => media::icon(p),
         Kind::Vector => media::vector(id, p),
         Kind::Surface => crate::surface::build(eng, id, p),
-        Kind::HtmlPage | Kind::RuneGame => crate::html_page::build(eng, id, p, n.kind == Kind::RuneGame),
+        Kind::Pdf => crate::pdf_view::build(s, id, p),
+        Kind::PdfPage => crate::pdf_view::page(id, p),
+        Kind::HtmlPage | Kind::RuneGame => crate::html_page::build(s.node, eng, id, p, n.kind == Kind::RuneGame),
         Kind::RunePage => crate::rune_page::build(s, eng, id, n, p),
         Kind::Video => media::video(id, p),
         Kind::Audio => media::audio(id, p),
@@ -575,14 +577,20 @@ pub fn handlers(mut e: El, n: u32, p: &Props, is_input: bool) -> El {
             "drag" if p.stage_drag.as_deref() == Some("close") => {
                 e.on_drag(move |_s: &mut Win, d: &mut rune::Drag, _tx: &mut Tx| crate::windows::stage_close_drag(d.phase, d.dx, d.dy, d.cancelled()))
             }
-            "drag" => e.on_drag(move |_s: &mut Win, d: &mut rune::Drag, tx: &mut Tx| {
-                let phase = match d.phase {
-                    rune::Phase::Down => "start",
-                    rune::Phase::Move => "move",
-                    rune::Phase::Up => "end",
-                };
-                element_event(n, "drag", json!({ "phase": phase, "dx": d.dx, "dy": d.dy, "x": d.x, "y": d.y }), Some(tx))
-            }),
+            "drag" => {
+                let separator = p.role.as_deref() == Some("separator");
+                e.on_drag(move |s: &mut Win, d: &mut rune::Drag, tx: &mut Tx| {
+                    if separator {
+                        crate::windows::note_split_drag(s.node, d.phase);
+                    }
+                    let phase = match d.phase {
+                        rune::Phase::Down => "start",
+                        rune::Phase::Move => "move",
+                        rune::Phase::Up => "end",
+                    };
+                    element_event(n, "drag", json!({ "phase": phase, "dx": d.dx, "dy": d.dy, "x": d.x, "y": d.y }), Some(tx))
+                })
+            },
             _ => e,
         };
     }

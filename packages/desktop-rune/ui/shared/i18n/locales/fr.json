@@ -54,21 +54,20 @@
       "activityPill": {
         "idle": "Activité",
         "longCall": "{minutes} min sur une étape",
+        "needYou": {
+          "many": "{count} vous attendent",
+          "one": "{count} vous attend",
+          "other": "{count} vous attendent"
+        },
         "openActivity": "{label} — ouvrir l’activité",
         "statusCanceled": "Arrêté",
         "statusDone": "Terminé",
         "statusError": "Impossible de terminer",
         "statusRunning": "Tâche en cours",
-        "statusWaiting": "En attente",
         "tasksInProgress": {
-          "many": "{count} tâches en cours",
-          "one": "{count} tâche en cours",
-          "other": "{count} tâches en cours"
-        },
-        "tasksPaused": {
-          "many": "{count} tâches en pause",
-          "one": "{count} tâche en pause",
-          "other": "{count} tâches en pause"
+          "many": "{count} en cours",
+          "one": "{count} en cours",
+          "other": "{count} en cours"
         }
       },
       "addMenu": {
@@ -1798,6 +1797,11 @@
       "geminiLogin": {
         "title": "Gemini est déconnecté sur cet ordinateur",
         "description": "Connectez-vous avec Google depuis le menu du compte, ou choisissez un autre modèle."
+      },
+      "geminiVerify": {
+        "title": "Google vous demande de valider votre compte",
+        "description": "Gemini pourra répondre dès que vous aurez validé votre compte Google dans votre navigateur. Renvoyez ensuite votre message.",
+        "action": "Valider auprès de Google"
       },
       "providerUsageLimit": {
         "title": "La limite de votre fournisseur de modèle est atteinte",
@@ -5037,6 +5041,18 @@
         "restoreFailed": "Impossible de restaurer cette version"
       },
       "viewShare": {
+        "useTogether": "Utiliser ensemble",
+        "useTogetherHint": "Tout le monde voit et modifie la même",
+        "sendCopy": "Envoyer une copie",
+        "sendCopyHint": "Ils ont la leur, la vôtre reste telle quelle",
+        "togetherRefused": "Pas pour cette app : elle utilise vos fichiers ou votre Stella",
+        "you": "Vous",
+        "owner": "Propriétaire",
+        "guest": "Invité {n}",
+        "addName": "Ajouter votre nom",
+        "reconnecting": "Reconnexion. Vos modifications sont conservées.",
+        "togetherEnded": "Cette app n'est plus partagée",
+        "togetherFull": "Il y a trop de monde ici pour le moment. Réessayez plus tard.",
         "notSynced": "Cette vue n'est pas encore arrivée sur ton compte. Réessaie dans un instant.",
         "madeWithStella": "Fait avec Stella",
         "openInStella": "Ouvrir dans Stella",
@@ -5105,6 +5121,7 @@
         "workspace": "Espace de travail",
         "shrinkToWindow": "Réduire en fenêtre flottante",
         "closeEsc": "Fermer (Échap)",
+        "resizePanel": "Redimensionner le panneau",
         "saved": "Enregistré",
         "saveFailed": "Impossible d’enregistrer",
         "copied": "Copié",
@@ -5120,7 +5137,17 @@
         "nextPage": "Page suivante",
         "pages": "Pages",
         "page": "Page {number}",
-        "pageDetail": "p. {page}"
+        "pageDetail": "p. {page}",
+        "find": "Rechercher dans le PDF",
+        "fitWidth": "Ajuster à la largeur",
+        "matches": "{current} sur {total}",
+        "previousMatch": "Résultat précédent",
+        "nextMatch": "Résultat suivant",
+        "locked": "Ce PDF est verrouillé",
+        "password": "Mot de passe",
+        "wrongPassword": "Ce mot de passe ne fonctionne pas",
+        "pageFailed": "Impossible d’afficher cette page",
+        "reading": "{name}, page {page} sur {total}"
       },
       "viewKit": {
         "trendFromTo": "Tendance de {from} à {to}",
@@ -5233,6 +5260,24 @@
         "failed": "échec",
         "stopped": "arrêtée"
       },
+      "task": {
+        "andMore": {
+          "many": "{name} et {count} de plus",
+          "one": "{name} et {count} de plus",
+          "other": "{name} et {count} de plus"
+        },
+        "checksAt": "Nouvelle vérification à {time}",
+        "checksOn": "Nouvelle vérification {day} à {time}",
+        "checksSoon": "Nouvelle vérification bientôt",
+        "checksTomorrow": "Nouvelle vérification demain à {time}",
+        "needsAnswer": "Attend votre réponse",
+        "needsDetails": "A besoin d’informations de votre part",
+        "runningCommand": "Exécute une commande",
+        "sleeping": "En veille",
+        "waitingForHelper": "En attente de son assistant",
+        "watchingFor": "Surveille {name}",
+        "working": "En cours"
+      },
       "taskFallback": "Tâche",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5247,10 +5292,10 @@
       "nothingInProgress": "Rien en cours pour le moment",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "En pause · {computer} est éteint",
-        "computerOff": "En pause · son ordinateur est éteint",
-        "usageLimit": "En pause · limite d’utilisation atteinte",
-        "signIn": "En pause · connexion requise"
+        "computerOffNamed": "{computer} est éteint",
+        "computerOff": "Son ordinateur est éteint",
+        "usageLimit": "Limite d’utilisation atteinte",
+        "signIn": "Connexion requise"
       }
     },
     "notifications": {
@@ -7097,6 +7142,8 @@
       "stoppingAHelper": "Arrêt d’un assistant",
       "lookingAtStella": "Coup d’œil à Stella",
       "waitingForYou": "En attente de votre réponse",
+      "askingAQuestion": "Pose une question",
+      "askingForDetails": "Demande des informations",
       "fillingInASavedValue": "Saisie d’une valeur enregistrée",
       "movingToAnotherComputer": "Passage à un autre ordinateur",
       "findingATool": "Recherche d’un outil",

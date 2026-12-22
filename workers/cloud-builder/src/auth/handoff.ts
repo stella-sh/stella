@@ -50,7 +50,8 @@ export type HandoffConfig = {
   api: () => HandoffApi;
 };
 
-const MAGIC_LINK_EXPIRY_MS = 10 * 60_000;
+/** How long an emailed sign-in link works. The email says 10 minutes (email-i18n.ts). */
+export const MAGIC_LINK_EXPIRY_MS = 10 * 60_000;
 const CLAIM_WINDOW_MS = 3 * 60_000;
 const APP_BROWSER_CLAIM_WINDOW_MS = 10 * 60_000;
 const BROWSER_SOCIAL_HANDOFF_EXPIRY_MS = 3 * 60_000;

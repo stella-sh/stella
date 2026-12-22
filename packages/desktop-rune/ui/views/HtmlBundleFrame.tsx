@@ -1,6 +1,6 @@
 import { open, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { runeGameDocument, type HtmlViewBundle } from "@stella/views/html-view";
 import { backendClient, readBackendAccountEpoch } from "@/platform/backend/backend-client";
 import { lookUpDriveLocalCopy } from "@/features/cloud/DriveLocalCopy";
@@ -14,6 +14,9 @@ const SCHEME = "stella-view-bundle";
 const PROTOCOLS = [SCHEME];
 const MAX_BYTES = 48 * 1024 * 1024; // same ceiling as a desktop HTML file, never a view-index or chat payload
 const POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' data:; worker-src data: blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'";
+// A game may fetch its own bundled `// @rune/asset` files, as in the native player. Both schemes hold only bytes the
+// game already has: no origin, network or file becomes reachable.
+const GAME_POLICY = `${POLICY}; connect-src data: blob:`;
 // A sandboxed script error often leaves an unresponsive poster and no usable stack. Offer the
 // standard retry UI only for a boot failure; don't terminate a running game for a handler error.
 // This is the only signal we listen for. It conveys no authority even if the document sends it.
@@ -30,12 +33,28 @@ const headers = {
   "x-content-type-options": "nosniff",
 };
 
-async function localBytes(path: string, file: string) {
+const MAX_VERIFIED_LOCAL_HASHES = 32;
+const verifiedLocalHashes = new Map<string, { size: number; mtimeMs: number; sha256: string }>();
+
+const rememberVerifiedLocalHash = (realFile: string, size: number, mtimeMs: number, sha256: string) => {
+  verifiedLocalHashes.delete(realFile);
+  verifiedLocalHashes.set(realFile, { size, mtimeMs, sha256 });
+  if (verifiedLocalHashes.size > MAX_VERIFIED_LOCAL_HASHES) {
+    verifiedLocalHashes.delete(verifiedLocalHashes.keys().next().value!);
+  }
+};
+
+type BundleRead =
+  | { bytes: Uint8Array<ArrayBuffer>; local: { realFile: string; size: number; mtimeMs: number } }
+  | { bytes: Uint8Array<ArrayBuffer>; local: null };
+
+async function localBytes(path: string, file: string): Promise<BundleRead> {
   // driveLocalCopy derives the filename from the account's Drive root. Also refuse intermediate
   // symlinks: a directory in that tree must not point at files outside it.
   const parts = path.split("/");
   const root = parts.reduce((p) => dirname(p), file);
-  if (join(await realpath(root), ...parts) !== (await realpath(file))) throw new Error("Not a Drive file");
+  const realFile = await realpath(file);
+  if (join(await realpath(root), ...parts) !== realFile) throw new Error("Not a Drive file");
   const handle = await open(file, "r");
   try {
     const stat = await handle.stat();
@@ -47,15 +66,19 @@ async function localBytes(path: string, file: string) {
       if (!bytesRead) throw new Error("Incomplete bundle");
       offset += bytesRead;
     }
-    return bytes;
+    return { bytes, local: { realFile, size: stat.size, mtimeMs: stat.mtimeMs } };
   } finally {
     await handle.close();
   }
 }
 
-async function bundleBytes(path: string, signal: AbortSignal) {
-  const local = await lookUpDriveLocalCopy(path);
+async function bundleBytes(path: string, signal: AbortSignal): Promise<BundleRead> {
+  let local = await lookUpDriveLocalCopy(path);
   signal.throwIfAborted();
+  if (local?.state === "online-only") {
+    local = await lookUpDriveLocalCopy(path, { download: true });
+    signal.throwIfAborted();
+  }
   if (local?.state === "here") return localBytes(path, local.path);
   const { url, sizeBytes } = await backendClient.call("drive.fileUrl", { path });
   if (!sizeBytes || sizeBytes > MAX_BYTES) throw new Error("Invalid bundle");
@@ -63,31 +86,46 @@ async function bundleBytes(path: string, signal: AbortSignal) {
   if (!response.ok || Number(response.headers.get("content-length")) > MAX_BYTES) throw new Error("Bundle unavailable");
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.length !== sizeBytes) throw new Error("Incomplete bundle");
-  return bytes;
+  return { bytes, local: null };
 }
 
 /** Only a live, owned desktop tab. No page calls, Stella API, account data, storage, picture
  * handler, helper credentials or signed URL. Answer only the pinned script or document via the
  * binary channel. The fallback WebView has an opaque origin and no network subresources. */
-type Props = { game?: boolean; bundle: HtmlViewBundle; id: string; title?: string; drive: ViewDriveGrant };
+type Props = {
+  game?: boolean;
+  bundle: HtmlViewBundle;
+  id: string;
+  title?: string;
+  drive: ViewDriveGrant;
+  /** Whether something is on screen (the page, or why it couldn't load), or it is loading and the caller's opening surface stays up. */
+  onReady: (ready: boolean) => void;
+};
 
-export function HtmlBundleFrame({ cover, ...props }: Props & { cover: ReactNode }) {
+/** `coverReady`: the cover draws whole the frame it mounts. Any other cover says so itself. */
+export function HtmlBundleFrame({ cover, coverReady, ...props }: Props & { cover: ReactNode; coverReady: boolean }) {
   const owner = useIndexedOwner(props.drive);
+  const { onReady } = props;
+  useEffect(() => {
+    if (owner === false && coverReady) onReady(true);
+  }, [owner, coverReady, onReady]);
   if (owner === null) return <col grow={1} />;
   return owner ? <BundleDocument {...props} /> : cover;
 }
 
-function BundleDocument({ bundle, id, title, drive, game }: Props) {
+function BundleDocument({ bundle, id, title, drive, game, onReady }: Props) {
   const t = useT();
   const [attempt, retry] = useState(0);
   const [failed, fail] = useState(false);
+  const [painted, setPainted] = useState(false);
   const [native, setNative] = useState(() => nativeHtmlAllowed(["html-page-schemes", game ? "rune-game-v1" : "html-page-webgl2"]) && typeof stella.engine.htmlpage?.respond === "function");
   const [controller] = useState(() => new AbortController());
   const [epoch] = useState(readBackendAccountEpoch);
   const [instance] = useState(() => crypto.randomUUID());
   const nativeId = `bundle-${instance}-native`;
   const url = `${SCHEME}://localhost/${instance}/${attempt}`;
-  const allowed = () => epoch === readBackendAccountEpoch() && !controller.signal.aborted && drive.indexedOwner();
+  const mountedRef = useRef(true);
+  const allowed = () => mountedRef.current && epoch === readBackendAccountEpoch() && !controller.signal.aborted && drive.indexedOwner();
   // A native refusal can be asynchronous. Reuse the exact checked bytes in the WebView once instead
   // of downloading them again. Don't keep a second copy in a running (or minimised) tab.
   const startup = useRef<{ bytes: Uint8Array; expiry: ReturnType<typeof setTimeout> } | null>(null);
@@ -95,10 +133,18 @@ function BundleDocument({ bundle, id, title, drive, game }: Props) {
     if (startup.current) clearTimeout(startup.current.expiry);
     startup.current = null;
   }, []);
-  useEffect(() => () => {
-    controller.abort();
-    release();
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      controller.abort();
+      release();
+    };
   }, [controller, release]);
+
+  useEffect(() => {
+    onReady(painted || failed);
+  }, [painted, failed, onReady]);
 
   const serve = async (request: HtmlPageRequest | WebviewRequest) => {
     const respond = (body?: Uint8Array) => {
@@ -107,7 +153,9 @@ function BundleDocument({ bundle, id, title, drive, game }: Props) {
         const script = new TextDecoder("utf-8", { fatal: true }).decode(body);
         body = new TextEncoder().encode(runeGameDocument(script));
       }
-      const responseHeaders = game && native ? { ...headers, "content-type": "text/javascript; charset=utf-8" } : headers;
+      const responseHeaders = !game ? headers
+        : native ? { ...headers, "content-type": "text/javascript; charset=utf-8" }
+        : { ...headers, "content-security-policy": GAME_POLICY };
       const response = body ? { status: 200, headers: responseHeaders, body } : { status: 404, body: "" };
       return native ? stella.engine.htmlpage.respond(nativeId, request.rid, response) : stella.engine.webview.respond(request.rid, response);
     };
@@ -119,9 +167,19 @@ function BundleDocument({ bundle, id, title, drive, game }: Props) {
       return respond(cached);
     }
     try {
-      const bytes = await bundleBytes(bundle.path, controller.signal);
-      const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-      if (allowed() && Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") === bundle.sha256) {
+      const { bytes, local } = await bundleBytes(bundle.path, controller.signal);
+      const cachedHash = local ? verifiedLocalHashes.get(local.realFile) : undefined;
+      let sha256: string;
+      if (cachedHash && cachedHash.size === local!.size && cachedHash.mtimeMs === local!.mtimeMs && cachedHash.sha256 === bundle.sha256) {
+        sha256 = cachedHash.sha256;
+      } else {
+        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+        sha256 = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+        if (local && sha256 === bundle.sha256) {
+          rememberVerifiedLocalHash(local.realFile, local.size, local.mtimeMs, sha256);
+        }
+      }
+      if (allowed() && sha256 === bundle.sha256) {
         if (native) startup.current = { bytes, expiry: setTimeout(release, 30_000) };
         return respond(bytes);
       }
@@ -131,7 +189,14 @@ function BundleDocument({ bundle, id, title, drive, game }: Props) {
     if (allowed()) fail(true);
     return respond();
   };
-  if (failed) return <ViewFailed onRetry={() => { fail(false); retry(attempt + 1); }} />;
+  // Same line as a synced game's (HtmlViewFrame), so a bug report says why this one restarted in the WebView.
+  const leaveNative = (reason: string) => {
+    if (!allowed()) return;
+    console.info(`[${game ? "rune-game" : "html-view"}] ${bundle.path} opens in the WebView: ${reason}`);
+    setPainted(false);
+    setNative(false);
+  };
+  if (failed) return <ViewFailed onRetry={() => { setPainted(false); fail(false); retry(attempt + 1); }} />;
   if (native) {
     const Page = game ? "runegame" : "htmlpage";
     return (
@@ -142,10 +207,12 @@ function BundleDocument({ bundle, id, title, drive, game }: Props) {
         w="full"
         label={title ?? t("shell.display.viewKit.view")}
         url={url}
-        onPageRequest={(r) => void serve(r).catch(() => { if (allowed()) setNative(false); })}
+        onPageRequest={(r) => void serve(r).catch((e: unknown) => leaveNative(`the native player did not take the bundle (${e instanceof Error ? e.message : String(e)})`))}
         onPageState={(e) => {
-          if (e.state === "painted") release();
-          else if (e.state === "fallback" && allowed()) setNative(false);
+          if (e.state === "painted") {
+            release();
+            setPainted(true);
+          } else if (e.state === "fallback") leaveNative(e.reason);
         }}
       />
     );
@@ -160,13 +227,19 @@ function BundleDocument({ bundle, id, title, drive, game }: Props) {
       url={url}
       protocols={PROTOCOLS}
       preload={BOOT_GUARD}
+      onLoad={(e) => {
+        if (e.phase === "finished") setPainted(true);
+      }}
+      onCrashed={() => setPainted(true)}
       onRequest={(r) => void serve(r).catch(() => fail(true))}
       onMessage={(m) => {
         if (m.data !== "stella:bundle-boot-failed") return;
         // WK can fail transiently during a large script's first evaluation. A pinned, isolated
         // document has no host capabilities or persistent state. Retry its startup at most once.
-        if (attempt === 0) retry(1);
-        else fail(true);
+        if (attempt === 0) {
+          setPainted(false);
+          retry(1);
+        } else fail(true);
       }}
     />
   );

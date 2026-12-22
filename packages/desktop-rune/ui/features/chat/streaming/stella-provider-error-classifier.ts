@@ -397,9 +397,11 @@ const COULDNT_ANSWER_SENTENCE = STELLA_COULDNT_ANSWER_MESSAGE.toLowerCase()
 
 // The CLI frames both Google account refusals and server failures as warning text.
 // Only named temporary failures get a manual retry. Never replay a Google warning automatically.
-const geminiWarningCause = (text: string) => {
+export const geminiWarningCause = (text: string) => {
   if (/disabled in this account|submit an appeal|violation of terms of service/.test(text)) return 'account_disabled'
   if (/verify your account|verification required/.test(text)) return 'verification_required'
+  if (/doesn't offer gemini through antigravity/.test(text)) return 'location_refused'
+  if (/didn't give gemini a model/.test(text)) return 'no_models'
   if (/google refused this gemini request|permission[_ ]denied|not authorized|not available in your (?:region|country)/.test(text)) return 'access_denied'
   if (text.includes("gemini couldn't reach google's servers")) return 'network'
   if (/unspecified provider stop reason|response attempt was discarded/.test(text)) return 'provider_stop'

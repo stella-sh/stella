@@ -5,7 +5,9 @@ import {
 import {
   isBrowserStorageSnapshot,
   type BrowserBackend,
+  type BrowserHandoff,
   type BrowserStorageCookie,
+  type BrowserStorageCapture,
   type BrowserStorageSnapshot,
   type SafeObservation,
   type TrustedVerification,
@@ -20,13 +22,17 @@ import {
   ThreadSecretCache,
   type SecretPage,
 } from "./browser-secrets.js";
-import { GatewayError } from "./errors.js";
+import { GatewayError, safeErrorCode } from "./errors.js";
+import { browserNetworkPolicy } from "./network-policy.js";
 import { parseAgentSelector } from "./selectors.js";
+import { splitBySignInSite } from "./sign-in-site.js";
 import {
+  MAX_STORAGE_STATE_BYTES,
   PROFILE_KEY_VERSION,
   decryptStorageState,
   encryptStorageState,
   snapshotContentMac,
+  storageStateBytes,
   type ProfileAad,
 } from "./profile-crypto.js";
 import {
@@ -732,18 +738,30 @@ export class BrowserProfileSessionCore {
     return snapshot;
   }
 
-  private async ensureBrowser(state: ProfileState): Promise<ProfileState> {
+  private async ensureBrowser(
+    state: ProfileState,
+    signingIn = state.phase === "HUMAN_CONTROL",
+  ): Promise<ProfileState> {
     if (state.allowedOrigins.length < 1) {
       throw new GatewayError("bad_request", 400);
     }
+    const signInOrigin = signingIn ? state.allowedOrigins[0] : undefined;
     let current = state;
+    if (state.browserSessionId) {
+      const { digest } = await browserNetworkPolicy(state.allowedOrigins, signInOrigin);
+      if (state.browserPolicyDigest !== digest) current = await this.closeBrowser(state);
+    }
     let acquiredNewSessionId: string | undefined;
     const meter = this.meter;
     try {
       await this.browser.ensure({
-        sessionId: state.browserSessionId,
-        loadStorageState: () => this.loadSnapshot(current),
+        sessionId: current.browserSessionId,
+        loadStorageState: async () => {
+          const saved = await this.loadSnapshot(current);
+          return saved && signInOrigin ? splitBySignInSite(saved, signInOrigin).site : saved;
+        },
         allowedOrigins: state.allowedOrigins,
+        ...(signInOrigin ? { signInOrigin } : {}),
         ...(meter ? { beforeAcquire: () => meter.admit() } : {}),
         onSessionAcquired: (sessionId, policyDigest) => {
           acquiredNewSessionId = sessionId;
@@ -885,10 +903,94 @@ export class BrowserProfileSessionCore {
     return updated;
   }
 
+  private withSavedOrigins(
+    saved: BrowserStorageSnapshot | undefined,
+    { storageState, captured }: BrowserStorageCapture,
+  ): BrowserStorageSnapshot {
+    if (!saved || captured === "everything") return storageState;
+    if (captured === "cookies") {
+      return { cookies: storageState.cookies, origins: saved.origins };
+    }
+    const current = new Map(storageState.origins.map((entry) => [entry.origin, entry]));
+    const origins = saved.origins.flatMap((entry) => {
+      const localStorage = current.get(entry.origin)?.localStorage ?? [];
+      current.delete(entry.origin);
+      return localStorage.length > 0 || entry.indexedDB?.length
+        ? [{ ...entry, localStorage }]
+        : [];
+    });
+    return { cookies: storageState.cookies, origins: [...origins, ...current.values()] };
+  }
+
+  private fitSnapshot(
+    storageState: BrowserStorageSnapshot,
+    others: BrowserStorageSnapshot = { cookies: [], origins: [] },
+  ): BrowserStorageSnapshot {
+    const trims = ({ cookies, origins }: BrowserStorageSnapshot) => [
+      { kept: "everything", cookies, origins },
+      {
+        kept: "cookies_and_local_storage",
+        cookies,
+        origins: origins.map(({ origin, localStorage }) => ({ origin, localStorage })),
+      },
+      { kept: "cookies", cookies, origins: [] },
+    ];
+    const join = (own: BrowserStorageSnapshot): BrowserStorageSnapshot => ({
+      cookies: [...others.cookies, ...own.cookies],
+      origins: [...others.origins, ...own.origins],
+    });
+    const candidates = [
+      ...trims(storageState).map((trim) => ({ kept: trim.kept, value: join(trim) })),
+      ...trims(join(storageState)).map(({ kept, ...value }) => ({ kept, value })),
+    ];
+    for (const { kept, value } of candidates) {
+      if (storageStateBytes(value) > MAX_STORAGE_STATE_BYTES) continue;
+      if (kept !== "everything") {
+        console.warn(
+          JSON.stringify({ service: "browser-gateway", event: "snapshot_trimmed", kept }),
+        );
+      }
+      return value;
+    }
+    throw new GatewayError("snapshot_unavailable", 409);
+  }
+
   private async checkpoint(state: ProfileState): Promise<ProfileState> {
+    const capture = await this.browser.storageState();
+    const [signInOrigin] = state.allowedOrigins;
+    if (
+      signInOrigin &&
+      state.browserPolicyDigest ===
+        (await browserNetworkPolicy([signInOrigin], signInOrigin)).digest
+    ) {
+      return await this.saveSignInSite(state, signInOrigin, capture);
+    }
+    const saved =
+      capture.captured === "everything"
+        ? undefined
+        : await this.loadSnapshot(state);
     return await this.checkpointStorageState(
       state,
-      await this.browser.storageState(),
+      this.fitSnapshot(this.withSavedOrigins(saved, capture)),
+    );
+  }
+
+  private async saveSignInSite(
+    state: ProfileState,
+    signInOrigin: string,
+    capture: BrowserStorageCapture,
+  ): Promise<ProfileState> {
+    const saved = splitBySignInSite(
+      (await this.loadSnapshot(state)) ?? { cookies: [], origins: [] },
+      signInOrigin,
+    );
+    const { site } = splitBySignInSite(
+      this.withSavedOrigins(saved.site, capture),
+      signInOrigin,
+    );
+    return await this.checkpointStorageState(
+      state,
+      this.fitSnapshot(site, saved.others),
     );
   }
 
@@ -1377,13 +1479,24 @@ export class BrowserProfileSessionCore {
           value.startUrl === undefined
             ? displayOrigin
             : allowedUrl(value.startUrl, allowedOrigins);
+        const agentPage = this.browser.pageUrl();
+        const startUrl =
+          value.startUrl === undefined &&
+          agentPage &&
+          new URL(agentPage).origin === displayOrigin
+            ? agentPage
+            : loginUrl;
+        if (state.browserSessionId) {
+          const unsaved = state;
+          state = await this.checkpoint(unsaved).catch(() => unsaved);
+          state = await this.closeBrowser(state);
+        }
         state = await this.configure(state, allowedOrigins);
-        state = await this.ensureBrowser(state);
+        state = await this.ensureBrowser(state, true);
+        let handoff: BrowserHandoff;
         try {
           const observation = this.validateObservation(
-            value.startUrl === undefined
-              ? await this.browser.observe()
-              : await this.browser.navigate(loginUrl),
+            await this.browser.navigate(startUrl),
             allowedOrigins,
           );
           if (new URL(observation.url).origin !== displayOrigin) {
@@ -1392,14 +1505,14 @@ export class BrowserProfileSessionCore {
           if (!(await this.browser.trustedVerify(verification, "logged_out"))) {
             throw new GatewayError("verification_failed", 409);
           }
+          handoff = await this.browser.startHandoff({
+            expectedOrigin: displayOrigin,
+            resumeUrl: verification.resumeUrl,
+          });
         } catch (error) {
           state = await this.closeBrowser(state);
           throw error;
         }
-        const handoff = await this.browser.startHandoff({
-          handoffTimeoutMs: this.handoffTimeoutMs,
-          expectedOrigin: displayOrigin,
-        });
         const expiresInMs =
           value.expiresInMs === undefined
             ? this.handoffTimeoutMs
@@ -1811,7 +1924,6 @@ export class BrowserProfileSessionCore {
     try {
       await this.browser.verifyImportedStorageState({
         storageState,
-        allowedOrigins: state.allowedOrigins,
         verification,
       });
     } catch (error) {
@@ -1826,7 +1938,10 @@ export class BrowserProfileSessionCore {
       );
       throw error;
     }
-    state = await this.checkpointStorageState(state, storageState);
+    state = await this.saveSignInSite(state, interaction.displayOrigin, {
+      storageState,
+      captured: "everything",
+    });
     interaction = {
       ...interaction,
       verification: { ...verification, localImportVerified: true },
@@ -1912,24 +2027,23 @@ export class BrowserProfileSessionCore {
       const now = this.now();
       if (now >= lastActive + this.agentIdleTimeoutMs) {
         let next = currentState;
-        const reattachStatus =
-          this.browser.sessionId() === currentState.browserSessionId
-            ? ("attached" as const)
-            : await this.browser.reattach(
-                currentState.browserSessionId,
-                currentState.browserPolicyDigest,
-              );
+        const reattachStatus = await this.browser.reattach(
+          currentState.browserSessionId,
+          currentState.browserPolicyDigest,
+        );
         if (reattachStatus === "absent") {
           this.idleCheckpointFailures = 0;
           this.idleCheckpointRetryAt = undefined;
           await this.closeBrowser(next);
         } else {
           let checkpointFailed = reattachStatus === "unavailable";
+          let cause = "reconnect";
           if (!checkpointFailed) {
             try {
               next = await this.checkpoint(next);
-            } catch {
+            } catch (error) {
               checkpointFailed = true;
+              cause = safeErrorCode(error);
             }
           }
           if (checkpointFailed) {
@@ -1945,6 +2059,7 @@ export class BrowserProfileSessionCore {
                   service: "browser-gateway",
                   event: "idle_checkpoint_retry_scheduled",
                   attempt: this.idleCheckpointFailures,
+                  cause,
                 }),
               );
             } else {
@@ -1953,6 +2068,7 @@ export class BrowserProfileSessionCore {
                   service: "browser-gateway",
                   event: "idle_checkpoint_abandoned",
                   attempt: this.idleCheckpointFailures,
+                  cause,
                 }),
               );
               this.idleCheckpointFailures = 0;
@@ -2162,7 +2278,7 @@ export class BrowserProfileSessionCore {
     if (envelope.decision === "cancel") {
       if (interaction.kind === "login_takeover") {
         if (this.browser.sessionId()) {
-          await this.browser.completeHandoff(false).catch(() => undefined);
+          await this.browser.completeHandoff().catch(() => undefined);
         }
         if (state.browserSessionId) {
           state = await this.closeBrowser(state);
@@ -2264,7 +2380,7 @@ export class BrowserProfileSessionCore {
 
     if (interaction.verification?.localImportVerified === true) {
       if (this.browser.sessionId()) {
-        await this.browser.completeHandoff(false).catch(() => undefined);
+        await this.browser.completeHandoff().catch(() => undefined);
       }
       if (state.browserSessionId) {
         state = await this.closeBrowser(state);
@@ -2279,7 +2395,7 @@ export class BrowserProfileSessionCore {
       );
     } else {
       state = await this.ensureBrowser(state);
-      await this.browser.completeHandoff(true);
+      await this.browser.completeHandoff();
     }
     interaction = {
       ...interaction,
@@ -2294,10 +2410,19 @@ export class BrowserProfileSessionCore {
       },
     };
     this.store.putInteraction(interaction);
-    const verified = await this.browser.trustedVerify(
-      interaction.verification as TrustedVerification,
-      "authenticated",
-    );
+    const verification = interaction.verification as TrustedVerification;
+    const resumedSignedIn = async (): Promise<boolean> => {
+      try {
+        await this.browser.navigate(verification.resumeUrl);
+      } catch {
+        return false;
+      }
+      return await this.browser.trustedVerify(verification, "authenticated");
+    };
+    // The site may have stopped on a page of its own after signing in, such as "Save your login info?".
+    const verified =
+      (await this.browser.trustedVerify(verification, "authenticated")) ||
+      (await resumedSignedIn());
     if (!verified) {
       state = await this.closeBrowser(state);
       interaction = {
@@ -2324,28 +2449,20 @@ export class BrowserProfileSessionCore {
     }
 
     state = await this.checkpoint(state);
-    state = await this.closeBrowser(state);
+    await this.browser.closeContext();
     state = await this.ensureBrowser(state);
-    const verification = interaction.verification as TrustedVerification;
-    this.validateObservation(
-      await this.browser.navigate(
-        allowedUrl(verification.resumeUrl, state.allowedOrigins),
-      ),
-      state.allowedOrigins,
-    );
-    const restoredVerified = await this.browser.trustedVerify(
-      verification,
-      "authenticated",
-    );
+    const restoredVerified = await resumedSignedIn();
+    state = await this.closeBrowser(state);
     if (!restoredVerified) {
-      const failedSnapshot = state.snapshot;
-      state = await this.closeBrowser(state);
-      if (failedSnapshot) {
-        await this.bucket.delete(failedSnapshot.key).catch(() => undefined);
+      const saved = await this.loadSnapshot(state);
+      if (saved) {
+        state = await this.checkpointStorageState(
+          state,
+          splitBySignInSite(saved, interaction.displayOrigin).others,
+        );
       }
       state = {
         ...state,
-        snapshot: undefined,
         phase: "AGENT_CONTROL",
         activeInteractionId: undefined,
         updatedAt: this.now(),
@@ -2375,13 +2492,23 @@ export class BrowserProfileSessionCore {
     };
     this.store.putInteraction(interaction);
     const resumedAt = this.now();
-    this.store.putState({
+    state = {
       ...state,
       phase: "AGENT_CONTROL",
       activeInteractionId: undefined,
       lastActivityAt: resumedAt,
       updatedAt: resumedAt,
-    });
+    };
+    this.store.putState(state);
+    try {
+      state = await this.ensureBrowser(state);
+      this.validateObservation(
+        await this.browser.navigate(verification.resumeUrl),
+        state.allowedOrigins,
+      );
+    } catch {
+      state = await this.closeBrowser(state);
+    }
     if (state.browserSessionId) {
       this.store.recordSessionParticipant(
         state.browserSessionId,

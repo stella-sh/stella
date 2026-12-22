@@ -9,7 +9,7 @@ import * as capabilityModule from "./capabilities";
 import { browserCapabilities, type RelayFetch } from "./capabilities";
 import type { ViewDriveClient } from "@stella/views/picked-files";
 import { withRemoteHelpers, type RemoteHelpers } from "@stella/views/remote-helper";
-import { MovableViewStorage, ViewStorageSync, backendViewStorageRemote, syncedViewId, viewSlugFromPath, type ViewStorageBackend, type ViewStorageRemote } from "@stella/views/storage-sync";
+import { MovableViewStorage, ViewStorageSync, backendViewStorageRemote, syncedViewId, viewSlugFromPath, type ViewStorageBackend, type ViewStorageDisk, type ViewStorageRemote } from "@stella/views/storage-sync";
 import { browserStorage, browserSyncedDisk, legacyBrowserStorage } from "./storage";
 import { ViewHistory, previewStorage, restoreCardArgs, restoredVersion, viewPreviewKey, type ViewPublishBackend, type ViewVersion } from "@stella/views/history";
 import { createWasmVm, preloadViews } from "./wasm-vm";
@@ -49,6 +49,7 @@ export type WebViewsHostOptions = {
   relayFetch?: RelayFetch;
   drive?: () => ViewDriveClient | null;
   keepSpare?: boolean;
+  disk?: ViewStorageDisk;
 };
 
 export type WebViewsBackend = ViewStorageBackend & ViewDataBackend & Partial<ViewPublishBackend>;
@@ -58,7 +59,7 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
   const known = new Map<string, ConversationView>();
   const scanned = new WeakMap<readonly ViewToolEvent[], Map<string, ConversationView>>();
   const identities = new Map<string, string>();
-  const sync = new ViewStorageSync(browserSyncedDisk(), (message, detail) => console.warn(`[views] ${message}`, detail));
+  const sync = new ViewStorageSync(options.disk ?? browserSyncedDisk(), (message, detail) => console.warn(`[views] ${message}`, detail));
   const history = new ViewHistory();
   let backend: WebViewsBackend | null = null;
   const liveData = new ViewLiveDataSync((message, detail) => console.warn(`[views] ${message}`, detail));
@@ -290,6 +291,7 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
   };
 
   const offer = (view: ConversationView) => {
+    if (view.cut) return;
     const previous = known.get(view.filePath);
     if (previous && !supersedesConversationView(view, previous)) return;
     if (previous && previous.source === view.source && previous.data === view.data && previous.problems === view.problems && previous.kind === (view.kind ?? previous.kind)) return;
@@ -355,11 +357,11 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
         void entry.storage.move(syncedStorage(entry.filePath, entry.viewId));
       }
     },
-    syncState: (filePath: string): { viewId: string | null; account: string | null; connected: boolean; synced: boolean } | null => {
+    syncState: (filePath: string): { viewId: string | null; account: string | null; connected: boolean; synced: boolean; guests?: "live" | "past" } | null => {
       const entry = entries.get(filePath);
       if (!entry) return null;
       const target = entry.storage.target as { synced?: boolean; account?: string | null };
-      return { viewId: entry.viewId, account: target.account ?? null, connected: sync.connected, synced: target.synced ?? true };
+      return { viewId: entry.viewId, account: target.account ?? null, connected: sync.connected, synced: target.synced ?? true, guests: entry.storage.guests() };
     },
     offerMessages(messages: readonly Message[], conversationId?: string | null) {
       history.offerMessages(messages, conversationId);

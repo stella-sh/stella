@@ -10,6 +10,7 @@ import { Button, Checkbox, Icon, Icons, Select, TextField, type TextFieldProps }
 import { APP_TRACKING, derive, fontSize, mixOklch, radius, useTokens } from "../../theme";
 import { floatingCard } from "../surfaces";
 import { useComposerFocusReturn } from "../composer-focus-return";
+import { composerPadX } from "../Composer";
 
 const NARROW_W = 600;
 
@@ -43,15 +44,17 @@ export function UserAskFrame({ label, gap = 12, onLayoutNarrow, keys, onKey, chi
   const t = useTokens();
   const surface = floatingCard(t);
   const [narrow, setNarrow] = useState(false);
+  const [chatW, setChatW] = useState(0);
   const onFocusWithin = useComposerFocusReturn();
   return (
     <row
       w="full"
       justify="center"
-      px={narrow ? 8 : 48}
+      px={composerPadX(chatW)}
       mb={10}
       onFocusWithin={onFocusWithin}
       onSize={(r) => {
+        setChatW(r.w);
         const next = r.w < NARROW_W;
         if (next !== narrow) {
           setNarrow(next);

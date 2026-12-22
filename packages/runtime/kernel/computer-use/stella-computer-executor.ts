@@ -3,7 +3,10 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isForbiddenMacBundle } from "@stella/node-shared/computer-use/mac-policy.js";
-import { screenshotPixelToScreenPoint } from "../cli/screenshot-coordinates.js";
+import {
+  screenshotAimingError,
+  screenshotPixelToScreenPoint,
+} from "../cli/screenshot-coordinates.js";
 import {
   cleanupWindowsStellaComputerSessionDaemon,
   runWindowsStellaComputer,
@@ -66,7 +69,9 @@ import {
   formatSnapshot,
   snapshotDiff,
   snapshotStateId,
+  snapshotSurfaceIdentity,
   snapshotVisualStateId,
+  snapshotVisualObservation,
   type ActionPayload,
   type ErrorPayload,
   type ListAppsPayload,
@@ -103,6 +108,7 @@ import {
   locksDir,
   readSnapshotDocument,
   resolveSessionPaths,
+  saveObservationImage,
   type SessionPaths,
 } from "./mac/session-paths.js";
 
@@ -190,7 +196,7 @@ Notes:
   - non-snapshot commands may also use --app/--bundle-id/--pid to select a cached target snapshot inside the current session
   - Global HID fallbacks require --allow-hid (or STELLA_COMPUTER_ALLOW_HID=1) because they can interfere with active user input
   - element actions accept the numbered IDs shown in snapshot output (and still accept legacy @d refs); macOS Accessibility is tried first so Stella avoids taking over the physical cursor
-  - click-screenshot / drag-screenshot interpret coordinates in attached screenshot pixels, then map them back into screen space using the saved window frame
+  - click-screenshot / drag-screenshot interpret coordinates in attached screenshot pixels, then map them back into screen space using the saved capture frame
   - --raise (or STELLA_COMPUTER_RAISE=1) is OFF by default; only opt in for HID coordinate clicks/keystrokes that genuinely need the target frontmost. The legacy --no-raise / STELLA_COMPUTER_NO_RAISE flags are accepted as no-ops.
   - actions keep a session overlay alive between targets so the software cursor visibly moves from action to action; pass --no-overlay (or STELLA_COMPUTER_NO_OVERLAY=1) to skip it
   - STELLA_COMPUTER_ALWAYS_SIMULATE_INPUT=1 forces CGEvent synthesis for click/type/press (CLICK alias kept for back-compat)
@@ -250,6 +256,9 @@ const withStatePath = (args: string[], statePath: string) => {
 
 const ensureSnapshotArgs = (args: string[], sessionPaths: SessionPaths) => {
   const nextArgs = [...args];
+  if (!hasOption(nextArgs, "--expand-surfaces")) {
+    nextArgs.push("--expand-surfaces");
+  }
   const statePath =
     getOptionValue(nextArgs, "--state") ?? sessionPaths.statePath;
   if (!hasOption(nextArgs, "--state")) {
@@ -375,15 +384,21 @@ const mirrorSnapshotToPath = (
 const syncSessionTargetSnapshot = (
   sessionPaths: SessionPaths,
   statePath: string,
+  snapshot = readSnapshotDocument(statePath),
 ) => {
-  const snapshot = readSnapshotDocument(statePath);
   if (!snapshot?.ok) {
     return;
   }
   const key = targetKeyFromSnapshot(snapshot);
   const targetStatePath = sessionTargetStatePath(sessionPaths, key);
   const targetScreenshotPath = deriveScreenshotPath(targetStatePath);
-  mirrorSnapshotToPath(snapshot, targetStatePath, targetScreenshotPath);
+  if (
+    statePath !== targetStatePath ||
+    (snapshot.screenshotPath &&
+      snapshot.screenshotPath !== targetScreenshotPath)
+  ) {
+    mirrorSnapshotToPath(snapshot, targetStatePath, targetScreenshotPath);
+  }
   if (statePath !== sessionPaths.statePath) {
     mirrorSnapshotToPath(
       snapshot,
@@ -1045,7 +1060,7 @@ const policyForMacTarget = (app: ListedAppPayload): ComputerUseAppPolicy => {
   };
 };
 
-type NativeFeature = "running_apps" | "quick_glide";
+type NativeFeature = "running_apps" | "quick_glide" | "window_surfaces";
 
 const unsupportedNativeFeatures = new Map<number, Set<NativeFeature>>();
 
@@ -1054,7 +1069,9 @@ const nativeFeatureUnsupported = (
   feature: NativeFeature,
 ) => {
   const pid = readPidFile(automationPidPath(sessionPaths));
-  return pid !== null && unsupportedNativeFeatures.get(pid)?.has(feature) === true;
+  return (
+    pid !== null && unsupportedNativeFeatures.get(pid)?.has(feature) === true
+  );
 };
 
 const markNativeFeatureUnsupported = (
@@ -1097,6 +1114,7 @@ const targetSelectorLabel = (target: ComputerUseTarget) =>
 
 type MacTargetResolution = {
   target: TypedAutomationTarget;
+  windowId?: number;
   policy: ComputerUseAppPolicy;
 };
 
@@ -1133,13 +1151,24 @@ const resolveMacTypedTarget = async (
   };
 
   let matched: ListedAppPayload | undefined;
+  let windowId: number | undefined;
   if (target.type === "window") {
-    const windowId = Number(target.windowId);
+    windowId = Number(target.windowId);
+    if (
+      !Number.isSafeInteger(windowId) ||
+      windowId <= 0 ||
+      windowId > 0xffffffff
+    ) {
+      throw new Error(
+        "window_id must be a positive macOS window number from list_windows.",
+      );
+    }
     const window = (await windows()).find(
       (candidate) => candidate.windowId === windowId,
     );
     const pid =
       window?.pid ??
+      readSnapshotDocument(windowStatePath(sessionPaths, windowId))?.pid ??
       Object.values(readSessionTargetRegistry(sessionPaths).targets)
         .map((entry) => readSnapshotDocument(entry.statePath))
         .find((snapshot) => snapshot?.windowId === windowId)?.pid;
@@ -1180,6 +1209,7 @@ const resolveMacTypedTarget = async (
       appName: matched.name,
       ...(matched.bundleId ? { bundleId: matched.bundleId } : {}),
     },
+    windowId,
     policy: policyForMacTarget(matched),
   };
 };
@@ -1203,7 +1233,10 @@ const handOffResolution = (
   resolution: MacTargetResolution,
 ) => {
   const handoffs = resolutionHandoffs.get(sessionPaths.sessionId) ?? new Map();
-  handoffs.set(targetSelectorKey(target), { resolution, at: performance.now() });
+  handoffs.set(targetSelectorKey(target), {
+    resolution,
+    at: performance.now(),
+  });
   resolutionHandoffs.set(sessionPaths.sessionId, handoffs);
 };
 
@@ -1211,7 +1244,9 @@ type MacTargetResolver = (
   target: ComputerUseTarget,
 ) => Promise<MacTargetResolution>;
 
-const requestTargetResolver = (sessionPaths: SessionPaths): MacTargetResolver => {
+const requestTargetResolver = (
+  sessionPaths: SessionPaths,
+): MacTargetResolver => {
   const handedOff = resolutionHandoffs.get(sessionPaths.sessionId);
   resolutionHandoffs.delete(sessionPaths.sessionId);
   const resolved = new Map<string, MacTargetResolution>();
@@ -1238,38 +1273,39 @@ const requestTargetResolver = (sessionPaths: SessionPaths): MacTargetResolver =>
 
 const actionState = (
   sessionPaths: SessionPaths,
-  target: TypedAutomationTarget,
-): TypedAutomationState => {
-  const statePath = sessionTargetStatePath(
-    sessionPaths,
-    typedTargetKey(target),
-  );
-  if (!readSnapshotDocument(statePath)?.ok) {
+  resolved: MacTargetResolution,
+) => {
+  const { target, windowId } = resolved;
+  const statePath = macStatePath(sessionPaths, resolved);
+  const snapshot = readSnapshotDocument(statePath);
+  if (!snapshot?.ok) {
     throw new Error(
-      `No cached state exists for ${target.appName ?? target.bundleId ?? target.pid}. Call get_app_state first.`,
+      `No cached state exists for ${windowId ? `window ${windowId}` : (target.appName ?? target.bundleId ?? target.pid)}. Call get_app_state first.`,
     );
   }
-  return {
+  assertWindowId(snapshot, windowId);
+  const state: TypedAutomationState = {
     path: statePath,
     sessionId: sessionPaths.sessionId,
     screenshotPolicy: "never",
     inlineScreenshot: false,
   };
+  return { state, snapshot };
 };
 
-const screenPointForAction = (statePath: string, x: number, y: number) => {
-  const { point, error } = screenshotPixelToScreenPoint(
-    readSnapshotDocument(statePath),
-    x,
-    y,
-  );
+const screenPointForAction = (
+  snapshot: SnapshotDocument,
+  x: number,
+  y: number,
+) => {
+  const { point, error } = screenshotPixelToScreenPoint(snapshot, x, y);
   if (!point) throw new Error(error ?? "Failed to map screenshot coordinates.");
   return point;
 };
 
 const typedNativeAction = (
   action: ComputerUseAction,
-  statePath: string,
+  snapshot: SnapshotDocument,
 ): TypedAutomationAction => {
   switch (action.type) {
     case "click_element":
@@ -1282,7 +1318,7 @@ const typedNativeAction = (
       };
     case "click_point": {
       const point = screenPointForAction(
-        statePath,
+        snapshot,
         action.point.x,
         action.point.y,
       );
@@ -1296,12 +1332,8 @@ const typedNativeAction = (
       };
     }
     case "drag": {
-      const from = screenPointForAction(
-        statePath,
-        action.from.x,
-        action.from.y,
-      );
-      const to = screenPointForAction(statePath, action.to.x, action.to.y);
+      const from = screenPointForAction(snapshot, action.from.x, action.from.y);
+      const to = screenPointForAction(snapshot, action.to.x, action.to.y);
       return {
         kind: "drag",
         fromX: from.x,
@@ -1360,80 +1392,128 @@ const typedNativeAction = (
   }
 };
 
-const typedActionOperation = async (
+// A batch is preflighted as a unit before any input is sent. Resolve aliases
+// first so a mixed AX/coordinate batch needs one live read per target, with
+// the strongest screenshot requirement of any command against that state.
+const typedActionOperations = async (
   sessionPaths: SessionPaths,
-  command: ComputerUseActionCommand,
+  commands: readonly ComputerUseActionCommand[],
   resolveTarget: MacTargetResolver,
-): Promise<TypedAutomationOperation> => {
-  if (!command.observedStateId) {
-    throw new Error(
-      `${command.action.type} requires observedStateId before native dispatch.`,
-    );
-  }
-  const resolved = await resolveTarget(command.target);
-  const state = actionState(sessionPaths, resolved.target);
-  const validationPath = `${state.path}.validation`;
-  let precondition: TypedAutomationObservationPrecondition;
-  try {
-    const current = await captureMacState(
-      sessionPaths,
-      resolved.target,
-      validationPath,
-      command.observedVisualStateId ? "always" : "never",
-    );
-    const currentStateId = snapshotStateId(current);
-    if (currentStateId !== command.observedStateId) {
-      throw new ComputerUseResourceStaleError(
-        command.observedStateId,
-        currentStateId,
+): Promise<TypedAutomationOperation[]> => {
+  const groups = new Map<
+    string,
+    {
+      resolved: MacTargetResolution;
+      indices: number[];
+    }
+  >();
+  for (const [index, command] of commands.entries()) {
+    if (!command.observedStateId) {
+      throw new Error(
+        `${command.action.type} requires observedStateId before native dispatch.`,
       );
     }
-    if (command.observedVisualStateId) {
-      const currentVisualStateId =
-        snapshotVisualStateId(current) ?? "visual_state_missing";
-      if (currentVisualStateId !== command.observedVisualStateId) {
+    if (usesScreenshotPoint(command.action) && !command.observedVisualStateId) {
+      throw new Error("Coordinate actions require an observed screenshot.");
+    }
+    const resolved = await resolveTarget(command.target);
+    const key = `${resolved.target.pid}:${macStatePath(sessionPaths, resolved)}`;
+    const group = groups.get(key);
+    if (group) group.indices.push(index);
+    else groups.set(key, { resolved, indices: [index] });
+  }
+
+  const operations: TypedAutomationOperation[] = [];
+  for (const { resolved, indices } of groups.values()) {
+    const { state, snapshot } = actionState(sessionPaths, resolved);
+    const expected = indices.map((index) => commands[index]!);
+    assertMacObservation(snapshot, expected, true);
+    // A surface-aware helper rechecks the original pixels after aiming. Older
+    // helpers still get the full visual preflight as well as native checks.
+    const checkVisual = expected.some(
+      (command) =>
+        command.observedVisualStateId &&
+        (snapshot.surfaces == null || !usesScreenshotPoint(command.action)),
+    );
+    const validationPath = `${state.path}.validation.json`;
+    try {
+      const current = await captureMacState(
+        sessionPaths,
+        resolved,
+        validationPath,
+        checkVisual ? "always" : "never",
+      );
+      assertMacObservation(current, expected, checkVisual);
+      for (const index of indices) {
+        const command = commands[index]!;
+        operations[index] = {
+          type: "action",
+          target: resolved.target,
+          state,
+          action: typedNativeAction(command.action, snapshot),
+          precondition: actionPrecondition(command, snapshot, current),
+        };
+      }
+    } finally {
+      removeSnapshotArtifacts(validationPath);
+    }
+  }
+  return operations;
+};
+
+const usesScreenshotPoint = (action: ComputerUseAction) =>
+  action.type === "click_point" || action.type === "drag";
+
+const assertMacObservation = (
+  snapshot: SnapshotDocument,
+  expected: readonly {
+    observedStateId?: string;
+    observedVisualStateId?: string;
+  }[],
+  checkVisual: boolean,
+) => {
+  const stateId = snapshotStateId(snapshot);
+  let visualId: string | undefined;
+  for (const { observedStateId, observedVisualStateId } of expected) {
+    if (observedStateId && observedStateId !== stateId) {
+      throw new ComputerUseResourceStaleError(observedStateId, stateId);
+    }
+    if (checkVisual && observedVisualStateId) {
+      visualId ??= snapshotVisualStateId(snapshot) ?? "visual_state_missing";
+      if (visualId !== observedVisualStateId) {
         throw new ComputerUseResourceStaleError(
-          command.observedVisualStateId,
-          currentVisualStateId,
+          observedVisualStateId,
+          visualId,
         );
       }
+      const error = screenshotAimingError(snapshot.screenshot);
+      if (error) throw new Error(error);
     }
-    precondition = {
-      observedStateId: command.observedStateId,
-      ...(command.observedVisualStateId
-        ? { observedVisualStateId: command.observedVisualStateId }
-        : {}),
-      targetPid: current.pid,
-      ...(current.bundleId ? { targetBundleId: current.bundleId } : {}),
-      ...(current.windowId != null ? { windowId: current.windowId } : {}),
-      ...(current.windowTitle ? { windowTitle: current.windowTitle } : {}),
-      ...(current.windowFrame ? { windowFrame: current.windowFrame } : {}),
-      ...(current.revision != null
-        ? { observerRevision: current.revision }
-        : {}),
-      ...(current.materializedRevision != null &&
-      current.materializedRevision === current.revision
-        ? { materializedRevision: current.materializedRevision }
-        : {}),
-      ...(current.screenshot?.treeRevision != null
-        ? { visualTreeRevision: current.screenshot.treeRevision }
-        : {}),
-      ...(current.screenshot?.widthPx != null
-        ? { screenshotWidthPx: current.screenshot.widthPx }
-        : {}),
-      ...(current.screenshot?.heightPx != null
-        ? { screenshotHeightPx: current.screenshot.heightPx }
-        : {}),
-    };
-  } finally {
-    removeWaitArtifacts(validationPath);
   }
+};
+
+const actionPrecondition = (
+  command: ComputerUseActionCommand,
+  snapshot: SnapshotDocument,
+  current: SnapshotDocument,
+): TypedAutomationObservationPrecondition => {
+  const image = command.observedVisualStateId ? snapshot.screenshot : undefined;
   return {
-    type: "action",
-    target: resolved.target,
-    state,
-    action: typedNativeAction(command.action, state.path),
-    precondition,
+    observedStateId: command.observedStateId!,
+    observedVisualStateId: command.observedVisualStateId,
+    targetPid: current.pid,
+    targetBundleId: current.bundleId ?? undefined,
+    windowId: current.windowId ?? undefined,
+    windowTitle: current.windowTitle || undefined,
+    windowFrame: current.windowFrame ?? undefined,
+    observerRevision: current.revision ?? undefined,
+    materializedRevision:
+      current.materializedRevision === current.revision
+        ? (current.materializedRevision ?? undefined)
+        : undefined,
+    visualTreeRevision: image?.treeRevision ?? undefined,
+    screenshotWidthPx: image?.widthPx ?? undefined,
+    screenshotHeightPx: image?.heightPx ?? undefined,
   };
 };
 
@@ -1491,33 +1571,83 @@ const actionReceiptFromNative = (
   details: payload as unknown as JsonObject,
 });
 
+const windowStatePath = (sessionPaths: SessionPaths, windowId: number) =>
+  sessionTargetStatePath(sessionPaths, `window-${windowId}`);
+
 const macStatePath = (
   sessionPaths: SessionPaths,
-  target: TypedAutomationTarget,
-) => sessionTargetStatePath(sessionPaths, typedTargetKey(target));
+  { target, windowId }: MacTargetResolution,
+) =>
+  windowId == null
+    ? sessionTargetStatePath(sessionPaths, typedTargetKey(target))
+    : windowStatePath(sessionPaths, windowId);
+
+const assertWindowId = (
+  snapshot: SnapshotDocument,
+  windowId?: number,
+  capturedPath?: string,
+) => {
+  if (windowId != null && snapshot.windowId !== windowId) {
+    if (capturedPath) removeSnapshotArtifacts(capturedPath);
+    throw new Error(
+      `Requested window_id=${windowId}, but the Mac helper returned ${snapshot.windowId ?? "no window"}. Call list_windows and get_app_state for the intended window before acting.`,
+    );
+  }
+};
 
 const captureMacState = async (
   sessionPaths: SessionPaths,
-  target: TypedAutomationTarget,
+  { target, windowId }: Pick<MacTargetResolution, "target" | "windowId">,
   statePath: string,
   screenshotPolicy: "auto" | "always" | "never",
   raise = false,
-) =>
-  (await runAutomationDaemonTypedOperation(sessionPaths, {
-    type: "get_app_state",
-    target,
-    state: {
-      path: statePath,
-      sessionId: sessionPaths.sessionId,
-      screenshotPath:
-        screenshotPolicy === "never"
-          ? undefined
-          : deriveScreenshotPath(statePath),
-      screenshotPolicy,
-      inlineScreenshot: false,
-      ...(raise ? { raise: true } : {}),
-    },
-  })) as SnapshotDocument;
+): Promise<SnapshotDocument> => {
+  const capture = async (supportsSurfaces: boolean) =>
+    (await runAutomationDaemonTypedOperation(sessionPaths, {
+      type: "get_app_state",
+      target,
+      state: {
+        path: statePath,
+        sessionId: sessionPaths.sessionId,
+        // An explicit output path implies 'always' to older native helpers.
+        screenshotPath:
+          screenshotPolicy === "always"
+            ? deriveScreenshotPath(statePath)
+            : undefined,
+        screenshotPolicy,
+        inlineScreenshot: false,
+        ...(supportsSurfaces ? { expandSurfaces: true, windowId } : {}),
+        ...(raise && (supportsSurfaces || windowId == null)
+          ? { raise: true }
+          : {}),
+      },
+    })) as SnapshotDocument;
+
+  const legacyCapture = () => {
+    // Old helpers guess by title and area. Even a matching numeric ID can
+    // be the wrong document when two windows share a title.
+    if (windowId != null) {
+      throw new Error(
+        "This Mac helper cannot verify a specific window. Update the helper or observe the active window by app name.",
+      );
+    }
+    return capture(false);
+  };
+  let snapshot: SnapshotDocument;
+  if (nativeFeatureUnsupported(sessionPaths, "window_surfaces")) {
+    snapshot = await legacyCapture();
+  } else {
+    try {
+      snapshot = await capture(true);
+    } catch (error) {
+      if (!isOlderHelperRefusal(error, ["unknown_field"])) throw error;
+      markNativeFeatureUnsupported(sessionPaths, "window_surfaces");
+      snapshot = await legacyCapture();
+    }
+  }
+  assertWindowId(snapshot, windowId, statePath);
+  return snapshot;
+};
 
 const validateCliActionObservation = async (
   sessionPaths: SessionPaths,
@@ -1536,34 +1666,25 @@ const validateCliActionObservation = async (
     appName: baseline.appName,
     ...(baseline.bundleId ? { bundleId: baseline.bundleId } : {}),
   };
-  const validationPath = `${statePath}.provenance-${randomUUID()}`;
+  const validationPath = `${statePath}.provenance-${randomUUID()}.json`;
+  const expected = [{ observedStateId, observedVisualStateId }];
+  assertMacObservation(baseline, expected, true);
   try {
     const current = await captureMacState(
       sessionPaths,
-      target,
+      { target },
       validationPath,
       observedVisualStateId ? "always" : "never",
     );
-    const currentStateId = snapshotStateId(current);
-    if (currentStateId !== observedStateId) {
-      throw new ComputerUseResourceStaleError(observedStateId, currentStateId);
-    }
-    if (observedVisualStateId) {
-      const currentVisualStateId =
-        snapshotVisualStateId(current) ?? "visual_state_missing";
-      if (currentVisualStateId !== observedVisualStateId) {
-        throw new ComputerUseResourceStaleError(
-          observedVisualStateId,
-          currentVisualStateId,
-        );
-      }
-    }
+    assertMacObservation(current, expected, true);
   } finally {
-    removeWaitArtifacts(validationPath);
+    removeSnapshotArtifacts(validationPath);
   }
 };
 
 const renderMacState = (input: {
+  sessionPaths: SessionPaths;
+  previousVisualStateId?: string;
   snapshot: SnapshotDocument;
   previous?: SnapshotDocument | null;
   app: string;
@@ -1575,13 +1696,15 @@ const renderMacState = (input: {
   const useDiff =
     !input.disableDiff && Boolean(diff && shouldUseDiffOnly(diff));
   const stateId = snapshotStateId(snapshot);
-  const visualStateId = snapshotVisualStateId(snapshot);
+  const image = snapshotVisualObservation(snapshot);
+  const visualStateId = image?.visualStateId;
   const baseStateId =
     useDiff && previous ? snapshotStateId(previous) : undefined;
-  const baseVisualStateId =
-    useDiff && previous ? snapshotVisualStateId(previous) : undefined;
-  const imagePath = snapshot.screenshot?.path ?? snapshot.screenshotPath;
-  const changedPastCutoff =
+  const baseVisualStateId = useDiff ? input.previousVisualStateId : undefined;
+  const imagePath = image
+    ? saveObservationImage(input.sessionPaths, image)
+    : undefined;
+  const unrenderedChange =
     useDiff && diff!.status === "unchanged" && baseStateId !== stateId;
   return {
     app: input.app,
@@ -1589,9 +1712,13 @@ const renderMacState = (input: {
       useDiff
         ? formatStateDiffBlock(diff!).trim()
         : appStateLines(snapshot).join("\n"),
-      ...(changedPastCutoff
+      ...(unrenderedChange
         ? [
-            "[note] Text changed past the cut-off of a long value shown above (shown values end in \"...\"). Pass disable_diff: true for the full state, or read the field's value another way if you need its end.",
+            previous &&
+            snapshotSurfaceIdentity(previous) !==
+              snapshotSurfaceIdentity(snapshot)
+              ? "[note] Window surfaces changed. Pick any coordinates from the new screenshot."
+              : '[note] Text changed past the cut-off of a long value shown above (shown values end in "..."). Pass disable_diff: true for the full state, or read the field\'s value another way if you need its end.',
           ]
         : []),
       ...(snapshot.warnings ?? []).map((warning) => `[warning] ${warning}`),
@@ -1626,9 +1753,9 @@ const renderMacState = (input: {
 };
 
 const waitStatePath = (canonicalPath: string, requestId: string) =>
-  `${canonicalPath}.wait-${requestId.replaceAll(/[^a-zA-Z0-9_-]/g, "_")}`;
+  `${canonicalPath}.wait-${requestId.replaceAll(/[^a-zA-Z0-9_-]/g, "_")}.json`;
 
-const removeWaitArtifacts = (statePath: string) => {
+const removeSnapshotArtifacts = (statePath: string) => {
   fs.rmSync(statePath, { force: true });
   fs.rmSync(deriveScreenshotPath(statePath), { force: true });
 };
@@ -1679,20 +1806,31 @@ const executeMacComputerUseRequest = async (
   const resolveTarget = requestTargetResolver(sessionPaths);
   if (request.type === "get_app_state") {
     const resolved = await resolveTarget(request.target);
-    const statePath = macStatePath(sessionPaths, resolved.target);
-    const previous = readSnapshotDocument(statePath);
+    const statePath = macStatePath(sessionPaths, resolved);
+    const previous = request.disableDiff
+      ? null
+      : readSnapshotDocument(statePath);
+    // The next native read can replace the canonical PNG. Hash the old one first.
+    const previousVisualStateId = previous
+      ? snapshotVisualStateId(previous)
+      : undefined;
     const snapshot = await captureMacState(
       sessionPaths,
-      resolved.target,
+      resolved,
       statePath,
       request.screenshotPolicy,
       request.raise === true,
     );
-    syncSessionTargetSnapshot(sessionPaths, statePath);
+    // An explicit window never overwrites the app selector's own active state.
+    if (resolved.windowId == null) {
+      syncSessionTargetSnapshot(sessionPaths, statePath, snapshot);
+    }
     return {
       ...envelope,
       type: "app_state",
       state: renderMacState({
+        sessionPaths,
+        previousVisualStateId,
         snapshot,
         previous,
         app: resolved.policy.bundleIdentifier,
@@ -1702,13 +1840,14 @@ const executeMacComputerUseRequest = async (
   }
   if (request.type === "wait_for_change") {
     const resolved = await resolveTarget(request.target);
-    const statePath = macStatePath(sessionPaths, resolved.target);
+    const statePath = macStatePath(sessionPaths, resolved);
     const baseline = readSnapshotDocument(statePath);
     if (!baseline) {
       throw new Error(
         `No baseline state is available for ${resolved.policy.displayName}. Call get_app_state before wait_for_change.`,
       );
     }
+    assertWindowId(baseline, resolved.windowId);
     const baselineStateId = snapshotStateId(baseline);
     if (baselineStateId !== request.afterStateId) {
       throw new ComputerUseResourceStaleError(
@@ -1736,7 +1875,7 @@ const executeMacComputerUseRequest = async (
         pollCount += 1;
         const poll = await captureMacState(
           sessionPaths,
-          resolved.target,
+          resolved,
           temporaryStatePath,
           request.afterVisualStateId ? "always" : "never",
         );
@@ -1751,7 +1890,7 @@ const executeMacComputerUseRequest = async (
         if (semanticChanged || visualChanged) {
           const finalSnapshot = await captureMacState(
             sessionPaths,
-            resolved.target,
+            resolved,
             temporaryStatePath,
             request.afterVisualStateId && request.screenshotPolicy === "auto"
               ? "always"
@@ -1777,11 +1916,19 @@ const executeMacComputerUseRequest = async (
             );
             const committedSnapshot =
               readSnapshotDocument(statePath) ?? finalSnapshot;
-            syncSessionTargetSnapshot(sessionPaths, statePath);
+            if (resolved.windowId == null) {
+              syncSessionTargetSnapshot(
+                sessionPaths,
+                statePath,
+                committedSnapshot,
+              );
+            }
             return {
               ...envelope,
               type: "wait_for_change",
               state: renderMacState({
+                sessionPaths,
+                previousVisualStateId: baselineVisualStateId,
                 snapshot: committedSnapshot,
                 previous: baseline,
                 app: resolved.policy.bundleIdentifier,
@@ -1814,13 +1961,13 @@ const executeMacComputerUseRequest = async (
         await abortableComputerDelay(Math.min(150, remainingMs));
       }
     } finally {
-      removeWaitArtifacts(temporaryStatePath);
+      removeSnapshotArtifacts(temporaryStatePath);
     }
   }
   if (request.type === "action") {
-    const operation = await typedActionOperation(
+    const [operation] = await typedActionOperations(
       sessionPaths,
-      request.command,
+      [request.command],
       resolveTarget,
     );
     const payload = (await runAutomationDaemonTypedOperation(
@@ -1834,12 +1981,11 @@ const executeMacComputerUseRequest = async (
     };
   }
 
-  const operations: TypedAutomationOperation[] = [];
-  for (const command of request.commands) {
-    operations.push(
-      await typedActionOperation(sessionPaths, command, resolveTarget),
-    );
-  }
+  const operations = await typedActionOperations(
+    sessionPaths,
+    request.commands,
+    resolveTarget,
+  );
   const batchPayload = await runMacBatch(sessionPaths, operations);
   const payloads = batchPayload?.results?.map(
     (entry) => entry.result as ActionPayload,

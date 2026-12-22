@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Toiminta",
         "longCall": "{minutes} min yhdessä vaiheessa",
+        "needYou": {
+          "one": "{count} tarvitsee sinua",
+          "other": "{count} tarvitsee sinua"
+        },
         "openActivity": "{label} — avaa toiminta",
         "statusCanceled": "Pysäytetty",
         "statusDone": "Valmis",
         "statusError": "Ei voitu viimeistellä",
         "statusRunning": "Tehtävä käynnissä",
-        "statusWaiting": "Odottaa",
         "tasksInProgress": {
-          "one": "{count} tehtävä käynnissä",
-          "other": "{count} tehtävää käynnissä"
-        },
-        "tasksPaused": {
-          "one": "{count} tehtävä tauolla",
-          "other": "{count} tehtävää tauolla"
+          "one": "{count} työn alla",
+          "other": "{count} työn alla"
         }
       },
       "addMenu": {
@@ -1790,6 +1789,11 @@
       "geminiLogin": {
         "title": "Gemini on kirjattu ulos tällä tietokoneella",
         "description": "Kirjaudu Googlella tilivalikosta tai valitse toinen malli."
+      },
+      "geminiVerify": {
+        "title": "Google pyytää sinua vahvistamaan tilisi",
+        "description": "Gemini voi vastata, kun olet vahvistanut Google-tilisi selaimessa. Lähetä sitten viestisi uudelleen.",
+        "action": "Vahvista Googlessa"
       },
       "providerUsageLimit": {
         "title": "Mallin palveluntarjoajan raja on saavutettu",
@@ -5009,6 +5013,18 @@
         "restoreFailed": "Tätä versiota ei voitu palauttaa"
       },
       "viewShare": {
+        "useTogether": "Käytä yhdessä",
+        "useTogetherHint": "Kaikki näkevät saman ja muuttavat samaa",
+        "sendCopy": "Lähetä kopio",
+        "sendCopyHint": "He saavat omansa, sinun pysyy ennallaan",
+        "togetherRefused": "Ei tälle sovellukselle: se käyttää tiedostojasi tai Stellaasi",
+        "you": "Sinä",
+        "owner": "Omistaja",
+        "guest": "Vieras {n}",
+        "addName": "Lisää nimesi",
+        "reconnecting": "Yhdistetään uudelleen. Muutoksesi säilyvät.",
+        "togetherEnded": "Tätä sovellusta ei enää jaeta",
+        "togetherFull": "Täällä on nyt liikaa ihmisiä. Yritä myöhemmin uudelleen.",
         "notSynced": "Tämä näkymä ei ole vielä tullut tilillesi. Yritä hetken kuluttua uudelleen.",
         "madeWithStella": "Tehty Stellalla",
         "openInStella": "Avaa Stellassa",
@@ -5071,6 +5087,7 @@
         "workspace": "Työtila",
         "shrinkToWindow": "Pienennä kelluvaksi ikkunaksi",
         "closeEsc": "Sulje (Esc)",
+        "resizePanel": "Muuta paneelin kokoa",
         "saved": "Tallennettu",
         "saveFailed": "Ei voitu tallentaa",
         "copied": "Kopioitu",
@@ -5086,7 +5103,17 @@
         "nextPage": "Seuraava sivu",
         "pages": "Sivut",
         "page": "Sivu {number}",
-        "pageDetail": "s. {page}"
+        "pageDetail": "s. {page}",
+        "find": "Etsi PDF:stä",
+        "fitWidth": "Sovita leveyteen",
+        "matches": "{current}/{total}",
+        "previousMatch": "Edellinen osuma",
+        "nextMatch": "Seuraava osuma",
+        "locked": "Tämä PDF on lukittu",
+        "password": "Salasana",
+        "wrongPassword": "Salasana ei kelvannut",
+        "pageFailed": "Tätä sivua ei voi näyttää",
+        "reading": "{name}, sivu {page}/{total}"
       },
       "viewKit": {
         "trendFromTo": "Trendi arvosta {from} arvoon {to}",
@@ -5197,6 +5224,23 @@
         "failed": "epäonnistui",
         "stopped": "pysäytetty"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} ja {count} muuta",
+          "other": "{name} ja {count} muuta"
+        },
+        "checksAt": "Tarkistaa uudelleen klo {time}",
+        "checksOn": "Tarkistaa uudelleen {day} klo {time}",
+        "checksSoon": "Tarkistaa pian uudelleen",
+        "checksTomorrow": "Tarkistaa uudelleen huomenna klo {time}",
+        "needsAnswer": "Tarvitsee vastauksesi",
+        "needsDetails": "Tarvitsee tietoja sinulta",
+        "runningCommand": "Suorittaa komentoa",
+        "sleeping": "Lepää",
+        "waitingForHelper": "Odottaa apuriaan",
+        "watchingFor": "Seuraa: {name}",
+        "working": "Työn alla"
+      },
       "taskFallback": "Tehtävä",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5211,10 +5255,10 @@
       "nothingInProgress": "Mitään ei ole juuri nyt käynnissä",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Keskeytetty · {computer} on pois päältä",
-        "computerOff": "Keskeytetty · sen tietokone on pois päältä",
-        "usageLimit": "Keskeytetty · käyttöraja saavutettu",
-        "signIn": "Keskeytetty · kirjautuminen tarvitaan"
+        "computerOffNamed": "{computer} on pois päältä",
+        "computerOff": "Sen tietokone on pois päältä",
+        "usageLimit": "Käyttöraja saavutettu",
+        "signIn": "Kirjautuminen tarvitaan"
       }
     },
     "notifications": {
@@ -7013,6 +7057,8 @@
       "stoppingAHelper": "Pysäytetään apuria",
       "lookingAtStella": "Katsotaan Stellaa",
       "waitingForYou": "Odotetaan sinua",
+      "askingAQuestion": "Esittää kysymyksen",
+      "askingForDetails": "Pyytää tietoja",
       "fillingInASavedValue": "Täytetään tallennettua arvoa",
       "movingToAnotherComputer": "Siirrytään toiselle tietokoneelle",
       "findingATool": "Etsitään työkalua",

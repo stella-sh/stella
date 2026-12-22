@@ -23,10 +23,12 @@ const COMPACT_MAX_W = 480;
 const COUNT_TEXT = look(fontSize.base, 500, { lh: 1.3, em: -0.008 });
 
 const StellaBubbleTrigger = memo(function StellaBubbleTrigger({
-  runningCount,
+  workingCount,
+  needsYouCount,
   voiceActive,
 }: {
-  runningCount: number;
+  workingCount: number;
+  needsYouCount: number;
   voiceActive: boolean;
 }) {
   const tk = useTokens();
@@ -36,9 +38,10 @@ const StellaBubbleTrigger = memo(function StellaBubbleTrigger({
   const windowVisible = useDocumentVisible();
   const toggle = useCallback(() => stellaBubbleMenu.set((v) => !v), []);
 
-  const markState = voiceActive ? "speaking" : runningCount > 0 ? "working" : "idle";
-  const running = runningCount > 0;
-  const countLabel = running ? tPlural("app.chat.activityPill.tasksInProgress", runningCount) : undefined;
+  const markState = voiceActive ? "speaking" : workingCount > 0 ? "working" : "idle";
+  const running = workingCount + needsYouCount > 0;
+  const needsYouLabel = needsYouCount > 0 ? tPlural("app.chat.activityPill.needYou", needsYouCount) : undefined;
+  const countLabel = [workingCount > 0 ? tPlural("app.chat.activityPill.tasksInProgress", workingCount) : undefined, needsYouLabel].filter(Boolean).join(" · ") || undefined;
   const compact = useViewport((w) => w <= COMPACT_MAX_W);
   const radius = BUBBLE_SIZE / 2;
 
@@ -73,7 +76,7 @@ const StellaBubbleTrigger = memo(function StellaBubbleTrigger({
       </box>
       {running ? (
         <text {...COUNT_TEXT} color={tk.c.textStrong} nowrap enter="none" exit="none">
-          {compact ? String(runningCount) : countLabel}
+          {compact ? (needsYouLabel ?? String(workingCount)) : countLabel}
         </text>
       ) : null}
     </Surface>
@@ -116,8 +119,8 @@ const StellaBubblePopover = memo(function StellaBubblePopover({ activity }: { ac
           {preview.task ? (
             <ActivityPreview
               task={preview.task}
-              steps={activity.steps[preview.task.id]?.steps}
-              trace={activity.trace[preview.task.id]}
+              tasks={chat.conversation.tasks}
+              activity={activity}
               onOpen={openMenu}
               onHover={preview.setHovered}
               onFocusWithin={preview.setWithin}
@@ -140,7 +143,7 @@ export const ShellTopBarStellaBubble = memo(function ShellTopBarStellaBubble() {
 
   return (
     <>
-      <StellaBubbleTrigger runningCount={activity.workingEntries.length} voiceActive={voiceActive} />
+      <StellaBubbleTrigger workingCount={activity.workingEntries.length} needsYouCount={activity.needsYouCount} voiceActive={voiceActive} />
       <StellaBubblePopover activity={activity} />
     </>
   );

@@ -18,10 +18,10 @@ const localCopyApi = () => {
 };
 
 /** This computer's copy of an account Drive file (desktop only): where it is and whether all of it is here. */
-export const lookUpDriveLocalCopy = async (drivePath: string): Promise<DriveLocalCopy | null> => {
+export const lookUpDriveLocalCopy = async (drivePath: string, options?: { download?: boolean }): Promise<DriveLocalCopy | null> => {
   const api = localCopyApi();
   if (!api) return null;
-  const answer = await api(drivePath).catch(() => null);
+  const answer = await (api as (path: string, opts?: { download?: boolean }) => Promise<DriveLocalCopy | null>)(drivePath, options).catch(() => null);
   remember(drivePath, answer);
   return answer;
 };

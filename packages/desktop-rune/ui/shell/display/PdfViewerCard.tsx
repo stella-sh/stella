@@ -12,7 +12,8 @@ import { fontSize, look, useTokens } from "../../theme";
 import { FilePreviewCardShell } from "../../chat/FilePreviewCardShell";
 import type { WebviewMessage, WebviewRequest } from "../../../host/rune-jsx/props";
 import { PreviewBoundary, PreviewProblem } from "./preview-states";
-import { PDF_SCHEME, pdfjsAssetBytes, pdfPageHtml, pdfPageTheme, pdfViewerUrl, readLocalPdfRange } from "./pdf-page";
+import { nativePdf, PdfPanel } from "./PdfPanel";
+import { PDF_SCHEME, pdfjsAsset, pdfPageHtml, pdfPageTheme, pdfViewerUrl, readLocalPdfRange } from "./pdf-page";
 
 type PdfViewerCardProps = {
   filePath: string;
@@ -37,7 +38,11 @@ export function PdfViewerCard(props: PdfViewerCardProps) {
   const [attempt, setAttempt] = useState(0);
   return (
     <PreviewBoundary key={props.filePath}>
-      <PdfViewerCardSwitch key={attempt} {...props} onRetry={() => setAttempt((value) => value + 1)} />
+      {nativePdf() ? (
+        <PdfPanel key={attempt} {...props} onRetry={() => setAttempt((value) => value + 1)} />
+      ) : (
+        <PdfViewerCardSwitch key={attempt} {...props} onRetry={() => setAttempt((value) => value + 1)} />
+      )}
     </PreviewBoundary>
   );
 }
@@ -286,10 +291,10 @@ function PdfViewerCardContent({
       );
       return;
     }
-    const assetBytes = pdfjsAssetBytes(name);
-    if (!assetBytes) return respond(404, {}, "");
-    void assetBytes.then(
-      (body) => respond(200, { "content-type": "text/javascript; charset=utf-8" }, body),
+    const asset = pdfjsAsset(name);
+    if (!asset) return respond(404, {}, "");
+    void asset.bytes.then(
+      (body) => respond(200, { "content-type": asset.contentType }, body),
       () => respond(404, {}, ""),
     );
   }, []);
@@ -338,7 +343,7 @@ function PdfViewerCardContent({
       : null,
   );
 
-  const headerTitle = title?.replace(/\.pdf$/i, "") ?? filePath.split("/").pop()?.replace(/\.pdf$/i, "") ?? "PDF";
+  const headerTitle = title?.replace(/\.pdf$/i, "") ?? filePath.split(/[\\/]/).pop()?.replace(/\.pdf$/i, "") ?? "PDF";
   const { actionStatus, handleSave, handleCopy } = useFilePreviewActions({
     sourcePath: filePath,
     suggestedName: filePath.split(/[\\/]/).pop() ?? title ?? "document.pdf",

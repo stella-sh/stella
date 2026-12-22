@@ -12,6 +12,7 @@ import type { OwnerContext, OwnerDomain } from "../registry.js";
 import { withScopedDb, withWriteScope } from "../store.js";
 import { noteAppLeft, noteAppMade } from "./always-on.js";
 import { refreshViewShare } from "./shares.js";
+import { endTogetherForViews, refreshTogether } from "./together.js";
 
 export {
   assertOwnViewPath,
@@ -27,7 +28,12 @@ export {
   type RecordedVersion,
 } from "@stella/owner-store/domains/view-index";
 
-const viewIndex = createViewIndex<OwnerContext>({ changed: refreshViewShare });
+const viewIndex = createViewIndex<OwnerContext>({
+  changed: async (ctx, view) => {
+    await refreshViewShare(ctx, view);
+    await refreshTogether(ctx, view);
+  },
+});
 
 const scopedContext = (ctx: OwnerContext, keys: readonly string[]): OwnerContext => ({
   ...ctx,
@@ -74,7 +80,10 @@ const removalTarget = (ctx: OwnerContext, args: ViewIndexRemoveViewArgs): string
 
 const removeViewHere = (ctx: OwnerContext, args: ViewIndexRemoveViewArgs, run: () => RemovedViewResult): RemovedViewResult => {
   const result = withWriteScope(ctx.db, trashScopes(removalTarget(ctx, args)), run);
-  if (result.removed) noteAppLeft(ctx, result.id);
+  if (result.removed) {
+    noteAppLeft(ctx, result.id);
+    endTogetherForViews(ctx, [result.id]);
+  }
   return result;
 };
 const baseListView = baseDomain.views["viewIndex.list"];
@@ -108,6 +117,7 @@ export const viewIndexDomain = {
       ...baseRemove,
       handler: (ctx: OwnerContext, args: { id: string }) => {
         noteAppLeft(ctx, args.id);
+        endTogetherForViews(ctx, [args.id]);
         return withWriteScope(ctx.db, [{ table: "view_index", keys: ["list", "trash", `view:${args.id}`] }], () =>
           baseRemove.handler(ctx, args),
         );
@@ -133,7 +143,10 @@ export const viewIndexDomain = {
     "viewIndex.setKind": {
       ...baseSetKind,
       handler: (ctx: OwnerContext, args: { id: string; kind: ViewKind }) => {
-        if (args.kind === "view") noteAppLeft(ctx, args.id);
+        if (args.kind === "view") {
+          noteAppLeft(ctx, args.id);
+          endTogetherForViews(ctx, [args.id]);
+        }
         const changed = withWriteScope(ctx.db, [{ table: "view_index", keys: ["list", "trash", `view:${args.id}`] }], () =>
           baseSetKind.handler(ctx, args),
         );

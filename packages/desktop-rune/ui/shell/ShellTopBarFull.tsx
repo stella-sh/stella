@@ -16,7 +16,8 @@ import { chromeGlass, GlassSheen } from "./glass";
 import { layer, useTokens } from "../theme";
 import { BUTTON_SIZES, ICON_BUTTON_SIZES } from "../kit";
 import type { BoxProps } from "../../host/rune-jsx/props";
-import { usePage } from "./workspace-stage/page-state";
+import { usePageValue } from "./workspace-stage/page-state";
+import { notEmptySpace, toggleFromEmptySpace } from "./dock/empty-space";
 
 const CAPSULE_H = 32;
 const HAS_WINDOW_CONTROLS = !platformCapabilities.website;
@@ -40,7 +41,7 @@ function Capsule({ children, variant, ...props }: BoxProps & { children: ReactNo
 
 const TopBarLeftControls = memo(function TopBarLeftControls({ isMac }: { isMac: boolean }) {
   return (
-    <row gap={8} align="center" h="full">
+    <row gap={8} align="center" h="full" onContextMenu={notEmptySpace}>
       {isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="start" /> : null}
       <Capsule variant="start" px={START_CAPSULE_PAD} gap={START_CAPSULE_GAP}>
         <NotificationBell align="start" />
@@ -60,7 +61,7 @@ const TopBarRightControls = memo(function TopBarRightControls({
 }) {
   const { hasConnectedAccount, isLoading: sessionIsLoading } = useAuthSessionState();
   return (
-    <row gap={8} align="center" h="full">
+    <row gap={8} align="center" h="full" onContextMenu={notEmptySpace}>
       <Capsule variant="end" px={CAPSULE_PAD} gap={2}>
         <GlobalModelsControl placement="topbar" />
         <ShellTopBarAccount onSignIn={onSignIn} />
@@ -108,9 +109,8 @@ export const ShellTopBarFull = memo(function ShellTopBarFull({ onSignIn }: { onS
   const platform = getPlatform();
   const isMac = platform === "darwin";
   const arrange = useLook()?.layout?.topBar;
-  const page = usePage();
   // Steps aside while an App covers its band (an App dragged below it gives the band back).
-  const topAway = page.active && !page.clearTop;
+  const topAway = usePageValue((p) => p.active && !p.clearTop);
 
   if (arrange) {
     return <ArrangedTopBar isMac={isMac} onSignIn={onSignIn} />;
@@ -128,13 +128,14 @@ export const ShellTopBarFull = memo(function ShellTopBarFull({ onSignIn }: { onS
       opacity={topAway ? 0 : 1}
       inert={topAway}
       motion={{ dur: 0.18 }}
+      onContextMenu={toggleFromEmptySpace}
     >
       {/* The sides split the room equally but never below their controls: in a narrow window the
           Stella bubble moves off-centre instead of a side running over it. */}
       <row id="shell-topbar-full-left" grow={1} basis={0} h="full" align="center" justify="start" pl={16} pr={8} windowDrag>
         <TopBarLeftControls isMac={isMac} />
       </row>
-      <row id="shell-topbar-full-center" h="full" align="center" justify="center" shrink={false} windowDrag>
+      <row id="shell-topbar-full-center" h="full" align="center" justify="center" shrink={false} windowDrag onContextMenu={notEmptySpace}>
         <ShellTopBarStellaBubble />
       </row>
       <row id="shell-topbar-full-right" grow={1} basis={0} h="full" align="center" justify="end" pl={8} pr={16} windowDrag>

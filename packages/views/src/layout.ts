@@ -58,12 +58,18 @@ const SPREADS = new Set(["between", "around", "evenly", "space-between", "space-
 const COMPACT_MAX_NODES = 12;
 const COMPACT_MAX_TEXT = 80;
 
-// A wrapping row of choices can use the whole line, but doesn't require it.
-const choiceRow = (node: ViewNode): boolean =>
-  node.p?.runeTag === "row" && node.p.wrap === true && node.p.w === "full" && Boolean(node.c?.length) &&
-  node.c!.every((part) => isNode(part) && part.t === "Rune" && part.h?.onPress !== undefined);
+// A row of choices can use the whole line, but doesn't require it: where the least its parts take is small, a small
+// bubble holds it. (Any wider and that bubble, narrower than a full one, wouldn't, and the row would be laid out again for it, and back.)
+const choiceRow = (node: ViewNode): boolean => {
+  const p = node.p ?? {}, parts = node.c ?? [];
+  if (p.runeTag !== "row" || p.w !== "full" || parts.length === 0 || !parts.every((part) => isNode(part) && part.t === "Rune" && part.h?.onPress !== undefined)) return false;
+  const least = (parts as ViewNode[]).map((part) => part.p?.minW);
+  return least.every((w) => typeof w === "number")
+    ? (least as number[]).reduce((sum, w) => sum + w, 0) + (typeof p.gap === "number" ? p.gap : 0) * (parts.length - 1) <= 240
+    : p.wrap === true;
+};
 
-function isCompact(tree: ViewNode): boolean {
+function isCompact(tree: ViewNode, drawn = false): boolean {
   let nodes = 0;
   let text = 0;
   const walk = (child: ViewChild): boolean => {
@@ -76,7 +82,7 @@ function isCompact(tree: ViewNode): boolean {
     const p = child.p ?? {};
     if (child.t === "Rune") {
       if (typeof p.runeTag !== "string" || !COMPACT_RUNE.has(p.runeTag)) return false;
-      if (p.scrollX || p.scrollY || p.pin || p.cols || (typeof p.w === "string" && !(child === tree && choiceRow(child))) || typeof p.h === "string") return false;
+      if (p.scrollX || p.scrollY || p.pin || p.cols || (typeof p.w === "string" && !(child === tree && (choiceRow(child) || (drawn && isButton({ ...child, p: { ...p, w: undefined } }))))) || typeof p.h === "string") return false;
       if ([p.w, p.h, p.minW, p.minH].some((size) => typeof size === "number" && size > 240)) return false;
       if (p.runeTag === "rich" && Array.isArray(p.items)) {
         for (const run of p.items) {
@@ -86,7 +92,7 @@ function isCompact(tree: ViewNode): boolean {
         }
       }
     } else if (!COMPACT_LEAVES.has(child.t) && !COMPACT_LAYOUT.has(child.t)) return false;
-    if (viewGrow(p.grow) !== undefined || p.width === "full" || p.width === "100%" || (typeof p.justify === "string" && SPREADS.has(p.justify))) return false;
+    if ((viewGrow(p.grow) !== undefined && !(choiceRow(tree) && tree.c!.includes(child))) || p.width === "full" || p.width === "100%" || (typeof p.justify === "string" && SPREADS.has(p.justify))) return false;
     if (child.t !== "Rune" && typeof p.label === "string") text += p.label.length;
     return (child.c ?? []).every(walk);
   };
@@ -96,7 +102,7 @@ function isCompact(tree: ViewNode): boolean {
 /** A tree of a few fixed-size controls or one figure, with nothing to stretch. */
 export const isCompactView = (tree: ViewChild | null): boolean => isNode(tree) && isCompact(tree);
 
-const fitted = new WeakMap<ViewNode, ViewChild>();
+const fitted = new WeakMap<ViewNode, { room: number; out: ViewChild }>();
 
 // Its own width limits go (it is narrower than they are anyway), and its columns centre what they hold.
 const balance = (node: ViewNode): ViewNode => {
@@ -124,12 +130,12 @@ const unbound = (node: ViewNode, depth: number): ViewNode | null => {
 
 /**
  * A view drawn in a reply fills the bubble's width; a small one that can't sensibly stretch (a couple of buttons, one
- * figure) sits centred in it rather than at its left edge.
+ * figure) sits centred in it rather than at its left edge. `room` is the bubble's width, where it is known.
  */
-export function fitReplyView(tree: ViewChild | null): ViewChild | null {
+export function fitReplyView(tree: ViewChild | null, room = 0): ViewChild | null {
   if (!isNode(tree)) return tree;
   const cached = fitted.get(tree);
-  if (cached) return cached;
+  if (cached?.room === room) return cached.out;
   if (tree.t === "Rune") {
     // The bubble sizes itself from the tree. A page-style root must not force it to fill its height cap.
     const p = tree.p ?? {};
@@ -139,11 +145,336 @@ export function fitReplyView(tree: ViewChild | null): ViewChild | null {
     const root = p.grow || fillHeight || hug
       ? { ...tree, p: { ...p, grow: undefined, h: fillHeight ? undefined : p.h, w: hug ? undefined : p.w } }
       : tree;
-    const out: ViewNode = compact ? { t: "Rune", p: { runeTag: "col", align: "center" }, c: [root] } : root;
-    fitted.set(tree, out);
+    const out: ViewNode = compact ? { t: "Rune", p: { runeTag: "col", align: "center" }, c: [root] } : room > 0 ? placeDrawings(root, room, true) : root;
+    fitted.set(tree, { room, out });
     return out;
   }
   const out: ViewChild = isCompact(tree) ? { t: "Column", p: { align: "center" }, c: [balance(tree)] } : (unbound(tree, 0) ?? tree);
-  fitted.set(tree, out);
+  fitted.set(tree, { room, out });
   return out;
 }
+
+const BOXES = new Set(["row", "col", "box"]);
+const WORD_ROOM = 72;
+
+const saidBy = (node: ViewNode): string => (node.c ?? []).map((child) => (typeof child === "string" ? child : isNode(child) ? saidBy(child) : "")).join(" ");
+
+const holds = (node: ViewNode, test: (node: ViewNode) => boolean): boolean => (node.c ?? []).some((child) => isNode(child) && (test(child) || holds(child, test)));
+
+const isWords = (node: ViewNode): boolean => node.p?.runeTag === "text" || node.p?.runeTag === "rich";
+
+/** The room the longest word in a slice needs, so a narrow one never breaks it letter by letter. */
+const wordRoom = (node: ViewNode): number =>
+  Math.min(
+    WORD_ROOM,
+    Math.max(
+      0,
+      ...(node.c ?? []).map((child) => {
+        if (!isNode(child)) return 0;
+        if (child.p?.runeTag !== "text") return BOXES.has(String(child.p?.runeTag)) ? wordRoom(child) : 0;
+        const size = typeof child.p.size === "number" ? child.p.size : 15;
+        return Math.ceil(Math.max(0, ...saidBy(child).split(/\s+/u).map((word) => word.length)) * size * 0.64);
+      }),
+    ),
+  );
+
+/**
+ * A sketch is written without seeing how its words wrap on a phone: a fixed height around words is the least it takes
+ * rather than a limit they spill over, and a slice sized by its share still fits its longest word. A box that places
+ * its children itself (pins, a vector) keeps its size.
+ */
+function giveWordsRoom(node: ViewNode): ViewNode {
+  const { runeTag } = node.p ?? {};
+  if (node.t !== "Rune" || !BOXES.has(String(runeTag)) || isDot(node.p ?? {}) || !holds(node, isWords)) return node;
+  const p = { ...node.p };
+  const placed = holds(node, (child) => child.p?.pin != null || child.p?.runeTag === "vector" || child.p?.runeTag === "picture");
+  if (typeof p.h === "number" && !placed) {
+    p.minH = Math.max(p.h, typeof p.minH === "number" ? p.minH : 0);
+    delete p.h;
+  }
+  if (p.w === 0 && p.grow && p.minW === undefined) p.minW = wordRoom(node);
+  return { ...node, p, c: (node.c ?? []).map((child) => (isNode(child) ? giveWordsRoom(child) : child)) };
+}
+
+/** An outer box written without a width takes the text column's, or its longest line would run past the bubble. */
+function boundWidth(node: ViewNode): ViewNode {
+  const p = node.p ?? {};
+  if (node.t !== "Rune" || !BOXES.has(String(p.runeTag)) || isCompact(node) || (p.w !== undefined && p.w !== "full") || p.pin) return node;
+  const only = (node.c ?? []).filter((child) => typeof child !== "string" || child.trim());
+  const inner = only.length === 1 && isNode(only[0]) ? boundWidth(only[0]) : null;
+  return { ...node, p: { ...p, w: "full" }, ...(inner ? { c: [inner] } : {}) };
+}
+
+/** The surfaces of the controls (runtime/rune-controls.js), and what they mark good, watch and bad with. */
+const CALM = {
+  light: { fill: "#ffffffa6", good: "#23824f", warn: "#a5650a", bad: "#cb3a3f" },
+  dark: { fill: "#ffffff0f", good: "#5fcb92", warn: "#e8b25c", bad: "#ff8078" },
+};
+const PANEL_GAP = 8;
+
+/** What a see-through hex tint says by its hue: green good, orange or yellow watch, red bad; others nothing. Null: not a tint. */
+function tintOf(fill: unknown): { tone?: "good" | "warn" | "bad" } | null {
+  if (typeof fill !== "string") return null;
+  if (fill === "hover") return {};
+  const hex = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})([\da-f]{2})$/iu.exec(fill)?.slice(1).map((part) => parseInt(part, 16));
+  if (!hex || hex[3]! > 0xb0 || hex[3]! < 8) return null;
+  const [r, g, b] = hex as [number, number, number, number];
+  const high = Math.max(r, g, b), spread = high - Math.min(r, g, b);
+  if (spread < 40) return {};
+  const hue = ((high === r ? (g - b) / spread : high === g ? 2 + (b - r) / spread : 4 + (r - g) / spread) * 60 + 360) % 360;
+  return hue < 15 || hue >= 340 ? { tone: "bad" } : hue < 70 ? { tone: "warn" } : hue < 175 ? { tone: "good" } : {};
+}
+
+// A numbered dot or a key's swatch is a mark, however small its words.
+const isDot = (p: Record<string, unknown>): boolean => typeof p.w === "number" && typeof p.h === "number" && p.w <= 40 && p.h <= 40;
+
+// The phone palettes models reach for, in the controls' own marks.
+const MARKS: Record<string, string> = { "#34c759": "#3aa374", "#22c55e": "#3aa374", "#ffcc00": "#e2a43f", "#ff9500": "#e2a43f", "#f59e0b": "#e2a43f", "#ff3b30": "#e35d61", "#ef4444": "#e35d61", "#007aff": "#4878db", "#3b82f6": "#4878db", "#8e8e93": "#a3a5b0" };
+const markFill = (fill: unknown): unknown => (typeof fill === "string" ? (MARKS[fill.slice(0, 7).toLowerCase()] ?? fill.slice(0, 7)) + fill.slice(7) : fill);
+
+// On a dark bubble a pale grey track or key glares; there it is the same quiet grey it is on a light one.
+const QUIET_DARK = "#ffffff30";
+function isPaleGrey(fill: unknown): boolean {
+  const hex = typeof fill === "string" ? /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/iu.exec(fill)?.slice(1).map((part) => parseInt(part, 16)) : undefined;
+  if (!hex) return false;
+  const high = Math.max(...hex);
+  return high - Math.min(...hex) < 20 && high >= 0xb8 && high < 0xfa;
+}
+
+const setsColor = (node: ViewNode): boolean => isWords(node) && node.p?.color !== undefined;
+
+/** Paths written as in SVG say fill:"none" for no fill, which is not a colour the renderer can read. */
+function plainPaths(paths: unknown, dark: boolean): unknown {
+  if (!Array.isArray(paths)) return paths;
+  return paths.map((path) => {
+    if (typeof path !== "object" || path === null) return path;
+    const kept = Object.entries(path).filter(([key, value]) => !((key === "fill" || key === "stroke") && (value === "none" || value === "transparent")));
+    return Object.fromEntries(kept.map(([key, value]) => [key, dark && key === "fill" && isPaleGrey(value) ? QUIET_DARK : value]));
+  });
+}
+
+/** A box whose children are placed by the pixel: a picture, a line chart, a sketch with its labels pinned. */
+const isDrawing = (node: ViewNode): boolean => {
+  const p = node.p ?? {};
+  if (p.runeTag === "vector" || p.runeTag === "picture") return typeof p.w === "number" && typeof p.h === "number";
+  return BOXES.has(String(p.runeTag)) && typeof p.w === "number" && typeof p.h === "number" && (node.c ?? []).some((child) => isNode(child) && (child.p?.pin != null || child.p?.runeTag === "vector" || child.p?.runeTag === "picture"));
+};
+
+const SCALED = ["w", "h", "minW", "minH", "maxW", "maxH", "radius", "gap", "lineHeight", ...["pad", "px", "py", "pt", "pr", "pb", "pl", "m", "mx", "my", "mt", "mr", "mb", "ml"]];
+
+/** The same drawing at another size, words included. */
+function scaled(node: ViewNode, by: number): ViewNode {
+  const p = { ...node.p };
+  if (p.runeTag === "vector" && !p.viewBox) p.viewBox = [0, 0, p.w, p.h];
+  for (const key of SCALED) if (typeof p[key] === "number") p[key] = p[key] * by;
+  if (typeof p.size === "number") p.size = Math.max(11, p.size * by);
+  if (typeof p.least === "number") p.least /= by;
+  if (p.pin && typeof p.pin === "object") p.pin = Object.fromEntries(Object.entries(p.pin).map(([side, at]) => [side, typeof at === "number" ? at * by : at]));
+  return { ...node, p, ...(node.c ? { c: node.c.map((child) => (isNode(child) ? scaled(child, by) : child)) } : {}) };
+}
+
+const side = (p: Record<string, unknown>, ...keys: string[]): number => keys.map((key) => p[key]).find((value): value is number => typeof value === "number") ?? 0;
+const insetsOf = (p: Record<string, unknown>): number => side(p, "pl", "px", "pad") + side(p, "pr", "px", "pad") + 2 * side(p, "borderWidth");
+const STAND_ALONE = 200;
+
+/**
+ * Drawings keep to the room they are in: one wider than it (a picture in a padded group, two side by side) is drawn
+ * smaller, and one narrower than the reply's column stands in its middle rather than against its left edge.
+ */
+function placeDrawings(node: ViewNode, room: number, alone: boolean): ViewNode {
+  const p = node.p ?? {};
+  if (node.t !== "Rune" || room < 40) return node;
+  if (isDrawing(node)) {
+    const w = p.w as number;
+    if (w > room + 0.5) return scaled(node, room / w);
+    return alone && w < room - 1 && w >= STAND_ALONE ? { t: "Rune", p: { runeTag: "row", w: "full", justify: "center" }, c: [node] } : node;
+  }
+  if (!BOXES.has(String(p.runeTag)) || !node.c) return node;
+  const inner = (typeof p.w === "number" ? Math.min(room, p.w) : room) - insetsOf(p);
+  const kids = node.c.filter((child): child is ViewNode => isNode(child) && !child.p?.pin);
+  const across = kids.length > 1 && (p.runeTag === "row" || p.runeTag === "box");
+  if (!across) return { ...node, c: node.c.map((child) => (isNode(child) && !child.p?.pin ? placeDrawings(child, inner, alone && p.align === undefined) : child)) };
+  const drawings = kids.filter(isDrawing), others = kids.filter((child) => !isDrawing(child));
+  const free = inner - (typeof p.gap === "number" ? p.gap * (kids.length - 1) : 0) - others.reduce((sum, child) => sum + (typeof child.p?.w === "number" ? child.p.w : 0), 0);
+  // Words beside a drawing need room of their own.
+  const beside = others.some((child) => typeof child.p?.w !== "number" || child.p.w === 0) ? free * 0.55 : free;
+  const asked = drawings.reduce((sum, child) => sum + (child.p!.w as number), 0), by = p.wrap ? 1 : Math.min(1, beside / asked);
+  const share = others.length && !drawings.length ? free / others.length : free - asked * by;
+  return { ...node, c: node.c.map((child) => (!isNode(child) || child.p?.pin ? child : isDrawing(child) ? placeDrawings(by < 1 ? scaled(child, by) : child, inner, false) : placeDrawings(child, typeof child.p?.w === "number" && child.p.w > 0 ? child.p.w : share, false))) };
+}
+
+const BUTTON_TEXT = 40;
+/** A button she wrote herself: a small pressable box of words, with no width of its own. */
+const isButton = (node: ViewNode): boolean => {
+  const p = node.p ?? {}, said = saidBy(node).trim();
+  return node.t === "Rune" && BOXES.has(String(p.runeTag)) && node.h?.onPress !== undefined && said.length > 0 && said.length <= BUTTON_TEXT &&
+    p.grow === undefined && p.pin === undefined && (p.w === undefined || (typeof p.w === "number" && p.w < STAND_ALONE)) && !isDrawing(node) && !holds(node, (child) => child.h?.onPress !== undefined || isDrawing(child));
+};
+
+/** Buttons take the column's width, alone or as equal parts of it, or one under another where they don't fit in a row. */
+function spreadButtons(node: ViewNode, room: number, depth = 0): ViewNode {
+  const p = node.p ?? {};
+  const wide = (button: ViewNode, more: Record<string, unknown>): ViewNode => {
+    const { w: _w, minW: _m, center: _c, ...rest } = button.p ?? {};
+    const across = rest.runeTag !== "col";
+    return { ...button, p: { minH: 44, pressScale: 0.98, ...rest, ...(rest.runeTag === "box" ? { center: true } : across ? { justify: "center", align: rest.align ?? "center" } : { align: rest.align ?? "center" }), ...more } };
+  };
+  if (isButton(node)) return wide(node, { w: "full" });
+  if (!BOXES.has(String(p.runeTag)) || isDrawing(node) || node.h?.onPress || !node.c) return node;
+  const kids = node.c.filter((child): child is ViewNode => isNode(child));
+  if (p.runeTag !== "col" && kids.length > 1) {
+    if (!kids.every(isButton)) return node;
+    const gap = typeof p.gap === "number" ? Math.max(6, p.gap) : 8, least = Math.ceil(Math.max(...kids.map((child) => saidBy(child).trim().length)) * 8.1) + 28;
+    const { wrap: _w, justify: _j, ...rest } = p;
+    return least * kids.length + gap * (kids.length - 1) <= room + 1
+      ? { ...node, p: { ...rest, w: "full", gap }, c: kids.map((child) => wide(child, { grow: 1, minW: least })) }
+      : { ...node, p: { ...rest, runeTag: "col", w: "full", gap, align: undefined }, c: kids.map((child) => wide(child, { w: "full" })) };
+  }
+  return depth < 3 ? { ...node, c: node.c.map((child) => (isNode(child) ? spreadButtons(child, room - insetsOf(p), depth + 1) : child)) } : node;
+}
+
+/** A box of a page's fixed width fills the column instead, so its edges are the text's. */
+function fillsColumn(node: ViewNode): ViewNode {
+  const p = node.p ?? {};
+  if (!BOXES.has(String(p.runeTag)) || isDrawing(node) || p.pin) return node;
+  const fixed = (value: unknown) => typeof value === "number" && value >= STAND_ALONE;
+  if (!fixed(p.w) && !fixed(p.maxW)) return node;
+  const { w, maxW, ...rest } = p;
+  return { ...node, p: { ...rest, w: "full", ...(fixed(maxW) || maxW === undefined ? {} : { maxW }), ...(fixed(w) || w === undefined ? {} : { w }) } };
+}
+/** An empty box used as a space between two things in a row: the space, not its size, is what was meant. */
+const isGap = (node: ViewNode): boolean => {
+  const p = node.p ?? {};
+  return node.t === "Rune" && p.runeTag === "box" && !node.c?.length && typeof p.w === "number" && p.w >= 40 && typeof p.h === "number" && p.h <= 2 && !SURFACES.some((key) => p[key] != null);
+};
+
+/** Labels pinned along one line keep clear of each other: one that would run into the next wraps before it. */
+function clearLabels(children: ViewChild[]): ViewChild[] {
+  const spot = (child: ViewChild) => {
+    if (!isNode(child) || child.p?.runeTag !== "text") return null;
+    const pin = child.p.pin as { left?: unknown; top?: unknown } | undefined;
+    return typeof pin?.left === "number" && typeof pin.top === "number" ? { left: pin.left, top: pin.top } : null;
+  };
+  return children.map((child) => {
+    const at = spot(child);
+    if (!at || !isNode(child) || child.p?.w !== undefined || child.p?.maxW !== undefined) return child;
+    // One word has nowhere to break but inside itself.
+    if (!/\s/u.test(saidBy(child).trim())) return { ...child, p: { ...child.p, noWrap: true } };
+    const size = typeof child.p?.size === "number" ? child.p.size : 15;
+    const nexts = children.map(spot).filter((next) => next && next.left > at.left && Math.abs(next.top - at.top) < size).map((next) => next!.left);
+    const room = Math.min(...nexts) - at.left - 6;
+    if (saidBy(child).length * size * 0.54 <= room || room < wordRoom({ ...child, c: [child] })) return child;
+    return { ...child, p: { ...child.p, w: room } };
+  });
+}
+
+/** What a control's buttons sit on (a switch, a stepper, a list to pick from): its first and last pieces are pressed. */
+const isGround = (node: ViewNode): boolean => {
+  const kids = (node.c ?? []).filter(isNode);
+  return kids.length > 1 && kids[0]!.h?.onPress !== undefined && kids.at(-1)!.h?.onPress !== undefined;
+};
+
+const isPanel = (node: ViewNode): boolean =>
+  node.t === "Rune" && BOXES.has(String(node.p?.runeTag)) && !node.h && !node.p?.pin && !isDot(node.p ?? {}) && !isGround(node) && tintOf(node.p?.fill) !== null && holds(node, isWords);
+
+const wordsIn = (node: ViewNode): number => (node.c ?? []).reduce((n, child) => n + (isNode(child) ? (isWords(child) ? 1 : wordsIn(child)) : 0), 0);
+
+/**
+ * Words packed into tinted boxes read as badges. A tint behind words becomes the controls' neutral card, with room
+ * around the words; what its colour said moves to its first line. Marks (a bar, a dot, a solid fill) stay as written.
+ */
+function calmBoxes(node: ViewNode, dark: boolean, nested = false): ViewNode {
+  if (node.t !== "Rune") return node;
+  const p = { ...node.p };
+  const look = dark ? CALM.dark : CALM.light;
+  if (isWords(node)) {
+    if (typeof p.size === "number" && p.size < 12.5) p.size = 13;
+    if (p.color === undefined && typeof p.opacity === "number" && p.opacity >= 0.4 && p.opacity < 0.85) {
+      p.color = "text-secondary";
+      delete p.opacity;
+    }
+    return { ...node, p };
+  }
+  if (p.runeTag === "vector") return { ...node, p: { ...p, paths: plainPaths(p.paths, dark) } };
+  if (!BOXES.has(String(p.runeTag))) return node;
+  // A plain box lays its children side by side, so one as wide as the column pushes the next off the edge.
+  const flowing = (node.c ?? []).filter((child): child is ViewNode => isNode(child) && !child.p?.pin);
+  if (p.runeTag === "box" && flowing.length > 1 && flowing.some((child) => child.p?.w === "full")) {
+    p.runeTag = "col";
+    if (typeof p.gap !== "number" || p.gap < PANEL_GAP) p.gap = 12;
+  }
+  const panel = isPanel(node);
+  let c = (node.c ?? []).map((child) => (isNode(child) ? calmBoxes(child, dark, nested || panel) : child));
+  if ((node.c ?? []).filter((child) => isNode(child) && isPanel(child)).length > 1 && (typeof p.gap !== "number" || p.gap < PANEL_GAP)) p.gap = PANEL_GAP;
+  if (panel) {
+    const tone = tintOf(p.fill)!.tone;
+    const inset = (...keys: string[]) => keys.map((key) => p[key]).find((value): value is number => typeof value === "number") ?? 0;
+    p.px = Math.max(nested ? 10 : 14, inset("px", "pl", "pad"));
+    p.py = Math.max(nested ? 8 : 11, inset("py", "pt", "pad"));
+    for (const key of ["pad", "pl", "pr", "pt", "pb"]) delete p[key];
+    if (typeof p.radius !== "number" || p.radius < 10) p.radius = nested ? 10 : 14;
+    p.fill = look.fill;
+    p.border = "separator";
+    p.borderWidth = 1;
+    if (p.center && wordsIn(node) > 1) {
+      delete p.center;
+      p.justify = "center";
+      if (p.runeTag === "row") p.align = "center";
+    }
+    if (tone) c = tintFirst(c, look[tone]);
+  } else if (dark && isPaleGrey(p.fill) && !holds(node, setsColor)) p.fill = QUIET_DARK;
+  else if (p.fill !== undefined) p.fill = markFill(p.fill);
+  c = clearLabels(c);
+  if (p.runeTag === "row") c = c.map((child) => (isNode(child) && isGap(child) ? { ...child, p: { ...child.p, w: 0, grow: 1 } } : child));
+  return { ...node, p, ...(node.c ? { c } : {}) };
+}
+
+/** Colours the first line of words, and an icon before it, unless they have a colour of their own. */
+function tintFirst(children: ViewChild[], color: string): ViewChild[] {
+  let done = false;
+  const walk = (child: ViewChild): ViewChild => {
+    if (done || !isNode(child)) return child;
+    const words = isWords(child);
+    if (words || child.p?.runeTag === "icon") {
+      done = words;
+      return child.p?.color === undefined ? { ...child, p: { ...child.p, color } } : child;
+    }
+    return child.c ? { ...child, c: child.c.map(walk) } : child;
+  };
+  return children.map(walk);
+}
+const INSETS = ["pad", "px", "py", "pt", "pr", "pb", "pl", "m", "mx", "my", "mt", "mr", "mb", "ml"] as const;
+const SURFACES = ["fill", "border", "borderWidth", "outline", "outlineWidth", "shadow", "gradient", "hover", "press"] as const;
+const flowed = { light: new WeakMap<ViewNode, { room: number; out: ViewNode }>(), dark: new WeakMap<ViewNode, { room: number; out: ViewNode }>() };
+
+/**
+ * A part drawn between a reply's paragraphs stands in the text's own column: a root that only pads (nothing painted
+ * behind it) loses its inset, and one written for a page its height and its width. `room` is that column's width.
+ */
+export function fitDrawnPart(part: ViewNode, dark = false, room = 0): ViewNode {
+  const seen = dark ? flowed.dark : flowed.light;
+  const cached = seen.get(part);
+  if (cached?.room === room) return cached.out;
+  const c = (part.c ?? []).map((child) => {
+    if (!isNode(child) || child.t !== "Rune") return child;
+    const p = { ...child.p };
+    delete p.grow;
+    if (p.h === "full" || p.h === "100%") delete p.h;
+    if (p.runeTag !== "glass" && !child.h && !SURFACES.some((key) => p[key] != null && p[key] !== false)) for (const key of INSETS) delete p[key];
+    const calm = calmBoxes(giveWordsRoom(fillsColumn(boundWidth({ ...child, p }))), dark);
+    return room > 0 ? placeDrawings(spreadButtons(calm, room), room, true) : calm;
+  });
+  const out = { ...part, c };
+  seen.set(part, { room, out });
+  return out;
+}
+
+/** Whether every element of a drawn part is something small (see isCompactView). */
+export const isCompactPart = (part: ViewNode): boolean => (part.c ?? []).every((child) => typeof child === "string" || (isNode(child) && isCompact(child, true)));
+
+/** Whether a drawn part ends in something with an edge of its own (a button, a card, a picture) rather than words, so it needs the bubble's side margin under it too. */
+export const endsSolid = (part: ViewNode): boolean => {
+  const kids = (part.c ?? []).filter((child): child is ViewNode => isNode(child) && !child.p?.pin);
+  if (part.t === "Rune" && (part.p?.fill != null || part.p?.runeTag === "vector" || isDrawing(part))) return true;
+  return kids.length > 0 && (part.p?.runeTag === "row" ? kids.every(endsSolid) : endsSolid(kids.at(-1)!));
+};

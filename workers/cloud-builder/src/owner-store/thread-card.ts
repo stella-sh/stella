@@ -43,9 +43,10 @@ export const preview = (row: ThreadCard) => {
       /* Legacy plain text. */
     }
     const waitingFor = resultWaitingFor(row.result_json);
+    const wakers = waitingFor ? resultWakers(row.result_json) : undefined;
     row.result_json = JSON.stringify({
       finalText: text ? shorten(text) : notice,
-      ...(waitingFor ? { waitingFor: waitingFor.slice(0, 200) } : {}),
+      ...(waitingFor ? { waitingFor: waitingFor.slice(0, 200), ...(wakers ? { wakers } : {}) } : {}),
     });
   }
 };

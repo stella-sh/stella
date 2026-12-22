@@ -54,17 +54,16 @@
       "activityPill": {
         "idle": "Hoạt động",
         "longCall": "{minutes} phút ở một bước",
+        "needYou": {
+          "other": "{count} cần bạn"
+        },
         "openActivity": "{label} — mở hoạt động",
         "statusCanceled": "Đã dừng",
         "statusDone": "Đã xong",
         "statusError": "Không hoàn thành được",
         "statusRunning": "Tác vụ đang chạy",
-        "statusWaiting": "Đang chờ",
         "tasksInProgress": {
-          "other": "{count} tác vụ đang chạy"
-        },
-        "tasksPaused": {
-          "other": "{count} tác vụ đang tạm dừng"
+          "other": "{count} đang làm"
         }
       },
       "addMenu": {
@@ -1775,6 +1774,11 @@
       "geminiLogin": {
         "title": "Gemini đã đăng xuất trên máy tính này",
         "description": "Hãy đăng nhập bằng Google từ menu tài khoản, hoặc chọn mô hình khác."
+      },
+      "geminiVerify": {
+        "title": "Google muốn bạn xác minh tài khoản",
+        "description": "Gemini có thể trả lời sau khi bạn xác minh Tài khoản Google trong trình duyệt. Sau đó hãy gửi lại tin nhắn.",
+        "action": "Xác minh với Google"
       },
       "providerUsageLimit": {
         "title": "Đã đạt giới hạn của nhà cung cấp mô hình",
@@ -4974,6 +4978,18 @@
         "restoreFailed": "Không thể khôi phục phiên bản này"
       },
       "viewShare": {
+        "useTogether": "Dùng chung",
+        "useTogetherHint": "Mọi người cùng xem và thay đổi một bản",
+        "sendCopy": "Gửi bản sao",
+        "sendCopyHint": "Họ có bản riêng, bản của bạn giữ nguyên",
+        "togetherRefused": "Không dùng được cho ứng dụng này: nó dùng tệp hoặc Stella của bạn",
+        "you": "Bạn",
+        "owner": "Chủ sở hữu",
+        "guest": "Khách {n}",
+        "addName": "Thêm tên của bạn",
+        "reconnecting": "Đang kết nối lại. Thay đổi của bạn vẫn được giữ.",
+        "togetherEnded": "Ứng dụng này không còn được chia sẻ",
+        "togetherFull": "Hiện có quá nhiều người ở đây. Hãy thử lại sau.",
         "notSynced": "Chế độ xem này chưa đến tài khoản của bạn. Hãy thử lại sau giây lát.",
         "madeWithStella": "Tạo bằng Stella",
         "openInStella": "Mở trong Stella",
@@ -5030,6 +5046,7 @@
         "workspace": "Không gian làm việc",
         "shrinkToWindow": "Thu nhỏ thành cửa sổ nổi",
         "closeEsc": "Đóng (Esc)",
+        "resizePanel": "Đổi kích thước bảng",
         "saved": "Đã lưu",
         "saveFailed": "Không lưu được",
         "copied": "Đã sao chép",
@@ -5045,7 +5062,17 @@
         "nextPage": "Trang tiếp theo",
         "pages": "Trang",
         "page": "Trang {number}",
-        "pageDetail": "tr. {page}"
+        "pageDetail": "tr. {page}",
+        "find": "Tìm trong PDF",
+        "fitWidth": "Vừa chiều rộng",
+        "matches": "{current} trên {total}",
+        "previousMatch": "Kết quả trước",
+        "nextMatch": "Kết quả tiếp theo",
+        "locked": "PDF này đã bị khóa",
+        "password": "Mật khẩu",
+        "wrongPassword": "Mật khẩu không đúng",
+        "pageFailed": "Không thể hiển thị trang này",
+        "reading": "{name}, trang {page} trên {total}"
       },
       "viewKit": {
         "trendFromTo": "Xu hướng từ {from} đến {to}",
@@ -5154,6 +5181,22 @@
         "failed": "thất bại",
         "stopped": "đã dừng"
       },
+      "task": {
+        "andMore": {
+          "other": "{name} và {count} mục khác"
+        },
+        "checksAt": "Kiểm tra lại lúc {time}",
+        "checksOn": "Kiểm tra lại {day} lúc {time}",
+        "checksSoon": "Sắp kiểm tra lại",
+        "checksTomorrow": "Kiểm tra lại ngày mai lúc {time}",
+        "needsAnswer": "Cần bạn trả lời",
+        "needsDetails": "Cần thông tin từ bạn",
+        "runningCommand": "Đang chạy một lệnh",
+        "sleeping": "Đang nghỉ",
+        "waitingForHelper": "Đang chờ trợ lý của nó",
+        "watchingFor": "Đang theo dõi {name}",
+        "working": "Đang làm"
+      },
       "taskFallback": "Tác vụ",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5168,10 +5211,10 @@
       "nothingInProgress": "Hiện không có gì đang chạy",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Đã tạm dừng · {computer} đang tắt",
-        "computerOff": "Đã tạm dừng · máy tính chạy tác vụ đang tắt",
-        "usageLimit": "Đã tạm dừng · đã đạt giới hạn sử dụng",
-        "signIn": "Đã tạm dừng · cần đăng nhập"
+        "computerOffNamed": "{computer} đang tắt",
+        "computerOff": "Máy tính chạy tác vụ đang tắt",
+        "usageLimit": "Đã đạt giới hạn sử dụng",
+        "signIn": "Cần đăng nhập"
       }
     },
     "notifications": {
@@ -6922,6 +6965,8 @@
       "stoppingAHelper": "Đang dừng một trình trợ giúp",
       "lookingAtStella": "Đang xem Stella",
       "waitingForYou": "Đang chờ bạn",
+      "askingAQuestion": "Đang đặt câu hỏi",
+      "askingForDetails": "Đang hỏi thông tin",
       "fillingInASavedValue": "Đang điền giá trị đã lưu",
       "movingToAnotherComputer": "Đang chuyển sang máy tính khác",
       "findingATool": "Đang tìm công cụ",

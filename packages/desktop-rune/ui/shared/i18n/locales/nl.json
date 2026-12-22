@@ -54,19 +54,18 @@
       "activityPill": {
         "idle": "Activiteit",
         "longCall": "{minutes} min bij één stap",
+        "needYou": {
+          "one": "{count} heeft je nodig",
+          "other": "{count} hebben je nodig"
+        },
         "openActivity": "{label} — activiteit openen",
         "statusCanceled": "Gestopt",
         "statusDone": "Klaar",
         "statusError": "Kon niet afronden",
         "statusRunning": "Taak bezig",
-        "statusWaiting": "Wacht",
         "tasksInProgress": {
-          "one": "{count} taak bezig",
-          "other": "{count} taken bezig"
-        },
-        "tasksPaused": {
-          "one": "{count} taak gepauzeerd",
-          "other": "{count} taken gepauzeerd"
+          "one": "{count} bezig",
+          "other": "{count} bezig"
         }
       },
       "addMenu": {
@@ -1790,6 +1789,11 @@
       "geminiLogin": {
         "title": "Gemini is uitgelogd op deze computer",
         "description": "Log in met Google via het accountmenu of kies een ander model."
+      },
+      "geminiVerify": {
+        "title": "Google wil dat je je account verifieert",
+        "description": "Gemini kan antwoorden zodra je je Google-account in je browser hebt geverifieerd. Stuur daarna je bericht opnieuw.",
+        "action": "Verifiëren bij Google"
       },
       "providerUsageLimit": {
         "title": "De limiet van je modelprovider is bereikt",
@@ -5009,6 +5013,18 @@
         "restoreFailed": "Kon deze versie niet herstellen"
       },
       "viewShare": {
+        "useTogether": "Samen gebruiken",
+        "useTogetherHint": "Iedereen ziet en wijzigt dezelfde",
+        "sendCopy": "Een kopie sturen",
+        "sendCopyHint": "Zij krijgen hun eigen, die van jou blijft zoals hij is",
+        "togetherRefused": "Niet voor deze app: die gebruikt je bestanden of je Stella",
+        "you": "Jij",
+        "owner": "Eigenaar",
+        "guest": "Gast {n}",
+        "addName": "Voeg je naam toe",
+        "reconnecting": "Opnieuw verbinden. Je wijzigingen blijven bewaard.",
+        "togetherEnded": "Deze app wordt niet meer gedeeld",
+        "togetherFull": "Er zijn nu te veel mensen. Probeer het later opnieuw.",
         "notSynced": "Deze weergave is nog niet in je account aangekomen. Probeer het zo opnieuw.",
         "madeWithStella": "Gemaakt met Stella",
         "openInStella": "Openen in Stella",
@@ -5071,6 +5087,7 @@
         "workspace": "Werkruimte",
         "shrinkToWindow": "Verkleinen tot zwevend venster",
         "closeEsc": "Sluiten (Esc)",
+        "resizePanel": "Formaat van paneel wijzigen",
         "saved": "Opgeslagen",
         "saveFailed": "Kon niet opslaan",
         "copied": "Gekopieerd",
@@ -5086,7 +5103,17 @@
         "nextPage": "Volgende pagina",
         "pages": "Pagina's",
         "page": "Pagina {number}",
-        "pageDetail": "p. {page}"
+        "pageDetail": "p. {page}",
+        "find": "Zoeken in pdf",
+        "fitWidth": "Aanpassen aan breedte",
+        "matches": "{current} van {total}",
+        "previousMatch": "Vorige resultaat",
+        "nextMatch": "Volgende resultaat",
+        "locked": "Deze pdf is vergrendeld",
+        "password": "Wachtwoord",
+        "wrongPassword": "Dat wachtwoord klopt niet",
+        "pageFailed": "Deze pagina kan niet worden weergegeven",
+        "reading": "{name}, pagina {page} van {total}"
       },
       "viewKit": {
         "trendFromTo": "Trend van {from} tot {to}",
@@ -5197,6 +5224,23 @@
         "failed": "mislukt",
         "stopped": "gestopt"
       },
+      "task": {
+        "andMore": {
+          "one": "{name} en nog {count}",
+          "other": "{name} en nog {count}"
+        },
+        "checksAt": "Controleert weer om {time}",
+        "checksOn": "Controleert weer {day} om {time}",
+        "checksSoon": "Controleert binnenkort weer",
+        "checksTomorrow": "Controleert weer morgen om {time}",
+        "needsAnswer": "Heeft je antwoord nodig",
+        "needsDetails": "Heeft gegevens van je nodig",
+        "runningCommand": "Voert een opdracht uit",
+        "sleeping": "Slaapt",
+        "waitingForHelper": "Wacht op de eigen helper",
+        "watchingFor": "Let op {name}",
+        "working": "Bezig"
+      },
       "taskFallback": "Taak",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5211,10 +5255,10 @@
       "nothingInProgress": "Er is nu niets bezig",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Gepauzeerd · {computer} staat uit",
-        "computerOff": "Gepauzeerd · de bijbehorende computer staat uit",
-        "usageLimit": "Gepauzeerd · gebruikslimiet bereikt",
-        "signIn": "Gepauzeerd · inloggen nodig"
+        "computerOffNamed": "{computer} staat uit",
+        "computerOff": "De bijbehorende computer staat uit",
+        "usageLimit": "Gebruikslimiet bereikt",
+        "signIn": "Inloggen nodig"
       }
     },
     "notifications": {
@@ -7013,6 +7057,8 @@
       "stoppingAHelper": "Helper stoppen",
       "lookingAtStella": "Naar Stella kijken",
       "waitingForYou": "Op je wachten",
+      "askingAQuestion": "Een vraag stellen",
+      "askingForDetails": "Om gegevens vragen",
       "fillingInASavedValue": "Bewaarde waarde invullen",
       "movingToAnotherComputer": "Naar een andere computer verhuizen",
       "findingATool": "Tool zoeken",

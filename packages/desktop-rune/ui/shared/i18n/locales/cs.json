@@ -54,23 +54,22 @@
       "activityPill": {
         "idle": "Aktivita",
         "longCall": "{minutes} min na jednom kroku",
+        "needYou": {
+          "few": "Čeká na vás: {count}",
+          "many": "Čeká na vás: {count}",
+          "one": "Čeká na vás: {count}",
+          "other": "Čeká na vás: {count}"
+        },
         "openActivity": "{label} — otevřít aktivitu",
         "statusCanceled": "Zastaveno",
         "statusDone": "Dokončeno",
         "statusError": "Nepodařilo se dokončit",
         "statusRunning": "Úloha probíhá",
-        "statusWaiting": "Čeká",
         "tasksInProgress": {
-          "few": "probíhají {count} úlohy",
-          "many": "probíhá {count} úlohy",
-          "one": "probíhá {count} úloha",
-          "other": "probíhá {count} úloh"
-        },
-        "tasksPaused": {
-          "few": "{count} pozastavené úlohy",
-          "many": "{count} pozastavené úlohy",
-          "one": "{count} pozastavená úloha",
-          "other": "{count} pozastavených úloh"
+          "few": "Pracuje: {count}",
+          "many": "Pracuje: {count}",
+          "one": "Pracuje: {count}",
+          "other": "Pracuje: {count}"
         }
       },
       "addMenu": {
@@ -1820,6 +1819,11 @@
       "geminiLogin": {
         "title": "Gemini je na tomto počítači odhlášen",
         "description": "Přihlaste se přes Google z nabídky účtu, nebo vyberte jiný model."
+      },
+      "geminiVerify": {
+        "title": "Google chce, abyste ověřili svůj účet",
+        "description": "Gemini odpoví, až svůj účet Google ověříte v prohlížeči. Potom zprávu odešlete znovu.",
+        "action": "Ověřit u Googlu"
       },
       "providerUsageLimit": {
         "title": "Byl dosažen limit poskytovatele modelu",
@@ -5079,6 +5083,18 @@
         "restoreFailed": "Tuto verzi se nepodařilo obnovit"
       },
       "viewShare": {
+        "useTogether": "Používat společně",
+        "useTogetherHint": "Všichni vidí a mění totéž",
+        "sendCopy": "Poslat kopii",
+        "sendCopyHint": "Dostanou vlastní, vaše zůstane beze změny",
+        "togetherRefused": "Pro tuto aplikaci ne: používá vaše soubory nebo vaši Stellu",
+        "you": "Vy",
+        "owner": "Vlastník",
+        "guest": "Host {n}",
+        "addName": "Přidat jméno",
+        "reconnecting": "Obnovuje se připojení. Vaše změny zůstanou.",
+        "togetherEnded": "Tato aplikace už není sdílená",
+        "togetherFull": "Je tu teď příliš mnoho lidí. Zkuste to později.",
         "notSynced": "Toto zobrazení se ještě nedostalo do vašeho účtu. Zkuste to za chvíli znovu.",
         "madeWithStella": "Vytvořeno se Stellou",
         "openInStella": "Otevřít ve Stelle",
@@ -5153,6 +5169,7 @@
         "workspace": "Pracovní prostor",
         "shrinkToWindow": "Zmenšit do plovoucího okna",
         "closeEsc": "Zavřít (Esc)",
+        "resizePanel": "Změnit velikost panelu",
         "saved": "Uloženo",
         "saveFailed": "Nepodařilo se uložit",
         "copied": "Zkopírováno",
@@ -5168,7 +5185,17 @@
         "nextPage": "Další stránka",
         "pages": "Stránky",
         "page": "Stránka {number}",
-        "pageDetail": "s. {page}"
+        "pageDetail": "s. {page}",
+        "find": "Hledat v PDF",
+        "fitWidth": "Přizpůsobit šířce",
+        "matches": "{current} z {total}",
+        "previousMatch": "Předchozí výskyt",
+        "nextMatch": "Další výskyt",
+        "locked": "Toto PDF je uzamčené",
+        "password": "Heslo",
+        "wrongPassword": "Heslo není správné",
+        "pageFailed": "Tuto stránku nelze zobrazit",
+        "reading": "{name}, strana {page} z {total}"
       },
       "viewKit": {
         "trendFromTo": "Trend od {from} do {to}",
@@ -5283,6 +5310,25 @@
         "failed": "selhalo",
         "stopped": "zastaveno"
       },
+      "task": {
+        "andMore": {
+          "few": "{name} a další: {count}",
+          "many": "{name} a další: {count}",
+          "one": "{name} a další: {count}",
+          "other": "{name} a další: {count}"
+        },
+        "checksAt": "Znovu zkontroluje v {time}",
+        "checksOn": "Znovu zkontroluje {day} v {time}",
+        "checksSoon": "Brzy znovu zkontroluje",
+        "checksTomorrow": "Znovu zkontroluje zítra v {time}",
+        "needsAnswer": "Potřebuje vaši odpověď",
+        "needsDetails": "Potřebuje od vás údaje",
+        "runningCommand": "Běží příkaz",
+        "sleeping": "Spí",
+        "waitingForHelper": "Čeká na svého pomocníka",
+        "watchingFor": "Sleduje: {name}",
+        "working": "Pracuje"
+      },
       "taskFallback": "Úloha",
       "taskTooltip": "{label} · {state}",
       "taskTooltipWithDetail": "{label} · {state} — {detail}",
@@ -5297,10 +5343,10 @@
       "nothingInProgress": "Teď nic neprobíhá",
       "taskTitleWithStatus": "{label} — {status}",
       "pause": {
-        "computerOffNamed": "Pozastaveno · {computer} je vypnutý",
-        "computerOff": "Pozastaveno · její počítač je vypnutý",
-        "usageLimit": "Pozastaveno · dosažen limit využití",
-        "signIn": "Pozastaveno · je potřeba přihlášení"
+        "computerOffNamed": "{computer} je vypnutý",
+        "computerOff": "Její počítač je vypnutý",
+        "usageLimit": "Dosažen limit využití",
+        "signIn": "Je potřeba přihlášení"
       }
     },
     "notifications": {
@@ -7195,6 +7241,8 @@
       "stoppingAHelper": "Zastavuje pomocníka",
       "lookingAtStella": "Dívá se na Stellu",
       "waitingForYou": "Čeká na vás",
+      "askingAQuestion": "Pokládá otázku",
+      "askingForDetails": "Žádá o údaje",
       "fillingInASavedValue": "Vyplňuje uloženou hodnotu",
       "movingToAnotherComputer": "Přesouvá se na jiný počítač",
       "findingATool": "Hledá nástroj",

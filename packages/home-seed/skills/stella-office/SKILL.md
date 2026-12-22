@@ -1,11 +1,13 @@
 ---
 name: stella-office
-description: Create, analyze, proofread, and modify Office documents (.docx, .xlsx, .pptx) using Stella's bundled `stella-office` CLI. Use when the user wants to create, inspect, check formatting, find issues, add charts, or modify Office documents.
+description: Create, analyze, proofread, and modify Office documents (.docx, .xlsx, .pptx) and PDFs. Use when the user wants to create, inspect, check formatting, find issues, add charts, or modify Office documents, or to fill in, sign, edit, redact, password-protect, merge, split, read a scan of, or convert a PDF to Word or Excel.
 ---
 
 # stella-office
 
-A CLI for `.docx`, `.xlsx` and `.pptx`, already on the shell's PATH; no Office install needed.
+**For a PDF, read [pdf.md](pdf.md) instead of the rest of this file.** It covers forms, signatures, changing text, redaction, passwords, scans and conversion to Word or Excel.
+
+For `.docx`, `.xlsx` and `.pptx` there is the `stella-office` CLI; no Office install needed. On a computer it is already on the shell's PATH. **In Stella's cloud it isn't installed:** wherever this file says `stella-office`, run `node ~/.stella/skills/stella-office/scripts/office.mjs`, which downloads it the first time (35 MB).
 
 ## Help first
 
@@ -56,4 +58,4 @@ The first command on a file starts a resident process that keeps it in memory, a
 
 ## Previews
 
-`stella-office preview <file>` keeps a live preview of the document in the chat that refreshes as the file changes; use it when the user should watch a multi-step edit. `watch <file>` instead serves a localhost preview where the user can click to select elements, and `get <file> selected` returns what they selected.
+On a computer, `stella-office preview <file>` keeps a live preview of the document in the chat that refreshes as the file changes; use it when the user should watch a multi-step edit. `watch <file>` instead serves a localhost preview where the user can click to select elements, and `get <file> selected` returns what they selected.

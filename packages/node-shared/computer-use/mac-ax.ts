@@ -6,6 +6,7 @@ export type Rect = {
 };
 
 export type Screenshot = {
+  frame?: Rect;
   mimeType: string;
   data: string;
   path?: string | null;
@@ -56,6 +57,8 @@ export type SnapshotDocument = {
   windowTitle?: string | null;
   windowFrame?: Rect | null;
   windowId?: number | null;
+  // Front to back, including the base window, even without a screenshot.
+  surfaces?: { windowId: number; frame: Rect; layer: number }[];
   nodeCount: number;
   refCount: number;
   refs?: Record<string, OverlayEntry> | null;
