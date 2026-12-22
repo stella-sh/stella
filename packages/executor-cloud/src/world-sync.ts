@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
@@ -134,6 +134,7 @@ const statePaths = (root: string) => ({
   pendingPush: path.join(path.dirname(root), ".stella-world-pending-push.json"),
   deferredIndex: path.join(path.dirname(root), ".stella-world-deferred-index.json"),
   lock: path.join(path.dirname(root), ".world-materialize.lock"),
+  saveLock: path.join(path.dirname(root), ".world-save.lock"),
 });
 
 const isErrno = (error: unknown, code: string): boolean =>
@@ -456,11 +457,14 @@ const writeWorldMarker = async (
   marker: WorldMarker,
 ): Promise<void> => await writeJsonAtomic(statePaths(root).marker, marker);
 
-export const withWorldSyncLock = async <T>(
-  root: string,
-  operation: () => Promise<T>,
-): Promise<T> => {
-  const lockPath = statePaths(root).lock;
+/**
+ * Held while the files, the index or the marker of a workspace change, and never while a save sends files: a tool call
+ * and a new turn both wait for it.
+ */
+export const withWorldSyncLock = async <T>(root: string, operation: () => Promise<T>): Promise<T> =>
+  await withFileLock(statePaths(root).lock, operation);
+
+const withFileLock = async <T>(lockPath: string, operation: () => Promise<T>): Promise<T> => {
   await mkdir(path.dirname(lockPath), { recursive: true, mode: 0o700 });
   const lock = spawn(
     "/bin/bash",
@@ -533,8 +537,8 @@ type WorldPace = {
 
 const worldPaces = new Map<string, WorldPace>();
 
-const worldPace = (access: WorldSyncAccess): WorldPace => {
-  const key = `${access.origin}\n${access.name}`;
+const worldPace = (access: WorldSyncAccess, uploads: boolean): WorldPace => {
+  const key = `${access.origin}\n${access.name}${uploads ? "\nuploads" : ""}`;
   let pace = worldPaces.get(key);
   if (!pace) {
     pace = { limit: WORLD_REQUEST_CONCURRENCY, active: 0, waiting: [], resumeAt: 0 };
@@ -577,9 +581,12 @@ const releaseWorldSlot = (pace: WorldPace): void => {
   pace.waiting.shift()?.();
 };
 
-/** One request to the world, paced per world. Busy answers slow the whole sandbox down, not just this caller. */
+/**
+ * One request to the world, paced per world. Busy answers slow the whole sandbox down, not just this caller. Files going
+ * up are paced apart from everything else, so a tool call's pull never queues behind a save.
+ */
 const worldFetch = async (access: WorldSyncAccess, url: string, init: RequestInit = {}): Promise<Response> => {
-  const pace = worldPace(access);
+  const pace = worldPace(access, init.body !== undefined && init.body !== null && typeof init.body !== "string");
   await acquireWorldSlot(pace);
   try {
     const response = await fetch(url, init);
@@ -602,7 +609,7 @@ const withWorldRetry = async <T>(run: () => Promise<T>, signal?: AbortSignal): P
       return await run();
     } catch (error) {
       const status = error instanceof WorldHttpError ? error.status : 0;
-      const final = status >= 400 && status < 500 && ![408, 429].includes(status);
+      const final = error instanceof WorldFileChangedError || (status >= 400 && status < 500 && ![408, 429].includes(status));
       if (final || signal?.aborted || attempt + 1 >= WORLD_RETRY_ATTEMPTS) throw error;
       await delay(worldRetryDelayMs(attempt), undefined, { signal });
     }
@@ -1374,6 +1381,7 @@ const blobFrameHeader = (blob: WorldBlobUpload): Uint8Array => {
 const parseBlobOutcomes = async (
   response: Response,
   expected: readonly WorldBlobUpload[],
+  accepted = new Set<string>(),
 ): Promise<void> => {
   const value = (await response.json().catch(() => null)) as {
     outcomes?: unknown;
@@ -1382,26 +1390,18 @@ const parseBlobOutcomes = async (
   if (!response.ok || !Array.isArray(outcomes)) {
     throw legacyUploadError(response.status);
   }
-  const accepted = new Set<string>();
   for (const raw of outcomes) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       throw new Error("World blob upload returned malformed outcomes.");
     }
     const sha256 = "sha256" in raw ? raw.sha256 : undefined;
     const acceptedValue = "accepted" in raw ? raw.accepted : undefined;
-    if (
-      typeof sha256 !== "string" ||
-      !/^[0-9a-f]{64}$/u.test(sha256) ||
-      acceptedValue !== true
-    ) {
-      throw new Error("World blob upload rejected a blob.");
+    if (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(sha256)) {
+      throw new Error("World blob upload returned malformed outcomes.");
     }
-    accepted.add(sha256);
+    if (acceptedValue === true) accepted.add(sha256);
   }
-  if (
-    accepted.size !== expected.length ||
-    expected.some((blob) => !accepted.has(blob.sha256))
-  ) {
+  if (expected.some((blob) => !accepted.has(blob.sha256))) {
     throw new Error("World blob upload did not accept every requested blob.");
   }
 };
@@ -1502,6 +1502,7 @@ const uploadBlobBatch = async (
   root: string,
   access: WorldSyncAccess,
   batch: WorldBlobUploadBatch,
+  accepted: Set<string>,
 ): Promise<void> => {
   if (batch.kind === "oversize" && batch.blob.size > WORLD_BLOB_PART_BYTES) {
     await uploadBlobInParts(root, access, batch.blob);
@@ -1527,21 +1528,50 @@ const uploadBlobBatch = async (
     duplex: "half",
   };
   const response = await worldFetch(access, routeUrl(access, "push"), init);
-  await parseBlobOutcomes(response, blobs);
+  await parseBlobOutcomes(response, blobs, accepted);
 };
 
+/** An upload while the agent keeps working: `listed` is what each file was when the save listed it. */
+type WorldUpload = WorldPushArgs & { renew: () => Promise<WorldSyncAccess>; listed: WorldIndex };
+
 const uploadWithRetry = async (
-  root: string,
-  access: WorldSyncAccess,
+  save: WorldUpload,
   batch: WorldBlobUploadBatch,
+  changed: Set<string>,
 ): Promise<void> => {
-  await withWorldRetry(() => uploadBlobBatch(root, access, batch));
+  let blobs = batch.kind === "batch" ? batch.blobs : [batch.blob];
+  for (let attempt = 0; ; ) {
+    const accepted = new Set<string>();
+    try {
+      await uploadBlobBatch(
+        save.root,
+        await save.renew(),
+        batch.kind === "batch"
+          ? { kind: "batch", blobs, bytes: blobs.reduce((sum, blob) => sum + blob.size, 0) }
+          : batch,
+        accepted,
+      );
+      return;
+    } catch (error) {
+      blobs = blobs.filter((blob) => !accepted.has(blob.sha256));
+      // Files that changed since they were listed can't be sent as listed. The others go on without them.
+      const gone = await changedPaths(save.root, blobs.map((blob) => blob.path), save.listed);
+      for (const blob of blobs) if (gone.has(blob.path)) changed.add(blob.sha256);
+      blobs = blobs.filter((blob) => !gone.has(blob.path));
+      if (blobs.length === 0) return;
+      if (gone.size > 0) continue;
+      const status = error instanceof WorldHttpError ? error.status : 0;
+      if ((status >= 400 && status < 500 && ![408, 429].includes(status)) || attempt + 1 >= WORLD_RETRY_ATTEMPTS) throw error;
+      await delay(worldRetryDelayMs(attempt));
+      attempt += 1;
+    }
+  }
 };
 
 const uploadBatches = async (
-  root: string,
-  access: WorldSyncAccess,
+  save: WorldUpload,
   batches: readonly WorldBlobUploadBatch[],
+  changed: Set<string>,
 ): Promise<void> => {
   let next = 0;
   const worker = async (): Promise<void> => {
@@ -1550,7 +1580,8 @@ const uploadBatches = async (
       next += 1;
       const batch = batches[index];
       if (!batch) return;
-      await uploadWithRetry(root, access, batch);
+      await uploadWithRetry(save, batch, changed);
+      save.onProgress?.();
     }
   };
   await Promise.all(
@@ -1600,16 +1631,21 @@ const uploadRouteUrl = (access: WorldSyncAccess, sha256: string, query: string):
   routeUrl(access, `upload/${sha256}?${query}`);
 
 const uploadBlobDirect = async (
-  root: string,
-  access: WorldSyncAccess,
+  save: WorldUpload,
   blob: WorldBlobUpload,
   partSlot: ReturnType<typeof createLimiter>,
-  listedAt: number,
 ): Promise<"stored" | "unsupported"> => {
+  const { root } = save;
+  const unchanged = async (): Promise<void> => {
+    if (await changedSinceListed(root, blob.path, save.listed[blob.path])) {
+      throw new WorldFileChangedError(`${blob.path} changed while it was being saved; the next save sends it.`);
+    }
+  };
   const partCount = Math.ceil(blob.size / WORLD_DIRECT_PART_BYTES);
   for (let round = 0; ; round += 1) {
     try {
       const started = await withWorldRetry(async () => {
+        const access = await save.renew();
         const response = await worldFetch(
           access,
           uploadRouteUrl(access, blob.sha256, `step=start&size=${blob.size}&partBytes=${WORLD_DIRECT_PART_BYTES}`),
@@ -1626,6 +1662,8 @@ const uploadBlobDirect = async (
         parts.map((partNumber) =>
           partSlot(() =>
             withWorldRetry(async () => {
+              await unchanged();
+              const access = await save.renew();
               const offset = (partNumber - 1) * WORLD_DIRECT_PART_BYTES;
               const length = Math.min(WORLD_DIRECT_PART_BYTES, blob.size - offset);
               const requestHeaders = headers(access);
@@ -1639,15 +1677,14 @@ const uploadBlobDirect = async (
               };
               const response = await worldFetch(access, uploadRouteUrl(access, blob.sha256, `step=part&n=${partNumber}`), init);
               await worldJson(response, `World blob part ${partNumber}`);
+              save.onProgress?.();
             }),
           ),
         ),
       );
-      const settled = await stat(path.resolve(root, blob.path)).catch(() => null);
-      if (!settled || settled.size !== blob.size || settled.ctimeMs >= listedAt) {
-        throw new Error(`${blob.path} changed while it was being saved; the next save sends it.`);
-      }
+      await unchanged();
       await withWorldRetry(async () => {
+        const access = await save.renew();
         const response = await worldFetch(access, uploadRouteUrl(access, blob.sha256, "step=complete"), {
           method: "POST",
           headers: headers(access),
@@ -1661,39 +1698,46 @@ const uploadBlobDirect = async (
   }
 };
 
+/** Sends files, and answers those that changed first and so were not sent. */
 const uploadMissingBlobs = async (
-  root: string,
-  access: WorldSyncAccess,
+  save: WorldUpload,
   uploads: readonly WorldBlobUpload[],
   directUploads: boolean,
-  listedAt: number,
-): Promise<void> => {
+): Promise<ReadonlySet<string>> => {
+  const { origin } = save.access;
   const direct =
-    !directUploads || directUploadUnsupported.has(access.origin)
+    !directUploads || directUploadUnsupported.has(origin)
       ? []
       : uploads.filter((blob) => blob.size > WORLD_DIRECT_UPLOAD_MIN_BYTES);
   const batched = uploads.filter((blob) => !direct.includes(blob));
   const partSlot = createLimiter(WORLD_DIRECT_PART_CONCURRENCY);
   const blobSlot = createLimiter(WORLD_DIRECT_PART_CONCURRENCY);
   const fallback: WorldBlobUpload[] = [];
+  const changed = new Set<string>();
   await Promise.all([
     Promise.all(
       direct.map((blob) =>
         blobSlot(async () => {
-          if (directUploadUnsupported.has(access.origin)) {
+          if (directUploadUnsupported.has(origin)) {
             fallback.push(blob);
             return;
           }
-          if ((await uploadBlobDirect(root, access, blob, partSlot, listedAt)) === "unsupported") {
-            directUploadUnsupported.add(access.origin);
-            fallback.push(blob);
+          try {
+            if ((await uploadBlobDirect(save, blob, partSlot)) === "unsupported") {
+              directUploadUnsupported.add(origin);
+              fallback.push(blob);
+            }
+          } catch (error) {
+            if (!(error instanceof WorldFileChangedError)) throw error;
+            changed.add(blob.sha256);
           }
         }),
       ),
     ),
-    uploadBatches(root, access, batchWorldBlobUploads(batched)),
+    uploadBatches(save, batchWorldBlobUploads(batched), changed),
   ]);
-  if (fallback.length > 0) await uploadBatches(root, access, batchWorldBlobUploads(fallback));
+  if (fallback.length > 0) await uploadBatches(save, batchWorldBlobUploads(fallback), changed);
+  return changed;
 };
 
 type PendingPush = { pushId: string; view: string | null; createdAt: number; index: WorldIndex };
@@ -1738,102 +1782,290 @@ const resolvePendingPush = async (
   return next;
 };
 
+/** A file that changed or went away after it was listed: the version listed can't be sent any more. */
+class WorldFileChangedError extends Error {}
+
+const keptChanging = (paths: readonly string[]): string =>
+  `${paths.slice(0, 5).join(", ")}${paths.length > 5 ? ` and ${paths.length - 5} more` : ""} kept changing while the workspace was being saved, so the latest version is not saved. Everything else is.`;
+
 export type WorldPushResult = WorldMarker & {
   notSaved?: readonly string[];
+  /** Files that changed while they were being saved. The world still has their version before; the next save sends them. */
+  changing?: readonly string[];
 };
 
-export const pushWorldProjection = async (args: {
+export type WorldPushArgs = Readonly<{
   root: string;
-  backgroundSave?: boolean;
   access: WorldSyncAccess;
-}): Promise<WorldPushResult> =>
-  await timed("push", () => withWorldSyncLock(args.root, async () => {
-    const view = worldCapabilityView(args.access.capability);
-    const current = await heldWorldMarker(args.root);
-    if (!current) {
-      throw new Error(
-        "This workspace's last restore did not finish, so nothing was saved from it.",
-      );
-    }
-    if (view !== undefined && current.view !== view) {
-      throw new Error(
-        "This workspace holds another task's files, so nothing was saved from it.",
-      );
-    }
-    const marker = await resolvePendingPush(args.root, args.access, current);
-    const stored = await readIndex(statePaths(args.root).index);
-    if (!stored?.complete) {
-      throw new Error(
-        "This workspace has not synced with the world yet, so nothing was sent to it.",
-      );
-    }
-    const base = stored.entries;
-    const listedAt = Date.now();
-    const projection = await listWorldProjection(args.root, base);
-    const entries = projection.entries.filter(
-      ({ path: entryPath, ...entry }) => !sameContent(base[entryPath], entry),
+  /** Keeps a long save's capability valid. */
+  renew?: () => Promise<WorldSyncAccess>;
+  backgroundSave?: boolean;
+  /** Called whenever part of the save has reached the world. */
+  onProgress?: () => void;
+}>;
+
+/** Paths committed at a time, so no commit keeps the agent's next tool call waiting for more than a moment. */
+const WORLD_COMMIT_MAX_PATHS = 5_000;
+const WORLD_COMPLETE_SAVE_ROUNDS = 3;
+
+type WorldSave = {
+  readonly base: WorldIndex;
+  readonly listed: WorldIndex;
+  readonly changed: ReadonlySet<string>;
+  /** The index as this save last saw or wrote it, and which write that was. */
+  current: WorldIndex;
+  version: string;
+};
+
+/** Changes with every write of the index, which every pull that applied something and every commit does. */
+const indexVersion = async (root: string): Promise<string> => {
+  const found = await stat(statePaths(root).index).catch(() => null);
+  return found ? `${found.ino}:${found.ctimeMs}:${found.size}` : "";
+};
+
+const completeIndex = async (root: string): Promise<WorldIndex> => {
+  const stored = await readIndex(statePaths(root).index);
+  if (!stored?.complete) {
+    throw new Error(
+      "This workspace has not synced with the world yet, so nothing was sent to it.",
     );
-    const deleted = Object.keys(base).filter(
-      (entryPath) => !projection.index[entryPath] && isSyncedPath(entryPath),
+  }
+  return stored.entries;
+};
+
+/** Call under the sync lock. */
+const savableMarker = async (root: string, access: WorldSyncAccess): Promise<WorldMarker> => {
+  const view = worldCapabilityView(access.capability);
+  const held = await heldWorldMarker(root);
+  if (!held) {
+    throw new Error(
+      "This workspace's last restore did not finish, so nothing was saved from it.",
     );
-    const notSaved = projection.oversized.length > 0 ? { notSaved: projection.oversized } : {};
-    if (entries.length === 0 && deleted.length === 0) {
-      await writeIndex(args.root, projection.index);
-      return { ...marker, ...notSaved };
+  }
+  if (view !== undefined && held.view !== view) {
+    throw new Error(
+      "This workspace holds another task's files, so nothing was saved from it.",
+    );
+  }
+  return await resolvePendingPush(root, access, held);
+};
+
+/** Whether what is on disk is no longer what was listed. */
+const changedSinceListed = async (root: string, entryPath: string, listed: WorldIndexEntry | undefined): Promise<boolean> => {
+  const found = await lstat(path.resolve(root, entryPath)).catch((error: unknown) => {
+    if (isErrno(error, "ENOENT") || isErrno(error, "ENOTDIR")) return null;
+    throw error;
+  });
+  if (!found || !listed) return Boolean(found) !== Boolean(listed);
+  if (listed.kind === "dir") return !found.isDirectory();
+  if (listed.kind === "symlink" ? !found.isSymbolicLink() : !found.isFile()) return true;
+  return listed.ino !== undefined
+    ? found.ino !== listed.ino || found.ctimeMs !== listed.ctimeMs
+    : found.size !== listed.size || Math.trunc(found.mtimeMs) !== listed.mtime;
+};
+
+const changedPaths = async (root: string, paths: readonly string[], listed: WorldIndex): Promise<Set<string>> => {
+  const changed = new Set<string>();
+  for (let at = 0; at < paths.length; at += 256) {
+    await Promise.all(paths.slice(at, at + 256).map(async (entryPath) => {
+      if (await changedSinceListed(root, entryPath, listed[entryPath])) changed.add(entryPath);
+    }));
+  }
+  return changed;
+};
+
+type WorldCommitPart = { entries: WorldListingEntry[]; deleted: string[] };
+
+/**
+ * What to commit together. Parents come before their children, and a deletion only after everything saved, so a save
+ * cut short never lost anything, except for what has to make way for a file of the same name.
+ */
+const commitParts = (entries: readonly WorldListingEntry[], deleted: readonly string[]): WorldCommitPart[] => {
+  if (entries.length + deleted.length <= WORLD_COMMIT_MAX_PATHS) return [{ entries: [...entries], deleted: [...deleted] }];
+  const replacing = new Set(entries.filter((entry) => entry.kind !== "dir").map((entry) => entry.path));
+  const makesWay = (entryPath: string): string | undefined => {
+    for (let at = entryPath.lastIndexOf("/"); at > 0; at = entryPath.lastIndexOf("/", at - 1)) {
+      const parent = entryPath.slice(0, at);
+      if (replacing.has(parent)) return parent;
     }
-    const files = new Map(
-      entries
-        .filter(
-          (
-            entry,
-          ): entry is WorldListingEntry & { kind: "file"; sha256: string } =>
-            entry.kind === "file" && Boolean(entry.sha256),
-        )
-        .map((entry) => [
-          entry.sha256,
-          { sha256: entry.sha256, path: entry.path, size: entry.size },
-        ]),
-    );
+    return undefined;
+  };
+  const before = new Map<string, string[]>();
+  const last: string[] = [];
+  for (const entryPath of [...deleted].sort((left, right) => right.length - left.length)) {
+    const replaced = makesWay(entryPath);
+    if (replaced) before.set(replaced, [...(before.get(replaced) ?? []), entryPath]);
+    else last.push(entryPath);
+  }
+  const parts: WorldCommitPart[] = [{ entries: [], deleted: [] }];
+  const room = (paths: number): WorldCommitPart => {
+    const part = parts.at(-1)!;
+    const held = part.entries.length + part.deleted.length;
+    if (held === 0 || held + paths <= WORLD_COMMIT_MAX_PATHS) return part;
+    parts.push({ entries: [], deleted: [] });
+    return parts.at(-1)!;
+  };
+  for (const entry of entries) {
+    const makingWay = before.get(entry.path) ?? [];
+    const part = room(1 + makingWay.length);
+    part.entries.push(entry);
+    part.deleted.push(...makingWay);
+  }
+  for (const entryPath of last) room(1).deleted.push(entryPath);
+  return parts;
+};
+
+/**
+ * Commits one part, or answers which files the world still needs for it. This is all a save does under the sync lock.
+ * Paths a pull or another save changed since they were listed are left out and answered as overtaken.
+ */
+const commitPart = async (
+  args: WorldPushArgs,
+  access: WorldSyncAccess,
+  save: WorldSave,
+  part: WorldCommitPart,
+): Promise<{ marker: WorldMarker; missing: string[]; directUploads: boolean; overtaken: ReadonlySet<string> }> =>
+  await withWorldSyncLock(args.root, async () => {
+    const marker = await savableMarker(args.root, access);
+    let overtaken = new Set<string>();
+    if ((await indexVersion(args.root)) !== save.version) {
+      const current = await completeIndex(args.root);
+      const paths = [...part.entries.map((entry) => entry.path), ...part.deleted];
+      const same = (entryPath: string): boolean => {
+        const now = current[entryPath];
+        const then = save.base[entryPath];
+        return now && then ? sameContent(then, now) : now === then;
+      };
+      // Listed while a pull was writing it, a file can also look changed or deleted when only the pull touched it.
+      overtaken = await changedPaths(args.root, paths, save.listed);
+      for (const entryPath of paths) if (!same(entryPath)) overtaken.add(entryPath);
+      save.current = current;
+    }
+    const entries = part.entries.filter((entry) => !overtaken.has(entry.path));
+    const deleted = part.deleted.filter((entryPath) => !overtaken.has(entryPath));
+    const index: WorldIndex = { ...save.current };
+    for (const [entryPath, listed] of Object.entries(save.listed)) {
+      const now = index[entryPath];
+      if (!save.changed.has(entryPath) && now && sameContent(now, listed)) index[entryPath] = listed;
+    }
+    for (const entry of entries) index[entry.path] = save.listed[entry.path]!;
+    for (const entryPath of deleted) delete index[entryPath];
+    const settle = async (next: WorldMarker) => {
+      await writeIndex(args.root, index);
+      save.current = index;
+      save.version = await indexVersion(args.root);
+      return { marker: next, missing: [], directUploads: false, overtaken };
+    };
+    if (entries.length === 0 && deleted.length === 0) return await settle(marker);
     const pushId = randomUUID();
-    await writeJsonAtomic(statePaths(args.root).pendingPush, {
+    const pending = statePaths(args.root).pendingPush;
+    await writeJsonAtomic(pending, {
       pushId,
       view: marker.view ?? null,
       createdAt: Date.now(),
-      index: projection.index,
+      index,
     } satisfies PendingPush);
     // The world revision is shared by all tasks. Only compare paths this detached writer changed.
     const backgroundBase = args.backgroundSave
-      ? [...entries.map((entry) => entry.path), ...deleted].flatMap((path) => {
-          const before = base[path];
+      ? [...entries.map((entry) => entry.path), ...deleted].flatMap((entryPath) => {
+          const before = save.base[entryPath];
           if (!before) return [];
           const { ino: _ino, ctimeMs: _ctime, ...entry } = before;
-          return [{ path, ...entry }];
+          return [{ path: entryPath, ...entry }];
         })
       : undefined;
-    const changes = { entries, deleted, pushId, backgroundBase };
-    let pushed = await withWorldRetry(() => postChanges(args.access, changes));
-    while (pushed.missingBlobs.length > 0) {
-      const uploads = pushed.missingBlobs.map((sha256) => {
-        const upload = files.get(sha256);
-        if (!upload)
-          throw new Error(`World requested an unknown blob ${sha256}.`);
-        return upload;
-      });
-      await uploadMissingBlobs(args.root, args.access, uploads, pushed.directUploads, listedAt);
-      pushed = await withWorldRetry(() => postChanges(args.access, changes));
+    const pushed = await withWorldRetry(() => postChanges(access, { entries, deleted, pushId, backgroundBase }));
+    if (pushed.missingBlobs.length > 0) {
+      await rm(pending, { force: true });
+      return { marker, missing: pushed.missingBlobs, directUploads: pushed.directUploads, overtaken };
     }
     const touched = new Set([...entries.map((entry) => entry.path), ...deleted]);
-    const nextMarker = {
+    const next = {
       ...marker,
       revision: pushed.previousRevision === marker.revision ? pushed.revision : marker.revision,
       unavailable: marker.unavailable?.filter((file) => !touched.has(file)),
     };
-    await writeIndex(args.root, projection.index);
-    await writeWorldMarker(args.root, nextMarker);
-    await rm(statePaths(args.root).pendingPush, { force: true });
-    return { ...nextMarker, ...notSaved };
-  }));
+    const settled = await settle(next);
+    await writeWorldMarker(args.root, next);
+    await rm(pending, { force: true });
+    args.onProgress?.();
+    return settled;
+  });
 
+const saveWorldOnce = async (args: WorldPushArgs): Promise<WorldPushResult> => {
+  const renew = args.renew ?? (async () => args.access);
+  const start = await withWorldSyncLock(args.root, async () => {
+    const marker = await savableMarker(args.root, await renew());
+    return { marker, base: await completeIndex(args.root), version: await indexVersion(args.root) };
+  });
+  const projection = await listWorldProjection(args.root, start.base);
+  const entries = projection.entries.filter(
+    ({ path: entryPath, ...entry }) => !sameContent(start.base[entryPath], entry),
+  );
+  const deleted = Object.keys(start.base).filter(
+    (entryPath) => !projection.index[entryPath] && isSyncedPath(entryPath),
+  );
+  const save: WorldSave = {
+    base: start.base,
+    listed: projection.index,
+    changed: new Set([...entries.map((entry) => entry.path), ...deleted]),
+    current: start.base,
+    version: start.version,
+  };
+  const changing = new Set<string>();
+  let marker = start.marker;
+  for (const part of commitParts(entries, deleted)) {
+    const sent = new Set<string>();
+    for (;;) {
+      const committed = await commitPart(args, await renew(), save, part);
+      marker = committed.marker;
+      for (const entryPath of committed.overtaken) changing.add(entryPath);
+      if (committed.missing.length === 0) break;
+      if (committed.missing.every((sha256) => sent.has(sha256))) {
+        throw new Error("The world keeps asking for files it was already sent.");
+      }
+      const bySha = new Map(part.entries.flatMap((entry) =>
+        entry.kind === "file" && entry.sha256
+          ? [[entry.sha256, { sha256: entry.sha256, path: entry.path, size: entry.size }] as const]
+          : [],
+      ));
+      const uploads = committed.missing.map((sha256) => {
+        const upload = bySha.get(sha256);
+        if (!upload) throw new Error(`World requested an unknown blob ${sha256}.`);
+        sent.add(sha256);
+        return upload;
+      });
+      const changed = await uploadMissingBlobs({ ...args, renew, listed: projection.index }, uploads, committed.directUploads);
+      if (changed.size === 0) continue;
+      part.entries = part.entries.filter((entry) => {
+        if (entry.kind !== "file" || !changed.has(entry.sha256!)) return true;
+        changing.add(entry.path);
+        return false;
+      });
+    }
+  }
+  return {
+    ...marker,
+    ...(projection.oversized.length > 0 ? { notSaved: projection.oversized } : {}),
+    ...(changing.size > 0 ? { changing: [...changing] } : {}),
+  };
+};
+
+/**
+ * Saves the workspace while its agent, and any pull, goes on working in it: files are listed and sent without the
+ * sync lock, which is only held to commit them. The save lock keeps two saves from sending the same files.
+ */
+export const pushWorldProjection = async (args: WorldPushArgs): Promise<WorldPushResult> =>
+  await timed("push", () => withFileLock(statePaths(args.root).saveLock, () => saveWorldOnce(args)));
+
+/** A save that has to hold everything, for when the agent is done: fails unless every file's latest version is saved. */
+export const saveWholeWorldProjection = async (args: WorldPushArgs): Promise<WorldPushResult> => {
+  for (let round = 1; ; round += 1) {
+    const saved = await pushWorldProjection(args);
+    if (!saved.changing?.length) return saved;
+    if (round >= WORLD_COMPLETE_SAVE_ROUNDS) throw new Error(keptChanging(saved.changing));
+  }
+};
 export const notSavedNotice = (paths: readonly string[]): string => {
   const named = paths.slice(0, 5).join(", ") + (paths.length > 5 ? ` and ${paths.length - 5} more` : "");
   return `NOT SAVED: ${named} ${paths.length === 1 ? "is" : "are"} over the 20 GiB per-file limit, so ${paths.length === 1 ? "it exists" : "they exist"} only in this sandbox (everything else was saved). Split or compress ${paths.length === 1 ? "it" : "them"} to keep ${paths.length === 1 ? "it" : "them"}.`;

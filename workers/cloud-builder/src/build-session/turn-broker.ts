@@ -1072,8 +1072,13 @@ const livenessWrite = (
   turn: TurnRequest,
   target: TurnBrokerTarget,
   current: number | undefined,
+  decoded: unknown,
 ): Record<string, number> => {
-  if (target.kind === "claude-login" || target.kind === "world-capability") {
+  // A renewed credential says nothing about the agent; a last save still sending files does.
+  if (
+    target.kind === "claude-login" ||
+    (target.kind === "world-capability" && !(isRecord(decoded) && decoded.saving === true))
+  ) {
     return {};
   }
   const next = Date.now() + agentLivenessWindowMs(turn);
@@ -1402,7 +1407,7 @@ export const handleTurnBroker = async (
     });
     if (!claimed.ok) return { kind: "denied" as const, claimed };
     countBrokerCall(turn.turnId, claimed.target.kind);
-    const progress = livenessWrite(turn, claimed.target, livenessDeadline);
+    const progress = livenessWrite(turn, claimed.target, livenessDeadline, decoded);
     if (claimed.disposition === "replay") {
       return {
         kind: "replay" as const,
