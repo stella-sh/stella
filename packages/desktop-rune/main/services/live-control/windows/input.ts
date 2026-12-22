@@ -1,6 +1,6 @@
 import { dlopen, FFIType as F, ptr, type Pointer } from 'bun:ffi';
 import { setTimeout as delay } from 'node:timers/promises';
-import { exists, foreground, minimized, ownerOf, rootOf } from './windows.js';
+import { classOf, exists, foreground, minimized, ownerOf, rootOf } from './windows.js';
 
 /** Keys and mouse as Windows takes them. They go to whatever is in front, so the window they are for is put there first and checked again as they are sent. */
 const user32 = dlopen('user32.dll', {
@@ -12,7 +12,14 @@ const user32 = dlopen('user32.dll', {
   WindowFromPoint: { args: [F.u64], returns: F.ptr },
   GetAsyncKeyState: { args: [F.i32], returns: F.i16 },
   MapVirtualKeyW: { args: [F.u32, F.u32], returns: F.u32 },
-  VkKeyScanW: { args: [F.u16], returns: F.i16 },
+  VkKeyScanExW: { args: [F.u16, F.i64], returns: F.i16 },
+  MapVirtualKeyExW: { args: [F.u32, F.u32, F.i64], returns: F.u32 },
+  GetKeyboardLayout: { args: [F.u32], returns: F.i64 },
+  GetKeyState: { args: [F.i32], returns: F.i16 },
+  GetWindowThreadProcessId: { args: [F.ptr, F.ptr], returns: F.u32 },
+  GetGUIThreadInfo: { args: [F.u32, F.ptr], returns: F.i32 },
+  GetWindowLongW: { args: [F.ptr, F.i32], returns: F.i32 },
+  SendMessageTimeoutW: { args: [F.ptr, F.u32, F.u64, F.i64, F.u32, F.u32, F.ptr], returns: F.i64 },
 }).symbols;
 
 export class InputRefused extends Error {}
@@ -65,7 +72,7 @@ function codeOf(name: string): { code: number; shift: boolean } | null {
   if (f && Number(f[1]) >= 1 && Number(f[1]) <= 24) return { code: 0x6f + Number(f[1]), shift: false };
   if (NAMED[plain]) return { code: NAMED[plain], shift: false };
   if (name.length !== 1) return null;
-  const scan = user32.VkKeyScanW(plain.charCodeAt(0));
+  const scan = user32.VkKeyScanExW(plain.charCodeAt(0), user32.GetKeyboardLayout(0));
   return scan === -1 ? null : { code: scan & 0xff, shift: ((scan >> 8) & 1) === 1 };
 }
 
@@ -81,8 +88,8 @@ const belongs = (hwnd: number, to: number): boolean => {
   for (let at = hwnd, i = 0; at && i < 8; at = ownerOf(at), i++) if (at === to) return true;
   return false;
 };
-/** The window itself, or a menu or dialog of its own over it. */
-export const inFront = (hwnd: number): boolean => belongs(rootOf(foreground()), hwnd);
+/** Exactly this window. Its menus leave it in front; a dialog of its own doesn't, and would take the keys meant for it. */
+export const inFront = (hwnd: number): boolean => rootOf(foreground()) === hwnd;
 
 /** Windows only lets a program put a window in front when it had the last input, so an empty one goes first. */
 export async function bringForward(hwnd: number): Promise<boolean> {
@@ -113,26 +120,92 @@ export async function press(hwnd: number, chord: string): Promise<void> {
   send([...codes.map((code) => key(code, false)), ...codes.reverse().map((code) => key(code, true))]);
 }
 
-const RUN = 12;
-const PACE_MS = 5;
-export async function type(hwnd: number, text: string, stopped: () => boolean): Promise<void> {
-  await take(hwnd);
-  await handsOff();
-  const units = [...text.replace(/\r\n?/gu, '\n')];
-  for (let i = 0; i < units.length; i += RUN) {
-    if (stopped()) return;
-    if (!inFront(hwnd)) throw new InputRefused('The person went to another window, so typing stopped partway.');
-    send(
-      units.slice(i, i + RUN).flatMap((character) => {
-        const code = character === '\n' ? RETURN : character === '\t' ? TAB : 0;
-        if (code) return [key(code, false), key(code, true)];
-        return Array.from({ length: character.length }, (_, n) => character.charCodeAt(n)).flatMap((half) => [unit(half, false), unit(half, true)]);
-      }),
-    );
-    await delay(PACE_MS);
-  }
+/** Where the keyboard goes inside a window: its thread, its layout and the exact box that has the focus. */
+function keyboardOf(hwnd: number): { layout: bigint; box: number } {
+  const thread = user32.GetWindowThreadProcessId(hwnd as Pointer, null);
+  const info = new Uint8Array(72);
+  const view = new DataView(info.buffer);
+  view.setUint32(0, info.length, true);
+  const FOCUS = 16;
+  const box = user32.GetGUIThreadInfo(thread, info) ? Number(view.getBigUint64(FOCUS, true)) : 0;
+  return { layout: BigInt(user32.GetKeyboardLayout(thread)), box: box || hwnd };
 }
 
+/** The key that writes a character on this keyboard. Null when it takes more than Shift, or the key waits for another. */
+function keyFor(character: string, layout: bigint): { code: number; shift: boolean } | null {
+  if (character === '\n') return { code: RETURN, shift: false };
+  if (character === '\t') return { code: TAB, shift: false };
+  if (character.length > 1) return null;
+  const scan = user32.VkKeyScanExW(character.charCodeAt(0), layout);
+  const [code, state] = [scan & 0xff, (scan >> 8) & 0xff];
+  const TO_CHARACTER = 2;
+  const waits = (user32.MapVirtualKeyExW(code, TO_CHARACTER, layout) & 0x8000_0000) !== 0;
+  return scan === -1 || state > 1 || waits ? null : { code, shift: state === 1 };
+}
+
+/** Layouts that turn keys into other writing: keys sent to those would start a composition. */
+const COMPOSES = new Set([0x04, 0x11, 0x12]);
+const CAPS = 0x14;
+/** Windows' own text boxes, Notepad's among them. Fast keys reach them out of order, so they are handed the text whole. */
+const EDIT = /^(?:Edit|RichEdit.*)$/iu;
+const STYLE = -16;
+const READ_ONLY = 0x0800;
+const SELECT = 0x00b1;
+const REPLACE_SELECTION = 0x00c2;
+const ABORT_IF_HUNG = 2;
+function hand(box: number, text: string, replace: boolean): void {
+  if (user32.GetWindowLongW(box as Pointer, STYLE) & READ_ONLY) throw new InputRefused('That box can’t be written in.');
+  const ask = (message: number, first: bigint, second: bigint) => {
+    if (!user32.SendMessageTimeoutW(box as Pointer, message, first, second, ABORT_IF_HUNG, 3_000, new BigUint64Array(1))) throw new InputRefused('That app isn’t answering.');
+  };
+  if (replace) ask(SELECT, 0n, -1n);
+  const written = Buffer.from(`${text.replace(/\n/gu, '\r\n')}\0`, 'utf16le');
+  const CAN_UNDO = 1n;
+  ask(REPLACE_SELECTION, CAN_UNDO, BigInt(ptr(written)));
+}
+const RUN = 8;
+const PACE_MS = 5;
+const SLOW_MS = 16;
+/** Browsers and apps made of web pages read every key in order, however fast. */
+const WEB = /^(?:Chrome_|Mozilla|Intermediate D3D)/u;
+/** Boxes Windows draws itself. They take their whole text at once when asked. */
+const DRAWN = /^(?:Windows\.UI\.|Microsoft\.UI\.|ApplicationFrame|Xaml|InputSite)/u;
+export const isDrawn = (hwnd: number): boolean => DRAWN.test(classOf(keyboardOf(hwnd).box));
+
+/** Types text where the keyboard goes in a window. Each kind of box loses characters in its own way, so each has its own road. */
+export async function type(hwnd: number, text: string, replace: boolean, stopped: () => boolean): Promise<void> {
+  await take(hwnd);
+  await handsOff();
+  const { layout, box } = keyboardOf(hwnd);
+  const kind = classOf(box);
+  const characters = [...text.replace(/\r\n?/gu, '\n')];
+  const check = () => {
+    if (stopped()) return false;
+    if (!inFront(hwnd)) throw new InputRefused('The person went to another window, so typing stopped partway.');
+    return true;
+  };
+
+  if (EDIT.test(kind)) {
+    if (check()) hand(box, characters.join(''), replace);
+    return;
+  }
+  if (replace) await press(hwnd, 'ctrl+a');
+
+  const composes = COMPOSES.has(Number(layout & 0x3ffn));
+  const caps = (user32.GetKeyState(CAPS) & 1) === 1;
+  const strokes = characters.map((character) => {
+    const it = composes && character !== '\n' && character !== '\t' ? null : keyFor(character, layout);
+    if (!it) return Array.from({ length: character.length }, (_, n) => character.charCodeAt(n)).flatMap((code) => [unit(code, false), unit(code, true)]);
+    const tap = [key(it.code, false), key(it.code, true)];
+    return (caps && /^\p{L}$/u.test(character) ? !it.shift : it.shift) ? [key(SHIFT, false), ...tap, key(SHIFT, true)] : tap;
+  });
+  const run = WEB.test(kind) ? RUN : 1;
+  for (let i = 0; i < strokes.length; i += run) {
+    if (!check()) return;
+    send(strokes.slice(i, i + run).flat());
+    await delay(run === 1 ? SLOW_MS : PACE_MS);
+  }
+}
 // ---- The mouse. There is one on Windows, so it is borrowed and put back where the person had it. ----
 
 type Place = { x: number; y: number };

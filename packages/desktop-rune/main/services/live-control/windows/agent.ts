@@ -1,10 +1,11 @@
 import { startCom } from './com.js';
 import { closest, forgetApps, installedApps, launch, launchApp } from './apps.js';
-import { bringForward, clickAt, drag, InputRefused, onDoubleEscape, press as pressKeys, type as typeText, wheel } from './input.js';
+import { bringForward, clickAt, drag, InputRefused, isDrawn, onDoubleEscape, press as pressKeys, type as typeText, wheel } from './input.js';
 import { photograph } from './picture.js';
 import { find, focus, frameNow, intoView, isEditable, isFocused, isRow, press, readRef, readWindow, scroll, secretFocused, selection, setValue } from './uia.js';
 import { appWindows, foreground, minimizedWindows, popupsOver, programOf, rootOf, useRealPixels, type AppWindow } from './windows.js';
 import type { AgentRequest } from './protocol.js';
+import { privatePlaces } from '../scene.js';
 
 /**
  * The process that reads and works other apps for Live control on Windows. It is on its own because both can stall for as
@@ -70,6 +71,7 @@ async function fill(hwnd: number, ref: string, text: string): Promise<void> {
     if (!setValue(element, text)) throw new InputRefused('That field would not take the keyboard.');
     return;
   }
+  if (isDrawn(hwnd) && setValue(element, text)) return;
   await write(hwnd, text, true);
 }
 
@@ -77,9 +79,8 @@ let writing = 0;
 async function write(hwnd: number, text: string, replace: boolean): Promise<void> {
   workable(hwnd);
   if (secretFocused()) throw new InputRefused('That field is private; the person fills it in themselves.');
-  if (replace) await pressKeys(hwnd, 'ctrl+a');
   const mine = ++writing;
-  await typeText(hwnd, text, () => writing !== mine);
+  await typeText(hwnd, text, replace, () => writing !== mine);
 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -131,7 +132,11 @@ async function answer(request: AgentRequest): Promise<unknown> {
     }
     case 'picture': {
       const window = appWindows().filter((open) => open.pid === request.pid).sort((a, b) => Number(b.active) - Number(a.active))[0];
-      const bitmap = window && photograph(window.hwnd, popupsOver(window), PICTURE_EDGE);
+      if (!window) return null;
+      const popups = popupsOver(window);
+      const seen = new Set<string>();
+      const covered = privatePlaces([window.hwnd, ...popups].flatMap((hwnd) => readWindow(hwnd, 1400, null, seen)));
+      const bitmap = photograph(window.hwnd, popups, PICTURE_EDGE, covered);
       return bitmap ? Buffer.from(await new Bun.Image(Buffer.from(bitmap)).jpeg({ quality: 68 }).bytes()).toString('base64') : null;
     }
     case 'click':

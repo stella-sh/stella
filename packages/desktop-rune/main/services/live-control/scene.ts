@@ -69,6 +69,17 @@ const inside = (frame: LiveRect, area: LiveRect | null | undefined) =>
   !area ||
   (frame.x < area.x + area.width && frame.x + frame.width > area.x && frame.y < area.y + area.height && frame.y + frame.height > area.y);
 
+const isSecret = (node: SnapshotNode): boolean =>
+  node.subrole === 'AXSecureTextField' ||
+  node.role === 'AXSecureTextField' ||
+  SECRET_FIELD.test([node.title, node.description, node.placeholder, node.identifier].filter(Boolean).join(' '));
+const isEditable = (node: SnapshotNode): boolean =>
+  /^AX(?:TextField|TextArea|SearchField|ComboBox|SecureTextField)$/u.test(node.role) || (node.settable === true && node.valueType === 'string');
+
+/** Where a window shows what must not leave this computer, for covering it in the window's picture. */
+export const privatePlaces = (nodes: SnapshotNode[]): LiveRect[] =>
+  nodes.flatMap((node) => [...(node.frame && ((isEditable(node) && isSecret(node)) || SECRET_VALUE.test(node.value ?? '')) ? [node.frame] : []), ...privatePlaces(node.children)]);
+
 /**
  * What a window says, for the model: its controls numbered in reading order with the text around them. Fields come with
  * what is in them, except secure ones, whose contents never leave this function.
@@ -98,11 +109,8 @@ export function readScene(snapshot: SnapshotDocument): Scene {
     const visible = !frame || (frame.width > 1 && frame.height > 1 && inside(frame, area));
     if (!visible && role !== 'AXWindow') return;
     const name = clean(node.title || node.description || node.placeholder || node.help, 110);
-    const secret =
-      node.subrole === 'AXSecureTextField' ||
-      role === 'AXSecureTextField' ||
-      SECRET_FIELD.test([node.title, node.description, node.placeholder, node.identifier].filter(Boolean).join(' '));
-    const editable = /^AX(?:TextField|TextArea|SearchField|ComboBox)$/u.test(role) || (node.settable === true && node.valueType === 'string');
+    const secret = isSecret(node);
+    const editable = isEditable(node);
     const pressable = node.actions.some((action) => /^AX(?:Press|ShowMenu|Confirm|Pick|Increment|Open)$/u.test(action));
     const scrolls = node.actions.some((action) => action.startsWith('AXScroll'));
     const value = secret && editable ? (node.value ? '(hidden)' : '') : SECRET_VALUE.test(node.value ?? '') ? '(hidden)' : clean(node.value, editable ? 900 : 260);
@@ -118,7 +126,7 @@ export function readScene(snapshot: SnapshotDocument): Scene {
         node.expanded === true ? 'open' : '',
         /CheckBox|RadioButton|Switch/u.test(role) ? (node.value === '1' ? 'on' : 'off') : '',
       ].filter(Boolean);
-      const said = value && !/CheckBox|RadioButton/u.test(role) && value !== label ? ` = "${value}"` : '';
+      const said = value && !/CheckBox|RadioButton|Switch/u.test(role) && value !== label ? ` = "${value}"` : '';
       push(`${controls.length} ${kind}${label ? ` "${label}"` : ''}${said}${flags.length ? ` (${flags.join(', ')})` : ''}`);
       words += label.length + said.length;
     } else if (role === 'AXStaticText' || role === 'AXHeading') {

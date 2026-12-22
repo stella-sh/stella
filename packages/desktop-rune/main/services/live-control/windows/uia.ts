@@ -173,7 +173,7 @@ function readNode(element: Com, budget: Budget, row = false): SnapshotNode | nul
   const expands = cached(element, P.expands) === true ? Number(cached(element, P.expanded)) : null;
   const LEAF = 3;
   const actions: string[] = [];
-  if (cached(element, P.invokes) === true || toggled !== null || cached(element, P.selects) === true || (expands !== null && expands !== LEAF) || PRESSES.test(words(cached(element, P.press)))) actions.push('AXPress');
+  if (secret || cached(element, P.invokes) === true || toggled !== null || cached(element, P.selects) === true || (expands !== null && expands !== LEAF) || PRESSES.test(words(cached(element, P.press)))) actions.push('AXPress');
   if (cached(element, P.scrolls) === true && (cached(element, P.scrollsDown) === true || cached(element, P.scrollsAcross) === true)) actions.push('AXScrollDownByPage');
   const isOn = toggled === 1 || (type === RADIO && cached(element, P.selected) === true);
   const role = secret ? 'AXSecureTextField' : type === DOCUMENT ? (editable ? 'AXTextArea' : 'AXWebArea') : type === COMBO && editable ? 'AXComboBox' : column ? 'AXStaticText' : type === BUTTON && toggled !== null ? 'AXSwitch' : (TYPES[type] ?? 'AXGroup');
@@ -182,11 +182,11 @@ function readNode(element: Com, budget: Budget, row = false): SnapshotNode | nul
   return {
     ref: Array.isArray(runtimeId) && runtimeId.length ? refOf({ runtimeId, frame }) : null,
     role,
-    title: name || null,
+    title: role === 'AXStaticText' ? null : name || null,
     description: null,
-    value: toggled !== null || type === RADIO ? (isOn ? '1' : '0') : value || null,
+    value: toggled !== null || type === RADIO ? (isOn ? '1' : '0') : value || (role === 'AXStaticText' && name) || null,
     valueType: 'string',
-    settable: editable,
+    settable: editable && !secret,
     help: words(cached(element, P.help)) || null,
     identifier: words(cached(element, P.automationId)) || null,
     enabled: cached(element, P.enabled) !== false,

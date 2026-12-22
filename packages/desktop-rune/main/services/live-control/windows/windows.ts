@@ -119,7 +119,7 @@ const elevated = (process: Pointer): boolean => {
   kernel32.CloseHandle(Number(token[0]) as Pointer);
   return dword[0] !== 0;
 };
-const selfElevated = elevated(kernel32.GetCurrentProcess()!);
+const selfElevated = elevated(kernel32.GetCurrentProcess() as Pointer);
 
 /** What the program calls itself, from its version details. */
 function described(path: string): string {
@@ -142,7 +142,7 @@ export function programOf(pid: number): Program {
   const known = programs.get(pid);
   if (known) return known;
   const program: Program = { path: '', exe: '', name: '', elevated: false };
-  const process = kernel32.OpenProcess(QUERY, 0, pid);
+  const process = kernel32.OpenProcess(QUERY, 0, pid) as Pointer | null;
   if (process) {
     dword[0] = 1024;
     if (kernel32.QueryFullProcessImageNameW(process, 0, text, ptr(dword))) program.path = written(dword[0]);

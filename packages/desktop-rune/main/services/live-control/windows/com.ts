@@ -91,7 +91,7 @@ export function wideAt(at: number, length?: number): string {
 /** A BSTR handed to a callee for the length of one call. */
 export function withText<T>(text: string, use: (bstr: Pointer) => T): T {
   const units = Buffer.from(text, 'utf16le');
-  const bstr = oleaut32.SysAllocStringLen(units.length ? units : null, text.length)!;
+  const bstr = oleaut32.SysAllocStringLen(units.length ? units : null, text.length) as Pointer;
   try {
     return use(bstr);
   } finally {

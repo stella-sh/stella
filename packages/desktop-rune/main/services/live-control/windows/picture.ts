@@ -22,6 +22,7 @@ const gdi32 = dlopen('gdi32.dll', {
   GdiFlush: { args: [], returns: F.i32 },
 }).symbols;
 
+const COVER = 0x60;
 const COPY = 0x00cc0020;
 const HALFTONE = 4;
 const FULL_CONTENT = 2;
@@ -72,7 +73,8 @@ function draw(hwnd: number, to: Canvas, x: number, y: number): boolean {
   }
 }
 
-export function photograph(hwnd: number, popups: number[], longest: number): Uint8Array | null {
+/** `covered` places, in screen pixels, come out blank. */
+export function photograph(hwnd: number, popups: number[], longest: number, covered: LiveRect[]): Uint8Array | null {
   const frame: LiveRect = frameOf(hwnd);
   if (frame.width < 1 || frame.height < 1) return null;
   const whole = canvas(frame.width, frame.height);
@@ -99,6 +101,7 @@ export function photograph(hwnd: number, popups: number[], longest: number): Uin
     view.setUint32(10, FILE_HEADER + HEADER, true);
     file.set(header(width, height), FILE_HEADER);
     view.setUint16(FILE_HEADER + 14, 24, true);
+    const blank = covered.map((r) => ({ left: Math.floor((r.x - frame.x) * scale), right: Math.ceil((r.x + r.width - frame.x) * scale), top: Math.floor((r.y - frame.y) * scale), bottom: Math.ceil((r.y + r.height - frame.y) * scale) }));
     let lit = false;
     for (let row = 0; row < height; row++) {
       let to = FILE_HEADER + HEADER + row * stride;
@@ -107,6 +110,13 @@ export function photograph(hwnd: number, popups: number[], longest: number): Uin
         file[to++] = from[i + 1]!;
         file[to++] = from[i + 2]!;
         lit ||= from[i]! + from[i + 1]! + from[i + 2]! > 24;
+      }
+    }
+    for (const { left, right, top, bottom } of blank) {
+      const [from, to] = [Math.max(0, left), Math.min(width, right)];
+      for (let y = Math.max(0, top); y < Math.min(height, bottom) && to > from; y++) {
+        const row = FILE_HEADER + HEADER + (height - 1 - y) * stride;
+        file.fill(COVER, row + from * 3, row + to * 3);
       }
     }
     return lit ? file : null;
