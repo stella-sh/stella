@@ -232,6 +232,10 @@ export class BrowserProfileSession extends DurableObject<BrowserGatewayEnv> {
             this.meter.used(this.core.currentSessionId());
             await this.meter.flushClosed().catch(() => undefined);
             await this.syncAlarm({ forceExact: true });
+            // The person's Done doesn't wait for this; the assistant's next command queues behind it.
+            if (this.core.signedInPagePending()) {
+              this.durableState.waitUntil(this.exclusive(() => this.openSignedInPage()));
+            }
           }
         }
         if (path === "/internal/owners/profile/reset") {
@@ -260,6 +264,24 @@ export class BrowserProfileSession extends DurableObject<BrowserGatewayEnv> {
         return publicErrorResponse(error);
       }
     });
+  }
+
+  private async openSignedInPage(): Promise<void> {
+    try {
+      await this.core.openSignedInPage();
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          service: "browser-gateway",
+          event: "signed_in_page_failed",
+          code: safeErrorCode(error),
+        }),
+      );
+    } finally {
+      this.meter.used(this.core.currentSessionId());
+      await this.meter.flushClosed().catch(() => undefined);
+      await this.syncAlarm({ forceExact: true });
+    }
   }
 
   async alarm(alarmInfo?: AlarmInvocationInfo): Promise<void> {

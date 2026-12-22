@@ -402,6 +402,7 @@ export class BrowserProfileSessionCore {
   private readonly meter: BrowserSessionMeter | undefined;
   private readonly secrets = new ThreadSecretCache();
   private purgedOwnerDigest: string | undefined;
+  private signedInPage?: Readonly<{ url: string; participantKey: string }>;
   private idleCheckpointFailures = 0;
   private idleCheckpointRetryAt: number | undefined;
   private activeParticipantKey: string | undefined;
@@ -2563,22 +2564,10 @@ export class BrowserProfileSessionCore {
       updatedAt: resumedAt,
     };
     this.store.putState(state);
-    try {
-      state = await this.ensureBrowser(state);
-      this.validateObservation(
-        await this.browser.navigate(verification.resumeUrl),
-        state.allowedOrigins,
-      );
-    } catch {
-      state = await this.closeBrowser(state);
-    }
-    if (state.browserSessionId) {
-      this.store.recordSessionParticipant(
-        state.browserSessionId,
-        await this.participantKey(envelope.authority),
-        resumedAt,
-      );
-    }
+    this.signedInPage = {
+      url: verification.resumeUrl,
+      participantKey: await this.participantKey(envelope.authority),
+    };
     return {
       schemaVersion: 1,
       receipt: this.resumeReceipt(
@@ -2587,6 +2576,33 @@ export class BrowserProfileSessionCore {
         envelope.interactionRevision,
       ),
     };
+  }
+
+  signedInPagePending(): boolean {
+    return this.signedInPage !== undefined;
+  }
+
+  async openSignedInPage(): Promise<void> {
+    const page = this.signedInPage;
+    this.signedInPage = undefined;
+    let state = this.store.getState();
+    if (!page || !state || state.phase !== "AGENT_CONTROL" || state.browserSessionId) return;
+    try {
+      state = await this.ensureBrowser(state);
+      this.validateObservation(
+        await this.browser.navigate(page.url),
+        state.allowedOrigins,
+      );
+    } catch {
+      state = await this.closeBrowser(this.store.getState() ?? state);
+    }
+    if (state.browserSessionId) {
+      this.store.recordSessionParticipant(
+        state.browserSessionId,
+        page.participantKey,
+        this.now(),
+      );
+    }
   }
 
   async reset(envelope: ProfileResetEnvelope): Promise<unknown> {
