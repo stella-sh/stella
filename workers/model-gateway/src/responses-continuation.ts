@@ -1,6 +1,6 @@
 import { registerParsePressureListener } from "./relay-body.js";
 
-export const MAX_CONTINUATION_ENTRY_BYTES = 768 * 1024;
+export const MAX_CONTINUATION_ENTRY_BYTES = 832 * 1024;
 export const MAX_ISOLATE_CONTINUATION_BYTES = 8 * 1024 * 1024;
 export const CONTINUATION_TTL_MS = 10 * 60_000;
 
@@ -12,6 +12,7 @@ type StoredContinuation = {
   ownerId: string;
   baseSettingsBytes: Uint8Array;
   itemsBytes: Uint8Array;
+  inlinePayloads: ReadonlyMap<string, Uint8Array>;
   byteLength: number;
   expiresAt: number;
 };
@@ -19,6 +20,7 @@ type StoredContinuation = {
 export type ContinuationSnapshot = {
   baseSettingsBytes: Uint8Array;
   itemsBytes: Uint8Array;
+  inlinePayloads: ReadonlyMap<string, Uint8Array>;
 };
 
 export type ResponsesContinuationCache = {
@@ -30,6 +32,7 @@ export type ResponsesContinuationCache = {
     baseSettingsBytes: Uint8Array,
     itemsBytes: Uint8Array,
     now: number,
+    inlinePayloads?: ReadonlyMap<string, Uint8Array>,
   ): boolean;
   evictOwner(ownerId: string): void;
   evictAll(): void;
@@ -78,11 +81,24 @@ export const createResponsesContinuationCache = (): ResponsesContinuationCache =
     return {
       baseSettingsBytes: entry.baseSettingsBytes,
       itemsBytes: entry.itemsBytes,
+      inlinePayloads: entry.inlinePayloads,
     };
   },
 
-  setFromEncoded(ownerId, generation, responseId, baseSettingsBytes, itemsBytes, now) {
-    const byteLength = baseSettingsBytes.byteLength + itemsBytes.byteLength;
+  setFromEncoded(ownerId, generation, responseId, baseSettingsBytes, itemsBytes, now, inlinePayloads) {
+    const keptPayloads = new Map<string, Uint8Array>();
+    let payloadBytes = 0;
+    if (inlinePayloads && inlinePayloads.size > 0) {
+      for (const [marker, bytes] of inlinePayloads) {
+        if (keptPayloads.has(marker)) continue;
+        const markerBytes = encoder.encode(marker);
+        if (containsBytes(baseSettingsBytes, markerBytes) || containsBytes(itemsBytes, markerBytes)) {
+          keptPayloads.set(marker, bytes);
+          payloadBytes += bytes.byteLength;
+        }
+      }
+    }
+    const byteLength = baseSettingsBytes.byteLength + itemsBytes.byteLength + payloadBytes;
     if (byteLength > MAX_CONTINUATION_ENTRY_BYTES) return false;
     pruneExpired(now);
     const key = cacheKey(ownerId, generation, responseId);
@@ -98,6 +114,7 @@ export const createResponsesContinuationCache = (): ResponsesContinuationCache =
       ownerId,
       baseSettingsBytes,
       itemsBytes,
+      inlinePayloads: keptPayloads,
       byteLength,
       expiresAt: now + CONTINUATION_TTL_MS,
     });
