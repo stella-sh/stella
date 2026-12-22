@@ -216,6 +216,292 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-22",
+    at: "2026-12-22T15:39:16.000Z",
+    release: 126,
+    title: "Pictures in replies, and Apps to use together",
+    summary: "Stella now draws in her replies, and you can share an App that everyone uses at the same time.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      { title: "Pictures in replies", text: "Stella can answer with a drawing, chart or table right in the chat. Some have buttons, sliders or a Play button." },
+      { title: "Use an App together", text: "Share an App and choose Use together. Everyone sees and changes the same one, live. You can still send a copy." },
+      { title: "Help with PDFs", text: "Ask Stella to fill in, sign, edit, redact or password-protect a PDF." },
+    ],
+    more: ["Apps open faster, especially large ones.", "Games show pictures and play sounds more reliably.", "Drag the edge between the chat and the panel beside it to resize both.", "The task list shows what needs you, what is working and what is sleeping.", "When Stella uses apps on your Mac or Windows PC, she keeps to the window she is working in, including its menus and pop-ups.", "On Mac and Linux, PDFs open in a new viewer where you can search, select text and follow links.", "Scanned PDFs now show their pages, and very large PDFs open.", "Restoring an earlier version of a long View no longer cuts it short.", "Stella asks before she stops sharing a link.", "On Linux, right-click menus open at once."],
+    translations: {
+      es: {
+        title: "Imágenes en las respuestas y Apps para usar juntos",
+        summary: "Stella ahora dibuja en sus respuestas, y puedes compartir una App que todos usan a la vez.",
+        highlights: [
+          { title: "Imágenes en las respuestas", text: "Stella puede responder con un dibujo, un gráfico o una tabla en el propio chat. Algunos tienen botones, deslizadores o un botón para reproducir." },
+          { title: "Usad una App juntos", text: "Comparte una App y elige «Usar juntos». Todos ven y cambian la misma, en directo. También puedes seguir enviando una copia." },
+          { title: "Ayuda con los PDF", text: "Pide a Stella que rellene, firme, edite, censure o proteja con contraseña un PDF." },
+        ],
+        more: ["Las Apps se abren más rápido, sobre todo las grandes.", "Los juegos muestran imágenes y reproducen sonidos de forma más fiable.", "Arrastra el borde entre el chat y el panel de al lado para cambiar el tamaño de ambos.", "La lista de tareas muestra qué te necesita, qué está en marcha y qué está en reposo.", "Cuando Stella usa apps en tu Mac o PC con Windows, se mantiene en la ventana en la que trabaja, incluidos sus menús y ventanas emergentes.", "En Mac y Linux, los PDF se abren en un visor nuevo donde puedes buscar, seleccionar texto y seguir enlaces.", "Los PDF escaneados ahora muestran sus páginas, y los PDF muy grandes se abren.", "Restaurar una versión anterior de una View larga ya no la deja incompleta.", "Stella pregunta antes de dejar de compartir un enlace.", "En Linux, los menús del clic derecho se abren al instante."],
+      },
+      fr: {
+        title: "Des images dans les réponses et des Apps à utiliser ensemble",
+        summary: "Stella dessine maintenant dans ses réponses, et vous pouvez partager une App que tout le monde utilise en même temps.",
+        highlights: [
+          { title: "Des images dans les réponses", text: "Stella peut répondre avec un dessin, un graphique ou un tableau, directement dans le chat. Certains ont des boutons, des curseurs ou un bouton de lecture." },
+          { title: "Utiliser une App ensemble", text: "Partagez une App et choisissez « Utiliser ensemble ». Tout le monde voit et modifie la même, en direct. Vous pouvez toujours envoyer une copie." },
+          { title: "De l’aide pour vos PDF", text: "Demandez à Stella de remplir, signer, modifier, caviarder ou protéger un PDF par mot de passe." },
+        ],
+        more: ["Les Apps s’ouvrent plus vite, surtout les grandes.", "Les jeux affichent les images et jouent les sons de façon plus fiable.", "Faites glisser le bord entre le chat et le panneau voisin pour redimensionner les deux.", "La liste des tâches montre ce qui a besoin de vous, ce qui est en cours et ce qui est en veille.", "Quand Stella utilise des applications sur votre Mac ou PC Windows, elle s’en tient à la fenêtre dans laquelle elle travaille, menus et fenêtres contextuelles compris.", "Sur Mac et Linux, les PDF s’ouvrent dans une nouvelle visionneuse où vous pouvez chercher, sélectionner du texte et suivre des liens.", "Les PDF numérisés affichent maintenant leurs pages, et les très gros PDF s’ouvrent.", "Restaurer une version antérieure d’une longue View ne la tronque plus.", "Stella demande confirmation avant d’arrêter de partager un lien.", "Sous Linux, les menus du clic droit s’ouvrent immédiatement."],
+      },
+      de: {
+        title: "Bilder in Antworten und Apps zum gemeinsamen Nutzen",
+        summary: "Stella zeichnet jetzt in ihren Antworten, und du kannst eine App teilen, die alle gleichzeitig nutzen.",
+        highlights: [
+          { title: "Bilder in Antworten", text: "Stella kann direkt im Chat mit einer Zeichnung, einem Diagramm oder einer Tabelle antworten. Manche haben Knöpfe, Schieberegler oder eine Wiedergabetaste." },
+          { title: "Eine App gemeinsam nutzen", text: "Teile eine App und wähle „Gemeinsam nutzen“. Alle sehen und ändern dieselbe App, live. Eine Kopie kannst du weiterhin senden." },
+          { title: "Hilfe mit PDFs", text: "Bitte Stella, ein PDF auszufüllen, zu unterschreiben, zu bearbeiten, zu schwärzen oder mit einem Passwort zu schützen." },
+        ],
+        more: ["Apps öffnen sich schneller, vor allem große.", "Spiele zeigen Bilder und spielen Töne zuverlässiger ab.", "Zieh am Rand zwischen dem Chat und dem Bereich daneben, um die Größe von beiden zu ändern.", "Die Aufgabenliste zeigt, was dich braucht, was gerade läuft und was ruht.", "Wenn Stella Apps auf deinem Mac oder Windows-PC benutzt, bleibt sie in dem Fenster, in dem sie arbeitet, samt Menüs und Pop-ups.", "Auf Mac und Linux öffnen sich PDFs in einer neuen Ansicht, in der du suchen, Text markieren und Links folgen kannst.", "Gescannte PDFs zeigen jetzt ihre Seiten, und sehr große PDFs lassen sich öffnen.", "Wenn du eine frühere Version einer langen View wiederherstellst, wird sie nicht mehr abgeschnitten.", "Stella fragt nach, bevor sie einen Link nicht mehr teilt.", "Unter Linux öffnen sich Rechtsklick-Menüs sofort."],
+      },
+      it: {
+        title: "Immagini nelle risposte e App da usare insieme",
+        summary: "Ora Stella disegna nelle sue risposte, e puoi condividere un’App che tutti usano nello stesso momento.",
+        highlights: [
+          { title: "Immagini nelle risposte", text: "Stella può rispondere con un disegno, un grafico o una tabella direttamente nella chat. Alcuni hanno pulsanti, cursori o un pulsante di riproduzione." },
+          { title: "Usare un’App insieme", text: "Condividi un’App e scegli «Usa insieme». Tutti vedono e modificano la stessa, in tempo reale. Puoi sempre inviare una copia." },
+          { title: "Aiuto con i PDF", text: "Chiedi a Stella di compilare, firmare, modificare, oscurare o proteggere con password un PDF." },
+        ],
+        more: ["Le App si aprono più in fretta, soprattutto quelle grandi.", "I giochi mostrano le immagini e riproducono i suoni in modo più affidabile.", "Trascina il bordo tra la chat e il pannello accanto per ridimensionarli entrambi.", "L’elenco delle attività mostra che cosa ha bisogno di te, che cosa è in corso e che cosa è in pausa.", "Quando Stella usa le app sul tuo Mac o PC Windows, resta nella finestra in cui sta lavorando, compresi i suoi menu e popup.", "Su Mac e Linux, i PDF si aprono in un nuovo visualizzatore in cui puoi cercare, selezionare il testo e seguire i link.", "I PDF scansionati ora mostrano le loro pagine, e i PDF molto grandi si aprono.", "Ripristinare una versione precedente di una View lunga non la taglia più.", "Stella chiede conferma prima di interrompere la condivisione di un link.", "Su Linux, i menu del clic destro si aprono subito."],
+      },
+      pt: {
+        title: "Imagens nas respostas e Apps para usar juntos",
+        summary: "A Stella agora desenha nas respostas, e você pode compartilhar um App que todos usam ao mesmo tempo.",
+        highlights: [
+          { title: "Imagens nas respostas", text: "A Stella pode responder com um desenho, gráfico ou tabela no próprio chat. Alguns têm botões, controles deslizantes ou um botão de reproduzir." },
+          { title: "Use um App em conjunto", text: "Compartilhe um App e escolha “Usar juntos”. Todos veem e mudam o mesmo, ao vivo. Você ainda pode enviar uma cópia." },
+          { title: "Ajuda com PDFs", text: "Peça à Stella para preencher, assinar, editar, ocultar trechos ou proteger um PDF com senha." },
+        ],
+        more: ["Os Apps abrem mais rápido, principalmente os grandes.", "Os jogos mostram imagens e tocam sons com mais confiabilidade.", "Arraste a borda entre o chat e o painel ao lado para redimensionar os dois.", "A lista de tarefas mostra o que precisa de você, o que está em andamento e o que está em repouso.", "Quando a Stella usa apps no seu Mac ou PC com Windows, ela fica na janela em que está trabalhando, incluindo os menus e pop-ups dela.", "No Mac e no Linux, os PDFs abrem em um novo visualizador em que você pode pesquisar, selecionar texto e seguir links.", "PDFs digitalizados agora mostram suas páginas, e PDFs muito grandes abrem.", "Restaurar uma versão anterior de uma View longa não a deixa mais cortada.", "A Stella pergunta antes de parar de compartilhar um link.", "No Linux, os menus do botão direito abrem na hora."],
+      },
+      nl: {
+        title: "Beelden in antwoorden en Apps om samen te gebruiken",
+        summary: "Stella tekent nu in haar antwoorden, en je kunt een App delen die iedereen tegelijk gebruikt.",
+        highlights: [
+          { title: "Beelden in antwoorden", text: "Stella kan direct in de chat antwoorden met een tekening, grafiek of tabel. Sommige hebben knoppen, schuifregelaars of een afspeelknop." },
+          { title: "Samen een App gebruiken", text: "Deel een App en kies ‘Samen gebruiken’. Iedereen ziet en wijzigt dezelfde, live. Je kunt nog steeds een kopie sturen." },
+          { title: "Hulp met pdf’s", text: "Vraag Stella om een pdf in te vullen, te ondertekenen, te bewerken, onleesbaar te maken waar nodig of met een wachtwoord te beveiligen." },
+        ],
+        more: ["Apps openen sneller, vooral grote.", "Games tonen beelden en spelen geluiden betrouwbaarder af.", "Sleep de rand tussen de chat en het paneel ernaast om beide groter of kleiner te maken.", "De takenlijst laat zien wat jou nodig heeft, wat bezig is en wat slaapt.", "Als Stella apps gebruikt op je Mac of Windows-pc, blijft ze bij het venster waarin ze werkt, inclusief de menu’s en pop-ups daarvan.", "Op Mac en Linux openen pdf’s in een nieuwe viewer waarin je kunt zoeken, tekst kunt selecteren en links kunt volgen.", "Gescande pdf’s tonen nu hun pagina’s, en heel grote pdf’s gaan open.", "Als je een eerdere versie van een lange View terugzet, wordt die niet meer afgekapt.", "Stella vraagt het eerst voordat ze stopt met het delen van een link.", "Op Linux openen rechtsklikmenu’s meteen."],
+      },
+      ru: {
+        title: "Картинки в ответах и Apps для совместной работы",
+        summary: "Stella теперь рисует в своих ответах, а вы можете поделиться App, которым все пользуются одновременно.",
+        highlights: [
+          { title: "Картинки в ответах", text: "Stella может ответить рисунком, диаграммой или таблицей прямо в чате. В некоторых есть кнопки, ползунки или кнопка воспроизведения." },
+          { title: "Пользуйтесь App вместе", text: "Поделитесь App и выберите «Использовать вместе». Все видят и меняют одно и то же, сразу. Отправить копию по-прежнему можно." },
+          { title: "Помощь с PDF", text: "Попросите Stella заполнить, подписать, изменить PDF, скрыть в нём данные или защитить его паролем." },
+        ],
+        more: ["Apps открываются быстрее, особенно большие.", "Игры надёжнее показывают картинки и воспроизводят звуки.", "Потяните за край между чатом и панелью рядом, чтобы изменить размер обоих.", "Список задач показывает, что ждёт вас, что выполняется и что спит.", "Когда Stella работает с приложениями на вашем Mac или ПК с Windows, она остаётся в нужном окне, включая его меню и всплывающие окна.", "На Mac и в Linux PDF открываются в новом окне просмотра, где можно искать, выделять текст и переходить по ссылкам.", "Отсканированные PDF теперь показывают свои страницы, а очень большие PDF открываются.", "При восстановлении прежней версии длинной View она больше не обрезается.", "Stella спрашивает, прежде чем закрыть доступ по ссылке.", "В Linux меню по правому клику открываются сразу."],
+      },
+      ja: {
+        title: "返信の中の絵と、一緒に使えるApp",
+        summary: "Stellaが返信の中に絵を描くようになりました。全員が同時に使えるAppを共有することもできます。",
+        highlights: [
+          { title: "返信の中の絵", text: "Stellaは、チャットの中で絵、グラフ、表を使って答えられます。ボタン、スライダー、再生ボタンが付いたものもあります。" },
+          { title: "Appを一緒に使う", text: "Appを共有して「一緒に使う」を選ぶと、全員が同じものをリアルタイムで見て変更できます。これまでどおりコピーを送ることもできます。" },
+          { title: "PDFのお手伝い", text: "PDFへの記入、署名、編集、墨消し、パスワード保護をStellaに頼めます。" },
+        ],
+        more: ["Appが速く開くようになりました。特に大きなAppで効果があります。", "ゲームの画像表示と音の再生が、より確実になりました。", "チャットと隣のパネルの境目をドラッグすると、両方の大きさを変えられます。", "タスクの一覧で、あなたの対応が必要なもの、作業中のもの、休止中のものがわかります。", "StellaがMacやWindows PCでアプリを使うとき、メニューやポップアップも含めて、作業中のウインドウから離れません。", "MacとLinuxでは、検索、テキストの選択、リンクの移動ができる新しいビューアでPDFが開きます。", "スキャンしたPDFのページが表示され、とても大きなPDFも開くようになりました。", "長いViewを以前のバージョンに戻しても、途中で切れなくなりました。", "リンクの共有を停止する前に、Stellaが確認します。", "Linuxで、右クリックメニューがすぐに開きます。"],
+      },
+      "zh-Hans": {
+        title: "回复里有图画，App 可以一起用",
+        summary: "Stella 现在会在回复里画图，你还可以共享一个 App，让所有人同时使用。",
+        highlights: [
+          { title: "回复里的图画", text: "Stella 可以直接在聊天里用图画、图表或表格来回答。有些还带有按钮、滑块或播放按钮。" },
+          { title: "一起使用 App", text: "共享一个 App 并选择“一起使用”。所有人实时看到并更改同一个。你仍然可以发送副本。" },
+          { title: "帮你处理 PDF", text: "让 Stella 帮你填写、签署、编辑 PDF，涂黑敏感内容，或用密码保护它。" },
+        ],
+        more: ["App 打开得更快，大型 App 尤其明显。", "游戏显示图片和播放声音更可靠。", "拖动聊天和旁边面板之间的边缘，可以同时调整两者的大小。", "任务列表会显示哪些需要你、哪些正在进行、哪些在休眠。", "Stella 在你的 Mac 或 Windows 电脑上使用应用时，会留在正在操作的窗口里，包括它的菜单和弹出窗口。", "在 Mac 和 Linux 上，PDF 会在新的查看器中打开，你可以搜索、选择文字和打开链接。", "扫描的 PDF 现在能显示页面，非常大的 PDF 也能打开。", "恢复较长 View 的早期版本时，内容不会再被截断。", "停止共享链接之前，Stella 会先问你。", "在 Linux 上，右键菜单会立即打开。"],
+      },
+      "zh-Hant": {
+        title: "回覆裡有圖畫，App 可以一起用",
+        summary: "Stella 現在會在回覆裡畫圖，你還可以共享一個 App，讓所有人同時使用。",
+        highlights: [
+          { title: "回覆裡的圖畫", text: "Stella 可以直接在聊天裡用圖畫、圖表或表格來回答。有些還附有按鈕、滑桿或播放按鈕。" },
+          { title: "一起使用 App", text: "共享一個 App 並選擇「一起使用」。所有人即時看到並變更同一個。你仍然可以傳送副本。" },
+          { title: "幫你處理 PDF", text: "請 Stella 幫你填寫、簽署、編輯 PDF，塗黑敏感內容，或用密碼保護它。" },
+        ],
+        more: ["App 開啟得更快，大型 App 尤其明顯。", "遊戲顯示圖片和播放聲音更可靠。", "拖曳聊天和旁邊面板之間的邊緣，可以同時調整兩者的大小。", "任務清單會顯示哪些需要你、哪些正在進行、哪些在休眠。", "Stella 在你的 Mac 或 Windows 電腦上使用應用程式時，會留在正在操作的視窗裡，包括它的選單和彈出視窗。", "在 Mac 和 Linux 上，PDF 會在新的檢視器中開啟，你可以搜尋、選取文字和開啟連結。", "掃描的 PDF 現在能顯示頁面，非常大的 PDF 也能開啟。", "還原較長 View 的早期版本時，內容不會再被截斷。", "停止共享連結之前，Stella 會先問你。", "在 Linux 上，右鍵選單會立即開啟。"],
+      },
+      ko: {
+        title: "답변 속 그림, 그리고 함께 쓰는 App",
+        summary: "이제 Stella가 답변 안에 그림을 그리고, 모두가 동시에 쓰는 App을 공유할 수 있습니다.",
+        highlights: [
+          { title: "답변 속 그림", text: "Stella가 채팅 안에서 바로 그림, 차트, 표로 답할 수 있습니다. 버튼, 슬라이더, 재생 버튼이 있는 것도 있습니다." },
+          { title: "App 함께 쓰기", text: "App을 공유하고 ‘함께 사용’을 선택하세요. 모두가 같은 App을 실시간으로 보고 바꿉니다. 사본을 보낼 수도 있습니다." },
+          { title: "PDF 도움", text: "Stella에게 PDF를 작성, 서명, 편집하거나 내용을 가리거나 암호로 보호해 달라고 하세요." },
+        ],
+        more: ["App이 더 빨리 열립니다. 큰 App일수록 더 그렇습니다.", "게임이 그림을 보여 주고 소리를 재생하는 것이 더 안정적입니다.", "채팅과 옆 패널 사이의 가장자리를 드래그하면 둘의 크기를 함께 바꿀 수 있습니다.", "작업 목록에서 내 확인이 필요한 것, 진행 중인 것, 쉬고 있는 것을 볼 수 있습니다.", "Stella가 Mac이나 Windows PC에서 앱을 쓸 때 메뉴와 팝업을 포함해 작업 중인 창을 벗어나지 않습니다.", "Mac과 Linux에서 PDF가 새 뷰어로 열리며, 검색하고 텍스트를 선택하고 링크를 열 수 있습니다.", "스캔한 PDF가 이제 페이지를 보여 주고, 아주 큰 PDF도 열립니다.", "긴 View를 이전 버전으로 복원해도 더 이상 내용이 잘리지 않습니다.", "링크 공유를 중지하기 전에 Stella가 먼저 물어봅니다.", "Linux에서 오른쪽 클릭 메뉴가 바로 열립니다."],
+      },
+      pl: {
+        title: "Obrazy w odpowiedziach i Apps do wspólnego używania",
+        summary: "Stella rysuje teraz w swoich odpowiedziach, a Ty możesz udostępnić App, której wszyscy używają jednocześnie.",
+        highlights: [
+          { title: "Obrazy w odpowiedziach", text: "Stella może odpowiedzieć rysunkiem, wykresem lub tabelą prosto w czacie. Niektóre mają przyciski, suwaki lub przycisk odtwarzania." },
+          { title: "Używajcie App razem", text: "Udostępnij App i wybierz „Używajcie razem”. Wszyscy widzą i zmieniają to samo, na żywo. Nadal możesz wysłać kopię." },
+          { title: "Pomoc z plikami PDF", text: "Poproś Stellę, by wypełniła, podpisała lub zmieniła PDF, zaczerniła w nim dane albo zabezpieczyła go hasłem." },
+        ],
+        more: ["Apps otwierają się szybciej, zwłaszcza duże.", "Gry pewniej pokazują obrazy i odtwarzają dźwięki.", "Przeciągnij krawędź między czatem a panelem obok, aby zmienić rozmiar obu.", "Lista zadań pokazuje, co Cię potrzebuje, co jest w toku, a co śpi.", "Gdy Stella używa aplikacji na Twoim Macu lub komputerze z Windows, trzyma się okna, w którym pracuje, razem z jego menu i wyskakującymi okienkami.", "Na Macu i w systemie Linux pliki PDF otwierają się w nowej przeglądarce, w której możesz szukać, zaznaczać tekst i otwierać linki.", "Zeskanowane pliki PDF pokazują teraz swoje strony, a bardzo duże pliki PDF się otwierają.", "Przywrócenie wcześniejszej wersji długiego View już go nie ucina.", "Stella pyta, zanim przestanie udostępniać link.", "W systemie Linux menu prawego przycisku otwierają się od razu."],
+      },
+      sv: {
+        title: "Bilder i svaren och Apps att använda tillsammans",
+        summary: "Stella ritar nu i sina svar, och du kan dela en App som alla använder samtidigt.",
+        highlights: [
+          { title: "Bilder i svaren", text: "Stella kan svara med en teckning, ett diagram eller en tabell direkt i chatten. Vissa har knappar, reglage eller en uppspelningsknapp." },
+          { title: "Använd en App tillsammans", text: "Dela en App och välj ”Använd tillsammans”. Alla ser och ändrar samma, live. Du kan fortfarande skicka en kopia." },
+          { title: "Hjälp med PDF-filer", text: "Be Stella att fylla i, signera, redigera, maskera eller lösenordsskydda en PDF." },
+        ],
+        more: ["Apps öppnas snabbare, särskilt stora.", "Spel visar bilder och spelar upp ljud mer tillförlitligt.", "Dra i kanten mellan chatten och panelen bredvid för att ändra storlek på båda.", "Uppgiftslistan visar vad som behöver dig, vad som pågår och vad som vilar.", "När Stella använder appar på din Mac eller Windows-dator håller hon sig till fönstret hon arbetar i, med dess menyer och popupfönster.", "På Mac och Linux öppnas PDF-filer i en ny visare där du kan söka, markera text och följa länkar.", "Skannade PDF-filer visar nu sina sidor, och mycket stora PDF-filer öppnas.", "När du återställer en tidigare version av en lång View kortas den inte längre av.", "Stella frågar innan hon slutar dela en länk.", "På Linux öppnas högerklicksmenyer direkt."],
+      },
+      nb: {
+        title: "Bilder i svarene og Apps å bruke sammen",
+        summary: "Stella tegner nå i svarene sine, og du kan dele en App som alle bruker samtidig.",
+        highlights: [
+          { title: "Bilder i svarene", text: "Stella kan svare med en tegning, et diagram eller en tabell rett i chatten. Noen har knapper, glidebrytere eller en avspillingsknapp." },
+          { title: "Bruk en App sammen", text: "Del en App og velg «Bruk sammen». Alle ser og endrer den samme, direkte. Du kan fortsatt sende en kopi." },
+          { title: "Hjelp med PDF-er", text: "Be Stella om å fylle ut, signere, redigere, sladde eller passordbeskytte en PDF." },
+        ],
+        more: ["Apps åpnes raskere, særlig store.", "Spill viser bilder og spiller av lyder mer pålitelig.", "Dra i kanten mellom chatten og panelet ved siden av for å endre størrelsen på begge.", "Oppgavelisten viser hva som trenger deg, hva som pågår og hva som hviler.", "Når Stella bruker apper på Macen eller Windows-PC-en din, holder hun seg til vinduet hun jobber i, med menyene og sprettoppvinduene det har.", "På Mac og Linux åpnes PDF-er i en ny visning der du kan søke, merke tekst og følge lenker.", "Skannede PDF-er viser nå sidene sine, og svært store PDF-er åpnes.", "Når du gjenoppretter en tidligere versjon av en lang View, blir den ikke lenger kuttet.", "Stella spør før hun slutter å dele en lenke.", "På Linux åpnes høyreklikkmenyer med en gang."],
+      },
+      da: {
+        title: "Billeder i svarene og Apps til fælles brug",
+        summary: "Stella tegner nu i sine svar, og du kan dele en App, som alle bruger på samme tid.",
+        highlights: [
+          { title: "Billeder i svarene", text: "Stella kan svare med en tegning, et diagram eller en tabel direkte i chatten. Nogle har knapper, skydere eller en afspilningsknap." },
+          { title: "Brug en App sammen", text: "Del en App, og vælg “Brug sammen”. Alle ser og ændrer den samme, live. Du kan stadig sende en kopi." },
+          { title: "Hjælp med PDF’er", text: "Bed Stella om at udfylde, underskrive, redigere, sløre eller adgangskodebeskytte en PDF." },
+        ],
+        more: ["Apps åbner hurtigere, især de store.", "Spil viser billeder og afspiller lyde mere pålideligt.", "Træk i kanten mellem chatten og panelet ved siden af for at ændre størrelsen på begge.", "Opgavelisten viser, hvad der har brug for dig, hvad der er i gang, og hvad der hviler.", "Når Stella bruger apps på din Mac eller Windows-pc, holder hun sig til det vindue, hun arbejder i, med dets menuer og pop op-vinduer.", "På Mac og Linux åbner PDF’er i en ny fremviser, hvor du kan søge, markere tekst og følge links.", "Scannede PDF’er viser nu deres sider, og meget store PDF’er kan åbnes.", "Når du gendanner en tidligere version af en lang View, bliver den ikke længere afkortet.", "Stella spørger, før hun holder op med at dele et link.", "På Linux åbner højrekliksmenuer med det samme."],
+      },
+      fi: {
+        title: "Kuvia vastauksissa ja Appeja yhteiseen käyttöön",
+        summary: "Stella piirtää nyt vastauksiinsa, ja voit jakaa Appin, jota kaikki käyttävät samaan aikaan.",
+        highlights: [
+          { title: "Kuvia vastauksissa", text: "Stella voi vastata piirroksella, kaaviolla tai taulukolla suoraan keskustelussa. Joissakin on painikkeita, liukusäätimiä tai toistopainike." },
+          { title: "Käyttäkää Appia yhdessä", text: "Jaa App ja valitse ”Käytä yhdessä”. Kaikki näkevät saman ja muuttavat samaa reaaliajassa. Voit edelleen lähettää kopion." },
+          { title: "Apua PDF-tiedostoihin", text: "Pyydä Stellaa täyttämään, allekirjoittamaan tai muokkaamaan PDF, peittämään siitä tietoja tai suojaamaan se salasanalla." },
+        ],
+        more: ["Appit avautuvat nopeammin, varsinkin suuret.", "Pelit näyttävät kuvia ja toistavat ääniä luotettavammin.", "Vedä keskustelun ja sen vieressä olevan paneelin välistä reunaa, niin molempien koko muuttuu.", "Tehtäväluettelo näyttää, mikä tarvitsee sinua, mikä on työn alla ja mikä lepää.", "Kun Stella käyttää sovelluksia Macillasi tai Windows-tietokoneellasi, se pysyy ikkunassa, jossa se työskentelee, valikot ja ponnahdusikkunat mukaan lukien.", "Macissa ja Linuxissa PDF-tiedostot avautuvat uudessa katseluohjelmassa, jossa voit hakea, valita tekstiä ja avata linkkejä.", "Skannatut PDF-tiedostot näyttävät nyt sivunsa, ja hyvin suuret PDF-tiedostot avautuvat.", "Pitkän View’n aiemman version palauttaminen ei enää katkaise sitä.", "Stella kysyy ennen kuin lopettaa linkin jakamisen.", "Linuxissa hiiren kakkospainikkeen valikot avautuvat heti."],
+      },
+      cs: {
+        title: "Obrázky v odpovědích a Apps pro společné používání",
+        summary: "Stella teď ve svých odpovědích kreslí a vy můžete sdílet App, kterou všichni používají současně.",
+        highlights: [
+          { title: "Obrázky v odpovědích", text: "Stella může odpovědět kresbou, grafem nebo tabulkou přímo v chatu. Některé mají tlačítka, posuvníky nebo tlačítko pro přehrání." },
+          { title: "Používejte App společně", text: "Sdílejte App a zvolte „Používat společně“. Všichni vidí a mění totéž, živě. Kopii můžete poslat i nadále." },
+          { title: "Pomoc s PDF", text: "Požádejte Stellu, aby PDF vyplnila, podepsala, upravila, začernila v něm údaje nebo ho chránila heslem." },
+        ],
+        more: ["Apps se otevírají rychleji, hlavně ty velké.", "Hry spolehlivěji zobrazují obrázky a přehrávají zvuky.", "Tažením za okraj mezi chatem a panelem vedle něj změníte velikost obou.", "Seznam úkolů ukazuje, co potřebuje vás, co právě běží a co spí.", "Když Stella používá aplikace na vašem Macu nebo počítači s Windows, drží se okna, ve kterém pracuje, včetně jeho nabídek a vyskakovacích oken.", "Na Macu a v Linuxu se PDF otevírají v novém prohlížeči, kde můžete hledat, vybírat text a otevírat odkazy.", "Naskenovaná PDF teď ukazují své stránky a velmi velká PDF se otevřou.", "Obnovení starší verze dlouhého View už ho nezkrátí.", "Stella se zeptá, než přestane sdílet odkaz.", "V Linuxu se nabídky pravého tlačítka otevírají hned."],
+      },
+      el: {
+        title: "Εικόνες στις απαντήσεις και Apps για κοινή χρήση",
+        summary: "Η Stella ζωγραφίζει πλέον στις απαντήσεις της, και μπορείτε να μοιραστείτε ένα App που χρησιμοποιούν όλοι ταυτόχρονα.",
+        highlights: [
+          { title: "Εικόνες στις απαντήσεις", text: "Η Stella μπορεί να απαντήσει με ένα σχέδιο, ένα γράφημα ή έναν πίνακα μέσα στη συνομιλία. Μερικά έχουν κουμπιά, ρυθμιστικά ή κουμπί αναπαραγωγής." },
+          { title: "Χρησιμοποιήστε ένα App μαζί", text: "Μοιραστείτε ένα App και επιλέξτε «Χρήση μαζί». Όλοι βλέπουν και αλλάζουν το ίδιο, ζωντανά. Μπορείτε ακόμα να στείλετε ένα αντίγραφο." },
+          { title: "Βοήθεια με τα PDF", text: "Ζητήστε από τη Stella να συμπληρώσει, να υπογράψει ή να επεξεργαστεί ένα PDF, να αποκρύψει στοιχεία του ή να το προστατεύσει με κωδικό." },
+        ],
+        more: ["Τα Apps ανοίγουν πιο γρήγορα, ειδικά τα μεγάλα.", "Τα παιχνίδια δείχνουν εικόνες και παίζουν ήχους πιο αξιόπιστα.", "Σύρετε την άκρη ανάμεσα στη συνομιλία και το διπλανό πλαίσιο για να αλλάξετε το μέγεθος και των δύο.", "Η λίστα εργασιών δείχνει τι σας χρειάζεται, τι εκτελείται και τι βρίσκεται σε αναμονή.", "Όταν η Stella χρησιμοποιεί εφαρμογές στο Mac ή στον υπολογιστή Windows σας, μένει στο παράθυρο όπου εργάζεται, μαζί με τα μενού και τα αναδυόμενα παράθυρά του.", "Σε Mac και Linux, τα PDF ανοίγουν σε ένα νέο πρόγραμμα προβολής όπου μπορείτε να κάνετε αναζήτηση, να επιλέγετε κείμενο και να ακολουθείτε συνδέσμους.", "Τα σαρωμένα PDF δείχνουν πλέον τις σελίδες τους, και τα πολύ μεγάλα PDF ανοίγουν.", "Η επαναφορά μιας παλαιότερης έκδοσης ενός μεγάλου View δεν το κόβει πλέον.", "Η Stella ρωτά πριν σταματήσει την κοινοποίηση ενός συνδέσμου.", "Στο Linux, τα μενού του δεξιού κλικ ανοίγουν αμέσως."],
+      },
+      tr: {
+        title: "Yanıtlarda resimler ve birlikte kullanılan App’ler",
+        summary: "Stella artık yanıtlarında çizim yapıyor ve herkesin aynı anda kullandığı bir App paylaşabiliyorsunuz.",
+        highlights: [
+          { title: "Yanıtlarda resimler", text: "Stella doğrudan sohbette bir çizim, grafik veya tabloyla yanıt verebilir. Bazılarında düğmeler, kaydırıcılar veya bir oynat düğmesi bulunur." },
+          { title: "Bir App’i birlikte kullanın", text: "Bir App paylaşın ve “Birlikte kullanın” seçeneğini seçin. Herkes aynısını canlı olarak görür ve değiştirir. Yine de bir kopya gönderebilirsiniz." },
+          { title: "PDF’lerde yardım", text: "Stella’dan bir PDF’yi doldurmasını, imzalamasını, düzenlemesini, içindeki bilgileri karartmasını veya parolayla korumasını isteyin." },
+        ],
+        more: ["App’ler daha hızlı açılıyor, özellikle büyük olanlar.", "Oyunlar görselleri ve sesleri daha güvenilir biçimde sunuyor.", "İkisini de yeniden boyutlandırmak için sohbet ile yanındaki panel arasındaki kenarı sürükleyin.", "Görev listesi neyin sizi beklediğini, neyin sürdüğünü ve neyin uyuduğunu gösteriyor.", "Stella, Mac’inizde veya Windows bilgisayarınızda uygulamaları kullanırken menüleri ve açılır pencereleri dahil, çalıştığı pencerede kalıyor.", "Mac ve Linux’ta PDF’ler, arama yapabileceğiniz, metin seçebileceğiniz ve bağlantıları açabileceğiniz yeni bir görüntüleyicide açılıyor.", "Taranmış PDF’ler artık sayfalarını gösteriyor ve çok büyük PDF’ler açılıyor.", "Uzun bir View’ın önceki sürümünü geri yüklemek artık onu yarıda kesmiyor.", "Stella bir bağlantının paylaşımını durdurmadan önce soruyor.", "Linux’ta sağ tık menüleri hemen açılıyor."],
+      },
+      ro: {
+        title: "Imagini în răspunsuri și Apps de folosit împreună",
+        summary: "Stella desenează acum în răspunsurile ei, iar tu poți partaja un App pe care îl folosesc toți în același timp.",
+        highlights: [
+          { title: "Imagini în răspunsuri", text: "Stella poate răspunde cu un desen, un grafic sau un tabel chiar în chat. Unele au butoane, glisoare sau un buton de redare." },
+          { title: "Folosiți un App împreună", text: "Partajează un App și alege „Folosiți împreună”. Toți văd și modifică aceeași aplicație, în direct. Poți în continuare să trimiți o copie." },
+          { title: "Ajutor cu PDF-urile", text: "Cere-i Stellei să completeze, să semneze, să editeze, să cenzureze sau să protejeze cu parolă un PDF." },
+        ],
+        more: ["Apps se deschid mai repede, mai ales cele mari.", "Jocurile arată imagini și redau sunete mai fiabil.", "Trage de marginea dintre chat și panoul de lângă el ca să le redimensionezi pe amândouă.", "Lista de sarcini arată ce are nevoie de tine, ce este în lucru și ce este în repaus.", "Când Stella folosește aplicații pe Mac-ul sau PC-ul tău cu Windows, rămâne la fereastra în care lucrează, inclusiv la meniurile și ferestrele ei pop-up.", "Pe Mac și Linux, PDF-urile se deschid într-un vizualizator nou în care poți să cauți, să selectezi text și să deschizi linkuri.", "PDF-urile scanate își arată acum paginile, iar PDF-urile foarte mari se deschid.", "Restaurarea unei versiuni anterioare a unui View lung nu îl mai trunchiază.", "Stella întreabă înainte să oprească partajarea unui link.", "Pe Linux, meniurile de clic dreapta se deschid imediat."],
+      },
+      hu: {
+        title: "Képek a válaszokban és közösen használható Appok",
+        summary: "Stella mostantól rajzol a válaszaiban, te pedig megoszthatsz egy Appot, amelyet mindenki egyszerre használ.",
+        highlights: [
+          { title: "Képek a válaszokban", text: "Stella rajzzal, diagrammal vagy táblázattal is válaszolhat közvetlenül a csevegésben. Némelyikben gombok, csúszkák vagy lejátszás gomb is van." },
+          { title: "Használjatok együtt egy Appot", text: "Ossz meg egy Appot, és válaszd a „Közös használat” lehetőséget. Mindenki ugyanazt látja és módosítja, élőben. Másolatot továbbra is küldhetsz." },
+          { title: "Segítség PDF-ekhez", text: "Kérd meg Stellát, hogy töltsön ki, írjon alá vagy szerkesszen egy PDF-et, takarjon ki benne adatokat, vagy védje jelszóval." },
+        ],
+        more: ["Az Appok gyorsabban nyílnak meg, főleg a nagyok.", "A játékok megbízhatóbban jelenítik meg a képeket és játsszák le a hangokat.", "Húzd a csevegés és a mellette lévő panel közötti szélt, hogy mindkettőt átméretezd.", "A feladatlista megmutatja, mi vár rád, mi van folyamatban, és mi alszik.", "Amikor Stella alkalmazásokat használ a Maceden vagy windowsos gépeden, annál az ablaknál marad, amelyben dolgozik, a menüivel és felugró ablakaival együtt.", "Macen és Linuxon a PDF-ek egy új megjelenítőben nyílnak meg, ahol kereshetsz, szöveget jelölhetsz ki, és linkeket nyithatsz meg.", "A beolvasott PDF-ek mostantól megmutatják az oldalaikat, és a nagyon nagy PDF-ek is megnyílnak.", "Egy hosszú View korábbi verziójának visszaállítása már nem vágja le a tartalmát.", "Stella rákérdez, mielőtt leállítja egy link megosztását.", "Linuxon a jobb gombos menük azonnal megnyílnak."],
+      },
+      ar: {
+        title: "صور في الردود، وتطبيقات App تستخدمونها معًا",
+        summary: "ترسم Stella الآن في ردودها، ويمكنك مشاركة App يستخدمه الجميع في الوقت نفسه.",
+        highlights: [
+          { title: "صور في الردود", text: "يمكن أن تجيب Stella برسم أو مخطط أو جدول داخل المحادثة مباشرة. ولبعضها أزرار أو أشرطة تمرير أو زر تشغيل." },
+          { title: "استخدموا App معًا", text: "شارك App واختر «استخدموه معًا». الجميع يرون النسخة نفسها ويغيّرونها مباشرة. ولا يزال بإمكانك إرسال نسخة." },
+          { title: "مساعدة في ملفات PDF", text: "اطلب من Stella ملء ملف PDF أو توقيعه أو تعديله أو حجب أجزاء منه أو حمايته بكلمة مرور." },
+        ],
+        more: ["تُفتح تطبيقات App أسرع، وخاصة الكبيرة منها.", "تعرض الألعاب الصور وتشغّل الأصوات بموثوقية أكبر.", "اسحب الحافة بين المحادثة واللوحة المجاورة لها لتغيير حجم كلتيهما.", "تعرض قائمة المهام ما يحتاج إليك وما يجري العمل عليه وما هو في وضع السكون.", "عندما تستخدم Stella التطبيقات على جهاز Mac أو كمبيوتر Windows لديك، تلتزم بالنافذة التي تعمل فيها، بما في ذلك قوائمها ونوافذها المنبثقة.", "على Mac وLinux، تُفتح ملفات PDF في عارض جديد يمكنك فيه البحث وتحديد النص وفتح الروابط.", "تعرض ملفات PDF الممسوحة ضوئيًا صفحاتها الآن، وتُفتح ملفات PDF الكبيرة جدًا.", "لم تعد استعادة إصدار سابق من View طويل تقتطع محتواه.", "تسألك Stella قبل إيقاف مشاركة رابط.", "على Linux، تُفتح قوائم النقر بالزر الأيمن فورًا."],
+      },
+      he: {
+        title: "תמונות בתשובות, ו-Apps לשימוש משותף",
+        summary: "Stella מציירת עכשיו בתשובות שלה, ואפשר לשתף App שכולם משתמשים בו באותו זמן.",
+        highlights: [
+          { title: "תמונות בתשובות", text: "Stella יכולה לענות בציור, בתרשים או בטבלה ישירות בצ׳אט. בחלקם יש כפתורים, מחוונים או כפתור הפעלה." },
+          { title: "להשתמש ב-App יחד", text: "משתפים App ובוחרים „שימוש משותף”. כולם רואים ומשנים את אותו הדבר, בזמן אמת. עדיין אפשר לשלוח עותק." },
+          { title: "עזרה עם קובצי PDF", text: "אפשר לבקש מ-Stella למלא, לחתום, לערוך, להשחיר פרטים או להגן בסיסמה על קובץ PDF." },
+        ],
+        more: ["Apps נפתחים מהר יותר, במיוחד הגדולים.", "משחקים מציגים תמונות ומשמיעים צלילים בצורה אמינה יותר.", "גוררים את הקצה שבין הצ׳אט לחלונית שלידו כדי לשנות את הגודל של שניהם.", "רשימת המשימות מראה מה צריך אותך, מה בעבודה ומה במנוחה.", "כש-Stella משתמשת באפליקציות ב-Mac או במחשב Windows שלך, היא נשארת בחלון שבו היא עובדת, כולל התפריטים והחלונות הקופצים שלו.", "ב-Mac וב-Linux, קובצי PDF נפתחים במציג חדש שבו אפשר לחפש, לבחור טקסט ולפתוח קישורים.", "קובצי PDF סרוקים מציגים עכשיו את הדפים שלהם, וקובצי PDF גדולים מאוד נפתחים.", "שחזור גרסה קודמת של View ארוך כבר לא קוטע אותו.", "Stella שואלת לפני שהיא מפסיקה לשתף קישור.", "ב-Linux, תפריטי הלחיצה הימנית נפתחים מיד."],
+      },
+      hi: {
+        title: "जवाबों में तस्वीरें, और साथ में इस्तेमाल करने के लिए Apps",
+        summary: "Stella अब अपने जवाबों में चित्र बनाती है, और आप ऐसा App साझा कर सकते हैं जिसे सब लोग एक साथ इस्तेमाल करें।",
+        highlights: [
+          { title: "जवाबों में तस्वीरें", text: "Stella चैट में ही चित्र, चार्ट या टेबल से जवाब दे सकती है। कुछ में बटन, स्लाइडर या चलाने का बटन होता है।" },
+          { title: "App साथ में इस्तेमाल करें", text: "कोई App साझा करें और “साथ में इस्तेमाल करें” चुनें। सब लोग एक ही ऐप को लाइव देखते और बदलते हैं। आप अब भी एक कॉपी भेज सकते हैं।" },
+          { title: "PDF में मदद", text: "Stella से PDF भरने, उस पर हस्ताक्षर करने, उसे बदलने, उसकी जानकारी छिपाने या उसे पासवर्ड से सुरक्षित करने को कहें।" },
+        ],
+        more: ["Apps तेज़ी से खुलते हैं, खासकर बड़े वाले।", "गेम अब ज़्यादा भरोसे के साथ तस्वीरें दिखाते और आवाज़ें चलाते हैं।", "चैट और उसके बगल के पैनल के बीच का किनारा खींचकर दोनों का आकार बदलें।", "टास्क की सूची दिखाती है कि किसे आपकी ज़रूरत है, क्या चल रहा है और क्या सो रहा है।", "जब Stella आपके Mac या Windows PC पर ऐप इस्तेमाल करती है, तो वह उसी विंडो में रहती है जिसमें काम कर रही है, उसके मेन्यू और पॉप-अप समेत।", "Mac और Linux पर PDF एक नए व्यूअर में खुलती हैं, जहाँ आप खोज सकते हैं, टेक्स्ट चुन सकते हैं और लिंक खोल सकते हैं।", "स्कैन की गई PDF अब अपने पन्ने दिखाती हैं, और बहुत बड़ी PDF खुल जाती हैं।", "किसी लंबे View का पुराना संस्करण वापस लाने पर अब वह अधूरा नहीं रहता।", "किसी लिंक को साझा करना बंद करने से पहले Stella पूछती है।", "Linux पर राइट-क्लिक मेन्यू तुरंत खुलते हैं।"],
+      },
+      id: {
+        title: "Gambar dalam balasan, dan App untuk dipakai bersama",
+        summary: "Stella kini menggambar dalam balasannya, dan Anda bisa membagikan App yang dipakai semua orang pada saat yang sama.",
+        highlights: [
+          { title: "Gambar dalam balasan", text: "Stella bisa menjawab dengan gambar, bagan, atau tabel langsung di chat. Beberapa punya tombol, penggeser, atau tombol putar." },
+          { title: "Pakai App bersama", text: "Bagikan App dan pilih “Gunakan bersama”. Semua orang melihat dan mengubah yang sama, secara langsung. Anda tetap bisa mengirim salinan." },
+          { title: "Bantuan untuk PDF", text: "Minta Stella mengisi, menandatangani, mengedit, menyensor, atau melindungi PDF dengan kata sandi." },
+        ],
+        more: ["App terbuka lebih cepat, terutama yang besar.", "Game menampilkan gambar dan memutar suara dengan lebih andal.", "Seret tepi antara chat dan panel di sebelahnya untuk mengubah ukuran keduanya.", "Daftar tugas menunjukkan apa yang membutuhkan Anda, apa yang sedang berjalan, dan apa yang sedang tidur.", "Saat Stella memakai aplikasi di Mac atau PC Windows Anda, ia tetap di jendela tempatnya bekerja, termasuk menu dan pop-up-nya.", "Di Mac dan Linux, PDF terbuka di penampil baru tempat Anda bisa mencari, memilih teks, dan membuka tautan.", "PDF hasil pindaian kini menampilkan halamannya, dan PDF yang sangat besar bisa dibuka.", "Memulihkan versi lama dari View yang panjang kini tidak lagi memotongnya.", "Stella bertanya sebelum berhenti membagikan tautan.", "Di Linux, menu klik kanan langsung terbuka."],
+      },
+      th: {
+        title: "ภาพในคำตอบ และ App ที่ใช้ด้วยกันได้",
+        summary: "ตอนนี้ Stella วาดภาพในคำตอบได้ และคุณแชร์ App ให้ทุกคนใช้พร้อมกันได้",
+        highlights: [
+          { title: "ภาพในคำตอบ", text: "Stella ตอบด้วยภาพวาด แผนภูมิ หรือตารางในแชทได้เลย บางอันมีปุ่ม แถบเลื่อน หรือปุ่มเล่น" },
+          { title: "ใช้ App ด้วยกัน", text: "แชร์ App แล้วเลือก “ใช้ด้วยกัน” ทุกคนจะเห็นและแก้ไขอันเดียวกันแบบสด คุณยังส่งสำเนาได้เหมือนเดิม" },
+          { title: "ช่วยเรื่อง PDF", text: "ขอให้ Stella กรอก เซ็น แก้ไข ปิดทับข้อมูล หรือใส่รหัสผ่านให้ PDF ได้" },
+        ],
+        more: ["App เปิดเร็วขึ้น โดยเฉพาะ App ขนาดใหญ่", "เกมแสดงภาพและเล่นเสียงได้เสถียรขึ้น", "ลากขอบระหว่างแชทกับแผงข้าง ๆ เพื่อปรับขนาดทั้งสองส่วน", "รายการงานแสดงว่าอะไรรอคุณอยู่ อะไรกำลังทำ และอะไรกำลังพัก", "เมื่อ Stella ใช้แอปบน Mac หรือพีซี Windows ของคุณ จะอยู่ในหน้าต่างที่กำลังทำงาน รวมถึงเมนูและป๊อปอัปของหน้าต่างนั้น", "บน Mac และ Linux ไฟล์ PDF จะเปิดในโปรแกรมดูใหม่ที่ค้นหา เลือกข้อความ และเปิดลิงก์ได้", "PDF ที่สแกนมาแสดงหน้าได้แล้ว และ PDF ที่ใหญ่มากก็เปิดได้", "การกู้คืนเวอร์ชันก่อนหน้าของ View ที่ยาวจะไม่ทำให้เนื้อหาขาดหายอีกต่อไป", "Stella จะถามก่อนหยุดแชร์ลิงก์", "บน Linux เมนูคลิกขวาเปิดทันที"],
+      },
+      vi: {
+        title: "Hình ảnh trong câu trả lời, và App để dùng chung",
+        summary: "Stella giờ vẽ ngay trong câu trả lời, và bạn có thể chia sẻ một App để mọi người dùng cùng lúc.",
+        highlights: [
+          { title: "Hình ảnh trong câu trả lời", text: "Stella có thể trả lời bằng hình vẽ, biểu đồ hoặc bảng ngay trong cuộc trò chuyện. Một số có nút bấm, thanh trượt hoặc nút phát." },
+          { title: "Dùng chung một App", text: "Chia sẻ một App và chọn “Dùng chung”. Mọi người cùng xem và thay đổi một bản, trực tiếp. Bạn vẫn có thể gửi bản sao." },
+          { title: "Trợ giúp với PDF", text: "Hãy nhờ Stella điền, ký, chỉnh sửa, che thông tin hoặc đặt mật khẩu cho một tệp PDF." },
+        ],
+        more: ["App mở nhanh hơn, nhất là những App lớn.", "Trò chơi hiển thị hình ảnh và phát âm thanh ổn định hơn.", "Kéo cạnh giữa cuộc trò chuyện và bảng bên cạnh để đổi kích thước cả hai.", "Danh sách công việc cho thấy việc nào cần bạn, việc nào đang chạy và việc nào đang nghỉ.", "Khi Stella dùng ứng dụng trên máy Mac hoặc PC Windows của bạn, Stella chỉ làm trong cửa sổ đang dùng, gồm cả menu và cửa sổ bật lên của nó.", "Trên Mac và Linux, PDF mở trong trình xem mới, nơi bạn có thể tìm kiếm, chọn văn bản và mở liên kết.", "PDF quét giờ hiển thị được các trang, và PDF rất lớn cũng mở được.", "Khôi phục phiên bản cũ của một View dài không còn làm nó bị cắt ngắn.", "Stella hỏi trước khi ngừng chia sẻ một liên kết.", "Trên Linux, menu chuột phải mở ngay lập tức."],
+      },
+    },
+  },
+  {
     date: "2026-12-21",
     at: "2026-12-21T20:21:29.602Z",
     release: 125,
