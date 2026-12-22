@@ -364,6 +364,7 @@
     var old = observers.length ? N.attr(el._id, n) : null;
     N.setAttr(el._id, n, v);
     if (el._tag === "canvas" && (n === "width" || n === "height")) resetCanvas(el);
+    if (el._tag === "img" && n === "src") loadImage(el);
     if (n.slice(0, 2) === "on" && el._h) delete el._h[n.slice(2)];
     if (n.slice(0, 2) === "on") N.listen(n.slice(2), true);
     mutated("attributes", el, { attributeName: n, oldValue: old });
@@ -373,6 +374,7 @@
     var old = observers.length ? N.attr(el._id, n) : null;
     N.removeAttr(el._id, n);
     if (el._tag === "canvas" && (n === "width" || n === "height")) resetCanvas(el);
+    if (el._tag === "img" && n === "src") { settleImage(el, "error"); el._img = null; }
     mutated("attributes", el, { attributeName: n, oldValue: old });
   }
   Object.assign(Element.prototype, {
@@ -611,18 +613,46 @@
   htmlClass("HTMLAreaElement", ["area"]);
   htmlClass("HTMLLinkElement", ["link"], function (p) { reflect(p, ["rel", "media", "type", "as", "crossOrigin"]); reflect(p, ["href"], { kind: "url" }); });
   htmlClass("HTMLScriptElement", ["script"], function (p) { reflect(p, ["type", "crossOrigin", "integrity"]); reflect(p, ["src"], { kind: "url" }); reflect(p, ["async", "defer", "noModule"], { kind: "bool" }); getters(p, { text: [function () { return this.textContent; }, function (v) { this.textContent = v; }] }); });
+  // An image a script gives a source, in the document or not. `images` holds it until the engine says how it ended.
+  var images = new Map();
+  function loadImage(el) {
+    settleImage(el, "error");
+    el._img = { state: "loading", waits: [] };
+    images.set(el._id, el);
+    N.imageLoad(el._id);
+  }
+  function settleImage(el, state) {
+    var img = el._img;
+    if (!img || img.state !== "loading") return;
+    images.delete(el._id);
+    img.state = state;
+    img.waits.forEach(function (w) { if (state === "load") w[0](); else w[1](undecodable()); });
+  }
+  function undecodable() { return DOMException("The source image cannot be decoded.", "EncodingError"); }
+  function imageDone(id, ok) {
+    var el = images.get(id);
+    if (!el) return;
+    settleImage(el, ok ? "load" : "error");
+    fireSimple(el, ok ? "load" : "error", false, false);
+  }
+  function naturalSize(el, i) { return el._img && el._img.state !== "load" ? 0 : N.imageSize(el._id)[i]; }
   htmlClass("HTMLImageElement", ["img"], function (p) {
     reflect(p, ["alt", "srcset", "sizes", "loading", "decoding", "crossOrigin", "useMap"]);
     reflect(p, ["src"], { kind: "url" });
     getters(p, {
-      width: [function () { return Math.round(N.rect(this._id)[2]) || parseInt(N.attr(this._id, "width"), 10) || 0; }, function (v) { setAttr(this, "width", v); }],
-      height: [function () { return Math.round(N.rect(this._id)[3]) || parseInt(N.attr(this._id, "height"), 10) || 0; }, function (v) { setAttr(this, "height", v); }],
-      naturalWidth: function () { return Math.round(N.rect(this._id)[2]); },
-      naturalHeight: function () { return Math.round(N.rect(this._id)[3]); },
-      complete: function () { return true; },
+      width: [function () { return Math.round(N.rect(this._id)[2]) || parseInt(N.attr(this._id, "width"), 10) || naturalSize(this, 0); }, function (v) { setAttr(this, "width", v); }],
+      height: [function () { return Math.round(N.rect(this._id)[3]) || parseInt(N.attr(this._id, "height"), 10) || naturalSize(this, 1); }, function (v) { setAttr(this, "height", v); }],
+      naturalWidth: function () { return naturalSize(this, 0); },
+      naturalHeight: function () { return naturalSize(this, 1); },
+      complete: function () { return !this._img || this._img.state !== "loading"; },
       currentSrc: function () { return this.src; }
     });
-    p.decode = function () { return Promise.resolve(); };
+    p.decode = function () {
+      var img = this._img;
+      if (!img || img.state === "load") return Promise.resolve();
+      if (img.state === "error") return Promise.reject(undecodable());
+      return new Promise(function (resolve, reject) { img.waits.push([resolve, reject]); });
+    };
   });
   g.Image = function (w, h) { var i = document.createElement("img"); if (w != null) i.width = w; if (h != null) i.height = h; return i; };
   // ---------- <canvas> 2D: calls are recorded as an op stream (see canvas.rs) and replayed before the next frame ----------
@@ -2345,11 +2375,12 @@
         case "ready": readyState = "interactive"; fireSimple(document, "readystatechange", false, false); fireSimple(document, "DOMContentLoaded", true, false); break;
         case "load":
           readyState = "complete"; fireSimple(document, "readystatechange", false, false);
-          var imgs = N.qsa(N.root(), "img"); for (var i = 0; i < imgs.length; i++) { var im = wrap(imgs[i]); if (im._l || N.attr(im._id, "onload") != null) fireSimple(im, "load", false, false); }
+          var imgs = N.qsa(N.root(), "img"); for (var i = 0; i < imgs.length; i++) { var im = wrap(imgs[i]); if (im._img) continue; if (im._l || N.attr(im._id, "onload") != null) fireSimple(im, "load", false, false); }
           var lev = new Event("load"); lev.isTrusted = true; run(lev, [win]);
           fireSimple(win, "pageshow", false, false);
           break;
         case "script": currentScript = a < 0 ? null : wrap(a); break;
+        case "image": imageDone(a, b); break;
         case "scriptdone": var s = wrap(a); if (s) fireSimple(s, b ? "load" : "error", false, false); break;
       }
     } catch (x) { report(x); }

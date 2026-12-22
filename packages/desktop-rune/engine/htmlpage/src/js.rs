@@ -67,6 +67,8 @@ thread_local! {
     static ST: RefCell<State> = RefCell::new(State::default());
     /// A canvas has drawing calls waiting: the next frame replays them first.
     static CANVAS_DIRTY: Cell<bool> = const { Cell::new(false) };
+    /// A task that tells scripts how their images ended is on its way.
+    static IMAGES_POSTED: Cell<bool> = const { Cell::new(false) };
 }
 
 fn err(m: impl Into<String>) -> JsError {
@@ -781,6 +783,23 @@ fn attr_natives(m: Module) -> Module {
         changed();
         Ok(Value::Undefined)
     })
+    .sync("imageLoad", |_, a| {
+        let d = doc()?;
+        let id = nid(a, 0)?;
+        if node(d, id)?.element_data().is_some() {
+            d.mutate().request_image(id);
+            changed();
+        }
+        Ok(Value::Undefined)
+    })
+    .sync("imageSize", |_, a| {
+        let el = node(doc()?, nid(a, 0)?)?.element_data();
+        let raster = el.and_then(|e| e.raster_image_data()).map(|i| (i.width as f64, i.height as f64));
+        let (w, h) = raster
+            .or_else(|| el.and_then(|e| e.svg_data()).map(|t| (t.size().width() as f64, t.size().height() as f64)))
+            .unwrap_or_default();
+        Ok(Value::Array(vec![Value::Number(w.round()), Value::Number(h.round())]))
+    })
     .sync("removeAttr", |_, a| {
         let d = doc()?;
         let id = nid(a, 0)?;
@@ -1350,6 +1369,7 @@ fn wait_load(runner: host::Runner) {
             }
             if c.pending.load(std::sync::atomic::Ordering::Acquire) == 0 || c.opened.elapsed() > Duration::from_millis(1500) {
                 c.page.resolve();
+                report_images();
                 fire_load();
                 finish_boot();
             } else {
@@ -1512,6 +1532,25 @@ pub(crate) fn after_resolve() {
     let Some(c) = host::ctx() else { return };
     if c.page.doc.has_pending_events() {
         c.page.flush_events(Handler);
+    }
+    // In a task of its own: a load handler may start the next image, which needs a frame after this one.
+    if c.page.doc.image_results() > 0 && !IMAGES_POSTED.replace(true) {
+        c.runner.post(Box::new(report_images));
+    }
+}
+
+/// Tells scripts which of the images they asked for loaded and which can't be shown.
+fn report_images() {
+    IMAGES_POSTED.set(false);
+    let Some(c) = host::ctx() else { return };
+    // Taken one at a time: a handler that gives a later image a new source takes back what that one had to say.
+    for _ in 0..c.page.doc.image_results() {
+        let Some(c) = host::ctx() else { return };
+        if c.failed {
+            return;
+        }
+        let Some((id, loaded)) = c.page.doc.take_image_result() else { return };
+        call(vec!["image".into(), Value::Number(num(id)), loaded.into()]);
     }
 }
 

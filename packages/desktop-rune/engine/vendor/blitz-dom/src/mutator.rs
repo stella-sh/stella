@@ -1428,6 +1428,28 @@ impl<'doc> DocumentMutator<'doc> {
         self.doc.stylesheet_generation += 1;
     }
 
+    /// Loads an `<img>`'s `src` for a script, in the document or not (`new Image()`), and reports how it
+    /// ended through [`BaseDocument::take_image_result`]. A newer request replaces the element's earlier one.
+    pub fn request_image(&mut self, id: NodeId) {
+        let waiting = (id, ImageType::Image);
+        for nodes in self.doc.pending_images.values_mut() {
+            nodes.retain(|n| *n != waiting);
+        }
+        self.doc.image_results.retain(|(n, _)| *n != id);
+        self.doc.requested_images.insert(id);
+        self.load_image(id);
+        if !self.doc.pending_images.values().any(|nodes| nodes.contains(&waiting)) {
+            // Nothing to wait for: it came from the cache, or `src` is empty or no URL.
+            let cached = self.doc.nodes[id]
+                .element_data()
+                .and_then(|e| e.attr(local_name!("src")))
+                .filter(|src| !src.is_empty())
+                .and_then(|src| self.doc.resolve_url(src))
+                .is_some_and(|src| self.doc.image_cache.contains_key(src.as_str()));
+            self.doc.image_settled(id, cached);
+        }
+    }
+
     /// Load the image of an `<img>`, or the href of an SVG `<image>` or `<feImage>`,
     /// which usvg reads from the image cache when parsing the `<svg>`.
     fn load_image(&mut self, target_id: NodeId) {

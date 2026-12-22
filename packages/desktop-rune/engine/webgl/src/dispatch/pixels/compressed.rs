@@ -32,6 +32,15 @@ const ASTC: [(usize, usize); 14] = [
     (12, 12),
 ];
 
+// What an image takes on the GPU. ANGLE offers these extensions where the device samples the
+// blocks as they are; only ETC1 may be unpacked to RGBA8 behind the page's back (Direct3D).
+pub(super) fn storage(format: u32, image: Image) -> usize {
+    if format == 0x8d64 {
+        return Image { bpp: 4, block: 0, ..image }.bytes();
+    }
+    size(format, image).unwrap_or(usize::MAX)
+}
+
 fn size(format: u32, image: Image) -> Option<usize> {
     let (w, h, d) = (image.w as usize, image.h as usize, image.d as usize);
     let (bw, bh, block, min) = match format {
@@ -69,16 +78,6 @@ impl Dispatch {
             .filter(|(_, _, name)| self.extra.has(name))
             .flat_map(|&(lo, hi, _)| lo..=hi)
     }
-    pub(super) fn compressed_storage(&self, format: u32) -> Option<usize> {
-        self.compressed_formats().any(|f| format == f).then_some(
-            // Allow for driver-side expansion, including BC6H half float.
-            if matches!(format, 0x8e8e | 0x8e8f) {
-                8
-            } else {
-                4
-            },
-        )
-    }
     pub(super) fn compressed_upload(
         &mut self,
         a: Args,
@@ -91,14 +90,15 @@ impl Dispatch {
         let n = if sub { 4 + usize::from(volume) } else { 3 };
         let end = n + 3 + usize::from(volume);
         let format = a.u(if sub { end - 1 } else { 2 })?;
-        let Some(bpp) = self.compressed_storage(format) else {
+        if !self.compressed_formats().any(|f| f == format) {
             return self.error(gl::INVALID_ENUM);
-        };
+        }
         let image = Image {
             w: a.i(n)?,
             h: a.i(n + 1)?,
             d: if volume { a.i(n + 2)? } else { 1 },
-            bpp,
+            bpp: 0,
+            block: format,
         };
         if !image.dimensions_ok() || !(0..=14).contains(&level) || (!sub && a.i(end - 1)? != 0) {
             return self.error(gl::INVALID_VALUE);
