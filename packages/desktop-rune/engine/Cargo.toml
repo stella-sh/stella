@@ -11,15 +11,15 @@ path = "src/main.rs"
 
 [dependencies]
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
-rune = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242", features = ["tooling", "native-file-dialog", "woff2", "avif-builtin", "apple-private-apis"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242", features = ["markdown", "mermaid"] }
-rune-notify = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242" }
-rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242" }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242" }
-rune-audio = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242" }
+rune = { git = "https://github.com/stella-sh/rune", rev = "ea9dcd7de7261984469e88c6ab7c64bc2c777e28", features = ["tooling", "native-file-dialog", "woff2", "avif-builtin", "apple-private-apis"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "ea9dcd7de7261984469e88c6ab7c64bc2c777e28", features = ["markdown", "mermaid"] }
+rune-notify = { git = "https://github.com/stella-sh/rune", rev = "ea9dcd7de7261984469e88c6ab7c64bc2c777e28" }
+rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "ea9dcd7de7261984469e88c6ab7c64bc2c777e28" }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "ea9dcd7de7261984469e88c6ab7c64bc2c777e28" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "ea9dcd7de7261984469e88c6ab7c64bc2c777e28" }
+rune-audio = { git = "https://github.com/stella-sh/rune", rev = "ea9dcd7de7261984469e88c6ab7c64bc2c777e28" }
 # Stella's shaders share bindings across entry points and use the full WGSL dialect.
-rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "6bc221652017abe42fc4cdf1e779b2ef585f7242", features = ["stella-wgsl"] }
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "ea9dcd7de7261984469e88c6ab7c64bc2c777e28", features = ["stella-wgsl"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 stella-p2p = { path = "../p2p" }
@@ -32,7 +32,7 @@ stella-native = { path = "native", optional = true }
 cpal = "0.15.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 wry = { version = "0.58", optional = true, default-features = false, features = ["os-webview"] }
-psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "b7aececf1963763dac52d62a5fac12c4df63ba35", default-features = false, features = ["locale"] }
+psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "7e3e8a7a760257c06df6984e797c4bd062c22d8f", default-features = false, features = ["locale"] }
 
 
 
