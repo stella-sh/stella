@@ -210,7 +210,21 @@ function Orb({ live }: { live: LiveState }) {
                   : t("app.chat.liveControl.pill.starting")));
   // Leans toward what it is working on.
   const lean = live.cursor ? Math.max(-0.16, Math.min(0.16, (live.cursor.x - snapshot.bounds.x - x) / 4200)) : 0;
-  const hover = useCallback((inside: boolean) => control?.setInteractive(inside), [control]);
+  // A part that goes away under the pointer never says the pointer left, and the strip would go on taking presses meant for what is behind it.
+  const under = useRef(new Set<string>());
+  const hovers = useMemo(() => {
+    const over = (part: string) => (inside: boolean) => {
+      if (inside) under.current.add(part);
+      else under.current.delete(part);
+      control?.setInteractive(under.current.size > 0);
+    };
+    return { orb: over("orb"), card: over("card"), pill: over("pill"), field: over("field") };
+  }, [control]);
+  useEffect(() => {
+    if (!live.needsConsent) hovers.card(false);
+    else hovers.pill(false);
+    if (!live.field || live.needsConsent) hovers.field(false);
+  }, [hovers, live.needsConsent, live.field]);
   const align = slot === "left" && drag === null ? "start" : slot === "right" && drag === null ? "end" : "center";
   const panelLeft = align === "start" ? EDGE - ORB / 2 - 24 : align === "end" ? width - EDGE + ORB / 2 + 24 - PANEL_W : x - PANEL_W / 2;
 
@@ -231,14 +245,14 @@ function Orb({ live }: { live: LiveState }) {
         motion={drag === null ? SPRING : undefined}
         enter={{ opacity: 0, scale: 0.4, y: -18, dur: 0.42, bounce: 0.3 }}
         exit={{ opacity: 0, scale: 0.5, y: -14, dur: 0.24, bounce: 0 }}
-        onHover={hover}
+        onHover={hovers.orb}
         onDrag={onDrag}
       >
         <StellaCharacter size={ORB} state={mark} shape="star" ink="aurora" eyeColor={LIVE.text} />
       </box>
       <col absolute={{ left: 0, top: TOP + ORB + 4 }} x={panelLeft} w={PANEL_W} align={align} gap={8} motion={drag === null ? SPRING : undefined} exit={{ opacity: 0, y: -8, dur: 0.18, bounce: 0 }}>
         {live.needsConsent ? (
-          <Consent family={family} logging={live.logging} onLogging={(on) => control?.set({ logging: on })} onHover={hover} onAccept={() => control?.accept()} onDecline={stop} />
+          <Consent family={family} logging={live.logging} onLogging={(on) => control?.set({ logging: on })} onHover={hovers.card} onAccept={() => control?.accept()} onDecline={stop} />
         ) : (
           <>
             <row
@@ -257,7 +271,7 @@ function Orb({ live }: { live: LiveState }) {
               role="group"
               label={label}
               enter={{ opacity: 0, y: -8, dur: 0.26, bounce: 0 }}
-              onHover={hover}
+              onHover={hovers.pill}
             >
               <text family={family} size={fontSize.base} weight={live.title && !partial ? 600 : 500} lineHeight={18} color={live.problem ? LIVE.problem : partial || !live.title ? LIVE.weak : LIVE.text} nowrap truncate={partial ? "head" : true} maxW={306} mr={5} onPress={toggleField}>
                 {label}
@@ -282,7 +296,7 @@ function Orb({ live }: { live: LiveState }) {
                 origin={[0.5, 0]}
                 enter={{ opacity: 0, y: -10, scale: 0.96, dur: 0.24, bounce: 0.12 }}
                 exit={{ opacity: 0, y: -8, scale: 0.97, dur: 0.16, bounce: 0 }}
-                onHover={hover}
+                onHover={hovers.field}
               >
                 <input
                   id={FIELD_ID}

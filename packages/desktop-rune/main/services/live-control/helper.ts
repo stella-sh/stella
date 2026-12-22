@@ -43,7 +43,8 @@ export type LiveHelper = {
   alive: () => boolean;
   close: () => Promise<void>;
   windows: () => Promise<ListWindowsPayload>;
-  snapshot: (pid: number) => Promise<SnapshotDocument>;
+  /** `windowId`: one window by name, for an app whose own front window isn't the one meant. */
+  snapshot: (pid: number, windowId?: number) => Promise<SnapshotDocument>;
   // Windows only, until its eyes and hands work the whole screen as the Mac's do.
   picture?: (pid: number) => Promise<{ picture: string; tiles: Uint8Array; across: number } | undefined>;
   act?: (snapshot: SnapshotDocument, action: HelperAction) => Promise<unknown>;
@@ -142,9 +143,9 @@ function openMacHelper(): LiveHelper {
     close,
     windows: () => request<ListWindowsPayload>({ type: 'list_windows' }),
     /** A fresh read every time: the helper would otherwise answer an identical request from a two-second cache. */
-    async snapshot(pid: number) {
+    async snapshot(pid: number, windowId?: number) {
       budget = (budget + 1) % 8;
-      const state = { path: `${dir}/state-${pid}-${budget}`, maxNodes: 1400 + budget, screenshotPolicy: 'never', inlineScreenshot: false };
+      const state = { path: `${dir}/state-${pid}-${budget}`, maxNodes: 1400 + budget, screenshotPolicy: 'never', inlineScreenshot: false, ...(windowId && { windowId }) };
       const read = (more: Record<string, unknown>) => request<SnapshotDocument>({ type: 'snapshot', target: { pid }, state: { ...state, raise: false, ...more } });
       let found: SnapshotDocument;
       try {

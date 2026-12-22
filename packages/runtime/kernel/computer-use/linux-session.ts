@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync, readlinkSync, rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import {
   mkdir,
   rename,
@@ -448,29 +448,12 @@ const readProcessName = (pid: number) => {
   }
 };
 
-const STELLA_APP_IDS = /^(stella|stella-v2|stella-dev|stella-verify.*)$/i;
 const SECURITY_APP_IDS =
   /(keepass|1password|bitwarden|enpass|seahorse|gcr-prompter|polkit|pinentry|org\.gnome\.seahorse|kwalletmanager|proton.?pass)/i;
 
-const protectedKind = (window: LinuxWindow): "stella" | "security" | null => {
-  if (STELLA_APP_IDS.test(window.appId)) return "stella";
-  try {
-    const exe = readlinkSync(`/proc/${window.pid}/exe`);
-    if (
-      /\/stella(-v2)?\/(app\/)?.*electron/i.test(exe) ||
-      /\/share\/stella\//.test(exe)
-    ) {
-      return "stella";
-    }
-  } catch {}
-  if (
-    SECURITY_APP_IDS.test(window.appId) ||
-    SECURITY_APP_IDS.test(readProcessName(window.pid))
-  ) {
-    return "security";
-  }
-  return null;
-};
+const isSecurityApp = (window: LinuxWindow) =>
+  SECURITY_APP_IDS.test(window.appId) ||
+  SECURITY_APP_IDS.test(readProcessName(window.pid));
 
 export type LinuxComputerUseSessionOptions = Readonly<{
   desktop?: LinuxDesktop | null;
@@ -2256,19 +2239,15 @@ export const createLinuxComputerUseSession = (
 
     if (request.type === "resolve_target") {
       const window = await findWindow(request.selector);
-      const kind = protectedKind(window);
+      const forbidden = isSecurityApp(window);
       return {
         ...responseEnvelope(request),
         type: "target_policy",
         policy: {
-          bundleIdentifier:
-            kind === "stella" ? `com.stella.${window.appId}` : window.appId,
-          displayName:
-            kind === "stella"
-              ? "Stella"
-              : readProcessName(window.pid) || window.appId,
-          decision: kind ? "forbidden" : "allowed",
-          allowPersistentApproval: !kind,
+          bundleIdentifier: window.appId,
+          displayName: readProcessName(window.pid) || window.appId,
+          decision: forbidden ? "forbidden" : "allowed",
+          allowPersistentApproval: !forbidden,
         },
       };
     }

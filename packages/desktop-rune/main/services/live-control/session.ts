@@ -31,6 +31,8 @@ export type LiveSessionOptions = {
   logging?: () => boolean | null;
   /** Gives the keyboard back to the app in front, if Stella's own field has it. */
   yieldKeys?: () => void;
+  /** Puts the keyboard in Stella's main window, for work in it. True when it wasn't there. */
+  toStella?: () => boolean;
 };
 
 type Seen = { scene: Scene; shot: Shot | null; at: number };
@@ -256,7 +258,9 @@ export function createLiveSession(options: LiveSessionOptions) {
   async function look(): Promise<Seen> {
     const eyes = reader();
     const { windows } = await eyes.windows();
-    const drawn = windows.some((w) => own(w.pid)) ? ((await sight?.windows()) ?? []) : [];
+    // Stella has windows that lie over everything and can hold the keyboard: the one to work is named, not guessed from that.
+    const stellas = (w: ListedWindow) => MAC && (own(w.pid) || /^com\.stella\./iu.test(w.bundleId ?? ''));
+    const drawn = windows.some(stellas) ? ((await sight?.windows()) ?? []) : [];
     const hers = new Set(drawn.filter(floats).map((w) => w.windowId));
     const topmost = drawn.find((w) => w.layer === 0)?.windowId;
     const open = windows.filter((w) => (own(w.pid) ? MAC && !hers.has(w.windowId) : w.bundleId) && allowed(w.appName) && w.frame.width > 60 && w.frame.height > 40);
@@ -271,7 +275,7 @@ export function createLiveSession(options: LiveSessionOptions) {
     if (offLimits(window.bundleId ?? '', window.appName)) return { scene: nothing(`${window.appName} is in front. It keeps passwords or decides who gets in, so you can't work it: tell them so.${MAC ? ` If they want it closed, quit ${window.appName} does that.` : ''}`), shot: await taken, at: performance.now() };
     if (MAC && window.pid !== menusOf.pid) menusOf = { pid: window.pid, names: ((await sight?.menu(window.pid, [], false).catch(() => null))?.choices ?? []).slice(0, 14) };
     const others = [...new Set(open.filter((w) => w.pid !== window.pid && !offLimits(w.bundleId ?? '', w.appName)).map((w) => w.appName))].slice(0, 12);
-    const scene = readScene(await eyes.snapshot(window.pid));
+    const scene = readScene(await eyes.snapshot(window.pid, stellas(window) ? (drawn.find((w) => w.pid === window.pid && w.layer === 0)?.windowId ?? window.windowId) : undefined));
     const shot = await taken;
     // Pop-ups, menus and sheets are windows of their own, in front of the one that was read.
     const popups = scene.snapshot.surfaces ? [] : (shot?.windows ?? []).filter((w) => w.pid === window.pid && w.windowId !== scene.snapshot.windowId && w.frame.width > 60 && w.frame.height > 40 && (w.layer > 0 || inFront(shot!, w, scene.snapshot.windowId)));
@@ -400,7 +404,10 @@ export function createLiveSession(options: LiveSessionOptions) {
     const astray = await keysAstray(view);
     if (!astray || !MAC || !view.scene.snapshot.pid || !view.scene.app) return astray;
     acting();
-    if (own(view.scene.snapshot.pid)) bringUp(view.scene.snapshot.pid);
+    if (own(view.scene.snapshot.pid)) {
+      bringUp(view.scene.snapshot.pid);
+      options.toStella?.();
+    }
     const child = own(view.scene.snapshot.pid) ? { exited: Promise.resolve(0) } : Bun.spawn(['/usr/bin/open', '-a', view.scene.app], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
     if ((await child.exited) !== 0) return astray;
     const until = performance.now() + 1_500;
@@ -524,6 +531,8 @@ export function createLiveSession(options: LiveSessionOptions) {
       if (now < 0) return `there is no ${command.at.control} on screen now${was ? `: it was "${was}", and shows only while its menu or panel is open. Open that by itself first, then look` : ''}`;
       command = { ...command, at: { control: now + 1 } };
     }
+    // The first press in a window without the keyboard only gives it that.
+    if (MAC && own(scene.snapshot.pid) && /^(?:click|double|right|type|key|drag)$/u.test(command.verb) && options.toStella?.()) await delay(80, undefined, { signal: life.signal });
     switch (command.verb) {
       case 'click':
       case 'double':

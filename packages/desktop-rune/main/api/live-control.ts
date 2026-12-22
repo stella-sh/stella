@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { LiveHeard, LiveState } from '@stella/contracts/desktop/live-control';
 import type { RuntimeOneShotCompletionRequest } from '@stella/contracts/protocol';
 import { getLocalLlmCredential } from '@stella/node-shared/storage/llm-credentials';
-import { powerMonitor } from '../../host/platform/index.ts';
+import { BrowserWindow, powerMonitor } from '../../host/platform/index.ts';
 import type { Complete } from '../services/live-control/brain.js';
 import { fireworks } from '../services/live-control/fireworks.js';
 import { liveEars } from '../services/live-control/ears.js';
@@ -127,6 +127,12 @@ export const createLiveControlApi = (options: Options) => {
     },
     home: () => options.window.home(),
     yieldKeys: () => options.window.setTyping(false),
+    toStella: () => {
+      const main = BrowserWindow.getAllWindows().find((window) => window.webContents === options.getMainContents());
+      if (!main || main.isFocused()) return false;
+      main.focus();
+      return true;
+    },
     only: process.env.RUNE_LIVE_CONTROL_ONLY || undefined,
   });
   function close() {
