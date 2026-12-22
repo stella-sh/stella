@@ -34,7 +34,18 @@ import {
   type WorldToolCall,
   type WorldToolResult,
 } from "./types.js";
-import { ObjectJournal, PACK_BYTES, PACK_SCHEMA, readPacked, releaseMember, type BlobRow } from "./packs.js";
+import {
+  ObjectJournal,
+  PACK_BYTES,
+  PACK_DEAD_INDEX,
+  PACK_MIN_FILES,
+  PACK_REWRITE_META,
+  PACK_SCHEMA,
+  delayPackRewrite,
+  readPacked,
+  releaseMember,
+  type BlobRow,
+} from "./packs.js";
 import { ARCHIVE_SCHEMA, WorldArchive } from "./history.js";
 import { WORLD_ROOT } from "../workspace.js";
 import { WORLD_CORE_DIRS, WORLD_SAVES_DIR, isWorldCorePath } from "@stella/contracts/cloud-tool-home";
@@ -475,9 +486,6 @@ const paxPayload = (entry: WorldEntry): Uint8Array | null => {
   return payload;
 };
 
-/** Small files written to R2 side by side when the database is full. Each holds its bytes, at most 4 MB. */
-const WORLD_R2_WRITES_AT_ONCE = 8;
-
 export class WorldSqlStore implements WorldToolFileApi {
   private readonly objects: ObjectJournal;
   private readonly archive: WorldArchive;
@@ -567,11 +575,8 @@ export class WorldSqlStore implements WorldToolFileApi {
     if (this.isGcDirty() || this.objects.pending() || this.archive.pending(this.snapGen())) {
       return this.now() + GC_ALARM_DELAY_MS;
     }
-    const earliestPin = this.earliestPinExpiry();
-    if (earliestPin !== null) {
-      return Math.max(this.now() + GC_ALARM_DELAY_MS, earliestPin + GC_ALARM_DELAY_MS);
-    }
-    return null;
+    const due = [this.earliestPinExpiry(), this.packRewriteAt()].filter((at) => at !== null);
+    return due.length ? Math.max(this.now(), Math.min(...due)) + GC_ALARM_DELAY_MS : null;
   }
 
   needsGc(): boolean {
@@ -643,6 +648,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     // must then revisit any old-format files written during the rollback.
     if (previousVersion === WORLD_SCHEMA_VERSION) {
       this.sql.exec("DELETE FROM world_meta WHERE key = 'packs_swept'");
+      this.sql.exec(PACK_DEAD_INDEX);
       return;
     }
     // Tables first: an older world gets its new columns before any index names them.
@@ -1299,21 +1305,172 @@ export class WorldSqlStore implements WorldToolFileApi {
 
   private async storeBlobInR2(sha256: string, bytes: Uint8Array): Promise<void> {
     const r2Key = this.newScopedR2Key(sha256);
+    this.objects.begin(r2Key);
     try {
       await this.bucket.put(r2Key, bytes);
-      const inserted = this.sql.exec(
-        "INSERT OR IGNORE INTO world_blobs(sha256, size, storage, r2_key) VALUES (?, ?, 'r2', ?)",
-        sha256,
-        bytes.byteLength,
-        r2Key,
-      );
-      if (inserted.rowsWritten === 0) {
-        await this.bucket.delete(r2Key).catch(() => undefined);
-      }
-    } catch (error) {
-      await this.bucket.delete(r2Key).catch(() => undefined);
-      throw error;
+      this.atomic(() => {
+        const inserted = this.sql.exec(
+          "INSERT OR IGNORE INTO world_blobs(sha256, size, storage, r2_key) VALUES (?, ?, 'r2', ?)",
+          sha256,
+          bytes.byteLength,
+          r2Key,
+        );
+        if (inserted.rowsWritten) this.objects.published(r2Key);
+      });
+    } finally {
+      this.objects.abandon(r2Key);
     }
+  }
+
+  /**
+   * Stores a batch's small files outside the full database: a few as an object each, more as one pack. Written one by
+   * one, a save of 50,000 files makes 50,000 R2 writes and takes the better part of an hour.
+   */
+  private async storeSmallFiles(files: Map<string, Uint8Array>): Promise<void> {
+    // Another batch may have stored some of them since they were read.
+    for (const sha256 of this.blobRows([...files.keys()]).keys()) {
+      this.pinBlob(sha256);
+      files.delete(sha256);
+    }
+    if (files.size <= PACK_MIN_FILES) {
+      const written = await Promise.allSettled([...files].map(async ([sha256, bytes]) => {
+        await this.storeBlobInR2(sha256, bytes);
+        this.pinBlob(sha256);
+      }));
+      // Not before every write has ended: one still running could outlive the workspace's deletion.
+      for (const result of written) if (result.status === "rejected") throw result.reason;
+      return;
+    }
+    let size = 0;
+    const members = [...files].map(([sha256, { byteLength }]) => {
+      const member = { sha256, size: byteLength, offset: size };
+      size += byteLength;
+      return member;
+    });
+    const bytes = new Uint8Array(size);
+    for (const { sha256, offset } of members) bytes.set(files.get(sha256)!, offset);
+    files.clear();
+    await this.publishPack(bytes, members, (file, key) => {
+      const added = this.sql.exec(
+        "INSERT OR IGNORE INTO world_blobs(sha256, size, storage, r2_key, pack_offset) VALUES (?, ?, 'r2', ?, ?)",
+        file.sha256, file.size, key, file.offset,
+      );
+      this.pinBlob(file.sha256);
+      return added.rowsWritten > 0;
+    });
+  }
+
+  /**
+   * Writes a pack and, once R2 has checked and kept it, points the files at it in one transaction. A file `link` turns
+   * down (stored elsewhere meanwhile, or gone) counts as a dead member, so its bytes are rewritten away like any other's.
+   */
+  private async publishPack<T extends { sha256: string; size: number }>(
+    bytes: Uint8Array,
+    files: readonly T[],
+    link: (file: T, key: string) => boolean,
+    finish?: () => void,
+  ): Promise<void> {
+    const key = `${this.scopedR2Prefix()}packs/1/${crypto.randomUUID()}`;
+    this.objects.begin(key);
+    try {
+      if (files.length) await this.bucket.put(key, bytes, { sha256: sha256BytesHexSync(bytes) });
+      this.atomic(() => {
+        const linked = files.filter((file) => link(file, key));
+        if (linked.length) {
+          this.sql.exec(
+            "INSERT INTO world_packs(key, bytes, members, live_bytes, live_count, count) VALUES (?, ?, ?, ?, ?, ?)",
+            key, bytes.byteLength, JSON.stringify(linked.map(({ sha256 }) => sha256)),
+            linked.reduce((sum, file) => sum + file.size, 0), linked.length, files.length,
+          );
+          this.objects.published(key);
+          if (linked.length < files.length) delayPackRewrite(this.sql, this.now());
+        }
+        finish?.();
+      });
+    } finally {
+      this.objects.abandon(key);
+    }
+  }
+
+  /** When the next pack holding bytes of no file is due to be rewritten, or null when every pack is whole. */
+  private packRewriteAt(): number | null {
+    if (!this.sql.exec("SELECT 1 FROM world_packs WHERE live_count < count LIMIT 1").toArray().length) return null;
+    const due = this.sql.exec<MetaRow>("SELECT value FROM world_meta WHERE key = ?", PACK_REWRITE_META).toArray()[0];
+    return Math.max(Number(due?.value ?? 0), this.packRetryAt);
+  }
+
+  private packRetryAt = 0;
+  private packAfter = "";
+
+  /**
+   * Rewrites one pack without the bytes of files that are gone, so deleting one file really deletes it however long its
+   * neighbours live. One pack a call, and only once collection has settled: a deleted folder then takes its packs out
+   * whole instead of rewriting each of them on the way. Runs beside reads and saves: the old object goes only at a
+   * later collection, which waits for every read that may have looked it up.
+   */
+  async rewritePack(): Promise<void> {
+    if (this.isGcDirty()) return;
+    const due = this.packRewriteAt();
+    if (due === null) {
+      this.sql.exec("DELETE FROM world_meta WHERE key = ?", PACK_REWRITE_META);
+      return;
+    }
+    if (due > this.now()) return;
+    const next = () => this.sql.exec<{ key: string; members: string }>(
+      "SELECT key, members FROM world_packs WHERE live_count < count AND key > ? ORDER BY key LIMIT 1", this.packAfter,
+    ).toArray()[0];
+    let pack = next();
+    if (!pack) {
+      this.packAfter = "";
+      pack = next()!;
+    }
+    // Past it before trying: one unreadable pack must not keep the others from being cleaned.
+    this.packAfter = pack.key;
+    try {
+      await this.rewriteWithoutDead(pack.key, JSON.parse(pack.members) as string[]);
+      this.packRetryAt = 0;
+    } catch (error) {
+      this.packRetryAt = this.now() + 30_000;
+      console.error(JSON.stringify({ level: "error", event: "world_pack_rewrite_failed", reason: String(error).slice(0, 200) }));
+    }
+  }
+
+  private async rewriteWithoutDead(key: string, members: string[]): Promise<void> {
+    const rows = [...this.blobRows(members).values()]
+      .filter((row) => row.r2_key === key && row.pack_offset !== null)
+      .sort((left, right) => left.pack_offset! - right.pack_offset!);
+    const object = await this.bucket.get(key);
+    if (!object) {
+      // Its bytes are gone already, those of the files still in it included. Nothing is left to erase.
+      this.sql.exec("UPDATE world_packs SET count = live_count WHERE key = ?", key);
+      throw new Error(`Missing world pack with ${rows.length} files.`);
+    }
+    const bytes = new Uint8Array(await object.arrayBuffer());
+    let length = 0;
+    const files = rows.map((row) => {
+      const from = row.pack_offset!;
+      if (from + row.size > bytes.byteLength) throw new Error("Truncated world pack.");
+      // Move the files that stay to the front. A damaged one moves as it is: it must not keep erased bytes alive.
+      if (sha256BytesHexSync(bytes.subarray(from, from + row.size)) !== row.sha256) {
+        console.error(JSON.stringify({ level: "error", event: "world_pack_member_damaged", sha256: row.sha256 }));
+      }
+      bytes.copyWithin(length, from, from + row.size);
+      const file = { sha256: row.sha256, size: row.size, offset: length, from };
+      length += row.size;
+      return file;
+    });
+    await this.publishPack(
+      bytes.subarray(0, length),
+      files,
+      (file, to) => this.sql.exec(
+        "UPDATE world_blobs SET r2_key = ?, pack_offset = ? WHERE sha256 = ? AND r2_key = ? AND pack_offset = ?",
+        to, file.offset, file.sha256, key, file.from,
+      ).rowsWritten > 0,
+      () => {
+        this.sql.exec("DELETE FROM world_packs WHERE key = ?", key);
+        this.objects.retire(key);
+      },
+    );
   }
 
   private async storeBlob(
@@ -1791,7 +1948,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     reader: WorldBlobStreamReader,
     expectedSha256: string,
     size: number,
-    r2Writes?: Promise<void>[],
+    overflow?: (bytes: Uint8Array) => Promise<void>,
   ): Promise<WorldBlobPutOutcome> {
     if (
       !Number.isSafeInteger(size) ||
@@ -1814,16 +1971,10 @@ export class WorldSqlStore implements WorldToolFileApi {
       }
       const stored = this.blobRow(expectedSha256);
       if (!stored && this.databaseFull(size)) {
-        const written = this.storeBlobInR2(expectedSha256, bytes).then(() => this.pinBlob(expectedSha256));
-        if (!r2Writes) {
-          await written;
-        } else {
-          written.catch(() => undefined);
-          r2Writes.push(written);
-          if (r2Writes.length >= WORLD_R2_WRITES_AT_ONCE) {
-            await Promise.all(r2Writes);
-            r2Writes.length = 0;
-          }
+        if (overflow) await overflow(bytes);
+        else {
+          await this.storeBlobInR2(expectedSha256, bytes);
+          this.pinBlob(expectedSha256);
         }
         return { sha256: expectedSha256, accepted: true };
       }
@@ -2333,33 +2484,40 @@ export class WorldSqlStore implements WorldToolFileApi {
       WORLD_BLOB_BATCH_MAX_WIRE_BYTES,
     );
     const outcomes: WorldBlobPutOutcome[] = [];
-    const r2Writes: Promise<void>[] = [];
-    try {
-      let declaredBytes = 0;
-      for (;;) {
-        const header = await reader.readExact(WORLD_BLOB_FRAME_HEADER_BYTES, {
-          allowEnd: true,
-        });
-        if (!header) {
-          await Promise.all(r2Writes);
-          return outcomes;
-        }
-        if (outcomes.length >= WORLD_BLOB_BATCH_MAX_COUNT) {
-          throw new Error("World blob batch exceeds the 512 blob limit.");
-        }
-        const sha256 = bytesToHex(header.subarray(0, 32));
-        const size = frameLength(header);
-        declaredBytes += size;
-        if (declaredBytes > WORLD_BLOB_BATCH_MAX_BYTES) {
-          throw new Error("World blob batch exceeds the 32 MiB request limit.");
-        }
-        outcomes.push(await this.storeIncomingBlob(reader, sha256, size, r2Writes));
+    // Files the full database can't take, at most one pack's worth. The outcomes that accept them are only returned
+    // once they are stored.
+    let files = new Map<string, Uint8Array>();
+    let filesBytes = 0;
+    const flush = async (): Promise<void> => {
+      const batch = files;
+      files = new Map();
+      filesBytes = 0;
+      if (batch.size) await this.storeSmallFiles(batch);
+    };
+    let declaredBytes = 0;
+    for (;;) {
+      const header = await reader.readExact(WORLD_BLOB_FRAME_HEADER_BYTES, {
+        allowEnd: true,
+      });
+      if (!header) {
+        await flush();
+        return outcomes;
       }
-    } catch (error) {
-      // A malformed later frame or a rejected sibling must not release the
-      // WorldStore writer fence while any earlier R2 PUT can still land.
-      await Promise.allSettled(r2Writes);
-      throw error;
+      if (outcomes.length >= WORLD_BLOB_BATCH_MAX_COUNT) {
+        throw new Error("World blob batch exceeds the 512 blob limit.");
+      }
+      const sha256 = bytesToHex(header.subarray(0, 32));
+      const size = frameLength(header);
+      declaredBytes += size;
+      if (declaredBytes > WORLD_BLOB_BATCH_MAX_BYTES) {
+        throw new Error("World blob batch exceeds the 32 MiB request limit.");
+      }
+      outcomes.push(await this.storeIncomingBlob(reader, sha256, size, async (bytes) => {
+        if (files.has(sha256)) return;
+        if (filesBytes + size > PACK_BYTES) await flush();
+        files.set(sha256, bytes);
+        filesBytes += size;
+      }));
     }
   }
 
@@ -2713,6 +2871,8 @@ export class WorldSqlStore implements WorldToolFileApi {
   }
 
   purgeHistory(inputs: readonly string[]): number {
+    // What this releases leaves its packs as soon as it is collected.
+    this.sql.exec("INSERT OR REPLACE INTO world_meta(key, value) VALUES (?, '0')", PACK_REWRITE_META);
     const forkId = this.forkRow().fork_id;
     const live = this.liveManifest(forkId);
     const gen = this.snapGen();
@@ -2935,16 +3095,18 @@ export class WorldSqlStore implements WorldToolFileApi {
     }
     if (fileEntries.length > 0) {
       const blobs = this.blobRows(fileEntries.map((entry) => entry.sha256!));
-      const missing = new Set<string>();
+      const missing: WorldListingEntry[] = [];
       for (const entry of fileEntries) {
         const blob = blobs.get(entry.sha256!);
-        if (!blob) missing.add(entry.sha256!);
+        if (!blob) missing.push(entry);
         else if (blob.size !== entry.size)
           throw new Error(`Blob size mismatch for ${entry.path}.`);
       }
-      if (missing.size > 0) {
+      if (missing.length > 0) {
+        // By path: files are sent, and so packed, in this order, and a restore reads them in the same one.
+        missing.sort((left, right) => (left.path < right.path ? -1 : 1));
         return {
-          missingBlobs: [...missing].sort(),
+          missingBlobs: [...new Set(missing.map((entry) => entry.sha256!))],
           revision: previousRevision,
           previousRevision,
         };
@@ -4254,7 +4416,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     const { sha256 } = blob;
     this.sql.exec("DELETE FROM world_stage WHERE sha256 = ?", sha256);
     if (blob.pack_offset !== null && blob.r2_key) {
-      releaseMember(this.sql, blob.r2_key, blob.size);
+      releaseMember(this.sql, blob.r2_key, blob.size, this.now());
     } else if (blob.storage === "r2" && blob.r2_key !== null && blob.r2_key.startsWith(this.scopedR2Prefix())) {
       if (!this.archive.shared(blob.r2_key)) this.objects.retire(blob.r2_key);
     }

@@ -3,6 +3,15 @@
  * for an entry at offset zero. Empty files require no R2 operation on read. */
 export const PACK_BYTES = 8 * 1024 * 1024;
 export const PACK_FILES = 512;
+/** So few files are written as fast as an object each, side by side, and stay out of packs, where a file that keeps
+ * changing would have its neighbours rewritten each time. */
+export const PACK_MIN_FILES = 8;
+/** A pack with dead members gets this long to lose more of them before it is rewritten. Erasing doesn't wait. */
+const PACK_REWRITE_DELAY_MS = 10 * 60_000;
+/** Packs that still hold the bytes of files that are gone. Worlds made before packs were written lack this index. */
+export const PACK_DEAD_INDEX =
+  "CREATE INDEX IF NOT EXISTS world_packs_dead ON world_packs(key) WHERE live_count < count";
+export const PACK_REWRITE_META = "packs_rewrite_at";
 export const PACK_SCHEMA = [
   // The small reverse map is kept per pack, not a new index over an owner's entire
   // world_blobs table. Creating that index during an upgrade can itself fill a DO.
@@ -13,6 +22,7 @@ export const PACK_SCHEMA = [
   `CREATE INDEX IF NOT EXISTS world_packs_sparse ON world_packs(key)
    WHERE 2 * live_bytes < bytes OR 2 * live_count < count`,
   `CREATE INDEX IF NOT EXISTS world_packs_small ON world_packs(key) WHERE bytes<1048576 AND count<64`,
+  PACK_DEAD_INDEX,
   `CREATE TABLE IF NOT EXISTS world_pending_objects(key TEXT PRIMARY KEY, created_at INTEGER NOT NULL) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS world_stage(sha256 TEXT PRIMARY KEY, size INTEGER NOT NULL)`,
 ] as const;
@@ -73,9 +83,13 @@ export const readPacked = async (
   }
 };
 
-/** Called in the transaction which unlinks the member. A pack is retired only
- * after its *last* member has gone. No key is ever reused. */
-export const releaseMember = (sql: SqlStorage, key: string, size: number): void => {
+export const delayPackRewrite = (sql: SqlStorage, now: number): void => {
+  sql.exec("INSERT OR IGNORE INTO world_meta(key, value) VALUES (?, ?)", PACK_REWRITE_META, String(now + PACK_REWRITE_DELAY_MS));
+};
+
+/** Called in the transaction which unlinks the member. The pack is retired with
+ * its last member, or rewritten without the dead ones before that. No key is ever reused. */
+export const releaseMember = (sql: SqlStorage, key: string, size: number, now: number): void => {
   const row = sql.exec<{ live_count: number }>(
     "UPDATE world_packs SET live_count=live_count-1, live_bytes=live_bytes-? WHERE key=? RETURNING live_count",
     size, key,
@@ -83,6 +97,8 @@ export const releaseMember = (sql: SqlStorage, key: string, size: number): void 
   if (row.live_count === 0) {
     sql.exec("DELETE FROM world_packs WHERE key=?", key);
     sql.exec("INSERT OR IGNORE INTO world_pending_objects(key, created_at) VALUES (?, 0)", key);
+  } else {
+    delayPackRewrite(sql, now);
   }
 };
 /** New object keys go here *before* PUT. Publishing a key removes the entry in
