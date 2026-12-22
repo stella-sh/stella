@@ -97,6 +97,10 @@
     }
   },
   "tasks": {
+    "pi.codemode.deadline": {
+      "writes": 1,
+      "reads": 1
+    },
     "pi.compaction": {
       "writes": 1,
       "reads": 1
