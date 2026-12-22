@@ -121,11 +121,13 @@ const ensureOcrModels = async () => {
   return models;
 };
 
+const commandAt = (args) => args.findIndex((arg, at) => !arg.startsWith("-") && args[at - 1] !== "--threads");
+
 const wantsOcr = (args) => {
   if (args.includes("--help") || args.includes("-h")) return false;
   const option = args.findIndex((arg) => arg === "--ocr" || arg.startsWith("--ocr="));
   const value = option < 0 ? "off" : args[option].slice("--ocr=".length) || args[option + 1];
-  return args.find((arg) => !arg.startsWith("-")) === "ocr" || value !== "off";
+  return args[commandAt(args)] === "ocr" || value !== "off";
 };
 
 // Windows PowerShell's UTF-8 files start with a byte-order mark, which would silently become part of a password.
@@ -146,7 +148,7 @@ try {
   const env = { ...process.env };
   if (wantsOcr(args)) {
     // Otherwise Darkline keeps the text it recognised, private scans included, in a cache folder of its own.
-    if (!args.includes("--no-cache")) args.splice(args.findIndex((arg) => !arg.startsWith("-")) + 1, 0, "--no-cache");
+    if (!args.includes("--no-cache")) args.splice(commandAt(args) + 1, 0, "--no-cache");
     if (process.platform === "linux" && !env.READER_OCR_MODELS) env.READER_OCR_MODELS = await ensureOcrModels();
   }
   const child = spawn(binary, args, { stdio: "inherit", windowsHide: true, env });

@@ -12,7 +12,7 @@ node ~/.stella/skills/stella-office/scripts/pdf.mjs <command>
 
 - Write a new file with `-o`, and keep the original. `--in-place` only when the user asked for the file itself to change.
 - Boxes you pass (`--box`, `--area`, `--region`) are `x,y,w,h` in points from the page's top left; boxes you read (`rect`, `bbox`) are `x1,y1,x2,y2`. Find a spot from `forms --json`, `words` or a rendered page: pixels ÷ dpi × 72.
-- Passwords go in a private file (`--password-file`) or stdin, never on the command line. In Windows PowerShell write that file, and any JSON, without a byte-order mark: `[IO.File]::WriteAllText($path, $text)`.
+- Passwords go in a private file (`--password-file`) or stdin, never on the command line. In Windows PowerShell write that file, and any JSON, without a byte-order mark: `[IO.File]::WriteAllText("$PWD\pw", $text)`, with a full path.
 - Look at the result before you hand it over: `pdf render out.pdf -p 1 --dpi 110 -o page.png`, then open the image. Several pages need `{page}` in the name: `-o 'page-{page}.png'`.
 - Edits invalidate a certificate signature that's already there, so sign last.
 
@@ -20,7 +20,7 @@ node ~/.stella/skills/stella-office/scripts/pdf.mjs <command>
 
 `info` (pages, form, security; a page with images and next to no characters is a scan), `text` (`--layout` keeps columns), `search`, and `export --to md|docx|xlsx|txt` for a whole document; `xlsx` takes its tables.
 
-A scan has no text until it's recognised: `ocr`, or `text --ocr auto`. Linux downloads its models the first time (31 MB). Recognition takes a second or two a page on a computer, about 15 with over 1 GB of memory in Stella's cloud. It misreads characters and can leave out a whole line without a warning. Pass `--dpi` at the scan's own resolution (`images --json` shows it; the default 300 on a 150 dpi scan lost a line on a Mac), and compare the result with the rendered page, names, numbers and amounts above all. For a page or two, just render it and read it yourself.
+A scan has no text until it's recognised: `ocr`, or `text --ocr auto`. Linux downloads its models the first time (31 MB). Recognition takes a second or two a page on a computer, about 15 with over 1 GB of memory in Stella's cloud. It misreads characters and can leave out a whole line without a warning. Pass either one `--dpi` at the scan's own resolution (`images --json` shows it; the default 300 on a 150 dpi scan lost a line on a Mac), and compare the result with the rendered page, names, numbers and amounts above all. For a page or two, just render it and read it yourself.
 
 ## Fill a form
 
