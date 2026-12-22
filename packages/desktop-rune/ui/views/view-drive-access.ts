@@ -13,7 +13,7 @@ const SETTLE_MS = 10_000;
 /**
  * Whether a View or App may reach this account's Drive (open `stella://drive/…` links, show Drive pictures). Views Stella
  * made for the person may; a View or App taken from someone's shared link never does (the person ran a stranger's code,
- * which must not see their files). Taken ones are known from two lists: this computer's (main's shared-views.json, the
+ * which must not see their files), nor does an App other people use through a link (what they typed could name a file). Taken ones are known from two lists: this computer's (main's shared-views.json, the
  * ones taken here) and the view index's "shared" conversation (taken on any of the account's devices). Until both have
  * answered, nothing reaches Drive.
  */
@@ -114,7 +114,7 @@ export const noteTakenSharedView = (filePath: string): void => {
 
 const allowedNow = (filePath: string): boolean => {
   start();
-  return settled() && !isTaken(filePath);
+  return settled() && !isTaken(filePath) && !globalThis.stella.views?.syncState(filePath)?.guests;
 };
 
 const allowed = async (filePath: string): Promise<boolean> => {

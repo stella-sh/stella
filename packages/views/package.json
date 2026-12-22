@@ -27,6 +27,7 @@
     "./typecheck": "./src/typecheck.ts",
     "./kit-lookup": "./src/kit-lookup.ts",
     "./storage-sync": "./src/storage-sync.ts",
+    "./together": "./src/together.ts",
     "./live-data": "./src/live-data.ts",
     "./chart": "./src/chart.ts",
     "./map": "./src/map.ts",

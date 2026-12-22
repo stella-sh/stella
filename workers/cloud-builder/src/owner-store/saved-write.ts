@@ -5,7 +5,7 @@ import type { OwnerContext } from "./registry.js";
 // These commands save user content. Don't block reset/status, purge workers,
 // reminder delivery or settlement callbacks needed to finish a purge.
 export const savesContent = (name: string) =>
-  name === "viewStorage.write" || (name.startsWith("viewIndex.") && name !== "viewIndex.get" && name !== "viewIndex.data") ||
+  name === "viewStorage.write" || name === "viewStorage.saved" || name === "together.write" || name === "together.start" || (name.startsWith("viewIndex.") && name !== "viewIndex.get" && name !== "viewIndex.data") ||
   name === "conversations.publishView" || name === "conversations.bootstrap" ||
   (name.startsWith("schedules.") && !["schedules.get", "schedules.computerBack", "schedules.runSettled"].includes(name));
 
@@ -14,7 +14,7 @@ export const fenceSavedWrite = (ctx: OwnerContext, name: string, args: unknown, 
   const { db } = ctx;
   const input = args as { viewId?: string; conversationId?: string } | undefined;
   const scope = name === "viewStorage.write" && typeof input?.viewId === "string" ? input.viewId.split("/")[0]
-    : name === "viewIndex.record" || name === "viewIndex.setData" || name === "conversations.publishView" ? input?.conversationId : undefined;
+    : name === "viewIndex.record" || name === "viewIndex.setData" || name === "viewStorage.saved" || name === "conversations.publishView" ? input?.conversationId : undefined;
   const generation = expected ?? readOwnerState(db).generation;
   const check = () => {
     const state = readOwnerState(db);

@@ -5001,6 +5001,18 @@
         "restoreFailed": "Não foi possível restaurar esta versão"
       },
       "viewShare": {
+        "useTogether": "Usar juntos",
+        "useTogetherHint": "Todos veem e mudam o mesmo",
+        "sendCopy": "Enviar uma cópia",
+        "sendCopyHint": "Eles recebem o deles, o seu fica como está",
+        "togetherRefused": "Não para este app: ele usa seus arquivos ou sua Stella",
+        "you": "Você",
+        "owner": "Dono",
+        "guest": "Convidado {n}",
+        "addName": "Adicione seu nome",
+        "reconnecting": "Reconectando. Suas mudanças estão guardadas.",
+        "togetherEnded": "Este app não está mais compartilhado",
+        "togetherFull": "Há pessoas demais aqui agora. Tente mais tarde.",
         "notSynced": "Esta visualização ainda não chegou à sua conta. Tente novamente em instantes.",
         "madeWithStella": "Feito com Stella",
         "openInStella": "Abrir no Stella",

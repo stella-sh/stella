@@ -4979,6 +4979,18 @@
         "restoreFailed": "Det gick inte att återställa den här versionen"
       },
       "viewShare": {
+        "useTogether": "Använd tillsammans",
+        "useTogetherHint": "Alla ser och ändrar samma",
+        "sendCopy": "Skicka en kopia",
+        "sendCopyHint": "De får en egen, din förblir som den är",
+        "togetherRefused": "Inte för den här appen: den använder dina filer eller din Stella",
+        "you": "Du",
+        "owner": "Ägare",
+        "guest": "Gäst {n}",
+        "addName": "Lägg till ditt namn",
+        "reconnecting": "Återansluter. Dina ändringar finns kvar.",
+        "togetherEnded": "Den här appen delas inte längre",
+        "togetherFull": "Det är för många här just nu. Försök igen senare.",
         "notSynced": "Den här vyn har inte nått ditt konto än. Försök igen om en stund.",
         "madeWithStella": "Skapad med Stella",
         "openInStella": "Öppna i Stella",

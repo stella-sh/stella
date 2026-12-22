@@ -5049,6 +5049,18 @@
         "restoreFailed": "Tuto verzi se nepodařilo obnovit"
       },
       "viewShare": {
+        "useTogether": "Používat společně",
+        "useTogetherHint": "Všichni vidí a mění totéž",
+        "sendCopy": "Poslat kopii",
+        "sendCopyHint": "Dostanou vlastní, vaše zůstane beze změny",
+        "togetherRefused": "Pro tuto aplikaci ne: používá vaše soubory nebo vaši Stellu",
+        "you": "Vy",
+        "owner": "Vlastník",
+        "guest": "Host {n}",
+        "addName": "Přidat jméno",
+        "reconnecting": "Obnovuje se připojení. Vaše změny zůstanou.",
+        "togetherEnded": "Tato aplikace už není sdílená",
+        "togetherFull": "Je tu teď příliš mnoho lidí. Zkuste to později.",
         "notSynced": "Toto zobrazení se ještě nedostalo do vašeho účtu. Zkuste to za chvíli znovu.",
         "madeWithStella": "Vytvořeno se Stellou",
         "openInStella": "Otevřít ve Stelle",

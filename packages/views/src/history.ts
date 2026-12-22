@@ -193,6 +193,7 @@ export function previewStorage(live: ViewStorage | null): ViewStorage {
     clear: async () => {
       values = {};
     },
+    guests: () => live?.guests?.(),
   };
 }
 

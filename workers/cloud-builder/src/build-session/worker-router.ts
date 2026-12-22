@@ -122,6 +122,7 @@ import { DRIVE_DIRECT_PUT_MAX_BYTES, DRIVE_DIRECT_PUT_PATH, type DriveDirectPutM
 import { rpcErrorStatus, type RpcResponse } from "@stella/contracts/backend/protocol";
 import { readSessionObject, verifyClaudeSessionChunkToken } from "../owner-store/domains/claude-sessions.js";
 import { requireSignedCaller } from "../http/caller.js";
+import { clientIp, rateKeyForIp } from "../http/client-ip.js";
 import { ownerGateStub } from "../rpc-release.js";
 import { LINKED_FILE_ROUTE, verifyLiveFileUrl } from "../linked-file.js";
 
@@ -1265,6 +1266,13 @@ app.use(
   ),
 );
 
+app.all("/api/together/:slug{[A-Za-z0-9_-]{16,64}}/socket", socketOnly, async (c) => {
+  const headers = new Headers(c.req.raw.headers);
+  headers.delete("cookie");
+  headers.delete("authorization");
+  headers.set("x-stella-client", rateKeyForIp(clientIp(c.req.raw)));
+  return await c.env.APP_ROOMS.getByName(c.req.param("slug")).fetch(new Request(c.req.raw, { headers }));
+});
 app.all("/dictation/socket", socketOnly, async (c) => {
   const receivedAt = Date.now();
   const auth = await authenticateConversationCaller(

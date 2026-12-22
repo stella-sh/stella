@@ -4979,6 +4979,18 @@
         "restoreFailed": "Ezt a verziót nem sikerült visszaállítani"
       },
       "viewShare": {
+        "useTogether": "Közös használat",
+        "useTogetherHint": "Mindenki ugyanazt látja és módosítja",
+        "sendCopy": "Másolat küldése",
+        "sendCopyHint": "Sajátot kapnak, a tiéd változatlan marad",
+        "togetherRefused": "Ennél az appnál nem: a fájljaidat vagy a Stelládat használja",
+        "you": "Te",
+        "owner": "Tulajdonos",
+        "guest": "{n}. vendég",
+        "addName": "Add meg a neved",
+        "reconnecting": "Újracsatlakozás. A módosításaid megmaradnak.",
+        "togetherEnded": "Ez az app már nincs megosztva",
+        "togetherFull": "Most túl sokan vannak itt. Próbáld újra később.",
         "notSynced": "Ez a nézet még nem érkezett meg a fiókodba. Próbáld újra egy pillanat múlva.",
         "madeWithStella": "Stellával készült",
         "openInStella": "Megnyitás a Stellában",

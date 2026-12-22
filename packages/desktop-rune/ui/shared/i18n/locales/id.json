@@ -4944,6 +4944,18 @@
         "restoreFailed": "Tidak dapat memulihkan versi ini"
       },
       "viewShare": {
+        "useTogether": "Gunakan bersama",
+        "useTogetherHint": "Semua orang melihat dan mengubah yang sama",
+        "sendCopy": "Kirim salinan",
+        "sendCopyHint": "Mereka punya sendiri, milik Anda tetap seperti semula",
+        "togetherRefused": "Tidak untuk App ini: App ini memakai file atau Stella Anda",
+        "you": "Anda",
+        "owner": "Pemilik",
+        "guest": "Tamu {n}",
+        "addName": "Tambahkan nama Anda",
+        "reconnecting": "Menghubungkan kembali. Perubahan Anda tersimpan.",
+        "togetherEnded": "App ini tidak dibagikan lagi",
+        "togetherFull": "Terlalu banyak orang di sini sekarang. Coba lagi nanti.",
         "notSynced": "Tampilan ini belum sampai ke akunmu. Coba lagi sebentar lagi.",
         "madeWithStella": "Dibuat dengan Stella",
         "openInStella": "Buka di Stella",

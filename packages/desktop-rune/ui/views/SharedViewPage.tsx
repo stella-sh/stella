@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { TogetherRoom } from "@stella/views/together";
 import { useT } from "@/shared/i18n";
 import { Button, StellaMark } from "../kit";
 import { fontSize, look, ThemeScope, useTokens } from "../theme";
+import { TogetherPeople, useTogetherSnapshot } from "./Together";
 import { ViewRoot } from "./ViewRenderer";
 import { HtmlViewFrame, isScriptedPage } from "./HtmlViewFrame";
 import type { ViewSnapshot } from "@stella/views/session";
@@ -30,19 +32,46 @@ function useSystemMode(): "light" | "dark" {
   return dark ? "dark" : "light";
 }
 
-export function SharedViewPage({ filePath, title, isPrivate = false }: { filePath: string; title: string; isPrivate?: boolean }) {
+export function SharedViewPage({ filePath, title, isPrivate = false, room = null, onRename }: { filePath: string; title: string; isPrivate?: boolean; room?: TogetherRoom | null; onRename?: (name: string) => void }) {
   const mode = useSystemMode();
   return (
     <window id="main">
       <ThemeScope themeId="custom" mode={mode}>
-        <SharedView filePath={filePath} title={title} isPrivate={isPrivate} />
+        {room ? (
+          <TogetherView filePath={filePath} title={title} room={room} onRename={onRename} />
+        ) : (
+          <SharedView filePath={filePath} title={title} isPrivate={isPrivate} />
+        )}
       </ThemeScope>
     </window>
   );
 }
 
-function SharedView({ filePath, title, isPrivate }: { filePath: string; title: string; isPrivate: boolean }) {
+const TOGETHER_NOTE = look(fontSize.lg, 600);
+
+/** An App used together: opened once its shared values are here, and gone when its owner stops sharing. */
+function TogetherView({ filePath, title, room, onRename }: { filePath: string; title: string; room: TogetherRoom; onRename?: (name: string) => void }) {
   const t = useT();
+  const tk = useTokens();
+  const snapshot = useTogetherSnapshot(room);
+  const over = snapshot.connection === "ended" || snapshot.connection === "full";
+  useEffect(() => {
+    if (over) dismissBoot();
+  }, [over]);
+  if (over) {
+    return (
+      <col grow={1} w="full" center pad={24} fill={tk.c.background}>
+        <text {...TOGETHER_NOTE} color={tk.c.textStrong} align="center">
+          {t(snapshot.connection === "ended" ? "shell.display.viewShare.togetherEnded" : "shell.display.viewShare.togetherFull")}
+        </text>
+      </col>
+    );
+  }
+  if (!room.saved()) return null;
+  return <SharedView filePath={filePath} title={title} isPrivate={false} people={<TogetherPeople id="shared-view-people" snapshot={snapshot} onRename={onRename} />} />;
+}
+
+function SharedView({ filePath, title, isPrivate, people = null }: { filePath: string; title: string; isPrivate: boolean; people?: ReactNode }) {  const t = useT();
   const tk = useTokens();
   const views = globalThis.stella.views;
   const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: "web" as const }), [tk]);
@@ -99,6 +128,11 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
 
   return (
     <col grow={1} w="full" minH={0} fill={tk.c.background} align="center">
+      {people ? (
+        <row shrink={false} w="full" h={48} align="center" px={20}>
+          {people}
+        </row>
+      ) : null}
       {/* HTML and Rune Views are whole pages with their own margins and backgrounds, drawn edge to edge as in Stella's tab; a kit view sits in the page's column. */}
       <col grow={1} minH={0} w="full" {...(page || rune ? {} : { maxW: 960 })} {...keys}>
         {page ? (
@@ -131,7 +165,7 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
               onLink={(href: string) => window.open(href, "_blank", "noopener,noreferrer")}
             />
           </row>
-          {isPrivate ? null : (
+          {isPrivate || people ? null : (
           <Button id="shared-view-open-in-stella" variant="primary" size="lg" onPress={openInStella}>
             {t("shell.display.viewShare.openInStella")}
           </Button>

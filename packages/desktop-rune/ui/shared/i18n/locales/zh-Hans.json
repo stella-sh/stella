@@ -4944,6 +4944,18 @@
         "restoreFailed": "无法恢复此版本"
       },
       "viewShare": {
+        "useTogether": "一起使用",
+        "useTogetherHint": "所有人看到并更改同一个",
+        "sendCopy": "发送副本",
+        "sendCopyHint": "对方得到自己的一份，你的保持不变",
+        "togetherRefused": "此应用不支持：它会用到你的文件或你的 Stella",
+        "you": "你",
+        "owner": "所有者",
+        "guest": "访客 {n}",
+        "addName": "添加你的名字",
+        "reconnecting": "正在重新连接，你的更改会保留。",
+        "togetherEnded": "此应用已不再共享",
+        "togetherFull": "现在人太多了，请稍后再试。",
         "notSynced": "此视图尚未同步到你的账户。请稍后再试。",
         "madeWithStella": "用 Stella 制作",
         "openInStella": "在 Stella 中打开",

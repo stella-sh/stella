@@ -4979,6 +4979,18 @@
         "restoreFailed": "Bu sürüm geri yüklenemedi"
       },
       "viewShare": {
+        "useTogether": "Birlikte kullanın",
+        "useTogetherHint": "Herkes aynısını görür ve değiştirir",
+        "sendCopy": "Kopya gönder",
+        "sendCopyHint": "Onlar kendi kopyasını alır, sizinki olduğu gibi kalır",
+        "togetherRefused": "Bu uygulama için değil: dosyalarınızı veya Stella'nızı kullanıyor",
+        "you": "Siz",
+        "owner": "Sahibi",
+        "guest": "Konuk {n}",
+        "addName": "Adınızı ekleyin",
+        "reconnecting": "Yeniden bağlanıyor. Değişiklikleriniz duruyor.",
+        "togetherEnded": "Bu uygulama artık paylaşılmıyor",
+        "togetherFull": "Şu anda burada çok fazla kişi var. Daha sonra deneyin.",
         "notSynced": "Bu görünüm henüz hesabına ulaşmadı. Birazdan tekrar dene.",
         "madeWithStella": "Stella ile yapıldı",
         "openInStella": "Stella'da aç",

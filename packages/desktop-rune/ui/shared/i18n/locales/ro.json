@@ -5014,6 +5014,18 @@
         "restoreFailed": "Versiunea nu a putut fi restabilită"
       },
       "viewShare": {
+        "useTogether": "Folosiți împreună",
+        "useTogetherHint": "Toți văd și modifică aceeași aplicație",
+        "sendCopy": "Trimite o copie",
+        "sendCopyHint": "Primesc propria copie, a ta rămâne cum este",
+        "togetherRefused": "Nu pentru această aplicație: folosește fișierele tale sau Stella ta",
+        "you": "Tu",
+        "owner": "Proprietar",
+        "guest": "Invitat {n}",
+        "addName": "Adaugă-ți numele",
+        "reconnecting": "Se reconectează. Modificările tale sunt păstrate.",
+        "togetherEnded": "Această aplicație nu mai este partajată",
+        "togetherFull": "Sunt prea mulți oameni aici acum. Încearcă mai târziu.",
         "notSynced": "Această vizualizare nu a ajuns încă în contul tău. Încearcă din nou peste un moment.",
         "madeWithStella": "Creat cu Stella",
         "openInStella": "Deschide în Stella",

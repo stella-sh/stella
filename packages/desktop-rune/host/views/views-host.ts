@@ -1498,11 +1498,11 @@ export function createViewsHost(engine: Engine, on: On) {
         void entry.storage.move(sync.storage(entry.viewId, async () => readLegacy(filePath)));
       }
     },
-    syncState: (filePath: string): { viewId: string | null; account: string | null; connected: boolean; synced: boolean } | null => {
+    syncState: (filePath: string): { viewId: string | null; account: string | null; connected: boolean; synced: boolean; guests?: "live" | "past" } | null => {
       const entry = entries.get(filePath);
       if (!entry) return null;
       const target = entry.storage.target as { synced?: boolean; account?: string | null };
-      return { viewId: entry.viewId, account: target.account ?? null, connected: sync.connected, synced: target.synced ?? true };
+      return { viewId: entry.viewId, account: target.account ?? null, connected: sync.connected, synced: target.synced ?? true, guests: entry.storage.guests() };
     },
     onNotice(listener: (notice: ViewNotice) => void): () => void {
       noticeListeners.add(listener);

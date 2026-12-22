@@ -4979,6 +4979,18 @@
         "restoreFailed": "Diese Version konnte nicht wiederhergestellt werden"
       },
       "viewShare": {
+        "useTogether": "Gemeinsam nutzen",
+        "useTogetherHint": "Alle sehen und ändern dieselbe App",
+        "sendCopy": "Kopie senden",
+        "sendCopyHint": "Sie bekommen ihre eigene, deine bleibt, wie sie ist",
+        "togetherRefused": "Nicht für diese App: Sie nutzt deine Dateien oder deine Stella",
+        "you": "Du",
+        "owner": "Besitzer",
+        "guest": "Gast {n}",
+        "addName": "Namen hinzufügen",
+        "reconnecting": "Verbindung wird wiederhergestellt. Deine Änderungen bleiben erhalten.",
+        "togetherEnded": "Diese App wird nicht mehr geteilt",
+        "togetherFull": "Gerade sind zu viele Leute hier. Versuche es später noch einmal.",
         "notSynced": "Diese Ansicht ist noch nicht in deinem Konto angekommen. Versuch es gleich noch einmal.",
         "madeWithStella": "Mit Stella erstellt",
         "openInStella": "In Stella öffnen",
