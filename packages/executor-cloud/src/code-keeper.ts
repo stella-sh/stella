@@ -49,6 +49,8 @@ import {
   type CloudViewLookupResponse,
   type CloudViewRemoveRequest,
   type CloudViewRemoveResponse,
+  type CloudViewSavedRequest,
+  type CloudViewSavedResponse,
   type CloudViewRequest,
   type CloudViewResponse,
   type CloudViewShotRequest,
@@ -251,6 +253,15 @@ const createHost = (): ToolHost => {
       if (!body) throw new Error(`the chat didn't answer (${response.status})`);
       if (!body.ok) throw new Error(body.error);
       return body.removed;
+    },
+    savedView: async ({ slug, changes }) => {
+      const turn = live("view");
+      const request: CloudViewSavedRequest = { turnId: turn.turnId, saved: true, slug, ...(changes ? { changes } : {}) };
+      const response = await postThrough(turn)(CLOUD_VIEW_PATH, request);
+      const body = (await response.json().catch(() => null)) as CloudViewSavedResponse | null;
+      if (!body) throw new Error(`the chat didn't answer (${response.status})`);
+      if (!body.ok) throw new Error(body.error);
+      return body.saved;
     },
     activityWriter: {
       trace: async ({ conversationId: _conversationId, agentId: _agentId, ...trace }) => {

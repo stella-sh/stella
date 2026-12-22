@@ -1,4 +1,5 @@
 import type { IndexedViewSource, RemovedViewResult } from "@stella/contracts/backend/view-index";
+import type { ViewSaved, ViewStorageChange } from "@stella/contracts/backend/view-storage";
 
 export const CLOUD_VIEW_PATH = "/api/cloud/view";
 
@@ -36,6 +37,10 @@ export type CloudViewRemoveRequest = {
 };
 
 export type CloudViewRemoveResponse = { ok: true; removed: RemovedViewResult } | { ok: false; error: string };
+
+export type CloudViewSavedRequest = { turnId: string; saved: true; slug: string; changes?: ViewStorageChange[] };
+
+export type CloudViewSavedResponse = { ok: true; saved: ViewSaved } | { ok: false; error: string };
 
 export type CloudViewResponse = { ok: true; posted: boolean } | { ok: false; error: string };
 

@@ -205,6 +205,7 @@ export type ToolHostOptions = {
   setViewData?: import("./defs/view.js").ViewDataSetter;
   lookupView?: import("./defs/view.js").ViewLookup;
   removeView?: import("./defs/view.js").ViewRemover;
+  savedView?: import("./defs/view-def.js").ViewSavedCall;
   shootView?: import("./defs/view.js").ViewShooter;
   viewConversationId?: string;
   activityWriter?: import("./defs/activity.js").ActivityWriter;
