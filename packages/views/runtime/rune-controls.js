@@ -437,7 +437,7 @@ function runeControls(ui, stella) {
     const two = (n) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, "0");
     const paint = (said, share, words) => {
       let v = String(said ?? (words ? "currentColor" : "#808080")).trim();
-      const from = /^url\(["']?#([^"')]+)/.exec(v);
+      const from = /^url\([\x22\x27]?#([^\x22\x27)]+)/.exec(v);
       if (from) { const stops = byId[from[1]]?.c.filter((s) => s.svg === "stop") || []; const mid = stops[Math.floor(stops.length / 2)]; v = String(mid ? attr(mid.a, "stopColor") : "#9aa3b2"); share *= num(mid && attr(mid.a, "stopOpacity"), 1); }
       if (v === "none" || v === "transparent" || share < 0.02) return null;
       if (v === "currentColor" || v === "text") v = dark() ? "#f1f1f4" : "#1c1d22";

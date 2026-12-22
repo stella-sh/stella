@@ -124,13 +124,17 @@ export function useDrawnRows(rows: EventRowViewModel[], conversationId: string |
   useEffect(() => {
     let live = true;
     const soon = new Set(nextIds.split("\n"));
+    const awaited: Promise<void>[] = [];
     // The newest first: they are the ones about to be seen.
     for (const row of undrawn.toReversed()) {
       const drawing = drawingOf(row)!;
-      void drawReply(drawing.text, conversation, drawing.messageKey, room, theme, soon.has(row.id)).then(() => {
-        if (live) advance();
-      });
+      const done = drawReply(drawing.text, conversation, drawing.messageKey, room, theme, soon.has(row.id));
+      if (soon.has(row.id)) awaited.push(done);
     }
+    // What waits shows together, in one go.
+    if (awaited.length > 0) void Promise.all(awaited).then(() => {
+      if (live) advance();
+    });
     return () => {
       live = false;
     };

@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { viewHrefTarget } from "@stella/views/links";
 import { pictureSvg, type Places } from "@stella/views/picture";
 import type { ViewNode } from "@stella/views/protocol";
@@ -37,6 +37,10 @@ export function RunePicture({ p, t, onDrawn }: { p: Record<string, unknown>; t: 
     () => pictureSvg(p, { dark: t.dark, ink: color("text"), soft: color("text-secondary"), line: color("separator"), ground: assistantBubbleSurface(t), font: font.sans }, places.current),
     [p, t],
   );
+  // One with nothing to paint is as done as it gets.
+  useEffect(() => {
+    if (!svg) onDrawn?.();
+  }, [svg, onDrawn]);
   return svg ? <vector w={p.w as number} h={p.h as number} svg={svg} noLook inert clip={0} onDrawn={onDrawn} /> : null;
 }
 
