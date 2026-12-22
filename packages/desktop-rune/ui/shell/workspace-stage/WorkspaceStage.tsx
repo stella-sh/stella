@@ -304,7 +304,7 @@ function ViewerActionButtons({ item, a, onDetach, menuSide = "bottom", pulled = 
       {pulled && a.actions?.copy ? (
         <IconButton noWindowDrag id={`${idBase}-pill-copy`} label={a.actions.copyLabel ?? t("contextMenu.copy")} onPress={() => void a.copyBody()} icon={withStroke(Icons.stella.Copy, 1.75)} />
       ) : null}
-      {a.shareMenuTarget ? <ShareMenu key={item.id} id={`${idBase}-share`} target={a.shareMenuTarget} controlRef={a.shareControl} /> : null}
+      {a.shareMenuTarget ? <ShareMenu key={item.id} id={`${idBase}-share`} target={a.shareMenuTarget} controlRef={a.shareControl} onAppLinks={() => a.setLinksOpen(true)} /> : null}
       {a.viewPath ? (
         <ViewHistoryButton filePath={a.viewPath} scope={idBase} renderTrigger={(p) => <IconButton noWindowDrag id={p.id} label={p.label} onPress={p.toggle} active={p.active} icon={withStroke(Icons.stella.History, 1.75)} />} />
       ) : a.canSave ? (

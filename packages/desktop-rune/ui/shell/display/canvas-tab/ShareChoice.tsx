@@ -1,12 +1,13 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useT } from "@/shared/i18n";
-import { IconButton, Icons } from "../../../kit";
+import { Icon, Icons } from "../../../kit";
 import { fontSize, look, mixOklch, radius, useTokens } from "../../../theme";
 import { Face, personColor } from "../../../views/Together";
 import type { ShareControl } from "./CanvasShareBar";
 
 const TITLE = look(fontSize.base, 600, { lh: 1.4 });
 const HINT = look(fontSize.sm, 400, { lh: 1.4 });
+const ACTION = look(fontSize.sm, 600, { lh: 1.4 });
 const PICTURE_W = 84;
 const PICTURE_H = 56;
 const PERSON = 18;
@@ -56,49 +57,89 @@ const CopyPicture = () => (
   </box>
 );
 
-function Choice({ id, title, hint, picture, control, disabled = false }: { id: string; title: string; hint: string; picture: ReactNode; control: ShareControl; disabled?: boolean }) {
+const COPIED_MS = 3_000;
+
+function CopiedLabel({ status = false }: { status?: boolean }) {
   const t = useT();
-  const tk = useTokens();
-  const on = control.status === "public";
-  const blocked = disabled || control.busy || control.status === "loading";
+  const { c } = useTokens();
   return (
-    <row w="full" align="center" radius={radius.lg} {...(blocked ? {} : { hover: mixOklch(tk.c.foreground, 5, "transparent") })}>
-      <row
-        id={id}
-        role="button"
-        label={`${title}. ${hint}`}
-        grow={1}
-        minW={0}
-        align="center"
-        gap={14}
-        pad={10}
-        opacity={disabled ? 0.55 : 1}
-        {...(blocked ? { disabled: true } : { onPress: on ? control.copyLink : control.copyPublicLink })}
-      >
-        {picture}
-        <col grow={1} minW={0} gap={2}>
-          <text {...TITLE} color={tk.c.textStrong}>
-            {title}
-          </text>
-          <text {...HINT} color={tk.c.textWeak}>
-            {hint}
-          </text>
-        </col>
-      </row>
-      <row w={68} shrink={false} align="center" justify="end" gap={2} pr={8}>
-        {on ? (
-          <>
-            <IconButton id={`${id}-copy`} size="sm" icon={Icons.stella.Copy} label={t("shell.display.canvasShare.copyLink")} onPress={control.copyLink} />
-            <IconButton id={`${id}-stop`} size="sm" icon={Icons.stella.Lock} label={t("shell.display.canvasShare.stopSharing")} disabled={control.busy} busy={control.busy} onPress={control.stopSharing} />
-          </>
-        ) : disabled ? null : (
-          <IconButton id={`${id}-link`} size="sm" icon={Icons.stella.Link} label={t("contextMenu.copyPublicLink")} disabled={blocked} busy={control.busy} onPress={control.copyPublicLink} />
-        )}
-      </row>
+    <row {...(status ? { role: "status" } : {})} align="center" gap={5}>
+      <Icon icon={Icons.stella.Check} size={15} strokeWidth={2.6} color={c.success} />
+      <text {...ACTION} color={c.textStrong} nowrap>
+        {t("shell.display.canvasShare.toasts.linkCopied")}
+      </text>
     </row>
   );
 }
 
+/** One way to share: the whole row is the button. It copies the link, making it first if there isn't one. */
+function Choice({ id, title, hint, picture, control, disabled = false }: { id: string; title: string; hint: string; picture: ReactNode; control: ShareControl; disabled?: boolean }) {
+  const t = useT();
+  const tk = useTokens();
+  const [copied, setCopied] = useState(0);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(0), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const press = () =>
+    control.share(() => {
+      if (mounted.current) setCopied((n) => n + 1);
+      return mounted.current;
+    });
+  const copyLabel = t("shell.display.canvasShare.copyLink");
+  const blocked = disabled || control.busy || control.status === "loading";
+  return (
+    <row
+      id={id}
+      role="button"
+      label={disabled ? `${title}. ${hint}` : `${title}. ${hint}. ${copyLabel}`}
+      w="full"
+      align="center"
+      gap={14}
+      pad={10}
+      pr={16}
+      radius={radius.lg}
+      opacity={disabled ? 0.55 : 1}
+      {...(blocked ? { disabled: true } : { onPress: press, focusable: true, hover: mixOklch(tk.c.foreground, 5, "transparent") })}
+    >
+      {picture}
+      <col grow={1} minW={0} gap={2}>
+        <text {...TITLE} color={tk.c.textStrong}>
+          {title}
+        </text>
+        <text {...HINT} color={tk.c.textWeak}>
+          {hint}
+        </text>
+      </col>
+      {disabled ? null : (
+        <col shrink={false} align="end" opacity={control.busy ? 0.5 : 1}>
+          {copied ? (
+            <CopiedLabel status />
+          ) : (
+            <text {...ACTION} color={tk.c.interactive} nowrap>
+              {copyLabel}
+            </text>
+          )}
+          {/* Both labels' width is kept, so nothing moves when one takes the other's place. */}
+          <col h={0} clip={0} opacity={0} align="end">
+            <CopiedLabel />
+            <text {...ACTION} nowrap>
+              {copyLabel}
+            </text>
+          </col>
+        </col>
+      )}
+    </row>
+  );
+}
 /** The two ways to share an App, each drawn as what happens to it. */
 export function ShareChoice({ id, together, copy, refused }: { id: string; together: ShareControl; copy: ShareControl; refused: boolean }) {
   const t = useT();

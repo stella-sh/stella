@@ -145,6 +145,8 @@ export type ShareControl = {
   busy: boolean;
   copyPublicLink: () => void;
   copyLink: () => void;
+  /** Copies the link, making it first if there is none. `confirm` shows "Link copied" where it was pressed, or returns false for a toast. */
+  share: (confirm: () => boolean) => void;
   openInBrowser: () => void;
   stopSharing: () => void;
   /** Set for an App that can also be used together. */
@@ -169,7 +171,7 @@ const useShareControl = (link: LiveLink | null | undefined, publish: () => Promi
   const current = local !== undefined ? local : link;
   const status: ShareControl["status"] = current === undefined ? "loading" : current?.public ? "public" : "private";
 
-  const copyPublicLink = useCallback(() => {
+  const make = useCallback((confirm: () => boolean) => {
     if (busy) return;
     setBusy(true);
     const made = publish();
@@ -178,7 +180,8 @@ const useShareControl = (link: LiveLink | null | undefined, publish: () => Promi
       try {
         const shared = await made;
         setLocal({ ...shared, public: true });
-        showToast(t((await copied) ? "shell.display.canvasShare.toasts.linkCopied" : "shell.display.canvasShare.toasts.sharedCopyFailed"));
+        if (!(await copied)) showToast(t("shell.display.canvasShare.toasts.sharedCopyFailed"));
+        else if (!confirm()) showToast(t("shell.display.canvasShare.toasts.linkCopied"));
       } catch (error) {
         const reason = shareFailureReason(error);
         showToast(reason ? { title: t("shell.display.canvasShare.toasts.shareFailed"), description: reason } : t("shell.display.canvasShare.toasts.shareFailed"));
@@ -188,11 +191,16 @@ const useShareControl = (link: LiveLink | null | undefined, publish: () => Promi
     })();
   }, [busy, publish, t]);
 
-  const copyLink = useCallback(() => {
+  const copy = useCallback((confirm: () => boolean) => {
     const url = current?.url;
     if (!url) return;
-    void copyTextToClipboard(url).then((ok) => showToast(t(ok ? "shell.display.canvasShare.toasts.linkCopied" : "shell.display.canvasShare.toasts.copyFailed")));
+    void copyTextToClipboard(url).then((ok) => {
+      if (!ok) showToast(t("shell.display.canvasShare.toasts.copyFailed"));
+      else if (!confirm()) showToast(t("shell.display.canvasShare.toasts.linkCopied"));
+    });
   }, [current?.url, t]);
+  const copyPublicLink = useCallback(() => make(() => false), [make]);
+  const copyLink = useCallback(() => copy(() => false), [copy]);
 
   const open = useCallback(() => {
     if (current?.url) openInBrowser(current.url);
@@ -215,7 +223,7 @@ const useShareControl = (link: LiveLink | null | undefined, publish: () => Promi
     })();
   }, [busy, current?.slug, unpublish, t]);
 
-  return { status, busy, copyPublicLink, copyLink, openInBrowser: open, stopSharing };
+  return { status, busy, copyPublicLink, copyLink, share: status === "public" ? copy : make, openInBrowser: open, stopSharing };
 };
 
 const liveLink = (link: SharedCanvasLink | null | undefined): LiveLink | null | undefined => (link ? { slug: link.slug, url: link.url, public: isPublicLink(link) } : link);
@@ -319,6 +327,8 @@ type ShareMenuProps = {
   variant?: IconButtonVariant;
   /** Adds "All shared links" under the item's own actions, for places with no other menu to hold it. */
   onAllLinks?: () => void;
+  /** The same for an App alone, whose Share menu has no "Stop sharing" of its own. */
+  onAppLinks?: () => void;
   /** Lets the owner build right-click entries from the same state. */
   controlRef?: MutableRefObject<ShareControl | null>;
 };
@@ -370,7 +380,7 @@ const useControlRef = (controlRef: ShareMenuProps["controlRef"], control: ShareC
   );
 };
 
-function AppShareButton({ id, variant, onAllLinks, controlRef, control, together, refused }: ShareMenuProps & { control: ShareControl; together: ShareControl; refused: boolean }) {
+function AppShareButton({ id, variant, onAllLinks, onAppLinks = onAllLinks, controlRef, control, together, refused }: ShareMenuProps & { control: ShareControl; together: ShareControl; refused: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   useControlRef(controlRef, control);
@@ -381,21 +391,21 @@ function AppShareButton({ id, variant, onAllLinks, controlRef, control, together
       onOpenChange={setOpen}
       align="end"
       sideOffset={6}
-      width={448}
+      width={500}
       pad={8}
       label={t("shell.display.canvasShare.share")}
       trigger={(p) => <IconButton noWindowDrag id={p.id} variant={variant} icon={withStroke(Icons.stella.Share, 1.75)} label={t("shell.display.canvasShare.share")} active={p.open} expanded={p.open} busy={control.busy || together.busy} onPress={p.toggle} />}
     >
       <ShareChoice id={`${id}-choice`} together={together} copy={control} refused={refused} />
-      {onAllLinks ? (
-        <row px={10} pt={6}>
+      {onAppLinks ? (
+        <row px={4} pt={6}>
           <Button
             id={`${id}-all-links`}
             variant="ghost"
             size="sm"
             onPress={() => {
               setOpen(false);
-              onAllLinks();
+              onAppLinks();
             }}
           >
             {t("shell.display.canvasShare.allSharedLinks")}
