@@ -1,5 +1,5 @@
 diff --git a/dist/env/node.d.ts b/dist/env/node.d.ts
-index b93f63ee6d0f7c02c3248b31dd2ba40e1e0baebd..3027db9bca712e668f4e7489d65c4901152227c9 100644
+index b93f63e..3027db9 100644
 --- a/dist/env/node.d.ts
 +++ b/dist/env/node.d.ts
 @@ -9,12 +9,20 @@ export declare class NodeExecutionEnv implements ExecutionEnv {
@@ -24,7 +24,7 @@ index b93f63ee6d0f7c02c3248b31dd2ba40e1e0baebd..3027db9bca712e668f4e7489d65c4901
      absolutePath(path: string, _context: Context): Promise<Result<string, FileError>>;
      joinPath(parts: string[], _context: Context): Promise<Result<string, FileError>>;
 diff --git a/dist/env/node.js b/dist/env/node.js
-index 118ab7a8ef5ad4604ca2b9306c78c93f8ecdaaf7..ea34d39b9d7d427afdcb1ec2749d0b8955286b9f 100644
+index 118ab7a..ea34d39 100644
 --- a/dist/env/node.js
 +++ b/dist/env/node.js
 @@ -599,11 +599,27 @@ export class NodeExecutionEnv {
@@ -78,7 +78,7 @@ index 118ab7a8ef5ad4604ca2b9306c78c93f8ecdaaf7..ea34d39b9d7d427afdcb1ec2749d0b89
  //# sourceMappingURL=node.js.map
 \ No newline at end of file
 diff --git a/dist/harness/agent.js b/dist/harness/agent.js
-index a7c25dbcd85a20e9323eb3054c38b43b373756ba..200e28bdc342ff9b1f10eb18a0ab28b0c5cbeb04 100644
+index 28ac58f..47654be 100644
 --- a/dist/harness/agent.js
 +++ b/dist/harness/agent.js
 @@ -56,6 +56,8 @@ export function resolveSettings(settings) {
@@ -91,7 +91,7 @@ index a7c25dbcd85a20e9323eb3054c38b43b373756ba..200e28bdc342ff9b1f10eb18a0ab28b0
          documentRetentionMs: documentRetention(settings?.documentRetentionMs),
          afterFailedRun: settings?.afterFailedRun ?? "keep",
 diff --git a/dist/harness/compaction.js b/dist/harness/compaction.js
-index a3b43dff65f73927f288e84478acc4f2d7d1fb7c..5a84ced10f15fe92f1b55a1570e31f0f9f8c1af8 100644
+index a3b43df..5a84ced 100644
 --- a/dist/harness/compaction.js
 +++ b/dist/harness/compaction.js
 @@ -1,3 +1,4 @@
@@ -180,7 +180,7 @@ index a3b43dff65f73927f288e84478acc4f2d7d1fb7c..5a84ced10f15fe92f1b55a1570e31f0f
  function summaryPrompt(messages, instructions) {
      const focus = instructions === undefined ? "" : `\n\nAdditional focus: ${instructions}`;
 diff --git a/dist/harness/context.js b/dist/harness/context.js
-index b64a1ec8e42ad346b29e92c5e90c1bae6e657230..2c4c23da5c23ecc3001b10f9537208d34f9586ff 100644
+index b64a1ec..2c4c23d 100644
 --- a/dist/harness/context.js
 +++ b/dist/harness/context.js
 @@ -64,9 +64,9 @@ export async function readContextFrom(session, storage, conversationId, context,
@@ -253,7 +253,7 @@ index b64a1ec8e42ad346b29e92c5e90c1bae6e657230..2c4c23da5c23ecc3001b10f9537208d3
  /** The visible range of `bounds`: from the head marker's head, or transcript start, through the tail. */
  function rangeQuery(bounds) {
 diff --git a/dist/harness/generation.js b/dist/harness/generation.js
-index e456da6c6d234a6898d34e230f16862e3ea074d0..1110d8e7987128bd1630621d8dcb0ed22ae57d24 100644
+index e00cad4..fe2476b 100644
 --- a/dist/harness/generation.js
 +++ b/dist/harness/generation.js
 @@ -1,3 +1,4 @@
@@ -261,24 +261,25 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..1110d8e7987128bd1630621d8dcb0ed2
  import { copyJson } from "@earendil-works/chord/json";
  import { isContextOverflow } from "@earendil-works/pi-ai/utils/overflow";
  import { isRetryableAssistantError, retryDelayMs } from "@earendil-works/pi-ai/utils/retry";
-@@ -6,13 +7,14 @@ import { AssistantEntry, ResetEntry, SystemEntry, UserEntry } from "../entries.j
+@@ -6,14 +7,15 @@ import { AssistantEntry, ResetEntry, SystemEntry, UserEntry } from "../entries.j
  import { defineTask } from "../tasks.js";
  import { addTools, agentHooks, sectionExtension } from "./agent.js";
  import { CompactionTask, compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.js";
 -import { applyBoundary, hasQueuedReset, prepareBoundary, withdrawQueuedInputs } from "./inbox.js";
 +import { readContext } from "./context.js";
 +import { applyBoundary, hasQueuedReset, InboxDoc, prepareBoundary, withdrawQueuedInputs } from "./inbox.js";
- import { cutOffCount, cutOffTooOften, endRun, LiveDoc, PROGRESS_COMMIT, salvageable, } from "./live.js";
+ import { answerOf, cutOffCount, cutOffTooOften, endRun, LiveDoc, PROGRESS_COMMIT, salvageable, } from "./live.js";
  import { PartialChanges } from "./partial-changes.js";
  import { planSystemEntry, renderSections, replaySections } from "./prompt.js";
  import { ensureProviderSessionId } from "./provider.js";
+ import { conversationTail } from "./run-ends.js";
  import { endedByCrashes } from "./scheduler.js";
 -import { appendToolResult, harnessError, ToolTask } from "./tool.js";
 +import { appendToolResult, harnessError, ToolTask, tryPrepareSafeCall } from "./tool.js";
  import { recordUsage } from "./usage.js";
  import { optionalExtension } from "./util.js";
  const DEFAULT_POLL_AFTER_MS = 5000;
-@@ -104,9 +106,13 @@ export const GenerationTask = defineTask({
+@@ -105,9 +107,13 @@ export const GenerationTask = defineTask({
                  if (entry !== undefined)
                      cutoff = (await tx.appendEntry(SystemEntry, conversationId, entry)).id;
                  // Checked in this commit, so a compaction admitted during preparation counts.
@@ -293,7 +294,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..1110d8e7987128bd1630621d8dcb0ed2
                  const request = {
                      attempt,
                      ...(compacted === undefined ? {} : { compacted }),
-@@ -129,22 +135,33 @@ export const GenerationTask = defineTask({
+@@ -130,22 +136,33 @@ export const GenerationTask = defineTask({
              const conversationId = runtime.conversationId;
              // The attempt shown is presentation, stored like progress (`PROGRESS_COMMIT`); converting a partial left by an
              // interrupted attempt appends an entry, which makes the commit immediate.
@@ -340,7 +341,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..1110d8e7987128bd1630621d8dcb0ed2
              const options = {
                  ...streamOptions,
                  signal: runtime.signal,
-@@ -153,8 +170,8 @@ export const GenerationTask = defineTask({
+@@ -154,8 +171,8 @@ export const GenerationTask = defineTask({
                  ...(thinkingLevel === "off" ? {} : { reasoning: thinkingLevel }),
                  onPayload: (payload) => providerPayload(runtime, model, payload, context),
              };
@@ -351,7 +352,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..1110d8e7987128bd1630621d8dcb0ed2
              await classify(runtime, request, message, context);
          },
          /** After the backoff's sleep; a run before `until` (an early wake, or a record of an earlier version) sleeps again. */
-@@ -340,8 +357,12 @@ async function readCalls(runtime, assistant, callIds, context) {
+@@ -349,8 +366,12 @@ async function readCalls(runtime, assistant, callIds, context) {
      return callIds.flatMap((id) => calls.filter((call) => call.id === id).slice(0, 1));
  }
  /** A tool task for call `callId`, owned by the generation; `unoffered` for a call to a tool its request did not offer. */
@@ -366,7 +367,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..1110d8e7987128bd1630621d8dcb0ed2
  }
  /**
   * Which threshold compaction preparation starts before its request (spec §8.3): `blocking` above
-@@ -550,7 +571,7 @@ async function providerPayload(runtime, model, payload, context) {
+@@ -559,7 +580,7 @@ async function providerPayload(runtime, model, payload, context) {
   * thinking grew by and applies the argument changes since the last one (`PartialChanges`), so its cost follows the new
   * text, not the strings' length.
   */
@@ -375,7 +376,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..1110d8e7987128bd1630621d8dcb0ed2
      const interval = runtime.settings.progress.partialIntervalMs;
      let pending;
      let timer;
-@@ -593,7 +614,18 @@ async function streamResponse(runtime, model, messages, options, attempt, contex
+@@ -602,7 +623,18 @@ async function streamResponse(runtime, model, messages, options, attempt, contex
          });
      };
      try {
@@ -395,7 +396,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..1110d8e7987128bd1630621d8dcb0ed2
          for await (const event of events) {
              // A partial without content, such as pi-ai's opening `start` event, shows nothing; a deferred response
              // never gets past it, so it never leaves a partial.
-@@ -655,6 +687,7 @@ async function classify(runtime, request, message, context) {
+@@ -664,6 +696,7 @@ async function classify(runtime, request, message, context) {
          ? compactionPolicy(settings, ref, (await runtime.agent(context)).compaction)
          : undefined;
      if (compaction?.enabled === true) {
@@ -403,7 +404,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..1110d8e7987128bd1630621d8dcb0ed2
          const view = await runtime.context(conversationId, context, { at: cutoff });
          if (selectCut(view, compaction.keepRecentTokens) !== undefined) {
              const text = message.errorMessage ?? "Context overflow";
-@@ -929,12 +962,14 @@ function takesContinuation(continuation, boundary) {
+@@ -963,12 +996,14 @@ function takesContinuation(continuation, boundary) {
   */
  async function startToolRound(runtime, request, message, calls, context) {
      const conversationId = runtime.conversationId;
@@ -415,14 +416,14 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..1110d8e7987128bd1630621d8dcb0ed2
 -    const tools = (await runtime.agent(context)).tools;
 +    const agent = await runtime.agent(context);
 +    const agentTools = agent.tools;
-+    const hasBeforeToolHooks = agentHooks(agent, ToolTask.definition.name).some(({ handlers }) => typeof handlers.beforeTool === "function");
++    const hasBeforeToolHooks = agentHooks(agent.extensions, ToolTask.definition.name).some(({ handlers }) => typeof handlers.beforeTool === "function");
      const sequential = runtime.settings.toolExecution === "sequential" ||
 -        calls.some((call) => offered.has(call.name) && tools.find((tool) => tool.name === call.name)?.executionMode === "sequential");
 +        calls.some((call) => offered.has(call.name) && agentTools.find((tool) => tool.name === call.name)?.executionMode === "sequential");
      await runtime.commit(async (tx) => {
          const live = await tx.doc(LiveDoc, conversationId);
          const entry = await appendAssistant(tx, conversationId, message);
-@@ -948,9 +983,15 @@ async function startToolRound(runtime, request, message, calls, context) {
+@@ -982,9 +1017,15 @@ async function startToolRound(runtime, request, message, calls, context) {
                  slots.push({ callId: call.id, name: call.name, status: "pending", ...unoffered });
                  continue;
              }
@@ -440,7 +441,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..1110d8e7987128bd1630621d8dcb0ed2
          }
          delete live.generation;
          live.tools = slots;
-@@ -1013,10 +1054,60 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
+@@ -1047,10 +1088,60 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
      // The last handoff in call order wins.
      const handoff = ordered.findLast((control) => control?.handoff !== undefined)?.handoff;
      // Read from the phase's agent, as every agent field; a `configure()` during the round applies at its end.
@@ -502,7 +503,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..1110d8e7987128bd1630621d8dcb0ed2
          if (added.length > 0)
              await addTools(tx, conversationId, added);
          const live = await tx.doc(LiveDoc, conversationId);
-@@ -1065,7 +1156,32 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
+@@ -1110,7 +1201,32 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
                  delete live.nestedTools;
                  if (live.run?.taskId === runtime.taskId)
                      live.run.inputs.push(...users);
@@ -536,7 +537,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..1110d8e7987128bd1630621d8dcb0ed2
              }
          }
          return { status: "terminal", outcome: { status: "completed", result: { entryId: assistant } } };
-@@ -1084,16 +1200,70 @@ async function appendAssistant(tx, conversationId, message) {
+@@ -1129,16 +1245,70 @@ async function appendAssistant(tx, conversationId, message) {
   * takes `pi.live.run`. Removes `runFailure`, unless `keepFailure`: a run started in the commit that ended the failed one
   * keeps its failure.
   */
@@ -610,7 +611,7 @@ index e456da6c6d234a6898d34e230f16862e3ea074d0..1110d8e7987128bd1630621d8dcb0ed2
  /** Hand run control from `from` to `to`; the run's inputs move with it. */
  export function handOver(live, from, to) {
 diff --git a/dist/harness/harness.js b/dist/harness/harness.js
-index 0d2d784019ed1d09e622dfe1b74571129ffe5111..e5791b891ef9d76bac6263f2cafad04d211f8d07 100644
+index dcfa9a3..f45ddaa 100644
 --- a/dist/harness/harness.js
 +++ b/dist/harness/harness.js
 @@ -9,6 +9,7 @@ import { ROOT_CONVERSATION_ID } from "../types.js";
@@ -621,22 +622,7 @@ index 0d2d784019ed1d09e622dfe1b74571129ffe5111..e5791b891ef9d76bac6263f2cafad04d
  import { InboxDoc, withdrawAbortedInputs } from "./inbox.js";
  import { LIMITS_RESTARTS, LiveDoc, settleSchedulerOutcome } from "./live.js";
  import { ProviderDoc } from "./provider.js";
-@@ -120,12 +121,13 @@ class HarnessImpl extends SessionImpl {
-         this.#report = report;
-         this.#hostSettings = hostSettings;
-         const settings = () => resolveSettings(hostSettings());
-+        const models = currentModels(options.models, options.identity);
-         this.#tasks = new TaskScheduler({
-             telemetry: options.telemetry,
-             session: this,
-             storage,
-             registry: options.registry,
--            models: currentModels(options.models, options.identity),
-+            models,
-             agent: (id, snapshot, callContext) => this.resolveAgent(id, snapshot, callContext),
-             settings,
-             env: (id, callContext) => this.buildEnv(id, callContext),
-@@ -146,7 +148,18 @@ class HarnessImpl extends SessionImpl {
+@@ -151,7 +152,18 @@ class HarnessImpl extends SessionImpl {
              context: withoutAbortSignal(context),
              readOnly: options.readOnly === true,
          });
@@ -653,14 +639,14 @@ index 0d2d784019ed1d09e622dfe1b74571129ffe5111..e5791b891ef9d76bac6263f2cafad04d
 +                report: (error, info) => this.#report(error, { kind: "task_error", conversationId, ...info }, callContext),
 +            }, conversationId, draft, at, callContext);
 +        this.#submissions = new Submissions(this, now, settings, () => this.#tasks.resume(), options.telemetry, prepareInitial);
-         this.#taskGraph = new TaskGraphView(this, {
-             blocked: (record) => this.#tasks.blockedReason(record),
-             subscribeBlocked: (listener) => this.#tasks.subscribeBlocked(listener),
+         followRunEnds({
+             documents: this,
+             entry: async (conversationId, id, callContext) => (await this.readOnLine((line) => line.entry(conversationId, id, callContext)))?.entry,
 diff --git a/dist/harness/inbox.js b/dist/harness/inbox.js
-index 35d2c0b8383b5d494a5f432e6fca9197bc36514e..fc2d38f5095e6d8f2f0ff0fbc9e69e57eab69b0d 100644
+index 5ceb382..c41815c 100644
 --- a/dist/harness/inbox.js
 +++ b/dist/harness/inbox.js
-@@ -39,7 +39,16 @@ export async function applyBoundary(tx, boundary, at, now) {
+@@ -47,7 +47,16 @@ export async function applyBoundary(tx, boundary, at, now) {
      const final = at === "final" || reset;
      const pick = (mode, queueMode) => {
          const indexes = items.flatMap((item, index) => (item.mode === mode ? [index] : []));
@@ -678,7 +664,7 @@ index 35d2c0b8383b5d494a5f432e6fca9197bc36514e..fc2d38f5095e6d8f2f0ff0fbc9e69e57
      };
      const writes = items.flatMap((item, index) => (item.mode === "write" ? [index] : []));
      const users = [...pick("steer", boundary.steeringMode), ...(final ? pick("followUp", boundary.followUpMode) : [])];
-@@ -72,6 +81,12 @@ export async function applyBoundary(tx, boundary, at, now) {
+@@ -80,6 +89,12 @@ export async function applyBoundary(tx, boundary, at, now) {
          items.splice(index, 1);
      return { users: placed, first, reset };
  }
@@ -693,7 +679,7 @@ index 35d2c0b8383b5d494a5f432e6fca9197bc36514e..fc2d38f5095e6d8f2f0ff0fbc9e69e57
      const message = { role: "user", content, timestamp: now };
 diff --git a/dist/harness/request-release.js b/dist/harness/request-release.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..eda629abc006ed5e5b2a3aafb69df51a50cc3235
+index 0000000..e8bd6de
 --- /dev/null
 +++ b/dist/harness/request-release.js
 @@ -0,0 +1,39 @@
@@ -738,10 +724,10 @@ index 0000000000000000000000000000000000000000..eda629abc006ed5e5b2a3aafb69df51a
 +//# sourceMappingURL=request-release.js.map
 \ No newline at end of file
 diff --git a/dist/harness/scheduler.js b/dist/harness/scheduler.js
-index 64e6e6e8761cab44477f2477028851b64a03c475..2c4bc1b51b444bcd819a027bf6caffac4a73e86d 100644
+index 4abd643..64a08b4 100644
 --- a/dist/harness/scheduler.js
 +++ b/dist/harness/scheduler.js
-@@ -1845,13 +1845,22 @@ export class TaskScheduler {
+@@ -1851,13 +1851,22 @@ export class TaskScheduler {
                          }
                          continue;
                      }
@@ -765,7 +751,7 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..2c4bc1b51b444bcd819a027bf6caffac
                      reservations.push({ invocation, task: resolution.task, snapshot, publication });
                  }
              }, this.#context);
-@@ -2146,22 +2155,34 @@ export class TaskScheduler {
+@@ -2152,22 +2161,34 @@ export class TaskScheduler {
          const runtime = this.#runtime(invocation, phase);
          const progress = (tx, current) => this.#progress(tx, current, state, invocation.extension, invocation.context);
          let current = await this.#step(invocation, (task) => this.#rules(task, undefined), progress);
@@ -816,7 +802,7 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..2c4bc1b51b444bcd819a027bf6caffac
          }
          // A gate's sleep committed under a snapshot the registry has since replaced: the phase could not take a fresh one,
          // so it is woken as a publication would have woken it.
-@@ -2315,7 +2336,9 @@ export class TaskScheduler {
+@@ -2321,7 +2342,9 @@ export class TaskScheduler {
              const continued = await this.#session.commitInternal(async (tx) => {
                  const decided = await this.#region(() => {
                      const found = this.#liveRecord(invocation.taskId);
@@ -827,7 +813,7 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..2c4bc1b51b444bcd819a027bf6caffac
                          return { plan: END };
                      const current = found;
                      return { current, plan: plan(current) };
-@@ -2597,7 +2620,28 @@ export class TaskScheduler {
+@@ -2603,7 +2626,28 @@ export class TaskScheduler {
          };
          const settings = this.#settings;
          const models = this.#models;
@@ -856,7 +842,7 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..2c4bc1b51b444bcd819a027bf6caffac
              taskId: invocation.taskId,
              conversationId: invocation.conversationId,
              signal: invocation.controller.signal,
-@@ -2751,6 +2794,14 @@ export class TaskScheduler {
+@@ -2755,6 +2799,14 @@ export class TaskScheduler {
                      !this.#closing &&
                      !invocation.ended &&
                      (kept === undefined || kept.range.bounds.tail <= range.bounds.tail)) {
@@ -871,7 +857,7 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..2c4bc1b51b444bcd819a027bf6caffac
                      // A read of another, idle conversation starts or continues its retention period.
                      if (!this.#inactive(conversationId)) {
                          this.#contexts.set(conversationId, { range, idleSince: undefined });
-@@ -2834,7 +2885,9 @@ export class TaskScheduler {
+@@ -2838,7 +2890,9 @@ export class TaskScheduler {
                  const found = this.#liveRecord(invocation.taskId);
                  if (found === undefined)
                      throw new Error(`Task ${invocation.taskId} is terminal`);
@@ -883,7 +869,7 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..2c4bc1b51b444bcd819a027bf6caffac
                  if (invocation.mode === "run" && found.abortRequested) {
                      throw new Error(`Task ${invocation.taskId} has a durable abort mark`);
 diff --git a/dist/harness/submissions.js b/dist/harness/submissions.js
-index b9de656e15e2c02caee9d1cf64b5805e8ac68426..768a8029564a3a9bb9fbb92e63eb5e9c09048c7e 100644
+index b9de656..768a802 100644
 --- a/dist/harness/submissions.js
 +++ b/dist/harness/submissions.js
 @@ -3,6 +3,7 @@ import { copyJson } from "@earendil-works/chord/json";
@@ -968,7 +954,7 @@ index b9de656e15e2c02caee9d1cf64b5805e8ac68426..768a8029564a3a9bb9fbb92e63eb5e9c
  //# sourceMappingURL=submissions.js.map
 \ No newline at end of file
 diff --git a/dist/harness/tool.js b/dist/harness/tool.js
-index 9851ba7bee013b2edc3e0f6c3f8e166db36be9c7..87f666b950e522f911695eadd6fb35d1a5e99de2 100644
+index 3aef96f..27d5632 100644
 --- a/dist/harness/tool.js
 +++ b/dist/harness/tool.js
 @@ -114,7 +114,11 @@ export const ToolTask = defineTask({
@@ -1084,8 +1070,8 @@ index 9851ba7bee013b2edc3e0f6c3f8e166db36be9c7..87f666b950e522f911695eadd6fb35d1
 +                }
                  return run(runtime, task.input, call, tool, args, { wake, checkpoint }, context);
              }
-             // A woken run may have restarted external work that nothing will collect now.
-@@ -266,7 +325,7 @@ export function keepsChildren(record) {
+             // Not cut off too often (checked above), so the hooks and `subject` run.
+@@ -268,7 +327,7 @@ export function keepsChildren(record) {
   * (`PROGRESS_COMMIT`), so parallel calls of one round share no immediate write to `pi.live`; then the `execute`
   * checkpoint, durable before the tool runs.
   */
@@ -1094,7 +1080,7 @@ index 9851ba7bee013b2edc3e0f6c3f8e166db36be9c7..87f666b950e522f911695eadd6fb35d1
      await runtime.commit(async (tx) => {
          const found = findSlot(await tx.doc(LiveDoc, runtime.conversationId), runtime.taskId);
          if (found !== undefined)
-@@ -278,7 +337,9 @@ async function commitIntent(runtime, intent, context) {
+@@ -280,7 +339,9 @@ async function commitIntent(runtime, intent, context) {
              found.slot.name = intent.tool;
          return undefined;
      }, context, PROGRESS_COMMIT);
@@ -1105,7 +1091,7 @@ index 9851ba7bee013b2edc3e0f6c3f8e166db36be9c7..87f666b950e522f911695eadd6fb35d1
  }
  /**
   * End a call cut off `settings.restartLimit` times in a row (spec §5.4) with an error result, built from the slot like
-@@ -437,6 +498,16 @@ function validate(tool, call, args) {
+@@ -457,6 +518,16 @@ function validate(tool, call, args) {
          return { kind: "invalid", error: errorMessage(error) };
      }
  }
@@ -1123,10 +1109,10 @@ index 9851ba7bee013b2edc3e0f6c3f8e166db36be9c7..87f666b950e522f911695eadd6fb35d1
      return harnessError("invalid_arguments", message);
  }
 diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
-index 3f8cb4c526574682416f8b6593a5836deb78d374..ccf8ececda4157583a2ccd68094d7c12876ac2e0 100644
+index 7bc6eb0..8d7849c 100644
 --- a/dist/harness/types.d.ts
 +++ b/dist/harness/types.d.ts
-@@ -219,8 +219,14 @@ type NoResultFields = {
+@@ -237,8 +237,14 @@ type NoResultFields = {
  };
  /** Whether the tools of one round run at once or one after another in call order. */
  export type ToolExecutionMode = "parallel" | "sequential";
@@ -1143,7 +1129,7 @@ index 3f8cb4c526574682416f8b6593a5836deb78d374..ccf8ececda4157583a2ccd68094d7c12
  /**
   * Operations available to one tool invocation. A plain object, so a wrapper can spread it. Every operation rejects after
   * the invocation ends.
-@@ -692,6 +698,10 @@ export type HarnessSettings = {
+@@ -731,6 +737,10 @@ export type HarnessSettings = {
       * always keep it; `0` drops it once the conversation is inactive.
       */
      readonly contextRetentionMs?: number;
@@ -1154,7 +1140,7 @@ index 3f8cb4c526574682416f8b6593a5836deb78d374..ccf8ececda4157583a2ccd68094d7c12
      /**
       * How long a loaded document that no watch observes stays in memory after its last read or write;
       * the next access loads it from Storage. Observed documents always stay. Default ten minutes; `0` drops one right
-@@ -733,6 +743,8 @@ export type Settings = {
+@@ -772,6 +782,8 @@ export type Settings = {
      readonly steeringMode: QueueMode;
      readonly followUpMode: QueueMode;
      readonly contextRetentionMs: number;
@@ -1164,7 +1150,7 @@ index 3f8cb4c526574682416f8b6593a5836deb78d374..ccf8ececda4157583a2ccd68094d7c12
      readonly afterFailedRun: AfterFailedRun;
      readonly restartLimit: number;
 diff --git a/dist/session/cached-storage.js b/dist/session/cached-storage.js
-index 90d1335626a9581716a78b47f71e48221952de92..57168b91487e8bec23f9a5c2023b37214084fc1a 100644
+index 90d1335..57168b9 100644
 --- a/dist/session/cached-storage.js
 +++ b/dist/session/cached-storage.js
 @@ -69,6 +69,9 @@ export class CachedStorage {
@@ -1178,7 +1164,7 @@ index 90d1335626a9581716a78b47f71e48221952de92..57168b91487e8bec23f9a5c2023b3721
          const cached = this.#conversations.get(id);
          if (cached !== undefined)
 diff --git a/dist/session/keys.js b/dist/session/keys.js
-index 9e13d1e98f33502c6694821177978df58dd49400..a8c0db37e37e56e23d193f14d210e0cedf139ace 100644
+index 9e13d1e..a8c0db3 100644
 --- a/dist/session/keys.js
 +++ b/dist/session/keys.js
 @@ -96,6 +96,9 @@ export class GatedStorage {
@@ -1192,10 +1178,10 @@ index 9e13d1e98f33502c6694821177978df58dd49400..a8c0db37e37e56e23d193f14d210e0ce
          return this.#after(conversationKey(id), () => this.#storage.conversation(id, context));
      }
 diff --git a/dist/session/session.js b/dist/session/session.js
-index 9167948312733935634f5fa1a34c6e74b778103e..4b10bb591a03a44e7919574346b83350fa37867f 100644
+index 4fc2e71..5e1bdfe 100644
 --- a/dist/session/session.js
 +++ b/dist/session/session.js
-@@ -164,7 +164,7 @@ export class SessionImpl {
+@@ -165,7 +165,7 @@ export class SessionImpl {
          this.#readOnly = readOnly;
          // A read-only Session shows a Storage another process writes, so nothing it reads stays current.
          this.#cached = readOnly ? undefined : new CachedStorage(storage);
@@ -1204,7 +1190,7 @@ index 9167948312733935634f5fa1a34c6e74b778103e..4b10bb591a03a44e7919574346b83350
          this.#gated = new GatedStorage(this.#storage, (key) => this.touch(key));
          this.#writer = new Writer({
              commit: (batches, receive, context) => this.#storage.commit(batches, receive, context),
-@@ -822,6 +822,16 @@ export class SessionImpl {
+@@ -835,6 +835,16 @@ export class SessionImpl {
              this.#sweepDocuments();
              throw new ReadOnlySession("a commit with writes");
          }
@@ -1221,7 +1207,7 @@ index 9167948312733935634f5fa1a34c6e74b778103e..4b10bb591a03a44e7919574346b83350
          const discard = () => tx.discard();
          if (withinMs !== undefined) {
              const held = tx.holdable();
-@@ -1281,6 +1291,7 @@ export class SessionImpl {
+@@ -1298,6 +1308,7 @@ export class SessionImpl {
              storedVersion: stored.version,
              valueVersion: definition.version,
              deltasSinceBase: stored.deltasSinceBase,
@@ -1229,7 +1215,7 @@ index 9167948312733935634f5fa1a34c6e74b778103e..4b10bb591a03a44e7919574346b83350
              tracker: track(value),
          };
          this.#documents.set(addressId, loaded);
-@@ -1583,7 +1594,9 @@ class GuardedStorage {
+@@ -1600,7 +1611,9 @@ class GuardedStorage {
      /** Backend calls underway, also those off the Session line, which close waits for before it closes the backend. */
      #underway = new Set();
      #closing = false;
@@ -1240,7 +1226,7 @@ index 9167948312733935634f5fa1a34c6e74b778103e..4b10bb591a03a44e7919574346b83350
          this.#storage = storage;
          this.#latch = latch;
      }
-@@ -1611,6 +1624,21 @@ class GuardedStorage {
+@@ -1628,6 +1641,21 @@ class GuardedStorage {
      mintId() {
          return this.#call(undefined, () => this.#storage.mintId());
      }
@@ -1262,7 +1248,7 @@ index 9167948312733935634f5fa1a34c6e74b778103e..4b10bb591a03a44e7919574346b83350
      conversation(id, context) {
          return this.#call(context, () => this.#storage.conversation(id, context));
      }
-@@ -1635,7 +1663,7 @@ class GuardedStorage {
+@@ -1652,7 +1680,7 @@ class GuardedStorage {
      }
      scanTasks(query, limit, cursor, context) {
          return this.#call(context, () => {
@@ -1271,7 +1257,7 @@ index 9167948312733935634f5fa1a34c6e74b778103e..4b10bb591a03a44e7919574346b83350
              return this.#storage.scanTasks(query, limit, cursor, context);
          });
      }
-@@ -1647,18 +1675,18 @@ class GuardedStorage {
+@@ -1664,18 +1692,18 @@ class GuardedStorage {
      }
      submissionByRequest(conversationId, requestId, context) {
          return this.#call(context, () => {
@@ -1293,7 +1279,7 @@ index 9167948312733935634f5fa1a34c6e74b778103e..4b10bb591a03a44e7919574346b83350
              return this.#storage.findDocument(key === address.key ? address : { ...address, key }, at, context);
          });
      }
-@@ -1667,7 +1695,7 @@ class GuardedStorage {
+@@ -1684,7 +1712,7 @@ class GuardedStorage {
      }
      scanDocuments(query, limit, cursor, context) {
          return this.#call(context, () => {
@@ -1302,7 +1288,7 @@ index 9167948312733935634f5fa1a34c6e74b778103e..4b10bb591a03a44e7919574346b83350
              return this.#storage.scanDocuments(query, limit, cursor, context);
          });
      }
-@@ -1717,9 +1745,10 @@ class GuardedStorage {
+@@ -1734,9 +1762,10 @@ class GuardedStorage {
      }
  }
  /** Refuses a read of an identity no backend can keep (`identityProblem`): an invalid request, failing that read only. */
@@ -1315,10 +1301,10 @@ index 9167948312733935634f5fa1a34c6e74b778103e..4b10bb591a03a44e7919574346b83350
      if (problem !== undefined)
          throw new StorageRequestError(problem);
 diff --git a/dist/session/transaction.d.ts b/dist/session/transaction.d.ts
-index 8bdc8172d99887b77ec37991ab3538c38b8f26f4..09656534e7788b8b57c6aeb6f8be5cbc15d4b3b8 100644
+index f66ca5b..c765f7d 100644
 --- a/dist/session/transaction.d.ts
 +++ b/dist/session/transaction.d.ts
-@@ -115,6 +115,7 @@ export declare class Transaction implements Tx {
+@@ -128,6 +128,7 @@ export declare class Transaction implements Tx {
          readonly ownership: ConversationOwnership;
      }): Promise<ConversationRecord>;
      appendEntry(conversationId: ConversationId, value: EntryDraft): Promise<EntryRecord>;
@@ -1327,10 +1313,10 @@ index 8bdc8172d99887b77ec37991ab3538c38b8f26f4..09656534e7788b8b57c6aeb6f8be5cbc
      createTask<I, S extends {
          phase: string;
 diff --git a/dist/session/transaction.js b/dist/session/transaction.js
-index 9ce3e9f7173e24f125a4228d3df3d1f22c7e90a7..c5cc41fed90994a6b1365e7890146fc1c009abd7 100644
+index 2db1ea4..2b5f3cc 100644
 --- a/dist/session/transaction.js
 +++ b/dist/session/transaction.js
-@@ -131,7 +131,7 @@ export class Transaction {
+@@ -166,7 +166,7 @@ export class Transaction {
      }
      async #stageConversation(parent, ownership, reservedId) {
          const ownerTaskId = ownership.kind === "task" ? ownership.taskId : undefined;
@@ -1339,7 +1325,7 @@ index 9ce3e9f7173e24f125a4228d3df3d1f22c7e90a7..c5cc41fed90994a6b1365e7890146fc1
          this.#assertOpen();
          let owner;
          if (ownerTaskId !== undefined) {
-@@ -174,11 +174,36 @@ export class Transaction {
+@@ -209,11 +209,36 @@ export class Transaction {
              return this.#appendEntry(first, second);
          return this.#appendEntry(second, { ...third, kind: first.kind });
      }
@@ -1377,7 +1363,7 @@ index 9ce3e9f7173e24f125a4228d3df3d1f22c7e90a7..c5cc41fed90994a6b1365e7890146fc1
              this.#assertOpen();
              const { head, ...rest } = value;
              // Undefined `head` and `byTaskId` are omitted by the copy.
-@@ -230,8 +255,8 @@ export class Transaction {
+@@ -265,8 +290,8 @@ export class Transaction {
              await this.#requireConversation(conversationId);
              this.#assertOpen();
              const definition = task.definition;
@@ -1388,7 +1374,7 @@ index 9ce3e9f7173e24f125a4228d3df3d1f22c7e90a7..c5cc41fed90994a6b1365e7890146fc1
              this.#assertOpen();
              const record = copyJson({
                  id,
-@@ -247,7 +272,7 @@ export class Transaction {
+@@ -282,7 +307,7 @@ export class Transaction {
                  background: options.background ?? false,
                  abortRequested: false,
                  ...(options.abandonOnRestart === true ? { abandonOnRestart: true } : {}),
@@ -1397,7 +1383,7 @@ index 9ce3e9f7173e24f125a4228d3df3d1f22c7e90a7..c5cc41fed90994a6b1365e7890146fc1
              }, TABLE_JSON_COPY_OPTIONS);
              this.#tasksById.set(id, { write: { kind: "create", record } });
              return id;
-@@ -260,7 +285,7 @@ export class Transaction {
+@@ -295,7 +320,7 @@ export class Transaction {
                  checkIdentity("Request ID", create.requestId);
              await this.#requireConversation(create.conversationId);
              this.#assertOpen();
@@ -1406,7 +1392,7 @@ index 9ce3e9f7173e24f125a4228d3df3d1f22c7e90a7..c5cc41fed90994a6b1365e7890146fc1
              this.#assertOpen();
              const record = copyJson({ ...create, id }, TABLE_JSON_COPY_OPTIONS);
              this.#submissions.set(id, record);
-@@ -436,7 +461,7 @@ export class Transaction {
+@@ -471,7 +496,7 @@ export class Transaction {
          }
          this.#assertOpen();
          const value = copyJson(definition.family === true ? definition.initial(seed) : definition.initial());
@@ -1415,7 +1401,7 @@ index 9ce3e9f7173e24f125a4228d3df3d1f22c7e90a7..c5cc41fed90994a6b1365e7890146fc1
          this.#assertOpen();
          const tracker = track(value);
          entry.target = {
-@@ -537,7 +562,7 @@ export class Transaction {
+@@ -572,7 +597,7 @@ export class Transaction {
                  return undefined;
              const { loaded, prepared, version } = change;
              const record = loaded.record;
@@ -1424,7 +1410,7 @@ index 9ce3e9f7173e24f125a4228d3df3d1f22c7e90a7..c5cc41fed90994a6b1365e7890146fc1
                  return undefined;
              }
              // A migration stores a base at once.
-@@ -608,6 +633,34 @@ export class Transaction {
+@@ -643,6 +668,34 @@ export class Transaction {
              if (plan.record.scope.kind === "conversation")
                  plan.conversationId = plan.record.scope.conversationId;
          }
@@ -1459,7 +1445,7 @@ index 9ce3e9f7173e24f125a4228d3df3d1f22c7e90a7..c5cc41fed90994a6b1365e7890146fc1
          return taken;
      }
      /**
-@@ -657,8 +710,10 @@ export class Transaction {
+@@ -692,8 +745,10 @@ export class Transaction {
                      if (loaded.storedVersion < version)
                          loaded.storedVersion = version;
                      if (plan.content?.type === "document.change") {
@@ -1471,7 +1457,7 @@ index 9ce3e9f7173e24f125a4228d3df3d1f22c7e90a7..c5cc41fed90994a6b1365e7890146fc1
                          else
                              loaded.deltasSinceBase++;
                      }
-@@ -806,7 +861,8 @@ export class Transaction {
+@@ -841,7 +896,8 @@ export class Transaction {
              if (plan.content?.type === "document.change" && plan.content.content.kind === "delta" && change?.loaded) {
                  const { prepared, version } = change;
                  const info = { deltasSinceBase: change.loaded.deltasSinceBase };
@@ -1482,7 +1468,7 @@ index 9ce3e9f7173e24f125a4228d3df3d1f22c7e90a7..c5cc41fed90994a6b1365e7890146fc1
                  }
              }
 diff --git a/dist/session/writer.js b/dist/session/writer.js
-index f61674d87369d2c3b138a5c4c5d0e1c8bb72742f..e42d635f95ecc067d9be7e43e9e6c4436ccc5e48 100644
+index f61674d..e42d635 100644
 --- a/dist/session/writer.js
 +++ b/dist/session/writer.js
 @@ -17,6 +17,7 @@ export class Writer {
@@ -1518,7 +1504,7 @@ index f61674d87369d2c3b138a5c4c5d0e1c8bb72742f..e42d635f95ecc067d9be7e43e9e6c443
      /**
       * Send and publish `parts`, then what was admitted meanwhile. Never rejects: a throw the writer did not expect fails
 diff --git a/dist/storage/sqlite/cloudflare.js b/dist/storage/sqlite/cloudflare.js
-index 5079cd6b69d651301c424143ef09776b9c8e69d7..32683576ea8f19c84298694a36494217a65a403b 100644
+index 5079cd6..3268357 100644
 --- a/dist/storage/sqlite/cloudflare.js
 +++ b/dist/storage/sqlite/cloudflare.js
 @@ -1,11 +1,51 @@
@@ -1577,7 +1563,7 @@ index 5079cd6b69d651301c424143ef09776b9c8e69d7..32683576ea8f19c84298694a36494217
  //# sourceMappingURL=cloudflare.js.map
 \ No newline at end of file
 diff --git a/dist/storage/sqlite/commit.js b/dist/storage/sqlite/commit.js
-index 94194e3d8478bd5c4b4991259468cdfbaa0cdf58..137d269d179ba2199555ce629b786a3b2f134eae 100644
+index 94194e3..137d269 100644
 --- a/dist/storage/sqlite/commit.js
 +++ b/dist/storage/sqlite/commit.js
 @@ -4,6 +4,15 @@
@@ -1651,7 +1637,7 @@ index 94194e3d8478bd5c4b4991259468cdfbaa0cdf58..137d269d179ba2199555ce629b786a3b
                  break;
              default:
 diff --git a/dist/storage/sqlite/statements.js b/dist/storage/sqlite/statements.js
-index e4c23f336722239dc321f0698b942da43dc895fc..990242dcd97e02bfd4537ba83316fbc31b694799 100644
+index e4c23f3..990242d 100644
 --- a/dist/storage/sqlite/statements.js
 +++ b/dist/storage/sqlite/statements.js
 @@ -23,6 +23,14 @@ const LARGE_ROW_CHARACTERS = 8 * 1024;
@@ -1698,7 +1684,7 @@ index e4c23f336722239dc321f0698b942da43dc895fc..990242dcd97e02bfd4537ba83316fbc3
  }
  // Durable Objects refuse a string over 2 MB, a bound parameter too; 512 Ki characters are at most 1.5 MB of UTF-8.
 diff --git a/dist/storage/sqlite/storage.js b/dist/storage/sqlite/storage.js
-index 047a2a4e88a1c9f9bc8b8b34fef411e8d36595a4..813040a0e086a71930f6702f2b7cc87daf58f400 100644
+index 047a2a4..813040a 100644
 --- a/dist/storage/sqlite/storage.js
 +++ b/dist/storage/sqlite/storage.js
 @@ -1,4 +1,4 @@
@@ -1781,7 +1767,7 @@ index 047a2a4e88a1c9f9bc8b8b34fef411e8d36595a4..813040a0e086a71930f6702f2b7cc87d
  //# sourceMappingURL=storage.js.map
 \ No newline at end of file
 diff --git a/dist/tools/edit-diff.js b/dist/tools/edit-diff.js
-index b072c1c19ef4750b9e6a0048f0eae68fd8bc67b9..49138ae7d2915d95a0fa5a08865fb028ab1f93a9 100644
+index b072c1c..49138ae 100644
 --- a/dist/tools/edit-diff.js
 +++ b/dist/tools/edit-diff.js
 @@ -272,14 +272,60 @@ export function generateUnifiedPatch(path, oldContent, newContent, contextLines
@@ -1848,10 +1834,10 @@ index b072c1c19ef4750b9e6a0048f0eae68fd8bc67b9..49138ae7d2915d95a0fa5a08865fb028
      let firstChangedLine;
      for (let i = 0; i < parts.length; i++) {
 diff --git a/dist/types.d.ts b/dist/types.d.ts
-index d8435c749e3286e520395cb29405f36d8d92ef36..c709df1e960078dd7f2694eab177341d1e963d76 100644
+index f054c27..36fe53b 100644
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
-@@ -969,6 +969,8 @@ export interface Tx {
+@@ -970,6 +970,8 @@ export interface Tx {
      appendEntry(conversationId: ConversationId, value: EntryDraft): Promise<EntryRecord>;
      /** The token supplies `kind` and types `data`. */
      appendEntry<D extends JsonValue>(token: Entry<D>, conversationId: ConversationId, value: TypedEntryDraft<NoInfer<D>>): Promise<TypedEntry<D>>;

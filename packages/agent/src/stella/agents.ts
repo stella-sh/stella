@@ -1813,7 +1813,7 @@ export function stellaAgents(host: StellaAgentsHost) {
   type SwitchStore = {
     commit(change: (tx: Tx) => Promise<undefined>, context: Context): Promise<unknown>;
     snapshot: ToolExecutionApi["snapshot"];
-    conversation(id: ConversationId, context: Context): Promise<{ abort(context: Context): Promise<void> } | undefined>;
+    conversation(id: ConversationId, context: Context): Promise<Pick<ConversationHandle, "abort"> | undefined>;
   };
   const switchesInFlight = new Map<ConversationId, Promise<unknown>>();
   const switchSettled = async (agentConversationId: ConversationId): Promise<void> => {
