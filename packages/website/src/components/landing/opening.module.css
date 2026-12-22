@@ -20,11 +20,30 @@
   mask-image: linear-gradient(#0000, #000a 22%, #000 72%);
 }
 
-.sky::after {
+/* The same painting carried on past the hero: it fades in over the last rows
+   of the sky and thins out to nothing behind the next section. --sky is the
+   hero's share of the whole height; the glow's sizes are the hero's own. */
+.hero::after {
+  --sky: calc(1504 / 2304);
+  --glow: ellipse 55% calc(38% * var(--sky)) at 50% calc(74% * var(--sky)), #ffffffa8 25%, transparent;
   content: "";
   position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse 55% 38% at 50% 74%, #ffffffa8 25%, transparent);
+  inset: 0 0 auto;
+  z-index: -1;
+  height: calc(100% / var(--sky));
+  pointer-events: none;
+  background:
+    radial-gradient(var(--glow)),
+    url(/landing/daybreak-below.webp) bottom / 100% calc(100% - 100% * var(--sky) * 1344 / 1504) no-repeat;
+}
+
+@media (max-aspect-ratio: 1 / 1) {
+  .hero::after {
+    --sky: calc(1856 / 2656);
+    background:
+      radial-gradient(var(--glow)),
+      url(/landing/daybreak-below-small.webp) bottom / 100% calc(100% - 100% * var(--sky) * 1696 / 1856) no-repeat;
+  }
 }
 
 .sky img {
@@ -399,8 +418,8 @@
   :global(html:not([lang="en"])) .orbit {
     width: min(103vw, 61svh);
   }
-  .sky::after {
-    background: radial-gradient(ellipse 77% 30% at 50% 69%, #ffffffe0 4%, #ffffff4d 67%, transparent);
+  .hero::after {
+    --glow: ellipse 77% calc(30% * var(--sky)) at 50% calc(69% * var(--sky)), #ffffffe0 4%, #ffffff4d 67%, transparent;
   }
   .hero .cta :global(.button--quiet) {
     background: #ffffffcf;

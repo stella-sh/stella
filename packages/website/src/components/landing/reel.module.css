@@ -6,18 +6,6 @@
   contain-intrinsic-size: auto 1000px;
 }
 
-/* Pick up the last scanline of the orbit sky, then dissolve into the page. */
-.reel::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: 100svh;
-  z-index: -1;
-  transform: scaleY(-1);
-  background: url(/landing/daybreak.webp) center / 100% 100% no-repeat;
-  mask-image: linear-gradient(transparent 14%, #000 100%);
-}
-
 .title {
   position: relative;
   margin: 0 auto clamp(32px, 5svh, 72px);
@@ -71,7 +59,4 @@
 .viewer button { inset: 12px 12px auto auto; }
 @media (max-width: 640px) {
   .window { --hero-app-w: 420; --hero-app-h: 600; }
-}
-@media (max-aspect-ratio: 1/1) {
-  .reel::before { background-image: url(/landing/daybreak-small.webp); }
 }
