@@ -152,6 +152,14 @@ function BundleDocument({ filePath, bundle, id, title, drive, game, onReady }: P
     onReady(painted || failed);
   }, [painted, failed, onReady]);
 
+  // The person only sees that it couldn't load; the log says why. The native player isn't at fault, so Try again uses it.
+  const failedRef = useRef(false);
+  const refused = (reason: string) => {
+    if (!allowed()) return;
+    failedRef.current = true;
+    console.warn(`[${game ? "rune-game" : "html-view"}] ${bundle.path} couldn't load: ${reason}`);
+    fail(true);
+  };
   const serve = async (request: HtmlPageRequest | WebviewRequest) => {
     const respond = (body?: Uint8Array) => {
       // Only adapt verified JS for a sandboxed WebView. The native player gets the exact module bytes.
@@ -186,20 +194,21 @@ function BundleDocument({ filePath, bundle, id, title, drive, game, onReady }: P
         if (native) startup.current = { bytes, expiry: setTimeout(release, 30_000) };
         return respond(bytes);
       }
-    } catch {
+      refused("its bytes are not the ones it pins");
+    } catch (e: unknown) {
       // Never fall through to loading a different version or exposing the failing URL to the page.
+      refused(e instanceof Error ? e.message : String(e));
     }
-    if (allowed()) fail(true);
     return respond();
   };
   // Same line as a synced game's (HtmlViewFrame), so a bug report says why this one restarted in the WebView.
   const leaveNative = (reason: string) => {
-    if (!allowed()) return;
+    if (!allowed() || failedRef.current) return;
     console.info(`[${game ? "rune-game" : "html-view"}] ${bundle.path} opens in the WebView: ${reason}`);
     setPainted(false);
     setNative(false);
   };
-  if (failed) return <ViewFailed onRetry={() => { setPainted(false); fail(false); retry(attempt + 1); }} />;
+  if (failed) return <ViewFailed onRetry={() => { failedRef.current = false; setPainted(false); fail(false); retry(attempt + 1); }} />;
   if (native) {
     const Page = game ? "runegame" : "htmlpage";
     return (
