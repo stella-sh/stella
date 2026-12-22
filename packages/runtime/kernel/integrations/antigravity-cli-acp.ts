@@ -62,7 +62,7 @@ import {
   ANTIGRAVITY_MCP_TOKEN_ENV,
   createAntigravityProfile,
 } from "./antigravity-profile.js";
-import { clearAntigravityVerification, noteAntigravityVerification } from "./antigravity-verification.js";
+import { antigravityCouldNotReachGoogle, clearAntigravityVerification, noteAntigravityVerification } from "./antigravity-verification.js";
 import { antigravityForkConfig, forkAntigravitySession, removeAntigravityFork } from "./antigravity-session-fork.js";
 import { antigravityCommand, isAntigravityStandIn } from "./stand-in/antigravity-cli-launch.js";
 import { STAND_IN_LOG_PREFIX } from "@stella/contracts/stand-in";
@@ -131,13 +131,14 @@ const googleReason = (detail: string) => {
     .trim();
   return /[.!?]$|https?:\/\/\S+$/u.test(reason) ? reason : `${reason}.`;
 };
+const UNREACHABLE = "Gemini couldn't reach Google's servers. Check the connection, then send your message again.";
 const agyFailureForPeople = (detail: string) => {
   if (AGY_VERIFICATION_NEEDED.test(detail)) return "Google wants you to verify your account before Gemini can answer. Verify it in your browser, then send your message again.";
   if (AGY_LOCATION_REFUSED.test(detail)) return "Google doesn't offer Gemini through Antigravity for this account or location. Choose another model.";
   if (AGY_NO_MODELS.test(detail)) return "Google didn't give Gemini a model for this account. Send your message again, or choose another model.";
   // The account, its plan or the request: sending it again gets the same answer, so say what Google said.
   if (AGY_LASTING_FAILURE.test(detail)) return `Google refused this Gemini request for the signed-in account: ${googleReason(detail)}`;
-  if (AGY_NETWORK_FAILURE.test(detail)) return "Gemini couldn't reach Google's servers. Check the connection, then send your message again.";
+  if (AGY_NETWORK_FAILURE.test(detail)) return UNREACHABLE;
   return `Gemini stopped before finishing: ${googleReason(detail)}`;
 };
 export const ANTIGRAVITY_SIGN_IN_NEEDED =
@@ -1518,7 +1519,10 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
         const detail = undelivered ?? (error as Error).message;
         if (AGY_VERIFICATION_NEEDED.test(detail)) await noteAntigravityVerification(config.home(), cliHome(), sessionId);
         console.warn("[antigravity-cli] the turn failed", { model: wire, detail });
-        throw errorWith(ANTIGRAVITY_TURN_FAILED, agyFailureForPeople(detail));
+        const unreached = AGY_NO_MODELS.test(detail) && await antigravityCouldNotReachGoogle(cliHome());
+        // It keeps the failed model list for about a minute, so the next message starts it again.
+        if (unreached) kill(live, "Google couldn't be reached.");
+        throw errorWith(ANTIGRAVITY_TURN_FAILED, unreached ? UNREACHABLE : agyFailureForPeople(detail));
       }
       throw error;
     } finally {

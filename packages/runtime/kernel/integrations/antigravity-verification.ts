@@ -40,6 +40,19 @@ const logTail = async (home: string): Promise<string> => {
   }
 };
 
+// Without a connection the CLI can't load the account's models, and says only that the model is unknown.
+const UNREACHED =
+  /cloudcode-pa\.googleapis\.com[^\n]*(?:dial tcp|proxyconnect|connection (?:refused|reset)|no such host|network is unreachable|timeout|deadline exceeded|x509|\bEOF\b)/iu;
+
+/** Whether the CLI's own log says it couldn't reach Google. */
+export const antigravityCouldNotReachGoogle = async (home: string): Promise<boolean> => {
+  try {
+    return UNREACHED.test(await logTail(home));
+  } catch {
+    return false;
+  }
+};
+
 const recordFile = (home: string): string => path.join(home, "stella-verification.json");
 
 /** Keeps the page Google wants the account verified on, for the button in the chat. */
