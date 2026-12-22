@@ -28,10 +28,11 @@ const refused = (status: number) =>
         : 'Fireworks isn’t answering. Try again in a moment.',
   );
 
-const wire = ({ role, text, picture }: Message) => ({
+const wire = ({ role, text, picture, was }: Message) => ({
   role,
   content: picture
     ? [
+        ...(was ? [{ type: 'image_url', image_url: { url: was } }] : []),
         { type: 'image_url', image_url: { url: picture } },
         { type: 'text', text },
       ]

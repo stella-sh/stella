@@ -62,12 +62,12 @@ type Ahead = {
   taken: boolean;
 };
 
-/** How often each step was taken, and which was the last: "click Go (2 times), type Rose (1 time); last: type Rose". */
+/** How often each step was taken, and the latest in order: "click Go (2 times), type Rose (1 time); in order: click Go, click Go, type Rose". */
 const tally = (steps: string[]): string => {
   const times = new Map<string, number>();
   for (const step of steps) times.set(step, (times.get(step) ?? 0) + 1);
   const counts = [...times].slice(-12).map(([step, n]) => `${step} (${n} ${n === 1 ? 'time' : 'times'})`);
-  return steps.length ? `${counts.join(', ')}; last: ${steps.at(-1)}` : 'nothing';
+  return steps.length ? `${counts.join(', ')}; ${steps.length > 6 ? 'the latest, ' : ''}in order: ${steps.slice(-6).join(', ')}` : 'nothing';
 };
 type ListedWindow = ListWindowsPayload['windows'][number];
 
@@ -885,7 +885,7 @@ export function createLiveSession(options: LiveSessionOptions) {
     let been: Seen[] = [];
     let watching = null as { until: string; since: number } | null;
     /** The app may still be moving after the last action: what to make of it if it does, and how long to keep an eye on it. */
-    let unsettled = null as { weigh: (after: Seen) => void; until: number; again: number } | null;
+    let unsettled = null as { before: Seen; weigh: (after: Seen) => void; until: number; again: number } | null;
     /** What was done since they last spoke, for a long task to know how far it is. */
     let did: string[] = [];
     /** Places that had changed by the time of the press, in a row. */
@@ -1006,7 +1006,9 @@ export function createLiveSession(options: LiveSessionOptions) {
           emit({ status: state.status === 'acting' ? 'acting' : 'thinking' });
           view = await current();
           signal.throwIfAborted();
-          answer = brain!.answer(note, view.scene, view.shot?.picture, signal);
+          // A change of degree or of place in a row only shows next to how it was: one look alone had her press again.
+          const was = moving?.before.shot?.picture;
+          answer = brain!.answer(note, view.scene, view.shot?.picture, signal, was);
           sent('decide', view);
         }
         // She is already deciding on the first change she saw. If the app goes on changing, that decision is dropped for one on the newer look.
@@ -1303,6 +1305,11 @@ export function createLiveSession(options: LiveSessionOptions) {
       const weigh = (after: Seen) => {
       ({ tries, still, note } = kept);
       been = [...kept.been];
+      const done = lines
+        .filter((line) => !/^(?:title|say)\b/iu.test(line))
+        .map((line) => line.replace(/^picture\b.*/isu, 'picture (yours is in)').replace(/^(?:click|double|right) (\d+)$/u, (all, n: string) => (before.scene.controls[Number(n) - 1]?.label ? `${all.replace(` ${n}`, '')} "${before.scene.controls[Number(n) - 1]!.label}" (numbers may stand for other things now)` : all)))
+        .join('; ')
+        .slice(0, 400);
       const quiet = !circled && sameView(before, after);
       // Back where it was before: a menu opened and closed again is not a step forward.
       const back = !quiet && been.some((old) => sameView(old, after));
@@ -1314,18 +1321,13 @@ export function createLiveSession(options: LiveSessionOptions) {
         const last = lines.findLast((line) => /^(?:click|right) \d+/iu.test(line));
         const quietOne = last ? before.scene.controls[Number(/\d+/u.exec(last)![0]) - 1] : undefined;
         if (quietOne) deaf.add(nameFor(before.scene, quietOne));
-        note = [note, 'RESULT the app looks the same as before. A tool you just picked may be on without showing it: then use it. Otherwise that did nothing'].filter(Boolean).join('\n');
+        note = [note, `RESULT after ${done} the app looks the same as before, or nearly. Done so far since they spoke: ${soFar}. Compare how it was before with how it is now: a small change where you pressed, one digit even, means it worked and counts. A tool you just picked may be on without showing it: then use it. Otherwise that did nothing`].filter(Boolean).join('\n');
         if (still >= MAX_STILL) note += '. Tell them what is in the way.';
       } else {
         still = 0;
-        const done = lines
-          .filter((line) => !/^(?:title|say)\b/iu.test(line))
-          .map((line) => line.replace(/^picture\b.*/isu, 'picture (yours is in)').replace(/^(?:click|double|right) (\d+)$/u, (all, n: string) => (before.scene.controls[Number(n) - 1]?.label ? `${all.replace(` ${n}`, '')} "${before.scene.controls[Number(n) - 1]!.label}" (numbers may stand for other things now)` : all)))
-          .join('; ')
-          .slice(0, 400);
         note ||= back
           ? `RESULT after ${done} the app looks the way it did at an earlier step. Done so far since they spoke: ${soFar}. If they asked for going back and forth, count and go on; if not, that led nowhere: go another way. Their latest words: "${lastSaid.slice(-300)}".`
-          : `RESULT the screen changed after: ${done}. Done so far since they spoke: ${soFar}. Check in the picture that what they asked for really happened: if it did, only done; if it did not, do it another way or say what is in the way. Their latest words: "${lastSaid.slice(-300)}". If that is all those asked, done; anything from before them is over. Never do it again for the same request. Otherwise go on with the rest of it.`;
+          : `RESULT the screen changed after: ${done}. Done so far since they spoke: ${soFar}. Compare how it was before with how it is now: if what they asked for happened, only done; if it did not, do it another way or say what is in the way. Their latest words: "${lastSaid.slice(-300)}". If that is all those asked, done; anything from before them is over. Never do it again for the same request. Otherwise go on with the rest of it.`;
       }
       if (tries >= MAX_TRIES) note += '\nThat is several tries that got nowhere. Stop: ask them, saying in a few plain words what you were after and what you see instead. No more presses.';
       else if (tries >= 2) note += '\nThat got nowhere twice. Go about it in a different way now: another tool, a menu item, a key or a command.';
@@ -1335,7 +1337,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         if (state.reply) break;
         return stuck(lines);
       }
-      unsettled = { weigh, until, again: MAX_AGAIN };
+      unsettled = { before, weigh, until, again: MAX_AGAIN };
     }
     if (live()) {
       granted = new Set();
@@ -1348,9 +1350,11 @@ export function createLiveSession(options: LiveSessionOptions) {
    * She decides on that at once; the loop keeps looking meanwhile and starts over if the app moves on.
    */
   async function glimpse(before: Seen, typed: boolean): Promise<Seen> {
-    const started = performance.now();
+    let started = performance.now();
     let view = await see();
-    while (live() && !inbox.length && sameView(before, view) && performance.now() - started < (typed ? 90 : FIRST_CHANGE_MS)) {
+    // Until the press has landed, looking the same says nothing about it.
+    const landing = () => body().landing() && !!(started = performance.now());
+    while (live() && !inbox.length && sameView(before, view) && (landing() || performance.now() - started < (typed ? 90 : FIRST_CHANGE_MS))) {
       await delay(20, undefined, { signal: life.signal });
       view = await see();
     }

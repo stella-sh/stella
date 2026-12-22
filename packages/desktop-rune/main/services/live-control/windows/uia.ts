@@ -9,6 +9,8 @@ import { ask, call, create, out, readVariant, release, takeText, withNumbers, wi
  * Live control reads.
  */
 const CONNECTION_MS = 1_500;
+/** Now and then a read waits out the whole connection time and then comes back in one piece; asked again it takes 30 ms. */
+const QUICK_MS = 200;
 const TRANSACTION_MS = 4_000;
 
 const P = {
@@ -199,10 +201,29 @@ function readNode(element: Com, budget: Budget, row = false): SnapshotNode | nul
   };
 }
 
-export function readWindow(hwnd: number, limit: number, window: LiveRect | null, listed: Set<string>): SnapshotNode[] {
+/** Windows that take longer than that every time. */
+const slow = new Set<number>();
+function rootWithin(hwnd: number): Com {
   const { uia, request } = automation();
+  if (!slow.has(hwnd)) {
+    call(uia, 61, [F.u32], QUICK_MS);
+    const started = performance.now();
+    const root = ask(uia, 10, [F.ptr, F.ptr], hwnd, request);
+    call(uia, 61, [F.u32], CONNECTION_MS);
+    if (root && performance.now() - started < QUICK_MS) return root;
+    release(root);
+  }
+  const started = performance.now();
   const root = ask(uia, 10, [F.ptr, F.ptr], hwnd, request);
-  if (!root) return [];
+  const took = performance.now() - started;
+  if (took > QUICK_MS && took < CONNECTION_MS) slow.add(hwnd);
+  return root;
+}
+
+/** Null when the window would not say what is in it, which is not the same as there being nothing. */
+export function readWindow(hwnd: number, limit: number, window: LiveRect | null, listed: Set<string>): SnapshotNode[] | null {
+  const root = rootWithin(hwnd);
+  if (!root) return null;
   try {
     const node = readNode(root, { nodes: limit, window, listed });
     return node ? [node] : [];

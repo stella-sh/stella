@@ -129,7 +129,7 @@ async function answer(request: AgentRequest): Promise<unknown> {
       const over = popupsOver(window);
       // Some apps list an open menu under the window as well as in its own.
       const listed = new Set<string>();
-      const nodes = [...over.flatMap((hwnd) => readWindow(hwnd, 400, null, listed)), ...readWindow(window.hwnd, request.limit, window.frame, listed)];
+      const nodes = [...over.flatMap((hwnd) => readWindow(hwnd, 400, null, listed) ?? []), ...(readWindow(window.hwnd, request.limit, window.frame, listed) ?? [])];
       return { window, nodes, selected: window.active ? selection(window.pid) : null };
     }
     case 'picture': {
@@ -137,7 +137,10 @@ async function answer(request: AgentRequest): Promise<unknown> {
       if (!window) return null;
       const popups = popupsOver(window);
       const seen = new Set<string>();
-      const covered = privatePlaces([window.hwnd, ...popups].flatMap((hwnd) => readWindow(hwnd, 1400, null, seen)));
+      const read = [window.hwnd, ...popups].map((hwnd) => readWindow(hwnd, 1400, null, seen));
+      // What can't be read can't be covered, so there is no picture of it.
+      if (read.includes(null)) return null;
+      const covered = privatePlaces(read.flatMap((nodes) => nodes ?? []));
       const taken = photograph(window.hwnd, popups, PICTURE_EDGE, covered);
       if (!taken) return null;
       const jpeg = await new Bun.Image(Buffer.from(taken.file)).jpeg({ quality: 68 }).bytes();

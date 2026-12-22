@@ -16,6 +16,8 @@ export type Hands = {
   drag: (scene: Scene, places: Place[], ms: number) => Promise<void>;
   /** An action that failed after nobody was waiting for it any more. Told once. */
   failed: () => unknown;
+  /** A press is on its way that nobody waits for: the app may not have had it yet. */
+  landing: () => boolean;
 };
 
 /** The person's real pointer and keyboard, on whatever is in front. Each action keeps the signal it began with: a stop ends it partway. */
@@ -52,6 +54,7 @@ export function realHands(signal: () => AbortSignal): Hands {
       await dragThrough(places, ms, stop);
     },
     failed: () => null,
+    landing: () => false,
   };
 }
 
@@ -60,14 +63,18 @@ const PRESS_MS = 110;
 /** Actions addressed to one window through its helper: Windows, until its hands work the real pointer too. */
 export function windowHands(helper: () => LiveHelper): Hands {
   let late: unknown = null;
+  let landing = 0;
   /** They said stop: no other way of doing it is tried, and it isn't told as a failure. */
   const stopped = (error: unknown) => error instanceof LiveHelperError && error.code === 'stopped';
-  /** A press can hold its app for a third of a second while the button animates; it has landed long before. */
+  /** A press can hold its app for a third of a second while the button animates; it has mostly landed long before. */
   const press = async (done: Promise<unknown>) => {
     let landed = false;
-    void done.catch((error: unknown) => {
-      if (landed && !stopped(error)) late = error;
-    });
+    landing++;
+    void done
+      .catch((error: unknown) => {
+        if (landed && !stopped(error)) late = error;
+      })
+      .finally(() => landing--);
     await Promise.race([done, delay(PRESS_MS)]);
     landed = true;
   };
@@ -109,6 +116,7 @@ export function windowHands(helper: () => LiveHelper): Hands {
       late = null;
       return error;
     },
+    landing: () => landing > 0,
   };
   return hands;
 }

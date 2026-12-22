@@ -1,7 +1,7 @@
 import { readCommands, type Command } from './commands.js';
 import type { Scene } from './scene.js';
 
-export type Message = { role: 'system' | 'user' | 'assistant'; text: string; picture?: string };
+export type Message = { role: 'system' | 'user' | 'assistant'; text: string; picture?: string; /** How it looked before her last step. */ was?: string };
 /** A model call, as the text it streams. */
 export type Complete = (messages: Message[], signal: AbortSignal) => AsyncIterable<string>;
 export type Answer = AsyncIterable<{ line: string; command: Command; partial: boolean }>;
@@ -119,15 +119,15 @@ const HISTORY = 40;
 export function createBrain(complete: Complete) {
   let past: Message[] = [];
 
-  const messages = (note: string, scene: Scene | null, picture: string | undefined): Message[] => [
+  const messages = (note: string, scene: Scene | null, picture: string | undefined, was?: string): Message[] => [
     { role: 'system', text: PROMPT },
     ...past,
-    { role: 'user', text: scene ? `${note}\nSCREEN${picture ? '' : ' (no picture this time: go by this list)'}\n${scene.text}${picture ? '\n(Places in the picture: 0-1000 across it and 0-1000 down it, never pixels. Write every one as @x,y.)' : ''}` : note, picture },
+    { role: 'user', text: scene ? `${note}\nSCREEN${picture ? '' : ' (no picture this time: go by this list)'}\n${scene.text}${picture ? '\n(Places in the picture: 0-1000 across it and 0-1000 down it, never pixels. Write every one as @x,y.)' : ''}${picture && was ? '\n(Two pictures: the first is how it was before your last step, the second is how it is now. Compare them to see what your step did. Places are in the second.)' : ''}` : note, picture, was: picture && was },
   ];
 
   return {
-    answer(note: string, scene: Scene | null, picture: string | undefined, signal: AbortSignal): Answer {
-      return readCommands(complete(messages(note, scene, picture), signal));
+    answer(note: string, scene: Scene | null, picture: string | undefined, signal: AbortSignal, was?: string): Answer {
+      return readCommands(complete(messages(note, scene, picture, was), signal));
     },
     /** What was said and done, without the screen it was said about. */
     remember(note: string, answer: string) {
