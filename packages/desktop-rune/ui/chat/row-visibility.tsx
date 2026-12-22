@@ -83,8 +83,6 @@ const DEFAULT_COLUMN_WIDTH_STORE: ColumnWidthStore = {
 export const ChatRowVisibilityContext = createContext<RowVisibilityStore | null>(null);
 export const ChatRowIdContext = createContext<string | null>(null);
 export const ChatRowLastContext = createContext(false);
-/** Whether the newest message the person sent came from another of their devices: they are reading there, not here. */
-export const ChatAskedElsewhereContext = createContext(false);
 export const ChatColumnWidthContext = createContext<ColumnWidthStore>(DEFAULT_COLUMN_WIDTH_STORE);
 
 export type RowHydrationStore = {

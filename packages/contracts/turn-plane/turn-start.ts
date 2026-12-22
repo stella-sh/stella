@@ -24,8 +24,6 @@ export type CloudTurnSource =
   | "slack";
 
 export const CLIENT_MSG_ID_PATTERN = /^[A-Za-z0-9._:-]{8,64}$/;
-/** A message the server handed to this computer (owner-gate.ts names its dispatches `dsp:…`): it was sent on another device. */
-export const isDispatchedMessageId = (id: string): boolean => id.startsWith("dsp:");
 export const CONVERSATION_ID_PATTERN = /^[A-Za-z0-9._-]{8,128}$/;
 export const TURN_PROMPT_MAX_CHARS = 8_000;
 export const TURN_ATTACHMENTS_MAX = 4;

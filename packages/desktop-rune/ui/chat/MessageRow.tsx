@@ -69,7 +69,7 @@ import { getDisplayPayloadTitleText } from "@stella/contracts/desktop/display-pa
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
 import { previewCard, pillColors } from "./surfaces";
 import { useBubblePop } from "./bubble-pop";
-import { ChatAskedElsewhereContext, ChatColumnWidthContext, ChatRowLastContext } from "./row-visibility";
+import { ChatColumnWidthContext, ChatRowLastContext } from "./row-visibility";
 
 const REACTION_SHADOW = fixed.shade(0.12);
 
@@ -756,12 +756,11 @@ export const AssistantMessageRow = memo(
     const [blankText, setBlankText] = useState<string | null>(null);
     const reportsFailures = last && Date.now() - (row.timestampMs ?? 0) < INLINE_VIEW_REPORT_WINDOW_MS && reportsInlineViewFailures(conversationId ?? null);
     const failureKey = row.sourceMessageId ?? row.id;
-    const askedElsewhere = useContext(ChatAskedElsewhereContext);
     const onBlockFailed = useCallback(
       (block: Parameters<typeof reportInlineViewFailure>[1]) => {
-        if (reportsFailures) reportInlineViewFailure(failureKey, block, askedElsewhere);
+        if (reportsFailures) reportInlineViewFailure(failureKey, block);
       },
-      [reportsFailures, failureKey, askedElsewhere],
+      [reportsFailures, failureKey],
     );
     const hasBody = !row.reminder && bodyText.trim().length > 0 && blankText !== bodyText;
     const blocks = useMemo(() => hasBody && hasInlineBlocks(bodyText), [hasBody, bodyText]);

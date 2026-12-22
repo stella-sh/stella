@@ -21,10 +21,9 @@ let recent: number[] = [];
  * A block in Stella's latest reply that compiled but failed when it drew (an undefined name, a bad value): the chat left
  * it out, so its error goes back to Stella as a hidden message for her to send it fixed. The reply guard already sent
  * back what it can see before the answer stood, so this reports only the rest, once per block, and at most twice in ten
- * minutes so a fix that fails too never loops. It speaks for this computer only: with `readElsewhere` (the person asked
- * from another device) the note says so, and that the same block may be showing there.
+ * minutes so a fix that fails too never loops.
  */
-export function reportInlineViewFailure(messageKey: string, block: { index: number; title: string; source: string; jsx?: string; problem: { phase: string; message: string } }, readElsewhere = false): void {
+export function reportInlineViewFailure(messageKey: string, block: { index: number; title: string; source: string; jsx?: string; problem: { phase: string; message: string } }): void {
   if (replyGuardSeesProblem(block.problem, block.source)) return;
   const key = `${messageKey}:${block.index}`;
   if (reported.has(key)) return;
@@ -35,7 +34,7 @@ export function reportInlineViewFailure(messageKey: string, block: { index: numb
   recent.push(now);
   const failed = `it failed when it drew (${block.problem.phase}): ${block.problem.message}`;
   const detail: StellaSendMessageDetail = {
-    text: block.jsx ? drawnPartsFixNote({ broken: [{ jsx: block.jsx, problems: [failed] }], leaked: [], readElsewhere }) : inlineViewFixNote([{ title: block.title, problems: [failed] }], readElsewhere),
+    text: block.jsx ? drawnPartsFixNote({ broken: [{ jsx: block.jsx, problems: [failed] }], leaked: [] }) : inlineViewFixNote([{ title: block.title, problems: [failed] }]),
     uiVisibility: "hidden",
     triggerKind: "inline-view-error",
   };
