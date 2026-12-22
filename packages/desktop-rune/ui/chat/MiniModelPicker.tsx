@@ -6,7 +6,7 @@ import { useAuthState } from "@/global/auth/BackendAuthProvider";
 import { useBackendValue } from "@/platform/backend/use-backend-view";
 import { useStellaModelsSignIn } from "@/global/auth/hooks/use-stella-models-sign-in";
 import { saveModelSelection } from "@/global/settings/lib/save-model-selection";
-import { openModelPicker } from "@/features/workspace-display/default-tabs";
+import { openModelPickerAt } from "@/global/billing/byok-action";
 import { useModelCatalog } from "@/global/settings/hooks/use-model-catalog";
 import { getStellaResolvedModelName } from "@/global/settings/lib/model-catalog";
 import { buildModelDefaultsMap, buildResolvedModelDefaultsMap, getConfigurableAgents, getLocalModelDefaults, getModelPickerDisplayLabel, normalizeModelOverrides } from "@/global/settings/lib/model-defaults";
@@ -317,7 +317,7 @@ function MiniModelPickerPopoverBody({
 
   const handleOpenFullPicker = useCallback(() => {
     onClose();
-    openModelPicker();
+    openModelPickerAt();
   }, [onClose]);
 
   const reasoningDisabled = !preferences || pending;
