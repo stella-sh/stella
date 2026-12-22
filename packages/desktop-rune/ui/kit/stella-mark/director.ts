@@ -27,7 +27,7 @@ export class MarkDirector {
 
   constructor(cfg: MarkConfig, state: StellaCharacterState, shape: StellaCharacterShape, paused: boolean, reduced: boolean) {
     this.cfg = cfg;
-    this.stepMs = 1000 / fpsFor(cfg.size);
+    this.stepMs = 1000 / fpsFor(cfg.size, cfg.maxFps);
     this.reduced = reduced;
     this.paused = paused;
     if (paused) this.pausedAt = performance.now();

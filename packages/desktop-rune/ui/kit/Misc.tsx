@@ -1,6 +1,7 @@
 import { Activity, createContext, useContext, useMemo, type ReactNode } from "react";
 import { sampleWorkingDots, WORKING_DOTS_CYCLE_MS, WORKING_DOTS_STAGGER, workingDotsReducedOpacity } from "@stella/contracts/working-dots-bounce";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
+import { useWindowFocus } from "@/shared/hooks/use-window-focus";
 import { useReducedMotion } from "@/shared/lib/interface-preferences";
 import { derive, font, fontSize, look, mix, mixOklch, radius, useTokens } from "../theme";
 import { Button } from "./Button";
@@ -250,8 +251,9 @@ export function MotifIllustration({
   const shown = useRetainedSurfaceActive();
   const covered = useSurfaceCovered();
   const windowVisible = useDocumentVisible();
+  const windowFocused = useWindowFocus();
   const reducedMotion = useReducedMotion();
-  const animate = live && shown && !covered && windowVisible && !reducedMotion;
+  const animate = live && shown && !covered && windowVisible && windowFocused && !reducedMotion;
   const compact = size === "compact";
   const art = compact ? 96 : 140;
   const mark = Math.round((compact ? 38 : 54) * (MARK_SCALE[motif] ?? 1));

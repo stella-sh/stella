@@ -2,6 +2,7 @@ import { steadyNow } from "@stella/contracts/server-clock";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMinimumVisibleValue } from "@/shared/hooks/use-minimum-visible-value";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
+import { useWindowFocus } from "@/shared/hooks/use-window-focus";
 import { StellaCharacter } from "../kit/StellaCharacter";
 import {
   getWorkingIndicatorCharacterState,
@@ -81,6 +82,7 @@ export function WorkingIndicator({
   const t = useTokens();
   const tr = useT();
   const windowVisible = useDocumentVisible();
+  const windowFocused = useWindowFocus();
   // Moves the whole time it is up: a mark that stops while the turn runs reads as a hang. Only leaving and a hidden window rest it.
   const moving = animationActive && windowVisible;
   const waiting = !toolName && !compacting ? waitingOn : undefined;
@@ -167,13 +169,13 @@ export function WorkingIndicator({
       minW={0}
     >
       <box w={INDICATOR_MARK_SIZE_PX} h={surface.line} center shrink={false}>
-        <StellaCharacter size={INDICATOR_MARK_SIZE_PX} state={held.characterState} eyeColor={t.c.background} paused={!moving} />
+        <StellaCharacter size={INDICATOR_MARK_SIZE_PX} state={held.characterState} eyeColor={t.c.background} live maxFps={windowFocused ? undefined : 12} paused={!moving} />
       </box>
       {dotsOnly ? null : (
         <SwapText
           text={label}
           look={{ ...surface.text, weight: 500 }}
-          active={moving}
+          active={moving && windowFocused}
           animateInitial={false}
           shimmerGroup={CHAT_ACTIVITY_SHIMMER_GROUP}
           shimmerPriority={100}

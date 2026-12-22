@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
+import { useWindowFocus } from "@/shared/hooks/use-window-focus";
 import { useT } from "@/shared/i18n";
+import { isActivity } from "./typing";
 import { useInterfacePreferences } from "@/shared/lib/interface-preferences";
 import { prefersReducedMotion } from "@/shared/lib/device-perf";
 import { Surface } from "../../looks/seams";
@@ -37,13 +40,43 @@ export type DemoScript = {
  * Plays `run` each time `key` changes (a new scene, or the same one again); under reduced motion it calls `rest`
  * instead, so the demo shows its still last frame. Leaving or changing scene stops every pending step.
  */
+const DEMO_IDLE_REST_MS = 20_000;
+
 export function useDemoLoop(key: string, reduced: boolean, run: (script: DemoScript) => Promise<void>, rest: () => void) {
+  const windowVisible = useDocumentVisible();
+  const windowFocused = useWindowFocus();
+  const [idle, setIdle] = useState(false);
+
+  // Stop autoplaying after 20s with no user input (matching Rune's idle loop landing) so an open tip dialog
+  // never keeps committing React updates forever when the user steps away.
+  useEffect(() => {
+    if (reduced || !windowVisible || !windowFocused) {
+      setIdle(false);
+      return;
+    }
+    setIdle(false);
+    let timer = setTimeout(() => setIdle(true), DEMO_IDLE_REST_MS);
+    const bump = () => {
+      clearTimeout(timer);
+      setIdle(false);
+      timer = setTimeout(() => setIdle(true), DEMO_IDLE_REST_MS);
+    };
+    const stopListening = globalThis.stella?.on?.("ev", (event) => {
+      if (isActivity(event) || event.e === "scroll") bump();
+    });
+    return () => {
+      clearTimeout(timer);
+      stopListening?.();
+    };
+  }, [reduced, windowVisible, windowFocused]);
+
+  const paused = reduced || !windowVisible || !windowFocused || idle;
   const runRef = useRef(run);
   const restRef = useRef(rest);
   runRef.current = run;
   restRef.current = rest;
   useEffect(() => {
-    if (reduced) {
+    if (paused) {
       restRef.current();
       return;
     }
@@ -69,7 +102,7 @@ export function useDemoLoop(key: string, reduced: boolean, run: (script: DemoScr
       live = false;
       for (const timer of timers) clearTimeout(timer);
     };
-  }, [key, reduced]);
+  }, [key, paused]);
 }
 
 /** The demo's window onto a chat: the chat's background, content settling to the bottom over the composer. */

@@ -72,6 +72,8 @@ export type MarkConfig = {
   eye: string;
   glow: boolean;
   dpr: number;
+  live?: boolean;
+  maxFps?: number;
 };
 
 export type EyeMotion =
@@ -115,7 +117,9 @@ function sheetFps(size: number, uniqueSpanMs: number, maxSidePx = 2400): number 
   return 30;
 }
 
-export const fpsFor = (size: number) => sheetFps(size, TRANSITION_MS);
+const capFps = (fps: number, max?: number) => (max && max > 0 ? Math.min(fps, max) : fps);
+
+export const fpsFor = (size: number, maxFps?: number) => capFps(sheetFps(size, TRANSITION_MS), maxFps);
 
 function activeSpanMs(a: Activity): number {
   switch (a) {
@@ -137,11 +141,11 @@ function activeSpanMs(a: Activity): number {
   }
 }
 
-const steadyFps = (size: number, a: Activity | null) => (a ? sheetFps(size, activeSpanMs(a)) : 30);
+const steadyFps = (size: number, a: Activity | null, maxFps?: number) => capFps(a ? sheetFps(size, activeSpanMs(a)) : 30, maxFps);
 
 type Ctx = Omit<MarkConfig, "ink"> & { u: number; stepMs: number; ink: Ink; inkName: "aurora" | "vivid"; defs: string; baseDefs: (shape: StellaCharacterShape) => string; essential?: boolean };
 
-function ctxOf(cfg: MarkConfig, fps = fpsFor(cfg.size)): Ctx {
+function ctxOf(cfg: MarkConfig, fps = fpsFor(cfg.size, cfg.maxFps)): Ctx {
   const stops = INKS[cfg.ink] ?? INKS.aurora;
   const ink: Ink = { stops, eye: cfg.eye };
   const u = cfg.size / VIEW_SPAN;
@@ -150,7 +154,7 @@ function ctxOf(cfg: MarkConfig, fps = fpsFor(cfg.size)): Ctx {
     ...cfg,
     inkName: cfg.ink,
     u,
-    stepMs: 1000 / fps,
+    stepMs: 1000 / capFps(fps, cfg.maxFps),
     ink,
     defs,
     baseDefs: (shape) => defsSvg(ink, (SHAPES[shape] ?? SHAPES.star).path),
@@ -206,7 +210,7 @@ function flip(
     const y = o ? -p.y + snapPx(o.dy, c.dpr) : -p.y;
     return { x, y };
   });
-  const loop = steppedLoop(poses, c.stepMs, { repeat, essential: c.essential ?? true, live: repeat });
+  const loop = steppedLoop(poses, c.stepMs, { repeat, essential: c.essential ?? true, live: Boolean(c.live) && repeat });
   if (!loop && unique.length === 1 && Math.abs(poses[0]!.x ?? 0) < 1e-4 && Math.abs(poses[0]!.y ?? 0) < 1e-4) {
     return { kind: "image", key, ...place, svg: singleSvg(unique[0]!, crop, defs) };
   }
@@ -217,10 +221,10 @@ const STRIPS = new Map<string, Drawing>();
 
 export function transitionLayers(cfg: MarkConfig, sim: MarkSim, epoch: number): MarkNode[] {
   const s = sim.rebased();
-  const id = `${cfg.size}|${cfg.ink}|${cfg.eye}|${cfg.glow ? 1 : 0}|${cfg.dpr}|${s.signature()}`;
+  const id = `${cfg.size}|${cfg.ink}|${cfg.eye}|${cfg.glow ? 1 : 0}|${cfg.dpr}|${cfg.live ? 1 : 0}|${cfg.maxFps ?? 0}|${s.signature()}`;
   let strip = STRIPS.get(id);
   if (!strip) {
-    const c = ctxOf(cfg, fpsFor(cfg.size));
+    const c = ctxOf(cfg, fpsFor(cfg.size, cfg.maxFps));
     const n = steps(c, TRANSITION_MS) + 1;
     const baseRing = (SHAPES[s.shapeName] ?? SHAPES.star).ring;
     const bDefs = c.baseDefs(s.shapeName);
@@ -284,7 +288,7 @@ const EYE_LOOPS = new Map<string, MarkNode | null>();
 export function eyeLoop(cfg: MarkConfig, state: StellaCharacterState, shape: StellaCharacterShape, activity: Activity | null, motion: EyeMotion): MarkNode | null {
   if (activity === "dots" || activity === "standby") return null;
   const clock = motion.kind === "none" ? 0 : Math.round(motion.clock);
-  const cacheKey = `${cfg.size}|${cfg.ink}|${cfg.eye}|${cfg.dpr}|${state}|${shape}|${activity ?? ""}|${motion.kind}|${clock}`;
+  const cacheKey = `${cfg.size}|${cfg.ink}|${cfg.eye}|${cfg.dpr}|${cfg.live ? 1 : 0}|${cfg.maxFps ?? 0}|${state}|${shape}|${activity ?? ""}|${motion.kind}|${clock}`;
   if (EYE_LOOPS.has(cacheKey)) return EYE_LOOPS.get(cacheKey)!;
   const node = buildEyeLoop(cfg, state, shape, activity, motion, clock);
   EYE_LOOPS.set(cacheKey, node);
@@ -293,15 +297,17 @@ export function eyeLoop(cfg: MarkConfig, state: StellaCharacterState, shape: Ste
 }
 
 function buildEyeLoop(cfg: MarkConfig, state: StellaCharacterState, shape: StellaCharacterShape, activity: Activity | null, motion: EyeMotion, clock: number): MarkNode | null {
-  const bodyFps = steadyFps(cfg.size, activity);
-  const baseFps =
+  const bodyFps = steadyFps(cfg.size, activity, cfg.maxFps);
+  const baseFps = capFps(
     motion.kind === "none"
       ? bodyFps === 40
         ? 40
         : 60
       : motion.kind === "idle" || motion.kind === "progress"
         ? 30
-        : bodyFps;
+        : bodyFps,
+    cfg.maxFps,
+  );
   const c = { ...ctxOf(cfg, baseFps), essential: activity !== null };
   const bScale = bodyScale(activity);
   const periodMs = motionPeriodMs(motion);
@@ -489,7 +495,7 @@ export function burstLayer(cfg: MarkConfig, count: number, epoch: number): { nod
 }
 
 function glowFlip(c: Ctx, key: string, periodMs: number, clock: number, baseScale: number, opacity: number): MarkNode {
-  const glowFps = Math.abs(c.stepMs - 25) < 1e-3 ? 20 : 30;
+  const glowFps = capFps(Math.abs(c.stepMs - 25) < 1e-3 ? 20 : 30, c.maxFps);
   const gCtx = { ...c, stepMs: 1000 / glowFps };
   const n = steps(gCtx, periodMs);
   const grain = 0.5 / c.dpr / Math.max(1, (c.size / 2) * baseScale);
@@ -511,7 +517,7 @@ function glowFlip(c: Ctx, key: string, periodMs: number, clock: number, baseScal
 const STEADY = new Map<string, MarkScene["layers"]>();
 
 export function steadyLayers(cfg: MarkConfig, state: StellaCharacterState, shape: StellaCharacterShape, activityClock: number, ambientClock: number): MarkScene["layers"] {
-  const key = `${cfg.size}|${cfg.ink}|${cfg.eye}|${cfg.glow ? 1 : 0}|${cfg.dpr}|${state}|${shape}|${Math.round(activityClock)}|${Math.round(ambientClock)}`;
+  const key = `${cfg.size}|${cfg.ink}|${cfg.eye}|${cfg.glow ? 1 : 0}|${cfg.dpr}|${cfg.live ? 1 : 0}|${cfg.maxFps ?? 0}|${state}|${shape}|${Math.round(activityClock)}|${Math.round(ambientClock)}`;
   const hit = STEADY.get(key);
   if (hit) return hit;
   const layers = buildSteady(cfg, state, shape, activityClock, ambientClock);
@@ -522,7 +528,7 @@ export function steadyLayers(cfg: MarkConfig, state: StellaCharacterState, shape
 
 function buildSteady(cfg: MarkConfig, state: StellaCharacterState, shape: StellaCharacterShape, activityClock: number, ambientClock: number): MarkScene["layers"] {
   const a = ACTIVITY_OF[state] ?? null;
-  const fps = steadyFps(cfg.size, a);
+  const fps = steadyFps(cfg.size, a, cfg.maxFps);
   const c = { ...ctxOf(cfg, fps), essential: a !== null };
   const id = `${state}-${shape}-${Math.round(activityClock)}-${Math.round(ambientClock)}`;
   const layers: MarkNode[] = [];

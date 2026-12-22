@@ -14,6 +14,8 @@ export type StellaCharacterProps = {
   eyeColor?: string;
   glow?: boolean;
   paused?: boolean;
+  live?: boolean;
+  maxFps?: number;
   /** Show a still of the mark on its first frame, until its animated drawings are in. */
   stillFirst?: boolean;
   followPointer?: boolean;
@@ -150,21 +152,21 @@ function useDrawnSwap(scene: MarkScene, first: (() => MarkScene) | null): ReactN
   return out;
 }
 
-export const StellaCharacter = memo(function StellaCharacter({ size, state = "idle", shape = "star", ink = "aurora", eyeColor, glow = false, paused = false, stillFirst = false, handleRef }: StellaCharacterProps) {
+export const StellaCharacter = memo(function StellaCharacter({ size, state = "idle", shape = "star", ink = "aurora", eyeColor, glow = false, paused = false, live = false, maxFps, stillFirst = false, handleRef }: StellaCharacterProps) {
   const t = useTokens();
   const px = size ?? 22;
   const eye = resolveVar(eyeColor ?? "var(--stella-mark-bg, #101014)", t.vars);
   const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
   const reduced = useInterfacePreferences().reduceMotion === "on";
-  const key = `${px}|${ink}|${glow}|${eye}|${dpr}|${reduced}`;
+  const key = `${px}|${ink}|${glow}|${eye}|${dpr}|${reduced}|${live ? 1 : 0}|${maxFps ?? 0}`;
   const [, bump] = useReducer((n: number) => n + 1, 0);
-  const live = useRef<{ key: string; director: MarkDirector } | null>(null);
+  const dirRef = useRef<{ key: string; director: MarkDirector } | null>(null);
   const wanted = useRef({ state, shape, paused });
   wanted.current = { state, shape, paused };
-  if (!live.current || live.current.key !== key) {
-    live.current = { key, director: new MarkDirector({ size: px, ink, eye, glow, dpr }, state, shape, paused, reduced) };
+  if (!dirRef.current || dirRef.current.key !== key) {
+    dirRef.current = { key, director: new MarkDirector({ size: px, ink, eye, glow, dpr, live, maxFps }, state, shape, paused, reduced) };
   }
-  const director = live.current.director;
+  const director = dirRef.current.director;
 
   useLayoutEffect(() => {
     director.start(bump);
