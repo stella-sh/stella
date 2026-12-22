@@ -56,7 +56,15 @@ document.body.scrollBy(n.left+x*n.width-e.clientX,n.top+y*n.height-e.clientY)};
 </script></body></html>`;
 };
 
-export function LargeImageView({ file, image, label }: { file: DisplayFileBlob; image: LargeImage; label: string }) {
+type LargeImageProps = { file: DisplayFileBlob; image: LargeImage; label: string };
+
+/** A new page per file and theme, each with its own id: the engine opens none for a new element with an old one's id and place. */
+export function LargeImageView(props: LargeImageProps) {
+  const { dark } = useTokens();
+  return <LargeImagePage key={`${props.file.url}${dark ? " dark" : ""}`} {...props} />;
+}
+
+function LargeImagePage({ file, image, label }: LargeImageProps) {
   const tokens = useTokens();
   const viewId = `large-image-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const page = useRef({ file, image, tokens });
@@ -75,7 +83,6 @@ export function LargeImageView({ file, image, label }: { file: DisplayFileBlob; 
   }, []);
   return (
     <webview
-      key={`${file.url}${tokens.dark ? " dark" : ""}`}
       id={viewId}
       grow={1}
       minH={0}

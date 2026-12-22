@@ -3,7 +3,7 @@ import { uiState } from "@/platform/ui-state";
 import { translateNow } from "@/shared/i18n";
 import { getFileEntryById } from "./files-index";
 import { displayTabs } from "./tab-store";
-import { fileViewer } from "./file-viewer-store";
+import { fileViewer, isExclusiveStageSection } from "./file-viewer-store";
 import type { DisplayTab, DisplayTabKind } from "./types";
 
 export const SIDEBAR_SECTIONS = [
@@ -297,6 +297,9 @@ export const sidebarSections = {
       this.openDocument(kind, loc);
       return;
     }
+
+    // An open file would lie over these pages and hide part of them.
+    if (isExclusiveStageSection(kind)) fileViewer.close();
 
     if (loc !== null || isSingletonTab(kind, loc)) {
       const existing = snapshot.tabs.find(

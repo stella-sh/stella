@@ -1359,7 +1359,7 @@ function Viewers({ hiddenForExclusiveTab }: { hiddenForExclusiveTab: boolean }) 
 
   return (
     <>
-        {hasDocked ? <DockedViewer item={item} carried={carried} bodies={dockedBodies} /> : null}
+        {hasDocked ? <DockedViewer item={dockedVisible ? item : null} carried={carried} bodies={dockedBodies} /> : null}
         {detached.map(({ name, fileId: id }) => {
           const shown = tabById.get(id);
           const winBodies = detachedBodiesByName.get(name);
