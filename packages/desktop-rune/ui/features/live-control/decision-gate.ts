@@ -63,6 +63,7 @@ const RECENT_KEPT = 3;
 const ASIDE_LASTS_MS = 3_000;
 const PLAIN_STOP = /^(?:(?:ok|okay|no|wait|please) )*stop(?: it| now| please| stop)*$/u;
 const PLAIN_STOP_QUIET_MS = 200;
+const STILL_TALKING_MS = 500;
 
 export const sameWords = (text: string): string =>
   text
@@ -117,7 +118,8 @@ export function createDecisionGate(
   const close = (as: TurnReading, text: string): "done" => {
     reading = as;
     if (text.trim()) trace?.("decided", { as, text: text.trim() });
-    if (as === "act") recent = [...recent, { said: text.trim(), reply: null }].slice(-RECENT_KEPT);
+    // Everything handed over, sure or not: the next words may go on from it.
+    if ((as === "act" || as === "unsure") && text.trim()) recent = [...recent, { said: text.trim(), reply: null }].slice(-RECENT_KEPT);
     if (as === "aside") lastAside = { text: text.trim(), at: Date.now() };
     turn += 1;
     verdict = null;
@@ -146,7 +148,9 @@ export function createDecisionGate(
       const caughtUp = signal.caughtUp !== false;
       if (caughtUp && tuning.actAfter.some((step) => known.act >= step.sure && quietMs >= step.quietMs)) return close("act", partial);
       if (known.aside >= tuning.asideSure && quietMs >= tuning.asideQuietMs) return close("aside", partial);
-      if (quietMs >= tuning.giveUpQuietMs) return close("unsure", partial);
+      // Mid-sentence and the voice still there: the words are only running late. A fan sounds the same, so not for long.
+      const late = known.wait >= 0.5 && (signal.soundQuietMs ?? quietMs) < STILL_TALKING_MS;
+      if (quietMs >= tuning.giveUpQuietMs * (late ? 2 : 1)) return close("unsure", partial);
       return known.act >= tuning.soonSure || (quietMs >= tuning.soonQuietMs && known.aside < tuning.asideSure) ? "soon" : "more";
     },
     sure: (partial) => verdict?.key === sameWords(partial) && verdict.value.act >= SURE,

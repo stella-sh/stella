@@ -11,7 +11,7 @@ import { LiveHelperError, openHelper, type LiveHelper } from './helper.js';
 import type { LiveTrace } from './trace.js';
 import { WIPE, agrees, asksToClear, gaveWord, keepsSecrets, kindOf, needsWord, offLimits, repeats } from './risk.js';
 import { addPopup, readScene, type Control, type Scene } from './scene.js';
-import { openSight, sameShot, type ScreenWindow, type Shot, type Sight, type Under } from './sight.js';
+import { openSight, samePlace, sameShot, type ScreenWindow, type Shot, type Sight, type Under } from './sight.js';
 
 export type LiveSessionOptions = {
   changed: (state: LiveState) => void;
@@ -422,8 +422,15 @@ export function createLiveSession(options: LiveSessionOptions) {
   /** What a press was aimed at is not there any more. */
   const GONE = 'gone';
   /** Compares the spot with the still she decided on, the instant before the press. */
-  async function sameSpot({ shot }: Seen, at: { x: number; y: number }, control: Control | null, pointer: LiveState['cursor']): Promise<boolean> {
-    if (!MAC || !shot || !sight) return true;
+  async function sameSpot({ scene, shot }: Seen, at: { x: number; y: number }, control: Control | null, pointer: LiveState['cursor']): Promise<boolean> {
+    if (!shot) return true;
+    if (!MAC) {
+      // A control is pressed by what it is, wherever it went. A place picked by eye is only right while the picture is.
+      if (control || !lens?.alive()) return true;
+      const now = await lens.picture!(scene.snapshot.pid).catch(() => undefined);
+      return !now || samePlace(shot, now, { x: at.x - 32, y: at.y - 16, width: 64, height: 32 });
+    }
+    if (!sight) return true;
     // Her own pointer was resting there in the still.
     if (pointer && Math.hypot(pointer.x - at.x, pointer.y - at.y) < 48) return true;
     const width = Math.min(120, control?.frame.width ?? 64);
@@ -898,7 +905,11 @@ export function createLiveSession(options: LiveSessionOptions) {
           // A place in the picture is only good until something changes: after a press she looks again first.
           const byEye = 'at' in command && command.at !== null && typeof command.at === 'object' && 'seen' in command.at && !draws;
           // Bare places one after another are points on a canvas, not things to find.
-          if (byEye && pressed && 'at' in command && command.at !== null && typeof command.at === 'object' && 'seen' in command.at && command.at.seen) break;
+          if (byEye && pressed && 'at' in command && command.at !== null && typeof command.at === 'object' && 'seen' in command.at && command.at.seen) {
+            // Not done, so it isn't told as done: the next look decides on it again.
+            lines.pop();
+            break;
+          }
           pressed ||= /^(?:click|double|right|drag)$/u.test(command.verb);
           typed = command.verb === 'type';
           // Return or Escape before the first stroke would only put the tool away again.
@@ -926,6 +937,7 @@ export function createLiveSession(options: LiveSessionOptions) {
           if (problem === GONE && gone < 3) {
             gone++;
             stale = true;
+            lines.pop();
             options.trace?.({ what: 'target changed', line });
             break;
           }

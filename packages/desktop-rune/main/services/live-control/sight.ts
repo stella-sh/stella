@@ -99,6 +99,18 @@ export function openSight() {
 
 /** A button lighting up under the pointer changes less than this; another thing in its place changes more. */
 const MOVED = 16;
+/** The same for a new picture of the same window (Windows). */
+export function samePlace(shot: Shot, now: Pick<Shot, 'tiles' | 'across'>, around: LiveRect): boolean {
+  if (now.across !== shot.across || now.tiles.length !== shot.tiles.length) return false;
+  const size = shot.area.width / shot.across;
+  const down = Math.floor(shot.tiles.length / shot.across);
+  const from = { x: Math.max(0, Math.floor((around.x - shot.area.x) / size)), y: Math.max(0, Math.floor((around.y - shot.area.y) / size)) };
+  const to = { x: Math.min(shot.across, Math.ceil((around.x + around.width - shot.area.x) / size)), y: Math.min(down, Math.ceil((around.y + around.height - shot.area.y) / size)) };
+  let changed = 0;
+  for (let y = from.y; y < to.y; y++) for (let x = from.x; x < to.x; x++) if (Math.abs(now.tiles[y * shot.across + x]! - shot.tiles[y * shot.across + x]!) > MOVED) changed++;
+  return changed <= Math.max(1, (to.x - from.x) * (to.y - from.y) * 0.2);
+}
+
 const NEAR = 6;
 /** A caret blinking touches up to three squares. */
 const MOST = 3;
