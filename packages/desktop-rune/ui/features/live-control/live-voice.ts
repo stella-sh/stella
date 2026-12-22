@@ -1,4 +1,4 @@
-import { DictationSession } from "@/features/dictation/services/dictation-session";
+import { DictationSession, type LocalWords } from "@/features/dictation/services/dictation-session";
 import { cachedDictationRoute, resolveDictationRoute, type DictationRoute } from "@/features/dictation/services/dictation-transcriber";
 import { localModelDictation, onDeviceDictationAvailable } from "@/features/dictation/services/on-device-dictation";
 import { pauseGate, spokenText, type TurnGate, type TurnSignal } from "./turn-gate";
@@ -49,6 +49,8 @@ export type LiveVoiceEvents = {
   onNeedsKey: () => void;
   onFailed: (message: string) => void;
   context: () => Pick<TurnSignal, "asked" | "busy">;
+  /** This computer's own speech model, when the copy brings one. */
+  words?: () => Promise<LocalWords | null>;
 };
 
 /** One line of the test log: what was heard, judged and when. */
@@ -114,7 +116,8 @@ export class LiveVoice {
 
   private async listen(run: number): Promise<void> {
     if (!this.on || this.run !== run || this.session) return;
-    const route = await liveRoute();
+    const words = (await this.events.words?.().catch(() => null)) ?? null;
+    const route = words ? "on-device" : await liveRoute();
     if (!this.on || this.run !== run || this.session) return;
     if (route === "needs-key") {
       this.stop();
@@ -122,7 +125,7 @@ export class LiveVoice {
       return;
     }
 
-    const session = new DictationSession({ handsFree: true, liveWords: true });
+    const session = new DictationSession({ handsFree: true, liveWords: true, ...(words ? { words } : {}) });
     this.session = session;
     const mine = () => this.session === session && this.on && this.run === run;
     let partial = "";
@@ -262,12 +265,14 @@ export class LiveVoice {
           soon = text;
           this.events.onSoon(text);
         }
-      } else if (session.renewable) {
+      } else if (session.trimmable) {
         if (renewing || Date.now() < renewAfter || !idle()) return;
-        if (Date.now() - streamSince < RENEW_STREAM_MS) {
+        if (!session.renewable || Date.now() - streamSince < RENEW_STREAM_MS) {
           if (audioMs < TRIM_MS) return;
           session.trim();
-          recount();
+          // A model on this computer starts its words over with the sound; a stream goes on counting.
+          if (session.renewable) recount();
+          else startOver();
           this.trace?.("recording trimmed");
           return;
         }

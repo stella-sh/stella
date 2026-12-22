@@ -57,6 +57,10 @@ const NATIVE_SILENT_SAMPLES = 1.5 * TARGET_SAMPLE_RATE;
 export const resolveDictationPcmWorkletUrl = (rendererHref: string): string =>
   new URL(PCM_WORKLET_FILE, rendererHref).href;
 
+/** A speech model on this computer, asked for the words in one clip. */
+export type LocalWords = (pcm: Int16Array) => Promise<string | null>;
+type LocalSpeech = Pick<OnDeviceDictationStream, "open" | "send" | "peek" | "finish" | "cancel">;
+
 export type DictationSessionState =
   | "idle"
   | "starting"
@@ -424,8 +428,11 @@ export function disarmBrowserMicrophone(): void {
 }
 
 export class DictationSession {
-  /** `liveWords`: words arrive while they are being said even from this computer's own model. */
-  constructor(private readonly options: { handsFree?: boolean; liveWords?: boolean } = {}) {}
+  /**
+   * `liveWords`: words arrive while they are being said even from this computer's own model.
+   * `words`: that model, when it isn't the one dictation itself uses.
+   */
+  constructor(private readonly options: { handsFree?: boolean; liveWords?: boolean; words?: LocalWords } = {}) {}
 
   private state: DictationSessionState = "idle";
   private capture: CaptureHandle | null = null;
@@ -442,7 +449,7 @@ export class DictationSession {
   private endSpeech: SpeechTracker | null = null;
   private transcription: AbortController | null = null;
   private streaming = false;
-  private onDevice: OnDeviceDictationStream | null = null;
+  private onDevice: LocalSpeech | null = null;
   private localWords: LocalLiveWords | null = null;
   private onDeviceOpened: Promise<void> = Promise.resolve();
   private onDeviceFallback: Promise<boolean> = Promise.resolve(false);
@@ -670,7 +677,7 @@ export class DictationSession {
 
   /** Whether words arrive while the person is still speaking. */
   get streamsWords(): boolean {
-    return this.streaming || (this.onDevice !== null && window.desktop?.platform === "darwin");
+    return this.streaming || (this.onDevice !== null && this.appleSpeech);
   }
 
   /** How far the words from this computer's own model reach, in recorded milliseconds. Null for every other route. */
@@ -724,7 +731,7 @@ export class DictationSession {
   async tailText(): Promise<string | null> {
     if (this.state !== "listening") return null;
     if (this.onDevice) {
-      if (window.desktop?.platform === "darwin") return await this.onDevice.peek(new Int16Array(0));
+      if (this.appleSpeech) return await this.onDevice.peek(new Int16Array(0));
       const speechEndMs = this.speechSoFar().lastSpeechEndMs;
       if (this.tailPeek?.speechEndMs !== speechEndMs) {
         this.tailPeek = { speechEndMs, text: this.onDevice.peek(this.recording.tail(TAIL_TEXT_SAMPLES)) };
@@ -932,10 +939,16 @@ export class DictationSession {
     return this.renewable && this.streamFailure !== null;
   }
 
+  /** Sound already dealt with can be let go of while it listens. */
+  get trimmable(): boolean {
+    return this.renewable || (this.state === "listening" && this.localWords !== null);
+  }
+
   /** Lets go of sound already dealt with, so a session can run far longer than one recording may. */
   trim(): void {
     this.recording = new PcmRecording();
     this.startTracking();
+    if (this.localWords && this.onDevice) this.followWords(this.onDevice);
     this.caughtUpToMs = -1;
     this.limitDuration();
   }
@@ -1057,7 +1070,7 @@ export class DictationSession {
       this.localWords?.heard();
       // Apple Speech keeps a cumulative hypothesis. Other local engines' peek
       // would run another transcription of just the tail, not a live result.
-      if (window.desktop?.platform === "darwin" && this.state === "listening" && performance.now() >= this.nextApplePreview) {
+      if (this.appleSpeech && this.state === "listening" && performance.now() >= this.nextApplePreview) {
         this.nextApplePreview = Infinity;
         void stream.peek(new Int16Array(0)).then((text) => {
           this.nextApplePreview = performance.now() + 200;
@@ -1077,10 +1090,35 @@ export class DictationSession {
     this.onDeviceFallback = Promise.resolve(false);
   }
 
+  private get appleSpeech(): boolean {
+    return window.desktop?.platform === "darwin" && !this.options.words;
+  }
+
   private openOnDevice(): void {
-    const stream = new OnDeviceDictationStream();
+    const { words } = this.options;
+    const stream: LocalSpeech = words
+      ? {
+          open: () => Promise.resolve(),
+          send: () => undefined,
+          peek: words,
+          finish: async () => ({ text: (await words(this.recording.tail(this.recording.sampleCount))) ?? "", words: [] }),
+          cancel: () => undefined,
+        }
+      : new OnDeviceDictationStream();
     this.onDevice = stream;
-    if (this.options.liveWords && window.desktop?.platform !== "darwin") {
+    this.followWords(stream);
+    this.streaming = true;
+    this.onDeviceOpened = stream.open().catch((error: unknown) => {
+      if (this.onDevice !== stream) return;
+      const failure = error instanceof Error ? error : new Error(String(error));
+      this.streamFailure = failure;
+      if (this.state === "listening" && !this.cancelled) void this.failWhileListening(failure);
+    });
+  }
+
+  private followWords(stream: LocalSpeech): void {
+    this.localWords?.close();
+    if (this.options.liveWords && !this.appleSpeech) {
       this.localWords = new LocalLiveWords(
         {
           sampleCount: () => this.recording.sampleCount,
@@ -1093,13 +1131,6 @@ export class DictationSession {
         },
       );
     }
-    this.streaming = true;
-    this.onDeviceOpened = stream.open().catch((error: unknown) => {
-      if (this.onDevice !== stream) return;
-      const failure = error instanceof Error ? error : new Error(String(error));
-      this.streamFailure = failure;
-      if (this.state === "listening" && !this.cancelled) void this.failWhileListening(failure);
-    });
   }
 
   private async finishOnDevice(): Promise<string> {

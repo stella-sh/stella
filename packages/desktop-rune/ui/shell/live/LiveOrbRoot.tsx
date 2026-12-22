@@ -92,6 +92,7 @@ function Orb({ live }: { live: LiveState }) {
           control?.set({ mic: false });
           control?.fail(message || events.current.failed);
         },
+        words: async () => ((await control?.canHear()) ? (pcm) => control!.words(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength) as ArrayBuffer) : null),
         context: () => ({ asked: liveRef.current.status === "asking", busy: liveRef.current.status === "acting" || liveRef.current.status === "thinking" }),
       }),
     [control],
@@ -313,7 +314,7 @@ function Orb({ live }: { live: LiveState }) {
 }
 
 /** Only a test copy that keeps a log shows this, so it isn't translated. */
-const LOG_LABEL = "Save what I say and how fast Stella answers to a log on this Mac";
+const LOG_LABEL = "Save what I say and how fast Stella answers to a log on this computer";
 
 function LogSwitch({ family, on, onChange }: { family: string; on: boolean; onChange: (on: boolean) => void }) {
   const flip = () => onChange(!on);

@@ -7,6 +7,7 @@ import { getLocalLlmCredential } from '@stella/node-shared/storage/llm-credentia
 import { powerMonitor } from '../../host/platform/index.ts';
 import type { Complete } from '../services/live-control/brain.js';
 import { fireworks } from '../services/live-control/fireworks.js';
+import { liveEars } from '../services/live-control/ears.js';
 import { onDoubleEscape } from '../services/live-control/keys.js';
 import { onDoubleEscape as onDoubleEscapeWindows } from '../services/live-control/windows/helper.js';
 import { createLiveSession } from '../services/live-control/session.js';
@@ -98,6 +99,7 @@ export const createLiveControlApi = (options: Options) => {
   };
 
   const log = liveLog(options.getDataDir);
+  const ears = liveEars();
   /** A copy that keeps a log says so once each time it starts, whatever was agreed before. */
   let toldOfLog = false;
   const session = createLiveSession({
@@ -196,6 +198,8 @@ export const createLiveControlApi = (options: Options) => {
           const dir = options.getDataDir();
           return dir ? judgeTurn(dir, data?.state, data?.questions) : null;
         })),
+        canHear: fromWindow(own(async () => (await ears?.ready()) ?? false)),
+        words: fromWindow(own(async (pcm: ArrayBuffer | Uint8Array) => (await ears?.words(pcm instanceof Uint8Array ? pcm : new Uint8Array(pcm))) ?? null)),
         tracing: fromWindow(own(() => !!log)),
         trace: notifyFromWindow(own((entry: Record<string, unknown>) => log?.write(entry))),
         anticipate: notifyFromWindow(own((text: string) => session.anticipate(text))),
