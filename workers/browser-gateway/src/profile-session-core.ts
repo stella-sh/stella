@@ -968,7 +968,7 @@ export class BrowserProfileSessionCore {
     const saved =
       capture.captured === "everything"
         ? undefined
-        : await this.loadSnapshot(state).catch(() => undefined);
+        : await this.loadSnapshot(state);
     return await this.checkpointStorageState(
       state,
       this.fitSnapshot(this.withSavedOrigins(saved, capture)),
