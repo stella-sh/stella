@@ -49,6 +49,8 @@ export type LiveHelper = {
   type?: (snapshot: SnapshotDocument, text: string, signal: AbortSignal) => Promise<void>;
   clickAt?: (to: MouseTarget, at: Place, side: 'left' | 'right', count: number) => Promise<void>;
   dragBetween?: (to: MouseTarget, from: Place, end: Place, ms: number) => Promise<void>;
+  /** Whatever was asked of it is called off, down to the middle of a word or a drag. */
+  halt?: () => void;
   /** Brings an app or address up and gives back the process it is in. Only where the system has no command for it. */
   open?: (what: string) => Promise<number>;
 };

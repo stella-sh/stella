@@ -222,7 +222,11 @@ export function createLiveSession(options: LiveSessionOptions) {
     return openHelper(name);
   };
   const reader = () => (eyes = opened(eyes, 'eyes'));
-  const body = (): Hands => (hands ??= MAC ? realHands(() => life.signal) : windowHands(() => (worker = opened(worker, 'hands'))));
+  const body = (): Hands => (hands ??= MAC ? realHands(() => life.signal) : windowHands(() => {
+    // One action can take several requests, and a stop can fall between two of them.
+    goOn();
+    return (worker = opened(worker, 'hands'));
+  }));
 
   /** A still of the display a window is on. An answer without one beats no answer, so nothing here ever fails. */
   async function photograph(window: ListedWindow, all: ListedWindow[]): Promise<Shot | null> {
@@ -332,10 +336,13 @@ export function createLiveSession(options: LiveSessionOptions) {
       .filter(({ frame: f }) => p.x >= f.x && p.x <= f.x + f.width && p.y >= f.y && p.y <= f.y + f.height)
       .sort((a, b) => a.frame.width * a.frame.height - b.frame.width * b.frame.height)[0] ?? null;
 
-  const acting = () => {
+  /** "Stop" can come while her pointer is on its way: nothing lands after it. */
+  const goOn = () => {
     life.signal.throwIfAborted();
-    // "Stop" can come while her pointer is on its way: nothing lands after it.
     if (halted) throw new DOMException('Told to stop', 'AbortError');
+  };
+  const acting = () => {
+    goOn();
     options.yieldKeys?.();
     if (state.timing.actMs === null && heardAt) emit({ timing: { ...state.timing, actMs: Date.now() - heardAt } });
   };
@@ -674,11 +681,13 @@ export function createLiveSession(options: LiveSessionOptions) {
     const before = windows.find((w) => w.isActive)?.pid ?? 0;
     if (!MAC) {
       worker = opened(worker, 'hands');
+      acting();
       const pid = await worker.open!(name);
       if (pid) target = { pid, since: before };
       if (url) await delay(350, undefined, { signal: life.signal });
       return null;
     }
+    acting();
     const child = Bun.spawn(url ? ['/usr/bin/open', url] : ['/usr/bin/open', '-a', name], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
     if ((await child.exited) !== 0) return `there is no app called ${name}`;
     const until = performance.now() + 2_600;
@@ -1182,6 +1191,7 @@ export function createLiveSession(options: LiveSessionOptions) {
 
   const halt = () => {
     halted = !!working;
+    worker?.halt?.();
     inbox = [];
     thinking?.abort();
     ahead?.abort.abort();

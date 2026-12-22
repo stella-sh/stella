@@ -22,4 +22,4 @@ export type AgentWindow = { hwnd: number; pid: number; appName: string; app: str
 /** `jpeg` and `tiles` are base64. */
 export type AgentPicture = { jpeg: string; tiles: string; across: number };
 export type AgentReading = { window: AgentWindow; nodes: SnapshotNode[]; selected: string | null };
-export type AgentReply = { id: number; result: unknown } | { id: number; error: string; expected: boolean } | { event: 'ready' | 'escape' };
+export type AgentReply = { id: number; result: unknown } | { id: number; error: string; expected: boolean; stopped: boolean } | { event: 'ready' | 'escape' };

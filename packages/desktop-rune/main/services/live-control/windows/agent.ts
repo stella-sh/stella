@@ -1,6 +1,6 @@
 import { startCom } from './com.js';
 import { closest, forgetApps, installedApps, launch, launchApp } from './apps.js';
-import { bringForward, clickAt, drag, InputRefused, isDrawn, onDoubleEscape, press as pressKeys, type as typeText, wheel } from './input.js';
+import { bringForward, CalledOff, callOffWhen, clickAt, drag, goOn, InputRefused, isDrawn, onDoubleEscape, press as pressKeys, type as typeText, wheel } from './input.js';
 import { photograph } from './picture.js';
 import { find, focus, frameNow, intoView, isEditable, isFocused, isRow, press, readRef, readWindow, scroll, secretFocused, selection, setValue } from './uia.js';
 import { appWindows, foreground, minimizedWindows, popupsOver, programOf, rootOf, useRealPixels, type AppWindow } from './windows.js';
@@ -55,6 +55,7 @@ async function click(hwnd: number, ref: string, count: number, side: 'left' | 'r
   if (isRow(element)) return byHand().catch((error: unknown) => {
     if (!press(element)) throw error;
   });
+  goOn();
   if (!press(element)) await byHand();
 }
 
@@ -67,6 +68,7 @@ async function fill(hwnd: number, ref: string, text: string): Promise<void> {
     const frame = frameNow(element);
     if (frame) await clickAt(hwnd, middle(frame), 'left', 1);
   }
+  goOn();
   if (!isFocused(element)) {
     if (!setValue(element, text)) throw new InputRefused('That field would not take the keyboard.');
     return;
@@ -75,12 +77,10 @@ async function fill(hwnd: number, ref: string, text: string): Promise<void> {
   await write(hwnd, text, true);
 }
 
-let writing = 0;
 async function write(hwnd: number, text: string, replace: boolean): Promise<void> {
   workable(hwnd);
   if (secretFocused()) throw new InputRefused('That field is private; the person fills it in themselves.');
-  const mine = ++writing;
-  await typeText(hwnd, text, replace, () => writing !== mine);
+  await typeText(hwnd, text, replace);
 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -89,6 +89,7 @@ const OPEN_MS = 6_000;
 /** Brings an app forward, starting it when it isn't running. Gives back the process its window belongs to. */
 async function open(name: string): Promise<{ pid: number }> {
   const url = /^https:\/\/\S{3,400}$/u.test(name);
+  goOn();
   if (!url) {
     const running = closest(name, appWindows().map((window) => ({ name: window.appName, window })));
     if (running && (await bringForward(running.window.hwnd))) return { pid: running.window.pid };
@@ -103,6 +104,7 @@ async function open(name: string): Promise<{ pid: number }> {
   if (!url && !app) throw new InputRefused(`there is no app called ${name}`);
   const before = new Map(appWindows().map((window) => [window.hwnd, window.title]));
   const front = rootOf(foreground());
+  goOn();
   if (!(app ? launchApp(app) : launch(name))) throw new InputRefused(`${name} would not open`);
   const until = performance.now() + OPEN_MS;
   while (performance.now() < until) {
@@ -173,20 +175,25 @@ async function answer(request: AgentRequest): Promise<unknown> {
     case 'open':
       return open(request.name);
     case 'halt':
-      writing++;
+      halts++;
       return null;
   }
 }
 
+/** How often they said stop. What was asked before the latest one is over, begun or not. */
+let halts = 0;
 let queue: Promise<unknown> = Promise.resolve();
 const take = (line: string) => {
   const { id, ...request } = JSON.parse(line) as AgentRequest & { id: number };
-  const run = () =>
-    answer(request as AgentRequest).then(
+  const asked = halts;
+  const run = () => {
+    if (request.op !== 'halt') callOffWhen(() => halts !== asked);
+    return answer(request as AgentRequest).then(
       (result) => say({ id, result: result ?? null }),
-      (error: unknown) => say({ id, error: error instanceof Error ? error.message : 'That didn’t work.', expected: error instanceof InputRefused }),
+      (error: unknown) => say({ id, error: error instanceof Error ? error.message : 'That didn’t work.', expected: error instanceof InputRefused, stopped: error instanceof CalledOff }),
     );
-  // In order, except the word to stop typing, which is for what is running now.
+  };
+  // In order, except the word to stop, which is for everything asked before it.
   if (request.op === 'halt') void run();
   else queue = queue.then(run);
 };

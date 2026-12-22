@@ -23,6 +23,14 @@ const user32 = dlopen('user32.dll', {
 }).symbols;
 
 export class InputRefused extends Error {}
+export class CalledOff extends InputRefused {}
+
+/** Set while a request runs that the person has since called off: from then on nothing more of it is sent. */
+let calledOff: () => boolean = () => false;
+export const callOffWhen = (stopped: () => boolean): void => void (calledOff = stopped);
+export const goOn = (): void => {
+  if (calledOff()) throw new CalledOff('They said stop, so this wasn’t done.');
+};
 
 const SIZE = 40;
 const MOUSE = 0;
@@ -116,6 +124,7 @@ export async function press(hwnd: number, chord: string): Promise<void> {
   if (main.shift && !held.includes(SHIFT)) held.push(SHIFT);
   await take(hwnd);
   await handsOff();
+  goOn();
   const codes = [...(held as number[]), main.code];
   send([...codes.map((code) => key(code, false)), ...codes.reverse().map((code) => key(code, true))]);
 }
@@ -173,20 +182,20 @@ const DRAWN = /^(?:Windows\.UI\.|Microsoft\.UI\.|ApplicationFrame|Xaml|InputSite
 export const isDrawn = (hwnd: number): boolean => DRAWN.test(classOf(keyboardOf(hwnd).box));
 
 /** Types text where the keyboard goes in a window. Each kind of box loses characters in its own way, so each has its own road. */
-export async function type(hwnd: number, text: string, replace: boolean, stopped: () => boolean): Promise<void> {
+export async function type(hwnd: number, text: string, replace: boolean): Promise<void> {
   await take(hwnd);
   await handsOff();
   const { layout, box } = keyboardOf(hwnd);
   const kind = classOf(box);
   const characters = [...text.replace(/\r\n?/gu, '\n')];
   const check = () => {
-    if (stopped()) return false;
+    goOn();
     if (!inFront(hwnd)) throw new InputRefused('The person went to another window, so typing stopped partway.');
-    return true;
   };
 
   if (EDIT.test(kind)) {
-    if (check()) hand(box, characters.join(''), replace);
+    check();
+    hand(box, characters.join(''), replace);
     return;
   }
   if (replace) await press(hwnd, 'ctrl+a');
@@ -201,7 +210,7 @@ export async function type(hwnd: number, text: string, replace: boolean, stopped
   });
   const run = WEB.test(kind) ? RUN : 1;
   for (let i = 0; i < strokes.length; i += run) {
-    if (!check()) return;
+    check();
     send(strokes.slice(i, i + run).flat());
     await delay(run === 1 ? SLOW_MS : PACE_MS);
   }
@@ -226,6 +235,7 @@ const SIDES = { left: { down: 2, up: 4 }, right: { down: 8, up: 16 } };
 async function borrow(hwnd: number, at: Place, use: () => Promise<Place>): Promise<void> {
   await take(hwnd);
   if (!belongs(windowAt(at), hwnd)) throw new InputRefused('Something else is on top of that spot.');
+  goOn();
   const before = cursor();
   move(at);
   // A move of its own, so what lights up under the pointer does before it is pressed.
@@ -234,12 +244,15 @@ async function borrow(hwnd: number, at: Place, use: () => Promise<Place>): Promi
   const last = await use();
   await delay(14);
   if (near(cursor(), last)) move(before);
+  // Told, so what was to follow it isn't asked for either.
+  goOn();
 }
 
 export const clickAt = (hwnd: number, at: Place, side: 'left' | 'right', count: number): Promise<void> =>
   borrow(hwnd, at, async () => {
     for (let n = 0; n < count; n++) {
       if (n) await delay(40);
+      if (calledOff()) break;
       send([button(SIDES[side].down)]);
       await delay(24);
       send([button(SIDES[side].up)]);
@@ -249,11 +262,14 @@ export const clickAt = (hwnd: number, at: Place, side: 'left' | 'right', count: 
 
 export const drag = (hwnd: number, from: Place, to: Place, ms: number): Promise<void> =>
   borrow(hwnd, from, async () => {
+    if (calledOff()) return from;
     send([button(SIDES.left.down)]);
     try {
       const steps = Math.max(6, Math.round(ms / 12));
       for (let i = 1; i <= steps; i++) {
         await delay(12);
+        // Let go where it is.
+        if (calledOff()) return cursor();
         move({ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps });
         send([button(1)]);
       }
@@ -268,7 +284,7 @@ const WHEEL = { up: { flag: 0x0800, amount: 120 }, down: { flag: 0x0800, amount:
 const NOTCHES = 5;
 export const wheel = (hwnd: number, at: Place, direction: keyof typeof WHEEL, pages: number): Promise<void> =>
   borrow(hwnd, at, async () => {
-    for (let i = 0; i < pages * NOTCHES; i++) {
+    for (let i = 0; i < pages * NOTCHES && !calledOff(); i++) {
       send([
         (event) => {
           event.setUint32(0, MOUSE, true);

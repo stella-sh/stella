@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { LiveRect } from '@stella/contracts/desktop/live-control';
 import type { ListWindowsPayload, SnapshotDocument, SnapshotNode } from '@stella/node-shared/computer-use/mac-ax';
 import { bunExecutable } from '@stella/node-shared/shared/bun-executable';
@@ -17,6 +18,7 @@ const REQUEST_MS = 8_000;
 const OPEN_MS = 10_000;
 /** A press that opens a dialog can hold its app's answer until the dialog closes. It has landed; the next one mustn't wait. */
 const HELD_MS = 700;
+const LET_GO_MS = 250;
 
 type Place = { x: number; y: number };
 type Display = ReturnType<typeof screen.getAllDisplays>[number];
@@ -81,7 +83,7 @@ function startAgent(role: string) {
       }
       const asked = waiting.get(reply.id);
       waiting.delete(reply.id);
-      if ('error' in reply) asked?.reject(new LiveHelperError(reply.expected ? 'refused' : 'failed', reply.error));
+      if ('error' in reply) asked?.reject(new LiveHelperError(reply.stopped ? 'stopped' : reply.expected ? 'refused' : 'failed', reply.error));
       else asked?.resolve(reply.result);
     }
   });
@@ -116,6 +118,10 @@ export function openWindowsHelper(name: 'hands' | 'eyes' | 'lens'): LiveHelper {
   let agent: Agent = startAgent(name);
   const held = new Set<Agent>();
 
+  const halt = () => {
+    for (const one of [agent, ...held]) if (one.alive()) void one.ask({ op: 'halt' }).catch(() => undefined);
+  };
+
   const act = async (hwnd: number, action: HelperAction): Promise<unknown> => {
     const mine = agent;
     switch (action.kind) {
@@ -146,6 +152,9 @@ export function openWindowsHelper(name: 'hands' | 'eyes' | 'lens'): LiveHelper {
   return {
     alive: () => agent.alive(),
     close: async () => {
+      // Killed in the middle of a drag it would leave the button down.
+      halt();
+      for (const until = performance.now() + LET_GO_MS; agent.busy() && performance.now() < until; ) await delay(10);
       for (const one of [agent, ...held]) one.close();
     },
     windows: async (): Promise<ListWindowsPayload> => ({
@@ -186,8 +195,8 @@ export function openWindowsHelper(name: 'hands' | 'eyes' | 'lens'): LiveHelper {
       if (!snapshot.windowId) throw new LiveHelperError('missing', 'There is no window to work in.');
       return act(snapshot.windowId, action);
     },
+    halt,
     type: async (snapshot, text, signal) => {
-      const halt = () => void agent.ask({ op: 'halt' }).catch(() => undefined);
       signal.addEventListener('abort', halt, { once: true });
       try {
         await agent.ask({ op: 'type', hwnd: snapshot.windowId!, text }, 60_000);

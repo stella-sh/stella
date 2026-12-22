@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import type { LiveHelper } from './helper.js';
+import { LiveHelperError, type LiveHelper } from './helper.js';
 import { clickAt, dragThrough, personDone, pressKey, scrollAt, typeText, type Place } from './keys.js';
 import type { Control, Scene } from './scene.js';
 
@@ -58,11 +58,13 @@ const PRESS_MS = 110;
 /** Actions addressed to one window through its helper: Windows, until its hands work the real pointer too. */
 export function windowHands(helper: () => LiveHelper): Hands {
   let late: unknown = null;
+  /** They said stop: no other way of doing it is tried, and it isn't told as a failure. */
+  const stopped = (error: unknown) => error instanceof LiveHelperError && error.code === 'stopped';
   /** A press can hold its app for a third of a second while the button animates; it has landed long before. */
   const press = async (done: Promise<unknown>) => {
     let landed = false;
     void done.catch((error: unknown) => {
-      if (landed) late = error;
+      if (landed && !stopped(error)) late = error;
     });
     await Promise.race([done, delay(PRESS_MS)]);
     landed = true;
@@ -77,12 +79,16 @@ export function windowHands(helper: () => LiveHelper): Hands {
       control
         ? press(helper().act!(scene.snapshot, { kind: 'click', ref: control.ref, clickCount: count, mouseButton: side }))
         : helper().clickAt!(windowOf(scene), at, side, count),
-    focus: async (scene, control) => void (await helper().act!(scene.snapshot, { kind: 'focus', ref: control.ref }).catch(() => helper().act!(scene.snapshot, { kind: 'click', ref: control.ref }))),
+    focus: async (scene, control) => void (await helper().act!(scene.snapshot, { kind: 'focus', ref: control.ref }).catch((error: unknown) => {
+      if (stopped(error)) throw error;
+      return helper().act!(scene.snapshot, { kind: 'click', ref: control.ref });
+    })),
     async fill(scene, control, at, text) {
       if (!control.focused) await hands.focus(scene, control, at);
       try {
         await helper().act!(scene.snapshot, { kind: 'fill', ref: control.ref, text });
-      } catch {
+      } catch (error) {
+        if (stopped(error)) throw error;
         await hands.key(scene, 'ctrl+a');
         await helper().type!(scene.snapshot, text, new AbortController().signal);
       }
