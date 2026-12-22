@@ -33,6 +33,11 @@ pub fn connection_failed(e: &str) -> bool {
     e.contains(CONNECTION_FAILED)
 }
 
+/// What curl said, without the long address the log has.
+pub fn connection_error(e: &str) -> &str {
+    e.split(CONNECTION_FAILED).last().unwrap_or(e)
+}
+
 fn size_of(path: &Path) -> u64 {
     fs::metadata(path).map(|m| m.len()).unwrap_or(0)
 }
@@ -122,6 +127,7 @@ fn partial_of(dest: &Path) -> PathBuf {
     PathBuf::from(format!("{}.download", dest.display()))
 }
 
+/// download_watched with nobody watching: the launcher's own updates.
 pub fn download_verified(url: &str, dest: &Path, sha256: &str) -> Result<(), String> {
     download_watched(url, dest, sha256, &mut |_, _| {})
 }
@@ -325,7 +331,7 @@ fn bun_key() -> String {
 }
 
 /// The bun the slot pins (runtimes/bun-<version>/bun), downloaded and checked when missing; --bun wins.
-pub fn ensure_bun(ctx: &Ctx, slot: &Path) -> Result<PathBuf, String> {
+pub fn ensure_bun(ctx: &Ctx, slot: &Path, watch: Watch) -> Result<PathBuf, String> {
     if let Some(b) = &ctx.opts.local_bun {
         return Ok(PathBuf::from(b));
     }
@@ -348,7 +354,7 @@ pub fn ensure_bun(ctx: &Ctx, slot: &Path) -> Result<PathBuf, String> {
     log!("install: downloading bun {version} ({key})");
     fs::create_dir_all(&dir).map_err(|e| file_error("create-folder", &e))?;
     let zip = ctx.paths.runtimes().join(format!(".bun-{version}.zip"));
-    download_verified(url, &zip, sha)?;
+    download_watched(url, &zip, sha, watch)?;
     let r = extract_zip_member(&zip, member, &bin);
     let _ = fs::remove_file(&zip);
     r?;
@@ -362,7 +368,7 @@ pub fn ensure_bun(ctx: &Ctx, slot: &Path) -> Result<PathBuf, String> {
 
 /// The stella-engine the slot pins (runtimes/stella-engine-<version>), with its .sha256 record as the C
 /// launcher kept it; STELLA_LAUNCHER_ENGINE_BIN / --engine-bin wins.
-pub fn ensure_engine(ctx: &Ctx, slot: &Path) -> Result<(PathBuf, String), String> {
+pub fn ensure_engine(ctx: &Ctx, slot: &Path, watch: Watch) -> Result<(PathBuf, String), String> {
     if !slot.join("packages/desktop-rune/host/main.tsx").is_file() {
         return Err(format!("This version of Stella has no Rune app ({} is missing).", slot.join("packages/desktop-rune/host/main.tsx").display()));
     }
@@ -399,7 +405,7 @@ pub fn ensure_engine(ctx: &Ctx, slot: &Path) -> Result<(PathBuf, String), String
     log!("install: downloading stella-engine {version} from {url}");
     fs::create_dir_all(&dir).map_err(|e| file_error("create-folder", &e))?;
     let zip = ctx.paths.runtimes().join(format!(".stella-engine-{version}.download.zip"));
-    download_verified(url, &zip, sha)?;
+    download_watched(url, &zip, sha, watch)?;
     let r = if let Some(app) = app {
         crate::platform::install_engine_app(&zip, &dir, app)
     } else {
@@ -649,7 +655,7 @@ pub fn stage_release_watched(ctx: &Ctx, p: &Published, watch: Watch) -> Result<P
     }
     if !p.complete {
         log!("install: release {} is a first-stage bundle (not complete); its packages are installed now", short(&p.commit));
-        let bun = ensure_bun(ctx, &dest)?;
+        let bun = ensure_bun(ctx, &dest, &mut |_, _| {})?;
         bun_install(&bun, &dest)?;
     }
     log!("install: release {} unpacked at releases/{}", short(&p.commit), p.commit);
@@ -698,7 +704,7 @@ pub fn install_from_source(ctx: &Ctx, source: &str, git: &Path) -> Result<String
         return Err(format!("git clone failed: {}", String::from_utf8_lossy(&o.stderr).trim()));
     }
     let head = crate::slots::git_head(git, &staging).ok_or("the clone has no HEAD")?;
-    let bun = ensure_bun(ctx, &staging)?;
+    let bun = ensure_bun(ctx, &staging, &mut |_, _| {})?;
     // Packages are installed in app itself, not before the rename: on Windows bun links them as junctions, which
     // hold absolute targets and would point into app.partial. A start cut short here leaves app with no
     // bunLockHash, and the next start's prepare_checkout installs them.
