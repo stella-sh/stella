@@ -1143,8 +1143,7 @@ export function createViewsHost(engine: Engine, on: On) {
       requestFrame,
       now,
       onLog: (log) => {
-        // A run stopped before it drew ("run: …") is started again without anyone seeing it: the log is its only trace.
-        if (process.env.STELLA_VIEWS_LOG === "1" || log.level === "error" || log.text.startsWith("run: ")) console.error(`[view ${basename(filePath)}] ${log.level}: ${log.text}`);
+        if (process.env.STELLA_VIEWS_LOG === "1" || log.level === "error") console.error(`[view ${basename(filePath)}] ${log.level}: ${log.text}`);
       },
     });
     const lastData = !remote ? rawDataText : null;

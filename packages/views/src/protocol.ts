@@ -89,13 +89,8 @@ export const VIEW_CALL_METHODS = [
 ] as const;
 export type ViewCallMethod = (typeof VIEW_CALL_METHODS)[number];
 
-/** Whether a run ended because it computed past its limit (views.rs and web/views/view-worker.ts word it alike). */
-export const isComputeLimitExit = (message: string | undefined): boolean => /computed for more than \d+ ms without waiting/u.test(message ?? "");
-
 export const VIEW_LIMITS = {
   sliceBudgetMs: 100,
-  /** The limit for the one more try a run gets when it hit `sliceBudgetMs` before it drew anything. */
-  firstDrawRetrySliceMs: 2000,
   maxHeapBytes: 64 * 1024 * 1024,
   maxSourceBytes: 1024 * 1024,
   maxProgramBytes: 2 * 1024 * 1024,
