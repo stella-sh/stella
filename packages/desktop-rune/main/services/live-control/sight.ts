@@ -22,9 +22,12 @@ export type Shot = {
 /** Something that can be pressed at or near a place, as its app describes it, and how far off it was found. */
 export type Under = { role: string; label: string; frame: LiveRect; away: number };
 
-type Ask = { op: 'shoot'; area: LiveRect; at: Place; only: number[] | null } | { op: 'patch'; area: LiveRect; across: number; down: number; only: number[] | null } | { op: 'windows' } | { op: 'under' | 'inside'; at: Place };
+/** The menu item that was pressed or found, or what there is to choose from where the names stopped matching. */
+export type MenuPress = { item: string | null; choices: string[] };
+
+type Ask = { op: 'shoot'; area: LiveRect; at: Place; only: number[] | null } | { op: 'patch'; area: LiveRect; across: number; down: number; only: number[] | null } | { op: 'windows' } | { op: 'menu'; pid: number; path: string[]; press: boolean } | { op: 'under' | 'inside'; at: Place };
 export type SightAsk = Ask & { id: number };
-export type SightReply = { id: number; result: Shot | ScreenWindow[] | Under[] | Uint8Array | null; error?: string };
+export type SightReply = { id: number; result: MenuPress | Shot | ScreenWindow[] | Under[] | Uint8Array | null; error?: string };
 
 const ANSWER_MS = 2_500;
 
@@ -88,6 +91,8 @@ export function openSight() {
     },
     windows: async () => (await ask<ScreenWindow[]>({ op: 'windows' })) ?? [],
     under: async (at: Place) => (await ask<Under[]>({ op: 'under', at })) ?? [],
+    /** An item in an app's menu bar, by its names from the bar down; "Quit" is found by its key in any language. No names: the bar itself. */
+    menu: (pid: number, path: string[], press = false) => ask<MenuPress>({ op: 'menu', pid, path, press }),
     /** What can be pressed in the pop-up or menu at a place. */
     inside: async (at: Place) => (await ask<Under[]>({ op: 'inside', at })) ?? [],
     close: () => {

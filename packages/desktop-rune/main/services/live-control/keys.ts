@@ -124,11 +124,12 @@ export async function personDone(signal: AbortSignal): Promise<void> {
   while (cg.CGEventSourceButtonState(1, 0) || cg.CGEventSourceButtonState(1, 1)) await delay(30, undefined, { signal });
 }
 
-export async function clickAt(at: Place, side: 'left' | 'right', count: number): Promise<void> {
+export async function clickAt(at: Place, side: 'left' | 'right', count: number, signal: AbortSignal): Promise<void> {
   const kind = MOUSE[side];
   mouse(MOVED, at, 0, 0);
   // A control lights up under the pointer before it takes a press.
   await delay(20);
+  signal.throwIfAborted();
   for (let n = 1; n <= count; n++) {
     mouse(kind.down, at, kind.button, n);
     await delay(26);
@@ -137,14 +138,15 @@ export async function clickAt(at: Place, side: 'left' | 'right', count: number):
   }
 }
 
-/** Presses at the first place, goes through the others and lets go at the last. */
-export async function dragThrough(places: Place[], ms: number): Promise<void> {
+/** Presses at the first place, goes through the others and lets go at the last, or wherever it is when called off. */
+export async function dragThrough(places: Place[], ms: number, signal: AbortSignal): Promise<void> {
   const first = places[0]!;
-  const last = places.at(-1)!;
+  let here = first;
   const lengths = places.slice(1).map((to, i) => Math.hypot(to.x - places[i]!.x, to.y - places[i]!.y));
   const whole = lengths.reduce((sum, one) => sum + one, 0) || 1;
   mouse(MOVED, first, 0, 0);
   await delay(20);
+  signal.throwIfAborted();
   mouse(MOUSE.left.down, first, 0, 1);
   try {
     for (const [i, length] of lengths.entries()) {
@@ -153,11 +155,13 @@ export async function dragThrough(places: Place[], ms: number): Promise<void> {
       const steps = Math.max(2, Math.round((ms * length) / whole / STEP_MS));
       for (let step = 1; step <= steps; step++) {
         await delay(STEP_MS);
-        mouse(MOUSE.left.drag, { x: from.x + ((to.x - from.x) * step) / steps, y: from.y + ((to.y - from.y) * step) / steps }, 0, 1);
+        signal.throwIfAborted();
+        here = { x: from.x + ((to.x - from.x) * step) / steps, y: from.y + ((to.y - from.y) * step) / steps };
+        mouse(MOUSE.left.drag, here, 0, 1);
       }
     }
   } finally {
-    mouse(MOUSE.left.up, last, 0, 1);
+    mouse(MOUSE.left.up, here, 0, 1);
   }
 }
 

@@ -1,7 +1,7 @@
 import type { TurnQuestion, TurnVerdict } from "./decision-gate";
 
 const TURN_CRITERIA = {
-  act: 'For the assistant, and what they said so far is already a complete request, question, answer to what it asked, or correction of what it is doing. It is complete once the sentence is, even if details could be asked for later or a word was misheard. Very short ones count: "left", "up", "next", "more", "bigger".',
+  act: 'For the assistant, and what they said so far is already a complete request, question, answer to what it asked, or correction of what it is doing. It is complete once the sentence is, even if details could be asked for later or a word was misheard. Very short ones count: "left", "up", "next", "more", "bigger". So do ending the session with the assistant ("goodbye", "we are done"; but never a goodbye with love, a name or thanks for a call, which is for a person), calling out to it ("hello?", "are you there?"), telling it what went wrong or that nothing can be seen, and words to pass on to somebody in the app that is open ("tell them I am late").',
   wait: "For the assistant, but they are mid-thought: the last word leads on to more, or the thing, place, name, text or number it needs has not been said yet.",
   aside: "Not for the assistant: said to another person, on a call, to a pet or a game, reacting to something, reading aloud, thinking out loud, or carrying on with what they were telling someone else. Talk that only mentions a computer task, or that answers another person, is not a request.",
   stop: "They want the assistant to stop, pause, hold on or cancel what it is doing now.",
@@ -31,6 +31,7 @@ export function turnState(question: TurnQuestion): string {
   if (question.asked) lines.push("The assistant is waiting for the answer to its last question.");
   else lines.push(question.doing ? `The assistant is working on: "${question.doing}".` : "The assistant is idle, waiting for a request.");
   if (question.aside) lines.push(`A moment ago they said "${short(question.aside, 200)}" to someone else, not to the assistant. They may be carrying on with that, or turning to the assistant now.`);
+  if (question.goesOn) lines.push("What follows came straight after the last of those, without a real pause. When it reads as the rest of that sentence, it is for the assistant as well, and complete.");
   lines.push(`Words since then: "${question.heard}"`);
   if (strayAlphabet(question)) lines.push("That is in another alphabet than everything they said before, so speech recognition misheard it. Say it aloud and go by which word of their own language it sounds like, not by what it means.");
   lines.push(question.quietMs > 0 ? `They have now been silent for ${(question.quietMs / 1000).toFixed(1)} seconds.` : "They may still be speaking.");

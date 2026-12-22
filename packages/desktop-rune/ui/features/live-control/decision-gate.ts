@@ -13,6 +13,8 @@ export type TurnQuestion = {
   /** The app in front: a call or a game makes talk to other people likelier. */
   app: string | null;
   asked: boolean;
+  /** These words came straight after the last ones handed over: they may be the end of that sentence. */
+  goesOn?: boolean;
   quietMs: number;
 };
 
@@ -61,6 +63,8 @@ const SURE = 0.85;
 const RECENT_KEPT = 3;
 /** Words this soon after talk for someone else may well carry on with it. */
 const ASIDE_LASTS_MS = 3_000;
+/** Words this soon after a sentence was handed over may be its end. */
+const GOES_ON_MS = 2_500;
 const PLAIN_STOP = /^(?:(?:ok|okay|no|wait|please) )*stop(?: it| now| please| stop)*$/u;
 const PLAIN_STOP_QUIET_MS = 200;
 const STILL_TALKING_MS = 500;
@@ -85,6 +89,8 @@ export function createDecisionGate(
   let recent: { said: string; reply: string | null }[] = [];
   let lastAside = { text: "", at: 0 };
   let aside: string | null = null;
+  let handedAt = 0;
+  let goesOn = false;
   let askedKey = "";
   let newWordsAt = 0;
   let askedQuiet = 0;
@@ -96,7 +102,10 @@ export function createDecisionGate(
     const reached = tuning.askAgainAtMs.filter((at) => signal.quietMs >= at).at(-1) ?? 0;
     if (key === askedKey && reached <= askedQuiet) return;
     if (key !== askedKey) newWordsAt = Date.now();
-    if (!askedKey) aside = Date.now() - lastAside.at < ASIDE_LASTS_MS ? lastAside.text : null;
+    if (!askedKey) {
+      aside = Date.now() - lastAside.at < ASIDE_LASTS_MS ? lastAside.text : null;
+      goesOn = Date.now() - handedAt < GOES_ON_MS;
+    }
     askedKey = key;
     askedQuiet = reached;
     const mine = turn;
@@ -104,7 +113,7 @@ export function createDecisionGate(
     const { doing, app, reply } = around();
     const last = recent.at(-1);
     if (last && reply) last.reply = reply;
-    void ask({ heard: signal.partial.trim(), recent, aside, doing, app, asked: signal.asked, quietMs: reached }).then(
+    void ask({ heard: signal.partial.trim(), recent, aside, doing, app, asked: signal.asked, goesOn, quietMs: reached }).then(
       (value) => {
         trace?.("judged", { heard: signal.partial.trim(), toldQuietMs: reached, tookMs: Date.now() - askedAt, ...(value ?? { answer: null }) });
         if (!value || mine !== turn || askedKey !== key) return;
@@ -119,7 +128,10 @@ export function createDecisionGate(
     reading = as;
     if (text.trim()) trace?.("decided", { as, text: text.trim() });
     // Everything handed over, sure or not: the next words may go on from it.
-    if ((as === "act" || as === "unsure") && text.trim()) recent = [...recent, { said: text.trim(), reply: null }].slice(-RECENT_KEPT);
+    if ((as === "act" || as === "unsure") && text.trim()) {
+      recent = [...recent, { said: text.trim(), reply: null }].slice(-RECENT_KEPT);
+      handedAt = Date.now();
+    }
     if (as === "aside") lastAside = { text: text.trim(), at: Date.now() };
     turn += 1;
     verdict = null;

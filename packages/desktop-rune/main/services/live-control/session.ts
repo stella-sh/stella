@@ -11,6 +11,7 @@ import { LiveHelperError, openHelper, type LiveHelper } from './helper.js';
 import type { LiveTrace } from './trace.js';
 import { WIPE, agrees, asksToClear, gaveWord, keepsSecrets, kindOf, needsWord, offLimits, repeats } from './risk.js';
 import { addPopup, readScene, type Control, type Scene } from './scene.js';
+import { defaultBrowser, quitApp } from './apps.js';
 import { openSight, samePlace, sameShot, type ScreenWindow, type Shot, type Sight, type Under } from './sight.js';
 
 export type LiveSessionOptions = {
@@ -21,7 +22,7 @@ export type LiveSessionOptions = {
   consent: () => void;
   /** Where Stella's pointer comes from and goes home to: the orb, in screen points. */
   home: () => { x: number; y: number };
-  /** Test copies only: the app to work on without bringing it to the front of somebody's screen. */
+  /** Test copies only: the apps there are, by name with commas between. Nothing else on somebody's screen is seen or touched. */
   only?: string;
   trace?: LiveTrace;
   /** Test copies only: a folder that keeps the pictures the log speaks of. */
@@ -84,6 +85,10 @@ const FRESH_MS = 600;
 const REFRESH_MS = 500;
 /** Words that follow the last ones this closely belong to the same request. */
 const SAME_BREATH_MS = 1_500;
+/** Stella's own windows belong to the app that started this process, not to this process. */
+const own = (pid: number) => pid === process.pid || pid === process.ppid;
+const BROWSERS = /^(?:Google Chrome|Safari|Arc|Firefox|Brave Browser|Microsoft Edge|Opera|Vivaldi|Dia|Zen|Comet|Chromium|Orion)/u;
+const ANY_BROWSER = /^(?:the |my |a |web |current |default )*(?:web )?browser$/iu;
 const SETTLE_MS = 420;
 /** Most apps have begun to change by now. */
 const FIRST_CHANGE_MS = 160;
@@ -178,6 +183,9 @@ export function createLiveSession(options: LiveSessionOptions) {
   let hands: Hands | null = null;
   let brain: ReturnType<typeof createBrain> | null = null;
   let life = new AbortController();
+  /** Aborted by "stop", then a new one for what comes after it. */
+  let halting = new AbortController();
+  const untilStop = () => AbortSignal.any([life.signal, halting.signal]);
   let inbox: LiveHeard[] = [];
   let working: Promise<void> | null = null;
   let thinking: AbortController | null = null;
@@ -189,7 +197,7 @@ export function createLiveSession(options: LiveSessionOptions) {
   const steppedFor = (text: string): Step | null => (stepped && plain(text).startsWith(plain(stepped.text)) ? stepped : null);
   let seen: Seen | null = null;
   let looking: Promise<Seen> | null = null;
-  let target: { pid: number; since: number } | null = null;
+  let target: { pid: number; since: number; at: number } | null = null;
   let heardAt = 0;
   let lastSaid = '';
   /** Kinds of final action the person was just asked about, and those they agreed to. An agreement is good for one. */
@@ -222,7 +230,7 @@ export function createLiveSession(options: LiveSessionOptions) {
     return openHelper(name);
   };
   const reader = () => (eyes = opened(eyes, 'eyes'));
-  const body = (): Hands => (hands ??= MAC ? realHands(() => life.signal) : windowHands(() => {
+  const body = (): Hands => (hands ??= MAC ? realHands(untilStop) : windowHands(() => {
     // One action can take several requests, and a stop can fall between two of them.
     goOn();
     return (worker = opened(worker, 'hands'));
@@ -232,7 +240,7 @@ export function createLiveSession(options: LiveSessionOptions) {
   async function photograph(window: ListedWindow, all: ListedWindow[]): Promise<Shot | null> {
     if (MAC) {
       if (!sight?.alive()) sight = openSight();
-      shownOnly = options.only ? all.filter((w) => w.appName === options.only).map((w) => w.pid) : null;
+      shownOnly = options.only ? all.filter((w) => allowed(w.appName)).map((w) => w.pid) : null;
       return sight.shoot(middle(window.frame), shownOnly).catch(() => null);
     }
     lens = opened(lens, 'lens');
@@ -242,25 +250,31 @@ export function createLiveSession(options: LiveSessionOptions) {
     return { ...data, area: window.frame, width: 0, height: 0, tile: 0, kB: Math.round((data.picture.length * 0.75) / 1024), ms: Math.round(performance.now() - started), windows: [] };
   }
 
+  let menusOf = { pid: 0, names: [] as string[] };
   /** The screen as it is now: a picture of all of it, and what the app in front says about its own controls. */
   async function look(): Promise<Seen> {
     const eyes = reader();
     const { windows } = await eyes.windows();
-    const open = windows.filter((w) => w.bundleId && w.pid !== process.pid && !/^com\.stella\./iu.test(w.bundleId) && w.frame.width > 60 && w.frame.height > 40);
+    const open = windows.filter((w) => w.bundleId && !own(w.pid) && !/^com\.stella\./iu.test(w.bundleId) && allowed(w.appName) && w.frame.width > 60 && w.frame.height > 40);
     barred = new Set(windows.filter((w) => w.bundleId && offLimits(w.bundleId, w.appName)).map((w) => w.pid));
     const front = open.find((w) => w.isActive);
-    if (target && front && front.pid !== target.pid && front.pid !== target.since) target = null;
-    const window = (options.only ? open.find((w) => w.appName === options.only) : null) ?? (target && open.find((w) => w.pid === target!.pid)) ?? front ?? open.find((w) => !offLimits(w.bundleId!, w.appName));
+    // What was in front before may still be for a moment after opening another app; later than that, they went back to it.
+    if (target && front && front.pid !== target.pid && (front.pid !== target.since || performance.now() - target.at > 2_600)) target = null;
+    const window = (target && open.find((w) => w.pid === target!.pid)) ?? front ?? open.find((w) => !offLimits(w.bundleId!, w.appName));
     if (!window) return { scene: nothing('No app window is open.'), shot: null, at: performance.now() };
     const taken = photograph(window, open);
-    if (offLimits(window.bundleId!, window.appName)) return { scene: nothing(`${window.appName} is in front. It keeps passwords or decides who gets in, so you can't work it.`), shot: await taken, at: performance.now() };
+    if (offLimits(window.bundleId!, window.appName)) return { scene: nothing(`${window.appName} is in front. It keeps passwords or decides who gets in, so you can't work it: tell them so.${MAC ? ` If they want it closed, quit ${window.appName} does that.` : ''}`), shot: await taken, at: performance.now() };
+    if (MAC && window.pid !== menusOf.pid) menusOf = { pid: window.pid, names: ((await sight?.menu(window.pid, [], false).catch(() => null))?.choices ?? []).slice(0, 14) };
     const others = [...new Set(open.filter((w) => w.pid !== window.pid && !offLimits(w.bundleId!, w.appName)).map((w) => w.appName))].slice(0, 12);
     const scene = readScene(await eyes.snapshot(window.pid));
     const shot = await taken;
     // Pop-ups, menus and sheets are windows of their own, in front of the one that was read.
     const popups = (shot?.windows ?? []).filter((w) => w.pid === window.pid && w.windowId !== scene.snapshot.windowId && w.frame.width > 60 && w.frame.height > 40 && (w.layer > 0 || inFront(shot!, w, scene.snapshot.windowId)));
     for (const popup of popups.slice(0, 2)) addPopup(scene, (await sight?.inside(middle(popup.frame)).catch(() => [])) ?? []);
+    if (menusOf.names.length) scene.text += `\nMENUS ${menusOf.names.join(', ')}`;
     if (others.length) scene.text += `\nALSO OPEN ${others.join(', ')}`;
+    const closed = [...new Set(open.filter((w) => w.pid !== window.pid && offLimits(w.bundleId!, w.appName)).map((w) => w.appName))].slice(0, 6);
+    if (closed.length) scene.text += `\nOPEN BUT NOT FOR YOU TO WORK ${closed.join(', ')} ${MAC ? ' (quit <app name> still works)' : ''}`;
     return { scene, shot, at: performance.now() };
   }
 
@@ -348,7 +362,7 @@ export function createLiveSession(options: LiveSessionOptions) {
   };
   /** The window a press would really land in. */
   const windowUnder = (shot: Shot | null, at: { x: number; y: number }, windows = shot?.windows) =>
-    windows?.find(({ layer, pid, frame: f }) => layer >= 0 && layer < 1_000 && pid !== process.pid && !(layer > 0 && f.width >= shot!.area.width && f.height >= shot!.area.height * 0.9) && at.x >= f.x && at.x < f.x + f.width && at.y >= f.y && at.y < f.y + f.height) ?? null;
+    windows?.find(({ layer, pid, frame: f }) => layer >= 0 && layer < 1_000 && !own(pid) && !(layer > 0 && f.width >= shot!.area.width && f.height >= shot!.area.height * 0.9) && at.x >= f.x && at.x < f.x + f.width && at.y >= f.y && at.y < f.y + f.height) ?? null;
   /**
    * Why these places are not in the app being worked on, going by what is on screen this instant. The first press into
    * another app brings that one forward, and every key after it would go there.
@@ -370,8 +384,10 @@ export function createLiveSession(options: LiveSessionOptions) {
   }
   /** Why keys would not reach the app being worked on. */
   async function keysAstray({ scene }: Seen): Promise<string | null> {
-    if (!MAC || !scene.snapshot.pid) return null;
-    const front = (await sight?.windows())?.find((w) => w.layer === 0 && w.pid !== process.pid);
+    if (!MAC) return null;
+    const front = (await sight?.windows())?.find((w) => w.layer === 0 && !own(w.pid));
+    if (front && (barred.has(front.pid) || keepsSecrets(front.owner))) return closed(front.owner);
+    if (!scene.snapshot.pid) return options.only ? 'no app is in front' : null;
     return front?.pid === scene.snapshot.pid ? null : `not done: ${front?.owner ?? 'another app'} is in front, so the keys would go there. "open ${scene.app}" brings it forward`;
   }
   /**
@@ -458,7 +474,7 @@ export function createLiveSession(options: LiveSessionOptions) {
     if (!now.length) return 'not done: the windows on screen could not be read';
     for (const at of places) {
       const over = windowUnder(shot, at, now);
-      if (over && (barred.has(over.pid) || keepsSecrets(over.owner))) return `that is ${over.owner}, which you can't work`;
+      if (over && (barred.has(over.pid) || keepsSecrets(over.owner))) return closed(over.owner);
       if (over?.windowId !== windowUnder(shot, at)?.windowId) return GONE;
     }
     return anywhere ? null : strays(view, places, now);
@@ -469,6 +485,12 @@ export function createLiveSession(options: LiveSessionOptions) {
   /** Does one command. Gives back what the model should know about it, or null when it simply worked. */
   async function perform(command: Command, view: Seen): Promise<string | null> {
     const { scene, shot } = view;
+    if ((command.verb === 'click' || command.verb === 'double' || command.verb === 'right') && isControl(command.at) && !scene.controls[command.at.control - 1]) {
+      const was = stoodFor.get(command.at.control);
+      const now = was ? scene.controls.findIndex(({ label }) => label === was) : -1;
+      if (now < 0) return `there is no ${command.at.control} on screen now${was ? `: it was "${was}", and shows only while its menu or panel is open. Open that by itself first, then look` : ''}`;
+      command = { ...command, at: { control: now + 1 } };
+    }
     switch (command.verb) {
       case 'click':
       case 'double':
@@ -476,7 +498,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         let to = spot(view, command.at);
         if (!to) return isSeen(command.at) ? 'no picture to press in' : 'no such control';
         const over = windowUnder(shot, to);
-        if (over && (barred.has(over.pid) || keepsSecrets(over.owner))) return `that is ${over.owner}, which you can't work`;
+        if (over && (barred.has(over.pid) || keepsSecrets(over.owner))) return closed(over.owner);
         let known = controlAt(scene, command.at);
         let there: Under | null = null;
         const parts = isSeen(command.at) ? ((await sight?.under(to)) ?? []) : [];
@@ -551,12 +573,16 @@ export function createLiveSession(options: LiveSessionOptions) {
           if (astray) return astray;
           acting();
           if (command.replace) {
-            await body().fill(scene, field, to, text);
+            // Typed out key by key, the rest is checked as it goes like any other text.
+            const head = MAC ? /^[\s\S]{0,59}(?![\uDC00-\uDFFF])/u.exec(text)![0] : text;
+            await body().fill(scene, field, to, head);
             nowIn(scene, field);
-            return null;
+            if (head === text) return null;
+            text = text.slice(head.length);
+          } else {
+            if (!field.focused) await body().focus(scene, field, to);
+            nowIn(scene, field);
           }
-          if (!field.focused) await body().focus(scene, field, to);
-          nowIn(scene, field);
         }
         if (!scene.snapshot.pid) return 'nowhere to type';
         for (let from = 0; from < text.length; ) {
@@ -566,7 +592,7 @@ export function createLiveSession(options: LiveSessionOptions) {
           const part = text.slice(from, from + TYPE_PART);
           // Never between the two halves of one character.
           const whole = /[\uD800-\uDBFF]$/u.test(part) ? text.slice(from, from + TYPE_PART + 1) : part;
-          await body().type(scene, whole, life.signal);
+          await body().type(scene, whole, untilStop());
           from += whole.length;
         }
         return null;
@@ -607,7 +633,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         const places = command.points.map((at) => place(shot, at)).filter((at) => at !== null);
         if (places.length < 2) return 'no picture to drag in';
         const over = windowUnder(shot, places[0]!);
-        if (over && (barred.has(over.pid) || keepsSecrets(over.owner))) return `that is ${over.owner}, which you can't work`;
+        if (over && (barred.has(over.pid) || keepsSecrets(over.owner))) return closed(over.owner);
         const length = places.slice(1).reduce((sum, to, i) => sum + Math.hypot(to.x - places[i]!.x, to.y - places[i]!.y), 0);
         const ms = Math.min(1_400, 160 + length * 0.5);
         await glide(places[0]!, true);
@@ -615,11 +641,12 @@ export function createLiveSession(options: LiveSessionOptions) {
         if (astray) return astray;
         acting();
         // Her pointer goes with it, corner by corner.
+        const stopped = untilStop();
         const along = async () => {
           for (const [i, to] of places.slice(1).entries()) {
             const part = (ms * Math.hypot(to.x - places[i]!.x, to.y - places[i]!.y)) / (length || 1);
             emit({ cursor: { x: Math.round(to.x), y: Math.round(to.y), ms: Math.round(part), press: state.cursor?.press ?? 0 } });
-            await delay(part, undefined, { signal: life.signal });
+            await delay(part, undefined, { signal: stopped });
           }
         };
         void along().catch(() => undefined);
@@ -628,6 +655,20 @@ export function createLiveSession(options: LiveSessionOptions) {
       }
       case 'open':
         return open(command.name);
+      case 'quit':
+        return quit(command.name);
+      case 'menu': {
+        const pid = scene.snapshot.pid;
+        if (!MAC || !sight || !pid) return 'menus can only be worked by hand here';
+        const last = command.path.at(-1)!;
+        if (/^quit\b/iu.test(last)) return quit(scene.app);
+        const stop = held(scene, { label: last, editable: false }, null);
+        if (stop) return stop;
+        acting();
+        const done = await sight.menu(pid, command.path, true);
+        if (done?.item) return null;
+        return `no such menu item. ${done?.choices.length ? `There is: ${done.choices.slice(0, 40).join(' | ')}` : `${scene.app} did not answer`}`;
+      }
       case 'point':
       case 'box': {
         const control = controlAt(scene, command.at);
@@ -673,30 +714,72 @@ export function createLiveSession(options: LiveSessionOptions) {
     }
   }
 
-  async function open(name: string): Promise<string | null> {
+  const allowed = (name: string) => !options.only || options.only.split(',').some((one) => plain(one) === plain(name));
+  const closed = (name: string) => `that is ${name}, which you can't work: tell them${MAC ? `. If they want it closed, "quit ${name}" does that` : ''}`;
+
+  /** Numbers she has seen, and what they stood for: they change as menus and panels come and go. */
+  const stoodFor = new Map<number, string>();
+
+  async function quit(name: string): Promise<string | null> {
+    if (!MAC) return 'an app can only be closed with its own close button here';
+    if (/^stella\b/iu.test(name)) return 'that is Stella herself, and she stays open. To end this session: bye';
+    const windows = (await reader().windows()).windows.filter((w) => allowed(w.appName));
+    const found = windows.find((w) => plain(w.appName) === plain(name)) ?? windows.find((w) => plain(w.appName).includes(plain(name)));
+    if (!found) return `${name} is not open`;
+    if (own(found.pid)) return 'that is Stella herself. To end this session: bye';
+    // Quitting takes every window and tab along: only for an app they named, one she opened for them, or on their yes.
+    const named = plain(found.appName).split(' ').some((word) => word.length > 2 && !/^(?:google|microsoft|apple|app|the)$/u.test(word) && plain(lastSaid).split(' ').includes(word));
+    const asks = /\b(?:quit|close|exit|kill|shut|get rid)\b/iu.test(lastSaid) && !/\b(?:don'?t|never|not|tabs?|windows?)\b/iu.test(lastSaid.replace(/’/gu, "'"));
+    const agreed = granted.has('quit') && plain(quitAsked).includes(plain(found.appName));
+    if (!(asks && (named || broughtUp.has(found.pid))) && !agreed) return `not done: that quits all of ${found.appName}, with every window and tab in it. Ask them first, as "Quit ${found.appName}?". For one tab or window use its own close button or key`;
+    granted.delete('quit');
+    acting();
+    // Its own Quit item first: that works wherever its menus do. Asking it as the system does is not allowed everywhere.
+    const took = await sight?.menu(found.pid, ['Quit'], true);
+    if (!took?.item && !quitApp(found.pid)) return `${found.appName} did not take it`;
+    if (target?.pid === found.pid) target = null;
+    const until = performance.now() + 2_000;
+    while (performance.now() < until) {
+      await delay(100, undefined, { signal: life.signal });
+      if (!(await reader().windows()).windows.some((w) => w.pid === found.pid)) return null;
+    }
+    return `${found.appName} is still open: it may be asking whether to save`;
+  }
+
+  /** Apps that were not running until she opened them. */
+  const broughtUp = new Set<number>();
+  let quitAsked = '';
+
+  async function open(asked: string): Promise<string | null> {
+    let name = asked;
     const url = /^https:\/\/\S{3,400}$/u.test(name) ? name : null;
-    if (options.only && plain(name) !== plain(options.only)) return `${name} isn't on this computer`;
     if (!url && /[/\\]|^-/u.test(name)) return 'only an app name or an https address can be opened';
     const { windows } = await reader().windows();
+    // "The browser" is the one they have open.
+    if (ANY_BROWSER.test(name)) name = windows.find((w) => allowed(w.appName) && BROWSERS.test(w.appName))?.appName ?? (MAC ? '' : 'Microsoft Edge');
+    const app = name || (defaultBrowser() ?? 'Safari');
+    name ||= path.basename(app, '.app');
+    if (url ? options.only : !allowed(name)) return `${name} isn't on this computer`;
     const before = windows.find((w) => w.isActive)?.pid ?? 0;
     if (!MAC) {
       worker = opened(worker, 'hands');
       acting();
       const pid = await worker.open!(name);
-      if (pid) target = { pid, since: before };
+      if (pid) target = { pid, since: before, at: performance.now() };
       if (url) await delay(350, undefined, { signal: life.signal });
       return null;
     }
     acting();
-    const child = Bun.spawn(url ? ['/usr/bin/open', url] : ['/usr/bin/open', '-a', name], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
+    const child = Bun.spawn(url ? ['/usr/bin/open', url] : ['/usr/bin/open', '-a', app], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
     if ((await child.exited) !== 0) return `there is no app called ${name}`;
     const until = performance.now() + 2_600;
     while (performance.now() < until) {
       await delay(80, undefined, { signal: life.signal });
       const now = (await reader().windows()).windows;
       const opened = url ? now.find((w) => w.isActive) : (now.find((w) => plain(w.appName) === plain(name)) ?? now.find((w) => w.isActive && w.pid !== before));
+      if (opened && !url && !windows.some((w) => w.pid === opened.pid)) broughtUp.add(opened.pid);
       if (opened && (opened.pid !== before || url)) {
-        target = { pid: opened.pid, since: before };
+        target = { pid: opened.pid, since: before, at: performance.now() };
         break;
       }
       if (opened && !url) break;
@@ -728,6 +811,18 @@ export function createLiveSession(options: LiveSessionOptions) {
     /** Places that had changed by the time of the press, in a row. */
     let gone = 0;
     let typed = false;
+    /** They got something for what they last said: an answer to read, or a step taken. */
+    let answered = false;
+    let nudged = false;
+    /** The last step did not happen, and they have not been told. */
+    let failure = '';
+    /** Never nothing at all: they are waiting. */
+    const stuck = (lines: string[]) => {
+      options.trace?.({ what: 'came to nothing', lines });
+      say('ask', 'I’m stuck on that one. Can you say it another way?', true, true);
+      askedAt = Date.now();
+      emit({ status: 'asking' });
+    };
     halted = false;
     while (live()) {
       if (halted) {
@@ -742,7 +837,10 @@ export function createLiveSession(options: LiveSessionOptions) {
       const heard = inbox.splice(0);
       if (!heard.length && !running) break;
       if (heard.length) {
-        const words = heard.map((h) => `${h.source === 'typed' ? 'TYPED' : 'HEARD'} "${h.text}"`).join('\n');
+        const cut = heard[0]!.source === 'voice' && heard[0]!.startedAt !== undefined && heard[0]!.startedAt - saidUntil < SAME_BREATH_MS && !!lastSaid;
+        const words = cut
+          ? `HEARD "${[lastSaid, ...heard.map((h) => h.text)].join(' ').slice(-600)}" (the last part only came now, straight after the rest: "${heard.map((h) => h.text).join(' ')}". Read it as one, and leave what you have already done for the first part)`
+          : heard.map((h) => `${h.source === 'typed' ? 'TYPED' : 'HEARD'} "${h.text}"`).join('\n');
         note = [note, words, running && state.title ? `(you were in the middle of: ${state.title})` : '', watching ? `(you were watching for: ${watching.until || 'a change'})` : ''].filter(Boolean).join('\n');
         const said = heard.map((h) => h.text).join(' ');
         // One breath can arrive in two parts: "write to Sam … " and "and send it". The second is no word of its own.
@@ -761,6 +859,9 @@ export function createLiveSession(options: LiveSessionOptions) {
         steps = 0;
         still = 0;
         tries = 0;
+        answered = false;
+        nudged = false;
+        failure = '';
         did = [];
         been = [];
         peeked = '';
@@ -848,6 +949,8 @@ export function createLiveSession(options: LiveSessionOptions) {
         }
 
         let replyOpen = false;
+        let spoken = '';
+        for (const [i, { label }] of view.scene.controls.entries()) if (label) stoodFor.set(i + 1, label);
         let shift = 0;
         for await (const { line, command, partial } of answer) {
           signal.throwIfAborted();
@@ -855,17 +958,22 @@ export function createLiveSession(options: LiveSessionOptions) {
           if (state.timing.respondMs === null && heardAt && command.verb !== 'ignore') emit({ timing: { ...state.timing, respondMs: Date.now() - heardAt } });
           if (fresh && command.verb !== 'ignore') {
             fresh = false;
-            const answered = !!state.reply && command.verb !== 'say' && command.verb !== 'ask';
-            if (answered || state.marks !== lasting()) emit({ marks: lasting(), reply: answered ? null : state.reply });
+            const over = !!state.reply && command.verb !== 'say' && command.verb !== 'ask';
+            if (over || state.marks !== lasting()) emit({ marks: lasting(), reply: over ? null : state.reply });
           }
           if (command.verb === 'say' || command.verb === 'ask') {
-            say(command.verb, command.text, !partial, !replyOpen);
+            // One reply, however many lines it comes in: a second one would wipe the first before it could be read.
+            say(command.verb, spoken ? `${spoken} ${command.text}` : command.text, !partial, !replyOpen && !spoken);
             replyOpen = partial;
+            answered = true;
+            failure = '';
             if (partial) continue;
+            spoken = spoken ? `${spoken} ${command.text}` : command.text;
             lines.push(line);
             if (command.verb === 'ask') {
               const kind = kindOf(command.text);
               if (kind) asked.add(kind);
+              if (kind === 'quit') quitAsked = command.text;
               askedAt = Date.now();
               paused = true;
               break;
@@ -873,6 +981,11 @@ export function createLiveSession(options: LiveSessionOptions) {
             continue;
           }
           if (partial) continue;
+          if (command.verb === 'unclear') {
+            options.trace?.({ what: 'not a command', line: line.slice(0, 120) });
+            results.push(`"${line.slice(0, 80)}" is not one of your commands`);
+            continue;
+          }
           lines.push(line);
           if (command.verb === 'title') {
             emit({ title: command.text });
@@ -920,6 +1033,7 @@ export function createLiveSession(options: LiveSessionOptions) {
           if (askNow && !draws) {
             // Nothing was pressed, so it isn't told as done.
             lines.pop();
+            options.trace?.({ what: 'gave up', line });
             if (!lines.some((said) => /^(?:say|ask)\b/iu.test(said))) say('ask', 'I tried twice and it isn’t working. Can you show me where it is, or should I leave it?', true, true);
             paused = true;
             break;
@@ -1047,7 +1161,18 @@ export function createLiveSession(options: LiveSessionOptions) {
       const late = body().failed();
       // What was drawn is only known to be right once it has been seen.
       const drawn = lines.some((line) => /^drag\b/iu.test(line)) || lines.filter((line) => /^click @[\d.]+,[\d.]+$/iu.test(line)).length > 1;
-      if (ended && !late && !drawn) break;
+      if (acted) failure = results.length ? results.at(-1)! : late ? 'the last action failed' : '';
+      if (acted && !results.length) answered = true;
+      if (ended && !acted && failure) {
+        // Never "done" over something that did not happen.
+        note = `You said done, but this did not happen: ${failure}. Do it another way now, or say plainly that you could not and why.`;
+        failure = '';
+        running = true;
+        continue;
+      }
+      // What she did is only known to be done once it has been seen: with an action in it, "done" waits for the next look.
+      const unseen = lines.some((line) => /^(?:click|double|right|type|add|key|drag|open|quit|menu)\b/iu.test(line));
+      if (ended && !late && !drawn && !unseen && (answered || nudged || ignored)) break;
       if (waited) {
         running = true;
         if (watching) {
@@ -1065,10 +1190,15 @@ export function createLiveSession(options: LiveSessionOptions) {
         continue;
       }
       if (!acted) {
-        if (!running && lines.some((line) => !/^title\b/iu.test(line))) break;
+        if ((!running || nudged) && answered) break;
         // It only talked while a task was open, or came back empty: let it go on from there, once.
-        if (++still > 1) break;
-        note = 'Carry on, or done.';
+        if (++still > 2) {
+          if (answered) break;
+          return stuck(lines);
+        }
+        nudged ||= !answered;
+        running = true;
+        note = [note, answered ? 'Carry on, or done.' : `Nothing has been done or said yet about "${lastSaid.slice(-300)}". Send the command that does it now, or say what is in the way.`].filter(Boolean).join('\n');
         continue;
       }
       running = true;
@@ -1101,7 +1231,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       if (picked && !results.length) {
         still = 0;
         // Its menu closes and the app looks as it did before: only this says that the tool is on.
-        note = `RESULT "${picked}" is on now, though the screen may not show it. Don't look for it again. Unless the picture offers choices for it, draw now, inside the app's window: a pen that makes lines wants one bare click @x,y for each corner, in order, and then key Return (a drag there only bends one point); a freehand brush wants a drag. No key Escape before the drawing is finished: it puts the tool away. Their latest words: "${lastSaid.slice(-300)}".`;
+        note = `RESULT "${picked}" is on now, though the screen may not show it. Don't look for it again. Unless the picture offers choices for it, draw now, inside the app's window: a pen that makes lines wants one bare click @x,y for each corner, in order, and then key Return (a drag there only bends one point; after Return the pen is put away, so for the next line open its menu and pick it again, by themselves, before any corner); a freehand brush wants a drag. No key Escape before the drawing is finished: it puts the tool away. Their latest words: "${lastSaid.slice(-300)}".`;
       } else if (quiet) {
         still++;
         note = [note, 'RESULT nothing in the app changed'].filter(Boolean).join('\n');
@@ -1115,12 +1245,15 @@ export function createLiveSession(options: LiveSessionOptions) {
           .slice(0, 400);
         note ||= back
           ? `RESULT after ${done} the app looks the way it did earlier: that did not get you further.`
-          : `RESULT the screen changed after: ${done}. Done so far since they spoke: ${soFar}. Check in the picture that it is what you meant. Their latest words: "${lastSaid.slice(-300)}". If that is all those asked, done; anything from before them is over. Never do it again for the same request. Otherwise go on with the rest of it.${/(?:click @[\d.]+,[\d.]+; ){2,}key (?:return|enter)$/iu.test(done) ? ' That drawing is finished and its tool is off again: pick the tool anew before drawing anything else.' : ''}${DRAWING.test(done) || /\btool\b/iu.test(done) ? ' A tool you picked stays on, often with only a small hint to show for it: read the hint, then use the tool on the canvas. If the hint says to click for lines, it wants one bare click @x,y for each corner, in order, and then key Return: a drag there only bends one point. A freehand brush wants a drag. key Escape puts the tool away: only when the drawing is finished.' : ''}`;
+          : `RESULT the screen changed after: ${done}. Done so far since they spoke: ${soFar}. Check in the picture that what they asked for really happened: if it did, only done; if it did not, do it another way or say what is in the way. Their latest words: "${lastSaid.slice(-300)}". If that is all those asked, done; anything from before them is over. Never do it again for the same request. Otherwise go on with the rest of it.${/(?:click @[\d.]+,[\d.]+; ){2,}key (?:return|enter)$/iu.test(done) ? ' That drawing is finished and its tool is off again: pick the tool anew before drawing anything else.' : ''}${DRAWING.test(done) || /\btool\b/iu.test(done) ? ' A tool you picked stays on, often with only a small hint to show for it: read the hint, then use the tool on the canvas. If the hint says to click for lines, it wants one bare click @x,y for each corner, in order, and then key Return: a drag there only bends one point. A freehand brush wants a drag. key Escape puts the tool away: only when the drawing is finished.' : ''}`;
       }
       if (tries >= MAX_TRIES) note += '\nThat is two tries that got nowhere. Stop: ask them, saying in a few plain words what you were after and what you see instead. No more presses.';
       };
       weigh(await glimpse(before, typed));
-      if (still > MAX_STILL) break;
+      if (still > MAX_STILL) {
+        if (state.reply) break;
+        return stuck(lines);
+      }
       unsettled = { weigh, until, again: MAX_AGAIN };
     }
     if (live()) {
@@ -1191,6 +1324,8 @@ export function createLiveSession(options: LiveSessionOptions) {
 
   const halt = () => {
     halted = !!working;
+    halting.abort();
+    halting = new AbortController();
     worker?.halt?.();
     inbox = [];
     thinking?.abort();

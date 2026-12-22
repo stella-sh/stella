@@ -18,26 +18,27 @@ export type Hands = {
   failed: () => unknown;
 };
 
-/** The person's real pointer and keyboard, on whatever is in front. */
+/** The person's real pointer and keyboard, on whatever is in front. Each action keeps the signal it began with: a stop ends it partway. */
 export function realHands(signal: () => AbortSignal): Hands {
-  const click: Hands['click'] = async (_scene, at, _control, side, count) => {
-    await personDone(signal());
-    await clickAt(at, side, count);
+  const press = async (at: Place, side: 'left' | 'right', count: number, stop: AbortSignal) => {
+    await personDone(stop);
+    await clickAt(at, side, count, stop);
   };
   const key = (chord: string) => {
     if (!pressKey(chord)) throw new Error(`there is no key "${chord}"`);
   };
   return {
-    click,
-    focus: (scene, control, at) => click(scene, at, control, 'left', 1),
-    async fill(scene, control, at, text) {
+    click: (_scene, at, _control, side, count) => press(at, side, count, signal()),
+    focus: (_scene, _control, at) => press(at, 'left', 1, signal()),
+    async fill(_scene, control, at, text) {
+      const stop = signal();
       if (!control.focused) {
-        await click(scene, at, control, 'left', 1);
-        await delay(60, undefined, { signal: signal() });
+        await press(at, 'left', 1, stop);
+        await delay(60, undefined, { signal: stop });
       }
       key('cmd+a');
-      await delay(20, undefined, { signal: signal() });
-      await typeText(text, signal());
+      await delay(20, undefined, { signal: stop });
+      await typeText(text, stop);
     },
     type: (_scene, text, stop) => typeText(text, stop),
     key: async (_scene, chord) => key(chord),
@@ -46,8 +47,9 @@ export function realHands(signal: () => AbortSignal): Hands {
       scrollAt(at, direction, pages);
     },
     async drag(_scene, places, ms) {
-      await personDone(signal());
-      await dragThrough(places, ms);
+      const stop = signal();
+      await personDone(stop);
+      await dragThrough(places, ms, stop);
     },
     failed: () => null,
   };

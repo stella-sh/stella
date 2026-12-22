@@ -1,6 +1,6 @@
 import { dlopen, FFIType as F, ptr, toArrayBuffer } from 'bun:ffi';
 import type { LiveRect } from '@stella/contracts/desktop/live-control';
-import type { ScreenWindow, SightAsk, SightReply, Shot, Under } from './sight.js';
+import type { MenuPress, ScreenWindow, SightAsk, SightReply, Shot, Under } from './sight.js';
 
 /**
  * Looks at the screen for Live control, on a thread of its own: a still of a whole display takes about 30 ms, and an app
@@ -27,6 +27,7 @@ const { symbols: cg } = dlopen('/System/Library/Frameworks/CoreGraphics.framewor
 });
 const { symbols: cf } = dlopen('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation', {
   CFRelease: { args: [F.u64], returns: F.void },
+  CFBooleanGetValue: { args: [F.u64], returns: F.bool },
   CFStringCreateWithCString: { args: [F.u64, F.ptr, F.u32], returns: F.u64 },
   CFStringGetCString: { args: [F.u64, F.ptr, F.i64, F.u32], returns: F.bool },
   CFGetTypeID: { args: [F.u64], returns: F.u64 },
@@ -51,6 +52,8 @@ const { symbols: io } = dlopen('/System/Library/Frameworks/ImageIO.framework/Ima
 });
 const { symbols: ax } = dlopen('/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices', {
   AXUIElementCreateSystemWide: { args: [], returns: F.u64 },
+  AXUIElementCreateApplication: { args: [F.i32], returns: F.u64 },
+  AXUIElementPerformAction: { args: [F.u64, F.u64], returns: F.i32 },
   AXUIElementSetMessagingTimeout: { args: [F.u64, F.f32], returns: F.i32 },
   AXUIElementCopyElementAtPosition: { args: [F.u64, F.f32, F.f32, F.ptr], returns: F.i32 },
   AXUIElementCopyAttributeValue: { args: [F.u64, F.u64, F.ptr], returns: F.i32 },
@@ -86,6 +89,8 @@ const number = (ref: bigint): number => {
 const quality = cf.CFDictionaryCreateMutable(0n, 0n, 0n, 0n);
 cf.CFDictionarySetValue(quality, name('kCGImageDestinationLossyCompressionQuality'), cf.CFNumberCreate(0n, 13n, ptr(new Float64Array([QUALITY]))));
 
+/** Stella's own windows: the app that shows them is the parent of the process this runs in. */
+const own = (pid: number) => pid === process.pid || pid === process.ppid;
 /** Every window on screen, frontmost first: pop-ups, menus and sheets are windows of their own. */
 function windows(): ScreenWindow[] {
   const list = cg.CGWindowListCopyWindowInfo(1, 0);
@@ -144,7 +149,7 @@ const imageOf = (area: LiveRect, shown: ScreenWindow[]): bigint => {
 /** The same small squares of one spot, as it is this instant and without Stella's own pointer over it. */
 function patch(area: LiveRect, across: number, down: number, only: number[] | null): Uint8Array | null {
   if (!cg.CGPreflightScreenCaptureAccess()) return null;
-  const image = imageOf(area, windows().filter((w) => (only ? only.includes(w.pid) : w.pid !== process.pid)));
+  const image = imageOf(area, windows().filter((w) => (only ? only.includes(w.pid) : !own(w.pid))));
   if (!image) return null;
   const width = across * TILE;
   const height = down * TILE;
@@ -165,7 +170,10 @@ function shoot(at: { x: number; y: number }, area: LiveRect, only: number[] | nu
   if (only) {
     // Test copies: nothing on this Mac but the app being worked on is ever in the picture.
     image = imageOf(area, all.filter((w) => only.includes(w.pid)));
-  } else image = cg.CGDisplayCreateImage(displayAt(at));
+  } else {
+    // Without her own orb and words over it: she took them for part of the app.
+    image = imageOf(area, all.filter((w) => !own(w.pid))) || cg.CGDisplayCreateImage(displayAt(at));
+  }
   if (!image) return null;
   const from = { width: Number(cg.CGImageGetWidth(image)), height: Number(cg.CGImageGetHeight(image)) };
   const scale = Math.min(1, LONG_EDGE / Math.max(from.width, from.height));
@@ -199,7 +207,7 @@ function shoot(at: { x: number; y: number }, area: LiveRect, only: number[] | nu
     across,
     // Not the width over the count: what is left over at the edge has no square, and the difference adds up across.
     tile: (TILE * area.width) / width,
-    windows: all.filter((w) => !only || only.includes(w.pid)),
+    windows: all.filter((w) => (only ? only.includes(w.pid) : !own(w.pid))),
   };
 }
 
@@ -308,6 +316,84 @@ function inside(x: number, y: number): Under[] {
   return parts;
 }
 
+const plainName = (label: string) => label.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+type MenuItem = { item: bigint; label: string; below: () => bigint };
+/** Lists read from an app's menus. What is in one lives only as long as the list does, so all go together at the end. */
+let lent: bigint[] = [];
+const listed = (element: bigint): bigint[] => {
+  const children = element && attribute(element, 'AXChildren');
+  if (!children) return [];
+  lent.push(children);
+  if (cf.CFGetTypeID(children) !== cf.CFArrayGetTypeID()) return [];
+  return Array.from({ length: Number(cf.CFArrayGetCount(children)) }, (_, i) => cf.CFArrayGetValueAtIndex(children, BigInt(i)));
+};
+/** What is directly in a menu or a menu bar, with the menu that hangs off each. */
+const itemsOf = (menu: bigint): MenuItem[] => listed(menu).map((item) => ({ item, label: said(item, 'AXTitle'), below: () => listed(item)[0] ?? 0n }));
+const enabled = (item: bigint) => {
+  const value = attribute(item, 'AXEnabled');
+  if (!value) return true;
+  const on = cf.CFBooleanGetValue(value);
+  cf.CFRelease(value);
+  return on;
+};
+/** An app's own menus, worked by name: no pointer, no aim, and nothing opens on screen. */
+function menu(pid: number, path: string[], press: boolean): MenuPress {
+  try {
+    return inMenus(pid, path.filter((one) => plainName(one)), press);
+  } finally {
+    for (const list of lent) cf.CFRelease(list);
+    lent = [];
+  }
+}
+function inMenus(pid: number, path: string[], press: boolean): MenuPress {
+  const app = ax.AXUIElementCreateApplication(pid);
+  ax.AXUIElementSetMessagingTimeout(app, 1);
+  const bar = attribute(app, 'AXMenuBar');
+  cf.CFRelease(app);
+  if (!bar) return { item: null, choices: [] };
+  lent.push(bar);
+  if (!path.length) return { item: null, choices: itemsOf(bar).map((one) => one.label).filter((label) => label && label !== 'Apple') };
+  const take = (item: bigint, label: string): MenuPress => {
+    if (!enabled(item)) return { item: null, choices: [`(${label} is greyed out right now)`] };
+    if (press && ax.AXUIElementPerformAction(item, name('AXPress')) !== 0) return { item: null, choices: [`(${label} did not take it)`] };
+    return { item: label, choices: [] };
+  };
+  const quits = path.length === 1 && plainName(path[0]!) === 'quit';
+  if (quits) {
+    let nth = 0;
+    for (const { below } of itemsOf(bar)) {
+      if (nth++ !== 1) continue;
+      for (const { item, label } of itemsOf(below())) {
+        const mods = attribute(item, 'AXMenuItemCmdModifiers');
+        const plainKey = number(mods) === 0;
+        if (mods) cf.CFRelease(mods);
+        if (said(item, 'AXMenuItemCmdChar') === 'Q' && plainKey) return take(item, label);
+      }
+    }
+    return { item: null, choices: [] };
+  }
+  // A name alone may be in any menu.
+  if (path.length === 1) {
+    for (const { below, label } of itemsOf(bar)) {
+      if (plainName(label) === plainName(path[0]!)) return { item: null, choices: [...itemsOf(below())].map((one) => one.label).filter(Boolean) };
+      for (const inner of itemsOf(below())) if (plainName(inner.label) === plainName(path[0]!)) return take(inner.item, `${label} > ${inner.label}`);
+    }
+  }
+  let here = bar;
+  const names: string[] = [];
+  for (const [at, wanted] of path.entries()) {
+    const all = [...itemsOf(here)];
+    const next = all.find((one) => plainName(one.label) === plainName(wanted)) ?? all.find((one) => at > 0 && plainName(one.label).startsWith(plainName(wanted)));
+    if (!next) return { item: null, choices: all.map((one) => one.label).filter((label) => label && label !== 'Apple') };
+    names.push(next.label);
+    const below = next.below();
+    if (at === path.length - 1) return below ? { item: null, choices: [...itemsOf(below)].map((one) => one.label).filter(Boolean) } : take(next.item, names.join(' > '));
+    if (!below) return { item: null, choices: [] };
+    here = below;
+  }
+  return { item: null, choices: [...itemsOf(bar)].map((one) => one.label).filter((label) => label && label !== 'Apple') };
+}
+
 self.onmessage = ({ data }: MessageEvent<SightAsk>) => {
   const answer = (): SightReply['result'] => {
     switch (data.op) {
@@ -317,6 +403,8 @@ self.onmessage = ({ data }: MessageEvent<SightAsk>) => {
         return patch(data.area, data.across, data.down, data.only);
       case 'windows':
         return windows();
+      case 'menu':
+        return menu(data.pid, data.path, data.press);
       case 'inside':
         return inside(data.at.x, data.at.y);
       case 'under':

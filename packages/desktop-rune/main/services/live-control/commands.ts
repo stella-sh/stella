@@ -10,7 +10,11 @@ export type Command =
   | { verb: 'key'; key: string; times: number }
   | { verb: 'scroll'; at: number | null; direction: 'up' | 'down' | 'left' | 'right'; pages: number }
   | { verb: 'drag'; points: Point[] }
-  | { verb: 'open'; name: string }
+  | { verb: 'open' | 'quit'; name: string }
+  /** An item in the menu bar of the app in front, by name. */
+  | { verb: 'menu'; path: string[] }
+  /** A line that is none of these. */
+  | { verb: 'unclear' }
   | { verb: 'point' | 'box'; at: Target; text: string }
   | { verb: 'label'; at: Point; text: string }
   | { verb: 'draw'; points: Point[] }
@@ -93,7 +97,12 @@ export function parseCommand(line: string): Command | null {
       const points = pairs(rest);
       return points.length > 1 ? { verb, points } : null;
     }
+    case 'menu': {
+      const names = rest.split(/\s*(?:>|→|▸)\s*/u).map(unquote).filter(Boolean);
+      return names.length ? { verb, path: names.slice(0, 4) } : null;
+    }
     case 'open':
+    case 'quit':
       return rest ? { verb, name: unquote(rest) } : null;
     case 'point':
     case 'box': {
@@ -145,7 +154,7 @@ export async function* readCommands(stream: AsyncIterable<string>): AsyncGenerat
       buffer = buffer.slice(end + 1);
       end = buffer.indexOf('\n');
       shown = '';
-      const command = parseCommand(line);
+      const command = parseCommand(line) ?? (/\w/u.test(line) ? ({ verb: 'unclear' } as const) : null);
       if (command) yield { line: line.trim(), command, partial: false };
     }
     if (/^\s*(?:say|ask)\s+\S+\s/iu.test(buffer) && buffer.length - shown.length > 6) {
@@ -154,6 +163,6 @@ export async function* readCommands(stream: AsyncIterable<string>): AsyncGenerat
       if (command) yield { line: buffer.trim(), command, partial: true };
     }
   }
-  const command = parseCommand(buffer);
+  const command = parseCommand(buffer) ?? (/\w/u.test(buffer) ? ({ verb: 'unclear' } as const) : null);
   if (command) yield { line: buffer.trim(), command, partial: false };
 }

@@ -121,7 +121,7 @@ export function readScene(snapshot: SnapshotDocument): Scene {
     lines.push(line);
   };
 
-  const visit = (node: SnapshotNode, labelled: string) => {
+  const visit = (node: SnapshotNode, labelled: string, tabs = false) => {
     const { role, frame } = node;
     if (/^AX(?:Close|Minimize|Zoom|FullScreen)Button$/u.test(node.subrole ?? '')) return;
     const visible = !frame || (frame.width > 1 && frame.height > 1 && inside(frame, area));
@@ -136,7 +136,7 @@ export function readScene(snapshot: SnapshotDocument): Scene {
     let label = name;
     if (frame && node.ref && node.enabled !== false && (editable || pressable || scrolls) && controls.length < MAX_CONTROLS && !full) {
       if (!label && !editable) label = clean(firstText(node), 90);
-      const kind = ROLES[role] ?? role.replace(/^AX/u, '').toLowerCase();
+      const kind = node.subrole === 'AXTabButton' || (role === 'AXRadioButton' && tabs) ? 'tab' : ROLES[role] ?? role.replace(/^AX/u, '').toLowerCase();
       controls.push({ ref: node.ref, role, label, frame, editable, focused: node.focused === true, secret, actions: node.actions });
       const flags = [
         node.focused ? 'focused' : '',
@@ -154,7 +154,7 @@ export function readScene(snapshot: SnapshotDocument): Scene {
         words += text.length;
       }
     }
-    for (const child of node.children) visit(child, label || labelled);
+    for (const child of node.children) visit(child, label || labelled, role === 'AXTabGroup');
   };
   for (const node of snapshot.nodes) visit(node, '');
 
