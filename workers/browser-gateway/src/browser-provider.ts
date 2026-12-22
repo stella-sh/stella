@@ -148,6 +148,7 @@ export interface BrowserBackend {
     storageState?: BrowserStorageSnapshot;
     loadStorageState?: () => Promise<BrowserStorageSnapshot | undefined>;
     allowedOrigins: readonly string[];
+    signInOrigin?: string;
     beforeAcquire?: () => Promise<void>;
     onSessionAcquired: (sessionId: string, policyDigest: string) => void;
   }): Promise<void>;
@@ -184,12 +185,11 @@ export interface BrowserBackend {
   storageState(): Promise<BrowserStorageCapture>;
   verifyImportedStorageState(args: {
     storageState: BrowserStorageSnapshot;
-    allowedOrigins: readonly string[];
     verification: TrustedVerification;
   }): Promise<void>;
   startHandoff(args: {
-    handoffTimeoutMs: number;
     expectedOrigin: string;
+    resumeUrl: string;
   }): Promise<BrowserHandoff>;
   renewLiveView(
     liveViewTtlMs: number,
@@ -197,7 +197,7 @@ export interface BrowserBackend {
     viewport?: LiveViewViewport,
   ): Promise<string>;
   handoffState(): Promise<HandoffState>;
-  completeHandoff(success: boolean): Promise<void>;
+  completeHandoff(): Promise<void>;
   trustedVerify(
     verification: TrustedVerification,
     expectedState: TrustedVerificationState,
