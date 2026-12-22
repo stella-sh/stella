@@ -1,5 +1,6 @@
 import { DictationSession } from "@/features/dictation/services/dictation-session";
-import { cachedDictationRoute, resolveDictationRoute } from "@/features/dictation/services/dictation-transcriber";
+import { cachedDictationRoute, resolveDictationRoute, type DictationRoute } from "@/features/dictation/services/dictation-transcriber";
+import { localModelDictation, onDeviceDictationAvailable } from "@/features/dictation/services/on-device-dictation";
 import { pauseGate, spokenText, type TurnGate, type TurnSignal } from "./turn-gate";
 
 const TICK_MS = 40;
@@ -15,6 +16,13 @@ const MAX_FAILURES = 4;
 
 const wordCount = (text: string): number => text.trim().split(/\s+/u).filter(Boolean).length;
 
+/** Turns are judged on words as they are said. A route that only answers afterwards gives way to this computer's own model. */
+const liveRoute = async (): Promise<DictationRoute> => {
+  const route = cachedDictationRoute() ?? (await resolveDictationRoute().catch(() => "needs-key" as const));
+  if (route !== "openrouter" && route !== "managed") return route;
+  return (await localModelDictation()) && (await onDeviceDictationAvailable()) ? "on-device" : route;
+};
+
 export type LiveVoiceEvents = {
   onListening: (listening: boolean) => void;
   /** The first sound of speech in a turn. */
@@ -22,7 +30,7 @@ export type LiveVoiceEvents = {
   onPartial: (text: string) => void;
   /** Probably finished: worth working out the answer already. */
   onSoon: (text: string) => void;
-  onHeard: (text: string, endedAt: number) => void;
+  onHeard: (text: string, startedAt: number, endedAt: number) => void;
   onNeedsKey: () => void;
   onFailed: (message: string) => void;
   context: () => Pick<TurnSignal, "asked" | "busy">;
@@ -87,7 +95,7 @@ export class LiveVoice {
 
   private async listen(run: number): Promise<void> {
     if (!this.on || this.run !== run || this.session) return;
-    const route = cachedDictationRoute() ?? (await resolveDictationRoute().catch(() => "needs-key" as const));
+    const route = await liveRoute();
     if (!this.on || this.run !== run || this.session) return;
     if (route === "needs-key") {
       this.stop();
@@ -95,12 +103,13 @@ export class LiveVoice {
       return;
     }
 
-    const session = new DictationSession({ handsFree: true });
+    const session = new DictationSession({ handsFree: true, liveWords: true });
     this.session = session;
     const mine = () => this.session === session && this.on && this.run === run;
     let partial = "";
     let final = "";
     let spoke = false;
+    let startedAt = 0;
     let endedAt = 0;
     let soon = "";
     let dropped = false;
@@ -115,20 +124,24 @@ export class LiveVoice {
     const speech = () => {
       if (spoke) return;
       spoke = true;
+      const { audioMs, speechMs } = session.speechSoFar();
+      startedAt = Date.now() - Math.min(audioMs, speechMs - takenSpeechMs);
       this.events.onSpeech();
     };
     const signal = (): TurnSignal => {
       const { audioMs, speechMs, lastSpeechEndMs } = session.speechSoFar();
       const quietMs = speechMs ? audioMs - lastSpeechEndMs : 0;
-      const caughtUp = caughtUpFor >= lastSpeechEndMs ? Date.now() - caughtUpAt >= CAUGHT_UP_MS : quietMs >= WORDS_BEHIND_MS;
+      const reach = session.wordsReachMs;
+      const caughtUp = reach !== null ? reach >= lastSpeechEndMs : caughtUpFor >= lastSpeechEndMs ? Date.now() - caughtUpAt >= CAUGHT_UP_MS : quietMs >= WORDS_BEHIND_MS;
       return { partial: unheard(), speechMs: speechMs - takenSpeechMs, quietMs, caughtUp, ...this.events.context() };
     };
     const handOver = (text: string, context: TurnSignal, at: number) => {
       if (!text) return;
+      const from = startedAt || at;
       this.failures = 0;
       void Promise.resolve(this.gate.forStella(text, context)).then(
         (mineToHear) => {
-          if (mineToHear && this.on && this.run === run) this.events.onHeard(text, at);
+          if (mineToHear && this.on && this.run === run) this.events.onHeard(text, from, at);
         },
         () => undefined,
       );
@@ -149,6 +162,7 @@ export class LiveVoice {
       if (verdict === "done" && this.gate.keepsListening && session.streamsWords && now.partial.trim()) {
         takenWords = wordCount(partial);
         takenSpeechMs = speechMs;
+        session.takeWords();
         spoke = false;
         soon = "";
         this.events.onPartial("");

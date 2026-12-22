@@ -23,6 +23,7 @@ import {
   nativeMicrophoneUnavailable,
   warmNativeMicrophone,
 } from "./native-microphone";
+import { LocalLiveWords } from "./local-live-words";
 import { onDeviceDictationAvailable, OnDeviceDictationStream } from "./on-device-dictation";
 import { PcmRecording } from "./pcm-recording";
 import { installPageAudio } from "../../../host/page-audio";
@@ -417,7 +418,8 @@ export function disarmBrowserMicrophone(): void {
 }
 
 export class DictationSession {
-  constructor(private readonly options: { handsFree?: boolean } = {}) {}
+  /** `liveWords`: words arrive while they are being said even from this computer's own model. */
+  constructor(private readonly options: { handsFree?: boolean; liveWords?: boolean } = {}) {}
 
   private state: DictationSessionState = "idle";
   private capture: CaptureHandle | null = null;
@@ -435,6 +437,7 @@ export class DictationSession {
   private transcription: AbortController | null = null;
   private streaming = false;
   private onDevice: OnDeviceDictationStream | null = null;
+  private localWords: LocalLiveWords | null = null;
   private onDeviceOpened: Promise<void> = Promise.resolve();
   private onDeviceFallback: Promise<boolean> = Promise.resolve(false);
   private stream: DictationStream | null = null;
@@ -665,6 +668,16 @@ export class DictationSession {
   /** Whether words arrive while the person is still speaking. */
   get streamsWords(): boolean {
     return this.streaming || (this.onDevice !== null && window.desktop?.platform === "darwin");
+  }
+
+  /** How far the words from this computer's own model reach, in recorded milliseconds. Null for every other route. */
+  get wordsReachMs(): number | null {
+    return this.localWords?.reachMs ?? null;
+  }
+
+  /** The words so far were acted on. */
+  takeWords(): void {
+    this.localWords?.take();
   }
 
   /**
@@ -955,6 +968,7 @@ export class DictationSession {
     if (this.onDevice) {
       const stream = this.onDevice;
       stream.send(pcm);
+      this.localWords?.heard();
       // Apple Speech keeps a cumulative hypothesis. Other local engines' peek
       // would run another transcription of just the tail, not a live result.
       if (window.desktop?.platform === "darwin" && this.state === "listening" && performance.now() >= this.nextApplePreview) {
@@ -970,6 +984,8 @@ export class DictationSession {
   }
 
   private resetOnDevice(): void {
+    this.localWords?.close();
+    this.localWords = null;
     this.onDevice = null;
     this.onDeviceOpened = Promise.resolve();
     this.onDeviceFallback = Promise.resolve(false);
@@ -978,6 +994,19 @@ export class DictationSession {
   private openOnDevice(): void {
     const stream = new OnDeviceDictationStream();
     this.onDevice = stream;
+    if (this.options.liveWords && window.desktop?.platform !== "darwin") {
+      this.localWords = new LocalLiveWords(
+        {
+          sampleCount: () => this.recording.sampleCount,
+          audio: (from) => this.recording.tail(this.recording.sampleCount - from),
+          speech: () => this.speechSoFar(),
+          transcribe: (pcm) => stream.peek(pcm),
+        },
+        (text) => {
+          if (this.onDevice === stream && this.state === "listening" && !this.cancelled) this.callbacks.onPartialTranscript?.(text);
+        },
+      );
+    }
     this.streaming = true;
     this.onDeviceOpened = stream.open().catch((error: unknown) => {
       if (this.onDevice !== stream) return;

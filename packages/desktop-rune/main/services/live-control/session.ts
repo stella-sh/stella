@@ -31,6 +31,8 @@ const MAX_STEPS = 240;
 const MAX_STILL = 5;
 const FRESH_MS = 1_600;
 const REFRESH_MS = 700;
+/** Words that follow the last ones this closely belong to the same request. */
+const SAME_BREATH_MS = 1_500;
 const SETTLE_MS = 420;
 const PRESS_MS = 110;
 const PICTURE_MS = 900;
@@ -107,6 +109,8 @@ export function createLiveSession(options: LiveSessionOptions) {
   let inbox: LiveHeard[] = [];
   let working: Promise<void> | null = null;
   let thinking: AbortController | null = null;
+  /** The person called it off: the task under way ends with the action it is in the middle of. */
+  let halted = false;
   let ahead: Ahead | null = null;
   let seen: Seen | null = null;
   let looking: Promise<Seen> | null = null;
@@ -116,6 +120,9 @@ export function createLiveSession(options: LiveSessionOptions) {
   /** Kinds of final action the person was just asked about, and those they agreed to. An agreement is good for one. */
   let asked = new Set<string>();
   let granted = new Set<string>();
+  /** When the last question was on screen, and when the person's last words ended. */
+  let askedAt = 0;
+  let saidUntil = 0;
   /** What the person's latest words were already used for. */
   let spent = new Set<string>();
   let markIds = 0;
@@ -264,6 +271,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       return null;
     }
     asked.add(kind);
+    askedAt = Date.now();
     return `not done: "${what}" can't be undone or reaches other people. Ask them first, naming exactly what will happen.`;
   };
 
@@ -452,17 +460,26 @@ export function createLiveSession(options: LiveSessionOptions) {
     /** The last action was at a place in the picture, so only another picture can show what it did. */
     let byEye = false;
     let typed = false;
+    halted = false;
     while (live()) {
       const heard = inbox.splice(0);
       if (!heard.length && !running) break;
       if (heard.length) {
         const words = heard.map((h) => `${h.source === 'typed' ? 'TYPED' : 'HEARD'} "${h.text}"`).join('\n');
         note = [note, words, running && state.title ? `(you were in the middle of: ${state.title})` : ''].filter(Boolean).join('\n');
-        lastSaid = heard.map((h) => h.text).join(' ');
-        spent = new Set();
+        const said = heard.map((h) => h.text).join(' ');
+        // One breath can arrive in two parts: "write to Sam … " and "and send it". The second is no word of its own.
+        const sameBreath = heard[0]!.startedAt !== undefined && heard[0]!.startedAt - saidUntil < SAME_BREATH_MS;
+        lastSaid = sameBreath ? `${lastSaid} ${said}` : said;
+        if (!sameBreath) spent = new Set();
+        saidUntil = heard.at(-1)!.endedAt;
         if (asked.size) {
-          for (const kind of asked) if (agrees(lastSaid, kind)) granted.add(kind);
-          asked = new Set();
+          // Only what they began to say with the question in front of them can answer it.
+          const answers = heard.filter((h) => (h.startedAt ?? h.endedAt) >= askedAt).map((h) => h.text);
+          if (answers.length) {
+            for (const kind of asked) if (agrees(answers.join(' '), kind)) granted.add(kind);
+            asked = new Set();
+          } else note += '\n(said before your question was on screen, so it does not answer it)';
         }
         steps = 0;
         still = 0;
@@ -522,6 +539,7 @@ export function createLiveSession(options: LiveSessionOptions) {
             if (command.verb === 'ask') {
               const kind = kindOf(command.text);
               if (kind) asked.add(kind);
+              askedAt = Date.now();
               paused = true;
               break;
             }
@@ -591,6 +609,15 @@ export function createLiveSession(options: LiveSessionOptions) {
       }
       brain!.remember(note, lines.join('\n'));
       note = results.length ? `RESULT ${results.join('; ')}` : '';
+
+      if (halted) {
+        halted = false;
+        if (!inbox.length) break;
+        note = '';
+        running = false;
+        seen = null;
+        continue;
+      }
 
       if (inbox.length) {
         running = running || acted > 0;
@@ -678,6 +705,7 @@ export function createLiveSession(options: LiveSessionOptions) {
   };
 
   const halt = () => {
+    halted = true;
     inbox = [];
     thinking?.abort();
     ahead?.abort.abort();

@@ -80,9 +80,9 @@ function Orb({ live }: { live: LiveState }) {
           else setSpeaking(false);
         },
         onSoon: (text) => control?.anticipate(text),
-        onHeard: (text, endedAt) => {
+        onHeard: (text, startedAt, endedAt) => {
           if (liveRef.current.field) control?.set({ field: false });
-          control?.hear({ text, source: "voice", endedAt, stop: judged.current?.reading === "stop" });
+          control?.hear({ text, source: "voice", startedAt, endedAt, stop: judged.current?.reading === "stop" });
         },
         onNeedsKey: () => {
           control?.set({ mic: false });

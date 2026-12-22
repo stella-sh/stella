@@ -62,6 +62,8 @@ export type LiveHeard = {
   source: 'voice' | 'typed';
   /** The person was judged to be calling it off, whatever words they used. */
   stop?: boolean;
+  /** When they began saying it, on this computer's clock. Spoken words only. */
+  startedAt?: number;
   /** When the person stopped speaking (or pressed Return), on this computer's clock. */
   endedAt: number;
 };
