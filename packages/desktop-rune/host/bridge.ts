@@ -300,6 +300,8 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
         return request("pdf.load", { target, name, blob: b }).finally(() => freeBlob(b));
       },
       unlock: (target: string, password: string) => request("pdf.unlock", { target, password }),
+      /** Opens the file again where it was, after it changed. */
+      reload: (target: string) => request("pdf.reload", { target }),
       goto: (target: string, page: number) => request("pdf.goto", { target, page }),
       zoom: (target: string, to: "in" | "out" | "width" | "page" | number) => request("pdf.zoom", { target, to }),
       search: (target: string, query: string) => request("pdf.search", { target, query }),
