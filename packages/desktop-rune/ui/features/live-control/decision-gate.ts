@@ -7,6 +7,8 @@ export type TurnQuestion = {
   heard: string;
   /** Requests already taken, oldest first, so "more" and "no, the other one" make sense. */
   recent: readonly string[];
+  /** What they were telling someone else a moment before this. */
+  aside: string | null;
   doing: string | null;
   asked: boolean;
   quietMs: number;
@@ -54,6 +56,8 @@ export type DecisionGate = TurnGate & {
 };
 
 const RECENT_KEPT = 4;
+/** Words this soon after talk for someone else may well carry on with it. */
+const ASIDE_LASTS_MS = 3_000;
 const PLAIN_STOP = /^(?:(?:ok|okay|no|wait|please) )*stop(?: it| now| please| stop)*$/u;
 const PLAIN_STOP_QUIET_MS = 200;
 
@@ -75,6 +79,8 @@ export function createDecisionGate(
   trace?: (what: string, detail?: Record<string, unknown>) => void,
 ): DecisionGate {
   let recent: string[] = [];
+  let lastAside = { text: "", at: 0 };
+  let aside: string | null = null;
   let askedKey = "";
   let newWordsAt = 0;
   let askedQuiet = 0;
@@ -86,11 +92,12 @@ export function createDecisionGate(
     const reached = tuning.askAgainAtMs.filter((at) => signal.quietMs >= at).at(-1) ?? 0;
     if (key === askedKey && reached <= askedQuiet) return;
     if (key !== askedKey) newWordsAt = Date.now();
+    if (!askedKey) aside = Date.now() - lastAside.at < ASIDE_LASTS_MS ? lastAside.text : null;
     askedKey = key;
     askedQuiet = reached;
     const mine = turn;
     const askedAt = Date.now();
-    void ask({ heard: signal.partial.trim(), recent, doing: doing(), asked: signal.asked, quietMs: reached }).then(
+    void ask({ heard: signal.partial.trim(), recent, aside, doing: doing(), asked: signal.asked, quietMs: reached }).then(
       (value) => {
         trace?.("judged", { heard: signal.partial.trim(), toldQuietMs: reached, tookMs: Date.now() - askedAt, ...(value ?? { answer: null }) });
         if (!value || mine !== turn || askedKey !== key) return;
@@ -105,6 +112,7 @@ export function createDecisionGate(
     reading = as;
     if (text.trim()) trace?.("decided", { as, text: text.trim() });
     if (as === "act") recent = [...recent, text.trim()].slice(-RECENT_KEPT);
+    if (as === "aside") lastAside = { text: text.trim(), at: Date.now() };
     turn += 1;
     verdict = null;
     askedKey = "";
