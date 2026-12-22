@@ -61,11 +61,15 @@ enum Scope {
 #[derive(Clone, Debug)]
 pub struct Policy {
     scope: Scope,
+    /// A pinned game's own raw assets: the one thing besides `data:` an offline page can load.
+    pub(crate) assets: Option<std::sync::Arc<crate::assets::Assets>>,
 }
 
 /// Where an allowed load goes.
 pub enum Allowed {
     Data,
+    /// One of the page's own raw assets.
+    Asset(std::sync::Arc<crate::assets::Assets>),
     File(PathBuf),
     Network,
     /// A scheme the embedder serves (its own), for images only; it decides.
@@ -106,8 +110,8 @@ fn private_network_allowed() -> bool {
 }
 
 impl Policy {
-    pub(crate) fn offline() -> Policy {
-        Policy { scope: Scope::Offline }
+    pub(crate) fn offline(assets: Option<std::sync::Arc<crate::assets::Assets>>) -> Policy {
+        Policy { scope: Scope::Offline, assets }
     }
 
     pub(crate) fn is_offline(&self) -> bool {
@@ -129,7 +133,7 @@ impl Policy {
             },
             None => Scope::NoFiles,
         };
-        Policy { scope }
+        Policy { scope, assets: None }
     }
 
     /// Whether this page is a local document (the canvas tab) rather than an HTML View.
@@ -142,6 +146,11 @@ impl Policy {
         if self.is_offline() {
             return if url.scheme() == "data" && matches!(dest, Dest::Image | Dest::Font | Dest::Connect) {
                 Ok(Allowed::Data)
+            } else if url.scheme() == crate::assets::SCHEME
+                && matches!(dest, Dest::Image | Dest::Connect)
+                && let Some(assets) = &self.assets
+            {
+                Ok(Allowed::Asset(assets.clone()))
             } else {
                 Err("standalone Apps can load only embedded resources".into())
             };

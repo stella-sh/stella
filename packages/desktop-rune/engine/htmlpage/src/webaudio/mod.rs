@@ -225,6 +225,14 @@ fn open(src: &str) -> Result<Decoder, JsError> {
 }
 
 fn media_bytes(src: &str) -> Result<Vec<u8>, String> {
+    if src.starts_with(crate::assets::SCHEME) {
+        let assets = crate::host::ctx().and_then(|c| c.policy.assets.clone());
+        let (mime, bytes) = assets
+            .as_ref()
+            .and_then(|a| a.url(src))
+            .ok_or("no such asset")?;
+        return checked_media(&format!("data:{mime}"), bytes.to_vec());
+    }
     let Some((header, _)) = src.split_once(',') else {
         return Err("inline media required".into());
     };
@@ -237,7 +245,14 @@ fn media_bytes(src: &str) -> Result<Vec<u8>, String> {
         .strip_suffix(";base64")
         .and_then(|t| t.split(';').next())
         .unwrap_or_default();
-    if !matches!(
+    if !is_media(typ) {
+        return Err("inline audio format".into());
+    }
+    let b = crate::net::data_url(src).map_err(|_| "invalid audio data")?;
+    checked_media(typ, b)
+}
+fn is_media(typ: &str) -> bool {
+    matches!(
         typ,
         "data:audio/mp4"
             | "data:audio/x-m4a"
@@ -246,10 +261,12 @@ fn media_bytes(src: &str) -> Result<Vec<u8>, String> {
             | "data:audio/ogg"
             | "data:audio/opus"
             | "data:audio/webm"
-    ) {
+    )
+}
+fn checked_media(typ: &str, b: Vec<u8>) -> Result<Vec<u8>, String> {
+    if !is_media(typ) {
         return Err("inline audio format".into());
     }
-    let b = crate::net::data_url(src).map_err(|_| "invalid audio data")?;
     let valid = match typ {
         "data:audio/ogg" | "data:audio/opus" | "data:audio/webm" => opus::is_container(&b),
         "data:audio/wav" => b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WAVE"),

@@ -1,5 +1,8 @@
 use super::*;
 
+/// Draws in one multi-draw call.
+const MAX_DRAWS: usize = 65_536;
+
 pub(super) fn feedback_owner(id: u32) -> u64 {
     1 << 32 | u64::from(id)
 }
@@ -110,6 +113,136 @@ impl Dispatch {
                     && gl.get_buffer_parameter_i32(target, gl::BUFFER_SIZE) as i64
                         >= offset as i64 + size as i64
             })
+    }
+    /// Every multi-draw: `mode, type (0 without indices), lists, draws`, and the lists one after another as words:
+    /// firsts or byte offsets, counts, then instance counts, base vertices (with indices only) and base instances.
+    fn draw_multi(&mut self, a: Args, data: &[u8]) -> Response {
+        let (mode, ty, lists, draws) = (a.u(0)?, a.u(1)?, a.u(2)? as usize, a.u(3)? as usize);
+        let indexed = ty != 0;
+        let based = lists == if indexed { 5 } else { 4 };
+        if !(based || lists == 2 || lists == 3) || draws > MAX_DRAWS {
+            return Err("multi-draw limit".into());
+        }
+        let needs = if !based {
+            "WEBGL_multi_draw"
+        } else if draws == 1
+            && self
+                .extra
+                .has("WEBGL_draw_instanced_base_vertex_base_instance")
+        {
+            "WEBGL_draw_instanced_base_vertex_base_instance"
+        } else {
+            "WEBGL_multi_draw_instanced_base_vertex_base_instance"
+        };
+        if !self.extra.has(needs) {
+            return self.error(gl::INVALID_OPERATION);
+        }
+        let values = words::<i32>(data, lists)?;
+        if values.len() != lists * draws {
+            return Err("multi-draw lists".into());
+        }
+        if draws == 0 {
+            return Ok(Default::default());
+        }
+        let list = |n: usize| &values[n * draws..(n + 1) * draws];
+        let (starts, counts) = (list(0), list(1));
+        // Only base vertices may be negative; base instances are unsigned words.
+        if values[..lists.min(3) * draws].iter().any(|&n| n < 0) {
+            return self.error(gl::INVALID_VALUE);
+        }
+        let work: i64 = (0..draws)
+            .map(|i| {
+                let instances = if lists > 2 { list(2)[i] } else { 1 };
+                counts[i].max(1) as i64 * instances.max(1) as i64
+            })
+            .sum();
+        if work > 16_777_216 {
+            return Err("draw workload limit".into());
+        }
+        let n = draws as i32;
+        let multi = &self.extra.multi;
+        const MISSING: &str = "missing ANGLE multi-draw";
+        // SAFETY: every list holds `draws` words. Offsets are checked against the bound index buffer, so ANGLE never
+        // takes one for an address.
+        unsafe {
+            if !indexed {
+                if starts
+                    .iter()
+                    .zip(counts)
+                    .any(|(first, count)| first.checked_add(*count).is_none())
+                {
+                    return self.error(gl::INVALID_VALUE);
+                }
+                let (starts, counts) = (starts.as_ptr(), counts.as_ptr());
+                match lists {
+                    2 => multi.arrays.ok_or(MISSING)?(mode, starts, counts, n),
+                    3 => multi.arrays_instanced.ok_or(MISSING)?(
+                        mode,
+                        starts,
+                        counts,
+                        list(2).as_ptr(),
+                        n,
+                    ),
+                    _ => multi.arrays_base.ok_or(MISSING)?(
+                        mode,
+                        starts,
+                        counts,
+                        list(2).as_ptr(),
+                        list(3).as_ptr().cast(),
+                        n,
+                    ),
+                }
+                return Ok(Default::default());
+            }
+            let size = match ty {
+                gl::UNSIGNED_BYTE => 1,
+                gl::UNSIGNED_SHORT => 2,
+                gl::UNSIGNED_INT => 4,
+                _ => return self.error(gl::INVALID_ENUM),
+            };
+            // One query of the index buffer for the whole list.
+            let held = if self.gl.get_parameter_i32(gl::ELEMENT_ARRAY_BUFFER_BINDING) == 0 {
+                -1
+            } else {
+                self.gl
+                    .get_buffer_parameter_i32(gl::ELEMENT_ARRAY_BUFFER, gl::BUFFER_SIZE)
+                    as i64
+            };
+            if held < 0
+                || starts.iter().zip(counts).any(|(&offset, &count)| {
+                    offset % size != 0 || offset as i64 + count as i64 * size as i64 > held
+                })
+            {
+                return self.error(gl::INVALID_OPERATION);
+            }
+            let offsets: Vec<*const c_void> = starts
+                .iter()
+                .map(|&offset| offset as usize as *const c_void)
+                .collect();
+            let (counts, offsets) = (counts.as_ptr(), offsets.as_ptr());
+            match lists {
+                2 => multi.elements.ok_or(MISSING)?(mode, counts, ty, offsets, n),
+                3 => multi.elements_instanced.ok_or(MISSING)?(
+                    mode,
+                    counts,
+                    ty,
+                    offsets,
+                    list(2).as_ptr(),
+                    n,
+                ),
+                _ => multi.elements_base.ok_or(MISSING)?(
+                    mode,
+                    counts,
+                    ty,
+                    offsets,
+                    list(2).as_ptr(),
+                    list(3).as_ptr(),
+                    list(4).as_ptr().cast(),
+                    n,
+                ),
+            }
+        }
+        Ok(Default::default())
     }
     pub(super) fn buffer_call(&mut self, op: &str, a: Args, data: &[u8]) -> Response {
         let gl = &self.gl;
@@ -352,6 +485,7 @@ impl Dispatch {
                         gl.vertex_attrib_4_u32(a.u(0)?, v[0], v[1], v[2], v[3])
                     }
                 }
+                "drawMulti" => return self.draw_multi(a, data),
                 "drawArrays"
                 | "drawArraysInstanced"
                 | "drawElements"

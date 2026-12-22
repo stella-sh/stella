@@ -58,7 +58,19 @@ pub struct Game {
     pub height: u32,
     pub scale: f32,
     pub dark: bool,
-    pub offline: bool,
+    /// The owner's own pinned file, checked by its hash.
+    pub pinned: Option<Pinned>,
+}
+pub struct Pinned {
+    pub assets: crate::assets::Assets,
+    /// Where what the game saves is kept; without it the game has no storage.
+    pub save: Option<std::path::PathBuf>,
+}
+/// A game on its way to its page's thread.
+pub(crate) struct Module {
+    pub source: String,
+    pub assets: Option<Arc<crate::assets::Assets>>,
+    pub save: Option<std::path::PathBuf>,
 }
 
 pub struct Open {
@@ -803,14 +815,16 @@ impl PageHost {
             return Err(vec!["Rune game script unavailable".into()]);
         }
         let o = Open { html: String::new(), base_url: None, width: g.width, height: g.height, scale: g.scale, dark: g.dark };
-        if g.offline {
-            Self::isolated(o, embed, Some(g.source))
+        if let Some(Pinned { assets, save }) = g.pinned {
+            let assets = Some(Arc::new(assets));
+            Self::isolated(o, embed, Some(Module { source: g.source, assets, save }))
         } else {
-            Self::open_with_policy(o, embed, crate::policy::Policy::for_page(None), None, Some(g.source))
+            let game = Module { source: g.source, assets: None, save: None };
+            Self::open_with_policy(o, embed, crate::policy::Policy::for_page(None), None, Some(game))
         }
     }
 
-    fn isolated(mut o: Open, mut embed: Embed, game: Option<String>) -> Result<PageHost, Vec<String>> {
+    fn isolated(mut o: Open, mut embed: Embed, game: Option<Module>) -> Result<PageHost, Vec<String>> {
         o.base_url = None;
         embed.remote = false;
         embed.custom = None;
@@ -821,10 +835,11 @@ impl PageHost {
                 state(event);
             }
         });
-        Self::open_with_policy(o, embed, crate::policy::Policy::offline(), None, game)
+        let assets = game.as_ref().and_then(|g| g.assets.clone());
+        Self::open_with_policy(o, embed, crate::policy::Policy::offline(assets), None, game)
     }
 
-    fn open_with_policy(mut o: Open, embed: Embed, policy: crate::policy::Policy, publish: Option<crate::scroll::Publish>, game: Option<String>) -> Result<PageHost, Vec<String>> {
+    fn open_with_policy(mut o: Open, embed: Embed, policy: crate::policy::Policy, publish: Option<crate::scroll::Publish>, game: Option<Module>) -> Result<PageHost, Vec<String>> {
         let (verdict, inert) = if game.is_some() {
             (crate::Verdict { scripts: true, webgl: true, reasons: Vec::new() }, crate::inert::InertScripts::default())
         } else {

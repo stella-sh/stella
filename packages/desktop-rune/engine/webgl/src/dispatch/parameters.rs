@@ -4,6 +4,7 @@ use std::ffi::{CStr, CString, c_char};
 // A WebGL extension may have a different native name or require several GLES
 // extensions. Native support alone does not expose any WebGL entry point.
 const SHARED: &[&str] = &[
+    "WEBGL_multi_draw",
     "EXT_color_buffer_half_float",
     "EXT_float_blend",
     "EXT_texture_filter_anisotropic",
@@ -35,10 +36,29 @@ const WEBGL1: &[&str] = &[
     "EXT_sRGB",
     "EXT_blend_minmax",
 ];
-const WEBGL2: &[&str] = &["EXT_color_buffer_float", "WEBGL_render_shared_exponent"];
+const WEBGL2: &[&str] = &[
+    "EXT_color_buffer_float",
+    "WEBGL_render_shared_exponent",
+    "EXT_disjoint_timer_query_webgl2",
+    "WEBGL_draw_instanced_base_vertex_base_instance",
+    "WEBGL_multi_draw_instanced_base_vertex_base_instance",
+];
+/// Only for the owner's own pinned game: GPU timings can tell a page about other work on the GPU, and base vertices rely
+/// on the driver's bounds checks alone.
+const OWNER_ONLY: &[&str] = &[
+    "EXT_disjoint_timer_query_webgl2",
+    "WEBGL_draw_instanced_base_vertex_base_instance",
+    "WEBGL_multi_draw_instanced_base_vertex_base_instance",
+];
 fn dependencies(name: &str) -> &[&str] {
     match name {
         "WEBGL_draw_buffers" => &["EXT_draw_buffers"],
+        "WEBGL_multi_draw" => &["ANGLE_multi_draw"],
+        "EXT_disjoint_timer_query_webgl2" => &["EXT_disjoint_timer_query"],
+        "WEBGL_draw_instanced_base_vertex_base_instance" => &["ANGLE_base_vertex_base_instance"],
+        "WEBGL_multi_draw_instanced_base_vertex_base_instance" => {
+            &["ANGLE_multi_draw", "ANGLE_base_vertex_base_instance"]
+        }
         "WEBGL_depth_texture" => &["ANGLE_depth_texture", "OES_packed_depth_stencil"],
         "WEBGL_color_buffer_float" => &["OES_texture_float", "CHROMIUM_color_buffer_float_rgba"],
         "WEBGL_render_shared_exponent" => &["QCOM_render_shared_exponent"],
@@ -68,6 +88,22 @@ type GetUnsigned = unsafe extern "system" fn(u32, u32, *mut u32);
 type DrawRange = unsafe extern "system" fn(u32, u32, u32, i32, u32, *const c_void);
 type GetInt = unsafe extern "system" fn(u32, u32, *mut i32);
 type IsName = unsafe extern "system" fn(u32) -> u8;
+type GetU64 = unsafe extern "system" fn(u32, u32, *mut u64);
+type Ints = *const i32;
+type Offsets = *const *const c_void;
+/// ANGLE's multi-draws, each with the lists of its WebGL call in ANGLE's order.
+#[derive(Default)]
+pub(super) struct MultiDraw {
+    pub(super) arrays: Option<unsafe extern "system" fn(u32, Ints, Ints, i32)>,
+    pub(super) arrays_instanced: Option<unsafe extern "system" fn(u32, Ints, Ints, Ints, i32)>,
+    pub(super) arrays_base:
+        Option<unsafe extern "system" fn(u32, Ints, Ints, Ints, *const u32, i32)>,
+    pub(super) elements: Option<unsafe extern "system" fn(u32, Ints, u32, Offsets, i32)>,
+    pub(super) elements_instanced:
+        Option<unsafe extern "system" fn(u32, Ints, u32, Offsets, Ints, i32)>,
+    pub(super) elements_base:
+        Option<unsafe extern "system" fn(u32, Ints, u32, Offsets, Ints, Ints, *const u32, i32)>,
+}
 pub(super) struct Extra {
     request: Option<Request>,
     pub(super) compressed2: Option<Compressed2>,
@@ -87,9 +123,15 @@ pub(super) struct Extra {
     pub(super) attrib_u: Option<GetUnsigned>,
     pub(super) attrib_ptr: Option<GetOffset>,
     pub(super) draw_range: Option<DrawRange>,
+    pub(super) query_time: Option<GetU64>,
+    pub(super) multi: MultiDraw,
 }
 impl Extra {
-    pub(super) fn new(gl: &gl::Context, mut loader: impl FnMut(&str) -> *const c_void) -> Self {
+    pub(super) fn new(
+        gl: &gl::Context,
+        owner: bool,
+        mut loader: impl FnMut(&str) -> *const c_void,
+    ) -> Self {
         // SAFETY: each symbol has the indicated GLES3 / ANGLE signature.
         macro_rules! load {
             ($name:literal,$ty:ty) => {{
@@ -122,6 +164,7 @@ impl Extra {
             .iter()
             .chain(version)
             .copied()
+            .filter(|name| owner || !OWNER_ONLY.contains(name))
             .filter(|name| native_names(name).all(|dep| available.contains(&format!("GL_{dep}"))))
             .collect();
         Self {
@@ -143,6 +186,15 @@ impl Extra {
             attrib_u: load!("glGetVertexAttribIuiv", GetUnsigned),
             attrib_ptr: load!("glGetVertexAttribPointerv", GetOffset),
             draw_range: load!("glDrawRangeElements", DrawRange),
+            query_time: load!("glGetQueryObjectui64vEXT", GetU64),
+            multi: MultiDraw {
+                arrays: load!("glMultiDrawArraysANGLE", _),
+                arrays_instanced: load!("glMultiDrawArraysInstancedANGLE", _),
+                arrays_base: load!("glMultiDrawArraysInstancedBaseInstanceANGLE", _),
+                elements: load!("glMultiDrawElementsANGLE", _),
+                elements_instanced: load!("glMultiDrawElementsInstancedANGLE", _),
+                elements_base: load!("glMultiDrawElementsInstancedBaseVertexBaseInstanceANGLE", _),
+            },
         }
     }
     pub(super) fn supported(&self) -> &[&'static str] {
@@ -234,6 +286,12 @@ impl Dispatch {
         let value = unsafe {
             match p {
                 0x9247 => json!(sync::MAX_WAIT_NS),
+                sync::GPU_DISJOINT => {
+                    if !self.extra.has("EXT_disjoint_timer_query_webgl2") {
+                        return self.error(INVALID_ENUM);
+                    }
+                    json!(g.get_parameter_i32(p) != 0)
+                }
                 0x9240 | 0x9241 | 0x9243 => return self.pixels.parameter(p),
                 ALPHA_BITS if !self.alpha && g.get_parameter_i32(DRAW_FRAMEBUFFER_BINDING) == 0 => {
                     json!(0)

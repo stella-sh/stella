@@ -109,7 +109,9 @@ struct Slot {
 const STILL_SETTLE: Duration = Duration::from_millis(1200);
 
 const BUNDLE_SCHEME: &str = "stella-view-bundle";
-const MAX_BUNDLE_BYTES: usize = 48 << 20; // HtmlBundleFrame
+// Both as in HtmlBundleFrame. A document's text is parsed whole; a game's raw assets stay in these bytes.
+const MAX_BUNDLE_BYTES: usize = 48 << 20;
+const MAX_GAME_BYTES: usize = 256 << 20;
 
 /// Messages a page may post to the UI, as JSON text; larger ones are dropped.
 const MAX_MESSAGE: usize = 1 << 20;
@@ -348,10 +350,10 @@ fn open(n: u32, slot: &mut Slot) {
     }
     serve_fonts();
     let html = if !slot.game && html.is_empty() { base.as_deref().and_then(stella_htmlpage::net::read_file_url).unwrap_or_default() } else { html };
-    open_document(n, slot, html, base, dark);
+    open_document(n, slot, html, base, dark, None);
 }
 
-fn respond_bundle(n: u32, slot: &mut Slot, rid: u64, status: u64, body: Option<&[u8]>) -> bool {
+fn respond_bundle(n: u32, slot: &mut Slot, rid: u64, status: u64, body: Option<Arc<[u8]>>, save: Option<&str>) -> bool {
     if slot.bundle_request != Some(rid) {
         return false;
     }
@@ -361,9 +363,23 @@ fn respond_bundle(n: u32, slot: &mut Slot, rid: u64, status: u64, body: Option<&
         slot.refused = true;
         return true;
     }
-    let bytes = body.filter(|b| !b.is_empty() && b.len() <= MAX_BUNDLE_BYTES);
-    match bytes.and_then(|b| std::str::from_utf8(b).ok()) {
-        Some(html) => open_document(n, slot, html.to_owned(), None, false),
+    let most = if slot.game { MAX_GAME_BYTES } else { MAX_BUNDLE_BYTES };
+    let bytes = body.filter(|b| !b.is_empty() && b.len() <= most);
+    if slot.game && let Some(file) = bytes {
+        match stella_htmlpage::assets::Assets::split(file) {
+            Ok((assets, script)) => {
+                let save = save.map(std::path::PathBuf::from).filter(|p| p.is_absolute());
+                open_document(n, slot, script, None, false, Some(stella_htmlpage::Pinned { assets, save }));
+            }
+            Err(reason) => {
+                slot.refused = true;
+                event(n, json!({ "state": "fallback", "reason": reason }));
+            }
+        }
+        return true;
+    }
+    match bytes.as_deref().and_then(|b| std::str::from_utf8(b).ok()) {
+        Some(html) => open_document(n, slot, html.to_owned(), None, false, None),
         None => {
             slot.refused = true;
             event(n, json!({ "state": "fallback", "reason": "invalid offline document" }));
@@ -372,7 +388,7 @@ fn respond_bundle(n: u32, slot: &mut Slot, rid: u64, status: u64, body: Option<&
     true
 }
 
-fn open_document(n: u32, slot: &mut Slot, html: String, base: Option<String>, dark: bool) {
+fn open_document(n: u32, slot: &mut Slot, html: String, base: Option<String>, dark: bool, pinned: Option<stella_htmlpage::Pinned>) {
     let offline = slot.offline;
     let (width, height, scale) = slot.size;
     let pixels = slot.pixels.clone();
@@ -424,7 +440,7 @@ fn open_document(n: u32, slot: &mut Slot, html: String, base: Option<String>, da
         })),
     };
     let page = if slot.game {
-        PageHost::open_game(stella_htmlpage::Game { source: html, width, height, scale, dark, offline }, embed)
+        PageHost::open_game(stella_htmlpage::Game { source: html, width, height, scale, dark, pinned }, embed)
     } else {
         let document = Open { html, base_url: base, width, height, scale, dark };
         if offline {
@@ -463,7 +479,7 @@ pub fn command(cmd: &str, n: u32, v: &Value, blob: Option<Arc<[u8]>>) -> Result<
         "htmlpage.respond" => {
             let rid = v.get("req").and_then(Value::as_u64).ok_or("htmlpage.respond: needs req")?;
             let status = v.get("status").and_then(Value::as_u64).unwrap_or(200);
-            if with_slot(n, |slot| respond_bundle(n, slot, rid, status, blob.as_deref())) == Some(true) {
+            if with_slot(n, |slot| respond_bundle(n, slot, rid, status, blob.clone(), v.get("save").and_then(Value::as_str))) == Some(true) {
                 return Ok(Value::Null);
             }
             let done = {

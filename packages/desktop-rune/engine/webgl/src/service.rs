@@ -66,10 +66,10 @@ fn serve(socket: &mut Socket, lost: &mut bool) -> Result<(), String> {
     crate::windows::select_adapter(socket)?;
     #[cfg(unix)]
     let mut mailbox = mailbox::Writer::receive(socket)?;
-    if length(socket, 16)? != 16 {
+    if length(socket, 17)? != 17 {
         return Err("invalid WebGL setup".into());
     }
-    let mut preamble = [0; 16];
+    let mut preamble = [0; 17];
     socket.read_exact(&mut preamble).map_err(io_error)?;
     let mut init = &preamble[1..];
     let (mut w, mut h) = size(&mut init)?;
@@ -94,7 +94,7 @@ fn serve(socket: &mut Socket, lost: &mut bool) -> Result<(), String> {
             surface.proc(dispatch::entry_point(init[6] != 0, name))
         })
     };
-    let mut d = dispatch::Dispatch::new(gl, |name| surface.proc(name), alpha);
+    let mut d = dispatch::Dispatch::new(gl, |name| surface.proc(name), alpha, init[7] != 0);
     #[cfg(feature = "desktop")]
     let mut exporter = backend::Exporter::new(&surface)?;
     sandbox::lock_down()?;

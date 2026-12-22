@@ -99,18 +99,29 @@ Keep the editable project in your workspace; rebuild and repack changes. To reco
 
 ## Larger offline game · owner's desktop only
 
-Bundle everything into one JS file (no imports, external assets, network, Stella bridge, storage or helpers). Export `module.exports.play` as above. Use Web Audio after input where supported.
+Bundle everything into one file (no imports, external assets, network, Stella bridge or helpers). Export `module.exports.play` as above. Use Web Audio after input where supported.
 
-For large music, images or models, **don't compile base64 inside JS string literals**. Keep one pinned file, up to 48 MiB total. After bundling, prepend one `// @rune/asset data:…` line per asset (from byte zero, no blanks, at most 256). `play({canvas, hud, assets})` receives those data URLs in order. For example, make the first track `new Audio(assets[0])` and play on a press. To pack the tracks before hashing:
+For large music, images or models, **don't compile base64 inside JS string literals**. Keep one pinned file, up to 256 MiB. Prepend each asset's raw bytes to the bundled script (from byte zero, no blanks, at most 2,048 of up to 32 MiB each): `// @rune/asset-bytes <type> <byte length>\n<bytes>\n`. `play({canvas, hud, assets, stella})` receives them in order as `{type, size, url, bytes(offset?, length?)}`:
+
+- `url` works in `new Image()` and `new Audio()` (play on a press).
+- `await asset.bytes()` gives an `ArrayBuffer`, read off the game's thread; several reads can be open while the game runs. Nothing takes script memory until asked for, so load models and textures as they are needed.
+
+Older games' `// @rune/asset data:…` lines still arrive as strings; they and the script share a 48 MiB limit. To pack before hashing:
 
 ```js
 // Run with Bun in your scratch folder.
-const tracks = ['intro.mp3', 'race.mp3'];
-const bundle = await Bun.file('game-bundled.js').text();
-const data = await Promise.all(tracks.map(async name =>
-  '// @rune/asset data:audio/mpeg;base64,' + Buffer.from(await Bun.file(name).arrayBuffer()).toString('base64') + '\n'));
-await Bun.write('Game.js', data.join('') + bundle);
+const files = [['intro.mp3', 'audio/mpeg'], ['city.webp', 'image/webp'], ['city.bin', 'application/octet-stream']];
+const parts = [];
+for (const [name, type] of files) {
+  const bytes = await Bun.file(name).bytes();
+  parts.push(`// @rune/asset-bytes ${type} ${bytes.length}\n`, bytes, '\n');
+}
+await Bun.write('Game.js', new Blob([...parts, await Bun.file('game-bundled.js').text()]));
 ```
+
+`stella.storage` keeps up to 1 MB of JSON for the App on this computer, across closing and new versions of the game: `stella.storage.get('best')` is synchronous from the first line of `play` (`undefined` when unset), `await stella.storage.set('best', {time: 61.2})` saves at once, and `remove(key)` and `clear()` forget. Nothing else of `stella` exists here.
+
+A pinned game may hold 512 MB of vertex and index buffers and 512 MB of textures (a synced one 256 MB each; one buffer at most 64 MB). `WEBGL_multi_draw` is there for every game. In the native player a pinned one also gets `WEBGL_draw_instanced_base_vertex_base_instance`, its multi-draw form, and `EXT_disjoint_timer_query_webgl2` (elapsed time only). Always check `getExtension`: they depend on the computer.
 
 Save in the user's Drive and hash those exact bytes:
 

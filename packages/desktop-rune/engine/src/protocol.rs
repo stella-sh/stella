@@ -385,7 +385,8 @@ fn decode_with(frame: &[u8], strict: bool) -> Option<Vec<Op>> {
     Some(ops)
 }
 
-const MAX_FRAME: usize = 256 << 20;
+/// A pinned game's file is one blob (html_page.rs), a third longer as the WebView's document.
+const MAX_FRAME: usize = 384 << 20;
 
 /// Hands one frame body (without its length prefix) to the engine loop; false once the loop is gone.
 pub fn deliver(frame: &[u8], tx: &mpsc::Sender<Msg>, waker: &Mutex<Option<Waker>>, take: &impl Fn(&mut Vec<Op>)) -> bool {
@@ -429,6 +430,9 @@ pub fn read_loop_with(mut out: impl Read, tx: mpsc::Sender<Msg>, waker: Arc<Mute
         }
         if !deliver(&buf, &tx, &waker, &take) {
             break;
+        }
+        if buf.capacity() > 16 << 20 {
+            buf = Vec::new();
         }
     }
     drop(tx);

@@ -14,6 +14,18 @@ pub(super) fn active() -> bool {
     CONTEXTS.with_borrow(|m| !m.is_empty())
 }
 
+thread_local! {
+    /// On a worker's thread: whether its page is the owner's pinned game.
+    static OWNER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// Only the desktop UI opens a page offline, once it has matched the owner's file to its pinned hash.
+pub(super) fn owner() -> bool {
+    OWNER.get() || host::ctx().is_some_and(|c| c.policy.is_offline())
+}
+pub(super) fn set_owner(owner: bool) {
+    OWNER.set(owner);
+}
+
 pub(super) const INSTALL: &str = concat!(
     "globalThis.__installWebGL((",
     include_str!("../webgl.js"),
@@ -87,6 +99,7 @@ pub(super) fn module(m: Module) -> Module {
                 premultiplied: a.bool(7)?,
                 preserve: a.bool(8)?,
                 webgl1: a.bool(9)?,
+                owner: owner(),
             };
             CONTEXTS
                 .with_borrow_mut(|map| {

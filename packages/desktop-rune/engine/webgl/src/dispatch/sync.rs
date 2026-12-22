@@ -3,6 +3,10 @@
 use super::*;
 
 pub(super) const MAX_WAIT_NS: i32 = 10_000_000;
+pub(super) const GPU_DISJOINT: u32 = 0x8FBB;
+const TIME_ELAPSED: u32 = 0x88BF;
+const TIMESTAMP: u32 = 0x8E28;
+const QUERY_COUNTER_BITS: u32 = 0x8864;
 #[derive(Default)]
 pub(super) struct Fences {
     next: u32,
@@ -93,12 +97,22 @@ impl Dispatch {
                 }
                 "beginQuery" | "endQuery" | "getQuery" => {
                     let target = a.u(0)?;
+                    let timer = self.extra.has("EXT_disjoint_timer_query_webgl2");
+                    if timer && op == "getQuery" && a.u(1)? == QUERY_COUNTER_BITS {
+                        // Zero bits is how the extension says there are no timestamps, only elapsed time.
+                        return match target {
+                            TIME_ELAPSED => Ok(json!(64).into()),
+                            TIMESTAMP => Ok(json!(0).into()),
+                            _ => self.error(gl::INVALID_ENUM),
+                        };
+                    }
                     if !matches!(
                         target,
                         gl::ANY_SAMPLES_PASSED
                             | gl::ANY_SAMPLES_PASSED_CONSERVATIVE
                             | gl::TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN
-                    ) {
+                    ) && !(timer && target == TIME_ELAPSED)
+                    {
                         return self.error(gl::INVALID_ENUM);
                     }
                     match op {
@@ -127,13 +141,22 @@ impl Dispatch {
                     // query-buffer symbol is absent. In hardened GLES 3 that
                     // extension is disabled; use the core scalar getter.
                     let q = self.objects.get::<gl::NativeQuery>(a.u(0)?)?;
-                    let mut result = 0;
+                    let mut result = 0u64;
                     self.collect_errors()?;
-                    self.extra
-                        .query_object
-                        .ok_or("missing glGetQueryObjectuiv")?(
-                        q.id(), p, &mut result
-                    );
+                    if self.extra.has("EXT_disjoint_timer_query_webgl2")
+                        && let Some(get) = self.extra.query_time
+                    {
+                        // An elapsed time in nanoseconds passes 32 bits after four seconds.
+                        get(q.id(), p, &mut result)
+                    } else {
+                        let mut word = 0;
+                        self.extra
+                            .query_object
+                            .ok_or("missing glGetQueryObjectuiv")?(
+                            q.id(), p, &mut word
+                        );
+                        result = word.into()
+                    }
                     if self.collect_errors()? {
                         return Ok(Default::default());
                     }

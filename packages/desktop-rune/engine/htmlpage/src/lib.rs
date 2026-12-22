@@ -18,7 +18,9 @@ pub fn run_webgl_worker() {
 }
 #[cfg(feature = "js")]
 mod webaudio;
+pub mod assets;
 pub mod net;
+mod saves;
 pub mod page;
 pub mod scroll;
 pub mod tiles;
@@ -27,7 +29,7 @@ pub mod policy;
 pub mod js;
 
 pub use check::{Verdict, scan};
-pub use host::{Button, Embed, Game, Input, Open, PageHost, PageState, WheelKind, WheelPhase};
+pub use host::{Button, Embed, Game, Pinned, Input, Open, PageHost, PageState, WheelKind, WheelPhase};
 pub use page::{Page, PageConfig, Shell};
 
 /// Whether page scripts asked for animation frames (requestAnimationFrame).

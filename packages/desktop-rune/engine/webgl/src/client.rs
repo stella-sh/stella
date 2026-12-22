@@ -35,6 +35,8 @@ pub struct Attributes {
     pub premultiplied: bool,
     pub preserve: bool,
     pub webgl1: bool,
+    /// The owner's own pinned game, checked by its hash: bigger budgets and the extensions kept from everyone else's.
+    pub owner: bool,
 }
 impl Attributes {
     pub fn json(self) -> String {
@@ -176,6 +178,7 @@ impl Context {
             attrs.premultiplied as u8,
             attrs.preserve as u8,
             attrs.webgl1 as u8,
+            attrs.owner as u8,
         ]);
         transport.exchange(&config, 0)?;
         Ok(Self {
@@ -262,6 +265,7 @@ impl Context {
                     | "drawElements"
                     | "drawElementsInstanced"
                     | "drawRangeElements"
+                    | "drawMulti"
             ) || op.starts_with("clearBuffer"))
         {
             self.dirty = true;

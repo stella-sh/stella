@@ -316,7 +316,8 @@ pub(super) fn frame() {
     });
 }
 
-fn boot(ctl: &mut Control, link: &Link, source: Option<&[u8]>, webgl: bool) -> Result<(), JsError> {
+fn boot(ctl: &mut Control, link: &Link, source: Option<&[u8]>, webgl: bool, owner: bool) -> Result<(), JsError> {
+    super::webgl::set_owner(owner);
     // No page host is installed. Even a call to a private DOM binding therefore has
     // no owner or grants. The empty document itself has no network/shell providers.
     let config = blitz_dom::DocumentConfig {
@@ -414,6 +415,7 @@ fn open(owner: &HostHandle, url: String, name: String, module: bool, webgl: bool
     let handle = host.handle();
     handle.hold_timers(held);
     let start = link.clone();
+    let owner = super::webgl::owner();
     live.fetch_add(1, Ordering::Release);
     GROUP.with_borrow_mut(|g| {
         g.children.insert(
@@ -431,7 +433,7 @@ fn open(owner: &HostHandle, url: String, name: String, module: bool, webgl: bool
             let _ = slot.set(start.clone());
         });
         if start.wait_visible()
-            && let Err(e) = boot(ctl, &start, source.as_deref(), webgl)
+            && let Err(e) = boot(ctl, &start, source.as_deref(), webgl, owner)
         {
             outside_generation(|| {
                 start.error(&e.to_string());

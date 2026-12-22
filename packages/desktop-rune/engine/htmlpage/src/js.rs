@@ -472,6 +472,7 @@ fn module(webgl_page: bool, dedicated: bool) -> Module {
     let m = worker::natives(m, dedicated, webgl_page);
     if dedicated { return m; }
     let m = game_input::natives(m);
+    let m = pinned_natives(m);
     m.promise("fetch", |_, a, r| {
         let d = doc()?;
         let url = resolve_url(d, &a.string(0)?)?;
@@ -505,6 +506,30 @@ fn module(webgl_page: bool, dedicated: bool) -> Module {
             }
         }));
         Ok(())
+    })
+}
+
+thread_local! {
+    /// The open pinned game's saved values, if it has any storage. Dropped with the page's thread, after the last write.
+    static SAVES: RefCell<Option<crate::saves::Saves>> = const { RefCell::new(None) };
+}
+
+/// What only a pinned game has: its raw assets and its saves (game.js).
+fn pinned_natives(m: Module) -> Module {
+    m.task("assetRead", |_, a| {
+        let (n, offset, length) = (a.u32(0)? as usize, a.u32(1)? as usize, a.u32(2)? as usize);
+        let assets = host::ctx().and_then(|c| c.policy.assets.clone()).ok_or_else(|| JsError::type_error("no assets"))?;
+        Ok(Box::new(move || {
+            assets.read(n, offset, length).map(Value::U8Array).ok_or_else(|| JsError::range_error("outside the asset"))
+        }))
+    })
+    .sync("gameSave", |_, a| {
+        let json = a.string(0)?;
+        if json.len() > crate::saves::MAX_SAVE {
+            return Err(JsError::named("QuotaExceededError", "a game can keep 1 MB"));
+        }
+        SAVES.with_borrow(|s| if let Some(s) = s { s.save(json.to_string()) });
+        Ok(Value::Undefined)
     })
 }
 
@@ -1255,7 +1280,7 @@ fn run_script(s: Script, dynamic: bool) {
 
 /// Installs the DOM and queues the page's scripts in document order (deferred ones after), then DOMContentLoaded and
 /// load; the first frame waits for all of it, so errors while loading can still fall back.
-pub(crate) fn boot(webgl_page: bool, game: Option<String>) -> Result<(), String> {
+pub(crate) fn boot(webgl_page: bool, game: Option<host::Module>) -> Result<(), String> {
     let c = host::ctx().ok_or("no page")?;
     c.booting = true;
     ST.with_borrow_mut(|s| s.booting = true);
@@ -1287,30 +1312,31 @@ pub(crate) fn boot(webgl_page: bool, game: Option<String>) -> Result<(), String>
     modules::install(ctl)?;
     let c = host::ctx().ok_or("no page")?;
     let runner = c.runner.clone();
-    if let Some(source) = game {
+    if let Some(game) = game {
         if c.policy.is_offline() {
-            // The optional leading data URL comments are part of the pinned bytes, but
-            // not script. Pass bulk assets as VM arguments, never compiler literals.
-            // Keep this format in sync with runeGameDocument's isolated player.
-            let mut script = source.as_str();
+            // Assets go to the VM as arguments, never as compiler literals, and raw ones only by name and size.
             let mut assets = Vec::new();
-            while let Some(rest) = script.strip_prefix("// @rune/asset ") {
-                let (line, next) = rest.split_once('\n').ok_or("missing game module after assets")?;
-                let url = line.strip_suffix('\r').unwrap_or(line);
-                if assets.len() >= 256 || !url.starts_with("data:") {
-                    return Err("invalid game asset".into());
-                }
-                assets.push(Value::from(url));
-                script = next;
+            for asset in game.assets.iter().flat_map(|a| a.list()) {
+                assets.push(match asset {
+                    crate::assets::Listed::Url(url) => Value::from(url),
+                    crate::assets::Listed::Raw { mime, size } => Value::Array(vec![mime.into(), Value::Number(size as f64)]),
+                });
             }
-            let factory = format!("(function(assets){{var module={{exports:{{}}}}; (function(module,exports){{\n{script}\n}}).call(module.exports,module,module.exports);module.exports.play({{canvas:globalThis.canvas,hud:globalThis.hud,assets:assets}});}})");
-            drop(source);
+            let saved = match game.save {
+                Some(path) => {
+                    let saved = crate::saves::read(&path).unwrap_or_default();
+                    SAVES.with_borrow_mut(|s| *s = Some(crate::saves::Saves::open(path)));
+                    Value::String(saved)
+                }
+                None => Value::Undefined,
+            };
+            let factory = format!("(function(assets,saved){{var pinned=globalThis.__stellaPinnedGame;delete globalThis.__stellaPinnedGame;var module={{exports:{{}}}}; (function(module,exports){{\n{}\n}}).call(module.exports,module,module.exports);module.exports.play(Object.assign({{canvas:globalThis.canvas,hud:globalThis.hud}},pinned(assets,saved)));}})", game.source);
             let play = ctl.load_unit(None, "stella:game-module.js", factory.as_bytes())
                 .map_err(|e| format!("game: {e}"))?.ok_or("missing game entry")?;
-            ctl.call(play, vec![Value::Array(assets)]).map_err(|e| format!("game: {e}"))?;
+            ctl.call(play, vec![Value::Array(assets), saved]).map_err(|e| format!("game: {e}"))?;
         } else {
             // Synced games already contain their View bridge and module invocation.
-            ctl.load_unit(None, "stella:game-module.js", source.as_bytes()).map_err(|e| format!("game: {e}"))?;
+            ctl.load_unit(None, "stella:game-module.js", game.source.as_bytes()).map_err(|e| format!("game: {e}"))?;
         }
         return ready(runner);
     }

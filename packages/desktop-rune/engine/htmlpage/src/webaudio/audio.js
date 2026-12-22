@@ -422,7 +422,7 @@
   media.setAttribute = function (name, value) {
     if (String(name).toLowerCase() === "src") {
       value = String(value);
-      if (value && (value.length > 16777216 || !/^data:audio\/(mp4|x-m4a|mpeg|wav|((ogg|opus|webm)(;\s*codecs="?opus"?)?));base64,/i.test(value))) unsupported("inline media required");
+      if (value && !/^stella-asset:\d+$/.test(value) && (value.length > 16777216 || !/^data:audio\/(mp4|x-m4a|mpeg|wav|((ogg|opus|webm)(;\s*codecs="?opus"?)?));base64,/i.test(value))) unsupported("inline media required");
       unload(this);
     }
     setAttr.call(this, name, value);

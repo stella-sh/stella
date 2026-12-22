@@ -438,6 +438,8 @@
     WEBGL_debug_renderer_info: {
       UNMASKED_VENDOR_WEBGL: 0x9245, UNMASKED_RENDERER_WEBGL: 0x9246
     },
+    WEBGL_multi_draw: {}, WEBGL_draw_instanced_base_vertex_base_instance: {}, WEBGL_multi_draw_instanced_base_vertex_base_instance: {},
+    EXT_disjoint_timer_query_webgl2: { QUERY_COUNTER_BITS_EXT: 0x8864, TIME_ELAPSED_EXT: 0x88BF, TIMESTAMP_EXT: 0x8E28, GPU_DISJOINT_EXT: 0x8FBB },
     WEBGL_render_shared_exponent: {}, OES_fbo_render_mipmap: {}, WEBGL_lose_context: {}
   };
   for (var i = 0; i < 16; i++) {
@@ -453,8 +455,53 @@
     OES_vertex_array_object: ["OES", "createVertexArray", "deleteVertexArray", "bindVertexArray", "isVertexArray"],
     WEBGL_draw_buffers: ["WEBGL", "drawBuffers"]
   };
+  // Every multi-draw is one command: mode, type (0 without indices), the number of lists and of draws, then the lists
+  // themselves as words. Each list comes as an array and the element it starts at.
+  function drawMulti(s, mode, type, lists, draws) {
+    draws |= 0;
+    if (draws < 0) { error(s, GL.INVALID_VALUE); return; }
+    var words = new Int32Array(lists.length / 2 * draws);
+    for (var i = 0; i < lists.length; i += 2) {
+      var from = lists[i + 1] >>> 0, source = lists[i];
+      if (source == null || typeof source !== "object") throw new TypeError("Expected a sequence");
+      if (from + draws > source.length) { error(s, GL.INVALID_OPERATION); return; }
+      words.set(ArrayBuffer.isView(source) ? source.subarray(from, from + draws) : Array.prototype.slice.call(source, from, from + draws), i / 2 * draws);
+    }
+    N.glData(s.id, "drawMulti", new Uint8Array(words.buffer), mode >>> 0, type >>> 0, lists.length / 2, draws);
+  }
+  var multiDraws = {
+    WEBGL_multi_draw: {
+      multiDrawArraysWEBGL: function (s, a) { drawMulti(s, a[0], 0, [a[1], a[2], a[3], a[4]], a[5]); },
+      multiDrawArraysInstancedWEBGL: function (s, a) { drawMulti(s, a[0], 0, [a[1], a[2], a[3], a[4], a[5], a[6]], a[7]); },
+      multiDrawElementsWEBGL: function (s, a) { drawMulti(s, a[0], a[3], [a[4], a[5], a[1], a[2]], a[6]); },
+      multiDrawElementsInstancedWEBGL: function (s, a) { drawMulti(s, a[0], a[3], [a[4], a[5], a[1], a[2], a[6], a[7]], a[8]); }
+    },
+    WEBGL_multi_draw_instanced_base_vertex_base_instance: {
+      multiDrawArraysInstancedBaseInstanceWEBGL: function (s, a) { drawMulti(s, a[0], 0, [a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]], a[9]); },
+      multiDrawElementsInstancedBaseVertexBaseInstanceWEBGL: function (s, a) {
+        drawMulti(s, a[0], a[3], [a[4], a[5], a[1], a[2], a[6], a[7], a[8], a[9], a[10], a[11]], a[12]);
+      }
+    },
+    WEBGL_draw_instanced_base_vertex_base_instance: {
+      drawArraysInstancedBaseInstanceWEBGL: function (s, a) { drawMulti(s, a[0], 0, [[a[1]], 0, [a[2]], 0, [a[3]], 0, [a[4]], 0], 1); },
+      drawElementsInstancedBaseVertexBaseInstanceWEBGL: function (s, a) {
+        drawMulti(s, a[0], a[2], [[a[3]], 0, [a[1]], 0, [a[4]], 0, [a[5]], 0, [a[6]], 0], 1);
+      }
+    }
+  };
   function installExtension(s, key, ext) {
     var aliases = extensionMethods[key], epoch = s.epoch;
+    var multi = multiDraws[key];
+    if (multi) Object.keys(multi).forEach(function (op) {
+      ext[op] = function () {
+        if (epoch !== s.epoch || s.lost) return;
+        try { multi[op](s, arguments); } catch (e) { if (!died(s, e)) throw e; }
+      };
+    });
+    if (key === "EXT_disjoint_timer_query_webgl2") {
+      // No timestamps here: TIMESTAMP_EXT has zero counter bits.
+      ext.queryCounterEXT = function () { error(s, GL.INVALID_ENUM); };
+    }
     if (aliases) aliases.slice(1).forEach(function (op) {
       ext[op + aliases[0]] = function () {
         if (epoch !== s.epoch) return lostResult(op);
@@ -691,9 +738,9 @@
         names.set(loc, { epoch: s.epoch, type: "L", id: v, program: a[0], version: names.get(a[0]).version });
         return loc;
       case "getUniform": return typed(v);
-      case "getQuery": return lookup(s, "Q", v);
+      case "getQuery": return (a[1] >>> 0) === 0x8864 ? v : lookup(s, "Q", v);
       case "getQueryParameter":
-        if ((a[1] >>> 0) === GL.QUERY_RESULT && names.get(a[0]).target !== GL.TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN) return !!v;
+        if ((a[1] >>> 0) === GL.QUERY_RESULT && names.get(a[0]).target !== GL.TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN && names.get(a[0]).target !== 0x88BF) return !!v;
         return v;
       case "getIndexedParameter": return parameter(s, a[0] >>> 0, v);
       case "getInternalformatParameter": return new Int32Array(v);

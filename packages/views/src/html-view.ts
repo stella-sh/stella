@@ -120,7 +120,7 @@ export function htmlViewProblems(source: string): string[] {
   return problems;
 }
 
-const safeJson = (value: unknown): string =>
+export const safeJson = (value: unknown): string =>
   JSON.stringify(value === undefined ? null : value)
     .replace(/</gu, "\\u003c")
     .replace(/\u2028/gu, "\\u2028")
@@ -140,44 +140,34 @@ const viewBridgeScript = (init: HtmlViewInit): string => {
 };
 
 /** Keep the module scope separate from the player, including top-level returns and bundler helpers. */
-function gameModule(game: string, synced: boolean): string {
-  // Pinned desktop files keep bulky data out of the JS compiler on native players.
-  // The sandboxed compatibility player must expose the same ordered URLs to play.
-  const assets: string[] = [];
-  const prefix = "// @rune/asset ";
-  while (!synced && game.startsWith(prefix)) {
-    const end = game.indexOf("\n");
-    const url = game.slice(prefix.length, end).replace(/\r$/u, "");
-    if (end < 0 || assets.length >= 256 || !url.startsWith("data:")) throw new Error("Invalid Rune game asset.");
-    assets.push(url);
-    game = game.slice(end + 1);
-  }
-  return `;(function (module) {
+const gameModule = (game: string, extras: string): string => `;(function (module) {
     (function (module, exports) {
 ${game}
     }).call(module.exports, module, module.exports);
-    module.exports.play({canvas:globalThis.canvas, hud:globalThis.hud${synced ? ", stella:globalThis.stella" : `, assets:${safeJson(assets)}`}});
+    module.exports.play(Object.assign({canvas:globalThis.canvas, hud:globalThis.hud}, ${extras}));
   })({exports:{}});`;
-}
 
 /** Script only. The native Rune game host owns the two canvases; it never loads a document. */
 export function runeGameScript(game: string, init: HtmlViewInit): string {
-  return `${viewBridgeScript(init)}\n${gameModule(game, true)}`;
+  return `${viewBridgeScript(init)}\n${gameModule(game, "{stella:globalThis.stella}")}`;
 }
 
-/** Only for the existing sandboxed web player. Without init this is an offline, pinned bundle:
- * no bridge, storage or account data. Set script.text from a JSON string, never interpolate code
- * into markup: even a literal </script>, a regexp or a raw template must reach JS unchanged. */
-export function runeGameDocument(game: string, init?: HtmlViewInit): string {
-  const bridge = init ? `<script>${viewBridgeScript({ ...init, game: true })}</script>` : "";
+/** Only for the existing sandboxed web player. */
+export const runeGameDocument = (game: string, init: HtmlViewInit): string =>
+  runeGamePage(game, `<script>${viewBridgeScript({ ...init, game: true })}</script>`, "{stella:globalThis.stella}");
+
+/** The sandboxed player around any game: `head` is markup, `extras` an expression for what play() gets besides the two
+ * canvases. Set script.text from a JSON string, never interpolate code into markup: even a literal </script>, a regexp
+ * or a raw template must reach JS unchanged. */
+export function runeGamePage(game: string, head: string, extras: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html,body{margin:0;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}#hud{pointer-events:none}</style>
-${bridge}</head><body><canvas id="canvas"></canvas><canvas id="hud"></canvas><script>
+${head}</head><body><canvas id="canvas"></canvas><canvas id="hud"></canvas><script>
 (function () {
   globalThis.canvas = document.getElementById("canvas");
   globalThis.hud = document.getElementById("hud");
   var script = document.createElement("script");
-  script.text = ${safeJson(gameModule(game, !!init))};
+  script.text = ${safeJson(gameModule(game, extras))};
   document.body.appendChild(script);
 })();
 </script></body></html>`;

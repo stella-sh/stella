@@ -157,7 +157,7 @@ function ViewSurface({ filePath, title: tabTitle, shareable = true }: ViewTabPro
   const onShown = () => pageReady(true);
   const opened = page === null ? Boolean(snapshot?.tree || problem) : readyPage === page;
   const bundled = (cover: ReactNode, bundle: HtmlViewBundle, coverReady: boolean) => (
-    <HtmlBundleFrame key={page} id={`${scope}-bundle`} bundle={bundle} game={gameBundle !== null}
+    <HtmlBundleFrame key={page} filePath={filePath} id={`${scope}-bundle`} bundle={bundle} game={gameBundle !== null}
       cover={cover} coverReady={coverReady} title={title || undefined} drive={ownViewDrive(filePath)} onReady={pageReady} />
   );
   const frame = (body: ReactNode) => (

@@ -151,6 +151,9 @@ pub(crate) fn load(
             done(Err(why));
         }
         Ok(Allowed::Data) => done(data_url(url.as_str())),
+        Ok(Allowed::Asset(assets)) => spawn(Box::new(move || {
+            done(assets.url(url.as_str()).map(|(_, bytes)| bytes.to_vec()).ok_or_else(|| "no such asset".into()));
+        })),
         Ok(Allowed::File(path)) => spawn(Box::new(move || {
             let r = std::fs::metadata(&path)
                 .map_err(|e| e.to_string())

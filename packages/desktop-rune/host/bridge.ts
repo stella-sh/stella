@@ -315,9 +315,10 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
       /** Sends `data` (JSON) to the page's `window.__stellaBridge.receive`; held until the page opens and sets it. */
       post: (target: string, data: unknown) => request("htmlpage.post", { target, data }),
       /** Answers the page's `pageRequest` `rid` (a load on one of its `protocols`); a status outside 2xx fails the load. */
-      respond: (target: string, rid: number, r: { status?: number; headers?: Record<string, string>; body?: string | Uint8Array }) => {
+      /** `save`: the file a pinned game's storage lives in (an absolute path). */
+      respond: (target: string, rid: number, r: { status?: number; headers?: Record<string, string>; body?: string | Uint8Array; save?: string }) => {
         const b = r.body instanceof Uint8Array ? blob(r.body) : undefined;
-        const p = request("htmlpage.respond", { target, req: rid, status: r.status, body: typeof r.body === "string" ? r.body : undefined, blob: b });
+        const p = request("htmlpage.respond", { target, req: rid, status: r.status, save: r.save, body: typeof r.body === "string" ? r.body : undefined, blob: b });
         return b ? p.finally(() => freeBlob(b)) : p;
       },
     },

@@ -1,18 +1,22 @@
 import { open, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { runeGameDocument, type HtmlViewBundle } from "@stella/views/html-view";
+import type { HtmlViewBundle } from "@stella/views/html-view";
 import { backendClient, readBackendAccountEpoch } from "@/platform/backend/backend-client";
 import { lookUpDriveLocalCopy } from "@/features/cloud/DriveLocalCopy";
 import { useT } from "@/shared/i18n";
 import { nativeHtmlAllowed } from "@/platform/desktop/native-html";
 import type { HtmlPageRequest, WebviewRequest } from "../../host/rune-jsx/props";
 import { ViewFailed } from "./ViewProblemNote";
+import { gameSaveFile, keepGameSave, pinnedGameDocument } from "./pinned-game";
 import { useIndexedOwner, type ViewDriveGrant } from "./view-drive-access";
 
 const SCHEME = "stella-view-bundle";
 const PROTOCOLS = [SCHEME];
-const MAX_BYTES = 48 * 1024 * 1024; // same ceiling as a desktop HTML file, never a view-index or chat payload
+// Never a view-index or chat payload. A document has the ceiling of a desktop HTML file; a game's raw assets stay out of
+// its script's memory, so it gets more. Both as in the engine (html_page.rs).
+const MAX_BYTES = 48 * 1024 * 1024;
+const MAX_GAME_BYTES = 256 * 1024 * 1024;
 const POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' data:; worker-src data: blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'";
 // A game may fetch its own bundled `// @rune/asset` files, as in the native player. Both schemes hold only bytes the
 // game already has: no origin, network or file becomes reachable.
@@ -48,7 +52,7 @@ type BundleRead =
   | { bytes: Uint8Array<ArrayBuffer>; local: { realFile: string; size: number; mtimeMs: number } }
   | { bytes: Uint8Array<ArrayBuffer>; local: null };
 
-async function localBytes(path: string, file: string): Promise<BundleRead> {
+async function localBytes(path: string, file: string, most: number): Promise<BundleRead> {
   // driveLocalCopy derives the filename from the account's Drive root. Also refuse intermediate
   // symlinks: a directory in that tree must not point at files outside it.
   const parts = path.split("/");
@@ -58,7 +62,7 @@ async function localBytes(path: string, file: string): Promise<BundleRead> {
   const handle = await open(file, "r");
   try {
     const stat = await handle.stat();
-    if (!stat.isFile() || !stat.size || stat.size > MAX_BYTES) throw new Error("Invalid bundle");
+    if (!stat.isFile() || !stat.size || stat.size > most) throw new Error("Invalid bundle");
     const bytes = new Uint8Array(stat.size);
     let offset = 0;
     while (offset < bytes.length) {
@@ -72,27 +76,29 @@ async function localBytes(path: string, file: string): Promise<BundleRead> {
   }
 }
 
-async function bundleBytes(path: string, signal: AbortSignal): Promise<BundleRead> {
+async function bundleBytes(path: string, signal: AbortSignal, most: number): Promise<BundleRead> {
   let local = await lookUpDriveLocalCopy(path);
   signal.throwIfAborted();
   if (local?.state === "online-only") {
     local = await lookUpDriveLocalCopy(path, { download: true });
     signal.throwIfAborted();
   }
-  if (local?.state === "here") return localBytes(path, local.path);
+  if (local?.state === "here") return localBytes(path, local.path, most);
   const { url, sizeBytes } = await backendClient.call("drive.fileUrl", { path });
-  if (!sizeBytes || sizeBytes > MAX_BYTES) throw new Error("Invalid bundle");
-  const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]) });
-  if (!response.ok || Number(response.headers.get("content-length")) > MAX_BYTES) throw new Error("Bundle unavailable");
+  if (!sizeBytes || sizeBytes > most) throw new Error("Invalid bundle");
+  const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(Math.max(60_000, sizeBytes / 1000))]) });
+  if (!response.ok || Number(response.headers.get("content-length")) > most) throw new Error("Bundle unavailable");
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.length !== sizeBytes) throw new Error("Incomplete bundle");
   return { bytes, local: null };
 }
 
-/** Only a live, owned desktop tab. No page calls, Stella API, account data, storage, picture
- * handler, helper credentials or signed URL. Answer only the pinned script or document via the
+/** Only a live, owned desktop tab. No page calls, Stella API, account data, picture handler,
+ * helper credentials or signed URL; a game has storage, a file of its own on this computer. Answer only the pinned script or document via the
  * binary channel. The fallback WebView has an opaque origin and no network subresources. */
 type Props = {
+  /** The View or App showing it. */
+  filePath: string;
   game?: boolean;
   bundle: HtmlViewBundle;
   id: string;
@@ -113,7 +119,7 @@ export function HtmlBundleFrame({ cover, coverReady, ...props }: Props & { cover
   return owner ? <BundleDocument {...props} /> : cover;
 }
 
-function BundleDocument({ bundle, id, title, drive, game, onReady }: Props) {
+function BundleDocument({ filePath, bundle, id, title, drive, game, onReady }: Props) {
   const t = useT();
   const [attempt, retry] = useState(0);
   const [failed, fail] = useState(false);
@@ -149,15 +155,12 @@ function BundleDocument({ bundle, id, title, drive, game, onReady }: Props) {
   const serve = async (request: HtmlPageRequest | WebviewRequest) => {
     const respond = (body?: Uint8Array) => {
       // Only adapt verified JS for a sandboxed WebView. The native player gets the exact module bytes.
-      if (game && body && !native) {
-        const script = new TextDecoder("utf-8", { fatal: true }).decode(body);
-        body = new TextEncoder().encode(runeGameDocument(script));
-      }
+      if (game && body && !native) body = pinnedGameDocument(body, gameSaveFile(filePath));
       const responseHeaders = !game ? headers
         : native ? { ...headers, "content-type": "text/javascript; charset=utf-8" }
         : { ...headers, "content-security-policy": GAME_POLICY };
       const response = body ? { status: 200, headers: responseHeaders, body } : { status: 404, body: "" };
-      return native ? stella.engine.htmlpage.respond(nativeId, request.rid, response) : stella.engine.webview.respond(request.rid, response);
+      return native ? stella.engine.htmlpage.respond(nativeId, request.rid, game && body ? { ...response, save: gameSaveFile(filePath) } : response) : stella.engine.webview.respond(request.rid, response);
     };
     const get = "method" in request ? request.method === "GET" : native; // the engine requests only the document
     if (!get || request.scheme !== SCHEME || request.url !== url || !allowed()) return respond();
@@ -167,7 +170,7 @@ function BundleDocument({ bundle, id, title, drive, game, onReady }: Props) {
       return respond(cached);
     }
     try {
-      const { bytes, local } = await bundleBytes(bundle.path, controller.signal);
+      const { bytes, local } = await bundleBytes(bundle.path, controller.signal, game ? MAX_GAME_BYTES : MAX_BYTES);
       const cachedHash = local ? verifiedLocalHashes.get(local.realFile) : undefined;
       let sha256: string;
       if (cachedHash && cachedHash.size === local!.size && cachedHash.mtimeMs === local!.mtimeMs && cachedHash.sha256 === bundle.sha256) {
@@ -233,9 +236,10 @@ function BundleDocument({ bundle, id, title, drive, game, onReady }: Props) {
       onCrashed={() => setPainted(true)}
       onRequest={(r) => void serve(r).catch(() => fail(true))}
       onMessage={(m) => {
+        if (game && typeof m.data === "string" && allowed() && keepGameSave(gameSaveFile(filePath), m.data)) return;
         if (m.data !== "stella:bundle-boot-failed") return;
         // WK can fail transiently during a large script's first evaluation. A pinned, isolated
-        // document has no host capabilities or persistent state. Retry its startup at most once.
+        // document has no host capabilities. Retry its startup at most once.
         if (attempt === 0) {
           setPainted(false);
           retry(1);

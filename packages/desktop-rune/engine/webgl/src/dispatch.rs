@@ -22,7 +22,10 @@ mod sync;
 
 const MAX_BYTES: usize = 64 << 20;
 const MAX_OBJECTS: usize = 16_384;
+/// GPU memory for each kind of object (buffers, textures, renderbuffers) in one context.
 const MAX_STORAGE: usize = 256 << 20;
+/// The same for the owner's own pinned game.
+const MAX_OWNER_STORAGE: usize = 512 << 20;
 const MAX_SOURCE: usize = 2 << 20;
 
 type Response = Result<Reply, String>;
@@ -153,8 +156,8 @@ impl Objects {
 // held in an inactive VAO, transform-feedback object or framebuffer. Count a
 // backing store once, and keep charging it even if ANGLE immediately reuses
 // the numeric name for a different allocation.
-#[derive(Default)]
 struct Storage {
+    limit: usize,
     total: Rc<Cell<usize>>,
     names: HashMap<u32, Rc<Allocation>>,
     references: HashMap<(u64, u32), Rc<Allocation>>,
@@ -168,10 +171,20 @@ impl Drop for Allocation {
         self.total.set(self.total.get() - self.bytes.get());
     }
 }
+impl Default for Storage {
+    fn default() -> Self {
+        Self {
+            limit: MAX_STORAGE,
+            total: Default::default(),
+            names: Default::default(),
+            references: Default::default(),
+        }
+    }
+}
 impl Storage {
     fn reserve(&self, id: u32, bytes: usize) -> Result<(), String> {
         let before = self.names.get(&id).map_or(0, |item| item.bytes.get());
-        if bytes > MAX_STORAGE || self.total.get() - before + bytes > MAX_STORAGE {
+        if bytes > self.limit || self.total.get() - before + bytes > self.limit {
             return Err("GPU storage limit".into());
         }
         Ok(())
@@ -255,10 +268,11 @@ impl Dispatch {
         gl: gl::Context,
         mut loader: impl FnMut(&str) -> *const c_void,
         alpha: bool,
+        owner: bool,
     ) -> Self {
         let webgl1 = gl.version().major == 2;
-        let extra = parameters::Extra::new(&gl, |name| loader(entry_point(webgl1, name)));
-        Self {
+        let extra = parameters::Extra::new(&gl, owner, |name| loader(entry_point(webgl1, name)));
+        let mut d = Self {
             webgl1,
             gl,
             alpha,
@@ -274,7 +288,13 @@ impl Dispatch {
             errors: Vec::new(),
             staging: None,
             initial: true,
+        };
+        if owner {
+            for storage in [&mut d.buffers, &mut d.renderbuffers, &mut d.pixels.storage] {
+                storage.limit = MAX_OWNER_STORAGE;
+            }
         }
+        d
     }
     fn error(&mut self, value: u32) -> Response {
         if !self.errors.contains(&value) {
