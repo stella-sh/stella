@@ -14,6 +14,9 @@ const SCHEME = "stella-view-bundle";
 const PROTOCOLS = [SCHEME];
 const MAX_BYTES = 48 * 1024 * 1024; // same ceiling as a desktop HTML file, never a view-index or chat payload
 const POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' data:; worker-src data: blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'";
+// A game may fetch its own bundled `// @rune/asset` files, as in the native player. Both schemes hold only bytes the
+// game already has: no origin, network or file becomes reachable.
+const GAME_POLICY = `${POLICY}; connect-src data: blob:`;
 // A sandboxed script error often leaves an unresponsive poster and no usable stack. Offer the
 // standard retry UI only for a boot failure; don't terminate a running game for a handler error.
 // This is the only signal we listen for. It conveys no authority even if the document sends it.
@@ -107,7 +110,9 @@ function BundleDocument({ bundle, id, title, drive, game }: Props) {
         const script = new TextDecoder("utf-8", { fatal: true }).decode(body);
         body = new TextEncoder().encode(runeGameDocument(script));
       }
-      const responseHeaders = game && native ? { ...headers, "content-type": "text/javascript; charset=utf-8" } : headers;
+      const responseHeaders = !game ? headers
+        : native ? { ...headers, "content-type": "text/javascript; charset=utf-8" }
+        : { ...headers, "content-security-policy": GAME_POLICY };
       const response = body ? { status: 200, headers: responseHeaders, body } : { status: 404, body: "" };
       return native ? stella.engine.htmlpage.respond(nativeId, request.rid, response) : stella.engine.webview.respond(request.rid, response);
     };
@@ -131,6 +136,12 @@ function BundleDocument({ bundle, id, title, drive, game }: Props) {
     if (allowed()) fail(true);
     return respond();
   };
+  // Same line as a synced game's (HtmlViewFrame), so a bug report says why this one restarted in the WebView.
+  const leaveNative = (reason: string) => {
+    if (!allowed()) return;
+    console.info(`[${game ? "rune-game" : "html-view"}] ${bundle.path} opens in the WebView: ${reason}`);
+    setNative(false);
+  };
   if (failed) return <ViewFailed onRetry={() => { fail(false); retry(attempt + 1); }} />;
   if (native) {
     const Page = game ? "runegame" : "htmlpage";
@@ -142,10 +153,10 @@ function BundleDocument({ bundle, id, title, drive, game }: Props) {
         w="full"
         label={title ?? t("shell.display.viewKit.view")}
         url={url}
-        onPageRequest={(r) => void serve(r).catch(() => { if (allowed()) setNative(false); })}
+        onPageRequest={(r) => void serve(r).catch((e: unknown) => leaveNative(`the native player did not take the bundle (${e instanceof Error ? e.message : String(e)})`))}
         onPageState={(e) => {
           if (e.state === "painted") release();
-          else if (e.state === "fallback" && allowed()) setNative(false);
+          else if (e.state === "fallback") leaveNative(e.reason);
         }}
       />
     );
