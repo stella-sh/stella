@@ -44,7 +44,7 @@ export type LiveVoiceEvents = {
   onSpeech: () => void;
   onPartial: (text: string) => void;
   /** Probably finished: worth working out the answer already. */
-  onSoon: (text: string) => void;
+  onSoon: (text: string, sure: boolean) => void;
   onHeard: (text: string, startedAt: number, endedAt: number) => void;
   onNeedsKey: () => void;
   onFailed: (message: string) => void;
@@ -134,6 +134,7 @@ export class LiveVoice {
     let startedAt = 0;
     let endedAt = 0;
     let soon = "";
+    let sure = false;
     let dropped = false;
     // Turns taken from this recording so far: their words, and the speech they were made of.
     let takenWords = 0;
@@ -261,9 +262,11 @@ export class LiveVoice {
         void session.stop().catch(() => undefined);
       } else if (verdict === "soon") {
         const text = spokenText(now.partial);
-        if (text && text !== soon) {
+        const certain = this.gate.sure?.(now.partial) === true;
+        if (text && (text !== soon || (certain && !sure))) {
           soon = text;
-          this.events.onSoon(text);
+          sure = certain;
+          this.events.onSoon(text, certain);
         }
       } else if (session.trimmable) {
         if (renewing || Date.now() < renewAfter || !idle()) return;
@@ -318,7 +321,8 @@ export class LiveVoice {
             const said = spokenText(words);
             if (said && said !== soon && signal().quietMs >= HUSH_MS) {
               soon = said;
-              this.events.onSoon(said);
+              sure = this.gate.sure?.(words) === true;
+              this.events.onSoon(said, sure);
             }
             tick();
           },

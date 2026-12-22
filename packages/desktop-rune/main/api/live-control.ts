@@ -207,7 +207,7 @@ export const createLiveControlApi = (options: Options) => {
         words: fromWindow(own(async (pcm: ArrayBuffer | Uint8Array) => (await ears?.words(pcm instanceof Uint8Array ? pcm : new Uint8Array(pcm))) ?? null)),
         tracing: fromWindow(own(() => !!log)),
         trace: notifyFromWindow(own((entry: Record<string, unknown>) => log?.write(entry))),
-        anticipate: notifyFromWindow(own((text: string) => session.anticipate(text))),
+        anticipate: notifyFromWindow(own((text: string, sure?: boolean) => session.anticipate(text, sure === true))),
         listening: notifyFromWindow(own(() => session.listening())),
         set: notifyFromWindow(own((patch: { muted?: boolean; mic?: boolean; field?: boolean; logging?: boolean }) => {
           if (patch.logging !== undefined) {

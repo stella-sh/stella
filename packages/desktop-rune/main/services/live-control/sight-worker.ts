@@ -116,6 +116,47 @@ const displayAt = (at: { x: number; y: number }): number => {
   return count[0] ? ids[0]! : cg.CGMainDisplayID();
 };
 
+/** How bright each small square of a drawn picture is. */
+function brightness(pixels: Uint8Array, width: number, across: number, down: number): Uint8Array {
+  const tiles = new Uint8Array(across * down);
+  for (let ty = 0; ty < down; ty++) {
+    for (let tx = 0; tx < across; tx++) {
+      let sum = 0;
+      for (let y = 0; y < TILE; y++) {
+        let p = ((ty * TILE + y) * width + tx * TILE) * 4;
+        for (let x = 0; x < TILE; x++, p += 4) sum += pixels[p]! + pixels[p + 1]! * 2 + pixels[p + 2]!;
+      }
+      tiles[ty * across + tx] = sum / (TILE * TILE * 4);
+    }
+  }
+  return tiles;
+}
+
+const imageOf = (area: LiveRect, shown: ScreenWindow[]): bigint => {
+  const ids = BigUint64Array.from(shown.map((w) => BigInt(w.windowId)));
+  if (!ids.length) return 0n;
+  const array = cf.CFArrayCreate(0n, ptr(ids), BigInt(ids.length), 0n);
+  const image = cg.CGWindowListCreateImageFromArray(area.x, area.y, area.width, area.height, array, 0);
+  cf.CFRelease(array);
+  return image;
+};
+
+/** The same small squares of one spot, as it is this instant and without Stella's own pointer over it. */
+function patch(area: LiveRect, across: number, down: number, only: number[] | null): Uint8Array | null {
+  if (!cg.CGPreflightScreenCaptureAccess()) return null;
+  const image = imageOf(area, windows().filter((w) => (only ? only.includes(w.pid) : w.pid !== process.pid)));
+  if (!image) return null;
+  const width = across * TILE;
+  const height = down * TILE;
+  const space = cg.CGColorSpaceCreateDeviceRGB();
+  const context = cg.CGBitmapContextCreate(0n, BigInt(width), BigInt(height), 8n, BigInt(width * 4), space, 5);
+  cg.CGContextSetInterpolationQuality(context, 2);
+  cg.CGContextDrawImage(context, 0, 0, width, height, image);
+  const tiles = brightness(new Uint8Array(toArrayBuffer(cg.CGBitmapContextGetData(context)!, 0, width * height * 4)), width, across, down);
+  for (const ref of [image, context, space]) cf.CFRelease(ref);
+  return tiles;
+}
+
 function shoot(at: { x: number; y: number }, area: LiveRect, only: number[] | null): Shot | null {
   if (!cg.CGPreflightScreenCaptureAccess()) return null;
   const started = performance.now();
@@ -123,11 +164,7 @@ function shoot(at: { x: number; y: number }, area: LiveRect, only: number[] | nu
   let image: bigint;
   if (only) {
     // Test copies: nothing on this Mac but the app being worked on is ever in the picture.
-    const ids = BigUint64Array.from(all.filter((w) => only.includes(w.pid)).map((w) => BigInt(w.windowId)));
-    if (!ids.length) return null;
-    const array = cf.CFArrayCreate(0n, ptr(ids), BigInt(ids.length), 0n);
-    image = cg.CGWindowListCreateImageFromArray(area.x, area.y, area.width, area.height, array, 0);
-    cf.CFRelease(array);
+    image = imageOf(area, all.filter((w) => only.includes(w.pid)));
   } else image = cg.CGDisplayCreateImage(displayAt(at));
   if (!image) return null;
   const from = { width: Number(cg.CGImageGetWidth(image)), height: Number(cg.CGImageGetHeight(image)) };
@@ -143,17 +180,7 @@ function shoot(at: { x: number; y: number }, area: LiveRect, only: number[] | nu
   const pixels = new Uint8Array(toArrayBuffer(cg.CGBitmapContextGetData(context)!, 0, width * height * 4));
   const across = Math.floor(width / TILE);
   const down = Math.floor(height / TILE);
-  const tiles = new Uint8Array(across * down);
-  for (let ty = 0; ty < down; ty++) {
-    for (let tx = 0; tx < across; tx++) {
-      let sum = 0;
-      for (let y = 0; y < TILE; y++) {
-        let p = ((ty * TILE + y) * width + tx * TILE) * 4;
-        for (let x = 0; x < TILE; x++, p += 4) sum += pixels[p]! + pixels[p + 1]! * 2 + pixels[p + 2]!;
-      }
-      tiles[ty * across + tx] = sum / (TILE * TILE * 4);
-    }
-  }
+  const tiles = brightness(pixels, width, across, down);
   const data = cf.CFDataCreateMutable(0n, 0n);
   const destination = io.CGImageDestinationCreateWithData(data, name('public.jpeg'), 1n, 0n);
   io.CGImageDestinationAddImage(destination, small, quality);
@@ -284,6 +311,8 @@ self.onmessage = ({ data }: MessageEvent<SightAsk>) => {
     switch (data.op) {
       case 'shoot':
         return shoot(data.at, data.area, data.only);
+      case 'patch':
+        return patch(data.area, data.across, data.down, data.only);
       case 'windows':
         return windows();
       case 'inside':

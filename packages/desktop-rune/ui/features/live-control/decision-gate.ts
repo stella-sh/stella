@@ -5,11 +5,13 @@ export type TurnVerdict = { act: number; wait: number; aside: number; stop: numb
 
 export type TurnQuestion = {
   heard: string;
-  /** Requests already taken, oldest first, so "more" and "no, the other one" make sense. */
-  recent: readonly string[];
+  /** The last few exchanges, oldest first: what they asked for and what Stella answered, so "more" and "the other one" make sense. */
+  recent: readonly { said: string; reply: string | null }[];
   /** What they were telling someone else a moment before this. */
   aside: string | null;
   doing: string | null;
+  /** The app in front: a call or a game makes talk to other people likelier. */
+  app: string | null;
   asked: boolean;
   quietMs: number;
 };
@@ -55,7 +57,8 @@ export type DecisionGate = TurnGate & {
   readonly reading: TurnReading;
 };
 
-const RECENT_KEPT = 4;
+const SURE = 0.85;
+const RECENT_KEPT = 3;
 /** Words this soon after talk for someone else may well carry on with it. */
 const ASIDE_LASTS_MS = 3_000;
 const PLAIN_STOP = /^(?:(?:ok|okay|no|wait|please) )*stop(?: it| now| please| stop)*$/u;
@@ -74,11 +77,11 @@ export const sameWords = (text: string): string =>
  */
 export function createDecisionGate(
   ask: (question: TurnQuestion) => Promise<TurnVerdict | null>,
-  doing: () => string | null = () => null,
+  around: () => { doing: string | null; app: string | null; reply: string | null } = () => ({ doing: null, app: null, reply: null }),
   tuning: DecisionTuning = DECISION_TUNING,
   trace?: (what: string, detail?: Record<string, unknown>) => void,
 ): DecisionGate {
-  let recent: string[] = [];
+  let recent: { said: string; reply: string | null }[] = [];
   let lastAside = { text: "", at: 0 };
   let aside: string | null = null;
   let askedKey = "";
@@ -97,7 +100,10 @@ export function createDecisionGate(
     askedQuiet = reached;
     const mine = turn;
     const askedAt = Date.now();
-    void ask({ heard: signal.partial.trim(), recent, aside, doing: doing(), asked: signal.asked, quietMs: reached }).then(
+    const { doing, app, reply } = around();
+    const last = recent.at(-1);
+    if (last && reply) last.reply = reply;
+    void ask({ heard: signal.partial.trim(), recent, aside, doing, app, asked: signal.asked, quietMs: reached }).then(
       (value) => {
         trace?.("judged", { heard: signal.partial.trim(), toldQuietMs: reached, tookMs: Date.now() - askedAt, ...(value ?? { answer: null }) });
         if (!value || mine !== turn || askedKey !== key) return;
@@ -111,7 +117,7 @@ export function createDecisionGate(
   const close = (as: TurnReading, text: string): "done" => {
     reading = as;
     if (text.trim()) trace?.("decided", { as, text: text.trim() });
-    if (as === "act") recent = [...recent, text.trim()].slice(-RECENT_KEPT);
+    if (as === "act") recent = [...recent, { said: text.trim(), reply: null }].slice(-RECENT_KEPT);
     if (as === "aside") lastAside = { text: text.trim(), at: Date.now() };
     turn += 1;
     verdict = null;
@@ -143,6 +149,7 @@ export function createDecisionGate(
       if (quietMs >= tuning.giveUpQuietMs) return close("unsure", partial);
       return known.act >= tuning.soonSure || (quietMs >= tuning.soonQuietMs && known.aside < tuning.asideSure) ? "soon" : "more";
     },
+    sure: (partial) => verdict?.key === sameWords(partial) && verdict.value.act >= SURE,
     forStella: (text) => reading !== "aside" && !!sameWords(text),
   };
 }

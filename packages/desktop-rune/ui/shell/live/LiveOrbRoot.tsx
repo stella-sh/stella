@@ -79,7 +79,7 @@ function Orb({ live }: { live: LiveState }) {
           if (text) control?.listening();
           else setSpeaking(false);
         },
-        onSoon: (text) => control?.anticipate(text),
+        onSoon: (text, sure) => control?.anticipate(text, sure),
         onHeard: (text, startedAt, endedAt) => {
           if (liveRef.current.field) control?.set({ field: false });
           control?.hear({ text, source: "voice", startedAt, endedAt, stop: judged.current?.reading === "stop" });
@@ -108,7 +108,7 @@ function Orb({ live }: { live: LiveState }) {
         if (!current || !can) return;
         judged.current = createDecisionGate(
           async (question) => turnVerdict(await control.judge({ state: turnState(question), questions: turnQuestions })),
-          () => liveRef.current.title,
+          () => ({ doing: liveRef.current.title, app: liveRef.current.app, reply: liveRef.current.reply?.text ?? null }),
           undefined,
           (what, detail) => voice.trace?.(what, detail),
         );

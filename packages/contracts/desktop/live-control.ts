@@ -37,6 +37,8 @@ export type LiveState = {
   session: number;
   /** What Stella is doing, in a few words. Null when idle. */
   title: string | null;
+  /** The app in front when Stella last looked. */
+  app: string;
   reply: LiveReply | null;
   cursor: LiveCursor | null;
   /** The orb's middle, in screen points: replies hang under it until the pointer is out. */

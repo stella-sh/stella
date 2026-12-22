@@ -20,9 +20,9 @@ export type Shot = {
 /** Something that can be pressed at or near a place, as its app describes it, and how far off it was found. */
 export type Under = { role: string; label: string; frame: LiveRect; away: number };
 
-type Ask = { op: 'shoot'; area: LiveRect; at: Place; only: number[] | null } | { op: 'windows' } | { op: 'under' | 'inside'; at: Place };
+type Ask = { op: 'shoot'; area: LiveRect; at: Place; only: number[] | null } | { op: 'patch'; area: LiveRect; across: number; down: number; only: number[] | null } | { op: 'windows' } | { op: 'under' | 'inside'; at: Place };
 export type SightAsk = Ask & { id: number };
-export type SightReply = { id: number; result: Shot | ScreenWindow[] | Under[] | null; error?: string };
+export type SightReply = { id: number; result: Shot | ScreenWindow[] | Under[] | Uint8Array | null; error?: string };
 
 const ANSWER_MS = 2_500;
 
@@ -65,6 +65,25 @@ export function openSight() {
     alive: () => !gone,
     /** The display a place is on. `only` (test copies) leaves every app but these out of the picture. */
     shoot: (at: Place, only: number[] | null = null) => ask<Shot>({ op: 'shoot', at, only, area: screen.getDisplayNearestPoint(at).bounds }),
+    /**
+     * Whether a place still looks the way it did in a still: null when that can't be told. Buttons slide away and
+     * pop-ups open between the look and the press.
+     */
+    async still(shot: Shot, around: LiveRect, only: number[] | null = null): Promise<boolean | null> {
+      if (!shot.tiles.length || !shot.width) return null;
+      const size = shot.area.width / shot.across;
+      const down = Math.floor(shot.tiles.length / shot.across);
+      const left = Math.max(0, Math.floor((around.x - shot.area.x) / size));
+      const top = Math.max(0, Math.floor((around.y - shot.area.y) / size));
+      const across = Math.min(shot.across, Math.ceil((around.x + around.width - shot.area.x) / size)) - left;
+      const rows = Math.min(down, Math.ceil((around.y + around.height - shot.area.y) / size)) - top;
+      if (across < 1 || rows < 1) return null;
+      const now = await ask<Uint8Array>({ op: 'patch', area: { x: shot.area.x + left * size, y: shot.area.y + top * size, width: across * size, height: rows * size }, across, down: rows, only });
+      if (!now) return null;
+      let changed = 0;
+      for (let y = 0; y < rows; y++) for (let x = 0; x < across; x++) if (Math.abs(now[y * across + x]! - shot.tiles[(top + y) * shot.across + left + x]!) > MOVED) changed++;
+      return changed <= Math.max(1, across * rows * 0.2);
+    },
     windows: async () => (await ask<ScreenWindow[]>({ op: 'windows' })) ?? [],
     under: async (at: Place) => (await ask<Under[]>({ op: 'under', at })) ?? [],
     /** What can be pressed in the pop-up or menu at a place. */
@@ -76,6 +95,8 @@ export function openSight() {
   };
 }
 
+/** A button lighting up under the pointer changes less than this; another thing in its place changes more. */
+const MOVED = 16;
 const NEAR = 6;
 /** A caret blinking touches up to three squares. */
 const MOST = 3;

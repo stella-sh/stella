@@ -25,6 +25,8 @@ export type TurnGate = {
   judge(signal: TurnSignal): "more" | "soon" | "done";
   /** False drops the turn before it reaches the session. The model behind the session still judges what gets through. */
   forStella(text: string, signal: Omit<TurnSignal, "partial">): boolean | Promise<boolean>;
+  /** These very words were judged to be a whole request: a first step that can be undone need not wait for the pause. */
+  sure?(partial: string): boolean;
   /** It judged the live words themselves: hand those over and keep the recording open for the next ones. */
   readonly keepsListening?: boolean;
 };
