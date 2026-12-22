@@ -900,7 +900,8 @@ void lui_set_state(Lui *ui, const LuiState *st, double now) {
 
     entering = ui->phase == LUI_STARTING && ui->last_phase != LUI_STARTING;
     ui->last_phase = ui->phase;
-    if (ui->phase != LUI_STARTING) ui->shown = 0;
+    // A first install that failed carries on after Try again, so its bar does too.
+    if (ui->phase != LUI_STARTING && !(ui->phase == LUI_FAILED && !st->offer_recovery)) ui->shown = 0;
     from = st->progress != st->progress ? 0 : st->progress;
     if (from < 0) from = 0;
     if (from > 1) from = 1;
