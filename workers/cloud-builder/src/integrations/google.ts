@@ -97,7 +97,7 @@ export const revokeGoogleToken = async (token: string): Promise<void> => {
 
 export const readGoogleIdentity = async (
   accessToken: string,
-): Promise<{ email: string; googleUserId: string | null } | null> => {
+): Promise<{ email: string; verifiedAddress: string | null; googleUserId: string | null } | null> => {
   const response = await fetch(GOOGLE_USERINFO_URL, {
     headers: { authorization: `Bearer ${accessToken}` },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -106,7 +106,9 @@ export const readGoogleIdentity = async (
   const body = ((await response.json().catch(() => null)) ?? {}) as Record<string, unknown>;
   const email = readString(body.email).toLowerCase();
   if (!email.includes("@")) return null;
-  return { email, googleUserId: readString(body.sub) || null };
+  // The address exactly as Google spells it, and only when Google says it is verified.
+  const verifiedAddress = body.email_verified === true && typeof body.email === "string" ? body.email : null;
+  return { email, verifiedAddress, googleUserId: readString(body.sub) || null };
 };
 
 export const parseGoogleScope = (scope: unknown): string[] =>
@@ -1499,10 +1501,11 @@ export const googleConnectorSource = (env: GoogleEnv): ConnectorSourceLike => {
   };
 };
 
-export const googleConnectCodePage = (email: string, code: string, appLink: string): Response =>
+/** `connected`: the account is already attached, so the page only leads back to the app. */
+export const googleConnectCodePage = (email: string, code: string, appLink: string, connected = false): Response =>
   new Response(
     `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Finish in Stella</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${connected ? "Google connected" : "Finish in Stella"}</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #0a0a0a; color: #e5e5e5; }
   .card { text-align: center; padding: 3rem 1.5rem; max-width: 440px; }
@@ -1514,20 +1517,20 @@ export const googleConnectCodePage = (email: string, code: string, appLink: stri
   .note { font-size: .85rem; margin: 2rem 0 0; }
 </style></head>
 <body><div class="card">
-<h1>Finish in Stella</h1>
-<p>Open Stella to connect ${escapeHtml(email)}. Only the Stella account on this device can finish it.</p>
+<h1>${connected ? "Google connected" : "Finish in Stella"}</h1>
+<p>${connected ? `${escapeHtml(email)} is connected. You can go back to Stella.` : `Open Stella to connect ${escapeHtml(email)}. Only the Stella account on this device can finish it.`}</p>
 <a class="open" id="open" href="${escapeHtml(appLink)}">Open Stella</a>
-<p class="note">No Stella app here? Copy this and paste it into a Stella chat:</p>
+${connected ? "" : `<p class="note">No Stella app here? Copy this and paste it into a Stella chat:</p>
 <div class="code" id="code">${escapeHtml(code)}</div>
 <button type="button" id="copy">Copy</button>
 <p class="note">Works for 10 minutes. Only use it in your own Stella.</p>
-</div>
+`}</div>
 <script>
-document.getElementById("copy").addEventListener("click", function () {
+${connected ? "" : `document.getElementById("copy").addEventListener("click", function () {
   var button = this;
   navigator.clipboard.writeText("Finish connecting my Google account with this connect code: " + document.getElementById("code").textContent).then(function () { button.textContent = "Copied"; });
 });
-window.location.href = document.getElementById("open").getAttribute("href");
+`}window.location.href = document.getElementById("open").getAttribute("href");
 </script>
 </body></html>`,
     {

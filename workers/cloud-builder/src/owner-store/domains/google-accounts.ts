@@ -208,9 +208,32 @@ const requestedServiceOf = (data: string | null): string | undefined => {
 };
 
 export type StellaGoogleOAuthOutcome =
-  | { email: string; connectCode: string; services: string[] }
+  /** `connected`: already attached, because Google's address is this Stella account's own. The code still works. */
+  | { email: string; connectCode: string; services: string[]; connected: boolean }
   /** Nothing connected: the asked service (or, for a sign-in that asked none, every service) wasn't ticked. */
   | { email: string; missing: { service?: string; name?: string }; retryUrl: string };
+
+/**
+ * Whether the Google account that approved is this Stella account's own, by verified address on both
+ * sides. A connect link can be forwarded, so whoever approves may not be who started it; the same
+ * verified address means the same person, and nothing has to prove which device approved. The two are
+ * compared exactly; any difference at all leaves it to the connect code.
+ */
+const isOwnGoogleAddress = async (
+  ctx: OwnerContext,
+  verifiedAddress: string | null,
+): Promise<boolean> => {
+  if (!verifiedAddress) return false;
+  try {
+    const user = await ctx.env.DB?.prepare('SELECT "email", "emailVerified", "isAnonymous" FROM "user" WHERE "id" = ?')
+      .bind(ctx.ownerId)
+      .first<{ email: string | null; emailVerified: number | null; isAnonymous: number | null }>();
+    return Boolean(user && user.emailVerified === 1 && !user.isAnonymous && user.email === verifiedAddress);
+  } catch {
+    // Unknown is not a match: the connect code finishes it instead.
+    return false;
+  }
+};
 
 export const completeStellaGoogleOAuth = async (
   ctx: OwnerContext,
@@ -247,12 +270,13 @@ export const completeStellaGoogleOAuth = async (
   const requested = requestedServiceOf(nonce.data);
   const services = googleServicesOf(scopes);
   const missing = requested ? !services.includes(requested) : services.length === 0;
+  const own = !missing && (await isOwnGoogleAddress(ctx, identity.verifiedAddress));
   // Service names only: never the account, its tokens or anything from a chat.
   console.log(JSON.stringify({
     event: "google_signin_services",
     requested: requested ?? null,
     granted: services,
-    outcome: missing ? (requested ? "requested_not_granted" : "none_granted") : "claim_issued",
+    outcome: missing ? (requested ? "requested_not_granted" : "none_granted") : own ? "connected" : "claim_issued",
   }));
   if (missing) {
     // Google's token is not kept, and nothing is revoked: the account's earlier grant must stay as it is.
@@ -262,15 +286,26 @@ export const completeStellaGoogleOAuth = async (
       retryUrl: await stellaGoogleConnectUrl(ctx, { loginHint: identity.email, ...(requested ? { service: requested } : {}) }),
     };
   }
-  const connectCode = issueOAuthClaim(ctx, "google", {
+  const grant: GoogleGrant = {
     email: identity.email,
     googleUserId: identity.googleUserId,
     accessToken,
     refreshToken: text(token.body.refresh_token),
     scopes,
     accessTokenExpiresAt: expiresAtOf(token.body.expires_in, Date.now()),
-  });
-  return { email: identity.email, connectCode, services };
+  };
+  // An app that never picks up the code (the phone app's first launch) finds the account connected.
+  if (own) storeGoogleGrant(ctx, grant);
+  return { email: identity.email, connectCode: issueOAuthClaim(ctx, "google", grant), services, connected: own };
+};
+
+type GoogleGrant = {
+  email: string;
+  googleUserId: string | null;
+  accessToken: string;
+  refreshToken: string | null;
+  scopes: string[];
+  accessTokenExpiresAt: number | null;
 };
 
 export const finishStellaGoogleConnect = (
@@ -296,6 +331,18 @@ export const finishStellaGoogleConnect = (
   const scopes = Array.isArray(claim.scopes)
     ? claim.scopes.filter((scope): scope is string => typeof scope === "string")
     : [...GOOGLE_OAUTH_SCOPES];
+  return storeGoogleGrant(ctx, {
+    email,
+    googleUserId: text(claim.googleUserId),
+    accessToken,
+    refreshToken: text(claim.refreshToken),
+    scopes,
+    accessTokenExpiresAt: typeof claim.accessTokenExpiresAt === "number" ? claim.accessTokenExpiresAt : null,
+  });
+};
+
+const storeGoogleGrant = (ctx: OwnerContext, grant: GoogleGrant): { email: string; services: string[] } => {
+  const { email, scopes } = grant;
   const now = Date.now();
   // A working account keeps everything if its owner signs in again with fewer boxes ticked:
   // its stored grant still holds those services, so it is left as it is.
@@ -316,11 +363,11 @@ export const finishStellaGoogleConnect = (
        needs_reconnect = 0, updated_at = excluded.updated_at, grant_id = excluded.grant_id,
        grant_writes = google_accounts.grant_writes + 1`,
     email,
-    text(claim.googleUserId),
-    accessToken,
-    text(claim.refreshToken),
+    grant.googleUserId,
+    grant.accessToken,
+    grant.refreshToken,
     JSON.stringify(scopes),
-    typeof claim.accessTokenExpiresAt === "number" ? claim.accessTokenExpiresAt : null,
+    grant.accessTokenExpiresAt,
     first ? 1 : 0,
     now,
     now,
