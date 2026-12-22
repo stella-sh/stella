@@ -1539,7 +1539,14 @@ export class BrowserProfileSessionCore {
             throw new GatewayError("navigation_denied", 403);
           }
           if (!(await this.browser.trustedVerify(verification, "logged_out"))) {
-            throw new GatewayError("verification_failed", 409);
+            const seen = await this.browser.signInState(verification, 0);
+            throw new GatewayError(
+              "verification_failed",
+              409,
+              seen === "signed_in"
+                ? "The page is already signed in, so no private sign-in is needed. Open the site and carry on; sign out first only if another account is wanted"
+                : "The sign-in page didn't show loggedOutSelector, or showed both markers. Look at the page: if it is already signed in, carry on without a private sign-in; if it shows a sign-in form, ask again with something visible there, such as input[type=password], and an authenticatedSelector that is not",
+            );
           }
           signedOutCookies = await sessionCookieDigests(await this.browser.cookies([startUrl]));
           handoff = await this.browser.startHandoff({

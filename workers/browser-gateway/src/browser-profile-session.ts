@@ -179,7 +179,7 @@ export class BrowserProfileSession extends DurableObject<BrowserGatewayEnv> {
               requestId: envelope.command.requestId,
               code: safe.code,
               message: safe.message,
-              ...(safe.code === "secret_refused" && safe.detail
+              ...((safe.code === "secret_refused" || safe.code === "verification_failed") && safe.detail
                 ? { detail: safe.detail }
                 : {}),
               ...(safe.code === "browser_unavailable"
