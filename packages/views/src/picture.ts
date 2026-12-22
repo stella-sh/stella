@@ -5,7 +5,7 @@
 // It also settles colours. A picture is written once and shown on light and dark, so words and lines that would vanish
 // against what is behind them are moved until they read; the filled shapes themselves stay as drawn.
 
-export type PictureLook = { dark: boolean; ink: string; soft: string; line: string; accent: string; ground: string; font: string };
+export type PictureLook = { dark: boolean; ink: string; soft: string; line: string; ground: string; font: string };
 
 type Art = { svg: string; a: Record<string, string | number>; c: (Art | string)[] };
 type Rgb = [number, number, number];
@@ -182,13 +182,13 @@ function crosses([x1, y1, x2, y2]: Box, [l, t, r, b]: Box): boolean {
   }
   return from <= to;
 }
-export function pictureSvg({ w, h, viewBox, art, least }: Record<string, unknown>, look: PictureLook, places: Places = new Map()): string | null {
+export function pictureSvg({ w, h, viewBox, art, least, accent }: Record<string, unknown>, look: PictureLook, places: Places = new Map()): string | null {
   if (typeof w !== "number" || typeof h !== "number" || !(w >= 1 && h >= 1 && w <= 4096 && h <= 4096)) return null;
   if (!Array.isArray(viewBox) || viewBox.length !== 4 || !viewBox.every((v) => typeof v === "number" && Number.isFinite(v))) return null;
   const [vx, vy, vw, vh] = viewBox as Box;
   const smallest = typeof least === "number" && least > 0 && least < 200 ? least : 0;
   const ground = rgbOf(look.ground)?.rgb ?? (look.dark ? [58, 58, 61] : [233, 233, 238]);
-  const token: Record<string, string> = { currentcolor: look.ink, text: look.ink, ink: look.ink, "text-secondary": look.soft, soft: look.soft, separator: look.line, line: look.line, accent: look.accent };
+  const token: Record<string, string> = { currentcolor: look.ink, text: look.ink, ink: look.ink, "text-secondary": look.soft, soft: look.soft, separator: look.line, line: look.line, accent: typeof accent === "string" && rgbOf(accent) ? accent : look.ink };
   const gradients = new Map<string, Gradient>();
   /** The filled shapes so far, from the back, in the picture's own measure. */
   const painted: { box: Box; runs: Spot[][]; paint: (x: number, y: number) => Rgb; mark: boolean }[] = [];
