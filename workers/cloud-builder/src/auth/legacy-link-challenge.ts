@@ -1,6 +1,7 @@
 import { readBoundedRequestText } from "../bounded-body.js";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import { authUrl, configured } from "./config.js";
+import { MAGIC_LINK_EXPIRY_MS } from "./handoff.js";
 import { turnstileSecret, verifyTurnstile } from "./integrity.js";
 import { betterAuthCipherKey, betterAuthKeys } from "../secret-rotation.js";
 
@@ -8,7 +9,6 @@ export const LEGACY_LINK_CHALLENGE_PATH = "/api/auth/link/check";
 
 const LANDING_PATH = "/api/auth/link/open";
 const PURPOSE = "stella.legacy-email-link.v1";
-const LINK_TTL_MS = 5 * 60_000;
 const MAX_SEALED_LENGTH = 4096;
 const MAX_FORM_BYTES = 8192;
 const MAX_TURNSTILE_TOKEN_LENGTH = 2048;
@@ -115,7 +115,7 @@ export const wrapLegacyConfirmationUrl = async (
   const base = authBase(env)!;
   const q = landingQuery(base, landingUrl);
   if (q === null) throw new LegacyLinkChallengeUnavailableError("the link is not this server's email sign-in link");
-  const payload: Sealed = { p: PURPOSE, q, e: Date.now() + LINK_TTL_MS };
+  const payload: Sealed = { p: PURPOSE, q, e: Date.now() + MAGIC_LINK_EXPIRY_MS };
   const sealed = await symmetricEncrypt({ key: betterAuthCipherKey(betterAuthKeys(env)!), data: JSON.stringify(payload) });
   const wrapped = new URL(base.origin);
   wrapped.pathname = pathOn(base, LEGACY_LINK_CHALLENGE_PATH);
