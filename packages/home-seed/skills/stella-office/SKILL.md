@@ -1,11 +1,13 @@
 ---
 name: stella-office
-description: Create, analyze, proofread, and modify Office documents (.docx, .xlsx, .pptx) using Stella's bundled `stella-office` CLI. Use when the user wants to create, inspect, check formatting, find issues, add charts, or modify Office documents.
+description: Create, analyze, proofread, and modify Office documents (.docx, .xlsx, .pptx) and PDFs. Use when the user wants to create, inspect, check formatting, find issues, add charts, or modify Office documents, or to fill in, sign, edit, redact, password-protect, merge, split, read a scan of, or convert a PDF to Word or Excel.
 ---
 
 # stella-office
 
-A CLI for `.docx`, `.xlsx` and `.pptx`, already on the shell's PATH; no Office install needed.
+**For a PDF, read [pdf.md](pdf.md) instead of the rest of this file.** It covers forms, signatures, changing text, redaction, passwords, scans and conversion to Word or Excel.
+
+For `.docx`, `.xlsx` and `.pptx` there is the `stella-office` CLI, on the shell's PATH (if a shell can't find it, run `node "$STELLA_OFFICE_BIN"` instead); no Office install needed.
 
 ## Help first
 
