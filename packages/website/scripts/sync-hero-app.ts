@@ -14,9 +14,8 @@ const ui = path.join(import.meta.dir, "../../desktop-rune/ui");
 const out = path.join(import.meta.dir, "../src/components/hero-app");
 const COMMAND = "bun run sync:hero-app";
 
-const S = (Icons as any).stella;
-const M = (Icons as any).mark;
-const D = (Icons as any).display;
+type Drawn = Record<string, { body: string; view: number }>;
+const { stella: S, mark: M, display: D } = Icons as unknown as Record<"stella" | "mark" | "display", Drawn>;
 const grab = (file: string, name: string) => {
   const src = readFileSync(ui + "/" + file, "utf8");
   const m = new RegExp("const " + name + "[^=]*=\\s*\\{[\\s\\S]*?body:\\s*([`'\"])([\\s\\S]*?)\\1", "m").exec(src);
@@ -72,7 +71,8 @@ const keys = {
 const plurals = {
   tasks: "app.chat.activityPill.tasksInProgress",
 };
-const dig = (o: any, k: string) => k.split(".").reduce((a, p) => (a == null ? a : a[p]), o);
+type Messages = { [key: string]: Messages } & { other?: unknown };
+const dig = (o: Messages, k: string) => k.split(".").reduce<Messages | undefined>((a, p) => a?.[p], o);
 const locales: Record<string, Record<string, unknown>> = {};
 const en = JSON.parse(readFileSync(ui + "/shared/i18n/locales/en.json", "utf8"));
 for (const f of ["ar", "cs", "da", "de", "el", "en", "es", "fi", "fr", "he", "hi", "hu", "id", "it", "ja", "ko", "nb", "nl", "pl", "pt", "ro", "ru", "sv", "th", "tr", "vi", "zh-Hans", "zh-Hant"]) {

@@ -897,6 +897,26 @@ after the app-source publish; stella.sh after the website deploy.
 
 ### Desktop release train (production, including hotfixes)
 
+**Six rules for every release:**
+
+1. **Engine updates and Rune catch-ups land on their own day, never inside a
+   release.** A release ships the engine master already carries, built and
+   checked before the freeze, and only on an explicit engine go. An engine
+   fault found during a release goes to the next engine day.
+2. **Freeze first.** Pick the input commit before checking anything. Late work
+   rides the next, smaller release; nothing waits for it.
+3. **Servers ship when they're ready,** each on its own go, not saved up for a
+   desktop release. The desktop waits only for a server it can't run without.
+4. **Only a fault the live release doesn't have blocks.** Reproduce a finding on
+   the live release first; if it's there too, list it for later and go on.
+5. **Every push to master runs the whole check,** lint and the website build
+   included: `swarm-push` runs it before the push, CI after it. Freeze only a
+   commit that is green in both.
+6. **Never wait for GitHub's Apple silicon machines.** Launcher, native helper
+   and engine builds use its Intel Macs. If a Mac job gets no machine in 10
+   minutes, cancel the run and build that part on our own Mac with the
+   workflow's own steps, so there is one publisher.
+
 **App by default.** A Rune catch-up, a green engine build or a pin on master is
 not permission to ship a new engine. Only an explicit engine go changes the
 engine; that track requires a real idle chat on all three operating systems.

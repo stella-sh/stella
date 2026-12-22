@@ -10,10 +10,9 @@
 // the machine's load is over 12). Logs: $TMPDIR/stella-gate/<step>.log; the last lines of each failed step print here.
 // When HEAD changes the engine (packages/desktop-rune/engine, ../p2p) or the phone app, the gate also asks
 // scripts/engine-pin-gate.mjs whether GitHub has built that exact tree green on every target; not yet is red too.
-// --quick runs only what the commits since --since (default origin/master) can break: the static checks that keep
-// breaking master (package boundaries, the Effect ratchet, generated files and prompt defaults) and the typecheck of
-// every CI package that contains or depends on a changed file; the engine pin check when they touch the engine or the
-// phone app; and the whole gate when they change ci.yml, the root package.json, bun.lock or a root tsconfig. A push that
+// --quick is the same whole gate, lint and the website build included, skipped only when the commits since --since
+// (default origin/master) touch nothing but the engine, root docs, other workflows or the launcher, which CI's steps
+// don't read; the engine pin check runs when they touch the engine or the phone app. A push that
 // touches only the engine, docs or other workflows needs no install. --step runs only the named steps (swarm-push uses it
 // to ask whether origin/master fails the same step); --json writes {ok, failures: [{job, step, command}]}.
 // Node: the steps run the Node major CI installs (actions/setup-node in ci.yml, from .node-version), found on PATH, in
@@ -110,48 +109,7 @@ if (onlySteps.size) {
   if (!whole) {
     const engine = changed.filter((file) => ENGINE_DIRS.some((dir) => file.startsWith(dir)));
     const code = changed.filter((file) => !engine.includes(file) && !/^[^/]+\.md$/.test(file) && !file.startsWith(".github/") && !file.startsWith("launcher/"));
-    // Workspace packages and what they depend on (workspace: dependencies, transitively).
-    const packages = new Map();
-    for (const top of ["packages", "workers"]) {
-      for (const entry of spawnSync("ls", [path.join(root, top)], { encoding: "utf8" }).stdout.split("\n").filter(Boolean)) {
-        try {
-          const manifest = JSON.parse(readFileSync(path.join(root, top, entry, "package.json"), "utf8"));
-          const deps = Object.entries({ ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies })
-            .filter(([, version]) => String(version).startsWith("workspace:"))
-            .map(([name]) => name);
-          packages.set(`${top}/${entry}`, { name: manifest.name, deps });
-        } catch {}
-      }
-    }
-    const dirOf = new Map([...packages].map(([dir, info]) => [info.name, dir]));
-    const reach = (dir, seen = new Set()) => {
-      if (seen.has(dir)) return seen;
-      seen.add(dir);
-      for (const dep of packages.get(dir)?.deps ?? []) if (dirOf.has(dep)) reach(dirOf.get(dep), seen);
-      return seen;
-    };
-    const rootScripts = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).scripts ?? {};
-    // The package a typecheck step checks: `bun run <script>` → the root script's `cd <dir>` / `--cwd <dir>`.
-    const packageOfStep = (step) => {
-      const script = /^bun run ([\w:-]+)\s*$/.exec(step.command.trim())?.[1];
-      const dir = /(?:cd|--cwd)\s+([\w./-]+)/.exec(rootScripts[script] ?? "")?.[1];
-      return dir?.replace(/\/$/, "");
-    };
-    const STATIC = /^bun run (check:boundary|check:ratchet|check:generated|prompts:check-defaults)\s*$/;
-    selected = jobs
-      .map((job) => ({
-        ...job,
-        steps: job.steps.filter((step) => {
-          if (!code.length) return false;
-          if (STATIC.test(step.command.trim())) return true;
-          if (!/typecheck/.test(step.command)) return false;
-          const dir = packageOfStep(step);
-          if (!dir || !packages.has(dir)) return true;
-          const covered = [...reach(dir)];
-          return code.some((file) => covered.some((pkg) => file.startsWith(`${pkg}/`)));
-        }),
-      }))
-      .filter((job) => job.steps.length);
+    if (!code.length) selected = [];
     engineCheck = engine.length > 0 && !flag("--no-engine");
     if (!code.length) needsInstall = false;
     console.log(`gate --quick: ${changed.length} file(s) changed since ${since}; ${selected.reduce((sum, job) => sum + job.steps.length, 0)} step(s)${engineCheck ? " + the engine pin check" : ""}`);

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMessages } from "@/i18n/client";
 
 export const SUPPORT_EMAIL = "contact@stella.sh";
@@ -12,16 +13,16 @@ export function FooterLegalLinks() {
       <p className="footer-operator">&copy; {year} FromYou, LLC</p>
       <ul className="legal-links">
         <li>
-          <a href="/privacy">{f.privacyPolicy}</a>
+          <Link href="/privacy" prefetch={false}>{f.privacyPolicy}</Link>
         </li>
         <li>
-          <a href="/terms">{f.termsOfService}</a>
+          <Link href="/terms" prefetch={false}>{f.termsOfService}</Link>
         </li>
         <li>
-          <a href="/copyright">{f.copyright}</a>
+          <Link href="/copyright" prefetch={false}>{f.copyright}</Link>
         </li>
         <li>
-          <a href="/delete-account">{f.deleteAccount}</a>
+          <Link href="/delete-account" prefetch={false}>{f.deleteAccount}</Link>
         </li>
         <li>
           <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
