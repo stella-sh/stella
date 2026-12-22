@@ -50,7 +50,8 @@ runs:
         # build-hermes.ts's own output directory: <target>-<hash of the pin, shim and CMake files>.
         dir=$(bun "$engine/jsvm/hermes/build-hermes.ts" --target "$TARGET" ${cache[@]+"${cache[@]}"} --print-dir)
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
-        echo "key=hermes-v1-$RUNNER_OS-${dir##*[\\/]}" >> "$GITHUB_OUTPUT"
+        # By the machine too: a cross build has no hermesc, which a machine of the target's own kind needs.
+        echo "key=hermes-v1-$RUNNER_OS-$RUNNER_ARCH-${dir##*[\\/]}" >> "$GITHUB_OUTPUT"
         toolchain=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$engine/rust-toolchain.toml")
         echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
 
