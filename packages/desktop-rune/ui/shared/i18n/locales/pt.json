@@ -1766,6 +1766,11 @@
         "title": "O Gemini está desconectado neste computador",
         "description": "Entre com o Google pelo menu da conta ou escolha outro modelo."
       },
+      "geminiVerify": {
+        "title": "O Google quer que você verifique sua conta",
+        "description": "O Gemini poderá responder depois que você verificar sua Conta do Google no navegador. Em seguida, envie sua mensagem de novo.",
+        "action": "Verificar com o Google"
+      },
       "providerUsageLimit": {
         "title": "O limite do seu provedor de modelos foi atingido",
         "description": "O provedor do modelo selecionado informa que seu plano, sua cota ou seus créditos acabaram. Escolha outro modelo ou verifique essa conta."

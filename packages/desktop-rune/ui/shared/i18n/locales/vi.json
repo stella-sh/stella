@@ -1745,6 +1745,11 @@
         "title": "Gemini đã đăng xuất trên máy tính này",
         "description": "Hãy đăng nhập bằng Google từ menu tài khoản, hoặc chọn mô hình khác."
       },
+      "geminiVerify": {
+        "title": "Google muốn bạn xác minh tài khoản",
+        "description": "Gemini có thể trả lời sau khi bạn xác minh Tài khoản Google trong trình duyệt. Sau đó hãy gửi lại tin nhắn.",
+        "action": "Xác minh với Google"
+      },
       "providerUsageLimit": {
         "title": "Đã đạt giới hạn của nhà cung cấp mô hình",
         "description": "Nhà cung cấp của mô hình đã chọn cho biết gói, hạn mức hoặc tín dụng của bạn đã hết. Hãy chọn mô hình khác, hoặc kiểm tra tài khoản đó."

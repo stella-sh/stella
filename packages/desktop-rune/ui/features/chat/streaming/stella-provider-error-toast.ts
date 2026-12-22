@@ -36,11 +36,14 @@ import {
 } from '@/features/chat/connect-plan/connect-plan'
 import {
   claudeCodeKeychainUnreachableMatcher,
+  geminiWarningCause,
   classifyStellaProviderError,
   isChatGptPlanError,
   isStellaLimitOrAuthClassification,
   type StellaProviderErrorKind,
 } from './stella-provider-error-classifier'
+import { openExternalUrl } from '@/platform/desktop/open-external'
+import { engineFailureMarkOf } from '@stella/contracts/engine-failure-marks'
 import { openSignInDialogFrom } from '@/global/auth/sign-in-from'
 
 type Translate = (
@@ -88,6 +91,13 @@ const tryAgainAction = () => ({
     )
   },
 })
+
+const GOOGLE_ANTIGRAVITY_URL = 'https://antigravity.google.com/'
+
+const openGeminiVerification = async () => {
+  const status = await window.desktop?.system?.antigravityStatus?.().catch(() => undefined)
+  openExternalUrl(status?.verifyUrl ?? GOOGLE_ANTIGRAVITY_URL)
+}
 
 const chooseLocalModelAction = () => ({
   label: translateNow('chat.providerError.chooseModel'),
@@ -367,6 +377,19 @@ export const resolveStellaProviderErrorToast = (
         secondaryAction: BYOK_TOAST_ACTION,
       }
     case 'provider-access':
+      if (engineFailureMarkOf(message)?.engine === 'antigravity' && geminiWarningCause(message.toLowerCase()) === 'verification_required') {
+        return {
+          title: translateNow('chat.providerError.geminiVerify.title'),
+          description: translateNow('chat.providerError.geminiVerify.description'),
+          variant: 'error',
+          duration: 15000,
+          action: {
+            label: translateNow('chat.providerError.geminiVerify.action'),
+            onClick: () => void openGeminiVerification(),
+          },
+          secondaryAction: chooseModelAction(),
+        }
+      }
       return {
         title: classification.detail
           ? translateNow('chat.providerError.couldntAnswer.title')

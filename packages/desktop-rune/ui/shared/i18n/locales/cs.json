@@ -1790,6 +1790,11 @@
         "title": "Gemini je na tomto počítači odhlášen",
         "description": "Přihlaste se přes Google z nabídky účtu, nebo vyberte jiný model."
       },
+      "geminiVerify": {
+        "title": "Google chce, abyste ověřili svůj účet",
+        "description": "Gemini odpoví, až svůj účet Google ověříte v prohlížeči. Potom zprávu odešlete znovu.",
+        "action": "Ověřit u Googlu"
+      },
       "providerUsageLimit": {
         "title": "Byl dosažen limit poskytovatele modelu",
         "description": "Poskytovatel vybraného modelu uvádí, že váš tarif, kvóta nebo kredity byly vyčerpány. Vyberte jiný model, nebo zkontrolujte příslušný účet."

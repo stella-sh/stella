@@ -22,8 +22,10 @@ export const antigravityStatusForApp = async (dataDir: string): Promise<Antigrav
     await settleAntigravityPlan(home, antigravityCliExecutable);
   }
   const models = signedIn ? knownAntigravityModels(home) : [];
+  const { antigravityVerificationUrl } = await import("../../kernel/integrations/antigravity-verification.js");
+  const verifyUrl = signedIn ? antigravityVerificationUrl(home) : undefined;
   const planAccount = signedIn ? await antigravityPlanAccount(home) : undefined;
-  return { installed: antigravityInstalled(), signedIn, ...(models.length > 0 ? { models } : {}), ...(planAccount ? { planAccount } : {}) };
+  return { installed: antigravityInstalled(), signedIn, ...(models.length > 0 ? { models } : {}), ...(planAccount ? { planAccount } : {}), ...(verifyUrl ? { verifyUrl } : {}) };
 };
 
 export const checkAntigravityCliUpdate = async (dataDir: string) => {

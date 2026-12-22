@@ -1760,6 +1760,11 @@
         "title": "Bu bilgisayarda Gemini oturumu kapalı",
         "description": "Hesap menüsünden Google ile oturum aç veya başka bir model seç."
       },
+      "geminiVerify": {
+        "title": "Google, hesabınızı doğrulamanızı istiyor",
+        "description": "Google hesabınızı tarayıcınızda doğruladığınızda Gemini yanıt verebilir. Ardından mesajınızı yeniden gönderin.",
+        "action": "Google ile doğrula"
+      },
       "providerUsageLimit": {
         "title": "Model sağlayıcının sınırına ulaşıldı",
         "description": "Seçili modelin sağlayıcısı planının, kotanın veya kredilerinin tükendiğini söylüyor. Başka bir model seç veya o hesabı kontrol et."

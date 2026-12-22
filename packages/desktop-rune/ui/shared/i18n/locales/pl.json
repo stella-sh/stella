@@ -1790,6 +1790,11 @@
         "title": "Gemini jest wylogowany na tym komputerze",
         "description": "Zaloguj się przez Google z menu konta lub wybierz inny model."
       },
+      "geminiVerify": {
+        "title": "Google prosi o zweryfikowanie konta",
+        "description": "Gemini odpowie, gdy zweryfikujesz swoje konto Google w przeglądarce. Potem wyślij wiadomość ponownie.",
+        "action": "Zweryfikuj w Google"
+      },
       "providerUsageLimit": {
         "title": "Osiągnięto limit dostawcy modelu",
         "description": "Dostawca wybranego modelu informuje, że Twój plan, limit lub kredyty zostały wyczerpane. Wybierz inny model lub sprawdź to konto."

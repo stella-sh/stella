@@ -1768,6 +1768,11 @@
         "title": "Gemini est déconnecté sur cet ordinateur",
         "description": "Connectez-vous avec Google depuis le menu du compte, ou choisissez un autre modèle."
       },
+      "geminiVerify": {
+        "title": "Google vous demande de valider votre compte",
+        "description": "Gemini pourra répondre dès que vous aurez validé votre compte Google dans votre navigateur. Renvoyez ensuite votre message.",
+        "action": "Valider auprès de Google"
+      },
       "providerUsageLimit": {
         "title": "La limite de votre fournisseur de modèle est atteinte",
         "description": "Le fournisseur du modèle sélectionné indique que votre forfait, votre quota ou vos crédits sont épuisés. Choisissez un autre modèle, ou vérifiez ce compte."

@@ -1745,6 +1745,11 @@
         "title": "Gemini sudah keluar di komputer ini",
         "description": "Masuk dengan Google dari menu akun, atau pilih model lain."
       },
+      "geminiVerify": {
+        "title": "Google meminta Anda memverifikasi akun",
+        "description": "Gemini dapat menjawab setelah Anda memverifikasi akun Google di browser. Lalu kirim lagi pesan Anda.",
+        "action": "Verifikasi dengan Google"
+      },
       "providerUsageLimit": {
         "title": "Batas penyedia modelmu tercapai",
         "description": "Menurut penyedia model yang dipilih, paket, kuota, atau kreditmu sudah habis. Pilih model lain, atau periksa akun tersebut."

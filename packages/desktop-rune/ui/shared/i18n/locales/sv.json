@@ -1760,6 +1760,11 @@
         "title": "Gemini är utloggat på den här datorn",
         "description": "Logga in med Google från kontomenyn eller välj en annan modell."
       },
+      "geminiVerify": {
+        "title": "Google vill att du verifierar ditt konto",
+        "description": "Gemini kan svara när du har verifierat ditt Google-konto i webbläsaren. Skicka sedan ditt meddelande igen.",
+        "action": "Verifiera hos Google"
+      },
       "providerUsageLimit": {
         "title": "Din modelleverantörs gräns har nåtts",
         "description": "Leverantören av den valda modellen uppger att din plan, din kvot eller dina krediter har tagit slut. Välj en annan modell eller kontrollera det kontot."

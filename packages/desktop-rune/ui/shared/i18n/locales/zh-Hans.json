@@ -1745,6 +1745,11 @@
         "title": "这台电脑上的 Gemini 已退出登录",
         "description": "请在账户菜单中使用 Google 登录，或选择其他模型。"
       },
+      "geminiVerify": {
+        "title": "Google 要求你验证账号",
+        "description": "在浏览器中验证 Google 账号后，Gemini 就能回答。然后请重新发送消息。",
+        "action": "前往 Google 验证"
+      },
       "providerUsageLimit": {
         "title": "已达到模型提供商的限制",
         "description": "所选模型的提供商表示你的套餐、配额或额度已用完。请选择其他模型，或检查该账户。"

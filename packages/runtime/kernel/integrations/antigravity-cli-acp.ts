@@ -62,6 +62,7 @@ import {
   ANTIGRAVITY_MCP_TOKEN_ENV,
   createAntigravityProfile,
 } from "./antigravity-profile.js";
+import { clearAntigravityVerification, noteAntigravityVerification } from "./antigravity-verification.js";
 import { antigravityForkConfig, forkAntigravitySession, removeAntigravityFork } from "./antigravity-session-fork.js";
 import { antigravityCommand, isAntigravityStandIn } from "./stand-in/antigravity-cli-launch.js";
 import { STAND_IN_LOG_PREFIX } from "@stella/contracts/stand-in";
@@ -103,6 +104,8 @@ export const ANTIGRAVITY_TURN_FAILED = "ANTIGRAVITY_CLI_TURN_FAILED";
 // The CLI frames its line exactly so ("\n⚠ " … "\n", one chunk); a model's own warning arrives as prose inside a turn
 // that reports usage, so it is shown as it is.
 const AGY_FAILURE_NOTICE = /^\n\u26a0\ufe0f? \S[\s\S]*\n$/u;
+// Refused before the turn starts, the same reason comes as an error reply to session/prompt.
+const AGY_UNDELIVERED = /^Failed to send user message: (?:failed to [^:]*: )?([\s\S]+)$/u;
 const agyFailureText = (notice: string) => notice.replace(/^\s*\u26a0\ufe0f?\s*/u, "").trim();
 const isAgyTurnFailure = (error: unknown): error is Error & { code: string } => (error as { code?: unknown })?.code === ANTIGRAVITY_TURN_FAILED;
 // Failures that another try won't fix: the account, its plan or the request itself.
@@ -110,6 +113,9 @@ const isAgyTurnFailure = (error: unknown): error is Error & { code: string } => 
 // account for violation of Terms of Service. Please submit an appeal …".
 const AGY_LASTING_FAILURE =
   /credits balance|PERMISSION[_ ]DENIED|Verify your account|disabled in this account|violation of Terms of Service|submit an appeal|NOT_FOUND|INVALID_ARGUMENT|UNAUTHENTICATED|HTTP 4\d\d|sign in|log ?in/iu;
+const AGY_VERIFICATION_NEEDED = /verification required|verify your account/iu;
+const AGY_LOCATION_REFUSED = /not (?:currently )?(?:available|supported|eligible)[^.]{0,60}\b(?:location|country|region)\b|\blocation is not (?:supported|eligible)/iu;
+const AGY_NO_MODELS = /plan model not specified|failed to construct executor/iu;
 const AGY_NETWORK_FAILURE = /network issue|network error|connection|unreachable|DNS/iu;
 // Google's own words out of agy's failure line. Over ACP it is the reason itself ("This service has been disabled in
 // this account for violation of Terms of Service. Please submit an appeal to continue using this product.\n\nSubmit
@@ -119,12 +125,16 @@ const AGY_NETWORK_FAILURE = /network issue|network error|connection|unreachable|
 const googleReason = (detail: string) => {
   const reason = (detail.split(/HTTP \d{3}\):\s*/u).pop() ?? detail)
     .replace(/:\s*[A-Z_]+ \(code \d+\)[\s\S]*$/u, "")
+    .replace(/^[A-Z_]+ \((code \d+)\):\s*([\s\S]*?)\.?$/u, "$2 ($1).")
     .replace(/^(?:(?:agent executor error|generating and executing|transport error)[^:]*:\s*)+/iu, "")
     .replace(/\s+/gu, " ")
     .trim();
   return /[.!?]$|https?:\/\/\S+$/u.test(reason) ? reason : `${reason}.`;
 };
 const agyFailureForPeople = (detail: string) => {
+  if (AGY_VERIFICATION_NEEDED.test(detail)) return "Google wants you to verify your account before Gemini can answer. Verify it in your browser, then send your message again.";
+  if (AGY_LOCATION_REFUSED.test(detail)) return "Google doesn't offer Gemini through Antigravity for this account or location. Choose another model.";
+  if (AGY_NO_MODELS.test(detail)) return "Google didn't give Gemini a model for this account. Send your message again, or choose another model.";
   // The account, its plan or the request: sending it again gets the same answer, so say what Google said.
   if (AGY_LASTING_FAILURE.test(detail)) return `Google refused this Gemini request for the signed-in account: ${googleReason(detail)}`;
   if (AGY_NETWORK_FAILURE.test(detail)) return "Gemini couldn't reach Google's servers. Check the connection, then send your message again.";
@@ -198,7 +208,8 @@ const providerError = (code: string, reason: string) => MODEL_ACCESS_REFUSALS.so
   : errorWith(code, reason);
 
 const modelRestricted = (error: unknown) => (error as { code?: string } | undefined)?.code === "ANTIGRAVITY_CLI_MODEL_RESTRICTION";
-const accountRefusal = (error: unknown) => isAntigravityAuthRequired(error) || modelRestricted(error) || AGY_LASTING_FAILURE.test(String(error));
+const accountRefusal = (error: unknown) => isAntigravityAuthRequired(error) || modelRestricted(error) ||
+  [AGY_LASTING_FAILURE, AGY_VERIFICATION_NEEDED, AGY_LOCATION_REFUSED].some((refusal) => refusal.test(String(error)));
 
 const stableJson = (value: unknown): string => {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
@@ -1484,6 +1495,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       );
       if (wire && fitted.wire && wire !== fitted.wire) quotaLimits.tell(request, fitted.wire, wire);
       settleGiven(turn, "onConsumed");
+      clearAntigravityVerification(config.home());
       request.onEvent({ type: "result", subtype: "success", result: turn.finalText, session_id: sessionId });
       return { text: turn.finalText, sessionId };
     } catch (error) {
@@ -1500,10 +1512,13 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       if (isAntigravityUsageLimit(error)) {
         throw errorWith(ANTIGRAVITY_USAGE_LIMIT, error instanceof Error ? error.message : String(error));
       }
-      if (isAgyTurnFailure(error)) {
+      const undelivered = error instanceof Error ? AGY_UNDELIVERED.exec(error.message)?.[1] : undefined;
+      if (isAgyTurnFailure(error) || (undelivered && accountRefusal(error))) {
         if (request.signal.aborted) throw new Error("Stopped.");
-        console.warn("[antigravity-cli] the turn failed", { model: wire, detail: error.message });
-        throw errorWith(ANTIGRAVITY_TURN_FAILED, agyFailureForPeople(error.message));
+        const detail = undelivered ?? (error as Error).message;
+        if (AGY_VERIFICATION_NEEDED.test(detail)) await noteAntigravityVerification(config.home(), cliHome(), sessionId);
+        console.warn("[antigravity-cli] the turn failed", { model: wire, detail });
+        throw errorWith(ANTIGRAVITY_TURN_FAILED, agyFailureForPeople(detail));
       }
       throw error;
     } finally {
