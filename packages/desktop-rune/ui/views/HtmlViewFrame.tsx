@@ -33,7 +33,7 @@ export function isScriptedPage(snapshot: ViewSnapshot | null): snapshot is Scrip
 export const nativePageAllowed = (page: ScriptedPage): boolean =>
   // Responsive selection and CSS images need a browser's media loader.
   !(page.html && (/<(?:video|audio)\b/iu.test(page.html) ||
-    (/stella:\/\/drive\/|stella\.data/iu.test(page.html) && /srcset|url\s*\(|new\s+(?:Audio|Image)\s*\(/iu.test(page.html)))) &&
+    (/stella:\/\/drive\/|stella\.data/iu.test(page.html) && /srcset|\burl\s*\(|new\s+(?:Audio|Image)\s*\(/iu.test(page.html)))) &&
   nativeHtmlAllowed(page.game !== undefined ? ["html-page-bridge", "rune-game-v1"] : ["html-page-bridge"]);
 
 /** The engine serves a native page the picture links the frame answers (`protocols`, `pageRequest`); without it a natively drawn page shows no Drive pictures. */
