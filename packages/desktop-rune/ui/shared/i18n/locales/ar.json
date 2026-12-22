@@ -5232,7 +5232,17 @@
         "nextPage": "الصفحة التالية",
         "pages": "الصفحات",
         "page": "الصفحة {number}",
-        "pageDetail": "ص {page}"
+        "pageDetail": "ص {page}",
+        "find": "البحث في ملف PDF",
+        "fitWidth": "ملاءمة العرض",
+        "matches": "{current} من {total}",
+        "previousMatch": "النتيجة السابقة",
+        "nextMatch": "النتيجة التالية",
+        "locked": "ملف PDF هذا مقفل",
+        "password": "كلمة المرور",
+        "wrongPassword": "كلمة المرور غير صحيحة",
+        "pageFailed": "يتعذر عرض هذه الصفحة",
+        "reading": "{name}، الصفحة {page} من {total}"
       },
       "viewKit": {
         "trendFromTo": "الاتجاه من {from} إلى {to}",

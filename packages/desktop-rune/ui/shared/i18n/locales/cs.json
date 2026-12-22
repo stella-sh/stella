@@ -5150,7 +5150,17 @@
         "nextPage": "Další stránka",
         "pages": "Stránky",
         "page": "Stránka {number}",
-        "pageDetail": "s. {page}"
+        "pageDetail": "s. {page}",
+        "find": "Hledat v PDF",
+        "fitWidth": "Přizpůsobit šířce",
+        "matches": "{current} z {total}",
+        "previousMatch": "Předchozí výskyt",
+        "nextMatch": "Další výskyt",
+        "locked": "Toto PDF je uzamčené",
+        "password": "Heslo",
+        "wrongPassword": "Heslo není správné",
+        "pageFailed": "Tuto stránku nelze zobrazit",
+        "reading": "{name}, strana {page} z {total}"
       },
       "viewKit": {
         "trendFromTo": "Trend od {from} do {to}",

@@ -5090,7 +5090,17 @@
         "nextPage": "Página siguiente",
         "pages": "Páginas",
         "page": "Página {number}",
-        "pageDetail": "pág. {page}"
+        "pageDetail": "pág. {page}",
+        "find": "Buscar en el PDF",
+        "fitWidth": "Ajustar al ancho",
+        "matches": "{current} de {total}",
+        "previousMatch": "Resultado anterior",
+        "nextMatch": "Resultado siguiente",
+        "locked": "Este PDF está bloqueado",
+        "password": "Contraseña",
+        "wrongPassword": "La contraseña no es correcta",
+        "pageFailed": "No se puede mostrar esta página",
+        "reading": "{name}, página {page} de {total}"
       },
       "viewKit": {
         "trendFromTo": "Tendencia de {from} a {to}",

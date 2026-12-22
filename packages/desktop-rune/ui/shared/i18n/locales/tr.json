@@ -5068,7 +5068,17 @@
         "nextPage": "Sonraki sayfa",
         "pages": "Sayfalar",
         "page": "Sayfa {number}",
-        "pageDetail": "s. {page}"
+        "pageDetail": "s. {page}",
+        "find": "PDF’de bul",
+        "fitWidth": "Genişliğe sığdır",
+        "matches": "{current} / {total}",
+        "previousMatch": "Önceki eşleşme",
+        "nextMatch": "Sonraki eşleşme",
+        "locked": "Bu PDF kilitli",
+        "password": "Parola",
+        "wrongPassword": "Parola doğru değil",
+        "pageFailed": "Bu sayfa gösterilemiyor",
+        "reading": "{name}, sayfa {page} / {total}"
       },
       "viewKit": {
         "trendFromTo": "Eğilim: {from} – {to}",

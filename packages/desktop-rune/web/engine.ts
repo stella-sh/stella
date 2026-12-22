@@ -365,6 +365,12 @@ export const webEngine: Engine = {
   })(),
   location: () => unsupported("location.get"),
   runepage: { post: () => unsupported("runepage.post") },
+  pdf: {
+    // The browser build has no <pdf> yet: it is drawn by the native engine.
+    load: () => unsupported("pdf.load"), unlock: () => unsupported("pdf.unlock"), goto: () => unsupported("pdf.goto"), zoom: () => unsupported("pdf.zoom"), search: () => unsupported("pdf.search"),
+    next: () => unsupported("pdf.next"), previous: () => unsupported("pdf.previous"), copy: () => unsupported("pdf.copy"),
+    text: () => unsupported("pdf.text"), state: () => unsupported("pdf.state"),
+  },
   htmlpage: {
     // The browser build has no <htmlpage> (it is drawn by the native engine).
     post: () => unsupported("htmlpage.post"),

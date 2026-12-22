@@ -5068,7 +5068,17 @@
         "nextPage": "Nästa sida",
         "pages": "Sidor",
         "page": "Sida {number}",
-        "pageDetail": "s. {page}"
+        "pageDetail": "s. {page}",
+        "find": "Sök i PDF",
+        "fitWidth": "Anpassa till bredden",
+        "matches": "{current} av {total}",
+        "previousMatch": "Föregående träff",
+        "nextMatch": "Nästa träff",
+        "locked": "Den här PDF:en är låst",
+        "password": "Lösenord",
+        "wrongPassword": "Lösenordet fungerade inte",
+        "pageFailed": "Sidan kan inte visas",
+        "reading": "{name}, sida {page} av {total}"
       },
       "viewKit": {
         "trendFromTo": "Trend från {from} till {to}",

@@ -5068,7 +5068,17 @@
         "nextPage": "अगला पेज",
         "pages": "पेज",
         "page": "पेज {number}",
-        "pageDetail": "पृ॰ {page}"
+        "pageDetail": "पृ॰ {page}",
+        "find": "PDF में खोजें",
+        "fitWidth": "चौड़ाई में फ़िट करें",
+        "matches": "{total} में से {current}",
+        "previousMatch": "पिछला मिलान",
+        "nextMatch": "अगला मिलान",
+        "locked": "यह PDF लॉक है",
+        "password": "पासवर्ड",
+        "wrongPassword": "यह पासवर्ड सही नहीं है",
+        "pageFailed": "यह पेज नहीं दिखाया जा सकता",
+        "reading": "{name}, {total} में से पेज {page}"
       },
       "viewKit": {
         "trendFromTo": "{from} से {to} तक का रुझान",

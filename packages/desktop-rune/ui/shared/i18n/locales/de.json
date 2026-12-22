@@ -5068,7 +5068,17 @@
         "nextPage": "Nächste Seite",
         "pages": "Seiten",
         "page": "Seite {number}",
-        "pageDetail": "S. {page}"
+        "pageDetail": "S. {page}",
+        "find": "In PDF suchen",
+        "fitWidth": "An Breite anpassen",
+        "matches": "{current} von {total}",
+        "previousMatch": "Vorheriger Treffer",
+        "nextMatch": "Nächster Treffer",
+        "locked": "Dieses PDF ist gesperrt",
+        "password": "Passwort",
+        "wrongPassword": "Das Passwort stimmt nicht",
+        "pageFailed": "Diese Seite kann nicht angezeigt werden",
+        "reading": "{name}, Seite {page} von {total}"
       },
       "viewKit": {
         "trendFromTo": "Trend von {from} bis {to}",

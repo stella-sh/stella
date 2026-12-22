@@ -5027,7 +5027,17 @@
         "nextPage": "Trang tiếp theo",
         "pages": "Trang",
         "page": "Trang {number}",
-        "pageDetail": "tr. {page}"
+        "pageDetail": "tr. {page}",
+        "find": "Tìm trong PDF",
+        "fitWidth": "Vừa chiều rộng",
+        "matches": "{current} trên {total}",
+        "previousMatch": "Kết quả trước",
+        "nextMatch": "Kết quả tiếp theo",
+        "locked": "PDF này đã bị khóa",
+        "password": "Mật khẩu",
+        "wrongPassword": "Mật khẩu không đúng",
+        "pageFailed": "Không thể hiển thị trang này",
+        "reading": "{name}, trang {page} trên {total}"
       },
       "viewKit": {
         "trendFromTo": "Xu hướng từ {from} đến {to}",

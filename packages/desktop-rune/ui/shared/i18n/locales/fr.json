@@ -5102,7 +5102,17 @@
         "nextPage": "Page suivante",
         "pages": "Pages",
         "page": "Page {number}",
-        "pageDetail": "p. {page}"
+        "pageDetail": "p. {page}",
+        "find": "Rechercher dans le PDF",
+        "fitWidth": "Ajuster à la largeur",
+        "matches": "{current} sur {total}",
+        "previousMatch": "Résultat précédent",
+        "nextMatch": "Résultat suivant",
+        "locked": "Ce PDF est verrouillé",
+        "password": "Mot de passe",
+        "wrongPassword": "Ce mot de passe ne fonctionne pas",
+        "pageFailed": "Impossible d’afficher cette page",
+        "reading": "{name}, page {page} sur {total}"
       },
       "viewKit": {
         "trendFromTo": "Tendance de {from} à {to}",

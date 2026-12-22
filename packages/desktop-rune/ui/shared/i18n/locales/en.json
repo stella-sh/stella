@@ -5068,7 +5068,17 @@
         "nextPage": "Next page",
         "pages": "Pages",
         "page": "Page {number}",
-        "pageDetail": "p. {page}"
+        "pageDetail": "p. {page}",
+        "find": "Find in PDF",
+        "fitWidth": "Fit to width",
+        "matches": "{current} of {total}",
+        "previousMatch": "Previous match",
+        "nextMatch": "Next match",
+        "locked": "This PDF is locked",
+        "password": "Password",
+        "wrongPassword": "That password didn’t work",
+        "pageFailed": "This page can’t be shown",
+        "reading": "{name}, page {page} of {total}"
       },
       "viewKit": {
         "trendFromTo": "Trend from {from} to {to}",

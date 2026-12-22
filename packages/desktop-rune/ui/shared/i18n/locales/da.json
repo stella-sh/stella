@@ -5068,7 +5068,17 @@
         "nextPage": "Næste side",
         "pages": "Sider",
         "page": "Side {number}",
-        "pageDetail": "s. {page}"
+        "pageDetail": "s. {page}",
+        "find": "Find i PDF",
+        "fitWidth": "Tilpas til bredden",
+        "matches": "{current} af {total}",
+        "previousMatch": "Forrige match",
+        "nextMatch": "Næste match",
+        "locked": "Denne PDF er låst",
+        "password": "Adgangskode",
+        "wrongPassword": "Adgangskoden virkede ikke",
+        "pageFailed": "Siden kan ikke vises",
+        "reading": "{name}, side {page} af {total}"
       },
       "viewKit": {
         "trendFromTo": "Tendens fra {from} til {to}",

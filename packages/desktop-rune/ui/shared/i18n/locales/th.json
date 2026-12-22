@@ -5027,7 +5027,17 @@
         "nextPage": "หน้าถัดไป",
         "pages": "หน้า",
         "page": "หน้า {number}",
-        "pageDetail": "น. {page}"
+        "pageDetail": "น. {page}",
+        "find": "ค้นหาใน PDF",
+        "fitWidth": "พอดีความกว้าง",
+        "matches": "{current} จาก {total}",
+        "previousMatch": "ผลลัพธ์ก่อนหน้า",
+        "nextMatch": "ผลลัพธ์ถัดไป",
+        "locked": "PDF นี้ถูกล็อก",
+        "password": "รหัสผ่าน",
+        "wrongPassword": "รหัสผ่านไม่ถูกต้อง",
+        "pageFailed": "แสดงหน้านี้ไม่ได้",
+        "reading": "{name} หน้า {page} จาก {total}"
       },
       "viewKit": {
         "trendFromTo": "แนวโน้มจาก {from} ถึง {to}",

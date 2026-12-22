@@ -5068,7 +5068,17 @@
         "nextPage": "Seuraava sivu",
         "pages": "Sivut",
         "page": "Sivu {number}",
-        "pageDetail": "s. {page}"
+        "pageDetail": "s. {page}",
+        "find": "Etsi PDF:stä",
+        "fitWidth": "Sovita leveyteen",
+        "matches": "{current}/{total}",
+        "previousMatch": "Edellinen osuma",
+        "nextMatch": "Seuraava osuma",
+        "locked": "Tämä PDF on lukittu",
+        "password": "Salasana",
+        "wrongPassword": "Salasana ei kelvannut",
+        "pageFailed": "Tätä sivua ei voi näyttää",
+        "reading": "{name}, sivu {page}/{total}"
       },
       "viewKit": {
         "trendFromTo": "Trendi arvosta {from} arvoon {to}",

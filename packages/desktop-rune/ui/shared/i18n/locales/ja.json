@@ -5027,7 +5027,17 @@
         "nextPage": "次のページ",
         "pages": "ページ",
         "page": "{number} ページ",
-        "pageDetail": "p.{page}"
+        "pageDetail": "p.{page}",
+        "find": "PDF内を検索",
+        "fitWidth": "幅に合わせる",
+        "matches": "{current} / {total}",
+        "previousMatch": "前の一致",
+        "nextMatch": "次の一致",
+        "locked": "このPDFはロックされています",
+        "password": "パスワード",
+        "wrongPassword": "パスワードが正しくありません",
+        "pageFailed": "このページは表示できません",
+        "reading": "{name}、{page} / {total}ページ"
       },
       "viewKit": {
         "trendFromTo": "{from} から {to} への推移",
