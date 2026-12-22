@@ -435,8 +435,8 @@ function CanvasHeroFrameDocument({ item, assets, native, reloadSeq = 0, location
 
 export const CanvasTabContent = ({ item }: { item: CanvasHtmlItem }) =>
   isViewFile(item.filePath) && !item.driveBacked ? (
-    <col id="canvas-tab" grow={1} minH={0}>
-      <ViewTabContent key={item.filePath} filePath={item.filePath} />
+    <col id="canvas-tab" grow={1} minH={0} enter="none">
+      <ViewTabContent key={item.filePath} filePath={item.filePath} title={item.title} />
     </col>
   ) : (
     <CanvasPageTab item={item} />

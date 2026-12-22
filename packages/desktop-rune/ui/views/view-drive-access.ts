@@ -191,6 +191,18 @@ export const readIndexedViewAlias = (filePath: string): IndexedView | null => {
 export const useIndexedViewAlias = (filePath: string): IndexedView | null =>
   useSyncExternalStore(subscribe, () => readIndexedViewAlias(filePath), () => null);
 
+/** What the account's index says about a View before its own source is here: its name and whether it is an App. */
+export const useIndexedViewEntry = (filePath: string): IndexedView | null =>
+  useSyncExternalStore(
+    subscribe,
+    () => {
+      if (isTaken(filePath)) return null;
+      const view = indexedByIdentity.get(viewLiveKey(filePath));
+      return view && !isTaken(view.filePath) ? view : null;
+    },
+    () => null,
+  );
+
 /** A pinned App may start only with positive ownership; unmount it on revocation or account change. */
 export const useIndexedOwner = (grant: ViewDriveGrant): boolean | null => useSyncExternalStore(
   subscribe,

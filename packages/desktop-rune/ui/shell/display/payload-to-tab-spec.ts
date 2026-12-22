@@ -46,6 +46,9 @@ import type { DisplayTabSpec } from "@/features/workspace-display/types";
 import { basenameOf, kindForPath } from "@/features/workspace-display/path-to-viewer";
 import { SOURCE_DIFF_TAB_ID } from "@/features/workspace-display/source-diff-batches";
 import { registerWorkspaceDisplayPayloadAdapter } from "@/features/workspace-display/open-payload";
+import { isViewPath } from "@stella/views/paths";
+import { readWindowViewTheme } from "../../theme";
+import { readIndexedViewAlias } from "../../views/view-drive-access";
 import { displayTabKindForPayload } from "@/features/workspace-display/payload-kind";
 import {
   recordArtifactFileEntry,
@@ -538,6 +541,16 @@ const prefetchPayload = (payload: DisplayTabPayload): void => {
   const owner = payload.cloudDriveOwner;
   switch (payload.kind) {
     case "canvas-html":
+      if (isViewPath(payload.filePath)) {
+        const target = readIndexedViewAlias(payload.filePath)?.filePath ?? payload.filePath;
+        const views = globalThis.stella?.views;
+        if (views && !views.snapshot(target)) {
+          const { dark, accent } = readWindowViewTheme();
+          const release = views.subscribe(target, { dark, accent, platform: "desktop" }, () => undefined, { app: true, shown: false });
+          release();
+        }
+        return;
+      }
       if (drivePath) {
         if (!owner && !isPublishedDocument(drivePath)) prefetchDriveCanvasUrl(drivePath);
       } else if (payload.driveBacked) prefetchDriveCanvasUrl(payload.filePath);

@@ -35,6 +35,7 @@ export type ViewStorageBase = { value: unknown; seen: number };
 
 export type ViewStorageDisk = {
   read(viewId: string, account: string | null): Promise<ViewStorageRecord | null>;
+  readSync?: (viewId: string, account: string | null) => ViewStorageRecord | null;
   write(viewId: string, record: ViewStorageRecord, account: string | null): Promise<void>;
 };
 
@@ -182,8 +183,53 @@ export class SyncedViewStorage implements ViewStorage {
     private readonly disk: ViewStorageDisk,
     legacy: () => Promise<Record<string, unknown> | null>,
     private readonly log: Log = () => {},
+    legacySync?: () => Record<string, unknown> | null,
   ) {
-    this.ready = this.open(legacy);
+    if (this.disk.readSync) {
+      this.openSync(legacySync);
+      this.ready = Promise.resolve();
+      queueMicrotask(() => this.kick());
+    } else {
+      this.ready = this.open(legacy);
+    }
+  }
+
+  private applyRecord(record: ViewStorageRecord) {
+    this.values = { ...record.values };
+    this.pending = new Map(Object.entries(record.pending));
+    this.clearing = record.clear === true;
+    if (this.clearing) this.clears = 1;
+    this.seed = record.seed ?? null;
+    this.seq = record.seq;
+    this.bases = new Map(Object.entries(record.bases ?? {}));
+    this.unsure = new Set(this.pending.keys());
+    this.guestsNow = record.guests;
+  }
+
+  private openSync(legacySync?: () => Record<string, unknown> | null) {
+    let record: ViewStorageRecord | null = null;
+    try {
+      record = this.disk.readSync!(this.viewId, this.account);
+      if (!record && this.account !== null) record = this.disk.readSync!(this.viewId, null);
+    } catch (error) {
+      this.log("couldn't read a view's saved storage", error);
+    }
+    if (record) {
+      this.applyRecord(record);
+    } else if (legacySync) {
+      try {
+        const old = legacySync();
+        if (old && Object.keys(old).length > 0) {
+          this.values = { ...old };
+          this.seed = { ...old };
+          this.save();
+        }
+      } catch {
+        // Ignore legacy read failures.
+      }
+    }
+    for (const [key, value] of Object.entries(this.values)) this.sized(key, value);
+    this.loaded = true;
   }
 
   private async open(legacy: () => Promise<Record<string, unknown> | null>) {
@@ -195,15 +241,7 @@ export class SyncedViewStorage implements ViewStorage {
       this.log("couldn't read a view's saved storage", error);
     }
     if (record) {
-      this.values = { ...record.values };
-      this.pending = new Map(Object.entries(record.pending));
-      this.clearing = record.clear === true;
-      if (this.clearing) this.clears = 1;
-      this.seed = record.seed ?? null;
-      this.seq = record.seq;
-      this.bases = new Map(Object.entries(record.bases ?? {}));
-      this.unsure = new Set(this.pending.keys());
-      this.guestsNow = record.guests;
+      this.applyRecord(record);
     } else {
       const old = await legacy().catch(() => null);
       if (old && Object.keys(old).length > 0) {
@@ -215,6 +253,10 @@ export class SyncedViewStorage implements ViewStorage {
     for (const [key, value] of Object.entries(this.values)) this.sized(key, value);
     this.loaded = true;
     this.kick();
+  }
+
+  loadSync(): Record<string, unknown> | null {
+    return this.loaded ? { ...this.values } : null;
   }
 
   async load(): Promise<Record<string, unknown>> {
@@ -668,11 +710,15 @@ export class ViewStorageSync {
     return this.account;
   }
 
-  storage(viewId: string, legacy: () => Promise<Record<string, unknown> | null> = async () => null): SyncedViewStorage {
+  storage(
+    viewId: string,
+    legacy: () => Promise<Record<string, unknown> | null> = async () => null,
+    legacySync?: () => Record<string, unknown> | null,
+  ): SyncedViewStorage {
     const key = this.key(this.account, viewId);
     let store = this.stores.get(key);
     if (!store) {
-      store = new SyncedViewStorage(viewId, this.account, this.disk, legacy, this.log);
+      store = new SyncedViewStorage(viewId, this.account, this.disk, legacy, this.log, legacySync);
       store.setRemote(this.remote);
       this.stores.set(key, store);
     }
@@ -690,6 +736,7 @@ export class MovableViewStorage implements ViewStorage {
   private problemListeners = new Set<(message: string) => void>();
   private offProblem: (() => void) | null = null;
   private moving: Promise<void> = Promise.resolve();
+  private moveDepth = 0;
 
   constructor(private current: ViewStorage) {
     this.follow();
@@ -731,6 +778,7 @@ export class MovableViewStorage implements ViewStorage {
 
   move(next: ViewStorage): Promise<void> {
     if (next === this.current) return this.moving;
+    this.moveDepth += 1;
     this.moving = this.moving.then(async () => {
       const before = await this.current.load().catch(() => ({}) as Record<string, unknown>);
       const after = await next.load().catch(() => ({}) as Record<string, unknown>);
@@ -746,11 +794,15 @@ export class MovableViewStorage implements ViewStorage {
         if (hasOwn.call(before, key) || sameJson(undefined, after[key])) continue;
         for (const listener of this.listeners) listener(key, after[key]);
       }
+    }).finally(() => {
+      this.moveDepth = Math.max(0, this.moveDepth - 1);
     });
     return this.moving;
   }
 
   guests = () => this.current.guests?.();
+
+  loadSync = (): Record<string, unknown> | null => (this.moveDepth > 0 ? null : this.current.loadSync?.() ?? null);
 
   load = async () => {
     await this.moving;

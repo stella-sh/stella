@@ -866,6 +866,7 @@ const DockItem = memo(function DockItem({
   active,
   open,
   onPress,
+  onHover,
   onContextMenu,
 }: {
   id: string;
@@ -877,6 +878,7 @@ const DockItem = memo(function DockItem({
   active: boolean;
   open?: boolean;
   onPress: () => void;
+  onHover?: (inside: boolean) => void;
   onContextMenu?: (at: { x: number; y: number }) => void;
 }) {
   const t = useTokens();
@@ -910,6 +912,7 @@ const DockItem = memo(function DockItem({
       focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radiusPx }}
       motion={{ dur: 0.14 }}
       onPress={onPress}
+      onHover={onHover}
       onContextMenu={onContextMenu}
     >
       <box w={showLabel ? DOCK_ICON : DOCK_BARE_ICON} h={showLabel ? DOCK_ICON : DOCK_BARE_ICON} center shrink={false}>
@@ -1062,6 +1065,13 @@ export const ComposerDock = memo(function ComposerDock() {
     () => (views ?? []).filter((v) => viewKindOf(v) === "app").sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id)),
     [views],
   );
+  useEffect(() => {
+    if (userApps.length === 0) return;
+    const timer = setTimeout(() => {
+      for (const view of userApps.slice(0, 10)) prefetchIndexedView(view);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [userApps]);
   const savedViews = useMemo(() => (views ?? []).filter((v) => viewKindOf(v) !== "app"), [views]);
 
   const builtIn = useCallback(
@@ -1198,6 +1208,7 @@ export const ComposerDock = memo(function ComposerDock() {
               showLabel={showLabels}
               active={app.active}
               onPress={app.onPress}
+              onHover={app.view ? (inside) => { if (inside) prefetchIndexedView(app.view!); } : undefined}
               onContextMenu={app.onContextMenu}
             />
           ))}

@@ -1226,6 +1226,7 @@ export class ViewsHostVault {
   private lastRemoteHelpers: any = null;
   private readonly subs = new Set<SubEntry>();
   private readonly viewSubs = new Set<ViewSubRecord>();
+  private bufferedOffers: Array<{ messages: readonly any[]; conversationId?: string | null }> = [];
   readonly facade: any;
 
   constructor() {
@@ -1298,8 +1299,14 @@ export class ViewsHostVault {
       theme: (filePath: string, theme: any) => call((v) => v.theme(filePath, theme), undefined),
       restart: (filePath: string) => call((v) => v.restart(filePath), undefined),
       logs: (filePath: string) => call((v) => v.logs(filePath), []),
-      offerMessages: (messages: readonly any[], conversationId?: string | null) =>
-        call((v) => v.offerMessages(messages, conversationId), undefined),
+      offerMessages(messages: readonly any[], conversationId?: string | null) {
+        if (!self.current) {
+          self.bufferedOffers.push({ messages, conversationId });
+          if (self.bufferedOffers.length > 32) self.bufferedOffers.shift();
+          return;
+        }
+        return runInHostScope(self.scope, () => self.current.offerMessages(messages, conversationId));
+      },
       connectBackend(client: any, account?: string | null) {
         self.lastBackend = { client, account };
         call((v) => v.connectBackend(client, account), undefined);
@@ -1330,6 +1337,7 @@ export class ViewsHostVault {
       try { rec.release?.(); } catch {}
       rec.release = null;
     }
+    if (this.current) this.bufferedOffers = [];
     this.current = null;
     this.scope = null;
   }
@@ -1343,6 +1351,13 @@ export class ViewsHostVault {
     runInHostScope(scope, () => {
       if (this.lastBackend) {
         try { next.connectBackend(this.lastBackend.client, this.lastBackend.account); } catch {}
+      }
+      if (this.bufferedOffers.length > 0) {
+        const queued = this.bufferedOffers;
+        this.bufferedOffers = [];
+        for (const item of queued) {
+          try { next.offerMessages(item.messages, item.conversationId); } catch {}
+        }
       }
       if (this.lastRemoteHelpers) {
         try { next.connectRemoteHelpers(this.lastRemoteHelpers); } catch {}
