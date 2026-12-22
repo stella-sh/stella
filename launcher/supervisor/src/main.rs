@@ -136,7 +136,12 @@ fn current_slots(ctx: &mut Ctx) -> Result<Slots, String> {
     }
     setup::step("bundle");
     let p = install::published(&ctx.paths, &ctx.backend_url())?;
-    install::stage_release(ctx, &p)?;
+    let ui = &ctx.ui;
+    install::stage_release_watched(ctx, &p, &mut |got, retrying| {
+        let part = if p.archive_bytes > 0 { (got as f64 / p.archive_bytes as f64).min(1.0) } else { 0.0 };
+        let at = 0.02 + 0.36 * part;
+        ui.progress(if retrying { "Connection lost. Trying again…" } else { "Downloading Stella…" }, at, at);
+    })?;
     let s = write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit))?;
     record_floor(ctx, &p);
     Ok(s)
@@ -556,7 +561,12 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
             if ctx.opts.self_test || !ctx.ui.available {
                 return 1;
             }
-            return match ctx.ui.fail("Stella couldn't be installed", &e, &[], false) {
+            let (title, why) = if install::connection_failed(&e) {
+                ("The download was interrupted", format!("Check your internet connection, then try again. Stella carries on from where the download stopped. If it keeps stopping, try another network.\n\n{e}"))
+            } else {
+                ("Stella couldn't be installed", e)
+            };
+            return match ctx.ui.fail(title, &why, &[], false) {
                 ui::Answer::Quit => 1,
                 _ => launcher_run(ctx),
             };
