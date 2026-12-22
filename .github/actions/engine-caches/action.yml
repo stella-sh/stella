@@ -61,7 +61,9 @@ runs:
 
     # Objects mode: the entry holds the compiler outputs this job's builds used or produced (their closure), each
     # keyed by what went into it; a store from any earlier engine restores every crate whose inputs are unchanged.
-    - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
+    # mbx has no Intel Mac build, and those are the Mac machines GitHub has free: they keep cargo's own target directory.
+    - if: runner.os != 'macOS' || runner.arch != 'X64'
+      uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
       with:
         version: 2.0.1
         github-cache-mode: objects
@@ -71,6 +73,13 @@ runs:
         toolchain: ${{ steps.hermes.outputs.toolchain }}
         incremental: "false"
         save-on-workflow-dispatch: ${{ inputs.save }}
+
+    - if: runner.os == 'macOS' && runner.arch == 'X64'
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: packages/desktop-rune/engine
+        shared-key: engine-${{ inputs.platform }}-${{ inputs.profile }}-${{ inputs.features }}
+        save-if: ${{ inputs.save }}
 
     # The Linux engine compiles in Ubuntu 22.04 (linux-build/build.sh): the static build of the same mbx runs there.
     - name: mbx for the Linux build container

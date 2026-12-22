@@ -94,10 +94,10 @@ jobs:
             runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
           - platform: darwin-arm64
-            runner: macos-15
+            runner: macos-15-intel
             target: aarch64-apple-darwin
           - platform: darwin-x64
-            runner: macos-15
+            runner: macos-15-intel
             target: x86_64-apple-darwin
           - platform: win-x64
             runner: windows-2025
@@ -109,7 +109,7 @@ jobs:
             exe: .exe
     # A stored build only needs fetching, which any Linux runner does in seconds.
     runs-on: ${{ fromJSON(needs.version.outputs.stored)[matrix.platform] && 'ubuntu-24.04' || matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 150
     env:
       STORED_RUN: ${{ fromJSON(needs.version.outputs.stored)[matrix.platform] || '' }}
       STORED_NAME: stella-engine-${{ matrix.platform }}-dist-hermes-${{ needs.version.outputs.version }}
@@ -212,7 +212,8 @@ jobs:
               export "CARGO_TARGET_${triple}_LINKER=$(cygpath -w "$msvc_link")"
               echo "linker: $msvc_link"
             fi
-            mbx build --locked --profile dist --target ${{ matrix.target }} --features "$ENGINE_FEATURES"
+            build=mbx; command -v mbx >/dev/null || build=cargo
+            "$build" build --locked --profile dist --target ${{ matrix.target }} --features "$ENGINE_FEATURES"
           fi
           echo "BUILD_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
@@ -276,7 +277,7 @@ jobs:
   # macOS runners are the ones that queue.
   macos:
     needs: [version, build]
-    runs-on: ${{ fromJSON(needs.version.outputs.signed-darwin)['darwin-arm64'] && fromJSON(needs.version.outputs.signed-darwin)['darwin-x64'] && 'ubuntu-24.04' || 'macos-15' }}
+    runs-on: ${{ fromJSON(needs.version.outputs.signed-darwin)['darwin-arm64'] && fromJSON(needs.version.outputs.signed-darwin)['darwin-x64'] && 'ubuntu-24.04' || 'macos-15-intel' }}
     timeout-minutes: 30
     env:
       SIGNED_ARM64: ${{ fromJSON(needs.version.outputs.signed-darwin)['darwin-arm64'] || '' }}
