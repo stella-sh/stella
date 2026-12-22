@@ -2,14 +2,9 @@ import { createElement } from "react";
 import { translateNow } from "@/shared/i18n";
 import { TrashTabContent } from "./tab-content";
 import { displayTabs } from "@/features/workspace-display/tab-store";
-import { engineOverlay } from "./engine-overlay-store";
-import {
-  TRASH_DISPLAY_TAB_ID,
-  registerWorkspaceDefaultTabs,
-} from "@/features/workspace-display/default-tabs";
 import { showInViewer } from "@/features/workspace-display/open-payload";
 
-export { TRASH_DISPLAY_TAB_ID } from "@/features/workspace-display/default-tabs";
+const TRASH_DISPLAY_TAB_ID = "trash:deferred-delete";
 
 export function openTrashDisplayTab(): void {
   displayTabs.openTab(
@@ -23,11 +18,3 @@ export function openTrashDisplayTab(): void {
   );
   showInViewer(TRASH_DISPLAY_TAB_ID);
 }
-
-export function openModelPicker(): void {
-  engineOverlay.setOpen(true);
-}
-
-registerWorkspaceDefaultTabs({
-  openModelPicker,
-});
