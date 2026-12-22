@@ -4,7 +4,7 @@ import { bringForward, clickAt, drag, InputRefused, isDrawn, onDoubleEscape, pre
 import { photograph } from './picture.js';
 import { find, focus, frameNow, intoView, isEditable, isFocused, isRow, press, readRef, readWindow, scroll, secretFocused, selection, setValue } from './uia.js';
 import { appWindows, foreground, minimizedWindows, popupsOver, programOf, rootOf, useRealPixels, type AppWindow } from './windows.js';
-import type { AgentRequest } from './protocol.js';
+import type { AgentPicture, AgentRequest } from './protocol.js';
 import { privatePlaces } from '../scene.js';
 
 /**
@@ -136,8 +136,10 @@ async function answer(request: AgentRequest): Promise<unknown> {
       const popups = popupsOver(window);
       const seen = new Set<string>();
       const covered = privatePlaces([window.hwnd, ...popups].flatMap((hwnd) => readWindow(hwnd, 1400, null, seen)));
-      const bitmap = photograph(window.hwnd, popups, PICTURE_EDGE, covered);
-      return bitmap ? Buffer.from(await new Bun.Image(Buffer.from(bitmap)).jpeg({ quality: 68 }).bytes()).toString('base64') : null;
+      const taken = photograph(window.hwnd, popups, PICTURE_EDGE, covered);
+      if (!taken) return null;
+      const jpeg = await new Bun.Image(Buffer.from(taken.file)).jpeg({ quality: 68 }).bytes();
+      return { jpeg: Buffer.from(jpeg).toString('base64'), tiles: Buffer.from(taken.tiles).toString('base64'), across: taken.across } satisfies AgentPicture;
     }
     case 'click':
       return click(request.hwnd, request.ref, request.count, request.side);

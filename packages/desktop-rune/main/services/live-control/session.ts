@@ -192,7 +192,7 @@ export function createLiveSession(options: LiveSessionOptions) {
     const started = performance.now();
     const data = await lens.picture!(window.pid).catch(() => undefined);
     if (!data) return null;
-    return { picture: await toPicture(data), area: window.frame, width: 0, height: 0, kB: Math.round((data.length * 0.75) / 1024), ms: Math.round(performance.now() - started), tiles: new Uint8Array(), across: 1, windows: [] };
+    return { ...data, area: window.frame, width: 0, height: 0, kB: Math.round((data.picture.length * 0.75) / 1024), ms: Math.round(performance.now() - started), windows: [] };
   }
 
   /** The screen as it is now: a picture of all of it, and what the app in front says about its own controls. */
@@ -1060,14 +1060,4 @@ function keepPicture(dir: string, picture: string): string {
   } catch {
     return 'not kept';
   }
-}
-
-/** How a JPEG begins, in base64. */
-const JPEG = '/9j/';
-
-/** The window as a small JPEG: a full-size PNG of a browser takes longer to upload than the model takes to answer. */
-async function toPicture(data: string): Promise<string> {
-  if (data.startsWith(JPEG)) return `data:image/jpeg;base64,${data}`;
-  const jpeg = await new Bun.Image(Buffer.from(data, 'base64')).jpeg({ quality: 68 }).bytes();
-  return `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`;
 }

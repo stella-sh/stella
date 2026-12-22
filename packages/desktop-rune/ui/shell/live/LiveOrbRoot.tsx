@@ -334,7 +334,7 @@ function Consent({ family, logging, onLogging, onHover, onAccept, onDecline }: {
     <col w={PANEL_W} pad={18} gap={12} radius={radius["3xl"]} fill={LIVE.surface} border={LIVE.line} shadows={LIVE.shadow} enter={{ opacity: 0, y: -12, dur: 0.3, bounce: 0.1 }} role="dialog" label={t("app.chat.liveControl.title")} onHover={onHover}>
       <text family={family} size={fontSize.xl} weight={600} lineHeight={22} color={LIVE.text}>{t("app.chat.liveControl.title")}</text>
       <col gap={7}>
-        {(["sees", "hears", "sends"] as const).map((line) => (
+        {([window.desktop?.platform === "win32" ? "seesWindow" : "sees", "hears", "sends"] as const).map((line) => (
           <text key={line} family={family} size={fontSize.md} lineHeight={20} color={LIVE.text}>{t(`app.chat.liveControl.disclosure.${line}`)}</text>
         ))}
       </col>

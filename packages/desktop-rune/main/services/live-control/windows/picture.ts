@@ -73,8 +73,27 @@ function draw(hwnd: number, to: Canvas, x: number, y: number): boolean {
   }
 }
 
+/** How bright each small square of a picture is, for telling two apart: a compressed one differs in every byte. */
+const TILE = 8;
+function tilesOf(file: Uint8Array, width: number, height: number, stride: number): { tiles: Uint8Array; across: number } {
+  const across = Math.floor(width / TILE);
+  const down = Math.floor(height / TILE);
+  const tiles = new Uint8Array(across * down);
+  for (let ty = 0; ty < down; ty++) {
+    for (let tx = 0; tx < across; tx++) {
+      let sum = 0;
+      for (let y = 0; y < TILE; y++) {
+        let p = FILE_HEADER + HEADER + (height - 1 - ty * TILE - y) * stride + tx * TILE * 3;
+        for (let x = 0; x < TILE; x++, p += 3) sum += file[p]! + file[p + 1]! * 2 + file[p + 2]!;
+      }
+      tiles[ty * across + tx] = sum / (TILE * TILE * 4);
+    }
+  }
+  return { tiles, across };
+}
+
 /** `covered` places, in screen pixels, come out blank. */
-export function photograph(hwnd: number, popups: number[], longest: number, covered: LiveRect[]): Uint8Array | null {
+export function photograph(hwnd: number, popups: number[], longest: number, covered: LiveRect[]): { file: Uint8Array; tiles: Uint8Array; across: number } | null {
   const frame: LiveRect = frameOf(hwnd);
   if (frame.width < 1 || frame.height < 1) return null;
   const whole = canvas(frame.width, frame.height);
@@ -119,7 +138,7 @@ export function photograph(hwnd: number, popups: number[], longest: number, cove
         file.fill(COVER, row + from * 3, row + to * 3);
       }
     }
-    return lit ? file : null;
+    return lit ? { file, ...tilesOf(file, width, height, stride) } : null;
   } finally {
     whole.close();
     small.close();

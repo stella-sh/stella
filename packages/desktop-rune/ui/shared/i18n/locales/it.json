@@ -1102,6 +1102,7 @@
         "notNow": "Non ora",
         "disclosure": {
           "sees": "Stella vede tutto il tuo schermo come immagine, con tutto ciò che vi appare, e il testo dell’app in primo piano. Usa il tuo puntatore e la tua tastiera.",
+          "seesWindow": "Stella vede l’app in primo piano: un’immagine della finestra e il testo al suo interno, compreso quello nei campi. Mai password, codici o numeri di carta.",
           "hears": "Il microfono resta aperto finché non lo disattivi o lo interrompi.",
           "sends": "Ciò che Stella vede e sente va all’IA di Stella, o a Fireworks o OpenRouter se hai salvato la tua chiave. Premi Esc due volte per interrompere."
         },

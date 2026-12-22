@@ -1081,6 +1081,7 @@
         "notNow": "暫不",
         "disclosure": {
           "sees": "Stella 會以圖片形式看到你的整個螢幕，包括上面顯示的一切，以及最前面 App 中的文字。它會使用你的指標和鍵盤。",
+          "seesWindow": "Stella 能看到最前面的 App：其視窗的畫面和其中的文字，包括輸入欄位中的內容。絕不包括密碼、驗證碼或卡號。",
           "hears": "麥克風會一直開啟，直到你靜音或停止。",
           "sends": "Stella 看到和聽到的內容會傳送給 Stella 的 AI；如果你儲存了自己的金鑰，則會傳送給 Fireworks 或 OpenRouter。按兩次 Esc 即可停止。"
         },

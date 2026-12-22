@@ -1081,6 +1081,7 @@
         "notNow": "Nanti saja",
         "disclosure": {
           "sees": "Stella melihat seluruh layar Anda sebagai gambar, dengan semua yang tampil di dalamnya, dan teks di aplikasi yang ada di depan. Stella memakai penunjuk dan papan ketik Anda.",
+          "seesWindow": "Stella melihat aplikasi yang ada di depan: gambar jendelanya dan teks di dalamnya, termasuk isi kolomnya. Tidak pernah kata sandi, kode, atau nomor kartu.",
           "hears": "Mikrofon tetap terbuka sampai Anda membisukan atau menghentikannya.",
           "sends": "Yang dilihat dan didengar Stella dikirim ke AI Stella, atau ke Fireworks atau OpenRouter jika Anda telah menyimpan kunci sendiri. Tekan Esc dua kali untuk menghentikan."
         },

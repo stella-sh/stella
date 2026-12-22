@@ -1102,6 +1102,7 @@
         "notNow": "Agora não",
         "disclosure": {
           "sees": "A Stella vê sua tela inteira como imagem, com tudo o que aparece nela, e o texto do app em primeiro plano. Ela usa seu ponteiro e seu teclado.",
+          "seesWindow": "A Stella vê o app em primeiro plano: uma imagem da janela e o texto dentro dela, incluindo o que está nos campos. Nunca senhas, códigos ou números de cartão.",
           "hears": "O microfone fica aberto até você silenciar ou parar.",
           "sends": "O que a Stella vê e ouve vai para a IA da Stella, ou para a Fireworks ou a OpenRouter quando você salvou sua própria chave. Pressione Esc duas vezes para parar."
         },

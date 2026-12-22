@@ -1096,6 +1096,7 @@
         "notNow": "Nicht jetzt",
         "disclosure": {
           "sees": "Stella sieht deinen ganzen Bildschirm als Bild, mit allem, was darauf zu sehen ist, und den Text in der App im Vordergrund. Sie benutzt deinen Mauszeiger und deine Tastatur.",
+          "seesWindow": "Stella sieht die App im Vordergrund: ein Bild ihres Fensters und den Text darin, auch den Inhalt der Felder. Niemals Passwörter, Codes oder Kartennummern.",
           "hears": "Das Mikrofon bleibt offen, bis du es stummschaltest oder stoppst.",
           "sends": "Was Stella sieht und hört, geht an die KI von Stella oder an Fireworks oder OpenRouter, wenn du deinen eigenen Schlüssel gespeichert hast. Drücke zweimal Esc, um zu stoppen."
         },

@@ -5,7 +5,7 @@ import type { ListWindowsPayload, SnapshotDocument, SnapshotNode } from '@stella
 import { bunExecutable } from '@stella/node-shared/shared/bun-executable';
 import { screen } from '../../../../host/platform/index.ts';
 import { LiveHelperError, type HelperAction, type LiveHelper } from '../helper.js';
-import type { AgentReading, AgentReply, AgentRequest, AgentWindow } from './protocol.js';
+import type { AgentPicture, AgentReading, AgentReply, AgentRequest, AgentWindow } from './protocol.js';
 
 /**
  * Live control's hands and eyes on Windows, behind the same calls the Mac's answer. The agent speaks physical pixels;
@@ -178,7 +178,10 @@ export function openWindowsHelper(name: 'hands' | 'eyes' | 'lens'): LiveHelper {
         nodes: placed(nodes),
       };
     },
-    picture: async (pid: number) => (await agent.ask<string | null>({ op: 'picture', pid })) ?? undefined,
+    picture: async (pid: number) => {
+      const taken = await agent.ask<AgentPicture | null>({ op: 'picture', pid });
+      return taken ? { picture: `data:image/jpeg;base64,${taken.jpeg}`, tiles: new Uint8Array(Buffer.from(taken.tiles, 'base64')), across: taken.across } : undefined;
+    },
     act: async (snapshot, action) => {
       if (!snapshot.windowId) throw new LiveHelperError('missing', 'There is no window to work in.');
       return act(snapshot.windowId, action);
