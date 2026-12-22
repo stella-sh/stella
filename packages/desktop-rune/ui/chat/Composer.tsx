@@ -1,7 +1,7 @@
 import { lookMaterial, Surface, useLook } from "../looks/seams";
 import { chromeGlass, COMPOSER_GLASS_ID, composerGroupGlass } from "../shell/glass";
 import { COMPOSER_COLUMN_PAD_BOTTOM, COMPOSER_DOCK_GAP, COMPOSER_DOCK_ROW_H } from "../shell/dock/composer-dock-metrics";
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useComposerModelPinned } from "@/features/chat/composer-model-pin-store";
 import { useChatScrollFlag, type ChatScrollFlagStore } from "@/features/chat/chat-scroll-flags";
@@ -30,6 +30,7 @@ import { ComposerLeadRow } from "./ComposerLeadRow";
 import type { AssistantReplyPeekProps } from "./AssistantReplyPeek";
 import { ComposerAddMenu } from "./ComposerAddMenu";
 import { ComposerMicButton, ComposerRealtimeVoiceButton, ComposerSubmitButton, ComposerTextarea } from "./ComposerPrimitives";
+import { ChatWidthContext } from "../shell/workspace-stage/page-state";
 import { useSidePaneSnap } from "../shell/workspace-stage/side-split";
 import { ScreenshotPreviewOverlay, useScreenshotPreview } from "./ScreenshotPreview";
 import { BrowserAttachmentTray } from "./BrowserAttachmentTray";
@@ -408,7 +409,7 @@ function ComposerImpl({
   const modelMentionTriggerRef = useRef<ComposerModelMentionTrigger | null>(null);
   modelMentionTriggerRef.current = modelMentionTrigger;
   const lookPadX = useLook()?.layout?.chat?.composerPadX;
-  const [padX, setPadX] = useState(lookPadX ?? COMPOSER_CAPPED_PAD_X);
+  const [measuredPadX, setPadX] = useState(lookPadX ?? COMPOSER_CAPPED_PAD_X);
   const caretRef = useRef<number | null>(null);
   const valueRef = useRef(message);
   valueRef.current = message;
@@ -637,6 +638,8 @@ function ComposerImpl({
   const look = composerShellLook(tokens);
   const mentionMarks = useMentionMarks(message, tokens);
   const shellMaxW = wornLook?.layout?.chat?.composerMaxW ?? COMPOSER_MAX_W;
+  const besideW = useContext(ChatWidthContext);
+  const padX = besideW !== null && !wornLook?.layout ? composerPadX(besideW, lookPadX) : measuredPadX;
   const column = { gap: COMPOSER_GAP, pt: COMPOSER_PAD_TOP, pb: COMPOSER_COLUMN_PAD_BOTTOM, px: padX };
   const rounded = isExpanded || hasAttachedChips;
   const radius = rounded ? EXPANDED_RADIUS : MIN_COMPOSER_SHELL_HEIGHT / 2;

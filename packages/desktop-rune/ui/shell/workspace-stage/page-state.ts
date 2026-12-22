@@ -1,10 +1,16 @@
-import { useSyncExternalStore } from "react";
+import { createContext, useSyncExternalStore } from "react";
 
 /**
  * The chat column's full width (its bubbles' measure plus its side padding). Apps, files and Views open beside the chat
  * only while the window has this much for it; the edge between them can then be dragged either way (side-split.ts).
  */
 export const CHAT_FULL_W = 16 * 50;
+
+/**
+ * How wide the chat is while something is open beside it, null otherwise. What places itself by the chat's width takes
+ * it from here: measured, it would follow a dragged edge one commit late.
+ */
+export const ChatWidthContext = createContext<number | null>(null);
 
 /** What an App, a place, a file or a View is doing to the window around it. */
 export type PageState = {

@@ -3,9 +3,11 @@ import { useT } from "@/shared/i18n";
 import { mixOklch, useTokens, derive } from "../../theme";
 import { toggleFromEmptySpace } from "../dock/empty-space";
 import { minimizedTray } from "../dock/minimized-tray-store";
-import { splitDrag, useSplit } from "./side-split";
+import { SPLIT_REACH, splitDrag, useSplit } from "./side-split";
 
-const ZONE_W = 12;
+const ZONE_W = SPLIT_REACH * 2;
+/** The line stands just inside the pane's half. */
+const LINE_AT = SPLIT_REACH + 1;
 const LINE_W = 2;
 const GRIP_W = 4;
 const GRIP_H = 44;
@@ -37,7 +39,7 @@ export function SplitHandle({ windowW, edge, top, height }: { windowW: number; e
         role="separator"
         label={t("shell.display.viewer.resizePanel")}
         focusable
-        absolute={{ left: edge - ZONE_W / 2, top }}
+        absolute={{ left: edge - LINE_AT, top }}
         w={ZONE_W}
         h={height}
         cursor="ewResize"
@@ -48,7 +50,7 @@ export function SplitHandle({ windowW, edge, top, height }: { windowW: number; e
         exit="none"
         keys={["ArrowLeft", "ArrowRight"]}
         onKey={(k) => splitDrag.nudge(windowW, k.key === "ArrowLeft" ? -KEY_STEP : KEY_STEP)}
-        focusRing={{ width: 2, offset: -2, color: tk.c.ring, radius: ZONE_W / 2 }}
+        focusRing={{ width: 2, offset: -2, color: tk.c.ring, radius: SPLIT_REACH / 2 }}
         onContextMenu={toggleFromEmptySpace}
         onDoublePress={() => splitDrag.reset(windowW)}
         onDrag={(d) => {
@@ -57,8 +59,8 @@ export function SplitHandle({ windowW, edge, top, height }: { windowW: number; e
           splitDrag.end(close);
         }}
       >
-        <box inert absolute={{ left: (ZONE_W - LINE_W) / 2, top: 14, bottom: 14 }} w={LINE_W} radius={LINE_W / 2} fill={l.line} hoverOpacity={line} motion={{ dur: 0.16 }} />
-        <box inert absolute={{ left: (ZONE_W - GRIP_W) / 2, top: Math.round((height - GRIP_H) / 2) }} w={GRIP_W} h={GRIP_H} radius={GRIP_W / 2} fill={dragging ? l.gripHeld : l.grip} hoverOpacity={shown} motion={{ dur: 0.16 }} />
+        <box inert absolute={{ left: LINE_AT - LINE_W / 2, top: 14, bottom: 14 }} w={LINE_W} radius={LINE_W / 2} fill={l.line} hoverOpacity={line} motion={{ dur: 0.16 }} />
+        <box inert absolute={{ left: LINE_AT - GRIP_W / 2, top: Math.round((height - GRIP_H) / 2) }} w={GRIP_W} h={GRIP_H} radius={GRIP_W / 2} fill={dragging ? l.gripHeld : l.grip} hoverOpacity={shown} motion={{ dur: 0.16 }} />
       </box>
     </>
   );

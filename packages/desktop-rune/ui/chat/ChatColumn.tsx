@@ -47,6 +47,7 @@ import { ComposerStackPeek } from "./ComposerLeadRow";
 import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
 import { COMPOSER_STACK_BOTTOM as COMPOSER_BOTTOM } from "../shell/dock/composer-dock-metrics";
 import { CHAT_FULL_W, usePageValue } from "../shell/workspace-stage/page-state";
+import { SPLIT_REACH } from "../shell/workspace-stage/side-split";
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "@/shared/lib/stella-send-message";
 import { isInlineViewPath } from "./inline-views";
 
@@ -182,13 +183,12 @@ function ScrollToBottomButton({ shown, onPress, bottom, measure }: { shown: bool
 const PAUSED_BANNER_ABS = { left: 0, top: SHELL_TOPBAR_HEIGHT, right: 0 } as const;
 const COMPOSER_STACK_ABS_FULL = { left: 0, right: 0, bottom: COMPOSER_BOTTOM } as const;
 const COMPOSER_STACK_ABS_START = { left: 0, right: undefined, bottom: COMPOSER_BOTTOM } as const;
-const SCROLLBAR_TRACK_ABS = { top: 0, right: 0, bottom: 0 } as const;
-const SCROLLBAR_INDICATOR_ABS = { top: 0, right: 2, bottom: 0 } as const;
 const SCROLLBAR_MOTION = { dur: 0.2, bounce: 0 } as const;
 
 const ChatScrollbar = memo(function ChatScrollbar({ scrollId, onDrag }: { scrollId: string; onDrag: (dy: number, phase: "start" | "move" | "end") => void }) {
   const tokens = useTokens();
   const [dragging, setDragging] = useState(false);
+  const inset = usePageValue((p) => p.sidePane > 0) ? SPLIT_REACH : 0;
   const look = derive(tokens, "chat-scrollbar", (k) => ({ rest: mix(k.c.foreground, 28, "transparent"), active: mix(k.c.foreground, 35, "transparent") }));
   const indicator = useMemo(
     () => ({
@@ -206,9 +206,9 @@ const ChatScrollbar = memo(function ChatScrollbar({ scrollId, onDrag }: { scroll
   );
   return (
     <>
-      <box absolute={SCROLLBAR_INDICATOR_ABS} w={6} raise={15} inert scrollIndicator={indicator} />
+      <box absolute={{ top: 0, right: inset ? inset + 1 : 2, bottom: 0 }} w={6} raise={15} inert scrollIndicator={indicator} />
       <box
-        absolute={SCROLLBAR_TRACK_ABS}
+        absolute={{ top: 0, right: inset, bottom: 0 }}
         w={SCROLLBAR_W}
         raise={16}
         cursor={dragging ? "grabbing" : undefined}

@@ -41,8 +41,8 @@ import { ShellTopBarFull } from "../../shell/ShellTopBarFull";
 import { ChatReach } from "../../looks/chat-reach";
 import { useLook } from "../../looks/seams";
 import { FileAudioHost } from "../../shell/display/media-tab/FileAudio";
-import { WorkspaceStage } from "../../shell/workspace-stage/WorkspaceStage";
-import { usePageValue } from "../../shell/workspace-stage/page-state";
+import { WorkspaceStage, useSidePane } from "../../shell/workspace-stage/WorkspaceStage";
+import { ChatWidthContext } from "../../shell/workspace-stage/page-state";
 import { useSplitMoving } from "../../shell/workspace-stage/side-split";
 import { CloudStartupFailure } from "../../shell/CloudStartupFailure";
 import { SHELL_TOPBAR_HEIGHT } from "../../shell/metrics";
@@ -491,11 +491,11 @@ function RuntimeChatColumn({ conversationId }: { conversationId: string | null }
 
 /** The chat's side of the window: it glides when something opens or closes beside it, and stays on the edge while that is dragged. */
 function ChatSurface({ hidden, children }: { hidden: boolean; children: ReactNode }) {
-  const sidePane = usePageValue((page) => page.sidePane);
+  const { width, chatW } = useSidePane();
   const dragged = useSplitMoving();
   return (
-    <col id="persistent-chat-surface" absolute={{ left: 0, top: 0, right: sidePane, bottom: 0 }} motion={{ dur: 0.28 }} instant={dragged} hidden={hidden}>
-      {children}
+    <col id="persistent-chat-surface" absolute={{ left: 0, top: 0, right: width, bottom: 0 }} motion={{ dur: 0.28 }} instant={dragged} hidden={hidden}>
+      <ChatWidthContext.Provider value={chatW}>{children}</ChatWidthContext.Provider>
     </col>
   );
 }

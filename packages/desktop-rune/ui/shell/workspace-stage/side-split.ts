@@ -5,6 +5,8 @@ import { CHAT_FULL_W, usePageValue } from "./page-state";
 /** The narrowest either side gets. The window's own minimum is 480, so the chat is at home at this width. */
 export const CHAT_MIN_W = 420;
 export const PANE_MIN = 420;
+/** How far to each side of the edge it can be taken hold of; the chat's scrollbar keeps clear of it. */
+export const SPLIT_REACH = 12;
 
 const STORAGE_KEY = "stella.sidePane.chatWidth";
 

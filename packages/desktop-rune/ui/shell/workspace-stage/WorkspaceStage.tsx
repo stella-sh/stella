@@ -61,10 +61,10 @@ export interface WorkspaceStageHandle {
   close(): void;
 }
 
-const OBJECT_X = 30;
 const OBJECT_PILL_H = 40;
 const OBJECT_PILL_GAP = 12;
 const OBJECT_PILL_ROOM_W = 720;
+const CLOSE_GAP = 8;
 const OBJECT_RADIUS = 12;
 const STAGE_RADIUS = 14;
 const WIDE_VIEWER = 760;
@@ -431,11 +431,41 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
   );
 }
 
-/**
- * The file as the object itself: one round X on its top-right corner and a glass pill of its real actions under it.
- * No title, window, minimize, expand or pop-out. An App gets the same pill with its close (and full screen) in it.
- */
-function ObjectChrome({ item, rect, onClose, nav, closeInPill = false, full, onToggleFull, onMove }: { item: DisplayTab; rect: FileViewerRect; onClose: () => void; nav: ViewerNav | null; closeInPill?: boolean; full?: boolean; onToggleFull?: () => void; onMove?: (d: DragEvent) => void }) {
+/** Closes whatever is open beside or over the chat: the same round button for all of it, to the right of its pill. */
+function CloseCircle({ id, onClose }: { id: string; onClose: () => void }) {
+  const t = useT();
+  const tk = useTokens();
+  const glass = chromeGlass(tk).controls;
+  return (
+    <box
+      id={id}
+      role="button"
+      label={t("common.close")}
+      title={t("shell.display.viewer.closeEsc")}
+      focusable
+      noWindowDrag
+      w={OBJECT_PILL_H}
+      h={OBJECT_PILL_H}
+      shrink={false}
+      radius={OBJECT_PILL_H / 2}
+      center
+      fx={glass.fx}
+      fill={glass.fill}
+      border={glass.border}
+      shadows={glass.shadows}
+      hover={mixOklch(tk.c.foreground, 10, glass.fill ?? "transparent")}
+      focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: OBJECT_PILL_H / 2 }}
+      onPress={onClose}
+      onContextMenu={notEmptySpace}
+    >
+      <GlassSheen radius={OBJECT_PILL_H / 2} />
+      <Icon icon={withStroke(Icons.stella.X, 2)} size={16} color={tk.c.textStrong} />
+    </box>
+  );
+}
+
+/** The file as the object itself: a glass pill of its real actions under it, and its close. No title, window, minimize, expand or pop-out. */
+function ObjectChrome({ item, rect, onClose, nav, full, onToggleFull, onMove }: { item: DisplayTab; rect: FileViewerRect; onClose: () => void; nav: ViewerNav | null; full?: boolean; onToggleFull?: () => void; onMove?: (d: DragEvent) => void }) {
   const t = useT();
   const tk = useTokens();
   const glass = chromeGlass(tk).controls;
@@ -447,36 +477,7 @@ function ObjectChrome({ item, rect, onClose, nav, closeInPill = false, full, onT
   const count = siblings.index >= 0 && siblings.items.length > 1 ? `${siblings.index + 1} / ${siblings.items.length}` : null;
   return (
     <>
-      {closeInPill ? null : (
-      <box
-        id="file-object-close"
-        role="button"
-        label={t("common.close")}
-        title={t("shell.display.viewer.closeEsc")}
-        focusable
-        noWindowDrag
-        absolute={{ left: Math.round(rect.x + rect.width - OBJECT_X / 2 - 2), top: Math.round(rect.y - OBJECT_X / 2 + 2) }}
-        w={OBJECT_X}
-        h={OBJECT_X}
-        radius={OBJECT_X / 2}
-        center
-        fx={glass.fx}
-        fill={glass.fill}
-        border={glass.border}
-        shadows={glass.shadows}
-        hover={mixOklch(tk.c.foreground, 10, glass.fill ?? "transparent")}
-        hoverGroup
-        focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: OBJECT_X / 2 }}
-        motion={{ dur: 0.22 }}
-        instant
-        onPress={onClose}
-        onContextMenu={notEmptySpace}
-      >
-        <GlassSheen radius={OBJECT_X / 2} />
-        <Icon icon={withStroke(Icons.stella.X, 2)} size={14} color={tk.c.textStrong} />
-      </box>
-      )}
-      <row absolute={{ left: Math.round(centre - OBJECT_PILL_ROOM_W / 2), top: Math.round(pillTop) }} w={OBJECT_PILL_ROOM_W} h={OBJECT_PILL_H} justify="center" motion={{ dur: 0.22 }}
+      <row absolute={{ left: Math.round(centre - OBJECT_PILL_ROOM_W / 2), top: Math.round(pillTop) }} w={OBJECT_PILL_ROOM_W} h={OBJECT_PILL_H} gap={CLOSE_GAP} justify="center" motion={{ dur: 0.22 }}
         instant>
         <row
           id="file-object-pill"
@@ -511,15 +512,8 @@ function ObjectChrome({ item, rect, onClose, nav, closeInPill = false, full, onT
             </>
           ) : null}
           <ViewerActionButtons item={item} a={a} onDetach={null} menuSide="top" pulled />
-          {/* An App's corner is its own (a game's, a toolbar's): its close sits in the pill instead. */}
           {onToggleFull ? (
             <IconButton noWindowDrag id="file-object-fullscreen" label={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} title={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} onPress={onToggleFull} active={full} icon={full ? MinimizeIcon : withStroke(Icons.stella.Maximize2, 1.75)} />
-          ) : null}
-          {closeInPill ? (
-            <>
-              <box w={1} h={16} mx={4} fill={tk.c.borderWeak} />
-              <IconButton noWindowDrag id="file-object-close" label={t("common.close")} title={t("shell.display.viewer.closeEsc")} onPress={onClose} icon={withStroke(Icons.stella.X, 2)} />
-            </>
           ) : null}
           {a.status ? (
             <text {...look(fontSize.xs, 400)} color={tk.c.textWeak} nowrap pl={4} pr={8} role="status" enter="fade">
@@ -528,25 +522,25 @@ function ObjectChrome({ item, rect, onClose, nav, closeInPill = false, full, onT
           ) : null}
           </ButtonDragCarry.Provider>
         </row>
+        <CloseCircle id="file-object-close" onClose={onClose} />
       </row>
     </>
   );
 }
-/** The pill under a place (Music, Files and the like): it has no file actions, only its close. */
+/** The pill under a place (Music, Files and the like): it has no file actions, only full screen. */
 function PlacePill({ rect, full, onToggleFull, onMove, onClose }: { rect: FileViewerRect; full: boolean; onToggleFull: () => void; onMove?: (d: DragEvent) => void; onClose: () => void }) {
   const t = useT();
   const tk = useTokens();
   const glass = chromeGlass(tk).controls;
   return (
-    <row absolute={{ left: Math.round(rect.x), top: Math.round(full ? rect.y + rect.height - OBJECT_PILL_H - 16 : rect.y + rect.height + OBJECT_PILL_GAP) }} w={Math.round(rect.width)} h={OBJECT_PILL_H} justify="center">
-      <row id="place-pill" role="toolbar" h={OBJECT_PILL_H} px={5} gap={2} align="center" radius={OBJECT_PILL_H / 2} fx={glass.fx} fill={glass.fill} border={glass.border} shadows={glass.shadows} noWindowDrag onDrag={onMove} onContextMenu={notEmptySpace}>
+    <row absolute={{ left: Math.round(rect.x), top: Math.round(full ? rect.y + rect.height - OBJECT_PILL_H - 16 : rect.y + rect.height + OBJECT_PILL_GAP) }} w={Math.round(rect.width)} h={OBJECT_PILL_H} gap={CLOSE_GAP} justify="center">
+      <row id="place-pill" role="toolbar" minW={OBJECT_PILL_H} h={OBJECT_PILL_H} justify="center" px={5} gap={2} align="center" radius={OBJECT_PILL_H / 2} fx={glass.fx} fill={glass.fill} border={glass.border} shadows={glass.shadows} noWindowDrag onDrag={onMove} onContextMenu={notEmptySpace}>
         <ButtonDragCarry.Provider value={onMove}>
         <GlassSheen radius={OBJECT_PILL_H / 2} />
         <IconButton noWindowDrag id="place-fullscreen" label={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} title={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} onPress={onToggleFull} active={full} icon={full ? MinimizeIcon : withStroke(Icons.stella.Maximize2, 1.75)} />
-        <box w={1} h={16} mx={4} fill={tk.c.borderWeak} />
-        <IconButton noWindowDrag id="place-close" label={t("common.close")} title={t("shell.display.viewer.closeEsc")} onPress={onClose} icon={withStroke(Icons.stella.X, 2)} />
         </ButtonDragCarry.Provider>
       </row>
+      <CloseCircle id="place-close" onClose={onClose} />
     </row>
   );
 }
@@ -722,6 +716,14 @@ const useStageGeometry = (): StageGeometry => {
   }, [box, chatW, geo, pull]);
 };
 
+/** What the pane takes of the window's right. The chat ends here: read from the split itself, so both sides move in one commit. */
+export const useSidePane = (): { width: number; chatW: number | null } => {
+  const geo = useStageGeometry();
+  const beside = usePageValue((p) => p.sidePane > 0);
+  const width = beside ? paneShown(geo) : 0;
+  return { width, chatW: width > 0 ? geo.viewportWidth - width : null };
+};
+
 /** What shows of the pane around whatever is open in it (above and below it, beside it, around its pill): empty space, like the chat's. */
 function PaneGround() {
   const geo = useStageGeometry();
@@ -771,7 +773,6 @@ const hybridFrame = (geo: StageGeometry, pill: boolean): FileViewerRect => {
   const room = pill ? PILL_ROOM : 0;
   if (pane > 0) {
     const y = geo.topbar + 4;
-    // 24 on the right: room for a file's corner X.
     return { x: geo.viewportWidth - pane + 4 + geo.pull, y, width: pane - 4 - 24, height: Math.round(geo.viewportHeight - y - HYBRID_INSET - room) };
   }
   return { x: HYBRID_INSET, y: HYBRID_INSET, width: geo.viewportWidth - HYBRID_INSET * 2, height: Math.round(geo.floor - HYBRID_INSET - room) };
@@ -944,7 +945,7 @@ const withAspect = (r: FileViewerRect, start: FileViewerRect, edge: ResizeEdge |
   return clampInto({ x, y, width, height }, b, 0, 0);
 };
 
-/** Where a file or View may be moved and sized over the chat: below the top bar (its X stays clear of it), above the pill's room. */
+/** Where a file or View may be moved and sized over the chat: below the top bar, above the pill's room. */
 const hybridObjectBounds = (geo: Geometry): FileViewerRect => {
   const y = geo.topbar + 10;
   return { x: 24, y, width: geo.viewportWidth - 48, height: Math.round(geo.floor - y - PILL_ROOM) };
@@ -1114,7 +1115,6 @@ function DockedViewer({ item: docked, carried, bodies }: { item: DisplayTab | nu
           rect={rect}
           onClose={close}
           nav={appOpen ? null : (bodyNav ?? siblingNav)}
-          closeInPill={appOpen}
           full={appOpen ? appFrame.full : undefined}
           onToggleFull={appOpen ? appFrame.toggleFull : undefined}
           onMove={appOpen ? appFrame.onMove : objFrame.onMove}

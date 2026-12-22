@@ -1,5 +1,5 @@
 import { useLook } from "../../looks/seams";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { BrowserViewState } from "@stella/contracts/desktop/browser-view";
 import type { DisplayTabPayload } from "@stella/contracts/desktop/display-payload";
 import { isViewPath } from "@stella/views/paths";
@@ -37,7 +37,7 @@ import { STELLA_MARK_ICON, STELLA_OPTIONS_MENU_W, StellaOptionsMenuBody } from "
 import { composerShellMaxW } from "../../chat/Composer";
 import { toggleFromEmptySpace } from "./empty-space";
 import { categoryOfSection, minimizedTray, sectionItemId, useMinimizedTray, type DockCategory } from "./minimized-tray-store";
-import { usePageValue } from "../workspace-stage/page-state";
+import { ChatWidthContext, usePageValue } from "../workspace-stage/page-state";
 
 const APPS_GRID_ICON: IconData = {
   name: "dock/apps-grid",
@@ -1040,10 +1040,13 @@ export const ComposerDock = memo(function ComposerDock() {
   const views = useIndexedViews().value;
   const catalog = useCatalogLaunch();
   const { tabs: displayItems } = useDisplayTabList();
-  const lookChat = useLook()?.layout?.chat;
+  const lookLayout = useLook()?.layout;
+  const lookChat = lookLayout?.chat;
   const { openMenu, shownMenu, closeMenu, handlePress, openPermanentCategory, hasBrowserTabs } = useDockMenus("dock-btn-", COMPOSER_DOCK_MENUS, "files");
   const covered = usePageValue((p) => p.active);
-  const [outerW, setOuterW] = useState(0);
+  const [measuredW, setOuterW] = useState(0);
+  const besideW = useContext(ChatWidthContext);
+  const outerW = besideW !== null && !lookLayout ? Math.round(besideW) : measuredW;
   const [labelWs, setLabelWs] = useState<Record<string, number>>({});
   const filesW = useViewport((w) => Math.min(360, w - 24), openMenu === "files");
   const room = useViewport((_, h) => popoverRoom(h), openMenu !== null);
