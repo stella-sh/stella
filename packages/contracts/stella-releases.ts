@@ -217,6 +217,124 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-22",
+    at: "2026-12-22T22:29:32.043Z",
+    release: 128,
+    title: "Private sign-in stays open",
+    summary: "When you sign in to a site privately, the page no longer goes blank when you resize the panel, and an open file no longer covers it.",
+    tags: ["Fixes"],
+    translations: {
+      ar: {
+        title: "تسجيل الدخول الخاص يبقى مفتوحًا",
+        summary: "عند تسجيل الدخول إلى موقع بخصوصية، لم تعد الصفحة تصبح فارغة عند تغيير حجم اللوحة، ولم يعد أي ملف مفتوح يغطيها.",
+      },
+      cs: {
+        title: "Soukromé přihlášení zůstává otevřené",
+        summary: "Když se soukromě přihlašujete na web, stránka už po změně velikosti panelu nezůstane prázdná a otevřený soubor ji už nezakryje.",
+      },
+      da: {
+        title: "Privat login forbliver åbent",
+        summary: "Når du logger privat ind på et websted, bliver siden ikke længere tom, når du ændrer panelets størrelse, og en åben fil dækker den ikke længere.",
+      },
+      de: {
+        title: "Private Anmeldung bleibt offen",
+        summary: "Wenn du dich privat auf einer Website anmeldest, wird die Seite beim Ändern der Panelgröße nicht mehr leer, und eine geöffnete Datei verdeckt sie nicht mehr.",
+      },
+      el: {
+        title: "Η ιδιωτική σύνδεση μένει ανοιχτή",
+        summary: "Όταν συνδέεστε ιδιωτικά σε έναν ιστότοπο, η σελίδα δεν αδειάζει πλέον όταν αλλάζετε το μέγεθος του πλαισίου και δεν την καλύπτει πια ένα ανοιχτό αρχείο.",
+      },
+      es: {
+        title: "El inicio de sesión privado sigue abierto",
+        summary: "Cuando inicias sesión en un sitio de forma privada, la página ya no se queda en blanco al cambiar el tamaño del panel, y un archivo abierto ya no la tapa.",
+      },
+      fi: {
+        title: "Yksityinen kirjautuminen pysyy auki",
+        summary: "Kun kirjaudut sivustolle yksityisesti, sivu ei enää tyhjene, kun muutat paneelin kokoa, eikä avoin tiedosto enää peitä sitä.",
+      },
+      fr: {
+        title: "La connexion privée reste ouverte",
+        summary: "Quand vous vous connectez à un site en privé, la page ne devient plus blanche lorsque vous redimensionnez le panneau, et un fichier ouvert ne la cache plus.",
+      },
+      he: {
+        title: "הכניסה הפרטית נשארת פתוחה",
+        summary: "כשנכנסים לאתר באופן פרטי, הדף כבר לא מתרוקן כשמשנים את גודל החלונית, וקובץ פתוח כבר לא מכסה אותו.",
+      },
+      hi: {
+        title: "निजी साइन-इन खुला रहता है",
+        summary: "जब आप किसी साइट में निजी तौर पर साइन इन करते हैं, तो पैनल का आकार बदलने पर पेज अब खाली नहीं होता और खुली फ़ाइल अब उसे नहीं ढकती।",
+      },
+      hu: {
+        title: "A privát bejelentkezés nyitva marad",
+        summary: "Ha privát módon jelentkezik be egy webhelyre, az oldal már nem lesz üres a panel átméretezésekor, és egy megnyitott fájl sem takarja el.",
+      },
+      id: {
+        title: "Proses masuk pribadi tetap terbuka",
+        summary: "Saat Anda masuk ke situs secara pribadi, halamannya tidak lagi kosong ketika ukuran panel diubah, dan file yang terbuka tidak lagi menutupinya.",
+      },
+      it: {
+        title: "L’accesso privato resta aperto",
+        summary: "Quando accedi a un sito in privato, la pagina non diventa più vuota se ridimensioni il pannello e un file aperto non la copre più.",
+      },
+      ja: {
+        title: "プライベートサインインが開いたままに",
+        summary: "サイトにプライベートでサインインするとき、パネルのサイズを変えてもページが空白にならず、開いているファイルに隠れることもなくなりました。",
+      },
+      ko: {
+        title: "비공개 로그인이 열린 상태로 유지돼요",
+        summary: "사이트에 비공개로 로그인할 때 패널 크기를 바꿔도 페이지가 더 이상 비지 않고, 열린 파일에 가려지지도 않아요.",
+      },
+      nb: {
+        title: "Privat pålogging holder seg åpen",
+        summary: "Når du logger privat på et nettsted, blir ikke siden lenger tom når du endrer størrelsen på panelet, og en åpen fil dekker den ikke lenger.",
+      },
+      nl: {
+        title: "Privé inloggen blijft open",
+        summary: "Als je privé inlogt op een site, wordt de pagina niet meer leeg wanneer je het formaat van het paneel wijzigt en bedekt een geopend bestand de pagina niet meer.",
+      },
+      pl: {
+        title: "Prywatne logowanie pozostaje otwarte",
+        summary: "Gdy logujesz się prywatnie do witryny, strona nie robi się już pusta po zmianie rozmiaru panelu, a otwarty plik już jej nie zasłania.",
+      },
+      pt: {
+        title: "O login privado continua aberto",
+        summary: "Quando você entra em um site de forma privada, a página não fica mais em branco ao redimensionar o painel, e um arquivo aberto não a cobre mais.",
+      },
+      ro: {
+        title: "Conectarea privată rămâne deschisă",
+        summary: "Când te conectezi privat la un site, pagina nu mai devine goală când redimensionezi panoul, iar un fișier deschis nu o mai acoperă.",
+      },
+      ru: {
+        title: "Приватный вход остаётся открытым",
+        summary: "Когда вы входите на сайт приватно, страница больше не становится пустой при изменении размера панели, а открытый файл её больше не закрывает.",
+      },
+      sv: {
+        title: "Privat inloggning förblir öppen",
+        summary: "När du loggar in privat på en webbplats blir sidan inte längre tom när du ändrar panelens storlek, och en öppen fil täcker den inte längre.",
+      },
+      th: {
+        title: "การลงชื่อเข้าใช้แบบส่วนตัวเปิดค้างไว้",
+        summary: "เมื่อคุณลงชื่อเข้าใช้เว็บไซต์แบบส่วนตัว หน้าเว็บจะไม่ว่างเปล่าเมื่อปรับขนาดแผงอีกต่อไป และไฟล์ที่เปิดอยู่จะไม่บังหน้านั้นอีก",
+      },
+      tr: {
+        title: "Özel oturum açma açık kalıyor",
+        summary: "Bir sitede özel olarak oturum açarken paneli yeniden boyutlandırdığınızda sayfa artık boş kalmıyor ve açık bir dosya artık sayfanın üstünü kapatmıyor.",
+      },
+      vi: {
+        title: "Đăng nhập riêng tư luôn mở",
+        summary: "Khi bạn đăng nhập riêng tư vào một trang web, trang không còn bị trống khi bạn đổi kích thước bảng và tệp đang mở không còn che mất trang.",
+      },
+      "zh-Hans": {
+        title: "私密登录保持打开",
+        summary: "私密登录网站时，调整面板大小后页面不再变成空白，打开的文件也不会再遮住它。",
+      },
+      "zh-Hant": {
+        title: "私密登入保持開啟",
+        summary: "私密登入網站時，調整面板大小後頁面不再變成空白，開啟的檔案也不會再遮住它。",
+      },
+    },
+  },
+  {
+    date: "2026-12-22",
     at: "2026-12-22T17:00:47.685Z",
     release: 127,
     title: "Clearer help with Gemini",
