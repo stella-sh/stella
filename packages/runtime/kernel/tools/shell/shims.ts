@@ -118,6 +118,74 @@ const writeElectronNodePreload = (shimDir: string): void => {
 const quoteForShDoubleQuotes = (value: string): string =>
   value.replace(/[\\"$`]/g, (char) => `\\${char}`);
 
+// Git Bash finds no .cmd by its bare name, so each command also gets a script without an extension there.
+// It would also turn arguments that start with "/" into Windows paths, which breaks document paths such as
+// /body/p[1]; so its conversion is off and only drive and /tmp paths that name a file, or a new one in an
+// existing folder, are converted.
+const buildGitBashCliShimScript = (envVar: string): string =>
+  [
+    "#!/bin/sh",
+    "is_file() {",
+    '  [ -e "$1" ] && return 0',
+    '  folder="$(dirname -- "$1")"',
+    '  case "$folder" in /?) return 1 ;; esac',
+    '  [ -d "$folder" ]',
+    "}",
+    "for arg do",
+    "  shift",
+    '  case "$arg" in',
+    '    /[A-Za-z]/?*|/tmp/?*) if is_file "$arg"; then arg="$(cygpath -w "$arg")"; fi ;;',
+    "    text=*|value=*) ;;",
+    '    [A-Za-z]*=/[A-Za-z]/?*|[A-Za-z]*=/tmp/?*)',
+    '      if [ -e "${arg#*=}" ]; then arg="${arg%%=*}=$(cygpath -w "${arg#*=}")"; fi ;;',
+    "  esac",
+    '  set -- "$@" "$arg"',
+    "done",
+    "export MSYS2_ARG_CONV_EXCL='*'",
+    `case "$${envVar}" in *.ts) exec "$STELLA_BUN_PATH" "$${envVar}" "$@" ;; esac`,
+    `ELECTRON_RUN_AS_NODE=1 exec "$STELLA_NODE_BIN" "$${envVar}" "$@"`,
+    "",
+  ].join("\n");
+
+// PowerShell hands a .cmd to cmd.exe, which cuts an argument at "&" (and runs the rest), expands %NAME% and
+// stops at a line break. PowerShell picks a .ps1 over the .cmd beside it, and that passes arguments intact,
+// once a list it made of an unquoted "red,green" is one argument again.
+const buildPowerShellShimScript = (command: string): string =>
+  [
+    '$list = @(foreach ($arg in $args) { if ($arg -is [array]) { $arg -join "," } elseif ($arg -is [string]) { "$arg" } else { $arg } })',
+    `if ($MyInvocation.ExpectingInput) { $input | & ${command} @list } else { & ${command} @list }`,
+    "exit $LASTEXITCODE",
+    "",
+  ].join("\r\n");
+
+const POWERSHELL_NODE = `$env:STELLA_NODE_BIN --require "$PSScriptRoot\\${ELECTRON_NODE_ARGV_FIX}"`;
+
+const buildPowerShellCliShimScript = (envVar: string): string =>
+  [
+    `if ($env:${envVar} -like "*.ts") {`,
+    buildPowerShellShimScript(`$env:STELLA_BUN_PATH $env:${envVar}`).trimEnd(),
+    "}",
+    buildPowerShellShimScript(`${POWERSHELL_NODE} $env:${envVar}`),
+  ].join("\r\n");
+
+/** Where a company policy blocks every script, the commands a PowerShell source names go to their .cmd instead. */
+export const powerShellShimFallback = (source: string): string => {
+  const named = ["node", ...WINDOWS_CLI_SHIMS.map((shim) => shim.command)].filter((command) => source.includes(command));
+  if (named.length === 0) return "";
+  const aliases = named.map(
+    (command) =>
+      `if ((Get-Command ${command} -ErrorAction Ignore).Path -like "*\\shell-shims\\*") { Set-Alias ${command} "$env:STELLA_NODE_SHIM_DIR\\${command}.cmd" -Scope Global }`,
+  );
+  return `if ($env:STELLA_NODE_SHIM_DIR -and (Get-ExecutionPolicy) -in "Restricted", "AllSigned") { ${aliases.join("; ")} }; `;
+};
+
+const buildGitBashNodeShimScript = (): string =>
+  [
+    "#!/bin/sh",
+    `ELECTRON_RUN_AS_NODE=1 exec "$STELLA_NODE_BIN" --require "$(cygpath -w "$(dirname -- "$0")/${ELECTRON_NODE_ARGV_FIX}")" "$@"`,
+    "",
+  ].join("\n");
+
 const buildUnixNodeShimScript = (argvFixPath: string): string =>
   [
     "#!/bin/sh",
@@ -871,6 +939,8 @@ export const ensureNodeShim = (
     );
     writeElectronNodePreload(shimDir);
     if (process.platform === "win32") {
+      writeFileSync(path.join(shimDir, "node"), buildGitBashNodeShimScript(), "utf-8");
+      writeFileSync(path.join(shimDir, "node.ps1"), buildPowerShellShimScript(POWERSHELL_NODE), "utf-8");
       writeFileSync(path.join(shimDir, "bun.cmd"), buildWindowsBunShimScript(), "utf-8");
       writeFileSync(path.join(shimDir, BUN_DRAFT_GUARD), bunDraftGuardSource(), "utf-8");
     }
@@ -962,6 +1032,8 @@ export const ensureWindowsCliShims = (
         buildWindowsCliShimScript(shim.envVar),
         "utf-8",
       );
+      writeFileSync(path.join(shimDir, shim.command), buildGitBashCliShimScript(shim.envVar), "utf-8");
+      writeFileSync(path.join(shimDir, `${shim.command}.ps1`), buildPowerShellCliShimScript(shim.envVar), "utf-8");
     }
     return shimDir;
   } catch {

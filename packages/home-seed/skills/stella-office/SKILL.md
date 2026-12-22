@@ -7,7 +7,7 @@ description: Create, analyze, proofread, and modify Office documents (.docx, .xl
 
 **For a PDF, read [pdf.md](pdf.md) instead of the rest of this file.** It covers forms, signatures, changing text, redaction, passwords, scans and conversion to Word or Excel.
 
-For `.docx`, `.xlsx` and `.pptx` there is the `stella-office` CLI, on the shell's PATH (if a shell can't find it, run `node "$STELLA_OFFICE_BIN"` instead); no Office install needed.
+For `.docx`, `.xlsx` and `.pptx` there is the `stella-office` CLI, already on the shell's PATH; no Office install needed.
 
 ## Help first
 
