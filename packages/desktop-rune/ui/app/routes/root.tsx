@@ -19,8 +19,7 @@ import { provideRemoteConversations } from "@stella/contracts/remote-conversatio
 import { cloudAttachmentsStore } from "@/features/cloud/cloud-composer-store";
 import { retireCloudExecutionClientAuthority } from "@/features/cloud/cloud-execution-store";
 import type { WorkspaceStageHandle } from "@/shell/workspace-stage/WorkspaceStage";
-import { useFileViewerStageOpen } from "@/features/workspace-display/file-viewer-store";
-import { useTabStageVisible } from "@/features/workspace-display/tab-stage-visible";
+import { usePageValue } from "../../shell/workspace-stage/page-state";
 import { STELLA_COMPOSE_TEXT_EVENT, type StellaComposeTextDetail } from "@/shared/lib/stella-orb-chat";
 import { MobileActivityNotificationsBridge } from "@/global/mobile/MobileActivityNotificationsBridge";
 import { ScheduleZoneReporter } from "@/features/schedule/use-schedule-zone";
@@ -462,9 +461,8 @@ export function RootLayout() {
 const COVER_SETTLE_MS = 320;
 
 function ChatCover({ isOnChatRoute, children }: { isOnChatRoute: boolean; children: ReactNode }) {
-  const viewerExpanded = useFileViewerStageOpen();
-  const stageShown = useTabStageVisible();
-  const hidden = !isOnChatRoute || viewerExpanded || stageShown;
+  const chatAway = usePageValue((p) => p.active && !p.overlay);
+  const hidden = !isOnChatRoute || chatAway;
   const [covered, setCovered] = useState(hidden);
   useEffect(() => {
     if (!hidden) {

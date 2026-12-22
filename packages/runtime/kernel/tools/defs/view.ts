@@ -253,7 +253,7 @@ async function findView(filePath: string, conversationId: string, slug: string, 
       ...(indexed.data !== undefined ? { data: indexed.data } : local?.data !== undefined ? { data: local.data } : {}),
     };
   }
-  return local ? { title: "", ...local } : null;
+  return local ? { title: indexed?.title ?? "", ...local } : null;
 }
 
 const MAX_DATA_BYTES = 1024 * 1024;

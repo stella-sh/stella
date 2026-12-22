@@ -11,7 +11,7 @@ import type { ChatContext } from "@/shared/types/desktop";
 import { useChatComposer } from "@/context/use-chat-runtime";
 import { getComposerAppSelections } from "@/features/chat/composer-context";
 import { detachedWindows } from "../../features/workspace-display/detached-windows";
-import { DOCKED, fileViewer, isExclusiveStageSection, useFileViewerActive, useFileViewerOpen, VIEWER_SELECTION_SURFACE, type FileViewerMode, type FileViewerRect, type ViewerSurface } from "@/features/workspace-display/file-viewer-store";
+import { DOCKED, fileViewer, isExclusiveStageSection, useFileViewerActive, useFileViewerOpen, useFileViewerStageOpen, VIEWER_SELECTION_SURFACE, type FileViewerMode, type FileViewerRect, type ViewerSurface } from "@/features/workspace-display/file-viewer-store";
 import { useViewerItem, viewerItems, type ViewerNav } from "@/features/workspace-display/viewer-items";
 import { useTabStageVisible } from "@/features/workspace-display/tab-stage-visible";
 import { addAgentDisplayPayload, openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
@@ -1414,7 +1414,9 @@ export const WorkspaceStage = memo(
     const activeTab = sidebarTabs.find((tab) => tab.id === activeTabId) ?? null;
     const tabStageVisible = useTabStageVisible();
     const viewerOpen = useFileViewerOpen();
+    const viewerStageOpen = useFileViewerStageOpen();
     const exclusiveTabShown = tabStageVisible && isExclusiveStageSection(activeTab?.kind);
+    const stageVisible = tabStageVisible && (!viewerOpen || (exclusiveTabShown && !viewerStageOpen));
 
     useImperativeHandle(
       ref,
@@ -1440,8 +1442,8 @@ export const WorkspaceStage = memo(
     }, [activeTab, panelOpen]);
 
     useEffect(() => {
-      if (tabStageVisible && activeTab?.unread) sidebarSections.activateTab(activeTab.id);
-    }, [activeTab, tabStageVisible]);
+      if (stageVisible && activeTab?.unread) sidebarSections.activateTab(activeTab.id);
+    }, [activeTab, stageVisible]);
 
     useGeometryTracking(tabStageVisible || viewerOpen);
     const viewerFrame = useLook()?.layout?.viewerFrame;
@@ -1480,7 +1482,7 @@ export const WorkspaceStage = memo(
       <>
         <StageMeasure />
         <PaneGround />
-        <TabStage visible={tabStageVisible} activeTab={activeTab} />
+        <TabStage visible={stageVisible} activeTab={activeTab} />
         <Viewers hiddenForExclusiveTab={exclusiveTabShown} />
         <StageSplit />
       </>

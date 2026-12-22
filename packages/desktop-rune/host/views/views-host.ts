@@ -1,3 +1,4 @@
+import type { ViewIndexRecordArgs } from "@stella/contracts/backend/view-index";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync, type Stats } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { ViewLiveDataSync, newestViewData, sameViewData, type TimedViewData, type ViewDataBackend } from "@stella/views/live-data";
@@ -616,7 +617,8 @@ type Entry = {
 const remoteViewData = (view: ConversationView | undefined, live: TimedViewData | null): TimedViewData | null =>
   newestViewData(view && view.data !== undefined ? { data: view.data, at: view.dataAt ?? view.createdAt } : null, live);
 
-export type DesktopViewsBackend = ViewStorageBackend & ViewDataBackend & Partial<ViewPublishBackend>;
+export type ViewIndexBackend = { call(name: "viewIndex.record", args: ViewIndexRecordArgs): Promise<unknown> };
+export type DesktopViewsBackend = ViewStorageBackend & ViewDataBackend & Partial<ViewPublishBackend> & Partial<ViewIndexBackend>;
 
 const isLocalViewFile = (filePath: string): boolean => isAbsolute(filePath) && existsSync(filePath) && !elsewhere.has(filePath);
 
@@ -1462,6 +1464,23 @@ export function createViewsHost(engine: Engine, on: On) {
       if (entry) readSource(entry);
     }
     if (!conversationId || !backend?.call) return { restored: true, shared: false };
+    if (currentAccount === "local-owner") {
+      try {
+        const kind = known.get(filePath)?.kind ?? cutKinds.get(filePath);
+        await backend.call("viewIndex.record", {
+          conversationId,
+          filePath: args.filePath,
+          slug: args.slug,
+          title: args.title,
+          source: args.source,
+          createdAt: args.createdAt,
+          ...(kind !== undefined ? { kind } : {}),
+        });
+      } catch (error) {
+        console.error("[views] couldn't index a local restore:", error);
+      }
+      return { restored: true, shared: false };
+    }
     try {
       const { posted } = await backend.call("conversations.publishView", args);
       return { restored: true, shared: posted };
