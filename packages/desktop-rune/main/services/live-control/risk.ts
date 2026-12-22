@@ -11,7 +11,7 @@ export const keepsSecrets = (name: string): boolean =>
 // Words on a control that finishes something for good or tells somebody else. Checked against what the person asked,
 // never left to the model alone: a page can talk a model into pressing its button.
 const FINAL =
-  /\b(?:send|post|publish|submit|share|tweet|reply all|pay|buy|purchase|order|check ?out|subscribe|donate|transfer|delete|erase|remove|discard|trash|empty|uninstall|reset|sign out|log out|unsubscribe|accept|agree|authori[sz]e|allow|install|confirm|book|reserve|call|enviar|publicar|pagar|comprar|eliminar|borrar|envoyer|publier|payer|acheter|supprimer|senden|löschen|kaufen|bezahlen|invia|elimina|acquista|paga|excluir|apagar|отправить|удалить|купить|оплатить|опубликовать)\b|送信|投稿|公開|購入|支払|削除|发送|發送|发布|發佈|购买|購買|支付|删除|刪除|보내기|전송|게시|구매|결제|삭제/iu;
+  /\b(?:send(?! (?:to (?:the )?(?:back|front)|backwards?|behind)\b)|post|publish|submit|share|tweet|reply all|pay|buy|purchase|order|check ?out|subscribe|donate|transfer|delete|erase|remove|discard|trash|empty|uninstall|reset|sign out|log out|unsubscribe|accept|agree|authori[sz]e|allow|install|confirm|book|reserve|call|enviar|publicar|pagar|comprar|eliminar|borrar|envoyer|publier|payer|acheter|supprimer|senden|löschen|kaufen|bezahlen|invia|elimina|acquista|paga|excluir|apagar|отправить|удалить|купить|оплатить|опубликовать)\b|送信|投稿|公開|購入|支払|削除|发送|發送|发布|發佈|购买|購買|支付|删除|刪除|보내기|전송|게시|구매|결제|삭제/iu;
 
 const TERMINAL = /terminal|iterm|warp|kitty|ghostty|alacritty|powershell|pwsh|command prompt|\bcmd\b|conhost|mintty|git bash|wezterm/iu;
 

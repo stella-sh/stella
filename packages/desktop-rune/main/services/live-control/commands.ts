@@ -13,6 +13,8 @@ export type Command =
   | { verb: 'open' | 'quit'; name: string }
   /** A command or small script for this computer itself. */
   | { verb: 'run'; script: string }
+  /** A picture she writes herself, for the app in front. */
+  | { verb: 'picture'; svg: string }
   /** An item in the menu bar of the app in front, by name. */
   | { verb: 'menu'; path: string[] }
   /** A line that is none of these. */
@@ -38,8 +40,11 @@ const point = (x: string | undefined, y: string | undefined): Point | null => {
 };
 
 /** Every place in a line: "x,y x,y …", or four bare numbers. */
-const pairs = (text: string): Point[] =>
-  [...text.matchAll(/(\d+(?:\.\d+)?)[, ]\s*(\d+(?:\.\d+)?)/gu)].map((pair) => point(pair[1], pair[2])).filter((at) => at !== null).slice(0, 80);
+/** One place off the scale means all of them were given on another one: a line without it would go somewhere else. */
+const pairs = (text: string): Point[] => {
+  const found = [...text.matchAll(/(\d+(?:\.\d+)?)[, ]\s*(\d+(?:\.\d+)?)/gu)].map((pair) => point(pair[1], pair[2]));
+  return found.includes(null) ? [] : found.filter((at) => at !== null).slice(0, 80);
+};
 
 const target = (words: string[]): { at: Target; rest: string } | null => {
   const place = /^@?\s*(\d+(?:\.\d+)?)[,x ]+\s*(\d+(?:\.\d+)?)(?:\s+(.*))?$/su.exec(words.join(' '));
@@ -99,6 +104,10 @@ export function parseCommand(line: string): Command | null {
       const points = pairs(rest);
       return points.length > 1 ? { verb, points } : null;
     }
+    case 'picture': {
+      const svg = /<svg[\s\S]*<\/svg>/iu.exec(rest)?.[0];
+      return svg ? { verb, svg } : null;
+    }
     case 'run':
       return rest ? { verb, script: rest.replace(/^`+|`+$/gu, '').slice(0, 4000) } : null;
     case 'menu': {
@@ -154,6 +163,14 @@ export async function* readCommands(stream: AsyncIterable<string>): AsyncGenerat
     buffer += piece;
     let end = buffer.indexOf('\n');
     while (end >= 0) {
+      // A picture may be written over many lines: it is one command, up to its own end.
+      if (/^\s*picture\b/iu.test(buffer)) {
+        const over = buffer.search(/<\/svg>/iu);
+        if (over < 0) break;
+        buffer = buffer.slice(0, over).replace(/\s*\n\s*/gu, ' ') + buffer.slice(over);
+        end = buffer.indexOf('\n');
+        if (end < 0) break;
+      }
       const line = buffer.slice(0, end);
       buffer = buffer.slice(end + 1);
       end = buffer.indexOf('\n');
