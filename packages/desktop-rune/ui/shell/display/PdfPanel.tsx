@@ -29,6 +29,7 @@ const RAIL_W = 112;
 const THUMB_W = 76;
 const FIND_KEYS = ["mod+F"];
 const FINDING_KEYS = [...FIND_KEYS, "Escape"];
+const LINKS = new Set(["http:", "https:", "mailto:"]);
 /** A file being written settles before it is opened again. */
 const SETTLE_MS = 200;
 
@@ -47,6 +48,14 @@ export function PdfPanel(props: Props) {
   }, [conversationId, props.filePath, source]);
   if (local === null) return null;
   return local ? <Panel {...props} url={props.filePath} error={null} missing={false} /> : <Loaded {...props} />;
+}
+
+/** A PDF can hold any address: only web and mail links leave it, never one that names a file, a share or another app. */
+function openLink(address: string) {
+  const url = URL.canParse(address) ? new URL(address) : null;
+  if (!url || !LINKS.has(url.protocol)) return;
+  if (url.protocol === "mailto:") void stella.engine.shell.openExternal(url.href).catch(() => {});
+  else openExternalUrl(url.href);
 }
 
 /** Calls `onChange` when the file at `path` is written again, or was while its viewer was put away. */
@@ -220,7 +229,7 @@ function Panel({ filePath, title, pageRail, onPageChange, onRetry, url, bytes, e
               onPdfPage={onPage}
               onPdfZoom={(e) => setZoom(e.zoom)}
               onPdfMatches={setMatches}
-              onPdfLink={(e) => openExternalUrl(e.url)}
+              onPdfLink={(e) => openLink(e.url)}
               onPdfMenu={menu}
             />
             {locked ? <Locked id={`${id}-password`} wrong={locked.wrong} onOpen={(password) => pdf.unlock(id, password)} /> : null}
