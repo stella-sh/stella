@@ -66,6 +66,8 @@ export type ViewAtom<T> = {
 };
 
 const atoms = new Map<string, ViewAtom<unknown>>();
+/** The latest check for each key: an update swapped in without a restart declares its atoms again, and may allow more. */
+const checks = new Map<string, (value: unknown) => boolean>();
 
 export const viewAtom = <T,>(
   key: string,
@@ -75,11 +77,12 @@ export const viewAtom = <T,>(
     (value === null) === (initial === null) &&
     Array.isArray(value) === Array.isArray(initial),
 ): ViewAtom<T> => {
+  checks.set(key, accepts);
   const known = atoms.get(key);
   if (known) return known as ViewAtom<T>;
   const get = (): T => {
     const value = load(key);
-    return value !== undefined && accepts(value) ? (value as T) : initial;
+    return value !== undefined && (checks.get(key) ?? accepts)(value) ? (value as T) : initial;
   };
   const subscribe = (listener: Listener) => {
     let set = listeners.get(key);
