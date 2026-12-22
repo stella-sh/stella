@@ -2027,13 +2027,10 @@ export class BrowserProfileSessionCore {
       const now = this.now();
       if (now >= lastActive + this.agentIdleTimeoutMs) {
         let next = currentState;
-        const reattachStatus =
-          this.browser.sessionId() === currentState.browserSessionId
-            ? ("attached" as const)
-            : await this.browser.reattach(
-                currentState.browserSessionId,
-                currentState.browserPolicyDigest,
-              );
+        const reattachStatus = await this.browser.reattach(
+          currentState.browserSessionId,
+          currentState.browserPolicyDigest,
+        );
         if (reattachStatus === "absent") {
           this.idleCheckpointFailures = 0;
           this.idleCheckpointRetryAt = undefined;
