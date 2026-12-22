@@ -1,9 +1,10 @@
-import { useRef, type ReactNode } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import { viewHrefTarget } from "@stella/views/links";
+import { pictureSvg, type Places } from "@stella/views/picture";
 import type { ViewNode } from "@stella/views/protocol";
 import type { ViewBodyText } from "./ViewRenderer";
 import { focusRingFor, type IconData } from "../kit";
-import { alpha, fontSize, type Tokens } from "../theme";
+import { alpha, assistantBubbleSurface, font, fontSize, hex, type Tokens } from "../theme";
 import { runeBox, runeColor, runeSpans, runeText, runeVector } from "./rune-node-props";
 
 type Props = {
@@ -20,6 +21,17 @@ type Props = {
 };
 
 const fraction = (at: number, max: number) => max > 0 && Number.isFinite(at) ? Math.min(1, Math.max(0, at / max)) : 0;
+
+/** A picture written as SVG in a reply, painted by the app's own SVG renderer. */
+function Picture({ p, t }: { p: Record<string, unknown>; t: Tokens }) {
+  const places = useRef<Places>(new Map());
+  const color = (name: string) => runeColor(name, t.dark)!;
+  const svg = useMemo(
+    () => pictureSvg(p, { dark: t.dark, ink: color("text"), soft: color("text-secondary"), line: color("separator"), accent: t.dark ? "#7ba5f7" : "#3f70d6", ground: assistantBubbleSurface(t), font: font.sans }, places.current),
+    [p, t],
+  );
+  return svg ? <vector w={p.w as number} h={p.h as number} svg={svg} noLook inert clip={0} /> : null;
+}
 
 /** A Rune node in the existing View VM. Only host-built, typed elements leave this boundary. */
 export function PortableRuneNode({ node, openLink, driveLinks, t, id, still, dispatch, icon, bodyText, children }: Props) {
@@ -95,6 +107,7 @@ export function PortableRuneNode({ node, openLink, driveLinks, t, id, still, dis
       const drawing = runeVector(p);
       return drawing ? <vector {...drawing} noLook inert clip={0} /> : null;
     }
+    case "picture": return <Picture p={p} t={t} />;
     case "icon": {
       const size = typeof p.size === "number" && Number.isFinite(p.size) ? Math.min(512, Math.max(1, p.size)) : 16;
       return icon ? <icon noLook svg={icon.body} name={icon.name} view={icon.view} size={size} color={runeColor(p.color, t.dark) ?? bodyText?.color ?? runeColor("text", t.dark)} /> : <box w={size} h={size} />;

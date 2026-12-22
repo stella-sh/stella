@@ -78,11 +78,15 @@ function __sv_rune(kit, factory, allowed) {
     if (!props || !(props.w > 0 && props.h > 0) || !Array.isArray(props.paths)) throw new Error("A Rune vector needs w, h and paths.");
     return kit.h(host, propsOf("vector", props));
   }
+  // What ui.Svg paints through. Not a tag of its own.
+  function picture(props) {
+    return kit.h(host, propsOf("picture", props));
+  }
   function hex(color) {
     if (typeof color !== "string" || !/^#[\da-f]{6}([\da-f]{2})?$/i.test(color)) throw new TypeError("ui.hex needs #RRGGBB or #RRGGBBAA");
     return color;
   }
-  const tags = { col: container("col"), row: container("row"), box: container("box"), spacer: container("spacer"), glass: container("glass"), text, rich, icon, input, vector };
+  const tags = { col: container("col"), row: container("row"), box: container("box"), spacer: container("spacer"), glass: container("glass"), text, rich, icon, input, vector, picture };
   for (const tag of ["image", "video", "audio"]) {
     tags[tag] = (props) => kit.h(host, propsOf(tag, props));
   }

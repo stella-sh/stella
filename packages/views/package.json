@@ -34,6 +34,7 @@
     "./canvas": "./src/canvas.ts",
     "./format": "./src/format.ts",
     "./layout": "./src/layout.ts",
+    "./picture": "./src/picture.ts",
     "./share": "./src/share.ts",
     "./links": "./src/links.ts",
     "./network": "./src/network.ts",

@@ -1,6 +1,6 @@
 // Optional @rune/ui functions, shared by the native and portable VMs. Not host
 // widgets: each returns an ordinary Rune tree, with the same event and storage
-// boundaries as handwritten boxes. No hidden send, effect, timers or network.
+// boundaries as handwritten boxes. No hidden send, effect or network; only Play runs a timer, from its button.
 function runeControls(ui, stella) {
   const { col, row, box, text, icon } = ui;
   // How drawn answers look: the reply's own ink, a small grey label by a plain larger figure, names beside marks rather
@@ -10,7 +10,10 @@ function runeControls(ui, stella) {
   const accent = () => dark() ? "#7ba5f7" : "#3f70d6";
   const surface = () => dark() ? "#ffffff0f" : "#ffffffa6";
   const track = () => dark() ? "#ffffff1a" : "#1523481a";
-  const wide = () => Math.max(200, stella.viewport.width || 280);
+  // In a reply everything drawn shares one column, however wide the window is.
+  const COLUMN = 560;
+  const column = () => ui.picture ? { w: "full", maxW: COLUMN } : { w: "full" };
+  const wide = () => Math.min(ui.picture ? COLUMN : Infinity, Math.max(200, stella.viewport.width || 280));
   const TONES = { good: ["#23824f", "#5fcb92"], warn: ["#a5650a", "#e8b25c"], bad: ["#cb3a3f", "#ff8078"] };
   const toned = (tone) => { const pair = Object.hasOwn(TONES, tone || "") ? TONES[tone] : null; return pair ? pair[dark() ? 1 : 0] : null; };
   const MARKS = { good: "#3aa374", warn: "#e2a43f", bad: "#e35d61" };
@@ -51,7 +54,7 @@ function runeControls(ui, stella) {
       ]);
     }));
   }
-  function Slider({ label, value, onChange, min = 0, max = 100, step = 1, prefix = "", suffix = "" }) {
+  function Slider({ label, value, onChange, min = 0, max = 100, step = 1, prefix = "", suffix = "", show, ticks }) {
     if (!(max > min && step > 0)) throw new Error("Slider needs max > min and step > 0.");
     const clamp = (n) => Math.min(max, Math.max(min, n));
     const pc = 100 * (clamp(value) - min) / (max - min);
@@ -60,18 +63,19 @@ function runeControls(ui, stella) {
       if (next !== value) onChange(next);
     };
     // Equal inset on both sides keeps the thumb inside at either endpoint.
-    return col({ w: "full", gap: 2 }, [
+    return col({ ...column(), gap: 2 }, [
       row({ w: "full", align: "center", gap: 12 }, [
         text(label, { size: 14, grow: 1, minW: 0 }),
-        text(prefix + value + suffix, { weight: "semibold", size: 16, tabular: true }),
+        text(show ?? prefix + value + suffix, { weight: "semibold", size: 16, tabular: true }),
       ]),
-      row({ w: "full", h: 34, align: "center", role: "slider", label: label + ": " + prefix + value + suffix,
+      row({ w: "full", h: 34, align: "center", role: "slider", label: label + ": " + (show ?? prefix + value + suffix),
         cursor: "ew-resize", onDrag: change }, [
         row({ h: 6, w: "full", radius: 3, fill: track(), align: "center" }, [
           box({ h: 6, radius: 3, w: pc + "%", fill: accent() }),
           box({ w: 22, h: 22, ml: -22 * pc / 100, radius: 11, fill: "#ffffff", shadow: "raised", borderWidth: 1, border: "#1523481f" }),
         ]),
       ]),
+      ...(ticks && ticks.length > 1 ? [row({ w: "full", justify: "between", mt: -4 }, ticks.map((said, i) => small(String(said), { key: i })))] : []),
     ]);
   }
   function Checklist({ id, items }) {
@@ -103,11 +107,11 @@ function runeControls(ui, stella) {
     ]);
     const lines = [];
     for (let i = 0; i < n; i += cols) lines.push(row({ key: "line" + i, w: "full", gap: 8, align: "stretch" }, all.slice(i, i + cols).map((it, j) => card(it, i + j))));
-    return col({ w: "full", gap: 8 }, lines);
+    return col({ ...column(), gap: 8 }, lines);
   }
   // Things down the page: a name with its note under it, and what to know about each at the right edge.
   function List({ items }) {
-    return col({ w: "full" }, items.map(entry).flatMap((it, i) => {
+    return col(column(), items.map(entry).flatMap((it, i) => {
       const aside = it.value && it.value.length * 8 <= wide() * 0.42;
       const said = (more) => text(it.value, { size: 14, weight: "medium", tabular: true, color: toned(it.tone) || "text", ...more });
       return [
@@ -131,7 +135,7 @@ function runeControls(ui, stella) {
     const room = (wide() - 12 * (n - 1)) / n;
     const across = n <= 4 && names.every((name, i) => name.length * 7.2 + 14 <= room && shown(all[i]).length * 12 + (own ? 0 : 36) <= room);
     const swatch = (i, more) => box({ w: 8, h: 8, radius: 2, fill: hue(i), ...more });
-    return col({ w: "full", gap: across ? 10 : 6 }, [
+    return col({ ...column(), gap: across ? 10 : 6 }, [
       row({ w: "full", h: 12, gap: 2 }, names.flatMap((name, i) => all[i] > 0 ? [box({ key: name, grow: all[i] / total, w: 0, minW: 3, h: 12, radius: 3, fill: hue(i) })] : [])),
       across ? row({ w: "full", gap: 12 }, names.map((name, i) => col({ key: name, grow: 1, w: 0, minW: 0 }, [
         row({ gap: 6, align: "center" }, [swatch(i), small(name, { noWrap: true })]),
@@ -155,12 +159,12 @@ function runeControls(ui, stella) {
     const bar = (name, h) => box({ grow: of(data[name]), w: 0, minW: data[name] > 0 ? 3 : 0, h, radius: 3, fill: hue(name) });
     const said = Math.ceil(Math.max(0, ...all.map((n) => shown(n).length)) * 8);
     const figure = (name, more) => text(shown(data[name]), { ...more, size: 14, weight: mark === name || mark == null ? "medium" : "regular", noWrap: true, tabular: true });
-    if (label <= Math.min(132, wide() * 0.34)) return col({ w: "full", gap: 10 }, names.map((name) => row({ key: name, w: "full", gap: 10, align: "center" }, [
+    if (label <= Math.min(132, wide() * 0.34)) return col({ ...column(), gap: 10 }, names.map((name) => row({ key: name, w: "full", gap: 10, align: "center" }, [
       text(name, { w: Math.ceil(label), size: 14, noWrap: true }),
       ...(share ? [row({ grow: 1, w: 0, h: 10, radius: 3, clip: true, fill: track() }, [bar(name, 10), box({ grow: 1 - of(data[name]), w: 0 })]), figure(name, { minW: said, textAlign: "end" })]
         : [row({ grow: 1, w: 0, gap: 8, align: "center" }, [bar(name, 12), figure(name), box({ grow: 1 - of(data[name]), w: 0 })])]),
     ])));
-    return col({ w: "full", gap: 13 }, names.map((name) => col({ key: name, w: "full", gap: 6 }, [
+    return col({ ...column(), gap: 13 }, names.map((name) => col({ key: name, w: "full", gap: 6 }, [
       row({ w: "full", gap: 12, align: "end" }, [text(name, { size: 14, grow: 1, w: 0, minW: 0 }), figure(name)]),
       row({ w: "full", h: 8, radius: 3, clip: true, fill: track() }, [bar(name, 8), box({ grow: 1 - of(data[name]), w: 0 })]),
     ])));
@@ -237,9 +241,212 @@ function runeControls(ui, stella) {
     ])));
   }  // A comparison that looks right with only rows: the first row is the header (or pass head), figures line up on the
   // right, long words wrap, and columns take the width their words need at any size down to a phone bubble.
+  // A picture. She writes ordinary SVG; drawn-parts.ts turns its tags into ui.Svg and ui.Svg.g so any app can run them.
+  // Here: how big it is, where it can be pressed or dragged, and, where the app can't paint SVG, the shapes in kidsOf colour.
+  const num = (v, or = 0) => { const n = parseFloat(v); return n === n ? n : or; };
+  const kidsOf = (c, out = []) => { if (Array.isArray(c)) c.forEach((k) => kidsOf(k, out)); else if (c != null && typeof c !== "boolean") out.push(c); return out; };
+  // [a, b, c, d, e, f], as in SVG's matrix().
+  const matrix = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+  const on = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  function moved(m, said) {
+    for (const [, name, args] of String(said || "").matchAll(/(\w+)\s*\(([^)]*)\)/g)) {
+      const [a = 0, b, c = 0, d, e, f] = (args.match(/-?[\d.]+(?:e-?\d+)?/g) || []).map(Number), r = a * Math.PI / 180;
+      if (name === "translate") m = matrix(m, [1, 0, 0, 1, a, b || 0]);
+      else if (name === "scale") m = matrix(m, [a, 0, 0, b ?? a, 0, 0]);
+      else if (name === "rotate") m = matrix(matrix(matrix(m, [1, 0, 0, 1, b || 0, c]), [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0]), [1, 0, 0, 1, -(b || 0), -c]);
+      else if (name === "matrix") m = matrix(m, [a, b, c, d, e, f]);
+      else if (name === "skewX") m = matrix(m, [1, 0, Math.tan(r), 1, 0, 0]);
+      else if (name === "skewY") m = matrix(m, [1, Math.tan(r), 0, 1, 0, 0]);
+    }
+    return m;
+  }
+  // Path data as absolute commands of points, moved by m: [["M", x, y], ["C", x1, y1, x2, y2, x, y], …].
+  const TAKES = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 };
+  function points(d, m) {
+    const out = [], size = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1, turn = Math.atan2(m[1], m[0]) * 180 / Math.PI;
+    let x = 0, y = 0, sx = 0, sy = 0;
+    for (const [, letter, rest] of String(d || "").matchAll(/([a-zA-Z])([^a-zA-Z]*(?:e-?\d+[^a-zA-Z]*)*)/g)) {
+      const up = letter.toUpperCase(), n = TAKES[up], rel = letter !== up;
+      if (n === undefined) continue;
+      // An arc's two flags may run into the number after them.
+      const v = (up === "A" ? rest.replace(/^|\s+|,/g, " ").replace(/((?:\s*-?[\d.]+){3})\s*([01])\s*([01])\s*(-?[\d.]+)\s*(-?[\d.]+)/g, "$1 $2 $3 $4 $5 ") : rest).match(/-?(?:\d*\.\d+|\d+)(?:e-?\d+)?/g)?.map(Number) || [];
+      if (up === "Z") { out.push(["Z"]); x = sx; y = sy; continue; }
+      for (let i = 0; i + n <= v.length; i += n) {
+        const a = v.slice(i, i + n), px = rel ? x : 0, py = rel ? y : 0;
+        if (up === "H" || up === "V") { if (up === "H") x = a[0] + px; else y = a[0] + py; out.push(["L", ...on(m, x, y)]); continue; }
+        if (up === "A") { x = a[5] + px; y = a[6] + py; out.push(["A", a[0] * size, a[1] * size, a[2] + turn, a[3], m[0] * m[3] < m[1] * m[2] ? 1 - a[4] : a[4], ...on(m, x, y)]); continue; }
+        const to = [];
+        for (let k = 0; k < n; k += 2) to.push(...on(m, a[k] + px, a[k + 1] + py));
+        x = a[n - 2] + px; y = a[n - 1] + py;
+        if (up === "M" && !i) { sx = x; sy = y; }
+        out.push([up === "M" && i ? "L" : up, ...to]);
+      }
+    }
+    return out;
+  }
+  const ROUND = 0.5523;
+  function outline(name, a) {
+    const x = num(a.x), y = num(a.y), w = num(a.width), h = num(a.height), cx = num(a.cx), cy = num(a.cy);
+    if (name === "path") return a.d;
+    if (name === "line") return "M" + num(a.x1) + " " + num(a.y1) + "L" + num(a.x2) + " " + num(a.y2);
+    if (name === "polyline" || name === "polygon") return "M" + String(a.points || "").trim() + (name === "polygon" ? "Z" : "");
+    if (name === "rect") {
+      const r = Math.min(num(a.rx ?? a.ry), w / 2, h / 2);
+      return r > 0 ? "M" + (x + r) + " " + y + "h" + (w - 2 * r) + "a" + [r, r, 0, 0, 1, r, r] + "v" + (h - 2 * r) + "a" + [r, r, 0, 0, 1, -r, r] + "h" + (2 * r - w) + "a" + [r, r, 0, 0, 1, -r, -r] + "v" + (2 * r - h) + "a" + [r, r, 0, 0, 1, r, -r] + "Z"
+        : "M" + x + " " + y + "h" + w + "v" + h + "h" + -w + "Z";
+    }
+    if (name === "circle" || name === "ellipse") {
+      const rx = num(a.r ?? a.rx), ry = num(a.r ?? a.ry), kx = rx * ROUND, ky = ry * ROUND;
+      return rx > 0 && ry > 0 ? "M" + (cx - rx) + " " + cy + "C" + [cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry, cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy, cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry, cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy] + "Z" : "";
+    }
+    return "";
+  }
+  const ASIDE = /^(defs|clipPath|mask|filter|pattern|symbol|marker|title|desc|style|.*Gradient)$/;
+  const PASSED = ["fill", "stroke", "strokeWidth", "fontSize", "fontWeight", "textAnchor", "fillOpacity", "strokeOpacity"];
+  const attr = (a, name) => a[name] ?? a[name.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())];
+  const saidIn = (node) => node.c.map((k) => typeof k === "object" ? saidIn(k) : k).join("");
+  // Every shape and line of words with where it stands: see(node, matrix, the paint it inherits, its box).
+  function visit(node, m, given, see) {
+    if (!node || typeof node !== "object" || !node.svg || ASIDE.test(node.svg)) return null;
+    const a = node.a, has = { ...given, opacity: (given.opacity ?? 1) * num(attr(a, "opacity"), 1) };
+    for (const k of PASSED) if (attr(a, k) != null) has[k] = attr(a, k);
+    const at = moved(m, a.transform);
+    let b = null;
+    const grow = (x, y, p = 0) => { b = b ? [Math.min(b[0], x - p), Math.min(b[1], y - p), Math.max(b[2], x + p), Math.max(b[3], y + p)] : [x - p, y - p, x + p, y + p]; };
+    if (node.svg === "text") {
+      const size = num(has.fontSize, 13), long = saidIn(node).length * size * 0.54, x = num(a.x ?? node.c[0]?.a?.x) + num(a.dx), y = num(a.y ?? node.c[0]?.a?.y) + num(a.dy);
+      const from = has.textAnchor === "middle" ? x - long / 2 : has.textAnchor === "end" ? x - long : x;
+      for (const [px, py] of [[from, y - size * 0.8], [from + long, y - size * 0.8], [from, y + size * 0.25], [from + long, y + size * 0.25]]) grow(...on(at, px, py));
+    } else for (const [name, ...v] of points(outline(node.svg, a), at)) {
+      if (name === "A") grow(v[5], v[6]);
+      else for (let i = 0; i < v.length; i += 2) grow(v[i], v[i + 1]);
+    }
+    if (b) see(node, at, has, b);
+    else for (const k of node.c) { const inner = visit(k, at, has, see); if (inner) { grow(inner[0], inner[1]); grow(inner[2], inner[3]); } }
+    return b;
+  }
+  const svgPart = (name) => ({ children, style, ...a } = {}) => ({ svg: name, a: { ...a, ...style }, c: kidsOf(children) });
+  const UNIT = [1, 0, 0, 1, 0, 0];
+  function Svg(p) {
+    const { children, viewBox, onDrag, onPress, onClick, style, label, ...rest } = p;
+    const given = typeof viewBox === "string" ? viewBox.trim().split(/[\s,]+/).map(Number) : viewBox || [0, 0, num(rest.width, 320), num(rest.height, 200)];
+    let [x0, y0, w, h] = given;
+    if (!(w > 0 && h > 0)) throw new Error('svg needs a viewBox, like "0 0 340 220"');
+    const root = { svg: "g", a: { ...rest, x: undefined, y: undefined, ...style }, c: kidsOf(children) }, drags = [], presses = [];
+    // Shares of the picture ("100%") as plain figures.
+    (function whole(node) {
+      if (!node || !node.a || /^(filter|mask|pattern|.*Gradient)$/.test(node.svg)) return;
+      for (const [names, size] of [[["x", "width", "cx", "x1", "x2", "rx"], w], [["y", "height", "cy", "y1", "y2", "ry"], h], [["r"], Math.min(w, h)]])
+        for (const name of names) if (/^-?[\d.]+%$/.test(node.a[name])) node.a[name] = num(node.a[name]) / 100 * size;
+      node.c.forEach(whole);
+    })(root);
+    // Words that run a little past the edge get the room rather than a cut.
+    let [l, t, r, b] = [x0, y0, x0 + w, y0 + h];
+    // Colours that cover the whole picture make it a scene, which gets the corners of a card and keeps its edges.
+    const corners = [[l, t], [r, t], [l, b], [r, b]].map((at) => [at, false]);
+    visit(root, UNIT, {}, (node, m, has, at) => {
+      if (/^(text|line|polyline)$/.test(node.svg) || has.fill === "none" || has.opacity * num(has.fillOpacity, 1) < 0.6) return;
+      for (const c of corners) if (at[0] <= c[0][0] + 1 && at[2] >= c[0][0] - 1 && at[1] <= c[0][1] + 1 && at[3] >= c[0][1] - 1) c[1] = true;
+    });
+    const scene = corners.every((c) => c[1]);
+    if (!scene) visit(root, UNIT, {}, (node, m, has, at) => { if (node.svg === "text" || (has.opacity > 0.1 && at[2] - at[0] < w && at[3] - at[1] < h)) { l = Math.min(l, at[0] - 2); t = Math.min(t, at[1] - 1); r = Math.max(r, at[2] + 2); b = Math.max(b, at[3] + 2); } });
+    l = Math.max(l, x0 - w * 0.4); t = Math.max(t, y0 - h * 0.4); r = Math.min(r, x0 + w * 1.4); b = Math.min(b, y0 + h * 1.4);
+    const asked = typeof rest.width === "number" || /^\d+(px)?$/.test(rest.width || "") ? num(rest.width) : 0;
+    // As wide as the column, unless that makes it tower over the words around it.
+    const natural = (asked && asked !== w ? asked : w < 200 ? 280 : Math.max(w * 1.2, Math.min(w * 1.65, 460 * w / h))) * (r - l) / w;
+    [x0, y0, w, h] = [l, t, r - l, b - t];
+    const W = Math.round(Math.min(wide(), Math.max(24, natural))), k = W / w, H = Math.round(h * k);
+    // Presses and drags anywhere in the picture, as boxes over it.
+    const reach = (node, m) => {
+      if (!node || typeof node !== "object" || !node.svg) return;
+      const { a } = node, press = a.onPress || a.onClick;
+      if (a.onDrag) drags.push(a.onDrag);
+      if (press) { const at = visit(node, m, {}, () => {}); if (at) presses.push([press, at, String(a.label ?? a["aria-label"] ?? "")]); }
+      const inner = moved(m, a.transform);
+      for (const kid of node.c) reach(kid, inner);
+    };
+    reach(root, UNIT);
+    const drag = onDrag || drags[0], press = onPress || onClick;
+    const inside = (v, from, size) => Math.min(from + size, Math.max(from, v));
+    const least = 12 / k;
+    return box({ w: W, h: H, ...(scene ? { radius: 14, clip: true } : {}), ...(label ? { label } : {}), ...(press ? { onPress: press } : {}),
+      ...(drag ? { cursor: "grab", onDrag: (e) => drag({ ...e, x: inside(x0 + e.fx * w, x0, w), y: inside(y0 + e.fy * h, y0, h) }) } : {}) }, [
+      ...(ui.picture ? [ui.picture({ w: W, h: H, viewBox: [x0, y0, w, h], least, art: bare(root) })] : flatPicture(root, [x0, y0, w, h], W, H, k, least)),
+      ...presses.map(([fn, at, said], i) => {
+        const pw = Math.max(36, (at[2] - at[0]) * k), ph = Math.max(36, (at[3] - at[1]) * k);
+        return box({ key: "press" + i, w: pw, h: ph, radius: 10, role: "button", label: said || "Option " + (i + 1), onPress: fn, pin: { left: ((at[0] + at[2]) / 2 - x0) * k - pw / 2, top: ((at[1] + at[3]) / 2 - y0) * k - ph / 2 } });
+      }),
+    ]);
+  }
+  for (const name of ["g", "path", "circle", "ellipse", "line", "rect", "polygon", "polyline", "text", "tspan", "textPath", "defs", "linearGradient", "radialGradient", "stop", "clipPath", "mask", "use", "symbol", "pattern", "marker", "title", "desc", "filter", "feGaussianBlur", "feOffset", "feBlend", "feFlood", "feComposite", "feMerge", "feMergeNode", "feColorMatrix", "feDropShadow", "feTurbulence", "feDisplacementMap"]) Svg[name] = svgPart(name);
+  // Plain data for the app: no functions, no nested Rune.
+  const bare = (node) => typeof node !== "object" ? String(node) : { svg: node.svg, a: Object.fromEntries(Object.entries(node.a).filter(([, v]) => typeof v === "string" || typeof v === "number")), c: node.c.filter((k) => typeof k !== "object" || k.svg).map(bare) };
+  const HUES = { white: "#ffffff", black: "#111111", red: "#e35d61", orange: "#e2a43f", yellow: "#f2c94c", gold: "#e0b040", green: "#3aa374", blue: "#4878db", navy: "#1f3a6e", purple: "#8d6bd6", pink: "#e58fb5", brown: "#8a5a3c", silver: "#c4c8d0" };
+  function flatPicture(root, [x0, y0], W, H, k, least) {
+    const byId = {}, paths = [], words = [];
+    (function find(node) { if (node && node.a) { if (node.a.id) byId[node.a.id] = node; node.c.forEach(find); } })(root);
+    const two = (n) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, "0");
+    const paint = (said, share, words) => {
+      let v = String(said ?? (words ? "currentColor" : "#808080")).trim();
+      const from = /^url\(["']?#([^"')]+)/.exec(v);
+      if (from) { const stops = byId[from[1]]?.c.filter((s) => s.svg === "stop") || []; const mid = stops[Math.floor(stops.length / 2)]; v = String(mid ? attr(mid.a, "stopColor") : "#9aa3b2"); share *= num(mid && attr(mid.a, "stopOpacity"), 1); }
+      if (v === "none" || v === "transparent" || share < 0.02) return null;
+      if (v === "currentColor" || v === "text") v = dark() ? "#f1f1f4" : "#1c1d22";
+      const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+))?/.exec(v);
+      if (rgb) { v = "#" + two(+rgb[1]) + two(+rgb[2]) + two(+rgb[3]); share *= rgb[4] ? +rgb[4] : 1; }
+      v = HUES[v] || v;
+      if (/^#[\da-f]{3}$/i.test(v)) v = "#" + v.slice(1).replace(/./g, "$&$&");
+      if (/^#[\da-f]{8}$/i.test(v)) { share *= parseInt(v.slice(7), 16) / 255; v = v.slice(0, 7); }
+      return (/^#[\da-f]{6}$/i.test(v) ? v : "#8d93a1") + (share < 0.995 ? two(share * 255) : "");
+    };
+    visit(root, [k, 0, 0, k, -x0 * k, -y0 * k], {}, (node, m, has, at) => {
+      if (node.svg === "text") {
+        const size = Math.max(12, num(has.fontSize, 13) * k), mid = has.textAnchor === "middle", end = has.textAnchor === "end";
+        words.push(text(saidIn(node), { key: "said" + words.length, size, lineHeight: Math.round(size * 1.25), color: paint(has.fill, 1, true) || "text", weight: num(has.fontWeight, has.fontWeight === "bold" ? 700 : 400) >= 600 ? "semibold" : "regular", noWrap: true,
+          pin: { left: mid ? (at[0] + at[2]) / 2 - 150 : end ? at[2] - 300 : at[0], top: at[1] - size * 0.1 }, ...(mid || end ? { w: 300, textAlign: mid ? "center" : "end" } : {}) }));
+        return;
+      }
+      const d = points(outline(node.svg, node.a), m).map(([name, ...v]) => name + v.map((n) => Math.round(n * 100) / 100).join(" ")).join("");
+      const fill = /^(line|polyline)$/.test(node.svg) && has.fill == null ? null : paint(has.fill, has.opacity * num(has.fillOpacity, 1)), stroke = has.stroke ? paint(has.stroke, has.opacity * num(has.strokeOpacity, 1)) : null;
+      if (d && (fill || stroke) && paths.length < 128) paths.push({ d, ...(fill ? { fill } : {}), ...(stroke ? { stroke, strokeWidth: Math.max(0.5, num(has.strokeWidth, 1) * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]))) } : {}) });
+    });
+    return [...(paths.length ? [ui.vector({ w: W, h: H, paths })] : []), ...words];
+  }
+  function Stepper({ label, value, onChange, min = 0, max = 999, step = 1, prefix = "", suffix = "" }) {
+    const go = (by) => () => onChange(Math.min(max, Math.max(min, Number((value + by).toFixed(8)))));
+    const end = (name, by, off) => box({ w: 36, h: 36, radius: 18, center: true, fill: surface(), borderWidth: 1, border: "separator", role: "button", label: (by > 0 ? "More " : "Fewer ") + (label || ""), pressScale: 0.94, ...(off ? { opacity: 0.4 } : { onPress: go(by) }) }, [icon({ name, size: 16 })]);
+    return row({ ...column(), align: "center", gap: 10 }, [
+      text(label || "", { grow: 1, minW: 0, w: 0, weight: "medium" }),
+      end("minus", -step, value <= min),
+      text(prefix + value + suffix, { minW: 34, textAlign: "center", weight: "semibold", size: 18, tabular: true }),
+      end("plus", step, value >= max),
+    ]);
+  }
+  // Moves what it holds: children is a function of how far round it is, 0 to 1. Runs only once pressed, a minute at most.
+  const plays = {};
+  function Play({ id, seconds = 3, loop = true, label = "Play", children }) {
+    const it = plays[id || label] ??= { at: 0, timer: 0 }, draw = kidsOf(children).find((c) => typeof c === "function");
+    const stop = () => { stella.clearInterval(it.timer); it.timer = 0; };
+    const start = () => {
+      const from = Date.now() - (it.at >= 1 ? 0 : it.at) * seconds * 1000, until = Date.now() + 60000;
+      it.timer = stella.setInterval(() => {
+        const gone = (Date.now() - from) / (seconds * 1000);
+        it.at = loop ? gone % 1 : Math.min(1, gone);
+        if ((!loop && gone >= 1) || Date.now() > until) stop();
+      }, 40);
+    };
+    return col({ w: "full", gap: 12 }, [
+      draw(it.at),
+      row({ w: "full" }, [row({ align: "center", gap: 8, radius: 20, px: 16, h: 40, fill: accent(), role: "button", label: it.timer ? "Pause" : label, pressScale: 0.97, onPress: () => it.timer ? stop() : start() }, [
+        icon({ name: it.timer ? "pause" : "play", size: 16, color: dark() ? "#101723" : "#ffffff" }), text(it.timer ? "Pause" : label, { size: 15, weight: "medium", color: dark() ? "#101723" : "#ffffff" }),
+      ])]),
+    ]);
+  }
   function Table({ head, rows, total }) {
-    const body = head ? rows : rows.slice(1);
-    const top = (head || rows[0] || []).map(cell);
+    // A first row of amounts ("bread flour", "525 g") is already the first of the things, not a heading.
+    const started = !head && rows[0] && rows[0].length > 1 && rows[0].every((c, i) => i ? FIGURE.test(cell(c)) && /\d/.test(cell(c)) && /[^\d\s]/.test(cell(c)) : cell(c));
+    const body = head || started ? rows : rows.slice(1);
+    const top = (head || (started ? [] : rows[0]) || []).map(cell);
     const lines = body.map((r) => r.map(cell));
     const n = Math.max(top.length, ...lines.map((r) => r.length));
     const number = (s) => FIGURE.test(s);
@@ -263,14 +470,15 @@ function runeControls(ui, stella) {
         textAlign: c.end ? "end" : "start", weight: last ? "semibold" : head ? "regular" : i === 0 ? "medium" : "regular",
         color: head ? "text-secondary" : "text" })));
     const rule = (key) => box({ key, w: "full", h: 1, fill: "separator" });
-    return col({ w: "full" }, [
+    return col(n > 3 ? { w: "full" } : column(), [
       ...(top.some(Boolean) ? [line(top, "head", true, false)] : []),
-      ...lines.flatMap((r, i) => [rule("rule" + i), line(r, "row" + i, false, Boolean(total) && i === lines.length - 1)]),
+      ...lines.flatMap((r, i) => [...(i || !started ? [rule("rule" + i)] : []), line(r, "row" + i, false, Boolean(total) && i === lines.length - 1)]),
     ]);
   }
   // A figure on its own: $1.50, −$98 to −$102, 895–1,188 tok/s, 3h 10m, 12%, or a dash for none.
   const FIGURE = /^(|[-–—]|[−–\-+~≈<>]*\s?[$€£¥]?\d[\d.,:]*(\s?([-–−]|to)\s?[−\-]?[$€£¥]?\d[\d.,:]*)?\s?([%×x+]|[a-zA-Z/°]{1,5}(\/[a-z]{1,3})?)?(\s?\d+\s?[a-z]{1,3})?)$/;
   function cell(value) {
     return value == null ? "" : value === true ? "yes" : value === false ? "no" : String(value);
-  }  return { value, Choices, Slider, Checklist, Cards, List, Split, Bars, Pie, Line, Flow, Table };
+  }
+  return { value, Choices, Slider, Stepper, Play, Svg, Checklist, Cards, List, Split, Bars, Pie, Line, Flow, Table };
 }
