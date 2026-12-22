@@ -121,8 +121,8 @@ pub fn ensure(ctx: &mut crate::Ctx) -> Option<PathBuf> {
         None => log!("install: {}using Stella's git {GIT_VERSION}", if cfg!(target_os = "linux") { "no git on PATH; " } else { "" }),
     }
     crate::setup::step("git");
-    ctx.ui.progress("Getting things ready…", 0.02, 0.10);
-    match install(&ctx.paths) {
+    let mut watch = ctx.ui.downloading("Getting things ready…", 0.02, 0.10);
+    match install(&ctx.paths, &mut watch) {
         Ok(bin) => {
             log!("install: git ready: {}", series(&bin).map(|x| x.1).unwrap_or_default());
             Some(bin)
@@ -202,7 +202,7 @@ fn place(paths: &Paths, staged: &Path) -> Result<PathBuf, String> {
 }
 
 #[cfg(not(windows))]
-fn install(paths: &Paths) -> Result<PathBuf, String> {
+fn install(paths: &Paths, watch: crate::install::Watch) -> Result<PathBuf, String> {
     let k = key();
     let asset = GIT_ASSETS.iter().find(|a| a.key == k).ok_or_else(|| format!("Stella has no git for {k}."))?;
     let url = format!("{}{}", crate::config::get().releases_url, asset.url);
@@ -210,7 +210,7 @@ fn install(paths: &Paths) -> Result<PathBuf, String> {
     let archive = paths.runtimes().join(format!("git-{GIT_VERSION}.tar.gz"));
     let staged = staging(paths);
     log!("install: downloading git {GIT_VERSION} from {url}");
-    crate::install::download_verified(&url, &archive, asset.sha256)?;
+    crate::install::download_watched(&url, &archive, asset.sha256, watch)?;
     util::remove_tree(&staged);
     fs::create_dir_all(&staged).map_err(|e| e.to_string())?;
     // The system tar keeps the runtime's symlinks and modes exactly.
@@ -236,7 +236,7 @@ fn install(paths: &Paths) -> Result<PathBuf, String> {
 }
 
 #[cfg(windows)]
-fn install(paths: &Paths) -> Result<PathBuf, String> {
+fn install(paths: &Paths, watch: crate::install::Watch) -> Result<PathBuf, String> {
     use std::os::windows::process::CommandExt;
     let k = key();
     fs::create_dir_all(paths.runtimes()).map_err(|e| e.to_string())?;
@@ -254,7 +254,7 @@ fn install(paths: &Paths) -> Result<PathBuf, String> {
         let asset = GIT_ARCHIVES.iter().find(|a| a.key == k).ok_or("no archive for this machine")?;
         let archive = paths.runtimes().join(format!("PortableGit-{GIT_VERSION}.tar.zst"));
         let started = util::monotonic();
-        crate::install::download_verified(asset.url, &archive, asset.sha256)?;
+        crate::install::download_watched(asset.url, &archive, asset.sha256, &mut *watch)?;
         fs::create_dir_all(&staged).map_err(|e| e.to_string())?;
         let tar = PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into())).join("System32\\tar.exe");
         let input = fs::File::open(&archive).map_err(|e| e.to_string())?;
@@ -293,7 +293,7 @@ fn install(paths: &Paths) -> Result<PathBuf, String> {
         let asset = GIT_ASSETS.iter().find(|a| a.key == k).ok_or("no PortableGit for this machine")?;
         log!("install: downloading PortableGit {GIT_VERSION} from {}", asset.url);
         let exe = paths.runtimes().join(format!("PortableGit-{GIT_VERSION}.7z.exe"));
-        crate::install::download_verified(asset.url, &exe, asset.sha256)?;
+        crate::install::download_watched(asset.url, &exe, asset.sha256, watch)?;
         // The 7-Zip self-extractor takes -o"<dir>" with the quote inside the switch.
         let mut cmd = Command::new(&exe);
         cmd.raw_arg(format!("-y -o\"{}\"", staged.display())).current_dir(paths.runtimes());

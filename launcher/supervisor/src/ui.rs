@@ -24,6 +24,8 @@ pub enum Answer {
     Quit,
 }
 
+pub const RETRYING: &str = "Connection lost. Trying again…";
+
 pub struct Ui {
     pub lui: *mut Lui,
     pub shown: bool,
@@ -84,6 +86,17 @@ impl Ui {
     pub fn progress(&self, status: &str, from: f64, to: f64) {
         self.set(LUI_STARTING, status, "", "", (from, to), &[], false, false);
         self.show(false);
+    }
+    /// Hears a download whose size isn't known: `status` while bytes arrive, and that it is trying again between tries.
+    pub fn downloading<'a>(&'a self, status: &'a str, from: f64, to: f64) -> impl FnMut(u64, bool) + 'a {
+        self.progress(status, from, to);
+        let mut lost = false;
+        move |_, retrying| {
+            if retrying != lost {
+                lost = retrying;
+                self.progress(if lost { RETRYING } else { status }, from, to);
+            }
+        }
     }
     pub fn running(&mut self) {
         self.set(LUI_RUNNING, "", "", "", (1.0, 1.0), &[], false, false);

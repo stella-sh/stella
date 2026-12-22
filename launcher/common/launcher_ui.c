@@ -523,7 +523,8 @@ static int wrap_lines(const LuiPainter *p, const LuiTextStyle *s, const char *te
             }
             break;
         }
-        if (fit_end <= line_start) {
+        /* An empty line fits as it is: breaking it would eat the newline and the letter after it. */
+        if (fit_end <= line_start && text[line_start] != '\n') {
             int word_end = line_start;
             while (word_end < len && text[word_end] != ' ' && text[word_end] != '\n') word_end++;
             if (break_words) {

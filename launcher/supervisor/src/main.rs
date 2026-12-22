@@ -140,7 +140,7 @@ fn current_slots(ctx: &mut Ctx) -> Result<Slots, String> {
     install::stage_release_watched(ctx, &p, &mut |got, retrying| {
         let part = if p.archive_bytes > 0 { (got as f64 / p.archive_bytes as f64).min(1.0) } else { 0.0 };
         let at = 0.02 + 0.36 * part;
-        ui.progress(if retrying { "Connection lost. Trying again…" } else { "Downloading Stella…" }, at, at);
+        ui.progress(if retrying { ui::RETRYING } else { "Downloading Stella…" }, at, at);
     })?;
     let s = write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit))?;
     record_floor(ctx, &p);
@@ -231,17 +231,22 @@ fn prepare_launch(ctx: &mut Ctx, s: &Slots) -> Result<Launch, String> {
         install::link_release(&dir)?;
     }
     setup::step("bun");
-    if setup::active(setup::Stage::Install) {
-        ctx.ui.progress("Downloading Stella…", 0.38, 0.60);
-    }
-    let bun = install::ensure_bun(ctx, &dir)?;
+    let bun = if setup::active(setup::Stage::Install) {
+        install::ensure_bun(ctx, &dir, &mut ctx.ui.downloading("Downloading Stella…", 0.38, 0.60))?
+    } else {
+        install::ensure_bun(ctx, &dir, &mut |_, _| {})?
+    };
     // The checkout slot changes under Stella's own updates; published release slots arrive installed.
     if s.active_path == "app" {
         setup::step("packages");
         packages::prepare_checkout(ctx, &dir, &bun)?;
     }
     setup::step("engine");
-    let (engine, engine_version) = install::ensure_engine(ctx, &dir)?;
+    let (engine, engine_version) = if setup::active(setup::Stage::Install) {
+        install::ensure_engine(ctx, &dir, &mut ctx.ui.downloading("Downloading Stella…", 0.60, 0.80))?
+    } else {
+        install::ensure_engine(ctx, &dir, &mut |_, _| {})?
+    };
     Ok(Launch { dir, rel: s.active_path.clone(), commit: s.active.clone(), engine, engine_version, bun })
 }
 
@@ -527,7 +532,7 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
 
 /// The window has room for two lines; the error itself is under Details.
 fn download_interrupted(ctx: &mut Ctx, e: String) -> ui::Answer {
-    ctx.ui.install_failed("The download was interrupted", "Check your internet connection, then try again. The download will carry on.", &[e])
+    ctx.ui.install_failed("The download was interrupted", "Check your internet connection, then try again. The download will carry on.", &[install::connection_error(&e).to_string()])
 }
 
 fn launcher_run(ctx: &mut Ctx) -> i32 {
