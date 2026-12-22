@@ -6920,6 +6920,8 @@
       "stoppingAHelper": "กำลังหยุดตัวช่วย",
       "lookingAtStella": "กำลังดูหน้าจอ Stella",
       "waitingForYou": "กำลังรอคุณ",
+      "askingAQuestion": "กำลังถามคำถาม",
+      "askingForDetails": "กำลังขอข้อมูล",
       "fillingInASavedValue": "กำลังกรอกค่าที่บันทึกไว้",
       "movingToAnotherComputer": "กำลังย้ายไปคอมพิวเตอร์เครื่องอื่น",
       "findingATool": "กำลังหาเครื่องมือ",

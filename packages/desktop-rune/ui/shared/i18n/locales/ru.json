@@ -7196,6 +7196,8 @@
       "stoppingAHelper": "Останавливает помощника",
       "lookingAtStella": "Смотрит на Stella",
       "waitingForYou": "Ждёт вас",
+      "askingAQuestion": "Задаёт вопрос",
+      "askingForDetails": "Запрашивает данные",
       "fillingInASavedValue": "Подставляет сохранённое значение",
       "movingToAnotherComputer": "Переходит на другой компьютер",
       "findingATool": "Ищет инструмент",

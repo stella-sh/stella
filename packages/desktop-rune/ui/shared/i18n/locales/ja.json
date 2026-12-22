@@ -6920,6 +6920,8 @@
       "stoppingAHelper": "ヘルパーを停止中",
       "lookingAtStella": "Stella の画面を見ています",
       "waitingForYou": "あなたを待っています",
+      "askingAQuestion": "質問しています",
+      "askingForDetails": "詳細を確認しています",
       "fillingInASavedValue": "保存済みの値を入力中",
       "movingToAnotherComputer": "別のコンピュータへ移動中",
       "findingATool": "ツールを探しています",

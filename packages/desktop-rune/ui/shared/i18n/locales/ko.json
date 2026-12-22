@@ -6920,6 +6920,8 @@
       "stoppingAHelper": "도우미 중지 중",
       "lookingAtStella": "Stella 화면 보는 중",
       "waitingForYou": "답변 기다리는 중",
+      "askingAQuestion": "질문하는 중",
+      "askingForDetails": "필요한 정보를 묻는 중",
       "fillingInASavedValue": "저장된 값 입력 중",
       "movingToAnotherComputer": "다른 컴퓨터로 이동 중",
       "findingATool": "도구 찾는 중",
