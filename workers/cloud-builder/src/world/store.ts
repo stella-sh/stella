@@ -340,7 +340,11 @@ const CHANGES_SINCE_COALESCE_LIMIT = 1_000;
 const TAR_OUTPUT_COALESCE_BYTES = 64 * 1024;
 const TAR_BLOB_PREFETCH_MAX_COUNT = 64;
 const TAR_BLOB_PREFETCH_MAX_BYTES = 2 * 1024 * 1024;
-const WORLD_BLOB_PIN_TTL_MS = 10 * 60_000;
+/**
+ * How long an uploaded file is kept before the save that lists it commits. It must outlast a slow save and its retries:
+ * a file dropped earlier is asked for again, so a save longer than this never ends.
+ */
+const WORLD_BLOB_PIN_TTL_MS = 6 * 60 * 60_000;
 const GC_ALARM_DELAY_MS = 1_000;
 
 const splitUstarPath = (
