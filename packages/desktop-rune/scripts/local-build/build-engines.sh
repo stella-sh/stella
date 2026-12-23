@@ -135,6 +135,11 @@ for p in "${platforms[@]}"; do
   STELLA_ANGLE_CACHE="$cache/angle" "$bun" "$engine/webgl/angle/fetch.mjs" "$cache/angle/$angle" "$angle" >/dev/null
 done
 
+# mbx queues compilers by memory, across the containers (they share its store): the last crate takes up to 7.5 GB per
+# platform, so four of them need about 30 GB. Less and they wait for each other; what others use now is left alone.
+available="$(awk '/MemAvailable/ { print int($2 / 1048576) - 6 }' /proc/meminfo)"
+build_memory="${MBX_SCHEDULER_MEMORY:-$((available > 40 ? 40 : available < 12 ? 12 : available))GiB}"
+
 # --- the containers ---------------------------------------------------------
 # Paths inside are GitHub's own. Rust and C++ record source paths in what they build, so this keeps this machine's
 # (and its user's name) out of the binaries, and the output comparable with GitHub's.
@@ -157,7 +162,7 @@ in_container() { # <platform> <step>
     -e CARGO_TARGET_DIR="$gh/packages/desktop-rune/engine/target" \
     -e STELLA_HERMES_CACHE="$home/$arch/hermes" -e STELLA_ANGLE_CACHE="$home/$arch/angle" \
     -e MBX_CACHE_DIR=/home/runner/work/_temp/mbx-store -e MBX_CACHE_LINKS=1 -e MBX_EAGER_INCREMENTAL=0 -e MBX_SHARED_INCREMENTAL=0 \
-    -e MBX_GC_MAX_TOTAL_SIZE="${MBX_GC_MAX_TOTAL_SIZE:-40GiB}" -e MBX_SCHEDULER_MEMORY="${MBX_SCHEDULER_MEMORY:-$((24 / ${#platforms[@]}))GiB}" \
+    -e MBX_GC_MAX_TOTAL_SIZE="${MBX_GC_MAX_TOTAL_SIZE:-40GiB}" -e MBX_SCHEDULER_MEMORY="$build_memory" \
     "$image" /bin/bash "${@:3}" /opt/in-container.sh
 }
 
