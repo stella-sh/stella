@@ -3781,6 +3781,8 @@
       "description": "Szinkronizálja a csevegéseket az eszközök között. Kikapcsolva ezen a gépen maradnak.",
       "endVoice": "Fejezd be a hangbeszélgetést a beszélgetéstárolás módosításához.",
       "error": "Nem sikerült módosítani a beszélgetéstárolást. Próbáld újra.",
+      "joinsAtSignIn": "Amikor bejelentkezel, ez a csevegés bekerül a fiókodba.",
+      "staysAfterSignIn": "Kikapcsolva a csevegéseid ezen a gépen maradnak, bejelentkezés után is.",
       "title": "Beszélgetési előzmények mentése a felhőbe"
     },
     "compactModelList": {

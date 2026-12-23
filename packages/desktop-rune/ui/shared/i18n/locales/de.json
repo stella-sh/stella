@@ -3781,6 +3781,8 @@
       "description": "Synchronisiert Chats geräteübergreifend. Aus bleiben sie auf diesem Computer.",
       "endVoice": "Beende dein Sprachgespräch, um den Chatspeicher zu ändern.",
       "error": "Der Chatspeicher konnte nicht geändert werden. Versuch es erneut.",
+      "joinsAtSignIn": "Wenn du dich anmeldest, wird dieser Chat deinem Konto hinzugefügt.",
+      "staysAfterSignIn": "Aus bleiben deine Chats auf diesem Computer, auch nach der Anmeldung.",
       "title": "Chatverlauf in der Cloud speichern"
     },
     "compactModelList": {

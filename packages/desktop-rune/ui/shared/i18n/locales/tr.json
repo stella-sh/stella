@@ -3781,6 +3781,8 @@
       "description": "Sohbetleri cihazlar arasında eşitle. Kapalıyken bu bilgisayarda kalır.",
       "endVoice": "Sohbet depolamasını değiştirmek için sesli görüşmenizi sonlandırın.",
       "error": "Sohbet depolaması değiştirilemedi. Tekrar deneyin.",
+      "joinsAtSignIn": "Oturum açtığında bu sohbet hesabına eklenir.",
+      "staysAfterSignIn": "Kapalıyken sohbetlerin, oturum açtıktan sonra da bu bilgisayarda kalır.",
       "title": "Sohbet geçmişini bulutta sakla"
     },
     "compactModelList": {

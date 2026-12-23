@@ -3781,6 +3781,8 @@
       "description": "Synkroniser chatter på tvers av enheter. Av holder dem på denne datamaskinen.",
       "endVoice": "Avslutt samtalen med stemme for å endre lagring av samtaler.",
       "error": "Kunne ikke endre lagring av samtaler. Prøv igjen.",
+      "joinsAtSignIn": "Når du logger på, legges denne chatten til i kontoen din.",
+      "staysAfterSignIn": "Av holder chattene dine på denne datamaskinen, også etter at du logger på.",
       "title": "Lagre samtalehistorikk i skyen"
     },
     "compactModelList": {

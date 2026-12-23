@@ -42,6 +42,7 @@ import {
   type PiChatAgentsResult,
   type PiChatEvent,
   type PiChatEventsPayload,
+  type PiChatImportLocalResult,
   type PiChatPlacedResult,
   type PiChatSend,
   type PiChatSendStatus,
@@ -490,14 +491,27 @@ desktopSendOutbox.setDeliver(async (entry) => {
   return holderOf(result);
 });
 
-/** How many messages were copied; null when the chat belongs to another server and stays here. */
-export const importLocalPiChat = async (conversationId: string, fromConversationId: string): Promise<number | null> => {
+const IMPORT_ANSWER_CHECK_MS = 1_000;
+
+/** Copies the chat, then the reply it was still writing. "kept" when it belongs to another server and stays here, null
+ * when `wanted` ended first. */
+export const importLocalPiChat = async (
+  conversationId: string,
+  fromConversationId: string,
+  wanted: () => boolean,
+): Promise<number | "kept" | null> => {
   const chat = api();
   if (!chat) throw new Error(PI_RUNTIME_UNAVAILABLE);
-  const result = (await chat.request({ op: "importLocal", conversationId, fromConversationId })) as
-    | { imported?: number; kept?: true }
-    | undefined;
-  return result?.kept ? null : (result?.imported ?? 0);
+  while (wanted()) {
+    const result = (await chat.request({ op: "importLocal", conversationId, fromConversationId })) as
+      | Partial<PiChatImportLocalResult>
+      | undefined;
+    if (!wanted()) return null;
+    if (result?.kept) return "kept";
+    if (!result?.answering) return result?.imported ?? 0;
+    await new Promise((resolve) => setTimeout(resolve, IMPORT_ANSWER_CHECK_MS));
+  }
+  return null;
 };
 
 export const seedPiChatWelcome = async (conversationId: string): Promise<boolean | null> => {

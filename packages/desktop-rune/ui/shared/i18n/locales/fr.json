@@ -3795,6 +3795,8 @@
       "description": "Synchronise les chats entre appareils. Désactivé, ils restent sur cet ordinateur.",
       "endVoice": "Terminez votre conversation vocale pour modifier le stockage des conversations.",
       "error": "Impossible de modifier le stockage des conversations. Réessayez.",
+      "joinsAtSignIn": "Quand vous vous connecterez, cette conversation sera ajoutée à votre compte.",
+      "staysAfterSignIn": "Désactivé, vos chats restent sur cet ordinateur, même après la connexion.",
       "title": "Enregistrer l'historique des conversations dans le cloud"
     },
     "compactModelList": {

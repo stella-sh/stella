@@ -3760,6 +3760,8 @@
       "description": "Sinkronkan chat antar perangkat. Jika nonaktif, chat tetap di komputer ini.",
       "endVoice": "Akhiri percakapan suara untuk mengubah penyimpanan obrolan.",
       "error": "Tidak dapat mengubah penyimpanan obrolan. Coba lagi.",
+      "joinsAtSignIn": "Saat kamu masuk, chat ini ditambahkan ke akunmu.",
+      "staysAfterSignIn": "Jika nonaktif, chat tetap di komputer ini, juga setelah kamu masuk.",
       "title": "Simpan riwayat obrolan di cloud"
     },
     "compactModelList": {

@@ -3,11 +3,14 @@ import { SettingsTabHeader } from "../AiryControls";
 import { lazy, Suspense, useState } from "react";
 import { useUiState } from "@/context/ui-state";
 import {
+  chooseChatStorage,
   useChatStorageMode,
-  setChatStorageMode,
+  useSignedOutLocalMode,
 } from "@/features/chat/services/chat-storage-preference";
 import { useCloudMemoryPreference } from "@/features/cloud/use-cloud-memory-preference";
 import { useLocalMemoryPreference } from "@/features/cloud/use-local-memory-preference";
+import { useAuthBootstrapState } from "@/global/auth/BackendAuthProvider";
+import { useSelfHostedServer } from "@/platform/backend/server-discovery";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
 import { CloudAccountCards } from "../../global/cloud/CloudAccountCards";
@@ -42,6 +45,9 @@ const NativeLockedComputerUseCard = lazy(() =>
 export function PrivacyTab() {
   const t = useT();
   const storageMode = useChatStorageMode();
+  const joinsAtSignIn = useSignedOutLocalMode();
+  const selfHosted = useSelfHostedServer();
+  const chatSignedOut = useAuthBootstrapState().status === "signed_out";
   const { state: uiState } = useUiState();
   const [storageError, setStorageError] = useState<string | null>(null);
   const [savingStorage, setSavingStorage] = useState(false);
@@ -57,7 +63,14 @@ export function PrivacyTab() {
     <SettingsTabContent>
       <SettingsTabHeader titleKey="settings.tabs.privacy" />
       {platformCapabilities.nativeSettings ? (
-        <SettingsToggleCard titleKey="settings.chatStorage.title" description={t("settings.chatStorage.description")} checked={storageMode === "cloud"} disabled={savingStorage || uiState.isVoiceRtcActive} error={
+        <SettingsToggleCard titleKey="settings.chatStorage.title" description={t(
+            // On an own server the open chat may be one from elsewhere, which signing in doesn't add.
+            !chatSignedOut || (selfHosted && joinsAtSignIn)
+              ? "settings.chatStorage.description"
+              : joinsAtSignIn
+                ? "settings.chatStorage.joinsAtSignIn"
+                : "settings.chatStorage.staysAfterSignIn",
+          )} checked={storageMode === "cloud" || joinsAtSignIn} disabled={savingStorage || uiState.isVoiceRtcActive} error={
             storageError ??
             (uiState.isVoiceRtcActive
               ? t("settings.chatStorage.endVoice")
@@ -65,7 +78,7 @@ export function PrivacyTab() {
           } onChange={(enabled) => {
             setSavingStorage(true);
             setStorageError(null);
-            void setChatStorageMode(enabled ? "cloud" : "local")
+            void chooseChatStorage(enabled ? "cloud" : "local", chatSignedOut)
               .catch(() => setStorageError(t("settings.chatStorage.error")))
               .finally(() => setSavingStorage(false));
           }} />

@@ -3791,6 +3791,8 @@
       "description": "Sincroniza los chats entre dispositivos. Desactivado, se quedan en este ordenador.",
       "endVoice": "Termina la conversación de voz para cambiar el almacenamiento de chats.",
       "error": "No se pudo cambiar el almacenamiento de chats. Inténtalo de nuevo.",
+      "joinsAtSignIn": "Cuando inicies sesión, este chat se añadirá a tu cuenta.",
+      "staysAfterSignIn": "Desactivado, tus chats se quedan en este ordenador, también al iniciar sesión.",
       "title": "Guardar el historial de chats en la nube"
     },
     "compactModelList": {

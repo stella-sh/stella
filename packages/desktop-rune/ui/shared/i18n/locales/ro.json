@@ -3802,6 +3802,8 @@
       "description": "Sincronizează conversațiile între dispozitive. Dezactivat, rămân pe acest computer.",
       "endVoice": "Încheie conversația vocală pentru a schimba stocarea conversațiilor.",
       "error": "Nu s-a putut schimba stocarea conversațiilor. Încearcă din nou.",
+      "joinsAtSignIn": "Când te conectezi, conversația aceasta se adaugă în contul tău.",
+      "staysAfterSignIn": "Dezactivat, conversațiile rămân pe acest computer, și după conectare.",
       "title": "Salvează istoricul conversațiilor în cloud"
     },
     "compactModelList": {

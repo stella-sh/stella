@@ -3781,6 +3781,8 @@
       "description": "Synkroniser chats på tværs af enheder. Fra holder dem på denne computer.",
       "endVoice": "Afslut stemmesamtalen for at ændre chatlagringen.",
       "error": "Chatlagringen kunne ikke ændres. Prøv igen.",
+      "joinsAtSignIn": "Når du logger ind, føjes denne chat til din konto.",
+      "staysAfterSignIn": "Fra holder dine chats på denne computer, også når du er logget ind.",
       "title": "Gem chathistorik i skyen"
     },
     "compactModelList": {

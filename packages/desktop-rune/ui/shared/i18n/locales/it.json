@@ -3791,6 +3791,8 @@
       "description": "Sincronizza le chat tra dispositivi. Se disattivato, restano su questo computer.",
       "endVoice": "Termina la conversazione vocale per cambiare l'archiviazione delle chat.",
       "error": "Impossibile cambiare l'archiviazione delle chat. Riprova.",
+      "joinsAtSignIn": "Quando accedi, questa chat viene aggiunta al tuo account.",
+      "staysAfterSignIn": "Se disattivato, le chat restano su questo computer, anche dopo l'accesso.",
       "title": "Salva la cronologia delle chat nel cloud"
     },
     "compactModelList": {

@@ -457,7 +457,7 @@ export class RuntimeHostAdapter {
         return this.host.on("local-chat-updated", listener);
     }
     async piChat(request) {
-        if (this.localChatServers?.keepsHere(request)) return { imported: 0, kept: true };
+        if (this.localChatServers?.keepsHere(request)) return { imported: 0, answering: false, kept: true };
         return await this.host.piChat(request);
     }
     prewarmRuntime() {

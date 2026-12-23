@@ -3791,6 +3791,8 @@
       "description": "Sincroniza conversas entre dispositivos. Desativado, elas ficam neste computador.",
       "endVoice": "Encerre a conversa por voz para alterar o armazenamento das conversas.",
       "error": "Não foi possível alterar o armazenamento das conversas. Tente de novo.",
+      "joinsAtSignIn": "Quando você entrar, esta conversa será adicionada à sua conta.",
+      "staysAfterSignIn": "Desativado, suas conversas ficam neste computador, mesmo depois de entrar.",
       "title": "Salvar o histórico de conversas na nuvem"
     },
     "compactModelList": {

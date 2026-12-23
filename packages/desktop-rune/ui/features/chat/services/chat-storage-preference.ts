@@ -99,6 +99,22 @@ export const isMemorySyncHeld = () =>
 export const useMemorySyncHeld = () =>
   useSyncExternalStore(subscribe, isMemorySyncHeld, () => false);
 
+export const chooseChatStorage = async (mode: "cloud" | "local", signedOut: boolean) => {
+  const keptFromAccount = uiState.getItem(MEMORY_KEPT_LOCAL_KEY) === "1";
+  if (mode === "local" && isSignedOutLocalMode()) {
+    await settleSignedOutLocalMode("local");
+    clearLocalChatSync();
+    return;
+  }
+  if (mode === "cloud" && getChatStorageMode() === "local" && (signedOut || keptFromAccount)) {
+    uiState.setItem(SIGNED_OUT_KEY, "1");
+    uiState.removeItem(MEMORY_KEPT_LOCAL_KEY);
+    window.dispatchEvent(new Event(EVENT));
+    return;
+  }
+  await setChatStorageMode(mode);
+};
+
 const SYNC_PENDING_KEY = "stella:chat-storage-sync-pending";
 export const pendingLocalChatSync = () => uiState.getItem(SYNC_PENDING_KEY);
 export const markLocalChatSync = (localConversationId: string) => {

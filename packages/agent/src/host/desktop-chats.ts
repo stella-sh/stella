@@ -531,6 +531,16 @@ const LocaleDoc = defineDoc<{ locale?: string }>({
   checkpointWhen: boundedReplay,
 });
 
+const AccountCopyDoc = defineDoc<{ to?: string; ends: number[] }>({
+  kind: "stella.account-copy",
+  version: 1,
+  scope: "conversation",
+  history: "latest",
+  fork: "initial",
+  initial: () => ({ ends: [] }),
+  checkpointWhen: boundedReplay,
+});
+
 const fileName = (conversationId: string): string => {
   const safe = conversationId.replace(/[^A-Za-z0-9_.-]/g, "_");
   if (!safe || safe.startsWith(".")) throw new Error(`Invalid conversation id: ${conversationId}`);
@@ -3312,23 +3322,48 @@ export function desktopChats(options: DesktopChatsOptions) {
     return records;
   };
 
-  const appendHistory = async (journal: DesktopJournal, appendIdPrefix: string, records: Array<{ role: "user" | "assistant"; payloadJson: string }>) => {
-    let batch: typeof records = [];
+  type HistoryRecord = { role: "user" | "assistant"; payloadJson: string };
+
+  const batchEnds = (records: readonly HistoryRecord[], from: number): number[] => {
+    const ends: number[] = [];
+    let start = from;
     let bytes = 0;
-    let index = 0;
-    const flush = async () => {
-      if (batch.length === 0) return;
-      await journal.appendHistory!({ appendId: `${appendIdPrefix}:${index}`, records: batch });
-      index += 1;
-      batch = [];
-      bytes = 0;
-    };
-    for (const record of records) {
-      if (batch.length >= IMPORT_BATCH_ROWS || bytes + record.payloadJson.length > IMPORT_BATCH_BYTES) await flush();
-      batch.push(record);
-      bytes += record.payloadJson.length;
+    for (let at = from; at < records.length; at += 1) {
+      const size = records[at]!.payloadJson.length;
+      if (at > start && (at - start >= IMPORT_BATCH_ROWS || bytes + size > IMPORT_BATCH_BYTES)) {
+        ends.push(at);
+        start = at;
+        bytes = 0;
+      }
+      bytes += size;
     }
-    await flush();
+    if (start < records.length) ends.push(records.length);
+    return ends;
+  };
+
+  const appendHistory = async (
+    journal: DesktopJournal,
+    appendIdPrefix: string,
+    records: readonly HistoryRecord[],
+    ends = batchEnds(records, 0),
+  ) => {
+    for (const [index, end] of ends.entries()) {
+      await journal.appendHistory!({ appendId: `${appendIdPrefix}:${index}`, records: records.slice(ends[index - 1] ?? 0, end) });
+    }
+  };
+
+  const copyToAccount = async (journal: DesktopJournal, conversationId: string, fromConversationId: string, chat: Chat): Promise<number> => {
+    const records = await historyRecords(chat);
+    // An append id is refused with other records, so a copy that goes on repeats the batches it already sent as they were.
+    const ends = await chat.harness.commit(async (tx) => {
+      const copy = await tx.doc(AccountCopyDoc, chat.root.id);
+      const sent = copy.to === conversationId ? copy.ends : [];
+      copy.to = conversationId;
+      copy.ends = [...sent, ...batchEnds(records, sent.at(-1) ?? 0)];
+      return copy.ends.slice();
+    }, context);
+    await appendHistory(journal, `import:${fromConversationId}`, records, ends);
+    return records.length;
   };
 
   const importLocal = async (conversationId: string, fromConversationId: string): Promise<PiChatImportLocalResult> => {
@@ -3337,9 +3372,12 @@ export function desktopChats(options: DesktopChatsOptions) {
     }
     const journal = options.journal?.(conversationId);
     if (!journal?.appendHistory) throw new Error("Sign in to sync this chat.");
-    const records = await historyRecords(await open(fromConversationId));
-    await appendHistory(journal, `import:${fromConversationId}`, records);
-    return { imported: records.length };
+    const chat = await open(fromConversationId);
+    const answering = (await chat.harness.snapshot(LiveDoc, chat.root.id, context))?.run !== undefined;
+    const copied = await chat.harness.snapshot(AccountCopyDoc, chat.root.id, context);
+    const sent = copied?.to === conversationId ? copied.ends.at(-1) : undefined;
+    if (answering && sent !== undefined) return { imported: sent, answering };
+    return { imported: await copyToAccount(journal, conversationId, fromConversationId, chat), answering };
   };
 
   const welcome = async (conversationId: string, rawGuide?: unknown): Promise<PiChatWelcomeResult> => {

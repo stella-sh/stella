@@ -59,6 +59,10 @@
       "writes": 1,
       "reads": 1
     },
+    "stella.account-copy": {
+      "writes": 1,
+      "reads": 1
+    },
     "stella.agent": {
       "writes": 1,
       "reads": 1
