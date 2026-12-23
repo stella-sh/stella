@@ -80,7 +80,7 @@ typedef struct {
     const char *title;
     const char *version;
     double progress, progress_to;
-    int offer_recovery;
+    int offer_recovery; // 0: Try again alone. 1: undo or repair. 2: Try again, undo below. 3: both side by side.
     int can_repair;
     int has_known_good;
     const char *const *output;

@@ -39,6 +39,19 @@ fn now() -> f64 {
     crate::util::monotonic()
 }
 
+/// Which buttons a failure shows (LuiState.offer_recovery).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Offer {
+    /// Try again alone: there is nothing to go back to.
+    TryAgain = 0,
+    /// Undo last change (or Reinstall): this version doesn't work.
+    Undo = 1,
+    /// Try again, with Undo last change below it: a start that ran out of time may well work the next time.
+    TryAgainFirst = 2,
+    /// Both side by side: trying again hasn't helped so far.
+    Either = 3,
+}
+
 impl Ui {
     pub fn new() -> Ui {
         let platform = if cfg!(windows) { LUI_WINDOWS } else if cfg!(target_os = "macos") { LUI_MACOS } else { LUI_LINUX };
@@ -53,7 +66,7 @@ impl Ui {
         }
         Ui { lui, shown: false, available }
     }
-    fn set(&self, phase: c_int, status: &str, reason: &str, title: &str, progress: (f64, f64), output: &[String], known_good: bool, recovery: bool) {
+    fn set(&self, phase: c_int, status: &str, reason: &str, title: &str, progress: (f64, f64), output: &[String], known_good: bool, recovery: Offer) {
         if !self.available {
             return;
         }
@@ -84,7 +97,7 @@ impl Ui {
         crate::platform::window::invalidate();
     }
     pub fn progress(&self, status: &str, from: f64, to: f64) {
-        self.set(LUI_STARTING, status, "", "", (from, to), &[], false, false);
+        self.set(LUI_STARTING, status, "", "", (from, to), &[], false, Offer::TryAgain);
         self.show(false);
     }
     /// Hears a download whose size isn't known: `status` while bytes arrive, and that it is trying again between tries.
@@ -99,7 +112,7 @@ impl Ui {
         }
     }
     pub fn running(&mut self) {
-        self.set(LUI_RUNNING, "", "", "", (1.0, 1.0), &[], false, false);
+        self.set(LUI_RUNNING, "", "", "", (1.0, 1.0), &[], false, Offer::TryAgain);
         self.hide();
     }
     pub fn show(&self, focus: bool) {
@@ -116,14 +129,14 @@ impl Ui {
         SHUTDOWN.swap(false, Ordering::SeqCst)
     }
     /// The failure window: Start again, go back, reinstall, or shut down.
-    pub fn fail(&mut self, title: &str, reason: &str, output: &[String], known_good: bool) -> Answer {
-        self.fail_with(title, reason, output, known_good, true)
+    pub fn fail(&mut self, title: &str, reason: &str, output: &[String], known_good: bool, offer: Offer) -> Answer {
+        self.fail_with(title, reason, output, known_good, offer)
     }
     /// A first install that failed: there is nothing to go back to or repair, so its button is Try again.
     pub fn install_failed(&mut self, title: &str, reason: &str, output: &[String]) -> Answer {
-        self.fail_with(title, reason, output, false, false)
+        self.fail_with(title, reason, output, false, Offer::TryAgain)
     }
-    fn fail_with(&mut self, title: &str, reason: &str, output: &[String], known_good: bool, recovery: bool) -> Answer {
+    fn fail_with(&mut self, title: &str, reason: &str, output: &[String], known_good: bool, recovery: Offer) -> Answer {
         if !self.available {
             return Answer::Quit;
         }

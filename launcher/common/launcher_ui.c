@@ -1155,7 +1155,13 @@ static void paint_home(Lui *ui, const LuiPainter *p, float alpha, float dx, int 
             float gap = 16, w1 = 0, w2, x;
             status_line(ui, p, y, *ui->title ? ui->title : "Stella couldn\xE2\x80\x99t start", NULL, LUI_FONT_TEXT_600,
                         ui->pal.fg, pa);
-            pill(ui, p, T_RETRY, control, PILL_PRIMARY, label, 13.5f, 1, pa, on, R_NONE, now);
+            if (ui->offer_recovery == 3) {
+                Rect half = rect(control.x + control.w / 2 - 156, control.y, 150, control.h);
+                pill(ui, p, T_RETRY, half, PILL_GHOST, label, 13.5f, 1, pa, on, R_NONE, now);
+                half.x += 162;
+                pill(ui, p, T_RECOVER, half, PILL_GHOST, undo_label(ui), 13.5f, 1, pa, on, R_NONE, now);
+            } else
+                pill(ui, p, T_RETRY, control, PILL_PRIMARY, label, 13.5f, 1, pa, on, R_NONE, now);
             if (show_recover) w1 = measure(p, &ls, undo_label(ui), (int)strlen(undo_label(ui)));
             w2 = measure(p, &ls, "Details", 7);
             x = (WF - (w1 + (show_recover ? gap : 0) + w2)) / 2 + dx;
