@@ -1,5 +1,5 @@
-//! Ends the runtime a relaunch kept, the way a quit of Stella does. It breaks away from Stella's job and Windows has no
-//! signal for it, so it is asked over the pipe the app itself uses (packages/runtime/worker/transport.ts, runtime-auth.ts).
+//! Ends the runtime a relaunch kept, the way a quit of Stella does. Windows has no signal for it, so it is asked over
+//! the pipe the app itself uses (packages/runtime/worker/transport.ts, runtime-auth.ts).
 use super::*;
 use base64::Engine;
 use sha2::{Digest, Sha256};
@@ -126,6 +126,8 @@ fn ask(mut pipe: File, key: &[u8], hash: &str, pid: u32, app: &str, data: &Path,
     let _ = tell.send(Said::Proven);
     let proof = mac(key, &["stella-runtime-client-v1", &nonce, &theirs]);
     send(&mut pipe, serde_json::json!({"method": "internal.worker.authenticate", "params": {"clientProof": proof}}))?;
+    // It serves the folder it was started from, which it names: a release's, not always the app folder.
+    let app = them["runtimeDir"].as_str().unwrap_or(app);
     let me = serde_json::json!({"clientName": "stella-launcher", "stellaAppDir": app, "stellaDataDirPath": data, "stellaWorkspacePath": data.join("workspace")});
     call(&mut pipe, &mut lines, "runtime.attach", serde_json::json!({"initializeParams": me, "expectedRootHash": hash}))?;
     // Answered once running work is saved, unless it closes first; it closes when this end has gone.
