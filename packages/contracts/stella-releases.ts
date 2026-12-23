@@ -217,6 +217,124 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-23",
+    at: "2026-12-23T15:02:53.185Z",
+    release: 131,
+    title: "Updates on restricted networks",
+    summary: "If your network blocks Stella’s download address, updates and voice models now come from a second one.",
+    tags: ["Improvements", "Fixes"],
+    translations: {
+      ar: {
+        title: "التحديثات على الشبكات المقيّدة",
+        summary: "إذا كانت شبكتك تحظر عنوان التنزيل الخاص بـ Stella، فإن التحديثات ونماذج الصوت تأتي الآن من عنوان ثانٍ.",
+      },
+      cs: {
+        title: "Aktualizace v omezených sítích",
+        summary: "Když vaše síť blokuje adresu, ze které Stella stahuje, aktualizace a hlasové modely teď přijdou z druhé adresy.",
+      },
+      da: {
+        title: "Opdateringer på begrænsede netværk",
+        summary: "Hvis dit netværk blokerer Stellas downloadadresse, kommer opdateringer og stemmemodeller nu fra en anden adresse.",
+      },
+      de: {
+        title: "Updates in eingeschränkten Netzwerken",
+        summary: "Wenn dein Netzwerk die Download-Adresse von Stella blockiert, kommen Updates und Sprachmodelle jetzt von einer zweiten Adresse.",
+      },
+      el: {
+        title: "Ενημερώσεις σε περιορισμένα δίκτυα",
+        summary: "Αν το δίκτυό σας αποκλείει τη διεύθυνση λήψεων του Stella, οι ενημερώσεις και τα μοντέλα φωνής έρχονται πλέον από μια δεύτερη διεύθυνση.",
+      },
+      es: {
+        title: "Actualizaciones en redes restringidas",
+        summary: "Si tu red bloquea la dirección de descarga de Stella, las actualizaciones y los modelos de voz ahora llegan desde una segunda dirección.",
+      },
+      fi: {
+        title: "Päivitykset rajoitetuissa verkoissa",
+        summary: "Jos verkkosi estää Stellan latausosoitteen, päivitykset ja puhemallit haetaan nyt toisesta osoitteesta.",
+      },
+      fr: {
+        title: "Mises à jour sur les réseaux restreints",
+        summary: "Si votre réseau bloque l’adresse de téléchargement de Stella, les mises à jour et les modèles vocaux proviennent désormais d’une seconde adresse.",
+      },
+      he: {
+        title: "עדכונים ברשתות מוגבלות",
+        summary: "אם הרשת שלך חוסמת את כתובת ההורדות של Stella, עדכונים ומודלים קוליים מגיעים עכשיו מכתובת שנייה.",
+      },
+      hi: {
+        title: "प्रतिबंधित नेटवर्क पर अपडेट",
+        summary: "अगर आपका नेटवर्क Stella के डाउनलोड पते को रोकता है, तो अपडेट और वॉइस मॉडल अब दूसरे पते से आते हैं।",
+      },
+      hu: {
+        title: "Frissítések korlátozott hálózatokon",
+        summary: "Ha a hálózatod letiltja a Stella letöltési címét, a frissítések és a hangmodellek mostantól egy második címről érkeznek.",
+      },
+      id: {
+        title: "Pembaruan di jaringan terbatas",
+        summary: "Jika jaringan Anda memblokir alamat unduhan Stella, pembaruan dan model suara kini diambil dari alamat kedua.",
+      },
+      it: {
+        title: "Aggiornamenti sulle reti con restrizioni",
+        summary: "Se la tua rete blocca l’indirizzo di download di Stella, gli aggiornamenti e i modelli vocali ora arrivano da un secondo indirizzo.",
+      },
+      ja: {
+        title: "制限のあるネットワークでもアップデート",
+        summary: "お使いのネットワークが Stella のダウンロード用アドレスをブロックしている場合、アップデートと音声モデルを別のアドレスから取得するようになりました。",
+      },
+      ko: {
+        title: "제한된 네트워크에서도 업데이트",
+        summary: "네트워크에서 Stella의 다운로드 주소를 차단하면 이제 업데이트와 음성 모델을 두 번째 주소에서 받습니다.",
+      },
+      nb: {
+        title: "Oppdateringer på begrensede nettverk",
+        summary: "Hvis nettverket ditt blokkerer Stellas nedlastingsadresse, kommer oppdateringer og stemmemodeller nå fra en annen adresse.",
+      },
+      nl: {
+        title: "Updates op beperkte netwerken",
+        summary: "Als je netwerk het downloadadres van Stella blokkeert, komen updates en spraakmodellen nu van een tweede adres.",
+      },
+      pl: {
+        title: "Aktualizacje w sieciach z ograniczeniami",
+        summary: "Jeśli Twoja sieć blokuje adres pobierania Stelli, aktualizacje i modele głosowe są teraz pobierane z drugiego adresu.",
+      },
+      pt: {
+        title: "Atualizações em redes restritas",
+        summary: "Se a sua rede bloqueia o endereço de download do Stella, as atualizações e os modelos de voz agora vêm de um segundo endereço.",
+      },
+      ro: {
+        title: "Actualizări pe rețele restricționate",
+        summary: "Dacă rețeaua ta blochează adresa de descărcare a Stellei, actualizările și modelele vocale vin acum de la o a doua adresă.",
+      },
+      ru: {
+        title: "Обновления в сетях с ограничениями",
+        summary: "Если ваша сеть блокирует адрес загрузки Stella, обновления и голосовые модели теперь приходят со второго адреса.",
+      },
+      sv: {
+        title: "Uppdateringar i begränsade nätverk",
+        summary: "Om ditt nätverk blockerar Stellas nedladdningsadress hämtas uppdateringar och röstmodeller nu från en andra adress.",
+      },
+      th: {
+        title: "อัปเดตบนเครือข่ายที่มีข้อจำกัด",
+        summary: "หากเครือข่ายของคุณบล็อกที่อยู่ดาวน์โหลดของ Stella ตอนนี้อัปเดตและโมเดลเสียงจะมาจากที่อยู่ที่สอง",
+      },
+      tr: {
+        title: "Kısıtlı ağlarda güncellemeler",
+        summary: "Ağınız Stella’nın indirme adresini engelliyorsa güncellemeler ve ses modelleri artık ikinci bir adresten geliyor.",
+      },
+      vi: {
+        title: "Cập nhật trên các mạng bị hạn chế",
+        summary: "Nếu mạng của bạn chặn địa chỉ tải xuống của Stella, các bản cập nhật và mô hình giọng nói giờ sẽ được tải từ địa chỉ thứ hai.",
+      },
+      "zh-Hans": {
+        title: "受限网络上的更新",
+        summary: "如果你的网络屏蔽了 Stella 的下载地址，更新和语音模型现在会从第二个地址获取。",
+      },
+      "zh-Hant": {
+        title: "受限網路上的更新",
+        summary: "如果你的網路封鎖了 Stella 的下載位址，更新和語音模型現在會從第二個位址取得。",
+      },
+    },
+  },
+  {
+    date: "2026-12-23",
     at: "2026-12-23T13:50:37.842Z",
     release: 130,
     title: "A clear message when an update doesn’t start",
