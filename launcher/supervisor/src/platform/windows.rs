@@ -1909,6 +1909,9 @@ pub fn ask_running_launcher(paths: &crate::paths::Paths, links: &[String]) -> Op
     let mut asked = false;
     let mut ask_at = 0.0;
     let mut waits = false;
+    // The links that window has, and until when one it didn't take is sent again.
+    let mut sent: (HWND, usize) = (std::ptr::null_mut(), 0);
+    let mut links_until = None;
     loop {
         if being_uninstalled(paths) {
             // The installed copy goes with it. Any other was downloaded to install Stella, and does so after that.
@@ -1920,19 +1923,39 @@ pub fn ask_running_launcher(paths: &crate::paths::Paths, links: &[String]) -> Op
                 log!("launcher: Stella is being uninstalled; installing it after that");
             }
             asked = false;
+            sent.1 = 0;
             until = crate::util::monotonic() + 10.0;
             crate::util::sleep_ms(100);
             continue;
         }
         let w = if asked || crate::util::monotonic() < ask_at { std::ptr::null_mut() } else { find_launcher_window(&paths.root) };
+        if !w.is_null() && w != sent.0 {
+            sent = (w, 0);
+            links_until = None;
+        }
         if !w.is_null() {
-            for l in links {
+            while let Some(l) = links.get(sent.1) {
                 let text: Vec<u16> = OsStr::new(l).encode_wide().collect();
                 let data = COPYDATASTRUCT { dwData: OPEN_URL_COPYDATA, cbData: (text.len() * 2) as u32, lpData: text.as_ptr() as *mut c_void };
                 let mut taken = 0usize;
                 if unsafe { SendMessageTimeoutW(w, WM_COPYDATA, 0, &data as *const _ as LPARAM, SMTO_ABORTIFHUNG, 5000, &mut taken) } == 0 || taken == 0 {
-                    log!("launcher: the running launcher didn't take the stella:// link");
+                    break;
                 }
+                sent.1 += 1;
+            }
+        }
+        // A link it didn't take: it may be exiting, and then this launch gets the lock and starts Stella with the links.
+        let again = !w.is_null() && sent.1 < links.len() && {
+            let end = *links_until.get_or_insert_with(|| {
+                log!("launcher: the running launcher didn't take the stella:// link; trying again");
+                crate::util::monotonic() + 5.0
+            });
+            until = until.max(end + 5.0);
+            crate::util::monotonic() < end
+        };
+        if !w.is_null() && !again {
+            if sent.1 < links.len() {
+                log!("launcher: the running launcher didn't take the stella:// link");
             }
             let mut answer = 0usize;
             let answered = unsafe {
@@ -1945,6 +1968,7 @@ pub fn ask_running_launcher(paths: &crate::paths::Paths, links: &[String]) -> Op
             }
             if answered && answer == REOPEN_REFUSED {
                 // It is going: this launch waits until it has gone, or another launcher took its place.
+                sent.1 = 0;
                 ask_at = crate::util::monotonic() + 1.0;
                 until = until.max(crate::util::monotonic() + crate::reopen::GONE_SECONDS);
             }

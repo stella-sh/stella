@@ -834,7 +834,8 @@ mod imp {
                     return 0;
                 }
                 let mut q = OPENED_LINKS.lock().unwrap();
-                if q.len() < 16 {
+                // Sent again when the answer came too late: once is enough.
+                if q.len() < 16 && !q.contains(&url) {
                     q.push(url);
                 }
                 1
