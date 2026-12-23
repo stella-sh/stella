@@ -31,8 +31,8 @@ const UNDRAWN_MS = 10_000;
 /** An open fence that stops growing for this long isn't streaming any more: the reply ended inside it. */
 const STALLED_MS = 15_000;
 const NOTE = look(fontSize.sm, 400, { lh: 1.45 });
-/** An inline view loads nothing from outside its own tree (@stella/views/call-policy). */
-const SEALED = { sealed: true } as const;
+/** An inline view loads nothing from outside its own tree (@stella/views/call-policy) and stands at its full height. */
+const IN_TEXT = { sealed: true, flowing: true } as const;
 
 const HTML_MIN_H = 24;
 const UNCAPPED_H = 100_000;
@@ -90,7 +90,7 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   const shownRef = useRef(shown);
   shownRef.current = shown;
   // Measure the waiting bubble while the VM starts. Rune needs positive room to
-  // run at all; its viewport height is the cap, not the height it draws into it.
+  // run at all; its viewport height is only what it is told, not the height it draws at.
   const rune = isRuneViewSource(source);
   // In the chat that is the bubble's width, known before it is laid out and whatever the bubble then hugs, so the first
   // frame is already fitted to it. Anywhere else it is measured.
@@ -210,7 +210,7 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   return (
     <col id={scope} w="full" py={4} gap={6} onHover={onHover} onSize={onDrawn} {...keys}>
       <SurfaceScope fill={assistantBubbleSurface(tk)}>
-        <ViewRoot tree={fitted} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} maxHeight={maxHeight} bodyText={bodyText} mode={SEALED} openDrive={openDrive} />
+        <ViewRoot tree={fitted} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bodyText={bodyText} mode={IN_TEXT} openDrive={openDrive} />
       </SurfaceScope>
       {viewStopped(snapshot) ? <InlineViewNote text={t("app.apps.viewStopped")} onRetry={restart} scope={scope} /> : null}
     </col>

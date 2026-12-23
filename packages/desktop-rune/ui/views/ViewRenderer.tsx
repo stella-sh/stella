@@ -12,6 +12,7 @@ import { Button, Checkbox, DISABLED_OPACITY, Dialog, DialogBody, DialogCloseButt
 import { parseColor } from "@stella/theme";
 import { font, fontSize, hex, layer, look, mix, OffSurface, radius as radii, useTokens, type TextLook, type Tokens, fixed } from "../theme";
 import type { Cursor } from "../rune";
+import { ownDrag } from "./own-drag";
 import { ViewCanvas, type BindCanvas, type SubscribeCanvas } from "./ViewCanvas";
 import { ViewChart, ViewSparkline } from "./ViewChart";
 import { PortableRuneNode } from "./PortableRuneNode";
@@ -37,7 +38,8 @@ const TYPED: ViewDispatchOptions = { gesture: false };
  * - `still`: a picture of the view (a chat card's thumbnail). Nothing in it takes the keyboard, focus
  *   or the window: no Modal, no autofocus, no autoplay, no zoom.
  */
-export type ViewRenderMode = { sealed?: boolean; still?: boolean };
+/** `flowing`: part of a reply's text, as tall as what it draws; the chat scrolls, not the view. */
+export type ViewRenderMode = { sealed?: boolean; still?: boolean; flowing?: boolean };
 /** Opens a Drive file a view links to (`stella://drive/<path>`); only the owner's own surfaces give one. */
 export type OpenViewDrive = (drivePath: string) => void;
 type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas; bindCanvas?: BindCanvas; viewportWidth: number; sealed: boolean; still: boolean; openLink: (href: string) => void; driveLinks: boolean; mediaOwner?: object };
@@ -463,7 +465,7 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
           {...(doublePress ? { onDoublePress: () => doublePress() } : {})}
           {...(longPress ? { onContextMenu: () => longPress() } : {})}
           {...(hover ? { onHover: (inside: boolean) => hover(inside) } : {})}
-          {...(drag ? { onDrag: (d: unknown) => drag(d) } : {})}
+          {...(drag ? ownDrag(drag) : {})}
           {...(hoverBg ? { hoverFill: hoverBg } : press ? { hoverFill: mix(t.c.foreground, 5, "transparent") } : {})}
           {...(pressBg ? { pressFill: pressBg } : press ? { pressFill: mix(t.c.foreground, 9, "transparent") } : {})}
           {...(p.disabled ? { opacity: 0.5 } : {})}
@@ -888,7 +890,7 @@ function ViewSlider({ id, p, t, onChange }: { id: string; p: Record<string, unkn
           ? { opacity: 0.5 }
           : {
               cursor: "pointer",
-              onDrag: (d: { phase: string; dx: number; x: number; cancelled?: boolean }) => {
+              ...ownDrag((d) => {
                 const w = width.current;
                 if (w <= 0) return;
                 if (resync.current) clearTimeout(resync.current);
@@ -917,7 +919,7 @@ function ViewSlider({ id, p, t, onChange }: { id: string; p: Record<string, unkn
                     if (!drag.current && drawn.current !== latest.current) paintRef.current(latest.current);
                   }, SLIDER_RESYNC_MS);
                 }
-              },
+              }),
             })}
       >
         <box w="full" h={4} radius={radii.full} fill={mix(t.c.foreground, 12, "transparent")}>
@@ -1256,12 +1258,12 @@ export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = tru
   const mediaOwner = useViewMediaOwner(!sealed && openDrive ? mediaFile : undefined);
   const ctx = useMemo(() => ({ dispatch, scope, mediaOwner, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, driveLinks: Boolean(openDrive) }), [dispatch, scope, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, openDrive, mediaOwner]);
   const textScale = useMemo(() => (bodyText ? { variants: textVariantsFor(bodyText), color: bodyText.color, bodyText } : { variants: TEXT_VARIANTS }), [bodyText]);
-  // Rune pages (including thumbnails) own their scrolling. In a reply, fit the
-  // widget to its content and let the bubble scroll only above its height cap.
+  // Rune pages (including thumbnails) own their scrolling. In a reply the view flows with the text around it.
   const rune = typeof tree === "object" && tree?.t === "Rune";
   const page = rune && !bodyText;
-  const sizing = maxHeight === undefined ? { grow: 1, minH: 0 } : page ? { h: maxHeight } : { maxH: maxHeight };
-  const overflow = page ? { clip: 0, noLook: true } : { ...(rune ? { noLook: true } : {}), scrollY: true, scrollFade: still || !scrollFade ? undefined : ROOT_FADE };
+  const flowing = Boolean(mode?.flowing);
+  const sizing = flowing ? {} : maxHeight === undefined ? { grow: 1, minH: 0 } : page ? { h: maxHeight } : { maxH: maxHeight };
+  const overflow = flowing ? { ...(rune ? { noLook: true } : {}) } : page ? { clip: 0, noLook: true } : { ...(rune ? { noLook: true } : {}), scrollY: true, scrollFade: still || !scrollFade ? undefined : ROOT_FADE };
   const shown = useMemo(() => centreViewContent(tree), [tree]);
   return (
     <RenderCtx.Provider value={ctx}>

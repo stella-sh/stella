@@ -4,6 +4,7 @@ import { isContainedSource } from "@stella/views/call-policy";
 import type { ViewCanvasListener } from "@stella/views/session";
 import type { HostElement } from "../../host/reconciler";
 import { font, mix, useTokens } from "../theme";
+import { ownDrag } from "./own-drag";
 import type { Paint } from "./ViewRenderer";
 import { useStill } from "./still";
 
@@ -628,7 +629,7 @@ export function ViewCanvas({
       {...(onPointer
         ? {
             cursor: "crosshair",
-            onDrag: (d: { phase: string; x: number; y: number }) => onPointer({ type: d.phase === "start" ? "down" : d.phase === "end" ? "up" : "move", ...toCanvas(d.x, d.y) }),
+            ...ownDrag((d) => onPointer({ type: d.phase === "start" ? "down" : d.phase === "end" ? "up" : "move", ...toCanvas(d.x, d.y) })),
           }
         : {})}
     >

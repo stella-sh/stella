@@ -6,7 +6,7 @@ import type { ViewRelease } from "@stella/views/session";
 import { hasInlineViews, inlineViewPath, splitInlineViews, type ReplySegment } from "../chat/inline-views";
 import { drawnTree, rememberedProblem, rememberedTree, rememberProblem, rememberTree } from "./inline-view-memory";
 
-/** How tall an inline view grows before it scrolls inside the bubble. */
+/** The height a reply's view is told it has (`stella.viewport`). It draws as tall as it is; only an HTML page of its own scrolls inside past this. */
 export const INLINE_MAX_H = 480;
 /** How many replies further back are drawn at a time. */
 const AT_ONCE = 4;
