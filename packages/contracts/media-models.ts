@@ -204,6 +204,15 @@ export const MEDIA_MODELS: readonly MediaModel[] = [
     price: (input) => (ttsText(input).length / 1_000) * 0.045,
   },
   {
+    id: "elevenlabs/tts/eleven-v4-turbo",
+    name: "Eleven v4 Turbo",
+    kind: "speech",
+    does: "Read long text aloud in one steady voice, for narration and audiobooks. Takes up to 5,000 characters per request (text), so split a longer document at paragraph breaks, keep the same voice for every part and join the audio.",
+    docsUrl: falDocs("elevenlabs/tts/eleven-v4-turbo"),
+    plan: "audio_generation",
+    price: (input) => ((typeof input.text === "string" ? input.text.length : 0) / 1_000) * 0.04,
+  },
+  {
     id: "fal-ai/elevenlabs/speech-to-text/scribe-v2",
     name: "ElevenLabs Scribe v2",
     kind: "transcription",
