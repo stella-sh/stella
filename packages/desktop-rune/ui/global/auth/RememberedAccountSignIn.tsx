@@ -4,7 +4,8 @@ import { useAuthDialog } from "./AuthDialog.styles";
 import { useState } from "react";
 import type { AccountHint } from "@stella/contracts/auth-session";
 import { useT, useTPlural } from "@/shared/i18n";
-import { waitingMessages, wipeAccountsFromThisComputer } from "@/features/cloud/paused-account";
+import { uiState } from "@/platform/ui-state";
+import { removeWaitingMessage, waitingMessages, wipeAccountsFromThisComputer } from "@/features/cloud/paused-account";
 import { accountHintChanged } from "@/global/auth/hooks/use-account-hint";
 
 function SwitchAccountDialog({
@@ -62,7 +63,13 @@ export function RememberedAccountSignIn({
   const switchAccount = async () => {
     setBusy(true);
     try {
-      await wipeAccountsFromThisComputer(null);
+      // The messages the question named go, so they don't keep their chat. An account on another server keeps its own.
+      const scope = `account:${hint.userId}`;
+      for (const { id } of waitingMessages(scope)) removeWaitingMessage(scope, id);
+      await wipeAccountsFromThisComputer(null, { keepUnsent: true });
+      uiState.flush();
+      const chats = await window.desktop?.system.removeAccountChats(hint.userId);
+      if (chats?.removed === false) showToast({ title: t("global.signOut.someStayed"), variant: "error" });
       setConfirmSwitch(false);
       onSignIn();
       accountHintChanged();

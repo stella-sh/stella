@@ -1,6 +1,4 @@
-import { showToast } from "../../kit";
 import { useEffect } from "react";
-import { useT } from "@/shared/i18n";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
 import { accountHintChanged } from "@/global/auth/hooks/use-account-hint";
 import {
@@ -11,7 +9,6 @@ import {
 } from "@/features/cloud/paused-account";
 
 export function AccountSwitchGuard() {
-  const t = useT();
   const { accountScope, isCloudConversationReady } = useCloudConversationSession();
   useEffect(() => {
     if (!isCloudConversationReady || !isAccountScope(accountScope)) return;
@@ -20,14 +17,10 @@ export function AccountSwitchGuard() {
       rememberAccountScope(accountScope);
       return;
     }
-    void wipeAccountsFromThisComputer(accountScope)
-      .then(() => {
-        accountHintChanged();
-        showToast({ title: t("global.switchAccount.removed") });
-      })
-      .catch((error: unknown) =>
-        console.warn("[auth] Couldn't remove the previous account's chat.", error),
-      );
-  }, [accountScope, isCloudConversationReady, t]);
+    // Only the copies that download again: the account that left was told its chat is hidden here until it signs back in.
+    void wipeAccountsFromThisComputer(accountScope, { keepUnsent: true }).then(accountHintChanged, (error: unknown) =>
+      console.warn("[auth] Couldn't clear the previous account's copy.", error),
+    );
+  }, [accountScope, isCloudConversationReady]);
   return null;
 }

@@ -2656,7 +2656,7 @@
       "failed": "Couldn't sign out. Try again.",
       "remove": "Also remove your chat from this computer",
       "removeNote": "For a shared or borrowed computer. Signing back in downloads it again. Chats kept only on this computer stay here.",
-      "someStayed": "You're signed out, but some of your chat couldn't be removed from this computer. Sign in again for a moment, then sign out with the box ticked.",
+      "someStayed": "You're signed out, but some of your chat is still on this computer. It isn't all saved in your account, or it couldn't be removed.",
       "title": "Sign out of this computer?"
     },
     "signedOut": {
