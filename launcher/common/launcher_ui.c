@@ -1079,12 +1079,16 @@ static void draw_mark(Lui *ui, const LuiPainter *p, float x, float y, float size
 }
 
 static int primary_action(const Lui *ui) {
+    if (ui->offer_recovery == 4) return LUI_ACT_CLOSE;
     if (ui->offer_recovery != 1) return LUI_ACT_START;
     if (ui->can_repair) return LUI_ACT_REPAIR;
     return ui->has_known_good ? LUI_ACT_RETURN : LUI_ACT_REINSTALL;
 }
 
-static const char *undo_label(const Lui *ui) { return ui->has_known_good ? "Undo last change" : "Reinstall"; }
+static const char *undo_label(const Lui *ui) {
+    if (ui->offer_recovery == 4) return "Use Stella\xE2\x80\x99s cloud";
+    return ui->has_known_good ? "Undo last change" : "Reinstall";
+}
 
 static void status_line(Lui *ui, const LuiPainter *p, float top, const char *text, const char *percent, LuiFont font,
                         LuiColor color, float alpha) {
@@ -1117,7 +1121,7 @@ static void paint_home(Lui *ui, const LuiPainter *p, float alpha, float dx, int 
     reason_alpha = alpha * anim_value(&ui->reason_fade, now);
     if (reason_alpha > 0.002f && *ui->reason_flat) {
         LuiTextStyle rs = style(LUI_FONT_TEXT_400, 12.5f);
-        wrap_clamped(ui, p, &ui->reason_wrap, &rs, ui->reason_flat, 290, 2);
+        wrap_clamped(ui, p, &ui->reason_wrap, &rs, ui->reason_flat, 290, ui->offer_recovery == 4 ? 3 : 2);
         draw_wrap(ui, p, &ui->reason_wrap, &rs, 45 + dx, 209, 19, ALIGN_CENTER, fade(ui->pal.muted, reason_alpha));
     }
 
@@ -1150,12 +1154,12 @@ static void paint_home(Lui *ui, const LuiPainter *p, float alpha, float dx, int 
         case LUI_FAILED: {
             int start_failure = ui->offer_recovery == 1;
             int show_recover = (start_failure && ui->can_repair) || ui->offer_recovery == 2;
-            const char *label = !start_failure ? "Try again" : ui->can_repair ? "Repair" : undo_label(ui);
+            const char *label = ui->offer_recovery == 4 ? "Close" : !start_failure ? "Try again" : ui->can_repair ? "Repair" : undo_label(ui);
             LuiTextStyle ls = style(LUI_FONT_TEXT_500, 12);
             float gap = 16, w1 = 0, w2, x;
             status_line(ui, p, y, *ui->title ? ui->title : "Stella couldn\xE2\x80\x99t start", NULL, LUI_FONT_TEXT_600,
                         ui->pal.fg, pa);
-            if (ui->offer_recovery == 3) {
+            if (ui->offer_recovery >= 3) {
                 Rect half = rect(control.x + control.w / 2 - 156, control.y, 150, control.h);
                 pill(ui, p, T_RETRY, half, PILL_GHOST, label, 13.5f, 1, pa, on, R_NONE, now);
                 half.x += 162;
@@ -1452,7 +1456,7 @@ static void activate(Lui *ui, int id, double now) {
     case T_START: push_action(ui, LUI_ACT_START, 0); break;
     case T_RETRY: push_action(ui, (LuiActionKind)primary_action(ui), 0); break;
     case T_SHUTDOWN: push_action(ui, LUI_ACT_SHUTDOWN, 0); break;
-    case T_RECOVER: push_action(ui, ui->has_known_good ? LUI_ACT_RETURN : LUI_ACT_REINSTALL, 0); break;
+    case T_RECOVER: push_action(ui, ui->offer_recovery == 4 ? LUI_ACT_ACCEPT : ui->has_known_good ? LUI_ACT_RETURN : LUI_ACT_REINSTALL, 0); break;
     case T_DETAILS:
     case T_OPEN_SETTINGS: lui_show_settings(ui, 1, now); break;
     case T_BACK: lui_show_settings(ui, 0, now); break;
