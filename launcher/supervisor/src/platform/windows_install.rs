@@ -373,7 +373,7 @@ pub fn uninstall(paths: &Paths) -> i32 {
             ui.progress("Closing Stella…", 0.0, 0.05);
             let w = find_launcher_window(&paths.root);
             if !w.is_null() && w != told {
-                unsafe { PostMessageW(w, WM_ENDSESSION, 1, 0) };
+                unsafe { PostMessageW(w, WM_ENDSESSION, 1, super::UNINSTALL_ENDS_IT) };
                 told = w;
             }
             util::sleep_ms(250);

@@ -441,6 +441,10 @@ pub fn install_signal_handlers() {
         libc::signal(libc::SIGPIPE, libc::SIG_IGN);
     }
 }
+/// Only Windows' uninstall closes a running Stella.
+pub fn uninstalling() -> bool {
+    false
+}
 pub fn quit_requested() -> bool {
     QUIT.load(Ordering::SeqCst)
 }
@@ -714,8 +718,9 @@ pub fn ask_running_launcher(paths: &crate::paths::Paths, links: &[String]) -> Op
     }
     let mut deadline = crate::util::monotonic() + 5.0;
     let mut asked = false;
+    let mut ask_at = 0.0;
     loop {
-        if !asked {
+        if !asked && crate::util::monotonic() >= ask_at {
             if let Ok(mut s) = UnixStream::connect(&path) {
                 let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(5)));
                 let mut answer = [0u8; 1];
@@ -727,6 +732,11 @@ pub fn ask_running_launcher(paths: &crate::paths::Paths, links: &[String]) -> Op
                     }
                     log!("launcher: asked the running launcher to bring Stella forward");
                     return None;
+                }
+                if answered {
+                    // It is going: this launch waits until it has gone, or another launcher took its place.
+                    ask_at = crate::util::monotonic() + 1.0;
+                    deadline = deadline.max(crate::util::monotonic() + crate::reopen::GONE_SECONDS);
                 }
                 if sent && !answered {
                     // A launcher from before the answer took it, or it exited just now: its lock tells.

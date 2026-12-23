@@ -740,6 +740,9 @@ mod imp {
             WM_QUERYENDSESSION => 1,
             WM_ENDSESSION => {
                 if wp != 0 {
+                    if lp == super::super::UNINSTALL_ENDS_IT {
+                        super::super::uninstall_quits();
+                    }
                     super::super::request_quit();
                     crate::util::sleep_ms(3000);
                 }

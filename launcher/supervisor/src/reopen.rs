@@ -15,6 +15,9 @@ pub const LINK_LIMIT: usize = 16;
 /// with it. On a Mac a click in the Dock right before Cmd+Q is no wish to open it again.
 const LATE_SECONDS: f64 = if cfg!(target_os = "macos") { 0.0 } else { 1.0 };
 
+/// How long a refused launch waits for the launcher that is going: Stella gets 30 s to quit and 10 s for its teardown.
+pub const GONE_SECONDS: f64 = 60.0;
+
 struct State {
     focus: Option<String>,
     links: VecDeque<String>,
@@ -121,7 +124,9 @@ pub fn open_again() -> Option<(String, Option<String>)> {
 pub fn ask(focus: bool, token: Option<String>, links: Vec<String>) -> bool {
     let links: Vec<String> = links.into_iter().filter(|l| is_stella_link(l)).collect();
     let mut s = state();
-    if s.closed {
+    // Told to quit by a signal, this launcher can't start anything again. An uninstall wants Stella gone: that ask is
+    // taken, and nothing comes of it.
+    if s.closed || crate::platform::quit_requested() && !crate::platform::uninstalling() {
         return false;
     }
     let focus = focus || s.quitting && !links.is_empty();

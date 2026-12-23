@@ -1073,6 +1073,11 @@ fn main() {
         if lock.is_none() {
             return;
         }
+        // It was removed while this launch waited.
+        if paths.uninstalled_file().exists() {
+            log!("launcher: Stella has been uninstalled; exiting");
+            return;
+        }
         log!("launcher: the other launcher has exited; starting Stella");
     }
     if trial.is_some() {
@@ -1125,8 +1130,8 @@ fn main() {
                 setup::end(setup::Stage::Install, Some("abandoned"), None);
             }
             setup::flush();
-            // Opened again while it quit. Not when the session ends or an uninstall closes Stella: both ask with a signal
-            // (Windows: the end of a session), and what was asked for then is dropped.
+            // Opened again while it quit. Not after a signal or the end of the session (ask refused it, and that launch starts
+            // Stella itself) or for an uninstall.
             platform::poll_reopen();
             if ctx.opts.self_test || platform::quit_requested() {
                 break code;

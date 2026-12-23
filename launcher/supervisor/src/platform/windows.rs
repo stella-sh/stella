@@ -1557,6 +1557,21 @@ pub fn launch_quiet() -> Option<String> {
 // ---- Quit requests (console control events; session end comes to the window) ----
 
 static QUIT: AtomicBool = AtomicBool::new(false);
+static UNINSTALLING: AtomicBool = AtomicBool::new(false);
+/// WM_ENDSESSION's lParam from an uninstall of this Stella; the system's own is 0 or flags.
+pub(crate) const UNINSTALL_ENDS_IT: isize = 0x5354_554e;
+pub(crate) fn uninstall_quits() {
+    UNINSTALLING.store(true, Ordering::SeqCst);
+}
+/// An uninstall is what asked for the quit.
+pub fn uninstalling() -> bool {
+    UNINSTALLING.load(Ordering::SeqCst)
+}
+/// The person is signing out or the computer shuts down.
+pub fn session_ending() -> bool {
+    const SM_SHUTTINGDOWN: i32 = 0x2000;
+    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetSystemMetrics(SM_SHUTTINGDOWN) != 0 }
+}
 pub(crate) fn request_quit() {
     QUIT.store(true, Ordering::SeqCst);
 }
@@ -1893,8 +1908,9 @@ pub fn ask_running_launcher(paths: &crate::paths::Paths, links: &[String]) -> Op
     use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, IsWindow, ASFW_ANY};
     let mut until = crate::util::monotonic() + 10.0;
     let mut asked = false;
+    let mut ask_at = 0.0;
     loop {
-        let w = if asked { std::ptr::null_mut() } else { find_launcher_window(&paths.root) };
+        let w = if asked || crate::util::monotonic() < ask_at { std::ptr::null_mut() } else { find_launcher_window(&paths.root) };
         if !w.is_null() {
             for l in links {
                 let text: Vec<u16> = OsStr::new(l).encode_wide().collect();
@@ -1913,6 +1929,11 @@ pub fn ask_running_launcher(paths: &crate::paths::Paths, links: &[String]) -> Op
                 log!("launcher: another launcher owns {}; showed its window", paths.root.display());
                 return None;
             }
+            if answered && answer == REOPEN_REFUSED {
+                // It is going: this launch waits until it has gone, or another launcher took its place.
+                ask_at = crate::util::monotonic() + 1.0;
+                until = until.max(crate::util::monotonic() + crate::reopen::GONE_SECONDS);
+            }
             if answered && answer == 0 {
                 // A launcher from before the answer took it, or it exited just now: its lock tells.
                 asked = true;
@@ -1920,7 +1941,7 @@ pub fn ask_running_launcher(paths: &crate::paths::Paths, links: &[String]) -> Op
             }
         }
         if let Some(lock) = InstanceLock::acquire(&paths.lock_file(), None) {
-            return Some(lock);
+            return (!session_ending()).then_some(lock);
         }
         if crate::util::monotonic() >= until {
             log!("launcher: {}", if asked { "asked the running launcher to show its window" } else { "the running launcher shows no window" });
