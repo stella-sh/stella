@@ -3575,7 +3575,7 @@
       },
       "deleteData": {
         "action": "Delete",
-        "description": "Erase your conversations, memory, settings, generated media, and all files in Stella Drive.",
+        "description": "Erase your chats, memory, settings, Drive files, media, and more from your account.",
         "label": "Delete data",
         "working": "Deleting…"
       },
@@ -3584,7 +3584,7 @@
         "deleteAccountDescription": "You'll be signed out on every device and your account will be disabled right away. After 7 days, your account and its cloud data are permanently deleted. Sign in again before then to cancel.",
         "deleteAccountTitle": "Delete your Stella account?",
         "deleteDataButton": "Delete data",
-        "deleteDataDescription": "This erases your conversations, memory, settings, schedules, Apps and Views, published pages, saved private values, AI accounts, generated media, and all files in Stella Drive from your account, plus local Stella state. Synced Drive files are also removed from your other computers. Memory stays there, and files not synced yet upload again. This cannot be undone.",
+        "deleteDataDescription": "This erases your chats, memory, settings, schedules, Drive files, media, Apps, Views, published pages, saved logins, and AI accounts from your account, and Stella's chats, memory and settings here. Connected services stay connected, except GitHub. Synced Drive files also leave your other computers; memory stays there, and unsynced files upload again. This cannot be undone.",
         "deleteDataTitle": "Delete your Stella data?",
         "working": "Deleting…"
       },

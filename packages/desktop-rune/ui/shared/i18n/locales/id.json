@@ -3554,7 +3554,7 @@
       },
       "deleteData": {
         "action": "Hapus",
-        "description": "Menghapus percakapan, memori, pengaturan, media yang dibuat, dan semua file di Stella Drive.",
+        "description": "Menghapus chat, memori, pengaturan, file Drive, media, dan lainnya dari akun Anda.",
         "label": "Hapus data",
         "working": "Menghapus…"
       },
@@ -3563,7 +3563,7 @@
         "deleteAccountDescription": "Anda akan keluar dari semua perangkat dan akun Anda langsung dinonaktifkan. Setelah 7 hari, akun dan data cloud-nya dihapus secara permanen. Masuk lagi sebelum itu untuk membatalkan.",
         "deleteAccountTitle": "Hapus akun Stella Anda?",
         "deleteDataButton": "Hapus data",
-        "deleteDataDescription": "Ini menghapus percakapan, memori, pengaturan, jadwal, aplikasi dan tampilan, halaman yang diterbitkan, nilai pribadi tersimpan, akun AI, media yang dibuat, dan semua file di Stella Drive dari akun Anda, beserta status Stella lokal. File Drive yang sudah disinkronkan juga dihapus dari komputer Anda yang lain. Memori tetap ada di sana, dan file yang belum disinkronkan akan diunggah lagi. Ini tidak dapat dibatalkan.",
+        "deleteDataDescription": "Ini menghapus chat, memori, pengaturan, jadwal, file Drive, media, aplikasi, tampilan, halaman yang diterbitkan, login tersimpan, dan akun AI dari akun Anda, serta chat, memori, dan pengaturan Stella di komputer ini. Layanan yang terhubung tetap terhubung, kecuali GitHub. File Drive yang sudah disinkronkan juga hilang dari komputer Anda yang lain; memori tetap ada di sana, dan file yang belum disinkronkan diunggah lagi. Tindakan ini tidak dapat dibatalkan.",
         "deleteDataTitle": "Hapus data Stella Anda?",
         "working": "Menghapus…"
       },

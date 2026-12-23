@@ -3575,7 +3575,7 @@
       },
       "deleteData": {
         "action": "Radera",
-        "description": "Raderar dina konversationer, ditt minne, inställningar, genererade medier och alla filer i Stella Drive.",
+        "description": "Raderar dina chattar, ditt minne, inställningar, Drive-filer, medier och mer från ditt konto.",
         "label": "Radera data",
         "working": "Raderar…"
       },
@@ -3584,7 +3584,7 @@
         "deleteAccountDescription": "Du loggas ut på alla enheter och kontot inaktiveras direkt. Efter 7 dagar raderas kontot och dess molndata permanent. Logga in igen innan dess för att avbryta.",
         "deleteAccountTitle": "Radera ditt Stella-konto?",
         "deleteDataButton": "Radera data",
-        "deleteDataDescription": "Detta raderar dina konversationer, ditt minne, inställningar, scheman, appar och vyer, publicerade sidor, sparade privata värden, AI-konton, genererade medier och alla filer i Stella Drive från ditt konto, samt lokalt Stella-tillstånd. Synkroniserade Drive-filer tas också bort från dina andra datorer. Minnet finns kvar där, och filer som inte har synkroniserats än laddas upp igen. Detta kan inte ångras.",
+        "deleteDataDescription": "Detta raderar dina chattar, ditt minne, inställningar, scheman, Drive-filer, medier, appar, vyer, publicerade sidor, sparade inloggningar och AI-konton från ditt konto, samt Stellas chattar, minne och inställningar på den här datorn. Anslutna tjänster förblir anslutna, utom GitHub. Synkroniserade Drive-filer försvinner också från dina andra datorer; minnet finns kvar där, och osynkroniserade filer laddas upp igen. Detta kan inte ångras.",
         "deleteDataTitle": "Radera dina Stella-data?",
         "working": "Raderar…"
       },

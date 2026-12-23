@@ -3617,7 +3617,7 @@
       },
       "deleteData": {
         "action": "Smazat",
-        "description": "Vymaže vaše konverzace, paměť, nastavení, vygenerovaná média a všechny soubory ve Stella Drive.",
+        "description": "Vymaže z vašeho účtu chaty, paměť, nastavení, soubory z Drive, média a další.",
         "label": "Smazat data",
         "working": "Mazání…"
       },
@@ -3626,7 +3626,7 @@
         "deleteAccountDescription": "Budete odhlášeni na všech zařízeních a váš účet bude okamžitě deaktivován. Po 7 dnech budou účet a jeho cloudová data trvale smazána. Chcete-li to zrušit, přihlaste se do té doby znovu.",
         "deleteAccountTitle": "Smazat váš účet Stella?",
         "deleteDataButton": "Smazat data",
-        "deleteDataDescription": "Tímto se z vašeho účtu vymažou konverzace, paměť, nastavení, plány, aplikace a zobrazení, publikované stránky, uložené soukromé hodnoty, účty AI, vygenerovaná média a všechny soubory ve Stella Drive a také místní stav Stelly. Synchronizované soubory z Drive se odstraní i z vašich ostatních počítačů. Paměť tam zůstane a dosud nesynchronizované soubory se znovu nahrají. Toto nelze vrátit zpět.",
+        "deleteDataDescription": "Tímto se z vašeho účtu vymažou chaty, paměť, nastavení, plány, soubory z Drive, média, aplikace, zobrazení, publikované stránky, uložené přihlašovací údaje a účty AI a také chaty, paměť a nastavení Stelly v tomto počítači. Připojené služby zůstanou připojené, kromě GitHubu. Synchronizované soubory z Drive zmizí i z vašich ostatních počítačů; paměť tam zůstane a nesynchronizované soubory se znovu nahrají. Tuto akci nelze vrátit zpět.",
         "deleteDataTitle": "Smazat vaše data Stella?",
         "working": "Mazání…"
       },

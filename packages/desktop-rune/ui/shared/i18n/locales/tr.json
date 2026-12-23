@@ -3575,7 +3575,7 @@
       },
       "deleteData": {
         "action": "Sil",
-        "description": "Konuşmalarınızı, belleğinizi, ayarlarınızı, oluşturulan medyayı ve Stella Drive'daki tüm dosyaları siler.",
+        "description": "Sohbetlerinizi, belleğinizi, ayarlarınızı, Drive dosyalarınızı, medyanızı ve daha fazlasını hesabınızdan siler.",
         "label": "Verileri sil",
         "working": "Siliniyor…"
       },
@@ -3584,7 +3584,7 @@
         "deleteAccountDescription": "Tüm cihazlarda oturumunuz kapatılacak ve hesabınız hemen devre dışı bırakılacak. 7 gün sonra hesabınız ve buluttaki verileri kalıcı olarak silinir. İptal etmek için bundan önce yeniden oturum açın.",
         "deleteAccountTitle": "Stella hesabınız silinsin mi?",
         "deleteDataButton": "Verileri sil",
-        "deleteDataDescription": "Bu işlem konuşmalarınızı, belleğinizi, ayarlarınızı, zamanlamalarınızı, uygulama ve görünümlerinizi, yayımlanan sayfalarınızı, kayıtlı gizli değerlerinizi, yapay zekâ hesaplarınızı, oluşturulan medyayı ve Stella Drive'daki tüm dosyaları hesabınızdan, ayrıca yerel Stella durumunu siler. Eşitlenmiş Drive dosyaları diğer bilgisayarlarınızdan da kaldırılır. Bellek orada kalır ve henüz eşitlenmemiş dosyalar yeniden yüklenir. Bu geri alınamaz.",
+        "deleteDataDescription": "Bu işlem sohbetlerinizi, belleğinizi, ayarlarınızı, zamanlamalarınızı, Drive dosyalarınızı, medyanızı, uygulamalarınızı, görünümlerinizi, yayımlanan sayfalarınızı, kayıtlı oturum bilgilerinizi ve yapay zekâ hesaplarınızı hesabınızdan, ayrıca Stella'nın bu bilgisayardaki sohbetlerini, belleğini ve ayarlarını siler. GitHub dışındaki bağlı hizmetler bağlı kalır. Eşitlenmiş Drive dosyaları diğer bilgisayarlarınızdan da kaldırılır; bellek orada kalır ve eşitlenmemiş dosyalar yeniden yüklenir. Bu işlem geri alınamaz.",
         "deleteDataTitle": "Stella verileriniz silinsin mi?",
         "working": "Siliniyor…"
       },

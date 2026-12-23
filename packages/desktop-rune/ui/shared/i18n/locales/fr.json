@@ -3589,7 +3589,7 @@
       },
       "deleteData": {
         "action": "Supprimer",
-        "description": "Efface vos conversations, votre mémoire, vos réglages, vos médias générés et tous les fichiers de Stella Drive.",
+        "description": "Efface de votre compte vos discussions, votre mémoire, vos réglages, vos fichiers Drive, vos médias et plus encore.",
         "label": "Supprimer les données",
         "working": "Suppression…"
       },
@@ -3598,7 +3598,7 @@
         "deleteAccountDescription": "Vous serez déconnecté sur tous vos appareils et votre compte sera désactivé immédiatement. Après 7 jours, votre compte et ses données cloud seront définitivement supprimés. Reconnectez-vous avant pour annuler.",
         "deleteAccountTitle": "Supprimer votre compte Stella ?",
         "deleteDataButton": "Supprimer les données",
-        "deleteDataDescription": "Cela efface de votre compte vos conversations, votre mémoire, vos réglages, vos planifications, vos Apps et vues, vos pages publiées, vos valeurs privées enregistrées, vos comptes d'IA, vos médias générés et tous les fichiers de Stella Drive, ainsi que l'état local de Stella. Les fichiers Drive synchronisés sont aussi supprimés de vos autres ordinateurs. La mémoire y reste, et les fichiers pas encore synchronisés seront de nouveau envoyés. Cette action est irréversible.",
+        "deleteDataDescription": "Cela efface de votre compte vos discussions, votre mémoire, vos réglages, vos planifications, vos fichiers Drive, vos médias, vos Apps, vos vues, vos pages publiées, vos identifiants enregistrés et vos comptes d'IA, ainsi que les discussions, la mémoire et les réglages de Stella sur cet ordinateur. Les services connectés le restent, sauf GitHub. Les fichiers Drive synchronisés disparaissent aussi de vos autres ordinateurs ; la mémoire y reste, et les fichiers non synchronisés sont de nouveau envoyés. Cette action est irréversible.",
         "deleteDataTitle": "Supprimer vos données Stella ?",
         "working": "Suppression…"
       },
