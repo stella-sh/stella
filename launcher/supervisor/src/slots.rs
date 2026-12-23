@@ -247,13 +247,13 @@ pub fn host_entry(dir: &Path) -> PathBuf {
 }
 
 pub fn git_head(git: &Path, app: &Path) -> Option<String> {
-    let o = std::process::Command::new(git).args(["rev-parse", "--verify", "HEAD^{commit}"]).current_dir(app).output().ok()?;
+    let o = util::quiet(git).args(["rev-parse", "--verify", "HEAD^{commit}"]).current_dir(app).output().ok()?;
     let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
     if o.status.success() && is_commit(&s) { Some(s) } else { None }
 }
 
 pub fn git_ref(git: &Path, app: &Path, r: &str) -> Option<String> {
-    let o = std::process::Command::new(git).args(["rev-parse", "--verify", "--quiet", &format!("{r}^{{commit}}")]).current_dir(app).output().ok()?;
+    let o = util::quiet(git).args(["rev-parse", "--verify", "--quiet", &format!("{r}^{{commit}}")]).current_dir(app).output().ok()?;
     let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
     if o.status.success() && is_commit(&s) { Some(s) } else { None }
 }

@@ -59,7 +59,7 @@ pub fn installed(dir: &Path) {
 
 fn git(ctx: &Ctx, dir: &Path, args: &[&str]) -> Option<String> {
     let git = ctx.git.as_ref()?;
-    let o = Command::new(git).args(args).current_dir(dir).stdin(Stdio::null()).output().ok()?;
+    let o = util::quiet(git).args(args).current_dir(dir).stdin(Stdio::null()).output().ok()?;
     if !o.status.success() {
         return None;
     }
