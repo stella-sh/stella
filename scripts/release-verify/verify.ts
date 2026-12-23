@@ -40,6 +40,9 @@
 //              left in app/ while Stella ran set aside and a repository of someone's own kept.
 //   custom-fallback  a fresh #105 install (finished bundle, slot) applies a modify-stella draft that breaks the start:
 //              the supervisor tries it once more, then starts the clean release it sits on (draft kept).
+//   own-fallback  (opt-in) a personal change that breaks once the next release is merged into it: the launcher goes back to
+//              the last version that worked with it, else to the newest clean release; with --old-launcher <a supervisor
+//              from before that> an install left on its first release goes forward again.
 //   skip-five  an install five releases back takes the candidate at once, then the candidate launcher.
 //
 // Also: --candidate local (publish this checkout's --candidate-source, default HEAD, as --release <n> on a local copy
@@ -90,7 +93,7 @@ if (has("fresh-identity")) gateIdentity.off = true;
 if (opt("identity")) gateIdentity.dir = path.resolve(opt("identity"));
 
 const DEFAULT_LEGS = ["fresh", "jump", "rollback", "fetch", "old-reader", "aged-transition", "c-plain", "custom-fallback", "skip-five"] as const;
-const ALL_LEGS = [...DEFAULT_LEGS, "startup", "moments", "back"] as const;
+const ALL_LEGS = [...DEFAULT_LEGS, "startup", "moments", "back", "own-fallback"] as const;
 type LegName = (typeof ALL_LEGS)[number];
 const legs = (opt("legs", DEFAULT_LEGS.join(",")).split(",").map((s) => s.trim()).filter(Boolean)) as LegName[];
 for (const l of legs) if (!ALL_LEGS.includes(l)) { console.log(`unknown leg ${l}`); process.exit(2); }
@@ -1324,7 +1327,7 @@ async function prepareLine(c: Candidate, run: LegRun): Promise<Line> {
   const published = trailer(c.git, c.commit, "Stella-Source");
   const inRepo = sh("git", ["-C", REPO, "rev-parse", "--verify", "--quiet", `${c.commit}^{commit}`]).code === 0;
   // .2 and .3 only for the legs that use them (two bundle builds fewer for --legs fresh / custom-fallback).
-  const later = legs.some((l) => l === "aged-transition" || l === "c-plain");
+  const later = legs.some((l) => l === "aged-transition" || l === "c-plain" || l === "own-fallback");
   const made = localReleaseLine({
     mirror: MIRROR,
     work: path.join(WORK, "line"),
@@ -1832,6 +1835,183 @@ console.log(JSON.stringify({ slots: st, customized: k.customized, reason: k.reas
   }
 }
 
+/** A personal change that works on the release it was made on and breaks the start of a later one, the way it reaches
+ *  people: the update is taken by the app itself, the merged version doesn't start, and the launcher has to choose what
+ *  runs instead. (1) the last version that worked, with the change; (2) with none of those, the newest clean release,
+ *  never the one the change was first made on; (3) with --old-launcher <a supervisor from before this>, an install such
+ *  a launcher left on the old release goes forward again by itself. */
+async function legOwnFallback(c0: Candidate, launcher: string) {
+  const why = cant105(c0);
+  if (why) return skipLeg("own-fallback", why);
+  const run = new LegRun("own-fallback");
+  let inst: Install | undefined;
+  const say = (n: string) => `Reply with exactly the word ok and nothing else. (rv-${n})`;
+  try {
+    const l = await prepareLine(c0, run);
+    const c: Candidate = { ...c0, commit: l.byName["candidate"]?.commit ?? c0.commit, git: l.git };
+    const next = l.byName[`${c0.release}.2`]!;
+    const short = (x?: string | null) => x?.slice(0, 12) ?? "-";
+    /** Fresh install → a personal change that breaks once `next` is merged into it → `next` arrives. */
+    const breakByUpdate = async (name: string, with_: string) => {
+      const tag = name.slice(0, 1);
+      channelTo(c.commit);
+      const i = (inst = newRehearsalInstall(`own-${name}`, with_));
+      const s = served(`own-${name}`, c.commit, c);
+      routeInstall(i.home, ARTIFACTS_PROD, s);
+      i.start();
+      await bootAndTurn(run, i, `${name}: fresh install`, say(`${tag}1`), { firstRun: true });
+      if (!(await waitFor(() => i.head() === c.commit && i.slots()?.knownGood === c.commit, 6 * 60_000, 3000))) run.fail(`${name}: the checkout`, `HEAD ${short(i.head())}, slots.json ${JSON.stringify(i.slots())}`);
+      // The change goes in as a finished draft does: Stella takes it, and the launcher signs the checkout it makes.
+      await i.stop();
+      let from = i.logSize();
+      let at = Date.now();
+      i.start();
+      await bootAndTurn(run, i, `${name}: restart before the change`, say(`${tag}r`), { from });
+      if (!(await waitFor(() => appLogSince(i, at, /app-source\.git-watch/, 1).length > 0, 120_000))) run.fail(`${name}: personal change`, "the app never logged app-source.git-watch");
+      const main = "packages/desktop-rune/host/main.tsx";
+      const g = (a: string[], env: Record<string, string> = {}) => must("git", ["-C", i.app, ...a], { env: { ...hostFreeEnv(), HOME: i.home, ...env } }).trim();
+      const env = { GIT_INDEX_FILE: path.join(i.dir, "index-own") };
+      const blob = path.join(i.dir, "own-main.tsx");
+      writeFileSync(blob, `import * as rvPaths from "../main/app-paths.ts";\nif ("RV_REHEARSAL_MAIN_MARK" in rvPaths) throw new Error("release-verify: a personal change the new release breaks");\n${readFileSync(path.join(i.app, main), "utf8")}`);
+      g(["read-tree", "HEAD"], env);
+      g(["update-index", "--cacheinfo", `100644,${g(["hash-object", "-w", blob])},${main}`], env);
+      const own = g(["-c", "user.name=Stella", "-c", "user.email=stella@localhost", "commit-tree", g(["write-tree"], env), "-p", "HEAD", "-m", "A personal change (release-verify)"]);
+      from = i.logSize();
+      at = Date.now();
+      g(["update-ref", "refs/heads/draft/rv-own", own]);
+      const tapDraft = updateTapper(i, at);
+      const isOwn = () => { const x = i.slots(); return x?.mode === "custom" && x.activePath === "app" && x.active === own && i.head() === own; };
+      if (!(await waitFor(() => { void tapDraft.poll(); return isOwn(); }, 12 * 60_000, 2000))) run.fail(`${name}: the personal change goes in`, `HEAD ${short(i.head())}, slots.json ${JSON.stringify(i.slots())}; ${appLogSince(i, at, /app-source\./, 6).map((x) => x.slice(25, 220)).join(" | ")}`);
+      run.pass(`${name}: the personal change goes in`, `draft/rv-own ${short(own)} taken by the app${tapDraft.tapped ? `, "${tapDraft.tapped}" tapped` : ""}; slots.json custom app`);
+      await sleep(15_000);
+      await i.stop();
+      from = i.logSize();
+      i.start();
+      await bootAndTurn(run, i, `${name}: with the personal change`, say(`${tag}2`), { from });
+      await waitKnownGood(run, i, own, `${name}: with the personal change`);
+      await i.stop();
+      serveRune(s, next.commit);
+      channelTo(next.commit);
+      from = i.logSize();
+      at = Date.now();
+      i.start();
+      const tap = updateTapper(i, at);
+      const isAnc = (a: string, b: string) => i.git(["merge-base", "--is-ancestor", a, b]).code === 0;
+      let merged = "";
+      const took = await waitFor(() => {
+        void tap.poll();
+        const h = i.git(["rev-parse", "--verify", "--quiet", "refs/stella/returned-from"]).stdout.trim() || i.head();
+        if (h && h !== own && isAnc(own, h) && isAnc(next.commit, h)) merged = h;
+        return Boolean(merged);
+      }, 12 * 60_000, 1000);
+      if (!took) run.fail(`${name}: the update arrives`, `HEAD ${short(i.head())}; ${appLogSince(i, at, /app-source\.(auto-|applied|update-wait|merge|apply-|prepare)/, 6).map((x) => x.slice(25, 220)).join(" | ")}`);
+      const left = await i.waitLog(/recovery: .*(going back to|starting the clean release|a newer release|last working version)/, 6 * 60_000, from);
+      const ladder = i.logSince(from).split("\n").filter((x) => /recovery:|supervisor: (Stella reported|.*failed)/.test(x)).map((x) => x.slice(25));
+      writeFileSync(path.join(run.dir, `${name}-recovery.txt`), ladder.join("\n"));
+      if (!left.ok) run.fail(`${name}: the launcher leaves the broken version`, `${left.why}; ${ladder.slice(-4).join(" | ")}`);
+      run.pass(`${name}: the update breaks the start`, `${short(own)} + ${next.name} = ${short(merged)}, taken by the app; ${ladder.slice(0, 3).join(" | ").slice(0, 300)}`);
+      const readyFrom = offsetOfLast(i, from, /recovery: .*(going back to|starting the clean release|a newer release|last working version)/, true) ?? from;
+      return { i, s, own, merged, readyFrom };
+    };
+    const told = (i: Install, left: string) => {
+      const found = sh("bash", ["-c", `grep -rl --include=stella-updates.json ${JSON.stringify(left)} "$1" 2>/dev/null | head -1`, "_", i.home]).stdout.trim() || sh("bash", ["-c", `grep -rl --include='*updates*.json' ${JSON.stringify(left)} "$1" 2>/dev/null | head -1`, "_", i.root]).stdout.trim();
+      if (!found) return null;
+      return ((JSON.parse(readFileSync(found, "utf8")).updates ?? []) as Array<{ wentBackFrom?: string; withoutOwnChanges?: boolean; to: string }>).findLast((u) => u.wentBackFrom === left) ?? null;
+    };
+    const onOwn = async (i: Install, own: string, merged: string, label: string, from: number, chat: string[], turn: string) => {
+      const sl = i.slots();
+      run.check(sl?.mode === "custom" && sl.active === own && sl.activePath === "app" && sl.baseRelease === c.commit && i.head() === own, `${label}: runs the person's own last version`, `slots.json custom app ${short(own)} on ${short(c.commit)}; HEAD the same`, `slots.json ${JSON.stringify(sl)}, HEAD ${short(i.head())}`);
+      run.check(i.git(["rev-parse", "--verify", "--quiet", "refs/stella/returned-from"]).stdout.trim() === merged, `${label}: the merged version is kept`, `refs/stella/returned-from = ${short(merged)}`);
+      await bootAndTurn(run, i, label, say(turn), { from });
+      for (const x of chat) run.kept(await i.shows(`rv-${x}`), `${label}: chat kept`, `the turn (rv-${x}) is in the open conversation`);
+      await waitKnownGood(run, i, own, label);
+      await sleep(60_000);
+      run.check(i.slots()?.active === own && i.head() === own, `${label}: the version that failed isn't taken again`, `a minute later it still runs ${short(own)}`, `slots.json ${JSON.stringify(i.slots())}`);
+    };
+
+    // An app from before the notice (--candidate-source <an older release>) has none to show.
+    const tells = readFileSync(path.join(REPO, "packages/contracts/stella-updates.ts"), "utf8").includes("withOwnChanges") && sh("git", ["--git-dir", c.git, "show", `${c.commit}:packages/contracts/stella-updates.ts`]).stdout.includes("withOwnChanges");
+    /** What the person reads when they open the notifications. */
+    const notice = async (i: Install, name: string, words: string) => {
+      if (!tells) return run.note(`${name}: the notification`, "this app has none yet");
+      const bell = (await i.els()).find((x) => x.role === "button" && x.key.includes("notification-bell"));
+      if (!bell) run.fail(`${name}: the notification`, "no bell on screen");
+      await i.post("/control/input", { events: [{ type: "tap", key: bell!.key }] });
+      const seen = await waitFor(async () => (await i.shows("didn’t start with your changes")) && (await i.shows(words)), 20_000, 500);
+      const stale = await i.shows("Stella updated");
+      await sleep(800);
+      const shot = await i.shot(path.join(run.dir, `${name}-notice.png`));
+      if (shot) run.proof.push(path.relative(OUT, shot));
+      run.check(seen && !stale, `${name}: the notification`, `"The update didn’t start with your changes", "${words}"`, seen ? "it still says Stella updated" : "the bell doesn't say so");
+    };
+
+    // (1) the last version that worked, with the change in it
+    const a = await breakByUpdate("back", launcher);
+    await onOwn(a.i, a.own, a.merged, "back: after the fallback", a.readyFrom, ["b1", "b2"], "b3");
+    const t1 = told(a.i, a.merged);
+    await notice(a.i, "back", "last working version");
+    run.check(t1 && !t1.withoutOwnChanges, "back: Stella knows", `stella-updates.json: went back from ${short(a.merged)} to ${short(t1?.to)}`, "nothing in stella-updates.json names the version it left");
+
+    // (2) none of the person's versions is known to work, and slots.json still names the release the change was made on
+    await a.i.stop();
+    a.i.git(["reset", "-q", "--hard", a.merged]);
+    a.i.git(["update-ref", "-d", "refs/stella/known-good"]);
+    const slotsFile = path.join(a.i.root, "slots.json");
+    const { live: _live, ...sl } = JSON.parse(readFileSync(slotsFile, "utf8"));
+    writeFileSync(slotsFile, JSON.stringify({ ...sl, mode: "custom", active: a.merged, activePath: "app", knownGood: null, knownGoodPath: null, baseRelease: c.commit, baseReleasePath: `releases/${c.commit}`, customFallbackFrom: null }, null, 2));
+    rmSync(path.join(a.i.root, "supervisor-recovery.json"), { force: true });
+    let from = a.i.logSize();
+    a.i.start();
+    const clean = await waitFor(() => a.i.slots()?.mode === "slot", 8 * 60_000);
+    const s2 = a.i.slots() as (ReturnType<Install["slots"]> & { customFallbackFrom?: string }) | null;
+    const lines2 = a.i.logSince(from).split("\n").filter((x) => /recovery:/.test(x)).map((x) => x.slice(25));
+    writeFileSync(path.join(run.dir, "clean-recovery.txt"), lines2.join("\n"));
+    run.check(clean && s2?.active === next.commit && s2.customFallbackFrom === a.merged, "clean: the newest clean release, not the first one", `slots.json slot ${short(s2?.active)} (${next.name}), not ${short(c.commit)}; ${lines2.slice(-2).join(" | ").slice(0, 260)}`, `slots.json ${JSON.stringify(s2)}; ${lines2.join(" | ").slice(0, 500)}`);
+    await bootAndTurn(run, a.i, "clean: after the fallback", say("b4"), { from: offsetOfLast(a.i, from, /recovery: rung/, true) ?? from });
+    run.kept(await a.i.shows("rv-b3"), "clean: chat kept", "the turn before the fallback is in the open conversation");
+    run.check(a.i.git(["merge-base", "--is-ancestor", a.own, "refs/stella/returned-from"]).code === 0, "clean: the person's change is kept", `refs/stella/returned-from holds ${short(a.own)}`);
+    const t2 = await waitFor(() => Boolean(told(a.i, a.merged)?.withoutOwnChanges), 60_000);
+    await notice(a.i, "clean", "without your changes");
+    if (tells) run.check(t2, "clean: Stella knows", "stella-updates.json says the change isn't in what runs", "stella-updates.json doesn't say so");
+    await a.i.stop();
+    keepLogs(run, a.i, "install-back");
+
+    // (3) an install an older launcher left on the release the change was made on
+    const old = opt("old-launcher") && !opt("old-launcher").startsWith("build") ? path.resolve(opt("old-launcher")) : "";
+    if (!old) run.note("stuck: skipped", "no --old-launcher <supervisor from before this>");
+    else {
+      const b = await breakByUpdate("stuck", old);
+      const said = JSON.parse(readFileSync(path.join(b.i.root, "slots.json"), "utf8"));
+      if (said.active === c.commit) run.pass(`stuck: launcher ${launcherVersion(old)} falls back to the first release`, `slots.json slot ${short(said.active)} while the checkout holds ${next.name}: the fault`);
+      else {
+        // The app under test keeps the pointer right, so even that launcher starts the newest release.
+        run.check(said.mode === "slot" && said.active === next.commit, `stuck: launcher ${launcherVersion(old)} starts the newest clean release`, `slots.json slot ${short(said.active)} (${next.name})`, `slots.json ${JSON.stringify(said)}`);
+        await bootAndTurn(run, b.i, "stuck: on the clean release", say("s3"), { from: b.readyFrom });
+        await notice(b.i, "stuck-clean", "without your changes");
+        await b.i.stop();
+        // What an app from before leaves with that launcher: the release the change was made on, and the pointer to it.
+        const rel = `releases/${c.commit}`;
+        if (!existsSync(path.join(b.i.root, rel))) must("cp", ["-Rp", path.join(a.i.root, rel), path.join(b.i.root, rel)]);
+        const { live: _l, ...now } = said;
+        writeFileSync(path.join(b.i.root, "slots.json"), JSON.stringify({ ...now, mode: "slot", active: c.commit, activePath: rel, knownGood: c.commit, knownGoodPath: rel, baseRelease: c.commit, baseReleasePath: rel, customFallbackFrom: b.merged }, null, 2));
+        must("git", ["-C", b.i.app, "update-ref", "refs/stella/returned-from", b.merged]);
+        b.readyFrom = b.i.logSize();
+        b.i.start();
+      }
+      await bootAndTurn(run, b.i, "stuck: on the old release", say("s3"), { from: b.readyFrom });      await waitFor(() => b.i.slots()?.knownGood === c.commit, 3 * 60_000);
+      await b.i.stop();
+      b.i.o.launcher = launcher;
+      from = b.i.logSize();
+      b.i.start();
+      const fwd = await b.i.waitLog(/recovery: starting [0-9a-f]+, this install's last version/, 3 * 60_000, from);
+      if (!fwd.ok) run.fail("stuck: goes forward by itself", `${fwd.why}; slots.json ${JSON.stringify(b.i.slots())}`);
+      await onOwn(b.i, b.own, b.merged, `stuck: launcher ${launcherVersion(launcher)} goes forward`, offsetOfLast(b.i, from, /recovery: starting/, true) ?? from, ["s1", "s2", "s3"], "s4");
+    }
+    return finish(run, inst);
+  } catch (e) {
+    return finish(run, inst, e);
+  }
+}
 /** An install that skipped releases: N-5 (its own published bundle, under the field launcher) takes the candidate
  *  straight away, then the launcher publish puts it on the supervisor (slots.json, mode slot). */
 async function legSkipFive(c: Candidate, launcher: string, list: Release[]) {
@@ -2258,7 +2438,7 @@ try {
   launcherInfo = { custom: !!opt("launcher"), version: launcherVersion(launcher) };
   supervisor = isSupervisor(launcher);
   log(`platform: ${PLATFORM} (${os.hostname()}); launcher: ${launcher}${opt("launcher") ? "" : " (dl.stella.sh/launcher/stable)"} (${supervisor ? "the Rust supervisor" : "C"} ${launcherInfo.version})`);
-  if (legs.some((l) => ["startup", "fresh", "jump", "rollback", "aged-transition", "c-plain", "custom-fallback", "skip-five", "moments", "back"].includes(l))) display = await startDisplay(WORK);
+  if (legs.some((l) => ["startup", "fresh", "jump", "rollback", "aged-transition", "c-plain", "custom-fallback", "skip-five", "moments", "back", "own-fallback"].includes(l))) display = await startDisplay(WORK);
   for (const leg of legs) {
     // A launcher one leg published (aged-transition, skip-five) is not on the stand-in for the next: each leg's
     // installs start on the launcher it names and see a launcher release only when it publishes one.
@@ -2276,6 +2456,7 @@ try {
     if (leg === "aged-transition") await legAgedTransition(candidate, launcher, list);
     if (leg === "c-plain") await legCPlain(candidate, list);
     if (leg === "custom-fallback") await legCustomFallback(candidate, launcher);
+    if (leg === "own-fallback") await legOwnFallback(candidate, launcher);
     if (leg === "skip-five") await legSkipFive(candidate, launcher, list);
   }
   exitCode = results.every((r) => r.ok) ? 0 : 1;
