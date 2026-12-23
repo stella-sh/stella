@@ -889,7 +889,7 @@ pub fn hold_window_main(h: &crate::cli::HoldWindow) -> i32 {
 /// The AppKit window (native/macos_window.m): NSApplication on the main thread, the launcher on a worker.
 pub mod window {
     use crate::ffi::Lui;
-    use std::os::raw::c_char;
+    use std::os::raw::{c_char, c_int};
     use std::sync::Mutex;
 
     static QUIET: Mutex<String> = Mutex::new(String::new());
@@ -948,9 +948,13 @@ pub mod window {
         /// AppKit finished launching (the links a cold launch was opened with have arrived): the launcher's
         /// worker starts now.
         #[no_mangle]
-        pub extern "C" fn sup_mac_launched() {
-            if let Some(w) = WORKER.lock().unwrap().take() {
-                std::thread::spawn(w);
+        pub extern "C" fn sup_mac_launched() -> c_int {
+            match WORKER.lock().unwrap().take() {
+                Some(w) => {
+                    std::thread::spawn(w);
+                    1
+                }
+                None => 0,
             }
         }
 
