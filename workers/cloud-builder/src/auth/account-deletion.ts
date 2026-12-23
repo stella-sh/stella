@@ -18,7 +18,8 @@ const NOTICE_IDEMPOTENT_RETRY_MS = 22 * 60 * 60_000;
 const SWEEP_LEASE_MS = 20 * 60_000;
 /** One account's step may not hold up the rest of the sweep longer than this; it is retried on the next run. */
 const ROW_STEP_MS = 60_000;
-const STUCK_AFTER_MS = 3 * 24 * 60 * 60_000;
+/** From when it is due. Normal is under 3 hours: up to an hour each for the sweeps that start and finish it, 75 minutes for the last upload link. */
+const STUCK_AFTER_MS = 6 * 60 * 60_000;
 
 type DeletionRow = {
   user_id: string;
@@ -259,8 +260,8 @@ const advanceDeleting = async (env: Cloudflare.Env, row: DeletionRow, now: numbe
     const { eraseDeliveredAccount } = await import("./account-delivery.js");
     if (await eraseDeliveredAccount(env, db, row.user_id) === "waiting") {
       log("info", "account_deletion_waiting_erasure");
-      if (row.started_at !== null && now - row.started_at > STUCK_AFTER_MS) {
-        log("error", "account_deletion_stuck", { startedAt: row.started_at, closed: false });
+      if (now - row.due_at > STUCK_AFTER_MS) {
+        log("error", "account_deletion_stuck", { dueAt: row.due_at, startedAt: row.started_at, closed: false });
       }
       return;
     }
@@ -290,8 +291,8 @@ const advanceDeleting = async (env: Cloudflare.Env, row: DeletionRow, now: numbe
   }
   const status = await gate.deletionStatus();
   if (!status.closed || status.purging) {
-    if (row.started_at !== null && now - row.started_at > STUCK_AFTER_MS) {
-      log("error", "account_deletion_stuck", { startedAt: row.started_at, closed: status.closed });
+    if (now - row.due_at > STUCK_AFTER_MS) {
+      log("error", "account_deletion_stuck", { dueAt: row.due_at, startedAt: row.started_at, closed: status.closed });
     }
     return;
   }
