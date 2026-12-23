@@ -171,6 +171,37 @@ const openScrolls = (node: ViewNode): ViewNode => {
   return out;
 };
 
+const stacks = new WeakMap<ViewNode, ViewNode>();
+const full = (w: unknown): boolean => w === "full" || w === "100%";
+const flowingIn = (node: ViewNode): ViewNode[] => (node.c ?? []).filter((child): child is ViewNode => isNode(child) && !child.p?.pin);
+
+/** Whether a node takes all the width it is given: it says so, or it is a plain box or column around something that does. */
+const takesLine = (node: ViewNode): boolean =>
+  full(node.p?.w) || (node.p?.w === undefined && (node.p?.runeTag === "box" || node.p?.runeTag === "col") && flowingIn(node).some(takesLine));
+
+/**
+ * A plain box lays its children side by side, so one as wide as the reply (a slider, cards, a chart) pushes the next
+ * off the edge. In a reply such a box is a column. One made to scroll sideways, to wrap or as a grid stays as written.
+ */
+const stackBoxes = (node: ViewNode): ViewNode => {
+  if (node.t !== "Rune" || !node.c) return node;
+  const seen = stacks.get(node);
+  if (seen) return seen;
+  const p = node.p ?? {};
+  const kids = flowingIn(node);
+  const stack = p.runeTag === "box" && !p.scrollX && !p.wrap && !p.cols && kids.length > 1 && kids.some(takesLine);
+  let changed = stack;
+  const c = node.c.map((child) => {
+    if (!isNode(child)) return child;
+    let next = stackBoxes(child);
+    if (stack && !child.p?.pin && !full(child.p?.w) && takesLine(child)) next = { ...next, p: { ...next.p, w: "full" } };
+    if (next !== child) changed = true;
+    return next;
+  });
+  const out = changed ? { ...node, p: stack ? { ...p, runeTag: "col", gap: typeof p.gap === "number" && p.gap >= 8 ? p.gap : 12 } : p, c } : node;
+  stacks.set(node, out);
+  return out;
+};
 /**
  * A view drawn in a reply fills the bubble's width; a small one that can't sensibly stretch (a couple of buttons, one
  * figure) sits centred in it rather than at its left edge.
@@ -179,7 +210,7 @@ export function fitReplyView(source: ViewChild | null): ViewChild | null {
   if (!isNode(source)) return source;
   const cached = fitted.get(source);
   if (cached) return cached;
-  const tree = openScrolls(source);
+  const tree = stackBoxes(openScrolls(source));
   if (tree.t === "Rune") {
     // The bubble sizes itself from the tree. A page-style root must not force it to fill the room it is told it has.
     const p = tree.p ?? {};
