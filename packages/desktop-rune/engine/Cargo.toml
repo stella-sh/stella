@@ -12,12 +12,12 @@ path = "src/main.rs"
 [dependencies]
 # Decoding: audio playback on Linux and Windows (audio.rs), and media.analyze everywhere.
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
-rune = { git = "https://github.com/stella-sh/rune", rev = "41a767b1b100e7ae3e1c9cecd255418f6e37feec", features = ["tooling", "native-file-dialog", "woff2"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "41a767b1b100e7ae3e1c9cecd255418f6e37feec", features = ["markdown", "mermaid"] }
-rune-notify = { git = "https://github.com/stella-sh/rune", rev = "41a767b1b100e7ae3e1c9cecd255418f6e37feec" }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "41a767b1b100e7ae3e1c9cecd255418f6e37feec" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "41a767b1b100e7ae3e1c9cecd255418f6e37feec" }
-rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "41a767b1b100e7ae3e1c9cecd255418f6e37feec", features = ["stella-wgsl"] }
+rune = { git = "https://github.com/stella-sh/rune", rev = "d558178ff346e3e06a1c167e076e0b2b9038da49", features = ["tooling", "native-file-dialog", "woff2"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "d558178ff346e3e06a1c167e076e0b2b9038da49", features = ["markdown", "mermaid"] }
+rune-notify = { git = "https://github.com/stella-sh/rune", rev = "d558178ff346e3e06a1c167e076e0b2b9038da49" }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "d558178ff346e3e06a1c167e076e0b2b9038da49" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "d558178ff346e3e06a1c167e076e0b2b9038da49" }
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "d558178ff346e3e06a1c167e076e0b2b9038da49", features = ["stella-wgsl"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Relayed device link (Iroh): ../p2p, shared with the phone engine.
@@ -26,7 +26,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 wry = { version = "0.58", optional = true, default-features = false, features = ["os-webview"] }
 # Stella Views: view programs run in PsychoScript live runs (src/views.rs). No GPU canvases here
 # (the default `widget-gpu` feature): views draw through Rune.
-psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "b7aececf1963763dac52d62a5fac12c4df63ba35", default-features = false, features = ["locale"] }
+psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "3f1ee500f4aa025bf9f72c2cf1e10be6af072351", default-features = false, features = ["locale"] }
 
 
 
