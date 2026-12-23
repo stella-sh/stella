@@ -148,6 +148,7 @@ import type { AgentHistoryRow } from "@stella/executor-cloud/agent-history";
 import { attachedToolPaths } from "@stella/executor-cloud/attached-tool-protocol";
 import { cloudGeneralToolNames } from "@stella/executor-cloud/cloud-general-tools";
 import { renderStellaPrompt, stellaPromptTools } from "@stella/contracts/stella-prompts";
+import { THREE_D_TEXT } from "@stella/contracts/execution-context";
 import { WORKER_PROMPT } from "@stella/agent/stella/worker-prompt";
 import {
   runToolEffect,
@@ -306,6 +307,8 @@ export const buildCloudGeneralAgentSystemPrompt = (options: {
         { history: true, memory: false },
       ),
     }),
+    // This path only runs Claude; every other cloud agent gets its line with its media access.
+    `# Media generation\n${THREE_D_TEXT}`,
     ...(options.rulesSection ? [options.rulesSection] : []),
   ].join("\n\n");
 

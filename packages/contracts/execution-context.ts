@@ -345,7 +345,11 @@ const OWN_KEY_NAMES: Record<NonNullable<MediaAccess["ownImageKey"]>["provider"],
   fal: "fal",
 };
 
-export const renderMediaAccess = (snapshot: ExecutionContextSnapshot): string | undefined => {
+export const THREE_D_TEXT = "3D assets can be made from scratch, found online or generated with AI; all three are fine.";
+const BUILT_IN_THREE_D_TEXT = "3D assets can be made from scratch or generated with AI.";
+
+/** `builtInModel`: the reader runs on Stella's own AI, which gets its own line on 3D. */
+export const renderMediaAccess = (snapshot: ExecutionContextSnapshot, builtInModel: boolean): string | undefined => {
   const media = snapshot.media;
   if (!media) return undefined;
   const key = media.ownImageKey;
@@ -356,18 +360,20 @@ export const renderMediaAccess = (snapshot: ExecutionContextSnapshot): string | 
       ? `Still images are set to their own ${name} key, but none is saved: ask them to add it in Models → Image (the Models button at the top of Stella's window on a computer).`
       : null;
   if (media.stella === "included") {
-    return ["# Media generation", "On: included in the user's plan.", keyLine].filter(Boolean).join("\n");
+    return ["# Media generation", "On: included in the user's plan.", keyLine, builtInModel ? BUILT_IN_THREE_D_TEXT : THREE_D_TEXT].filter(Boolean).join("\n");
   }
+  const threeD = `3D assets can still be made from scratch${builtInModel ? "" : " or found online"}.`;
   const fix =
     media.stella === "sign_in" ? "sign in and subscribe to Stella Pro" : "subscribe to Stella Pro (Plan & usage in the account menu, top right, on a computer; Settings on the phone)";
   const why = media.stella === "sign_in" ? "no Stella account" : "not in the user's plan";
   if (key?.saved) {
-    return `# Media generation\nStill images only, on their own ${name} key; the rest is off (${why}). For other media, don't try; tell them to ${fix}.`;
+    return `# Media generation\nStill images only, on their own ${name} key; the rest is off (${why}). For other media, don't try; tell them to ${fix}.\n${threeD}`;
   }
   return [
     "# Media generation",
     `Off: ${why}. If they ask for media, don't try; tell them to ${fix}, or for still images, add their own OpenAI, OpenRouter or fal key in Models → Image (the Models button at the top of Stella's window on a computer).`,
     keyLine,
+    threeD,
   ]
     .filter(Boolean)
     .join("\n");
