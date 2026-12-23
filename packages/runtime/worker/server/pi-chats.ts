@@ -763,8 +763,8 @@ const chatOpensHere = (session: OpenSession, conversationId: string): boolean =>
   const unread = process.env[CHAT_SERVERS_UNREAD_ENV] === "1";
   if (unread && conversationId.startsWith("local_")) return chat.serverOf(conversationId) === server;
   if (conversationId.startsWith("local_") || session.runnerCell.get()?.getStellaSiteAuth()) return chat.opensHere(conversationId, server);
-  // An account's chat is told apart by its account. Signed out, one from before servers were noted counts as written there.
-  return chat.opensHere(conversationId, server, unread ? UNKNOWN_SERVER : (chat.serverOfOlderChats() ?? server));
+  // An account's chat is told apart by its account. Signed out, it opens only where it's known to have been written.
+  return (chat.serverOf(conversationId) ?? (unread ? UNKNOWN_SERVER : (chat.serverOfOlderChats() ?? server))) === server;
 };
 
 export const piChatsFor = (
