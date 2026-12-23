@@ -66,6 +66,13 @@ pub fn is_stella_link(arg: &str) -> bool {
         && !arg.bytes().any(|b| b < 0x20 || b == 0x7f)
 }
 
+/// The system opens a link as `Stella.exe "<link>"`, and a quote mark in the link ends it there: what follows would read
+/// as options, from whoever wrote the link. Started with a link, only that link counts. Returns how much was dropped.
+pub fn only_the_link(args: &mut Vec<String>) -> usize {
+    let link = args.get(1).is_some_and(|a| a.trim_start().get(..7).is_some_and(|p| p.eq_ignore_ascii_case("stella:")));
+    if link { args.drain(2..).count() } else { 0 }
+}
+
 pub const OPEN_URL_ENV: &str = "STELLA_LAUNCHER_OPEN_URL_";
 
 pub fn parse(args: &[String]) -> Options {

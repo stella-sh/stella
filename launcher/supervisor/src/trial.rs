@@ -44,6 +44,10 @@ pub fn confirm(ctx: &mut Ctx) {
             t.refused = 0;
         }
         write(&paths, t);
+        #[cfg(windows)]
+        if !self_test {
+            crate::platform::install::settle(&paths);
+        }
         // Off while on trial; the installed launcher checks for its own updates from now on.
         crate::updater::start_checks(&paths, self_test);
     };

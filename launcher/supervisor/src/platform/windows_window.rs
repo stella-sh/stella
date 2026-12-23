@@ -5,6 +5,9 @@ use crate::ffi::Lui;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
+/// Stella's AppUserModelID (STELLA_WINDOWS_APP_USER_MODEL_ID); the Start menu shortcut carries it too.
+pub const APP_ID: &str = "com.stella.app";
+
 static CLOSE: AtomicBool = AtomicBool::new(false);
 /// stella:// links a second start handed over (WM_COPYDATA), passed on with its activate message.
 static OPENED_LINKS: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -858,7 +861,7 @@ mod imp {
             return std::ptr::null_mut();
         }
         unsafe {
-            let app_id = wide("com.stella.app");
+            let app_id = wide(super::APP_ID);
             windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(app_id.as_ptr());
             let module = GetModuleHandleW(std::ptr::null());
             let class = wide(super::super::WINDOW_CLASS);
