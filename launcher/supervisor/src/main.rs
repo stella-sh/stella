@@ -529,6 +529,10 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
             }
         }
     }
+    // One that only ran out of time may work the next time, and the window offers that.
+    if out.termination == "timeout" {
+        return Err(out.reason.clone());
+    }
     Err(format!("{} (every version this install can start has failed)", out.reason))
 }
 

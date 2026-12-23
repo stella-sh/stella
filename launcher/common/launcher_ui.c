@@ -1236,7 +1236,7 @@ static void paint_settings(Lui *ui, const LuiPainter *p, float alpha, float dx, 
     {
         float bw = small_pill_width(p, ret);
         const char *hint = is_busy ? "Shut Stella down first."
-                           : ui->has_known_good ? "Go back to the last version that started cleanly."
+                           : ui->has_known_good ? "Go back to the last version that worked."
                                                 : "No working version recorded yet.";
         h = settings_row(ui, p, x, y, "Last working version", "", alpha, &mid);
         row_hint(ui, p, x, y, h, hint, 340 - 16 - bw, alpha);
