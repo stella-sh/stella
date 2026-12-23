@@ -423,6 +423,18 @@ fn note_left(ctx: &Ctx, left: &str) {
     }
 }
 
+/// The last version seen working with this install's own changes, other than `left`, which didn't start. slots.json
+/// names it while it is what ran last; once a clean release has stood in for it, only refs/stella/known-good does.
+fn own_version(ctx: &Ctx, s: &Slots, left: &str, rec: &recovery::Recovery) -> Option<String> {
+    let named = s.known_good.clone().filter(|_| s.known_good_path.as_deref() == Some("app"));
+    let k = named.or_else(|| {
+        let k = ctx.git.as_deref().and_then(|g| slots::git_ref(g, &ctx.paths.app(), "refs/stella/known-good"))?;
+        // Only one with changes in it, that the version left behind was made from.
+        (holds(ctx, left, &k) && release_under(ctx, &k).is_some_and(|r| r != k)).then_some(k)
+    })?;
+    (k != left && !rec.fled(&k)).then_some(k)
+}
+
 /// Starts the checkout at `k`, the last version of this install seen working, the person's own changes in it. `left`
 /// (what didn't start) stays in refs/stella/returned-from. False when `k` can't be brought back, or can't read
 /// everything the data holds now.
@@ -471,32 +483,35 @@ fn start_clean(ctx: &mut Ctx, release: &str, rel: &str, left: &str) -> Result<()
     Ok(())
 }
 
-/// Launchers up to 352 went back to the release a person's changes were FIRST made on, however many updates ago that
-/// was. An install that such a launcher left on a release older than its own version holds goes forward again, at a
-/// start and by itself: to its last version seen working, else to the clean release its changes sit on, else to the
-/// published one. Anything this can't tell for sure leaves it where it is.
+/// Launchers up to 352 started a clean release while the person's last working version was still there: the release
+/// their changes were FIRST made on, however many updates ago that was, or the published one, without naming what it
+/// stood in for. At a start and by itself such an install goes to its last version seen working; without one that
+/// starts and reads the data, it at least leaves a release older than its own version holds, for the clean release its
+/// changes sit on, else for the published one. Anything this can't tell for sure leaves it where it is.
 fn leave_old_fallback(ctx: &mut Ctx, s: Slots) -> Slots {
-    let Some(left) = s.custom_fallback_from.clone().filter(|_| s.mode == "slot" && s.active_path != "app") else { return s };
-    if ctx.trial.is_some() || ctx.ladder_pick.is_some() || s.pending_host.is_some() {
+    if s.mode != "slot" || s.active_path == "app" || ctx.trial.is_some() || ctx.ladder_pick.is_some() || s.pending_host.is_some() {
         return s;
     }
-    let Some(under) = release_under(ctx, &left) else { return s };
-    if under == s.active || !holds(ctx, &under, &s.active) {
-        return s;
-    }
-    log!("recovery: this install fell back from {} to {}, but its own version holds the newer {}; going forward again", short(&left), short(&s.active), short(&under));
     let rec = recovery::Recovery::load(&ctx.paths);
+    if s.custom_fallback_from.is_none() && rec.fled.is_empty() {
+        return s;
+    }
+    let head = app_head(ctx);
+    let Some(left) = s.custom_fallback_from.clone().or_else(|| head.clone().filter(|h| *h != s.active && rec.fled(h))) else { return s };
+    let own = own_version(ctx, &s, &left, &rec).filter(|_| head.as_deref() == Some(left.as_str()));
+    let under = release_under(ctx, &left).filter(|u| *u != s.active && holds(ctx, u, &s.active));
+    if own.is_none() && (under.is_none() || s.custom_fallback_from.is_none()) {
+        return s;
+    }
+    log!("recovery: {} runs instead of {}, this install's own version, which didn't start; looking for a better one", short(&s.active), short(&left));
     let done = (|| -> Result<bool, String> {
-        let app = ctx.paths.app();
-        let own = ctx.git.as_deref().and_then(|g| slots::git_ref(g, &app, "refs/stella/known-good"));
-        if let Some(k) = own.filter(|k| *k != left && !rec.fled(k) && app_head(ctx).as_deref() == Some(left.as_str())) {
-            // On the very release it was left on, it still has the person's changes; an older one is a step back.
-            let no_older = release_under(ctx, &k).map(|r| r == s.active || holds(ctx, &r, &s.active)).unwrap_or(false);
-            if no_older && back_to_own_version(ctx, &k, &left)? {
+        if let Some(k) = own {
+            if back_to_own_version(ctx, &k, &left)? {
                 log!("recovery: starting {}, this install's last version seen working with its own changes", short(&k));
                 return Ok(true);
             }
         }
+        let Some(under) = under.filter(|_| s.custom_fallback_from.is_some()) else { return Ok(false) };
         let rel = format!("releases/{under}");
         if !rec.fled(&under) && slots::slot_ok(&ctx.paths.at(&rel)) && reads_data(ctx, &ctx.paths.at(&rel)) {
             start_clean(ctx, &under, &rel, &left)?;
@@ -571,8 +586,8 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
     // while anything newer can still start, and never one that can't read what the data holds now.
     let mut old_base: Option<(String, String)> = None;
     if s.mode == "custom" {
-        if let (Some(k), Some("app")) = (s.known_good.clone(), s.known_good_path.as_deref()) {
-            if k != c && !rec.fled(&k) && back_to_own_version(ctx, &k, &c)? {
+        if let Some(k) = own_version(ctx, s, &c, &rec) {
+            if back_to_own_version(ctx, &k, &c)? {
                 note_returned_from(ctx, &c);
                 log!("recovery: rung 2: {} doesn't start; going back to {}, the last version seen working with this install's own changes", short(&c), short(&k));
                 return Ok(());
