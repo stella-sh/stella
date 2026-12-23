@@ -19,7 +19,10 @@ export const releaseFetch = async (url: string | URL, init: RequestInit = {}): P
   const first = new AbortController();
   const slow = setTimeout(() => first.abort(new Error("no answer")), ANSWER_MS);
   try {
-    return await fetch(addresses[0]!, { ...init, signal: init.signal ? AbortSignal.any([init.signal, first.signal]) : first.signal });
+    const response = await fetch(addresses[0]!, { ...init, signal: init.signal ? AbortSignal.any([init.signal, first.signal]) : first.signal });
+    // A filter's refusal: the bucket itself says 404 for a file it doesn't have.
+    if (response.status !== 403 && response.status !== 451) return response;
+    await response.body?.cancel().catch(() => undefined);
   } catch (error) {
     if (init.signal?.aborted) throw error;
   } finally {
