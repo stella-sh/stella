@@ -380,6 +380,155 @@ fn checkout_at(ctx: &Ctx, k: &str) -> bool {
     }
     ok
 }
+/// Whether `newer` holds everything of `older` in the checkout's git.
+fn holds(ctx: &Ctx, newer: &str, older: &str) -> bool {
+    git_in_app(ctx, &["merge-base", "--is-ancestor", older, newer])
+}
+
+/// The newest release `commit` holds: its closest merge base with the releases the checkout follows
+/// (refs/remotes/stella-upstream/*, any of which may lag). None when git can't tell.
+fn release_under(ctx: &Ctx, commit: &str) -> Option<String> {
+    let text = |o: Vec<u8>| String::from_utf8_lossy(&o).trim().to_string();
+    let mut tips: Vec<String> = text(git_out(ctx, &["for-each-ref", "--format=%(objectname)", "refs/remotes/stella-upstream/"])?).lines().map(str::to_string).collect();
+    tips.sort();
+    tips.dedup();
+    let mut best: Option<String> = None;
+    for tip in tips {
+        let Some(base) = git_out(ctx, &["merge-base", commit, &tip]).map(text).filter(|b| !b.is_empty()) else { continue };
+        if best.as_deref().map(|b| b != base && holds(ctx, &base, b)).unwrap_or(true) {
+            best = Some(base);
+        }
+    }
+    best
+}
+
+/// Whether every conversation store reads under the version in `tree` as it is now, with nothing put back or set aside.
+fn reads_data(ctx: &Ctx, tree: &std::path::Path) -> bool {
+    match storage_restore::plan(&ctx.paths.data_dir(), &storage_restore::reader_of(tree)) {
+        storage_restore::Plan::Readable => true,
+        storage_restore::Plan::Restore(list) => {
+            log!("recovery: {} can't read {} store(s) as they are now", tree.display(), list.len());
+            false
+        }
+        storage_restore::Plan::Refused(why) => {
+            log!("recovery: {why}");
+            false
+        }
+    }
+}
+
+fn note_left(ctx: &Ctx, left: &str) {
+    if git_in_app(ctx, &["update-ref", "refs/stella/returned-from", left]) {
+        log!("recovery: refs/stella/returned-from = {}", short(left));
+    }
+}
+
+/// Starts the checkout at `k`, the last version of this install seen working, the person's own changes in it. `left`
+/// (what didn't start) stays in refs/stella/returned-from. False when `k` can't be brought back, or can't read
+/// everything the data holds now.
+fn back_to_own_version(ctx: &mut Ctx, k: &str, left: &str) -> Result<bool, String> {
+    let Some(tree) = reader_tree_from_git(ctx, k) else { return Ok(false) };
+    let readable = reads_data(ctx, &tree);
+    util::remove_tree(&tree);
+    if !readable {
+        return Ok(false);
+    }
+    // Named before the checkout moves: `left` holds changes nothing else may point at.
+    note_left(ctx, left);
+    if !checkout_at(ctx, k) {
+        return Ok(false);
+    }
+    let base = release_under(ctx, k);
+    let base_path = base.as_ref().map(|b| format!("releases/{b}")).filter(|p| slots::slot_ok(&ctx.paths.at(p)));
+    slots::update(&ctx.paths, |cur| {
+        let mut x = cur.ok_or("slots.json")?;
+        x.mode = if base.as_deref() == Some(k) { "slot".into() } else { "custom".into() };
+        x.active = k.into();
+        x.active_path = "app".into();
+        x.known_good = Some(k.into());
+        x.known_good_path = Some("app".into());
+        x.base_release = if x.mode == "custom" { base.clone() } else { None };
+        x.base_release_path = if x.mode == "custom" { base_path.clone() } else { None };
+        x.custom_fallback_from = None;
+        Ok(Some(x))
+    })?;
+    ctx.ladder_pick = Some(k.into());
+    Ok(true)
+}
+
+/// Starts the clean release at `rel` instead of the person's own version `left`, which stays in app.
+fn start_clean(ctx: &mut Ctx, release: &str, rel: &str, left: &str) -> Result<(), String> {
+    slots::update(&ctx.paths, |cur| {
+        let mut x = cur.ok_or("slots.json")?;
+        x.mode = "slot".into();
+        x.active = release.into();
+        x.active_path = rel.into();
+        x.custom_fallback_from = Some(left.into());
+        Ok(Some(x))
+    })?;
+    note_left(ctx, left);
+    ctx.ladder_pick = Some(release.into());
+    Ok(())
+}
+
+/// Launchers up to 352 went back to the release a person's changes were FIRST made on, however many updates ago that
+/// was. An install that such a launcher left on a release older than its own version holds goes forward again, at a
+/// start and by itself: to its last version seen working, else to the clean release its changes sit on, else to the
+/// published one. Anything this can't tell for sure leaves it where it is.
+fn leave_old_fallback(ctx: &mut Ctx, s: Slots) -> Slots {
+    let Some(left) = s.custom_fallback_from.clone().filter(|_| s.mode == "slot" && s.active_path != "app") else { return s };
+    if ctx.trial.is_some() || ctx.ladder_pick.is_some() || s.pending_host.is_some() {
+        return s;
+    }
+    let Some(under) = release_under(ctx, &left) else { return s };
+    if under == s.active || !holds(ctx, &under, &s.active) {
+        return s;
+    }
+    log!("recovery: this install fell back from {} to {}, but its own version holds the newer {}; going forward again", short(&left), short(&s.active), short(&under));
+    let rec = recovery::Recovery::load(&ctx.paths);
+    let done = (|| -> Result<bool, String> {
+        let app = ctx.paths.app();
+        let own = ctx.git.as_deref().and_then(|g| slots::git_ref(g, &app, "refs/stella/known-good"));
+        if let Some(k) = own.filter(|k| *k != left && !rec.fled(k) && app_head(ctx).as_deref() == Some(left.as_str())) {
+            // On the very release it was left on, it still has the person's changes; an older one is a step back.
+            let no_older = release_under(ctx, &k).map(|r| r == s.active || holds(ctx, &r, &s.active)).unwrap_or(false);
+            if no_older && back_to_own_version(ctx, &k, &left)? {
+                log!("recovery: starting {}, this install's last version seen working with its own changes", short(&k));
+                return Ok(true);
+            }
+        }
+        let rel = format!("releases/{under}");
+        if !rec.fled(&under) && slots::slot_ok(&ctx.paths.at(&rel)) && reads_data(ctx, &ctx.paths.at(&rel)) {
+            start_clean(ctx, &under, &rel, &left)?;
+            log!("recovery: starting the clean release {} its own changes sit on", short(&under));
+            return Ok(true);
+        }
+        let p = install::published(&ctx.paths, &ctx.backend_url())?;
+        if p.commit == s.active || rec.fled(&p.commit) {
+            return Ok(false);
+        }
+        install::stage_release(ctx, &p)?;
+        let rel = format!("releases/{}", p.commit);
+        if !reads_data(ctx, &ctx.paths.at(&rel)) {
+            return Ok(false);
+        }
+        start_clean(ctx, &p.commit, &rel, &left)?;
+        record_floor(ctx, &p);
+        log!("recovery: starting the published release {}", short(&p.commit));
+        Ok(true)
+    })();
+    match done {
+        Ok(true) => match slots::read(&ctx.paths) {
+            slots::Read::Ok(x) => x,
+            _ => s,
+        },
+        Ok(false) => s,
+        Err(e) => {
+            log!("recovery: could not go forward from {}: {e}", short(&s.active));
+            s
+        }
+    }
+}
 /// After a pre-stable failure of the active version: the ladder's next rung. Ok = start again (the slot may
 /// have moved), Err = every viable version failed (recovery window).
 fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
@@ -417,24 +566,36 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
         log!("recovery: rung 1: starting {} once more before going back ({})", short(&c), out.reason);
         return Ok(());
     }
-    // Rung 2: a custom install falls back to the clean release its changes sit on (the changes stay in app).
+    // Rung 2: an install with changes of its own goes back to its last version seen working, those changes in it. Only
+    // without one does it start a clean release (the changes stay in app): the one they sit on, never an older one
+    // while anything newer can still start, and never one that can't read what the data holds now.
+    let mut old_base: Option<(String, String)> = None;
     if s.mode == "custom" {
-        if let (Some(b), Some(bp)) = (&s.base_release, &s.base_release_path) {
-            if slots::slot_ok(&ctx.paths.at(bp)) && !rec.fled(b) {
-                let (b, bp) = (b.clone(), bp.clone());
-                slots::update(&ctx.paths, |cur| {
-                    let mut x = cur.ok_or("slots.json")?;
-                    x.mode = "slot".into();
-                    x.active = b.clone();
-                    x.active_path = bp.clone();
-                    x.custom_fallback_from = Some(c.clone());
-                    Ok(Some(x))
-                })?;
-                if git_in_app(ctx, &["update-ref", "refs/stella/returned-from", &c]) {
-                    log!("recovery: refs/stella/returned-from = {}", short(&c));
-                }
+        if let (Some(k), Some("app")) = (s.known_good.clone(), s.known_good_path.as_deref()) {
+            if k != c && !rec.fled(&k) && back_to_own_version(ctx, &k, &c)? {
                 note_returned_from(ctx, &c);
-                ctx.ladder_pick = Some(b.clone());
+                log!("recovery: rung 2: {} doesn't start; going back to {}, the last version seen working with this install's own changes", short(&c), short(&k));
+                return Ok(());
+            }
+        }
+        let under = release_under(ctx, &c);
+        let mut clean: Vec<(String, String)> = vec![];
+        if let (Some(b), Some(bp)) = (&s.base_release, &s.base_release_path) {
+            if under.as_ref().map(|u| u != b && holds(ctx, u, b)).unwrap_or(false) {
+                log!("recovery: rung 2: {} is older than the release {} holds; it waits until nothing newer starts", short(b), short(&c));
+                old_base = Some((b.clone(), bp.clone()));
+            } else {
+                clean.push((b.clone(), bp.clone()));
+            }
+        }
+        if let Some(u) = under {
+            clean.push((u.clone(), format!("releases/{u}")));
+        }
+        for (b, bp) in clean {
+            let dir = ctx.paths.at(&bp);
+            if !rec.fled(&b) && slots::slot_ok(&dir) && reads_data(ctx, &dir) {
+                start_clean(ctx, &b, &bp, &c)?;
+                note_returned_from(ctx, &c);
                 log!("recovery: rung 2: this install's own version {} doesn't start; starting the clean release {} it sits on", short(&c), short(&b));
                 return Ok(());
             }
@@ -445,9 +606,16 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
     if let Ok(p) = &published {
         if p.commit != c && !rec.fled(&p.commit) && Some(&p.commit) != s.known_good.as_ref() && !ctx.paths.releases().join(&p.commit).exists() {
             match install::stage_release(ctx, p) {
+                Ok(_) if s.mode == "custom" && !reads_data(ctx, &ctx.paths.releases().join(&p.commit)) => {
+                    log!("recovery: rung 3: the published release {} can't read this install's data; not starting it", short(&p.commit));
+                }
                 Ok(_) => {
                     write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit))?;
                     record_floor(ctx, p);
+                    if s.mode == "custom" {
+                        start_clean(ctx, &p.commit, &format!("releases/{}", p.commit), &c)?;
+                        note_returned_from(ctx, &c);
+                    }
                     log!("recovery: rung 3: a newer release {} is published; starting it", short(&p.commit));
                     return Ok(());
                 }
@@ -519,14 +687,31 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
                 util::remove_tree(&dest);
             }
             match install::stage_release(ctx, p) {
+                Ok(_) if s.mode == "custom" && !reads_data(ctx, &dest) => {
+                    log!("recovery: rung 5: the published release {} can't read this install's data; not starting it", short(&p.commit));
+                }
                 Ok(_) => {
                     write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit))?;
                     record_floor(ctx, p);
+                    if s.mode == "custom" {
+                        start_clean(ctx, &p.commit, &format!("releases/{}", p.commit), &c)?;
+                        note_returned_from(ctx, &c);
+                    }
                     log!("recovery: rung 5: starting a fresh copy of the published release {}", short(&p.commit));
                     return Ok(());
                 }
                 Err(e) => log!("recovery: rung 5: a fresh copy of {} couldn't be staged: {e}", short(&p.commit)),
             }
+        }
+    }
+    // Nothing newer starts: a release from before the person's last updates, when it reads the data as it is.
+    if let Some((b, bp)) = old_base {
+        let dir = ctx.paths.at(&bp);
+        if !rec.fled(&b) && slots::slot_ok(&dir) && reads_data(ctx, &dir) {
+            start_clean(ctx, &b, &bp, &c)?;
+            note_returned_from(ctx, &c);
+            log!("recovery: nothing newer starts; starting the older clean release {}", short(&b));
+            return Ok(());
         }
     }
     // One that only ran out of time may work the next time, and the window offers that.
@@ -620,6 +805,7 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
             slots::Read::Ok(x) => x,
             _ => s,
         };
+        s = leave_old_fallback(ctx, s);
         s = follow_checkout_head(ctx, s);
         let launch = match prepare_launch(ctx, &s) {
             Ok(l) => l,
