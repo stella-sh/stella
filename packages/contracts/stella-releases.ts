@@ -111,8 +111,9 @@ export type StellaReleaseLayout = {
 };
 
 export const releaseLayout = (release: StellaRelease, options: { demos?: boolean } = {}): StellaReleaseLayout => {
-  const highlights = release.highlights ?? [];
   const more = release.more ?? [];
+  // A release that is only a title and a sentence shows the sentence.
+  const highlights = release.highlights ?? (more.length === 0 && release.summary ? [release.summary] : []);
   const byId = new Map<string, StellaReleaseDemo>();
   for (const demo of options.demos === false ? [] : (release.demos ?? [])) if (!byId.has(demo.id)) byId.set(demo.id, demo);
   const demos = [...byId.values()];
