@@ -217,6 +217,124 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-23",
+    at: "2026-12-23T23:18:05.805Z",
+    release: 132,
+    title: "Your chat history choice stays",
+    summary: "If you turn off saving chats in the cloud before you sign in, it now stays off.",
+    tags: ["Fixes"],
+    translations: {
+      ar: {
+        title: "اختيارك لسجل المحادثات يبقى كما هو",
+        summary: "إذا أوقفت حفظ سجل المحادثات في السحابة قبل تسجيل الدخول، فإنه يبقى الآن متوقفًا.",
+      },
+      cs: {
+        title: "Vaše volba pro historii chatů zůstane",
+        summary: "Když před přihlášením vypnete ukládání historie chatů do cloudu, zůstane teď vypnuté.",
+      },
+      da: {
+        title: "Dit valg om chathistorik bevares",
+        summary: "Hvis du slår lagring af chathistorik i skyen fra, før du logger ind, forbliver den nu slået fra.",
+      },
+      de: {
+        title: "Deine Wahl beim Chatverlauf bleibt",
+        summary: "Wenn du das Speichern des Chatverlaufs in der Cloud vor der Anmeldung ausschaltest, bleibt es jetzt aus.",
+      },
+      el: {
+        title: "Η επιλογή σας για το ιστορικό συνομιλιών διατηρείται",
+        summary: "Αν απενεργοποιήσετε την αποθήκευση ιστορικού συνομιλιών στο cloud πριν συνδεθείτε, πλέον μένει απενεργοποιημένη.",
+      },
+      es: {
+        title: "Tu elección sobre el historial de chats se mantiene",
+        summary: "Si desactivas el guardado del historial de chats en la nube antes de iniciar sesión, ahora se queda desactivado.",
+      },
+      fi: {
+        title: "Keskusteluhistoriaa koskeva valintasi säilyy",
+        summary: "Jos laitat keskusteluhistorian pilvitallennuksen pois päältä ennen kirjautumista, se pysyy nyt pois päältä.",
+      },
+      fr: {
+        title: "Votre choix pour l’historique des conversations est conservé",
+        summary: "Si vous désactivez l’enregistrement de l’historique des conversations dans le cloud avant de vous connecter, il reste désormais désactivé.",
+      },
+      he: {
+        title: "הבחירה שלך לגבי היסטוריית הצ'אטים נשמרת",
+        summary: "אם כיבית את שמירת היסטוריית הצ'אטים בענן לפני ההתחברות, היא נשארת עכשיו כבויה.",
+      },
+      hi: {
+        title: "चैट इतिहास के लिए आपकी पसंद बनी रहती है",
+        summary: "अगर आप साइन इन करने से पहले चैट इतिहास को क्लाउड में सेव करना बंद कर देते हैं, तो अब यह बंद ही रहता है।",
+      },
+      hu: {
+        title: "A beszélgetési előzményekről hozott döntésed megmarad",
+        summary: "Ha bejelentkezés előtt kikapcsolod a beszélgetési előzmények felhőbe mentését, az mostantól kikapcsolva marad.",
+      },
+      id: {
+        title: "Pilihan riwayat obrolan Anda tetap berlaku",
+        summary: "Jika Anda menonaktifkan penyimpanan riwayat obrolan di cloud sebelum masuk, pengaturan itu kini tetap nonaktif.",
+      },
+      it: {
+        title: "La tua scelta sulla cronologia delle chat resta",
+        summary: "Se disattivi il salvataggio della cronologia delle chat nel cloud prima di accedere, ora resta disattivato.",
+      },
+      ja: {
+        title: "チャット履歴の設定をそのまま維持",
+        summary: "サインイン前に「チャット履歴をクラウドに保存」をオフにすると、サインイン後もオフのまま保たれるようになりました。",
+      },
+      ko: {
+        title: "그대로 유지되는 대화 기록 설정",
+        summary: "로그인하기 전에 대화 기록을 클라우드에 저장하는 기능을 끄면 이제 로그인한 후에도 꺼진 상태로 유지됩니다.",
+      },
+      nb: {
+        title: "Valget ditt for samtalehistorikk beholdes",
+        summary: "Hvis du slår av lagring av samtalehistorikk i skyen før du logger på, forblir den nå av.",
+      },
+      nl: {
+        title: "Je keuze voor chatgeschiedenis blijft staan",
+        summary: "Als je het bewaren van je chatgeschiedenis in de cloud uitzet voordat je inlogt, blijft het nu uit.",
+      },
+      pl: {
+        title: "Twój wybór dotyczący historii czatów zostaje",
+        summary: "Jeśli przed zalogowaniem wyłączysz zapisywanie historii czatów w chmurze, teraz pozostanie ono wyłączone.",
+      },
+      pt: {
+        title: "Sua escolha sobre o histórico de conversas é mantida",
+        summary: "Se você desativar o salvamento do histórico de conversas na nuvem antes de entrar, ele agora continua desativado.",
+      },
+      ro: {
+        title: "Alegerea ta pentru istoricul conversațiilor se păstrează",
+        summary: "Dacă dezactivezi salvarea istoricului conversațiilor în cloud înainte să te conectezi, acum rămâne dezactivată.",
+      },
+      ru: {
+        title: "Ваш выбор для истории чатов сохраняется",
+        summary: "Если выключить сохранение истории чатов в облаке до входа в аккаунт, теперь оно останется выключенным.",
+      },
+      sv: {
+        title: "Ditt val för chatthistoriken ligger kvar",
+        summary: "Om du stänger av att chatthistoriken sparas i molnet innan du loggar in förblir det nu avstängt.",
+      },
+      th: {
+        title: "ตัวเลือกประวัติแชทของคุณจะคงอยู่",
+        summary: "หากคุณปิดการบันทึกประวัติแชทไว้บนคลาวด์ก่อนเข้าสู่ระบบ ตอนนี้การตั้งค่านี้จะยังคงปิดอยู่",
+      },
+      tr: {
+        title: "Sohbet geçmişi tercihiniz korunuyor",
+        summary: "Oturum açmadan önce sohbet geçmişinin bulutta saklanmasını kapatırsanız bu ayar artık kapalı kalıyor.",
+      },
+      vi: {
+        title: "Lựa chọn về lịch sử trò chuyện của bạn được giữ nguyên",
+        summary: "Nếu bạn tắt việc lưu lịch sử trò chuyện trên đám mây trước khi đăng nhập, giờ tùy chọn này vẫn tắt sau đó.",
+      },
+      "zh-Hans": {
+        title: "你的聊天记录选择会保留",
+        summary: "如果你在登录前关闭了“将聊天记录保存到云端”，现在登录后它仍会保持关闭。",
+      },
+      "zh-Hant": {
+        title: "你的聊天記錄選擇會保留",
+        summary: "如果你在登入前關閉了「將聊天記錄儲存到雲端」，現在登入後它仍會保持關閉。",
+      },
+    },
+  },
+  {
+    date: "2026-12-23",
     at: "2026-12-23T15:42:41.406Z",
     release: 131,
     title: "Updates on restricted networks",
