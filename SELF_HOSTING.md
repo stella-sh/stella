@@ -371,8 +371,9 @@ money is reachable without a session.
    same bearer and `{}`. The answer's `link` is the code. `setup` does both
    steps; `bun scripts/selfhost.mjs pair` makes a new code and prints it as a
    QR code.
-3. Phone: Stella app → **Connect your own server** → scan. Desktop: open the
-   link, or Stella → **Connect to your own server** and paste it.
+3. Phone: Stella app → **Self-host** (at the bottom of the sign-in screen) →
+   **Self-hosted server** → **Scan pairing code**. Desktop: start Stella on your
+   backend (1.8), then **Paste a pairing link**.
 
 Models: without an OpenRouter key, the owner opens the **Account menu** in Stella,
 chooses **Claude** or **ChatGPT** next to **Add** and signs in. Cloud turns use that account by default
