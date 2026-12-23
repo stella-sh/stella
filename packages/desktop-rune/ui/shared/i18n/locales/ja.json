@@ -5855,6 +5855,7 @@
       "addServer": "サーバーに接続",
       "switchTitle": "{name} に切り替えますか？",
       "switchBody": "Stellaはそのサーバーで再起動します。",
+      "switchMemory": "このコンピュータにあるStellaのメモリは、そこでも使われます。",
       "switchButton": "切り替え",
       "removeTitle": "{name} を削除しますか？",
       "removeBody": "このコンピューターはサーバーとそのサインインを削除します。あとで再度ペアリングできます。",

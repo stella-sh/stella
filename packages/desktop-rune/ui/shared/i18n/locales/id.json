@@ -5855,6 +5855,7 @@
       "addServer": "Hubungkan server",
       "switchTitle": "Beralih ke {name}?",
       "switchBody": "Stella akan dimulai ulang di server tersebut.",
+      "switchMemory": "Memori Stella di komputer ini juga digunakan di sana.",
       "switchButton": "Beralih",
       "removeTitle": "Hapus {name}?",
       "removeBody": "Komputer ini akan melupakan server dan info masuknya. Kamu bisa memasangkannya lagi nanti.",

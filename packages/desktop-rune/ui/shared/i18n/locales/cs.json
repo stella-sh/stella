@@ -6044,6 +6044,7 @@
       "addServer": "Připojit server",
       "switchTitle": "Přepnout na {name}?",
       "switchBody": "Stella se na tomto serveru restartuje.",
+      "switchMemory": "Paměť Stelly v tomto počítači se používá i tam.",
       "switchButton": "Přepnout",
       "removeTitle": "Odebrat {name}?",
       "removeBody": "Počítač zapomene server i přihlášení. Později ho můžete znovu spárovat.",

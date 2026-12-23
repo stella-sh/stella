@@ -5918,6 +5918,7 @@
       "addServer": "Anslut en server",
       "switchTitle": "Byta till {name}?",
       "switchBody": "Stella startar om på den servern.",
+      "switchMemory": "Stellas minne på den här datorn används även där.",
       "switchButton": "Byt",
       "removeTitle": "Ta bort {name}?",
       "removeBody": "Datorn glömmer servern och inloggningen. Du kan parkoppla igen senare.",

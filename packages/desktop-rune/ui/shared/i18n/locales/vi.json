@@ -5855,6 +5855,7 @@
       "addServer": "Kết nối máy chủ",
       "switchTitle": "Chuyển sang {name}?",
       "switchBody": "Stella sẽ khởi động lại trên máy chủ đó.",
+      "switchMemory": "Bộ nhớ của Stella trên máy tính này cũng được dùng ở đó.",
       "switchButton": "Chuyển",
       "removeTitle": "Xóa {name}?",
       "removeBody": "Máy tính này sẽ quên máy chủ và thông tin đăng nhập. Bạn có thể ghép nối lại sau.",

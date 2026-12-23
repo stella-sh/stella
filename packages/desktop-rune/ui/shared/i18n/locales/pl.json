@@ -6044,6 +6044,7 @@
       "addServer": "Połącz serwer",
       "switchTitle": "Przełączyć na {name}?",
       "switchBody": "Stella uruchomi się ponownie na tym serwerze.",
+      "switchMemory": "Pamięć Stelli na tym komputerze jest używana także tam.",
       "switchButton": "Przełącz",
       "removeTitle": "Usunąć {name}?",
       "removeBody": "Komputer zapomni serwer i logowanie. Możesz sparować go ponownie później.",

@@ -5957,6 +5957,7 @@
       "addServer": "Conectar um servidor",
       "switchTitle": "Mudar para {name}?",
       "switchBody": "A Stella reinicia nesse servidor.",
+      "switchMemory": "A memória da Stella neste computador também é usada lá.",
       "switchButton": "Mudar",
       "removeTitle": "Remover {name}?",
       "removeBody": "Este computador esquece o servidor e o login. Você pode parear de novo depois.",

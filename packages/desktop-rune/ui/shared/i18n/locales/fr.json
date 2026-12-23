@@ -5974,6 +5974,7 @@
       "addServer": "Connecter un serveur",
       "switchTitle": "Passer à {name} ?",
       "switchBody": "Stella redémarre sur ce serveur.",
+      "switchMemory": "La mémoire de Stella sur cet ordinateur y est aussi utilisée.",
       "switchButton": "Changer",
       "removeTitle": "Supprimer {name} ?",
       "removeBody": "Cet ordinateur oublie le serveur et sa connexion. Vous pourrez l'associer à nouveau plus tard.",

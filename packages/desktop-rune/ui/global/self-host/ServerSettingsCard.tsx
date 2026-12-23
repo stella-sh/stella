@@ -153,6 +153,9 @@ export function ServerSettingsCard() {
               ? t("selfHost.settings.removeBody")
               : t("selfHost.settings.switchBody")}
           </DialogDescription>
+          {pending?.kind === "switch" && pending.entry.kind === "hosted" ? (
+            <DialogDescription>{t("selfHost.settings.switchMemory")}</DialogDescription>
+          ) : null}
           <row {...sSettings.settingsConfirmActions}>
             <Button size="lg" onPress={() => setPending(null)} disabled={busy}>{t("common.cancel")}</Button>
             <Button variant={pending?.kind === "remove" ? "destructive" : "primary"} size="lg" onPress={() => void confirm()} disabled={busy}>

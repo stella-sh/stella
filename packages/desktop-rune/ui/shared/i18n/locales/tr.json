@@ -5918,6 +5918,7 @@
       "addServer": "Sunucu bağla",
       "switchTitle": "{name} sunucusuna geçilsin mi?",
       "switchBody": "Stella o sunucuda yeniden başlar.",
+      "switchMemory": "Stella'nın bu bilgisayardaki belleği orada da kullanılır.",
       "switchButton": "Geç",
       "removeTitle": "{name} kaldırılsın mı?",
       "removeBody": "Bu bilgisayar sunucuyu ve oturumunu unutur. Daha sonra yeniden eşleştirebilirsin.",

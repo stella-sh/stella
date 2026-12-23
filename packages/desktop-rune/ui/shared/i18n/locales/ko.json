@@ -5855,6 +5855,7 @@
       "addServer": "서버 연결",
       "switchTitle": "{name}(으)로 전환할까요?",
       "switchBody": "Stella가 해당 서버에서 다시 시작됩니다.",
+      "switchMemory": "이 컴퓨터에 있는 Stella의 메모리는 그곳에서도 사용됩니다.",
       "switchButton": "전환",
       "removeTitle": "{name}을(를) 제거할까요?",
       "removeBody": "이 컴퓨터에서 서버와 로그인 정보가 삭제됩니다. 나중에 다시 페어링할 수 있습니다.",
