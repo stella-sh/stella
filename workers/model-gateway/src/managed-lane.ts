@@ -1140,9 +1140,10 @@ type AbortedInput = { inputTokens: number; cachedInputTokens: number };
  * caches. Measured on production main-chat calls since Dec 14 paired with the chat's previous call on the same
  * host and model: on Meta over 70% of the input was still cached in 94% of pairs 5-10 minutes apart, 92% at
  * 10-30 and 87% at 30-60 (1,296 pairs), and 94% of calls after one that found nothing cached were cached
- * (192): the previous call filled the cache even when it found nothing cached. Every other host had too
- * few pairs past 5 minutes (Vertex) or drops early (Google through OpenRouter), so it keeps 5 minutes and
- * counts nothing after a call that found nothing cached. OpenRouter keeps a chat on the provider that holds
+ * (192): the previous call filled the cache even when it found nothing cached. Through OpenRouter,
+ * Muse Ember 1.1 was still that cached in 54 of 60 pairs 5-30 minutes apart and 6 of 12 at 30-60 (Dec 23).
+ * Every other host had too few pairs past 5 minutes (Vertex), so it keeps 5 minutes and counts nothing after
+ * a call that found nothing cached. OpenRouter keeps a chat on the provider that holds
  * its cache, so its calls are matched by OpenRouter itself.
  */
 type HostPromptCache = {
@@ -1156,6 +1157,7 @@ type HostPromptCache = {
 const DEFAULT_HOST_PROMPT_CACHE: HostPromptCache = { warmMs: 5 * 60_000, creditAfterUncached: false, minTokens: 0 };
 const HOST_PROMPT_CACHE: Partial<Record<ManagedGatewayProvider, HostPromptCache>> = {
   meta: { warmMs: 60 * 60_000, creditAfterUncached: true, minTokens: 1_024 },
+  openrouter: { warmMs: 30 * 60_000, creditAfterUncached: false, minTokens: 1_024 },
 };
 /** Our token estimate is scaled down to the host's own count, never up, and never below half. */
 const MIN_INPUT_RATIO = 0.5;
