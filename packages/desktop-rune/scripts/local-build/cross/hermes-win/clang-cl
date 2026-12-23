@@ -1,0 +1,3 @@
+#!/bin/sh
+# Microsoft's STL 14.52 asks for Clang 22; GitHub's runners compile Hermes with 20 and this definition too.
+exec /usr/bin/clang-cl -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH "$@"

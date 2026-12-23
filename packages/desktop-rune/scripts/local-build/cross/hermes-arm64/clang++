@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/clang++-19 --target=aarch64-linux-gnu --sysroot=/opt/arm64 "$@"

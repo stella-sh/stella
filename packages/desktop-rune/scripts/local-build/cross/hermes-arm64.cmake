@@ -1,0 +1,16 @@
+# Hermes for arm64 on an x64 machine, for engine/jsvm/hermes/build-hermes.ts (CMAKE_TOOLCHAIN_FILE; /opt/cross/hermes-arm64
+# is first in PATH, so its clang and clang++ already target arm64). Bytecode steps run the x64 build's hermesc.
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR aarch64)
+set(CMAKE_SYSROOT /opt/arm64)
+set(CMAKE_AR /opt/cross/hermes-arm64/ar CACHE FILEPATH "")
+set(CMAKE_RANLIB /opt/cross/hermes-arm64/ranlib CACHE FILEPATH "")
+set(CMAKE_FIND_ROOT_PATH /opt/arm64)
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+if(NOT DEFINED ENV{HERMES_HOST_COMPILERS})
+  message(FATAL_ERROR "HERMES_HOST_COMPILERS must name the x64 build's ImportHostCompilers.cmake")
+endif()
+set(IMPORT_HOST_COMPILERS "$ENV{HERMES_HOST_COMPILERS}" CACHE FILEPATH "")

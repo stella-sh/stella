@@ -1,0 +1,2 @@
+#!/bin/sh
+exec aarch64-linux-gnu-g++ --sysroot=/opt/arm64 "$@"

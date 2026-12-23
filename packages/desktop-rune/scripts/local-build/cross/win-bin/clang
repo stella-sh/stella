@@ -1,0 +1,7 @@
+#!/bin/bash
+# ring compiles its arm64 Windows C and assembly with `clang` by that name: 20, as on GitHub's runners, with Microsoft's
+# headers when it is asked for Windows.
+case " $* " in
+  *-windows-msvc*) X="${STELLA_XWIN:?}"; exec /usr/bin/clang-20 -isystem "$X/crt/include" -isystem "$X/sdk/include/ucrt" -isystem "$X/sdk/include/um" -isystem "$X/sdk/include/shared" "$@" ;;
+esac
+exec /usr/bin/clang-20 "$@"

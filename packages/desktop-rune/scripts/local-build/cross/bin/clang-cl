@@ -1,0 +1,14 @@
+#!/bin/bash
+# clang-cl for the cc crate: Microsoft's headers, and the instruction-set flag cl.exe doesn't need for libwebp's
+# runtime-dispatched SIMD files (per file: a global flag would make the whole program need that CPU).
+extra=()
+for a in "$@"; do
+  case "$a" in
+    *_sse41.c) extra+=(-msse4.1) ;;
+    *_avx2.c) extra+=(-mavx2) ;;
+  esac
+done
+X="${STELLA_XWIN:?}"
+exec /usr/bin/clang-cl -Wno-unused-command-line-argument \
+  "/imsvc$X/crt/include" "/imsvc$X/sdk/include/ucrt" "/imsvc$X/sdk/include/um" "/imsvc$X/sdk/include/shared" "/imsvc$X/sdk/include/winrt" \
+  "${extra[@]}" "$@"
