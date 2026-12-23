@@ -24,8 +24,11 @@ export const shutdownBootstrapRuntime = async (context, options = {}) => {
     }
 };
 export const createBootstrapResetFlows = (context, options) => ({
-    hardResetLocalState: async () => {
+    /** @param {{ memory?: boolean }} [what] memory: "Delete data" erases this computer's memory too; "Delete account" leaves it. */
+    hardResetLocalState: async (what) => {
         const { config, services, state } = context;
+        // First, while the runtime can still stop a memory merge that is writing.
+        const memoryErased = what?.memory ? await services.memorySync.eraseForReset() : false;
         const hadRunner = Boolean(state.stellaHostRunner);
         services.userAskService.cancelAll();
         services.connectorCredentialService.cancelAll();
@@ -55,6 +58,7 @@ export const createBootstrapResetFlows = (context, options) => ({
         if (hadRunner) {
             await options.initializeStellaHostRunner();
         }
+        if (memoryErased) await services.memorySync.startOverAfterReset();
         services.uiStateService.broadcast();
         return { ok: true };
     },

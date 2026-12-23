@@ -262,6 +262,8 @@ type SyncState = {
   runnerDebt: RunnerDebt[];
   sent: Record<string, SentWrite>;
   lastSyncedAt: number | null;
+  /** "Delete data" emptied this computer and no sync has gone through since: what is here is new, not old memory. */
+  cleared?: true;
 };
 
 const emptyState = (): SyncState => ({
@@ -386,6 +388,7 @@ const parseState = (raw: string): SyncState => {
     ),
     lastSyncedAt:
       typeof value.lastSyncedAt === "number" ? value.lastSyncedAt : null,
+    ...(value.cleared === true ? { cleared: true as const } : {}),
   };
 };
 
@@ -751,6 +754,39 @@ export class MemorySyncService {
         error: t("desktop.memory.eraseAccountFirst"),
       };
     }
+    try {
+      await this.eraseFiles(signedOut);
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+    if (!signedOut) await this.syncNow();
+    return { ok: true };
+  }
+
+  /**
+   * "Delete data", once the account's own memory is gone: the files here go whatever state the sync is in. False when
+   * they are another account's, which stay.
+   */
+  async eraseForReset(): Promise<boolean> {
+    while (this.running) await this.running.catch(() => undefined);
+    const { owner } = await this.loadState();
+    if (this.subject !== null && owner !== null && owner !== this.subject) return false;
+    await this.eraseFiles(this.subject === null);
+    return true;
+  }
+
+  /** After the reset removed the sync's own state: memory written here from now on syncs without asking. */
+  async startOverAfterReset(): Promise<void> {
+    if (this.subject === null) return;
+    while (this.running) await this.running.catch(() => undefined);
+    await this.saveState({ ...emptyState(), owner: this.subject, cleared: true });
+    await this.syncNow();
+  }
+
+  private async eraseFiles(signedOut: boolean): Promise<void> {
     const work = (async () => {
       const state = await this.loadState();
       const writing = new Set([
@@ -789,16 +825,9 @@ export class MemorySyncService {
     this.running = running;
     try {
       await work;
-    } catch (error) {
-      return {
-        ok: false,
-        error: error instanceof Error ? error.message : String(error),
-      };
     } finally {
       this.release(running);
     }
-    if (!signedOut) await this.syncNow();
-    return { ok: true };
   }
 
   async flush(timeoutMs: number): Promise<void> {
@@ -1032,7 +1061,7 @@ export class MemorySyncService {
     }
 
     const inEpoch = state.owner === subject && state.epoch === listing.memoryEpoch;
-    const importing = !inEpoch && local.size > 0;
+    const importing = !inEpoch && local.size > 0 && state.cleared !== true;
     if (importing && listing.importDisposition === "explicit_required") {
       this.publish({ phase: "held", heldReason: "wiped" });
       return;
@@ -1052,6 +1081,7 @@ export class MemorySyncService {
         runnerDebt: state.runnerDebt,
         sent: sentHere,
         ...(keepRoot ? { memoriesRoot: state.memoriesRoot ?? null } : {}),
+        ...(state.cleared ? { cleared: true as const } : {}),
       };
     }
     this.passOrigin = { owner: subject, epoch: listing.memoryEpoch };
@@ -1279,8 +1309,9 @@ export class MemorySyncService {
     if (memoriesRoot === null && (await this.local.root().catch(() => null)) !== null) {
       settled = false;
     }
+    const { cleared: _cleared, ...synced } = state;
     state = {
-      ...state,
+      ...synced,
       owner: subject,
       epoch: listing.memoryEpoch,
       files,

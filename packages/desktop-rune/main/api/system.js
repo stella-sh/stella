@@ -1634,9 +1634,9 @@ export const createSystemApi = (options) => {
             },
         },
         ui: {
-            /** @type {() => OkResult | Promise<OkResult>} */
-            hardReset: async () => {
-                return options.hardResetLocalState();
+            /** @type {(what?: { memory?: boolean }) => OkResult | Promise<OkResult>} */
+            hardReset: async (what) => {
+                return options.hardResetLocalState(what);
             },
         },
         userAsk: {

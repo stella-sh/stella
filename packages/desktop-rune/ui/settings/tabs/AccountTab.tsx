@@ -36,7 +36,7 @@ const deleteIndexedDatabase = (name: string) =>
     }
   });
 
-async function clearLocalAccountState() {
+async function clearLocalAccountState(memory: boolean) {
   clearCachedToken();
   forgetHandoffs();
 
@@ -74,7 +74,7 @@ async function clearLocalAccountState() {
     } catch {}
   }
 
-  await window.desktop?.ui.hardReset?.();
+  await window.desktop?.ui.hardReset?.({ memory });
 }
 
 async function deleteCurrentBetterAuthUser() {
@@ -125,7 +125,7 @@ export function AccountTab({ onSignOut, onOpenLegal }: AccountTabProps) {
         scheduled = (await deleteCurrentBetterAuthUser()).scheduled;
       }
 
-      await clearLocalAccountState();
+      await clearLocalAccountState(action === "data");
       showToast(
         action === "data"
           ? t("settings.account.toasts.dataDeleted")
