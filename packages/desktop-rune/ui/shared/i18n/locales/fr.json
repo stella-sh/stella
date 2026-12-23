@@ -5298,6 +5298,11 @@
       },
       "modelNotOnPlan": "Modèle non disponible avec votre forfait",
       "stellaUpdated": "Stella a été mise à jour",
+      "wentBack": {
+        "title": "La mise à jour n’a pas démarré avec vos modifications",
+        "own": "Vous êtes sur votre dernière version qui fonctionnait, issue de la version {release}. Vos modifications y sont.",
+        "clean": "Stella utilise la version {release} sans vos modifications. Elles sont conservées : demandez à Stella de les rétablir."
+      },
       "unreadItem": "Non lue, {title}"
     },
     "whatsNew": {

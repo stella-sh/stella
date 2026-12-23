@@ -5283,6 +5283,11 @@
       },
       "modelNotOnPlan": "Modello non disponibile nel tuo piano",
       "stellaUpdated": "Stella è stata aggiornata",
+      "wentBack": {
+        "title": "L’aggiornamento non si è avviato con le tue modifiche",
+        "own": "Stai usando la tua ultima versione funzionante, dalla versione {release}. Le tue modifiche sono incluse.",
+        "clean": "Stella usa la versione {release} senza le tue modifiche. Sono conservate: chiedi a Stella di ripristinarle."
+      },
       "unreadItem": "Non letta, {title}"
     },
     "whatsNew": {

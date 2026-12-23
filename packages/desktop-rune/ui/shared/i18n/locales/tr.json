@@ -5261,6 +5261,11 @@
       },
       "modelNotOnPlan": "Model planında kullanılamıyor",
       "stellaUpdated": "Stella güncellendi",
+      "wentBack": {
+        "title": "Güncelleme, değişikliklerinizle başlamadı",
+        "own": "{release} sürümüne dayanan, çalışan son sürümünüzdesiniz. Değişiklikleriniz içinde.",
+        "clean": "Stella, değişiklikleriniz olmadan {release} sürümünü çalıştırıyor. Değişiklikleriniz saklandı: geri getirmesini Stella'dan isteyin."
+      },
       "unreadItem": "Okunmadı, {title}"
     },
     "whatsNew": {

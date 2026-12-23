@@ -5349,6 +5349,11 @@
       },
       "modelNotOnPlan": "Model niedostępny w Twoim planie",
       "stellaUpdated": "Stella została zaktualizowana",
+      "wentBack": {
+        "title": "Aktualizacja nie uruchomiła się z Twoimi zmianami",
+        "own": "Działa Twoja ostatnia sprawna wersja, z wydania {release}. Twoje zmiany w niej są.",
+        "clean": "Stella działa w wydaniu {release} bez Twoich zmian. Są zachowane: poproś Stellę, aby je przywróciła."
+      },
       "unreadItem": "Nieprzeczytane, {title}"
     },
     "whatsNew": {

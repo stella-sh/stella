@@ -115,6 +115,14 @@ export type AppSourceState = {
     /** Undone, or put back, by hand: no toast. */
     quiet?: true;
   };
+  /** The person's version with the last update in it didn't start, so the launcher started another one. */
+  wentBack?: {
+    left: string;
+    date: number;
+    /** The release that runs now, or that their version sits on; its short commit when it has no number. */
+    release: string;
+    ownChanges: boolean;
+  };
 };
 
 /**

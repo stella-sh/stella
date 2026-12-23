@@ -5261,6 +5261,11 @@
       },
       "modelNotOnPlan": "Modellen er ikke tilgængelig i din plan",
       "stellaUpdated": "Stella er opdateret",
+      "wentBack": {
+        "title": "Opdateringen startede ikke med dine ændringer",
+        "own": "Du er på din sidste fungerende version, fra udgivelse {release}. Dine ændringer er med.",
+        "clean": "Stella kører udgivelse {release} uden dine ændringer. De er gemt: bed Stella om at hente dem tilbage."
+      },
       "unreadItem": "Ulæst, {title}"
     },
     "whatsNew": {

@@ -5349,6 +5349,11 @@
       },
       "modelNotOnPlan": "Model není ve vašem tarifu k dispozici",
       "stellaUpdated": "Stella je aktualizovaná",
+      "wentBack": {
+        "title": "Aktualizace se s vašimi změnami nespustila",
+        "own": "Běží vaše poslední funkční verze, z vydání {release}. Vaše změny v ní jsou.",
+        "clean": "Stella běží ve vydání {release} bez vašich změn. Zůstaly uložené: požádejte Stellu, aby je vrátila."
+      },
       "unreadItem": "Nepřečteno, {title}"
     },
     "whatsNew": {

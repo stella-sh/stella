@@ -5217,6 +5217,11 @@
       },
       "modelNotOnPlan": "Mô hình không có trong gói của bạn",
       "stellaUpdated": "Stella đã được cập nhật",
+      "wentBack": {
+        "title": "Bản cập nhật không khởi động được với các thay đổi của bạn",
+        "own": "Bạn đang dùng phiên bản hoạt động gần nhất của mình, từ bản phát hành {release}. Các thay đổi của bạn có trong đó.",
+        "clean": "Stella đang chạy bản phát hành {release} không có các thay đổi của bạn. Chúng vẫn được giữ: hãy nhờ Stella đưa chúng trở lại."
+      },
       "unreadItem": "Chưa đọc, {title}"
     },
     "whatsNew": {

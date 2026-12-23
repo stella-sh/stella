@@ -5261,6 +5261,11 @@
       },
       "modelNotOnPlan": "Modell in deinem Tarif nicht verfügbar",
       "stellaUpdated": "Stella wurde aktualisiert",
+      "wentBack": {
+        "title": "Das Update startete nicht mit deinen Änderungen",
+        "own": "Du nutzt deine letzte funktionierende Version, aus Release {release}. Deine Änderungen sind enthalten.",
+        "clean": "Stella läuft mit Release {release} ohne deine Änderungen. Sie sind gespeichert: Bitte Stella, sie zurückzuholen."
+      },
       "unreadItem": "Ungelesen, {title}"
     },
     "whatsNew": {

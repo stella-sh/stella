@@ -36,20 +36,34 @@ export const recordStellaUpdate = (dataDir: string, record: StellaUpdateRecord):
     updates: [...file.updates, { ...record, id: randomUUID(), at: record.at ?? Date.now() }],
   }));
 
-export const noteRunningHead = (dataDir: string, head: string, wentBackFrom: string | null): Promise<void> =>
+export const noteRunningHead = (dataDir: string, head: string, wentBackFrom: string | null, ownChanges?: "with" | "without", release?: number): Promise<void> =>
   change(dataDir, (file) => {
+    const withoutOwnChanges = ownChanges === "without";
     if (file.running === head) return null;
-    if (!file.running) return { ...file, running: head };
+    if (!file.running && !withoutOwnChanges) return { ...file, running: head };
+    // Also from a clean release that stood in for a while to the person's own version again.
+    const stoodIn = ownChanges === "with" && file.updates.at(-1)?.withoutOwnChanges === true && file.updates.at(-1)?.wentBackFrom === wentBackFrom;
+    const wentBack = Boolean(wentBackFrom && (withoutOwnChanges || stoodIn || wentBackFrom === file.running));
     const moved: AppliedStellaUpdate = {
       id: randomUUID(),
       at: Date.now(),
-      from: file.running,
+      from: file.running ?? wentBackFrom ?? head,
       to: head,
       kind: "moved",
-      ...(wentBackFrom && wentBackFrom === file.running ? { wentBackFrom } : {}),
+      ...(wentBackFrom && wentBack ? { wentBackFrom, ...(release ? { release } : {}) } : {}),
+      ...(wentBack && ownChanges === "with" ? { withOwnChanges: true as const } : {}),
+      ...(withoutOwnChanges ? { withoutOwnChanges: true as const } : {}),
     };
     return { running: head, updates: [...file.updates, moved] };
   });
+
+/** What the person has to hear when the version that runs isn't the one their last update made, or null. */
+export const lastWentBack = (dataDir: string): AppliedStellaUpdate | null => {
+  const file = readFile(dataDir);
+  const last = file.updates.at(-1);
+  return last?.wentBackFrom && last.to === file.running && (last.withOwnChanges || last.withoutOwnChanges) ? last : null;
+};
+
 export const markStellaUpdateRuntime = (dataDir: string, to: string, runtime: StellaUpdateRuntime): Promise<void> =>
   change(dataDir, (file) => {
     const update = file.updates.findLast((entry) => entry.to === to && entry.took === "runtime");

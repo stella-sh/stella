@@ -5217,6 +5217,11 @@
       },
       "modelNotOnPlan": "このモデルはご利用のプランでは使えません",
       "stellaUpdated": "Stella をアップデートしました",
+      "wentBack": {
+        "title": "アップデートはあなたの変更を含めて起動できませんでした",
+        "own": "最後に動作したバージョン（リリース {release}）で動いています。あなたの変更も含まれています。",
+        "clean": "Stella はあなたの変更なしでリリース {release} を実行しています。変更は残っています。元に戻すには Stella に頼んでください。"
+      },
       "unreadItem": "未読、{title}"
     },
     "whatsNew": {

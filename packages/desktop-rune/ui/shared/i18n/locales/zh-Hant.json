@@ -5217,6 +5217,11 @@
       },
       "modelNotOnPlan": "你的方案不支援此模型",
       "stellaUpdated": "Stella 已更新",
+      "wentBack": {
+        "title": "更新無法與你的更改一起啟動",
+        "own": "你正在使用上一個正常運作的版本，基於版本 {release}，其中包含你的更改。",
+        "clean": "Stella 正在執行版本 {release}，不含你的更改。更改已保留：可以請 Stella 恢復它們。"
+      },
       "unreadItem": "未讀，{title}"
     },
     "whatsNew": {

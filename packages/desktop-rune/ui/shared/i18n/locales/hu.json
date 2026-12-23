@@ -5261,6 +5261,11 @@
       },
       "modelNotOnPlan": "A modell nem érhető el a csomagodban",
       "stellaUpdated": "A Stella frissült",
+      "wentBack": {
+        "title": "A frissítés nem indult el a módosításaiddal",
+        "own": "A legutóbbi működő verziódat használod, a(z) {release}. kiadásból. A módosításaid benne vannak.",
+        "clean": "A Stella a(z) {release}. kiadást futtatja a módosításaid nélkül. Megmaradtak: kérd meg a Stellát, hogy hozza vissza őket."
+      },
       "unreadItem": "Olvasatlan, {title}"
     },
     "whatsNew": {

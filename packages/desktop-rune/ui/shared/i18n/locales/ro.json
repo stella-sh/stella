@@ -5305,6 +5305,11 @@
       },
       "modelNotOnPlan": "Modelul nu este disponibil în planul tău",
       "stellaUpdated": "Stella a fost actualizată",
+      "wentBack": {
+        "title": "Actualizarea nu a pornit cu modificările tale",
+        "own": "Folosești ultima ta versiune funcțională, din versiunea {release}. Modificările tale sunt incluse.",
+        "clean": "Stella rulează versiunea {release} fără modificările tale. Sunt păstrate: cere-i Stellei să le readucă."
+      },
       "unreadItem": "Necitită, {title}"
     },
     "whatsNew": {

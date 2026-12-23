@@ -739,6 +739,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 stellaAppDir: installLayout.sourceAppDir,
                 updateWait: () => appSourceService.updateWait(),
                 settled: () => appSourceService.updateSettled(),
+                runningRelease: () => appSourceService.runningRelease(),
                 allowed: () => services.anonymousCounts?.allowed() ?? false,
                 record: (event) => services.anonymousCounts?.recordUpdateOutcome(event) ?? Promise.resolve(),
                 log: (event, data) => getMainLogger()?.process(event, data),
