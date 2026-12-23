@@ -26,10 +26,11 @@ export function applyUiEnv() {
   }
 }
 
-/** For the interface about to start: the server's addresses as they are now. On Stella's cloud a missing one leaves the
- * built one; on someone's own server it is none, never the cloud's. */
+/** For the interface about to start: the server's addresses as they are now. On Stella's cloud a missing address leaves
+ * the built one, but whether it is someone's own server always goes by this start; on someone's own server a missing one
+ * is none, never the cloud's. */
 export function publishServerEnv(): void {
-  const set = SERVER_ENV.map((key) => [key, process.env[key]] as const).filter(([, value]) => value || onOwnServer());
+  const set = SERVER_ENV.map((key) => [key, process.env[key]] as const).filter(([key, value]) => value || onOwnServer() || key === "VITE_STELLA_SELF_HOSTED");
   (globalThis as Record<string, unknown>)[SERVER_ENV_GLOBAL] = Object.fromEntries(set);
 }
 
