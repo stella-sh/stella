@@ -44,6 +44,8 @@ pub struct Ctx {
     pub adopt_from: Option<u32>,
     /// Failed starts in a row without a ready in this run (MAX_FAILED_STARTS).
     pub failed_starts: u32,
+    /// Try agains in a row after a start that ran out of time, without a ready since.
+    pub timeout_retries: u32,
     /// The version the recovery ladder chose in this run: slots.json isn't moved off it to follow the checkout.
     pub ladder_pick: Option<String>,
     pub ui: ui::Ui,
@@ -648,6 +650,7 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
         final_ready = out.ready;
         if out.ready {
             ctx.failed_starts = 0;
+            ctx.timeout_retries = 0;
             ctx.ladder_pick = None;
         }
         match out.kind {
@@ -713,6 +716,13 @@ fn recovery_window(ctx: &mut Ctx, why: &str, out: &Outcome) -> i32 {
         _ => None,
     };
     let known = s.as_ref().and_then(|s| s.known_good.clone());
+    // A start that ran out of time (and nothing worse on the way here, like a full disk) may work the next time.
+    let timed_out = out.termination == "timeout" && why.starts_with(&out.reason);
+    let offer = match (timed_out, ctx.timeout_retries) {
+        (false, _) => ui::Offer::Undo,
+        (true, 0 | 1) => ui::Offer::TryAgainFirst,
+        (true, _) => ui::Offer::Either,
+    };
     let answer = if ctx.opts.self_test || !ctx.ui.available {
         match ctx.opts.recovery_choice {
             cli::Choice::Retry => ui::Answer::Start,
@@ -720,8 +730,10 @@ fn recovery_window(ctx: &mut Ctx, why: &str, out: &Outcome) -> i32 {
             _ => ui::Answer::Quit,
         }
     } else {
-        ctx.ui.fail("Stella can't start", why, &out.output, known.is_some())
+        ctx.ui.fail("Stella can't start", why, &out.output, known.is_some(), offer)
     };
+    log!("recovery: the window offered {offer:?}; the answer is {answer:?}");
+    ctx.timeout_retries = if timed_out && answer == ui::Answer::Start { ctx.timeout_retries + 1 } else { 0 };
     match answer {
         ui::Answer::Quit => 1,
         ui::Answer::Start | ui::Answer::Accept | ui::Answer::Repair => {
@@ -832,7 +844,7 @@ fn main() {
             l.truncate(16);
             l
         };
-        let mut ctx = Ctx { paths, opts, instance, gen: 0, git, keeper: None, tree_key: None, links, trial, hold_pid: None, adopt_from: None, failed_starts: 0, ladder_pick: None, ui: ui::Ui::new(), _lock: lock };
+        let mut ctx = Ctx { paths, opts, instance, gen: 0, git, keeper: None, tree_key: None, links, trial, hold_pid: None, adopt_from: None, failed_starts: 0, timeout_retries: 0, ladder_pick: None, ui: ui::Ui::new(), _lock: lock };
         if let Some(file) = ctx.opts.start_hold.clone() {
             // The hold the launcher before this one left up while it handed over (a Swift launcher's trial).
             match util::read_json(std::path::Path::new(&file)) {
