@@ -59,7 +59,7 @@ import { serveNativeApiRequest, type NativeApiTurn } from "../native-api-route.j
 import { builderServiceSecret } from "../secret-rotation.js";
 import type { CloudWorldCapabilityResponse } from "@stella/executor-cloud/cloud-world-capability-protocol";
 import type { BuildSessionInternals } from "./host.js";
-import { AgentTurnAuthorityLostError, OwnerPurgeFenceError, TurnStateOwnerCallError, TurnStateRegistryBookkeepingError, isTurnStateAuthorityError } from "./shared/errors.js";
+import { AgentTurnAuthorityLostError, OwnerFenceUnavailableError, OwnerPurgeFenceError, TurnStateOwnerCallError, TurnStateRegistryBookkeepingError, isTurnStateAuthorityError } from "./shared/errors.js";
 import {
   AGENT_WATCHDOG_DEADLINE_KEY,
   agentLivenessWindowMs,
@@ -430,6 +430,14 @@ const brokerFailure = (status: number): Response => {
     },
   );
 };
+
+// Not marked as a refusal: the executor stops reporting for good on one, and this passes. The owner's object answers
+// this way for a moment while a release restarts it.
+const brokerUnavailable = (status: 502 | 503): Response =>
+  Response.json(
+    { error: "Turn broker is unavailable for a moment." },
+    { status, headers: { "cache-control": "no-store" } },
+  );
 
 const brokerCheckpointPending = (): Response => {
   return Response.json(
@@ -1284,7 +1292,7 @@ const handleBrokerLocalRequest = async (
       targetKind: target.kind,
       message: errorMessage(error),
     });
-    return brokerFailure(signal.aborted ? 410 : 502);
+    return signal.aborted ? brokerFailure(410) : brokerUnavailable(502);
   }
 };
 
@@ -1352,8 +1360,8 @@ export const handleTurnBroker = async (
   try {
     await host.assertTurnWritable(turn);
     host.assertAgentTurnIdentity(turn);
-  } catch {
-    return brokerFailure(410);
+  } catch (error) {
+    return error instanceof OwnerFenceUnavailableError ? brokerUnavailable(503) : brokerFailure(410);
   }
 
   const operationKey = turnStateCheckpointOperationKey(preflight.requestId);

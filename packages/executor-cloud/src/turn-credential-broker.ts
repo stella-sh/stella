@@ -28,6 +28,7 @@ const MAX_HANDOFF_FUTURE_MS = 30 * 60_000 + 10_000;
 const MAX_CHECKPOINT_RECEIPT_BYTES = 16 * 1024;
 const CAPABILITY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const CHECKPOINT_REPLAY_TIMEOUT_MS = 30_000;
+const SEQUENCE_RESYNC_TIMEOUT_MS = 30_000;
 
 const HANDOFF_KEYS = [
   "attemptGeneration",
@@ -423,6 +424,10 @@ const readBoundedCheckpointReceipt = async (
 
 const MAX_IN_FLIGHT_BROKER_REQUESTS = 16;
 
+// What the broker answers when it no longer serves this turn. Any other refusal is about the one call it answers
+// (a body it won't take, a target this turn may not use, an account that failed for a moment).
+const TURN_OVER_STATUSES = new Set([401, 409, 410, 429]);
+
 const isTelemetryTargetPath = (pathValue: string): boolean =>
   pathValue.includes("/events") ||
   pathValue.includes("/activity") ||
@@ -432,6 +437,9 @@ export class TurnCredentialBrokerClient {
   readonly identity: Omit<TurnBrokerHandoff, "capability">;
   #capability: string;
   #nextSequence: number;
+  // Numbers whose call ended without the broker having surely taken them. They are used first: a gap that stays open
+  // ends up blocking every call once the broker's window has moved past it.
+  #openSequences: number[] = [];
   #fetch: TurnBrokerFetch;
   #inFlight = 0;
   #fenceActive = false;
@@ -480,6 +488,20 @@ export class TurnCredentialBrokerClient {
 
   get closed(): boolean {
     return this.#closedReason !== undefined;
+  }
+
+  #takeSequence(): number {
+    const open = this.#openSequences.shift();
+    if (open !== undefined) return open;
+    const sequence = this.#nextSequence;
+    this.#nextSequence += 1;
+    return sequence;
+  }
+
+  #reopenSequence(sequence: number): void {
+    if (this.#openSequences.includes(sequence)) return;
+    this.#openSequences.push(sequence);
+    this.#openSequences.sort((left, right) => left - right);
   }
 
   close(reason = new Error("Turn credential broker closed.")): void {
@@ -587,9 +609,8 @@ export class TurnCredentialBrokerClient {
       if (this.#closedReason) throw this.#closedReason;
 
       const method = init.method;
-      let sequence = this.#nextSequence;
-      this.#nextSequence += 1;
-      let resyncs = 0;
+      let sequence = this.#takeSequence();
+      let resyncUntil = 0;
       const onCallerAbort = () =>
         this.close(
           init.signal?.reason ?? new Error("Turn broker request aborted."),
@@ -679,24 +700,22 @@ export class TurnCredentialBrokerClient {
               Number.isSafeInteger(expected) &&
               expected >= 1 &&
               expected !== sequence &&
-              resyncs < 2
+              Date.now() < (resyncUntil ||= Date.now() + SEQUENCE_RESYNC_TIMEOUT_MS)
             ) {
               await response.body?.cancel().catch(() => undefined);
-              resyncs += 1;
-              if (fenced) {
-                sequence = expected;
-                this.#nextSequence = Math.max(this.#nextSequence, expected + 1);
-              } else if (expected < sequence) {
-                // The broker still waits on a lower sequence: a call that ended before the broker
-                // took it (network error, platform 5xx, refused before its claim) left a hole the
-                // window can't slide past. Fill it; if its first owner was only slow, that call is
-                // answered as a replay and moves on to a fresh sequence. Hand the sequence this call
-                // drops back when nothing was allocated after it, so filling one hole opens no other.
-                if (this.#nextSequence === sequence + 1) this.#nextSequence = sequence;
+              // The broker did not take this call, so it is sent again under another number. Of the calls that go for
+              // the same one, the broker takes one and names the next to the others: each round ends at least one.
+              if (expected < sequence) {
+                // The broker still waits on a lower number: a call that ended before the broker took it (network
+                // error, platform 5xx) left a gap its window can't move past. Fill it, and leave this call's own
+                // number for the next call. If the gap's first owner was only slow, it is told to take another.
+                this.#reopenSequence(sequence);
+                this.#openSequences = this.#openSequences.filter((open) => open !== expected);
                 sequence = expected;
               } else {
-                sequence = Math.max(expected, this.#nextSequence);
-                this.#nextSequence = sequence + 1;
+                this.#openSequences = this.#openSequences.filter((open) => open >= expected);
+                this.#nextSequence = Math.max(this.#nextSequence, expected);
+                sequence = this.#takeSequence();
               }
               headers.set(TURN_BROKER_HEADERS.sequence, String(sequence));
               continue;
@@ -707,11 +726,11 @@ export class TurnCredentialBrokerClient {
             if (fenced) {
               this.#nextSequence = Math.max(this.#nextSequence, sequence + 1);
             }
-            if (response.headers.has(TURN_BROKER_RESPONSE_HEADERS.denial)) {
-              const denied = new Error(
-                `Turn credential broker denied request (${response.status}).`,
-              );
-              this.close(denied);
+            const denied = response.headers.has(TURN_BROKER_RESPONSE_HEADERS.denial);
+            if (denied && TURN_OVER_STATUSES.has(response.status)) {
+              this.close(new Error(`Turn credential broker denied request (${response.status}).`));
+            } else if (denied || response.status >= 500) {
+              this.#reopenSequence(sequence);
             }
             return consumed;
           } catch (error) {
@@ -740,6 +759,8 @@ export class TurnCredentialBrokerClient {
         );
         if (this.#requestSignal.aborted || lastError instanceof TerminalBrokerResponseError) {
           this.close(ambiguous);
+        } else {
+          this.#reopenSequence(sequence);
         }
         throw ambiguous;
       } finally {

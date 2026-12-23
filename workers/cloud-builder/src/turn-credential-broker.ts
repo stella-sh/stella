@@ -50,6 +50,26 @@ const popcountBigInt = (value: bigint): number => {
   return count;
 };
 
+/**
+ * The replay window as it stands for a request with this number. A number past its end means the oldest missing ones
+ * belong to calls that died on the way (a reset, a network error), and the window moves on, one window at most: the
+ * missing numbers it leaves behind count as used, so a late or repeated request with one of them is refused.
+ */
+const replayWindowFor = (
+  record: Pick<TurnBrokerRecord, "nextSequence" | "requestCount" | "seenBitmap">,
+  sequence: number,
+): { nextSequence: number; requestCount: number; bitmap: bigint } => {
+  let { nextSequence, requestCount } = record;
+  let bitmap = parseSeenBitmap(record.seenBitmap) ?? 0n;
+  if (sequence >= nextSequence + 2 * TURN_BROKER_REPLAY_WINDOW) return { nextSequence, requestCount, bitmap };
+  while ((bitmap & 1n) === 1n || sequence >= nextSequence + TURN_BROKER_REPLAY_WINDOW) {
+    if ((bitmap & 1n) === 0n) requestCount += 1;
+    bitmap >>= 1n;
+    nextSequence += 1;
+  }
+  return { nextSequence, requestCount, bitmap };
+};
+
 const CAPABILITY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -691,13 +711,13 @@ export const preflightTurnBrokerRequest = async (args: {
     headers.get(TURN_BROKER_HEADERS.targetPath),
   );
   if (!target) return failure(403, "target_denied");
-  if (sequence >= record.nextSequence + TURN_BROKER_REPLAY_WINDOW) {
+  const { nextSequence, bitmap } = replayWindowFor(record, sequence);
+  if (sequence >= nextSequence + TURN_BROKER_REPLAY_WINDOW) {
     return sequenceFailure("out_of_order", record);
   }
-  const bitmap = parseSeenBitmap(record.seenBitmap) ?? 0n;
   const alreadySeen =
-    sequence < record.nextSequence ||
-    ((bitmap >> BigInt(sequence - record.nextSequence)) & 1n) !== 0n;
+    sequence < nextSequence ||
+    ((bitmap >> BigInt(sequence - nextSequence)) & 1n) !== 0n;
   if (
     alreadySeen &&
     !(
@@ -775,11 +795,12 @@ export const claimTurnBrokerRequest = async (args: {
   if (args.bodyBytes > target.maxBodyBytes) {
     return failure(413, "body_too_large");
   }
-  if (sequence >= record.nextSequence + TURN_BROKER_REPLAY_WINDOW) {
+  const window = replayWindowFor(record, sequence);
+  if (sequence >= window.nextSequence + TURN_BROKER_REPLAY_WINDOW) {
     return sequenceFailure("out_of_order", record);
   }
-  const bitmap = parseSeenBitmap(record.seenBitmap) ?? 0n;
-  const offset = sequence >= record.nextSequence ? BigInt(sequence - record.nextSequence) : -1n;
+  const bitmap = window.bitmap;
+  const offset = sequence >= window.nextSequence ? BigInt(sequence - window.nextSequence) : -1n;
   const alreadySeen = offset < 0n || ((bitmap >> offset) & 1n) !== 0n;
   if (alreadySeen) {
     const exactReplay =
@@ -794,14 +815,14 @@ export const claimTurnBrokerRequest = async (args: {
       : sequenceFailure("replay", record);
   }
   if (
-    record.requestCount - (record.windowRequestBase ?? 0) >=
+    window.requestCount - (record.windowRequestBase ?? 0) >=
     TURN_BROKER_MAX_REQUESTS
   ) {
     return failure(429, "limit_exceeded");
   }
 
   let nextBitmap = bitmap | (1n << offset);
-  let nextSequence = record.nextSequence;
+  let nextSequence = window.nextSequence;
   while ((nextBitmap & 1n) === 1n) {
     nextBitmap >>= 1n;
     nextSequence += 1;
@@ -815,7 +836,7 @@ export const claimTurnBrokerRequest = async (args: {
       ...baseRecord,
       nextSequence,
       ...(nextBitmap !== 0n ? { seenBitmap: nextBitmap.toString(16) } : {}),
-      requestCount: record.requestCount + 1,
+      requestCount: window.requestCount + 1,
       lastClaim: {
         sequence,
         requestId,
