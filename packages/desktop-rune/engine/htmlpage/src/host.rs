@@ -2,7 +2,7 @@
 //! there; the embedder talks to it through [`PageHost`] from any thread and gets frames and state back
 //! through [`Embed`].
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -26,6 +26,8 @@ pub enum PageState {
     Gpu(Arc<crate::GpuPage>),
     /// A frame went out; `first` once, with the time from [`PageHost::open`] to it.
     Painted { first: bool, ms: f64 },
+    /// The picture stands still while a graphics process works (true), and moves again.
+    Waiting(bool),
     /// The page can't stay native (a script failed while loading, or used what this engine lacks).
     Fallback(String),
     Cursor(Option<CursorIcon>),
@@ -445,6 +447,39 @@ thread_local! {
     static CTX: Cell<*mut Ctx> = const { Cell::new(std::ptr::null_mut()) };
 }
 
+/// How long a page's picture may stand still for its graphics process before the embedder hears of it.
+#[cfg(feature = "js")]
+pub(crate) const NOTICED: Duration = Duration::from_secs(1);
+#[cfg(feature = "js")]
+#[derive(Default)]
+struct Held {
+    state: Option<Arc<dyn Fn(PageState) + Send + Sync>>,
+    /// By this page's script since its last frame.
+    waited: Duration,
+    /// 0 for the page's own script, else a worker's id.
+    by: std::collections::BTreeSet<u32>,
+}
+#[cfg(feature = "js")]
+thread_local! {
+    static HELD: RefCell<Held> = RefCell::default();
+}
+/// The page's script, or a worker that draws for it, started or stopped waiting for its graphics process.
+#[cfg(feature = "js")]
+pub(crate) fn waiting(who: u32, on: bool) {
+    let change = HELD.with_borrow_mut(|h| {
+        let before = h.by.is_empty();
+        if on { h.by.insert(who); } else { h.by.remove(&who); }
+        (h.by.is_empty() != before).then(|| h.state.clone()).flatten()
+    });
+    if let Some(state) = change {
+        state(PageState::Waiting(on));
+        if on {
+            // It ends with the next frame, also when nothing changed.
+            invalidate();
+        }
+    }
+}
+
 /// The page served on this thread, while one is.
 ///
 /// # Safety
@@ -556,7 +591,11 @@ fn draw_with_tight(tight: bool) {
         }
     }
     #[cfg(feature = "js")]
-    crate::js::before_frame();
+    {
+        crate::js::before_frame();
+        HELD.with_borrow_mut(|h| h.waited = Duration::ZERO);
+        waiting(0, false);
+    }
     let Some(c) = ctx() else { return };
     c.page.resolve();
     #[cfg(feature = "js")]
@@ -870,7 +909,18 @@ impl PageHost {
         };
         let shown2 = shown.clone();
         let resize = Arc::new(ResizeState::default());
+        #[cfg(feature = "js")]
+        let (until, state) = (closed.clone(), embed.state.clone());
         runner.post(Box::new(move || {
+            #[cfg(feature = "js")]
+            {
+                HELD.with_borrow_mut(|h| h.state = Some(state));
+                stella_webgl::for_page(until, |more| {
+                    if HELD.with_borrow_mut(|h| { h.waited += more; h.waited >= NOTICED }) {
+                        waiting(0, true);
+                    }
+                });
+            }
             let pump_queued = Arc::new(AtomicBool::new(false));
             let waker_runner = r2.clone();
             let wq = pump_queued.clone();

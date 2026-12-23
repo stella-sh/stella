@@ -1,14 +1,148 @@
+use super::meter::Meter;
 #[cfg(unix)]
 use super::spawn::Worker;
 #[cfg(windows)]
 use super::windows::Worker;
 use super::*;
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-#[cfg(unix)]
-use std::time::Duration;
+use std::cell::RefCell;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+
+struct Page {
+    closed: Arc<AtomicBool>,
+    waited: Box<dyn Fn(Duration)>,
+}
+thread_local! {
+    static PAGE: RefCell<Option<Page>> = const { RefCell::new(None) };
+}
+/// For the thread a page's script runs on. Once `closed` is set its contexts stop waiting for their graphics process.
+/// `waited` hears how long script was held up by it, while it still is.
+pub fn for_page(closed: Arc<AtomicBool>, waited: impl Fn(Duration) + 'static) {
+    PAGE.set(Some(Page {
+        closed,
+        waited: Box::new(waited),
+    }));
+}
+
+/// How often a waiting page looks whether it was closed and whether its worker still works.
+const LOOK: Duration = Duration::from_millis(250);
+/// A worker that neither answers nor uses the CPU for this long is hung, in its driver or on its GPU.
+const QUIET: Duration = Duration::from_secs(10);
+/// CPU time that shows work: little, for a compile has to share a busy computer, but more than an idle process uses.
+const WORK: Duration = Duration::from_millis(50);
+
+/// Compiling a game's shaders can take minutes, at link or first draw, so no answer is too late while the worker works
+/// on it. Only one that stands still is given up. It holds up the page's own thread and nothing else.
+struct Patience {
+    worker: Meter,
+    /// When the worker was last seen working, and the CPU time it had used by then.
+    progress: Option<(Instant, Option<Duration>)>,
+}
+impl Patience {
+    /// After each [`LOOK`] without an answer: whether to go on waiting.
+    fn wait(&mut self) -> bool {
+        let open = PAGE.with_borrow(|page| {
+            page.as_ref().is_none_or(|page| {
+                (page.waited)(LOOK);
+                !page.closed.load(Ordering::Acquire)
+            })
+        });
+        // None: it can't be measured. One that has ended closes the socket, so this one is still there.
+        let now = self.worker.cpu_time();
+        let worked = match (now, self.progress) {
+            (Some(now), Some((_, Some(before)))) => now.saturating_sub(before) >= WORK,
+            _ => true,
+        };
+        if worked {
+            self.progress = Some((Instant::now(), now));
+        }
+        open && self.progress.is_some_and(|(at, _)| at.elapsed() < QUIET)
+    }
+}
+
+/// The host's end of the socket, patient with a busy worker.
+pub(crate) struct Wire<'a> {
+    pub(crate) socket: &'a mut Socket,
+    patience: &'a mut Patience,
+}
+impl Wire<'_> {
+    fn transfer(
+        &mut self,
+        mut run: impl FnMut(&mut Socket, &mut Patience) -> io::Result<usize>,
+    ) -> io::Result<usize> {
+        let began = Instant::now();
+        let mut looks = 0;
+        let result = loop {
+            match run(self.socket, self.patience) {
+                #[cfg(unix)]
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    looks += 1;
+                    if !self.patience.wait() {
+                        break Err(io::ErrorKind::TimedOut.into());
+                    }
+                }
+                result => break result,
+            }
+        };
+        self.patience.progress = None;
+        // Many short waits hold a game up as one long one does.
+        let rest = began.elapsed().saturating_sub(LOOK * looks);
+        if rest >= Duration::from_millis(4) && rest < LOOK {
+            PAGE.with_borrow(|page| {
+                if let Some(page) = page {
+                    (page.waited)(rest);
+                }
+            });
+        }
+        result
+    }
+    /// Until a few bytes can be written without waiting.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn writable(&mut self) -> io::Result<()> {
+        self.transfer(|socket, _| {
+            let mut fd = libc::pollfd {
+                fd: std::os::fd::AsRawFd::as_raw_fd(socket),
+                events: libc::POLLOUT,
+                revents: 0,
+            };
+            // SAFETY: one live pollfd.
+            match unsafe { libc::poll(&mut fd, 1, LOOK.as_millis() as libc::c_int) } {
+                0 => Err(io::ErrorKind::TimedOut.into()),
+                -1 => Err(io::Error::last_os_error()),
+                _ => Ok(0),
+            }
+        })
+        .map(drop)
+    }
+}
+impl Read for Wire<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        #[cfg(unix)]
+        return self.transfer(|socket, _| socket.read(buf));
+        #[cfg(windows)]
+        self.transfer(|socket, patience| socket.read_while(buf, LOOK, &mut || patience.wait()))
+    }
+}
+impl Write for Wire<'_> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        #[cfg(unix)]
+        return self.transfer(|socket, _| socket.write(buf));
+        #[cfg(windows)]
+        self.transfer(|socket, patience| socket.write_while(buf, LOOK, &mut || patience.wait()))
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
 struct Permit;
 impl Permit {
     fn try_acquire() -> Result<Self, String> {
@@ -61,6 +195,7 @@ pub fn available() -> bool {
 struct Transport {
     _worker: Worker,
     socket: Socket,
+    patience: Patience,
     /// The worker or its GPU is gone, not refusing a command: the page can start over in a new one.
     lost: bool,
     _permit: Permit,
@@ -73,23 +208,30 @@ impl Transport {
         #[cfg(unix)]
         let (worker, socket) = {
             let (socket, peer) = Socket::pair().map_err(io_error)?;
-            socket
-                .set_read_timeout(Some(Duration::from_secs(10)))
-                .map_err(io_error)?;
-            socket
-                .set_write_timeout(Some(Duration::from_secs(10)))
-                .map_err(io_error)?;
+            socket.set_read_timeout(Some(LOOK)).map_err(io_error)?;
+            socket.set_write_timeout(Some(LOOK)).map_err(io_error)?;
             // Fixed-role invocation. The worker has no file, account or environment
             // capabilities and only speaks on the inherited full-duplex socket.
             let worker = Worker::spawn(peer).map_err(io_error)?;
             (worker, socket)
         };
+        let patience = Patience {
+            worker: worker.meter().map_err(io_error)?,
+            progress: None,
+        };
         Ok(Self {
             _worker: worker,
             socket,
+            patience,
             lost: false,
             _permit: permit,
         })
+    }
+    fn wire(&mut self) -> Wire<'_> {
+        Wire {
+            socket: &mut self.socket,
+            patience: &mut self.patience,
+        }
     }
     fn exchange(&mut self, packet: &[u8], max_bytes: usize) -> Result<Reply, String> {
         self.send(packet)?;
@@ -98,7 +240,7 @@ impl Transport {
     /// A worker that refused an earlier posted batch has left its reason on the wire and gone. Prefer that to the
     /// broken pipe: only a worker that went without a word is a lost context.
     fn send(&mut self, packet: &[u8]) -> Result<(), String> {
-        send(&mut self.socket, packet).map_err(|broken| match self.receive(0) {
+        send(&mut self.wire(), packet).map_err(|broken| match self.receive(0) {
             Err(reason) if !self.lost => reason,
             _ => {
                 self.lost = true;
@@ -121,11 +263,11 @@ impl Transport {
         reply
     }
     fn read(&mut self, max_bytes: usize) -> Result<Reply, String> {
-        let wire = &mut self.socket;
-        let count = length(wire, MAX_REPLY)?;
+        let mut wire = self.wire();
+        let count = length(&mut wire, MAX_REPLY)?;
         let mut json = vec![0; count];
         wire.read_exact(&mut json).map_err(io_error)?;
-        let n = length(wire, max_bytes.min(MAX_DATA))?;
+        let n = length(&mut wire, max_bytes.min(MAX_DATA))?;
         let mut bytes = vec![0; n];
         wire.read_exact(&mut bytes).map_err(io_error)?;
         let value = if json.is_empty() {
@@ -327,7 +469,13 @@ impl Context {
         self.buf[0] = GPU_PRESENT;
         self.buf.push(slot);
         t.send(&self.buf)?;
-        if let Err(reason) = t._worker.sent(&mut t.socket, slot) {
+        if let Err(reason) = t._worker.sent(
+            &mut Wire {
+                socket: &mut t.socket,
+                patience: &mut t.patience,
+            },
+            slot,
+        ) {
             t.lost = true;
             return Err(reason);
         }

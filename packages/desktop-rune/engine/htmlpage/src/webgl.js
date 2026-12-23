@@ -328,7 +328,7 @@
     s.errors = [GL.CONTEXT_LOST_WEBGL];
     s.objects = s.program = null;
     var now = Date.now();
-    s.crashes = (s.crashes || []).filter(function (at) { return now - at < 60000; }).concat(now);
+    s.crashes = (s.crashes || []).filter(function (at) { return now - at < 600000; }).concat(now);
     g.setTimeout(function () {
       if (s.destroyed) return;
       var event = new WebGLContextEvent("webglcontextlost", { cancelable: true, statusMessage: reason });

@@ -2,7 +2,7 @@
 //! Never wait on a semaphore controlled by the worker: GL finishes its release
 //! before replying, and we hold the slot until the host copy has completed.
 use super::{NEW, SLOTS, USAGE};
-use crate::{Socket, io_error, mailbox, spawn::Worker};
+use crate::{client::Wire, io_error, mailbox, spawn::Worker};
 use ash::{khr, vk, vk::Handle};
 use rune_gpu::vulkan::vk_ffi as rune_vk;
 use std::{
@@ -374,18 +374,18 @@ impl Worker {
             id,
         )))
     }
-    pub(crate) fn sent(&mut self, socket: &mut Socket, slot: u8) -> Result<(), String> {
+    pub(crate) fn sent(&mut self, wire: &mut Wire, slot: u8) -> Result<(), String> {
         if slot & NEW != 0 {
             let handles = self
                 .slots
                 .pending
                 .take()
                 .ok_or("missing WebGL allocation")?;
-            socket
-                .write_all(&handles.bytes.to_le_bytes())
+            wire.write_all(&handles.bytes.to_le_bytes())
                 .map_err(io_error)?;
             for fd in [handles.memory, handles.semaphore] {
-                mailbox::transfer(socket, Some(fd.as_raw_fd()))?;
+                wire.writable().map_err(io_error)?;
+                mailbox::transfer(wire.socket, Some(fd.as_raw_fd()))?;
             }
         }
         Ok(())

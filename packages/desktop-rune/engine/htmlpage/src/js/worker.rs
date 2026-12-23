@@ -2,12 +2,13 @@
 //! custom schemes, audio, clipboard or bridge on the worker thread. Its empty, private Blitz
 //! document is just backing storage for the shared canvas bindings.
 use super::{Aligned, PAGE_HBC, call, err, with_control};
-use crate::host;
+use crate::host::{self, NOTICED, waiting};
 use blitz_dom::BaseDocument;
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::Duration;
 use stella_jsvm::{Args, Config, Control, Engine, Event, Host, HostHandle, JsError, Module, Value, outside_generation};
 
 static WORKER_HBC: &[u8] = &Aligned(*include_bytes!(concat!(env!("OUT_DIR"), "/worker.hbc"))).0;
@@ -52,7 +53,7 @@ struct Link {
     // Keep the original packet charges until the module graph has evaluated.
     // Blocking the worker thread would deadlock top-level await and timers.
     starting: Mutex<Option<Vec<DeliveryTask>>>,
-    closed: AtomicBool,
+    closed: Arc<AtomicBool>,
     held: Mutex<bool>,
     resume: Condvar,
     frame: AtomicBool,
@@ -64,6 +65,8 @@ thread_local! {
     static PARENT: OnceLock<Arc<Link>> = const { OnceLock::new() };
     static DOCUMENT: OnceLock<UnsafeCell<BaseDocument>> = const { OnceLock::new() };
     static IN_FRAME: Cell<bool> = const { Cell::new(false) };
+    /// How long this worker waited for its graphics process since its last picture.
+    static WAITED: Cell<Duration> = const { Cell::new(Duration::ZERO) };
 }
 
 impl Link {
@@ -187,10 +190,14 @@ pub(super) fn present_gl(token: u32, image: crate::GpuImage) -> Result<(), Strin
     PARENT.with(|p| {
         let link = p.get().filter(|link| link.open()).ok_or("worker is closed")?;
         let id = link.id;
+        let waited = WAITED.replace(Duration::ZERO) >= NOTICED;
         let queued = outside_generation(|| {
             link.owner.run(move |ctl| {
                 if !GROUP.with_borrow(|g| g.children.contains_key(&id)) {
                     return;
+                }
+                if waited {
+                    waiting(id, false);
                 }
                 with_control(
                     ctl,
@@ -227,6 +234,7 @@ impl Drop for Worker {
 }
 
 fn remove(id: u32) -> bool {
+    waiting(id, false);
     GROUP.with_borrow_mut(|g| g.children.remove(&id)).is_some()
 }
 
@@ -318,6 +326,18 @@ pub(super) fn frame() {
 
 fn boot(ctl: &mut Control, link: &Link, source: Option<&[u8]>, webgl: bool, owner: bool) -> Result<(), JsError> {
     super::webgl::set_owner(owner);
+    let (id, page) = (link.id, link.owner.clone());
+    stella_webgl::for_page(link.closed.clone(), move |more| {
+        let waited = WAITED.get();
+        WAITED.set(waited + more);
+        if waited < NOTICED && waited + more >= NOTICED {
+            outside_generation(|| page.run(move |_| {
+                if GROUP.with_borrow(|g| g.children.contains_key(&id)) {
+                    waiting(id, true);
+                }
+            }));
+        }
+    });
     // No page host is installed. Even a call to a private DOM binding therefore has
     // no owner or grants. The empty document itself has no network/shell providers.
     let config = blitz_dom::DocumentConfig {
@@ -385,7 +405,7 @@ fn open(owner: &HostHandle, url: String, name: String, module: bool, webgl: bool
         owner: owner.clone(),
         queue,
         starting: Mutex::new(module.then(Vec::new)),
-        closed: AtomicBool::new(false),
+        closed: Arc::default(),
         held: Mutex::new(held),
         resume: Condvar::new(),
         frame: AtomicBool::new(false),

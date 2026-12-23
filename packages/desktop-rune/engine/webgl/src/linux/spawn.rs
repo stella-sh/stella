@@ -12,6 +12,9 @@ pub(crate) struct Worker {
     pub(crate) slots: crate::backend::Slots,
 }
 impl Worker {
+    pub(crate) fn meter(&self) -> io::Result<crate::meter::Meter> {
+        Ok(crate::meter::Meter(self.child.id()))
+    }
     pub(crate) fn spawn(peer: UnixStream) -> io::Result<Self> {
         let mut cmd = Command::new(std::env::current_exe()?);
         cmd.arg("--webgl-worker")

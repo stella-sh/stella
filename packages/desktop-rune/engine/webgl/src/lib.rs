@@ -5,6 +5,7 @@
 mod angle;
 mod client;
 mod dispatch;
+mod meter;
 #[cfg(unix)]
 mod mailbox;
 #[cfg(unix)]
@@ -39,7 +40,7 @@ use windows_sandbox::Socket;
 pub mod gpu;
 const MAX_PIXELS: u64 = 8_388_608;
 
-pub use client::{Attributes, Context, available};
+pub use client::{Attributes, Context, available, for_page};
 pub use service::run_worker;
 
 use std::io::{self, Read, Write};

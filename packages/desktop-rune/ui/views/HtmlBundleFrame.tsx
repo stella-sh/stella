@@ -7,6 +7,7 @@ import { lookUpDriveLocalCopy } from "@/features/cloud/DriveLocalCopy";
 import { useT } from "@/shared/i18n";
 import { nativeHtmlAllowed } from "@/platform/desktop/native-html";
 import type { HtmlPageRequest, WebviewRequest } from "../../host/rune-jsx/props";
+import { PageLoadingNote } from "./ViewOpenSurface";
 import { ViewFailed } from "./ViewProblemNote";
 import { gameSaveFile, keepGameSave, pinnedGameDocument } from "./pinned-game";
 import { useIndexedOwner, type ViewDriveGrant } from "./view-drive-access";
@@ -124,6 +125,7 @@ function BundleDocument({ filePath, bundle, id, title, drive, game, onReady }: P
   const [attempt, retry] = useState(0);
   const [failed, fail] = useState(false);
   const [painted, setPainted] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const [native, setNative] = useState(() => nativeHtmlAllowed(["html-page-schemes", game ? "rune-game-v1" : "html-page-webgl2"]) && typeof stella.engine.htmlpage?.respond === "function");
   const [controller] = useState(() => new AbortController());
   const [epoch] = useState(readBackendAccountEpoch);
@@ -206,13 +208,14 @@ function BundleDocument({ filePath, bundle, id, title, drive, game, onReady }: P
     if (!allowed() || failedRef.current) return;
     console.info(`[${game ? "rune-game" : "html-view"}] ${bundle.path} opens in the WebView: ${reason}`);
     setPainted(false);
+    setWaiting(false);
     setNative(false);
   };
   if (failed) return <ViewFailed onRetry={() => { failedRef.current = false; setPainted(false); fail(false); retry(attempt + 1); }} />;
   if (native) {
     const Page = game ? "runegame" : "htmlpage";
     return (
-      <Page
+      <><Page
         id={nativeId}
         grow={1}
         minH={0}
@@ -225,8 +228,9 @@ function BundleDocument({ filePath, bundle, id, title, drive, game, onReady }: P
             release();
             setPainted(true);
           } else if (e.state === "fallback") leaveNative(e.reason);
+          else if (e.state === "waiting" || e.state === "resumed") setWaiting(e.state === "waiting");
         }}
-      />
+      />{waiting ? <PageLoadingNote id={`${id}-loading`} /> : null}</>
     );
   }
   return (
