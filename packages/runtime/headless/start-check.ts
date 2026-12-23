@@ -6,17 +6,20 @@
  * registered twice) and the precompiler can refuse code the bundler accepts, so the
  * check runs the real thing in a throwaway data folder, with no account and no network.
  *
+ * An update merged onto a person's own changes also has its interface loaded and drawn
+ * (packages/desktop-rune/host/services/interface-check.ts); only an interface those two break together fails it.
+ *
  * The update check runs it on a scratch copy of a version before applying it (update-gate.ts), and the app runs it on
  * its own checkout after a move nothing checked. The last stdout line is the verdict:
- *   {"kind":"start-check","ok":true,"ms":…,"aot":"ok"|"<why it was skipped>"}
- *   {"kind":"start-check","ok":false,"step":"aot"|"worker"|"extensions"|"harness"|"timeout","detail":"…"}
+ *   {"kind":"start-check","ok":true,"ms":…,"aot":"ok"|"<why it was skipped>","interface":"drawn"|"<why it was let through>"}
+ *   {"kind":"start-check","ok":false,"step":"aot"|"worker"|"extensions"|"harness"|"interface"|"timeout","detail":"…"}
  * Exit code 0 when it started, 1 when it didn't, 2 when the check itself couldn't run.
  *
  * A finished release's slot (scripts/build-app-bundle.mjs) has no node_modules for these sources: there this file hands
  * the check to its bundled copy in the worker build's chunks (packages/runtime/scripts/build-worker-bytecode.mjs), which
  * runs the slot's own worker build instead of the sources, the way the slot runs.
  *
- * Usage: bun packages/runtime/headless/start-check.ts [--work <dir>] [--timeout <seconds>] [--no-aot]
+ * Usage: bun packages/runtime/headless/start-check.ts [--work <dir>] [--timeout <seconds>] [--no-aot] [--interface-only]
  */
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -38,7 +41,7 @@ const CONVERSATION = "local_runtime-start-check";
 const OUTPUT_LIMIT = 3_000;
 
 type Verdict =
-  | { kind: "start-check"; ok: true; ms: number; aot: string }
+  | { kind: "start-check"; ok: true; ms: number; aot: string; interface?: string }
   | { kind: "start-check"; ok: false; step: string; detail: string; ms: number };
 
 const argValue = (name: string): string | undefined => {
@@ -51,6 +54,10 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 /** Where the precompiler lives (the launcher's runtimes) is all the check keeps of the app's own settings: the rest
  * (its sockets, lent AI, data folder, bridge descriptors) belong to the running Stella, not to the version checked. */
 const KEPT_ENV = new Set(["STELLA_LAUNCHER_ROOT", "STELLA_RUNTIME_AOT_BUN", "STELLA_BUN_PATH", PREBUILT_RELEASE_ENV]);
+/** Where the checkout an update is merged in is, and the git to read it with: for the interface's check only. */
+const appEnv = Object.fromEntries(
+  ["STELLA_APP_DIR", "STELLA_LAUNCHER_DATA_DIR", "STELLA_LAUNCHER_ROOT", "STELLA_GIT_BIN"].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])),
+);
 const cleanEnv = (): void => {
   for (const name of Object.keys(process.env)) {
     if (name.startsWith("STELLA_") && !KEPT_ENV.has(name)) delete process.env[name];
@@ -173,6 +180,51 @@ const checkAot = async (work: string): Promise<{ ok: true; note: string } | { ok
   return { ok: true, note: result.skipped ?? "ok" };
 };
 
+const INTERFACE_CHECK = path.join(appDir, "packages", "desktop-rune", "host", "services", "interface-check.ts");
+/** The update check stops this script after five minutes and refuses the version then: the interface's part ends before. */
+const INTERFACE_UNTIL_MS = 4 * 60_000;
+const STOP_AFTER_MS = 10_000;
+
+/** Whether the interface starts. Everything but an interface the update and the person's changes break together passes. */
+const checkInterface = async (work: string, startedAt: number): Promise<{ ok: true; note: string } | { ok: false; detail: string }> => {
+  if (prebuilt || bundled || !existsSync(INTERFACE_CHECK)) return { ok: true, note: "not checked: a finished release" };
+  const { forkDelayed } = await import("@stella/node-shared/shared/effect-timers.js");
+  const until = startedAt + INTERFACE_UNTIL_MS;
+  const { out, ended } = await new Promise<{ out: string; ended: string }>((resolve) => {
+    let out = "";
+    // Its stdin stays open while this script lives: the check stops what it started when that closes.
+    const child = spawn(process.execPath, [INTERFACE_CHECK, "--work", path.join(work, "interface"), "--until", String(until)], {
+      cwd: appDir,
+      env: { ...process.env, ...appEnv, BUN_BE_BUN: "1", NO_COLOR: "1" },
+      stdio: ["pipe", "pipe", "ignore"],
+      windowsHide: true,
+    });
+    const stopTimer = forkDelayed(Math.max(1_000, until + STOP_AFTER_MS - Date.now()), () => child.kill("SIGKILL"));
+    child.stdin.on("error", () => undefined);
+    child.stdout.on("data", (chunk: Buffer) => {
+      out = (out + chunk.toString()).slice(-64_000);
+    });
+    child.once("error", (error) => {
+      stopTimer();
+      resolve({ out, ended: error.message });
+    });
+    child.once("close", (code, signal) => {
+      stopTimer();
+      resolve({ out, ended: `ended with ${signal ?? code}` });
+    });
+  });
+  for (const line of out.split("\n").reverse()) {
+    try {
+      const said = JSON.parse(line) as { kind?: string; ok?: boolean; note?: string; detail?: string };
+      if (said?.kind !== "interface-check") continue;
+      return said.ok === false ? { ok: false, detail: said.detail ?? said.note ?? "" } : { ok: true, note: said.note ?? "drawn" };
+    } catch {
+      // Not the verdict.
+    }
+  }
+  return { ok: true, note: `not checked: ${ended}` };
+};
+
 const outer = async () => {
   const startedAt = Date.now();
   const given = argValue("--work");
@@ -181,8 +233,9 @@ const outer = async () => {
   const emit = (verdict: Verdict) => process.stdout.write(`${JSON.stringify(verdict)}\n`);
   try {
     mkdirSync(work, { recursive: true });
+    const interfaceOnly = process.argv.includes("--interface-only");
     let aot = "not checked";
-    if (!process.argv.includes("--no-aot")) {
+    if (!interfaceOnly && !process.argv.includes("--no-aot")) {
       const compiled = await checkAot(work);
       if (!compiled.ok) {
         emit({ kind: "start-check", ok: false, step: "aot", detail: compiled.detail, ms: Date.now() - startedAt });
@@ -190,14 +243,21 @@ const outer = async () => {
       }
       aot = compiled.note;
     }
-    const dataDir = path.join(work, "data");
-    mkdirSync(dataDir, { recursive: true });
-    const started = await runInner(dataDir, timeoutMs);
-    if (!started.ok) {
-      emit({ kind: "start-check", ok: false, step: started.step, detail: started.detail, ms: Date.now() - startedAt });
+    if (!interfaceOnly) {
+      const dataDir = path.join(work, "data");
+      mkdirSync(dataDir, { recursive: true });
+      const started = await runInner(dataDir, timeoutMs);
+      if (!started.ok) {
+        emit({ kind: "start-check", ok: false, step: started.step, detail: started.detail, ms: Date.now() - startedAt });
+        return 1;
+      }
+    }
+    const drawn = await checkInterface(work, startedAt);
+    if (!drawn.ok) {
+      emit({ kind: "start-check", ok: false, step: "interface", detail: drawn.detail, ms: Date.now() - startedAt });
       return 1;
     }
-    emit({ kind: "start-check", ok: true, ms: Date.now() - startedAt, aot });
+    emit({ kind: "start-check", ok: true, ms: Date.now() - startedAt, aot, interface: drawn.note });
     return 0;
   } finally {
     rmSync(work, { recursive: true, force: true, maxRetries: 3 });

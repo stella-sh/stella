@@ -47,7 +47,7 @@ const keepInHostScratch = (file: string): boolean => {
   return true;
 };
 
-const writeTree = async (
+export const writeTree = async (
   cwd: string,
   commit: string,
   scratch: string,
@@ -421,7 +421,7 @@ const DEFINITE_STEPS = new Set(["aot", "worker", "extensions", "harness"]);
 export const checkRuntimeStarts = async (
   tree: string,
   log: Log,
-  options: ScratchOptions & { work: string; aot?: boolean; why?: string },
+  options: ScratchOptions & { work: string; aot?: boolean; interfaceOnly?: boolean; why?: string },
 ): Promise<RuntimeStartCheck> => {
   const startedAt = Date.now();
   const script = path.join(tree, START_CHECK);
@@ -434,7 +434,7 @@ export const checkRuntimeStarts = async (
   try {
     result = await run(
       bunExecutable(),
-      [script, "--work", options.work, ...(options.aot === false ? ["--no-aot"] : [])],
+      [script, "--work", options.work, ...(options.aot === false ? ["--no-aot"] : []), ...(options.interfaceOnly ? ["--interface-only"] : [])],
       { cwd: tree, timeoutMs: START_CHECK_TIMEOUT_MS, background: options.background, signal: options.signal },
     );
   } catch (error) {
@@ -448,14 +448,14 @@ export const checkRuntimeStarts = async (
     .reverse()
     .map((line) => {
       try {
-        return JSON.parse(line) as { kind?: string; ok?: boolean; step?: string; detail?: string; aot?: string };
+        return JSON.parse(line) as { kind?: string; ok?: boolean; step?: string; detail?: string; aot?: string; interface?: string };
       } catch {
         return null;
       }
     })
     .find((line) => line?.kind === "start-check");
   if (verdict?.ok === true && result?.code === 0) {
-    log("app-source.runtime-check", { ok: true, ms, aot: verdict.aot, why: options.why });
+    log("app-source.runtime-check", { ok: true, ms, aot: verdict.aot, interface: verdict.interface, why: options.why });
     return { ok: true, ms, ...(verdict.aot ? { aot: verdict.aot } : {}) };
   }
   const step = verdict?.step ?? (failure ? "check" : "worker");
@@ -464,7 +464,9 @@ export const checkRuntimeStarts = async (
       ? "Stella's precompiled runtime doesn't build from this version:"
       : step === "check" || step === "timeout"
         ? "Stella's runtime couldn't be started to check this version:"
-        : "Stella's runtime doesn't start with this version:",
+        : step === "interface"
+          ? "Stella's interface doesn't start with this version:"
+          : "Stella's runtime doesn't start with this version:",
     verdict?.detail || failure || `${result?.stdout ?? ""}\n${result?.stderr ?? ""}`.trim(),
   ]
     .join("\n")
@@ -491,7 +493,7 @@ export const buildOnScratch = async (args: {
    */
   installPackagesIfLinkedFails?: boolean;
   /** Also start the commit's runtime (checkRuntimeStarts): for a change to what the runtime worker runs. */
-  checkRuntime?: { log: Log };
+  checkRuntime?: { log: Log; interfaceOnly?: boolean };
   /** Only the runtime check: for a change the host bundle doesn't take. */
   skipHostBuild?: boolean;
 }): Promise<ScratchBuild> => {
@@ -525,8 +527,11 @@ export const buildOnScratch = async (args: {
     const started = await checkRuntimeStarts(scratch, args.checkRuntime.log, {
       ...options,
       work: `${scratch}-start-check`,
+      ...(args.checkRuntime.interfaceOnly ? { interfaceOnly: true } : {}),
       why: filter ? "check" : "check (whole tree)",
     });
+    // Asked about the interface alone, only that answer counts: a check that couldn't run holds nothing back.
+    if (args.checkRuntime.interfaceOnly && (started.ok || started.step !== "interface")) return { result, skipped, filter, runtimeChecked: false };
     return started.ok
       ? { result, skipped, filter, runtimeChecked: true }
       : { result: { code: 1, stdout: "", stderr: started.output }, skipped, filter, runtimeChecked: false };
@@ -694,11 +699,12 @@ export const checkMergedUpdate = async (
   commit: string,
   scratch: string,
   log: Log,
-  options: { background?: boolean; signal?: AbortSignal; nodeModulesSource?: string; files?: string[]; keepBootBundles?: KeepBootBundles; warmUnits?: WarmUnits } = {},
+  options: { background?: boolean; signal?: AbortSignal; nodeModulesSource?: string; files?: string[]; keepBootBundles?: KeepBootBundles; warmUnits?: WarmUnits; release?: boolean } = {},
 ): Promise<GateResult> => {
+  // A release merged onto the person's changes (`release`) always has its interface started, whatever files it touches.
   const files = options.files ?? (await changedFiles(cwd, "HEAD", commit));
   const runtime = !files || touchesRuntimeSource(files);
-  if (files && !runtime && !(await touchesBundleInputs(cwd, files))) {
+  if (files && !runtime && !options.release && !(await touchesBundleInputs(cwd, files))) {
     log("app-source.update-gate", { code: 0, ms: 0, skipped: "no build inputs changed" });
     return { ok: true };
   }
@@ -711,7 +717,7 @@ export const checkMergedUpdate = async (
     scratch,
     ...options,
     ...(hasDepFiles && !options.nodeModulesSource ? { installPackages: true } : {}),
-    ...(runtime ? { checkRuntime: { log } } : {}),
+    ...(runtime ? { checkRuntime: { log } } : options.release ? { checkRuntime: { log, interfaceOnly: true } } : {}),
   });
   log("app-source.update-gate", { code: result.ok ? 0 : 1, ms: result.ms, runtime });
   return result.ok
