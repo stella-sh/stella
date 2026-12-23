@@ -715,7 +715,7 @@ export class Install {
       const at = t.lastIndexOf(prompt);
       if (at >= 0) {
         const after = t.slice(at + 1, at + 4).map((s) => s.trim());
-        const ok = after.find((s) => /^ok\.?$/i.test(s));
+        const ok = after.find((s) => /^ok\b/i.test(s));
         if (ok) return { ok: true, secs: (Date.now() - t0) / 1000, reply: ok };
         const bad = after.find((s) => /couldn.t|could not|went wrong|error|failed|try again|newer version/i.test(s));
         if (bad && Date.now() - t0 > 20_000) return await failed({ ok: false, why: `reply: ${bad}`, tail: t.slice(-8) });
