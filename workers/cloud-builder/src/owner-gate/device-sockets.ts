@@ -30,7 +30,7 @@ import {
   type DevicePresenceState,
   MAX_DEVICE_ID_CHARS,
 } from "../dispatch-policy.js";
-import { readDeviceRegistration } from "../owner-store/domains/devices.js";
+import { noteRegisteredDeviceKey, readDeviceRegistration } from "../owner-store/domains/devices.js";
 import {
   HEADER_PRESENCE_DEVICE_ID,
   HEADER_DEVICE_REQUEST_MOBILE_ID,
@@ -299,6 +299,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         );
         return;
       }
+      await noteRegisteredDeviceKey(this.ownerStore().context(null, now), device!.publicKey);
       for (const other of this.sockets(attachment.deviceId)) {
         if (other === socket) continue;
         this.deviceRequestRelay().onDeviceGone(attachment.deviceId, other);
