@@ -328,6 +328,11 @@ export class ReleaseUpdater {
     return this.currentDir;
   }
 
+  /** The release slot that runs, null from the checkout. */
+  get runningRelease() {
+    return this.runsFromSlot ? this.current : null;
+  }
+
   get runsFromSlot() {
     return this.currentDir !== this.options.layout.sourceAppDir;
   }
@@ -502,7 +507,7 @@ export class ReleaseUpdater {
     }
     if (layout.slot && this.current) this.syncSource(this.current, layout.runningAppDir);
     if (layout.slot && this.current) void this.settleFloor(this.current);
-    void this.prune();
+    void this.settleBase().then(() => this.prune());
     void this.settleRecord();
   }
 
@@ -1084,6 +1089,60 @@ export class ReleaseUpdater {
     this.options.relaunch();
   }
 
+  /** The newest release `commit` holds: its closest merge base with the releases the checkout follows. Null when git can't tell. */
+  async releaseUnder(commit: string): Promise<string | null> {
+    const source = this.options.layout.sourceAppDir;
+    const git = (args: string[]) => gitRaw(source, args, { timeoutMs: 5_000 }).then((result) => (result.code === 0 ? result.stdout.trim() : null), () => null);
+    const tips = [...new Set((await git(["for-each-ref", "--format=%(objectname)", "refs/remotes/stella-upstream/"]))?.split("\n").filter(isReleaseCommit) ?? [])];
+    let best: string | null = null;
+    for (const tip of tips) {
+      const base = await git(["merge-base", commit, tip]);
+      if (!base || !isReleaseCommit(base) || base === best) continue;
+      if (!best || (await git(["merge-base", "--is-ancestor", best, base])) !== null) best = base;
+    }
+    return best;
+  }
+
+  /** An install whose own version took updates before slots.json followed them still names its first release: put right at a start. */
+  private async settleBase() {
+    const root = this.installRoot;
+    if (!root) return;
+    try {
+      const read = await readReleaseSlots(root);
+      if (read.kind !== "ok" || read.state.mode !== "custom" || read.state.pendingHost) return;
+      const { active, baseRelease } = read.state;
+      const under = await this.releaseUnder(active);
+      if (!under || under === baseRelease) return;
+      const unpacked = !(await slotProblem(releaseSlotDir(root, under)));
+      await updateReleaseSlots(root, (current) =>
+        current && current.mode === "custom" && current.active === active && !current.pendingHost
+          ? { ...current, baseRelease: under, baseReleasePath: unpacked ? releaseSlotPath(under) : null }
+          : current,
+      );
+      this.options.log("app-source.slots-base-moved", { head: active.slice(0, 12), from: baseRelease?.slice(0, 12) ?? null, to: under.slice(0, 12) });
+    } catch (error) {
+      this.options.log("app-source.slots-base-failed", { message: errorText(error) });
+    }
+  }
+
+  /** The person's own version this install left because it didn't start, while it runs a clean release instead. */
+  async leftOwnVersion(): Promise<{ running: string; left: string } | null> {
+    const root = this.installRoot;
+    if (!root || !this.runsFromSlot || !this.current) return null;
+    const read = await readReleaseSlots(root);
+    if (read.kind !== "ok" || read.state.mode !== "slot") return null;
+    if (read.state.customFallbackFrom) return { running: this.current, left: read.state.customFallbackFrom };
+    // Launchers up to 352 start the published release without naming what it replaces: the checkout still holds it,
+    // and their record of what didn't start does too.
+    const fled = await this.fled();
+    if (fled.size === 0) return null;
+    const source = this.options.layout.sourceAppDir;
+    const head = (await gitRaw(source, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { timeoutMs: 5_000 }).catch(() => null))?.stdout.trim();
+    if (!head || head === this.current || !fled.has(head)) return null;
+    const { customized } = await classifyInstallCustomization({ installRoot: root, sourceAppDir: source, upstreamBranch: this.options.branch() });
+    return customized ? { running: this.current, left: head } : null;
+  }
+
   /** slots.json's mode now, or null without one. */
   async slotsMode(): Promise<"slot" | "custom" | null> {
     const root = this.installRoot;
@@ -1103,7 +1162,10 @@ export class ReleaseUpdater {
     const source = this.options.layout.sourceAppDir;
     const read = await readReleaseSlots(root);
     const slots = read.kind === "ok" ? read.state : null;
-    const custom = async (base: string | null, record: "draft" | "fork" | null) => {
+    const custom = async (ran: string | null, record: "draft" | "fork" | null) => {
+      // Every update the person's version takes in moves the release it sits on. Kept at the first one, a version that
+      // doesn't start would send the install back however many releases ago that was.
+      const base = (await this.releaseUnder(to)) ?? ran;
       if (record) await recordCustomizationApplied({ installRoot: root, customHead: to, baseRelease: base, reason: record });
       const state = await enterCustomMode({ installRoot: root, customHead: to, baseRelease: base, stageHost });
       this.options.log("app-source.slots-custom", { head: to.slice(0, 12), base: base?.slice(0, 12) ?? null, basePath: state.baseReleasePath, how });

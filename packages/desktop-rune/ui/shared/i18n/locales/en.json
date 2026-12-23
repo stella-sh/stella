@@ -5262,6 +5262,11 @@
       },
       "modelNotOnPlan": "Model not available on your plan",
       "stellaUpdated": "Stella updated",
+      "wentBack": {
+        "title": "The update didn’t start with your changes",
+        "own": "You’re on your last working version, from release {release}. Your changes are in it.",
+        "clean": "Stella is running release {release} without your changes. They’re kept: ask Stella to bring them back."
+      },
       "unreadItem": "Unread, {title}"
     },
     "whatsNew": {

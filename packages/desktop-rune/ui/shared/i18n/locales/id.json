@@ -5218,6 +5218,11 @@
       },
       "modelNotOnPlan": "Model tidak tersedia di paketmu",
       "stellaUpdated": "Stella diperbarui",
+      "wentBack": {
+        "title": "Pembaruan tidak dapat dimulai dengan perubahan Anda",
+        "own": "Anda memakai versi terakhir yang berfungsi, dari rilis {release}. Perubahan Anda ada di dalamnya.",
+        "clean": "Stella menjalankan rilis {release} tanpa perubahan Anda. Perubahan itu tersimpan: minta Stella mengembalikannya."
+      },
       "unreadItem": "Belum dibaca, {title}"
     },
     "whatsNew": {

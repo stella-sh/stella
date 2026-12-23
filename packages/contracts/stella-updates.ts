@@ -23,6 +23,9 @@ export type AppliedStellaUpdate = {
   device?: string;
   took?: StellaUpdateTook;
   wentBackFrom?: string;
+  /** Why the person has to hear of it: what runs instead has their own changes in it, or doesn't. */
+  withOwnChanges?: true;
+  withoutOwnChanges?: true;
   runtime?: StellaUpdateRuntime;
 };
 
@@ -74,6 +77,8 @@ const readUpdate = (value: unknown): AppliedStellaUpdate | null => {
     ...(device ? { device } : {}),
     ...(took ? { took } : {}),
     ...(wentBackFrom ? { wentBackFrom } : {}),
+    ...(value.withOwnChanges === true ? { withOwnChanges: true as const } : {}),
+    ...(value.withoutOwnChanges === true ? { withoutOwnChanges: true as const } : {}),
     ...(runtime ? { runtime } : {}),
   };
 };
@@ -139,8 +144,10 @@ export const stellaUpdateNoteText = (
       break;
     case "moved":
       lines.push(
-        update.wentBackFrom
-          ? `Stella on ${where} went back to its earlier version ${short(update.to)} (seen at ${when}): the version it had taken, ${short(update.wentBackFrom)}, did not start.`
+        update.wentBackFrom && update.withoutOwnChanges
+          ? `Stella on ${where} runs the plain release ${short(update.to)} since ${when}: the version with the user's own changes, ${short(update.wentBackFrom)}, did not start. Those changes are not in what runs now, but none are lost: they are in that commit in Stella's checkout. Tell the user, and offer to bring them back.`
+          : update.wentBackFrom
+          ? `Stella on ${where} went back to its earlier version ${short(update.to)} (seen at ${when}): the version it had taken, ${short(update.wentBackFrom)}, did not start.${update.withOwnChanges ? " The user's own changes are in what runs now. If they ask, tell them the update didn't start together with their changes, and offer to find out why." : ""}`
           : `Stella on ${where} runs ${short(update.to)} since ${when} (it ran ${short(update.from)}): it was moved outside an update.`,
       );
       break;

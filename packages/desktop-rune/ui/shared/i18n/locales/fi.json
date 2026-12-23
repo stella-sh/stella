@@ -5262,6 +5262,11 @@
       },
       "modelNotOnPlan": "Malli ei ole käytettävissä tilauksessasi",
       "stellaUpdated": "Stella päivitettiin",
+      "wentBack": {
+        "title": "Päivitys ei käynnistynyt muutostesi kanssa",
+        "own": "Käytössä on viimeisin toimiva versiosi, julkaisusta {release}. Muutoksesi ovat mukana.",
+        "clean": "Stella käyttää julkaisua {release} ilman muutoksiasi. Ne ovat tallessa: pyydä Stellaa palauttamaan ne."
+      },
       "unreadItem": "Lukematon, {title}"
     },
     "whatsNew": {

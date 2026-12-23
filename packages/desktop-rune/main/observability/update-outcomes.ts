@@ -40,6 +40,8 @@ type UpdateOutcomesOptions = {
   stellaAppDir: string;
   updateWait: () => UpdateWait;
   settled: () => boolean;
+  /** The release slot Stella runs from, null when it runs the checkout. */
+  runningRelease?: () => string | null;
   allowed: () => boolean;
   record: (event: UpdateOutcomeEvent) => Promise<void>;
   log?: (event: string, data: Record<string, unknown>) => void;
@@ -240,11 +242,14 @@ export class UpdateOutcomes {
   ): void {
     const step = async () => {
       if (this.stopped || appHydrationInProgress()) return;
-      const [head, upstream] = await Promise.all([
+      const [checkout, upstream] = await Promise.all([
         this.git(["merge-base", "HEAD", UPSTREAM_REF]),
         this.git(["rev-parse", "--verify", "--quiet", `${UPSTREAM_REF}^{commit}`]),
       ]);
-      if (!head || !SHA.test(head) || !upstream || !SHA.test(upstream)) return;
+      if (!checkout || !SHA.test(checkout) || !upstream || !SHA.test(upstream)) return;
+      // A checkout ahead of the slot that runs (the person's own version didn't start): the update isn't applied.
+      const slot = this.options.runningRelease?.() ?? null;
+      const head = slot && slot !== checkout && (await this.contains(checkout, slot)) ? slot : checkout;
       const state = await this.load();
       if (!state) return;
       const now = Date.now();

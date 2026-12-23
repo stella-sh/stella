@@ -5262,6 +5262,11 @@
       },
       "modelNotOnPlan": "Model niet beschikbaar in je abonnement",
       "stellaUpdated": "Stella is bijgewerkt",
+      "wentBack": {
+        "title": "De update startte niet met je wijzigingen",
+        "own": "Je gebruikt je laatste werkende versie, van release {release}. Je wijzigingen zitten erin.",
+        "clean": "Stella draait release {release} zonder je wijzigingen. Ze zijn bewaard: vraag Stella om ze terug te zetten."
+      },
       "unreadItem": "Ongelezen, {title}"
     },
     "whatsNew": {

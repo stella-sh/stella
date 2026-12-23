@@ -92,7 +92,7 @@ import {
 import { AutoTaker, type AutoCandidate } from "./auto-taker.js";
 import { watchGitState } from "./git-watch.js";
 import { touchesOnlyRuntimeExtensions, touchesRuntimeSource } from "@stella/node-shared/shared/runtime-source-stamp.js";
-import { noteRunningHead, recordStellaUpdate, type StellaUpdateRecord } from "./applied-updates.js";
+import { lastWentBack, noteRunningHead, recordStellaUpdate, type StellaUpdateRecord } from "./applied-updates.js";
 import type { StellaUpdateTook } from "@stella/contracts/stella-updates";
 import {
   MERGE_START_GRACE_MS,
@@ -749,6 +749,9 @@ export class AppSourceService {
   private upstreamRemoteUrl: string | null = null;
   private readonly releaseLogged = new Set<string>();
   private releaseRefused: { version: string; why: ReleaseRefusal } | null = null;
+  private wentBack: AppSourceState["wentBack"] | null = null;
+  /** Not known yet whether the last update is what runs: it isn't announced until it is. */
+  private wentBackUnknown = false;
   private readonly releases: ReleaseChannel;
   private forkWatch: { baseUrl: string; stop: () => void } | null = null;
   private forkPushSeen: number | null = null;
@@ -1006,6 +1009,7 @@ export class AppSourceService {
         ),
       );
     }
+    this.wentBackUnknown = this.options.installed === true;
     if (this.options.installed && !options.skipLaunchSettle) {
       this.queue = this.queue.then(() =>
         this.settleApply(this.options.stellaAppDir, true).catch((error: unknown) =>
@@ -1018,7 +1022,9 @@ export class AppSourceService {
         ),
       );
       if (!this.plainUpdater?.runsFromSlot) this.queue = this.queue.then(() => this.noteRunning(this.options.stellaAppDir));
+      else this.queue = this.queue.then(() => this.noteLeftOwnVersion());
     }
+    if (this.wentBackUnknown) this.queue = this.queue.then(() => this.showWentBack());
     // From a release slot the checkout isn't what runs: the supervisor proves the slot (slots.json knownGood), and
     // the checkout's HEAD may lag behind until the source syncer brings it along.
     if (this.options.installed && !this.plainUpdater?.runsFromSlot) {
@@ -3323,13 +3329,6 @@ export class AppSourceService {
           .split("\n")
           .map((line) => line.trim())
           .filter(Boolean);
-      const releaseOf = async (version: string) => {
-        const trailer = (
-          await gitRaw(cwd, ["log", "-1", "--format=%(trailers:key=Stella-Release,valueonly,separator=%x2C)", version, "--"])
-        ).stdout.trim();
-        const release = Number.parseInt(trailer, 10);
-        return Number.isSafeInteger(release) && release > 0 ? release : undefined;
-      };
       const base = { from, to, took, ...(facts.automatic ? { automatic: true as const } : {}) };
       let record: StellaUpdateRecord;
       const draft = facts.source === "draft" ? facts.draft : undefined;
@@ -3350,7 +3349,7 @@ export class AppSourceService {
           ...(facts.change?.summary ? { subjects: [facts.change.summary] } : {}),
         };
       } else if (facts.source === "upstream" || (draft && isUpdateDraft(draft))) {
-        const release = updateVersion ? await releaseOf(updateVersion) : undefined;
+        const release = updateVersion ? await this.releaseNumber(cwd, updateVersion) : undefined;
         record = { ...base, kind: "version", ...(updateVersion ? { version: updateVersion } : {}), ...(release ? { release } : {}) };
       } else {
         record = { ...base, kind: "draft", ...(draft ? { draft } : {}), subjects: await subjects([`${from}..${to}`]) };
@@ -3362,6 +3361,47 @@ export class AppSourceService {
     }
   }
 
+  private async releaseNumber(cwd: string, version: string) {
+    const trailer = (
+      await gitRaw(cwd, ["log", "-1", "--format=%(trailers:key=Stella-Release,valueonly,separator=%x2C)", version, "--"])
+    ).stdout.trim();
+    const release = Number.parseInt(trailer, 10);
+    return Number.isSafeInteger(release) && release > 0 ? release : undefined;
+  }
+
+  private async showWentBack() {
+    try {
+      const last = this.options.stellaDataDir ? lastWentBack(this.options.stellaDataDir) : null;
+      if (last?.wentBackFrom) {
+        const under = last.withoutOwnChanges || last.release ? last.to : ((await this.plainUpdater?.releaseUnder(last.to)) ?? last.to);
+        this.wentBack = {
+          left: last.wentBackFrom,
+          date: last.at,
+          release: String(last.release ?? under.slice(0, 7)),
+          ownChanges: !last.withoutOwnChanges,
+        };
+      }
+    } catch (error) {
+      this.options.log("app-source.update-record-failed", { at: "went-back", message: errorMessage(error) });
+    }
+    this.wentBackUnknown = false;
+    void this.refresh();
+  }
+
+  /** The launcher started a clean release because the person's own version didn't: Stella knows, and can bring it back. */
+  private async noteLeftOwnVersion() {
+    const dataDir = this.options.stellaDataDir;
+    if (!dataDir) return;
+    try {
+      const fallback = await this.plainUpdater?.leftOwnVersion();
+      if (!fallback) return;
+      const cwd = this.options.stellaAppDir;
+      await noteRunningHead(dataDir, fallback.running, fallback.left, "without", await this.releaseNumber(cwd, fallback.running));
+    } catch (error) {
+      this.options.log("app-source.update-record-failed", { at: "fallback", message: errorMessage(error) });
+    }
+  }
+
   private async noteRunning(cwd: string) {
     const dataDir = this.options.stellaDataDir;
     if (!dataDir) return;
@@ -3370,7 +3410,9 @@ export class AppSourceService {
         git(cwd, ["rev-parse", "HEAD"]),
         gitRaw(cwd, ["rev-parse", "--verify", "--quiet", "refs/stella/returned-from^{commit}"]).then((result) => result.stdout.trim() || null),
       ]);
-      await noteRunningHead(dataDir, head, wentBackFrom);
+      const own = Boolean(wentBackFrom) && (await this.plainUpdater?.slotsMode()) === "custom";
+      const under = own ? await this.plainUpdater?.releaseUnder(head) : null;
+      await noteRunningHead(dataDir, head, wentBackFrom, own ? "with" : undefined, under ? await this.releaseNumber(cwd, under) : undefined);
     } catch (error) {
       this.options.log("app-source.update-record-failed", { at: "start", message: errorMessage(error) });
     }
@@ -4701,7 +4743,7 @@ export class AppSourceService {
         ? intent.arrived
         : null;
     return {
-      ...(arrived && Date.now() - arrived.at < WANTED_MAX_AGE_MS
+      ...(arrived && !(this.wentBackUnknown && !arrived.change) && Date.now() - arrived.at < WANTED_MAX_AGE_MS
         ? {
             arrived: {
               sha: arrived.sha,
@@ -4715,6 +4757,7 @@ export class AppSourceService {
             },
           }
         : {}),
+      ...(this.wentBack && !(arrived && arrived.at > this.wentBack.date) ? { wentBack: this.wentBack } : {}),
       remote: remote
         ? { status: remote.status, count: remote.count }
         : { status: "none", count: 0 },
@@ -5618,6 +5661,10 @@ export class AppSourceService {
     })();
     const prepare = this.knownHead ? this.preparer.lastFailure(this.knownHead) : undefined;
     return { version, cause, ...(prepare ? { prepare } : {}) };
+  }
+
+  runningRelease(): string | null {
+    return this.plainUpdater?.runningRelease ?? null;
   }
 
   updateSettled(): boolean {

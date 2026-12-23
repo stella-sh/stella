@@ -5262,6 +5262,11 @@
       },
       "modelNotOnPlan": "Modellen ingår inte i din plan",
       "stellaUpdated": "Stella har uppdaterats",
+      "wentBack": {
+        "title": "Uppdateringen startade inte med dina ändringar",
+        "own": "Du kör din senaste fungerande version, från version {release}. Dina ändringar finns med.",
+        "clean": "Stella kör version {release} utan dina ändringar. De finns kvar: be Stella att ta tillbaka dem."
+      },
       "unreadItem": "Oläst, {title}"
     },
     "whatsNew": {

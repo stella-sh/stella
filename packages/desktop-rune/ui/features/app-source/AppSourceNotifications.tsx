@@ -65,8 +65,21 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
     const merging = state.merging !== undefined;
     const blocked = state.busy || pending !== null || merging;
     const arrived = state.arrived;
+    const wentBack = state.wentBack;
+    if (wentBack && now - wentBack.date < ARRIVED_SHOWN_MS) {
+      items.push({
+        id: `app-source:went-back:${wentBack.left}`,
+        kind: "update",
+        title: t("shell.notifications.wentBack.title"),
+        detail: t(wentBack.ownChanges ? "shell.notifications.wentBack.own" : "shell.notifications.wentBack.clean", { release: wentBack.release }),
+        toast: true,
+        createdAt: wentBack.date,
+      });
+    }
     if (
       arrived &&
+      // The update that didn't start didn't arrive either.
+      !(wentBack && arrived.change === undefined) &&
       now - arrived.date < ARRIVED_SHOWN_MS &&
       // More of the same kind goes in right behind it: only the last one is told.
       !state.waiting.some((offer) =>

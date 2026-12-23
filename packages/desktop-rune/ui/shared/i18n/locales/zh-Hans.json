@@ -5218,6 +5218,11 @@
       },
       "modelNotOnPlan": "你的套餐不支持此模型",
       "stellaUpdated": "Stella 已更新",
+      "wentBack": {
+        "title": "更新未能与你的更改一起启动",
+        "own": "你正在使用上一个正常运行的版本，基于版本 {release}，其中包含你的更改。",
+        "clean": "Stella 正在运行版本 {release}，不含你的更改。更改已保留：可以让 Stella 恢复它们。"
+      },
       "unreadItem": "未读，{title}"
     },
     "whatsNew": {

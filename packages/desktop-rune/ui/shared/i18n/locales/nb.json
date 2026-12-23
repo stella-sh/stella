@@ -5262,6 +5262,11 @@
       },
       "modelNotOnPlan": "Modellen er ikke tilgjengelig i abonnementet ditt",
       "stellaUpdated": "Stella er oppdatert",
+      "wentBack": {
+        "title": "Oppdateringen startet ikke med endringene dine",
+        "own": "Du er på den siste versjonen din som fungerte, fra utgivelse {release}. Endringene dine er med.",
+        "clean": "Stella kjører utgivelse {release} uten endringene dine. De er tatt vare på: be Stella om å hente dem tilbake."
+      },
       "unreadItem": "Ulest, {title}"
     },
     "whatsNew": {
