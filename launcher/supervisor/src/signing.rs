@@ -270,7 +270,7 @@ unsafe extern "C" fn h_now_ms(_h: HostP) -> c_double {
 }
 unsafe extern "C" fn h_common_dir(h: HostP) -> *mut c_char {
     let c = ctx(h);
-    let o = Command::new(&c.git).args(["rev-parse", "--path-format=absolute", "--git-common-dir"]).current_dir(&c.app).output();
+    let o = crate::util::quiet(&c.git).args(["rev-parse", "--path-format=absolute", "--git-common-dir"]).current_dir(&c.app).output();
     match o {
         Ok(o) if o.status.success() => c_owned(String::from_utf8_lossy(&o.stdout).trim().as_bytes()),
         _ => std::ptr::null_mut(),
@@ -282,7 +282,7 @@ unsafe extern "C" fn h_fetch_published(h: HostP) -> *mut c_char {
 }
 unsafe extern "C" fn h_ref_fast(h: HostP, r: *const c_char, commit: *mut *mut c_char) -> c_int {
     let c = ctx(h);
-    let o = Command::new(&c.git).args(["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", borrow_c(r))]).current_dir(&c.app).output();
+    let o = crate::util::quiet(&c.git).args(["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", borrow_c(r))]).current_dir(&c.app).output();
     match o {
         Ok(o) if o.status.success() => {
             *commit = c_owned(String::from_utf8_lossy(&o.stdout).trim().as_bytes());

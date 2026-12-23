@@ -263,7 +263,7 @@ fn note_returned_from(ctx: &Ctx, commit: &str) {
     if !ctx.paths.app().join(".git").exists() {
         return;
     }
-    let dir = std::process::Command::new(git).args(["rev-parse", "--absolute-git-dir"]).current_dir(ctx.paths.app()).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    let dir = util::quiet(git).args(["rev-parse", "--absolute-git-dir"]).current_dir(ctx.paths.app()).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
     let Some(dir) = dir.filter(|d| std::path::Path::new(d).is_absolute()) else {
         log!("recovery: could not find the git dir for {}", setup::RETURNED_FROM_NOTE);
         return;
@@ -276,7 +276,7 @@ fn note_returned_from(ctx: &Ctx, commit: &str) {
 
 fn git_in_app(ctx: &Ctx, args: &[&str]) -> bool {
     let Some(git) = &ctx.git else { return false };
-    std::process::Command::new(git).args(args).current_dir(ctx.paths.app()).output().map(|o| o.status.success()).unwrap_or(false)
+    util::quiet(git).args(args).current_dir(ctx.paths.app()).output().map(|o| o.status.success()).unwrap_or(false)
 }
 
 /// Failed starts in a row without a ready, in one run of this launcher, after which the ladder stops and the
@@ -293,7 +293,7 @@ fn app_head(ctx: &Ctx) -> Option<String> {
 
 fn git_out(ctx: &Ctx, args: &[&str]) -> Option<Vec<u8>> {
     let git = ctx.git.as_ref()?;
-    let o = std::process::Command::new(git).args(args).current_dir(ctx.paths.app()).stdin(std::process::Stdio::null()).output().ok()?;
+    let o = util::quiet(git).args(args).current_dir(ctx.paths.app()).stdin(std::process::Stdio::null()).output().ok()?;
     o.status.success().then_some(o.stdout)
 }
 

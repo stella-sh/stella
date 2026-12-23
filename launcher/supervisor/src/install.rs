@@ -740,7 +740,7 @@ pub fn install_from_source(ctx: &Ctx, source: &str, git: &Path) -> Result<String
     args.push(source.into());
     args.push(staging.display().to_string());
     log!("install: cloning {source}{}", ctx.opts.source_ref.as_ref().map(|r| format!(" ({r})")).unwrap_or_default());
-    let o = Command::new(git).args(&args).current_dir(&ctx.paths.root).output().map_err(|e| e.to_string())?;
+    let o = util::quiet(git).args(&args).current_dir(&ctx.paths.root).output().map_err(|e| e.to_string())?;
     if !o.status.success() {
         return Err(format!("git clone failed: {}", String::from_utf8_lossy(&o.stderr).trim()));
     }
