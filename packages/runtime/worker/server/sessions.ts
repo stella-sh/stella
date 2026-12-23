@@ -14,6 +14,7 @@ import {
   type BootOutcome,
 } from "../../observability/boot-timing.js";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger.js";
+import { forgetChatsFile } from "@stella/node-shared/storage/forget-chats.js";
 import {
   configureRuntimeTelemetry,
   recordRuntimeTelemetry,
@@ -112,6 +113,7 @@ const hasPendingTaskShellLedgers = (dataDir: string): boolean => {
 
 const needsPiChatsAtBoot = (dataDir: string, hasAuthToken: boolean): boolean =>
   hasAuthToken ||
+  existsSync(forgetChatsFile(dataDir)) ||
   existsSync(path.join(dataDir, "agent", "stopped-shells.json")) ||
   existsSync(path.join(dataDir, "agent", "claude-code-background.json")) ||
   existsSync(path.join(dataDir, "state", "stella-updates.json")) ||

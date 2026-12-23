@@ -159,9 +159,11 @@ import { BunSqliteDatabase, openBunSqliteStorage } from "../storage/bun-sqlite.t
 import { scrubAgentThreads, scrubFound } from "../storage/agent-thread-scrub.ts";
 import { takeWriterLock } from "../storage/writer-lock.ts";
 import { historyIndexes } from "../storage/history-index.ts";
+import { writeForgottenChats } from "@stella/node-shared/storage/forget-chats";
 import { plainRecord, readJsonFile, stringList, writeJsonFile } from "../storage/json-file.ts";
 import { PLAN_READINGS_FILE } from "@stella/contracts/plan-usage";
 import { planReadings } from "./plan-readings.ts";
+import { sweepForgottenChats, type ForgottenChats } from "../storage/forget-chats.ts";
 import { storeCopies } from "../storage/format-guard.ts";
 import { ERASE_ROUND_MS, quotesHeld, startErase, type EraseCommand, type EraseProcess } from "../storage/erase-process.ts";
 import type { StellaPlacement } from "../stella/placement.ts";
@@ -356,6 +358,8 @@ export type DesktopChatsOptions = {
   tools?(conversationId: string): StellaToolHost;
   journal?(conversationId: string): DesktopJournal | undefined;
   account?(): string | null;
+  /** Whether the app database still holds something of this chat that the account doesn't have. */
+  waitsForAccount?(conversationId: string): boolean;
   /** An erase took messages out of this chat. `cleaning`: this computer's copy is being cleaned for it now. */
   erased?(conversationId: string, erased: JournalErased, cleaning: boolean): void;
   /** The sessions saved under this key hold what was erased: none is sent or picked up again. */
@@ -608,11 +612,34 @@ export function desktopChats(options: DesktopChatsOptions) {
   });
 
   const activeFile = path.join(directory, "active.json");
+  const threadsFile = path.join(directory, "threads.json");
+  const ownersFile = path.join(directory, "owners.json");
+  const withoutChats = async <T>(file: string, shape: (value: unknown) => T | undefined, drop: (held: T) => unknown) => {
+    const held = await readJsonFile<T | undefined>(file, shape, () => undefined, options.report);
+    if (held !== undefined) await writeJsonFile(file, drop(held));
+  };
+  /** First of all, and everything here that opens a chat or reads those lists waits for it. */
+  const swept: Promise<ForgottenChats> = sweepForgottenChats({
+    dataDir: options.dataDir,
+    fileName,
+    waiting: (conversationId) => options.waitsForAccount?.(conversationId) === true,
+    dropped: async (conversationIds) => {
+      if (conversationIds.length === 0) return;
+      const gone = new Set<unknown>(conversationIds);
+      await withoutChats(activeFile, stringList, (ids) => ids.filter((id) => !gone.has(id)));
+      await withoutChats(threadsFile, plainRecord, (index) => Object.fromEntries(Object.entries(index).filter(([, id]) => !gone.has(id))));
+      await withoutChats(ownersFile, plainRecord, (index) => Object.fromEntries(Object.entries(index).filter(([id]) => !gone.has(id))));
+    },
+    report: options.report,
+  }).catch((error: unknown) => {
+    options.report(error);
+    return { gone: [], left: [], unsent: [] };
+  });
   let active: Promise<Set<string>> | undefined;
   let activeNow: ReadonlySet<string> = new Set();
   let saving = Promise.resolve();
   const activeSet = () =>
-    (active ??= readJsonFile(activeFile, stringList, (): string[] => [], options.report).then(
+    (active ??= swept.then(() => readJsonFile(activeFile, stringList, (): string[] => [], options.report)).then(
       (ids) => (activeNow = new Set(ids)),
     ));
   const markActive = async (conversationId: string, busy: boolean) => {
@@ -624,14 +651,15 @@ export function desktopChats(options: DesktopChatsOptions) {
     saving = saving.then(() => writeJsonFile(activeFile, list)).catch((error: unknown) => options.report(error));
     await saving;
   };
-  const threadsFile = path.join(directory, "threads.json");
   let threads: Promise<Record<string, string>> | undefined;
   const threadIndex = () =>
-    (threads ??= readJsonFile(
-      threadsFile,
-      (value) => plainRecord(value) as Record<string, string> | undefined,
-      (): Record<string, string> => ({}),
-      options.report,
+    (threads ??= swept.then(() =>
+      readJsonFile(
+        threadsFile,
+        (value) => plainRecord(value) as Record<string, string> | undefined,
+        (): Record<string, string> => ({}),
+        options.report,
+      ),
     ));
   const noteAgentThread = async (threadId: string, conversationId: string) => {
     const index = await threadIndex();
@@ -641,15 +669,16 @@ export function desktopChats(options: DesktopChatsOptions) {
     saving = saving.then(() => writeJsonFile(threadsFile, snapshot)).catch((error: unknown) => options.report(error));
     await saving;
   };
-  const ownersFile = path.join(directory, "owners.json");
   type ChatOwner = { owner?: string; not?: Record<string, number> };
   let owners: Promise<Record<string, ChatOwner>> | undefined;
   const ownerIndex = () =>
-    (owners ??= readJsonFile(
-      ownersFile,
-      (value) => plainRecord(value) as Record<string, ChatOwner> | undefined,
-      (): Record<string, ChatOwner> => ({}),
-      options.report,
+    (owners ??= swept.then(() =>
+      readJsonFile(
+        ownersFile,
+        (value) => plainRecord(value) as Record<string, ChatOwner> | undefined,
+        (): Record<string, ChatOwner> => ({}),
+        options.report,
+      ),
     ));
   const noteChatOwner = async (conversationId: string, next: (current: ChatOwner) => ChatOwner) => {
     const index = await ownerIndex();
@@ -667,6 +696,22 @@ export function desktopChats(options: DesktopChatsOptions) {
     if (known?.owner !== undefined) return known.owner !== account;
     const saidAt = known?.not?.[account];
     return saidAt !== undefined && Date.now() - saidAt < NOT_OWNER_RECHECK_MS;
+  };
+  /** A window may still follow a chat that was removed. Only its account, signed in again, opens it, and then it stays. */
+  const reopenForgotten = async (conversationId: string): Promise<void> => {
+    const { gone, left } = await swept;
+    const at = [gone, left].find((ids) => ids.includes(conversationId));
+    if (!at) return;
+    if (!(options.account?.() ?? null) || (await otherAccountsChat(conversationId))) {
+      throw new Error("This chat was removed from this computer.");
+    }
+    if (at === left) {
+      // Off the note before its file is opened, or the next start would take it away while it's in use.
+      const noted = saving.then(() => writeForgottenChats(options.dataDir, left.filter((id) => id !== conversationId)));
+      saving = noted.catch((error: unknown) => options.report(error));
+      await noted;
+    }
+    at.splice(at.indexOf(conversationId), 1);
   };
   const noteAccountAnswer = (conversationId: string, inAccount: boolean, account: string | null) => {
     if (!account || account !== (options.account?.() ?? null)) return;
@@ -2372,6 +2417,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       const previous = retiringChats.get(conversationId);
       chat = (async () => {
         await previous;
+        await reopenForgotten(conversationId);
         await mkdir(directory, { recursive: true });
         const file = path.join(directory, fileName(conversationId));
         const storage = await openBunSqliteStorage(file);
@@ -4766,6 +4812,11 @@ export function desktopChats(options: DesktopChatsOptions) {
       }
       return false;
     },
+    /** What the removal this runtime started with couldn't take away. */
+    async forgottenChats(): Promise<{ left: number; unsent: number }> {
+      const { left, unsent } = await swept;
+      return { left: left.length, unsent: unsent.length };
+    },
     async resumeActive(): Promise<ResumedChat[]> {
       const resumed: ResumedChat[] = [];
       const ids = [...(await activeSet())];
@@ -5008,6 +5059,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     async eraseAgentThreads(threadPrefix: string): Promise<{ chats: number; threads: string[] }> {
       if (!threadPrefix) throw new Error("A thread prefix is required.");
       const isTarget = (threadId: string) => threadId.startsWith(threadPrefix) && threadId.length > threadPrefix.length;
+      await swept;
       const names = (await readdir(directory).catch(() => [] as string[])).filter((name) => name.endsWith(".sqlite"));
       const threads = new Set<string>();
       const holding: Array<{ conversationId: string; job: EraseProcess; helpers: number[] }> = [];
