@@ -1,5 +1,6 @@
 import { decryptToken, encryptToken, isCurrentTokenVersion } from "./crypto.js";
-import { workspaceRepoDeletes } from "./repos.js";
+import { oneWorkspace, workspaceRepoDeletes, type WorkspaceScope } from "./repos.js";
+import { oweRevocations, revocationsTableMissing, settleRevocations, type OwedRevocation } from "./revocations.js";
 
 const d1 = (env: Cloudflare.Env): D1Database => {
   if (!env.DB) throw new Error("The DB binding is missing.");
@@ -37,9 +38,21 @@ export type CachedSlackMessage = {
   files: Array<{ name: string }>;
 };
 
-const MESSAGE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
-const EVENT_RETENTION_MS = 2 * 24 * 60 * 60 * 1000;
-const USER_CACHE_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const SWEEP_INTERVAL_MS = HOUR_MS;
+const MESSAGE_RETENTION_MS = 14 * 24 * HOUR_MS;
+const EVENT_RETENTION_MS = 2 * 24 * HOUR_MS;
+const USER_CACHE_MS = 24 * HOUR_MS;
+
+const RUNS_FOR_AN_OWNER =
+  "EXISTS (SELECT 1 FROM slack_installations WHERE team_id = ?1 AND revoked_at IS NULL AND owner_id IS NOT NULL)";
+
+const workspaceDeletes = (db: D1Database, workspaces: WorkspaceScope): D1PreparedStatement[] => [
+  ...["slack_messages", "slack_users"].map((table) =>
+    db.prepare(`DELETE FROM ${table} WHERE team_id IN (${workspaces.sql})`).bind(workspaces.value),
+  ),
+  ...workspaceRepoDeletes(db, workspaces),
+];
 
 export const saveInstallation = async (
   env: Cloudflare.Env,
@@ -79,7 +92,7 @@ export const saveInstallation = async (
       install.installedBy,
       Date.now(),
     );
-  await db.batch([...(ownerChanges ? workspaceRepoDeletes(db, install.teamId) : []), upsert]);
+  await db.batch([...(ownerChanges ? workspaceDeletes(db, oneWorkspace(install.teamId)) : []), upsert]);
 };
 
 export const installationActive = async (env: Cloudflare.Env, teamId: string): Promise<boolean> =>
@@ -171,7 +184,7 @@ export const setInstallationOwner = async (
   const holder = prior?.owner_id ?? prior?.setup_owner_id ?? null;
   const ownerChanges = Boolean(ownerId && holder !== ownerId);
   await db.batch([
-    ...(ownerChanges ? workspaceRepoDeletes(db, teamId) : []),
+    ...(ownerChanges ? workspaceDeletes(db, oneWorkspace(teamId)) : []),
     db
       .prepare(
         "UPDATE slack_installations SET setup_owner_id = COALESCE(?, owner_id, setup_owner_id), owner_id = ? WHERE team_id = ?",
@@ -179,6 +192,14 @@ export const setInstallationOwner = async (
       .bind(ownerId, ownerId, teamId),
   ]);
 };
+
+export const installedAfter = async (env: Cloudflare.Env, teamId: string, at: number): Promise<boolean> =>
+  Boolean(
+    await d1(env)
+      .prepare("SELECT 1 FROM slack_installations WHERE team_id = ? AND installed_at > ?")
+      .bind(teamId, at)
+      .first(),
+  );
 
 export const revokeInstallation = async (
   env: Cloudflare.Env,
@@ -190,10 +211,7 @@ export const revokeInstallation = async (
         "UPDATE slack_installations SET revoked_at = ?, bot_token_enc = 'revoked' WHERE team_id = ?",
       )
       .bind(Date.now(), teamId),
-    d1(env)
-      .prepare("DELETE FROM slack_messages WHERE team_id = ?")
-      .bind(teamId),
-    ...workspaceRepoDeletes(d1(env), teamId),
+    ...workspaceDeletes(d1(env), oneWorkspace(teamId)),
   ]);
 };
 
@@ -240,33 +258,60 @@ export const unlinkIdentity = async (
   return (result.meta.changes ?? 0) > 0;
 };
 
+const HELD_BY_OWNER = "(owner_id = ?1 OR (owner_id IS NULL AND setup_owner_id = ?1))";
+
+const endOwnerWorkspaces = (db: D1Database, workspaces: WorkspaceScope, now: number): D1PreparedStatement[] => {
+  const ownerId = workspaces.value;
+  return [
+    ...workspaceDeletes(db, workspaces),
+    ...["slack_workspace_settings", "slack_preview_settings"].map((table) =>
+      db.prepare(`DELETE FROM ${table} WHERE team_id IN (${workspaces.sql})`).bind(ownerId),
+    ),
+    db
+      .prepare(
+        `UPDATE slack_previews SET created_at = 0, repo = NULL, commit_sha = NULL WHERE team_id IN (${workspaces.sql})`,
+      )
+      .bind(ownerId),
+    db
+      .prepare(
+        `UPDATE slack_installations SET revoked_at = COALESCE(revoked_at, ?2), bot_token_enc = 'revoked',
+           owner_id = NULL, setup_owner_id = NULL, installed_by = ''
+         WHERE ${HELD_BY_OWNER}`,
+      )
+      .bind(ownerId, now),
+    db.prepare("UPDATE slack_installations SET setup_owner_id = NULL WHERE setup_owner_id = ?").bind(ownerId),
+  ];
+};
+
 export const purgeSlackOwner = async (
   env: Cloudflare.Env,
   ownerId: string,
   mode: "reset" | "delete",
 ): Promise<void> => {
-  const statements = [
-    d1(env)
-      .prepare("DELETE FROM slack_threads WHERE owner_id = ?")
-      .bind(ownerId),
+  const db = d1(env);
+  const threads = db.prepare("DELETE FROM slack_threads WHERE owner_id = ?").bind(ownerId);
+  if (mode === "reset") {
+    await threads.run();
+    return;
+  }
+  const now = Date.now();
+  const workspaces = { sql: `SELECT team_id FROM slack_installations WHERE ${HELD_BY_OWNER}`, value: ownerId };
+  const owing = oweRevocations(db, workspaces, now);
+  const erase = [
+    ...endOwnerWorkspaces(db, workspaces, now),
+    db.prepare("DELETE FROM slack_identities WHERE owner_id = ?").bind(ownerId),
+    threads,
   ];
-  if (mode === "delete") {
-    statements.push(
-      d1(env)
-        .prepare(
-          "UPDATE slack_installations SET setup_owner_id = owner_id, owner_id = NULL WHERE owner_id = ?",
-        )
-        .bind(ownerId),
-    );
+  let owed: OwedRevocation[] = [];
+  try {
+    const results = await db.batch<OwedRevocation>([...owing, ...erase]);
+    owed = results.slice(0, owing.length).flatMap((result) => result.results);
+  } catch (error) {
+    if (!revocationsTableMissing(error)) throw error;
+    console.error(JSON.stringify({ event: "slack_revocations_skipped", reason: "migration 0059 is not applied" }));
+    await db.batch(erase);
   }
-  if (mode === "delete") {
-    statements.push(
-      d1(env)
-        .prepare("DELETE FROM slack_identities WHERE owner_id = ?")
-        .bind(ownerId),
-    );
-  }
-  await d1(env).batch(statements);
+  await settleRevocations(env, owed);
 };
 
 export const loadThread = async (
@@ -330,39 +375,37 @@ export const cacheMessage = async (
   channelId: string,
   message: CachedSlackMessage,
 ): Promise<void> => {
-  const now = Date.now();
-  const statements = [
-    d1(env)
-      .prepare(
-        `INSERT INTO slack_messages (team_id, channel_id, ts, thread_ts, user_id, is_bot, text, files_json, received_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (team_id, channel_id, ts) DO UPDATE SET text = excluded.text, files_json = excluded.files_json`,
-      )
-      .bind(
-        teamId,
-        channelId,
-        message.ts,
-        message.threadTs,
-        message.userId,
-        message.isBot ? 1 : 0,
-        message.text.slice(0, 8_000),
-        message.files.length
-          ? JSON.stringify(message.files.slice(0, 10))
-          : null,
-        now,
-      ),
-  ];
-  if (Math.random() < 0.02) {
-    statements.push(
-      d1(env)
-        .prepare("DELETE FROM slack_messages WHERE received_at < ?")
-        .bind(now - MESSAGE_RETENTION_MS),
-      d1(env)
-        .prepare("DELETE FROM slack_events WHERE received_at < ?")
-        .bind(now - EVENT_RETENTION_MS),
-    );
-  }
-  await d1(env).batch(statements);
+  await d1(env)
+    .prepare(
+      `INSERT INTO slack_messages (team_id, channel_id, ts, thread_ts, user_id, is_bot, text, files_json, received_at)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 WHERE ${RUNS_FOR_AN_OWNER}
+     ON CONFLICT (team_id, channel_id, ts) DO UPDATE SET text = excluded.text, files_json = excluded.files_json`,
+    )
+    .bind(
+      teamId,
+      channelId,
+      message.ts,
+      message.threadTs,
+      message.userId,
+      message.isBot ? 1 : 0,
+      message.text.slice(0, 8_000),
+      message.files.length
+        ? JSON.stringify(message.files.slice(0, 10))
+        : null,
+      Date.now(),
+    )
+    .run();
+};
+
+/** Rows leave one sweep early, so none outlives its limit while waiting for the next. */
+export const sweepSlackCache = async (env: Cloudflare.Env): Promise<void> => {
+  const db = d1(env);
+  const before = Date.now() + SWEEP_INTERVAL_MS;
+  await db.batch([
+    db.prepare("DELETE FROM slack_messages WHERE received_at <= ?").bind(before - MESSAGE_RETENTION_MS),
+    db.prepare("DELETE FROM slack_events WHERE received_at <= ?").bind(before - EVENT_RETENTION_MS),
+    db.prepare("DELETE FROM slack_users WHERE fetched_at <= ?").bind(before - USER_CACHE_MS),
+  ]);
 };
 
 export const reviseCachedMessage = async (
@@ -375,13 +418,16 @@ export const reviseCachedMessage = async (
   const db = d1(env);
   await (revised
     ? db
-        .prepare("UPDATE slack_messages SET text = ?, files_json = ? WHERE team_id = ? AND channel_id = ? AND ts = ?")
+        .prepare(
+          `UPDATE slack_messages SET text = ?4, files_json = ?5
+           WHERE team_id = ?1 AND channel_id = ?2 AND ts = ?3 AND ${RUNS_FOR_AN_OWNER}`,
+        )
         .bind(
-          revised.text.slice(0, 8_000),
-          revised.files.length ? JSON.stringify(revised.files.slice(0, 10)) : null,
           teamId,
           channelId,
           ts,
+          revised.text.slice(0, 8_000),
+          revised.files.length ? JSON.stringify(revised.files.slice(0, 10)) : null,
         )
     : db.prepare("DELETE FROM slack_messages WHERE team_id = ? AND channel_id = ? AND ts = ?").bind(teamId, channelId, ts)
   ).run();
@@ -500,7 +546,8 @@ export const saveUser = async (
 ): Promise<void> => {
   await d1(env)
     .prepare(
-      `INSERT INTO slack_users (team_id, slack_user_id, name, real_name, email, tz, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO slack_users (team_id, slack_user_id, name, real_name, email, tz, fetched_at)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE ${RUNS_FOR_AN_OWNER}
      ON CONFLICT (team_id, slack_user_id) DO UPDATE SET name = excluded.name, real_name = excluded.real_name,
        email = excluded.email, tz = excluded.tz, fetched_at = excluded.fetched_at`,
     )

@@ -19,6 +19,8 @@ export type SlackResponse = {
 
 /** Methods that read their arguments only from a form body or query, not JSON. */
 const FORM_METHODS = new Set([
+  "apps.uninstall",
+  "auth.revoke",
   "oauth.v2.access",
   "files.getUploadURLExternal",
   "users.info",
@@ -33,6 +35,7 @@ export const slackCall = async <T extends SlackResponse = SlackResponse>(
   method: string,
   args: Record<string, unknown> = {},
   attempt = 0,
+  signal?: AbortSignal,
 ): Promise<T> => {
   const form = FORM_METHODS.has(method);
   const headers: Record<string, string> = {
@@ -52,6 +55,7 @@ export const slackCall = async <T extends SlackResponse = SlackResponse>(
     method: "POST",
     headers,
     body,
+    ...(signal ? { signal } : {}),
   });
   if (response.status === 429 && attempt === 0) {
     const retryAfter = Number(response.headers.get("retry-after") ?? "1");
@@ -59,7 +63,7 @@ export const slackCall = async <T extends SlackResponse = SlackResponse>(
     await scheduler.wait(
       Math.min(MAX_RETRY_WAIT_MS, Math.max(500, retryAfter * 1000)),
     );
-    return await slackCall<T>(token, method, args, attempt + 1);
+    return await slackCall<T>(token, method, args, attempt + 1, signal);
   }
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined);

@@ -232,25 +232,30 @@ export const updateRepo = async (
     .run();
 };
 
-const deleteReposWithPreviews = (db: D1Database, teamId: string, repoId?: string): D1PreparedStatement[] => {
-  const scope = repoId ? [teamId, repoId] : [teamId];
+/** Which workspaces a statement covers: `sql` goes inside `team_id IN (…)` and reads `value` as ?1. */
+export type WorkspaceScope = { sql: string; value: string };
+
+export const oneWorkspace = (teamId: string): WorkspaceScope => ({ sql: "?1", value: teamId });
+
+const deleteReposWithPreviews = (db: D1Database, workspaces: WorkspaceScope, repoId?: string): D1PreparedStatement[] => {
+  const scope = repoId ? [workspaces.value, repoId] : [workspaces.value];
   return [
     db
       .prepare(
         `UPDATE slack_previews SET created_at = 0
-         WHERE team_id = ? AND deleted_at IS NULL AND repo IS NOT NULL AND EXISTS (
+         WHERE team_id IN (${workspaces.sql}) AND deleted_at IS NULL AND repo IS NOT NULL AND EXISTS (
            SELECT 1 FROM slack_repos r WHERE r.team_id = slack_previews.team_id
-             AND r.full_name = slack_previews.repo COLLATE NOCASE${repoId ? " AND r.id = ?" : ""})`,
+             AND r.full_name = slack_previews.repo COLLATE NOCASE${repoId ? " AND r.id = ?2" : ""})`,
       )
       .bind(...scope),
-    db.prepare(`DELETE FROM slack_repos WHERE team_id = ?${repoId ? " AND id = ?" : ""}`).bind(...scope),
+    db.prepare(`DELETE FROM slack_repos WHERE team_id IN (${workspaces.sql})${repoId ? " AND id = ?2" : ""}`).bind(...scope),
   ];
 };
 
 export const removeRepo = async (env: Cloudflare.Env, teamId: string, repoId: string): Promise<void> => {
   const db = d1(env);
   await db.batch([
-    ...deleteReposWithPreviews(db, teamId, repoId),
+    ...deleteReposWithPreviews(db, oneWorkspace(teamId), repoId),
     db.prepare("DELETE FROM slack_environments WHERE team_id = ? AND repo_id = ?").bind(teamId, repoId),
     db.prepare("DELETE FROM slack_environment_secrets WHERE team_id = ? AND repo_id = ?").bind(teamId, repoId),
     db.prepare("DELETE FROM slack_channel_repos WHERE team_id = ? AND repo_id = ?").bind(teamId, repoId),
@@ -258,11 +263,27 @@ export const removeRepo = async (env: Cloudflare.Env, teamId: string, repoId: st
   ]);
 };
 
-export const workspaceRepoDeletes = (db: D1Database, teamId: string): D1PreparedStatement[] => [
-  ...deleteReposWithPreviews(db, teamId),
-  db.prepare("DELETE FROM slack_github_connections WHERE team_id = ?").bind(teamId),
-  db.prepare("DELETE FROM slack_channel_repos WHERE team_id = ?").bind(teamId),
-  db.prepare("DELETE FROM slack_conversation_repos WHERE team_id = ?").bind(teamId),
+const REPO_TABLES = [
+  "slack_github_connections",
+  "slack_github_connects",
+  "slack_environments",
+  "slack_environment_secrets",
+  "slack_channel_repos",
+  "slack_conversation_repos",
+];
+
+export const workspaceRepoDeletes = (db: D1Database, workspaces: WorkspaceScope): D1PreparedStatement[] => [
+  ...deleteReposWithPreviews(db, workspaces),
+  ...REPO_TABLES.map((table) =>
+    db.prepare(`DELETE FROM ${table} WHERE team_id IN (${workspaces.sql})`).bind(workspaces.value),
+  ),
+  db
+    .prepare(
+      `UPDATE slack_workspace_settings SET repo_full_name = NULL, repo_branch = NULL, repo_token_enc = NULL,
+         github_installation_id = NULL, github_account = NULL, github_account_type = NULL, github_status = NULL
+       WHERE team_id IN (${workspaces.sql})`,
+    )
+    .bind(workspaces.value),
 ];
 
 export const repoSettings = async (

@@ -10,6 +10,7 @@ const SLACK_COLUMNS: SlackColumn[] = [
   { table: "slack_workspace_settings", column: "repo_token_enc", keys: ["team_id"] },
   { table: "slack_repos", column: "token_enc", keys: ["team_id", "id"] },
   { table: "slack_environment_secrets", column: "value_enc", keys: ["team_id", "id"] },
+  { table: "slack_revocations", column: "token_enc", keys: ["kind", "ref"] },
 ];
 
 type Counts = { total: number; legacy: number; migrated: number; failed: number };

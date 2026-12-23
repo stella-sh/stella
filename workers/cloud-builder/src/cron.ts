@@ -42,7 +42,17 @@ export async function runScheduled(
         if (settings(cfEnv)) await fleet(cfEnv).sweep();
       },
     ];
-    await Promise.all([deletions, feedback, providerUsage, gpuRentals].map(runSweep));
+    const slackCache: NamedSweep = [
+      "slack cache",
+      async () => (await import("./slack/store.js")).sweepSlackCache(cfEnv),
+    ];
+    const slackRevocations: NamedSweep = [
+      "slack revocations",
+      async () => (await import("./slack/revocations.js")).sweepSlackRevocations(cfEnv),
+    ];
+    await Promise.all(
+      [deletions, feedback, providerUsage, gpuRentals, slackCache, slackRevocations].map(runSweep),
+    );
     return;
   }
   const authLane: NamedSweep[] = [
