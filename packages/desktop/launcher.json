@@ -1,5 +1,6 @@
 {
   "minimumLauncher": 264,
+  "serversApart": true,
   "bun": {
     "version": "1.4.6",
     "assets": {

@@ -4,6 +4,7 @@ import { DESKTOP_DIR, RUNNING_APP_DIR, SOURCE_APP_DIR } from "../app-paths.js";
 import { isInstalledProduct } from "../app-identity.js";
 import { isPrebuiltReleaseDir } from "@stella/node-shared/shared/prebuilt-release";
 import { AuthService, launcherServerId } from "../services/auth-service.js";
+import { noteContentServer } from "../services/content-server.js";
 import { SelfHostService } from "../services/self-host-service.js";
 import { redeemConnectClaim } from "../services/connect-claim-service.js";
 import { isLauncherPresent, relaunchApp } from "../launcher-client.js";
@@ -274,6 +275,7 @@ export const createBootstrapServices = (options) => {
         loadDeviceId: async () => (await options.loadDeviceId?.()) ?? null,
         read: () => readPlanReadings(config.stellaDataDirPath),
     });
+    noteContentServer(config.stellaDataDirPath);
     const memorySync = new MemorySyncService({
         stellaDataDir: config.stellaDataDirPath,
         getBackendUrl: () => authService.getBackendUrl(),

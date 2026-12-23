@@ -7,6 +7,7 @@ export const createMemorySyncApi = (options: { service: MemorySyncService }) => 
     getStatus: () => options.service.getStatus(),
     onStatus: subscribe(memorySyncStatus),
     syncNow: () => options.service.syncNow(),
+    agree: () => options.service.agree(),
     eraseLocal: () => options.service.eraseLocal(),
     setHeld: (payload: { held: boolean }) =>
       options.service.setHeld(payload?.held !== false),

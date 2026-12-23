@@ -18,6 +18,7 @@ export class RuntimeHostAdapter {
     availabilityListeners = new Set();
     constructor(options) {
         this.onAuthTokenChanged = options.onAuthTokenChanged;
+        this.localChatServers = options.localChatServers;
         this.host = new RemoteRuntimeHost(options);
         this.host.on("runtime-connected", () => {
             this.connected = true;
@@ -455,8 +456,9 @@ export class RuntimeHostAdapter {
     onLocalChatUpdated(listener) {
         return this.host.on("local-chat-updated", listener);
     }
-    piChat(request) {
-        return this.host.piChat(request);
+    async piChat(request) {
+        if (this.localChatServers?.keepsHere(request)) return { imported: 0, kept: true };
+        return await this.host.piChat(request);
     }
     prewarmRuntime() {
         this.host.prewarm();

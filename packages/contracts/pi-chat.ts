@@ -261,7 +261,8 @@ export type PiChatSendStatus =
 
 export type PiChatWelcomeResult = { seeded: boolean };
 
-export type PiChatImportLocalResult = { imported: number };
+/** `kept`: it was written on another server, so it stays on this computer. */
+export type PiChatImportLocalResult = { imported: number; kept?: true };
 
 export type PiChatMoveTarget = { mode: "automatic" } | { mode: "cloud" } | { mode: "device"; deviceId: string };
 

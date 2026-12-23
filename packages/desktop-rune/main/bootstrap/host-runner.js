@@ -416,6 +416,7 @@ export const initializeStellaHostRunner = async (context) => {
             loadDeviceSigner,
             clearSupersededDeviceId,
         }),
+        localChatServers: services.localChatHistoryService,
         onAuthTokenChanged: (token) => {
             services.engineAccountAccess.noteAuthToken(token);
             services.memorySync.noteAuthToken(token);
