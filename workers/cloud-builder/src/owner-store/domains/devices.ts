@@ -1,3 +1,5 @@
+import { waitUntil } from "cloudflare:workers";
+import { eraseDeviceKeysOfAccount, noteDeviceKeyAccount } from "../../devices/device-key-accounts.js";
 import { EXPO_PUSH_ENDPOINT, expoPushEnabled, expoPushHeaders } from "../../push-expo.js";
 import type {
   ActivityNotificationKind,
@@ -21,7 +23,7 @@ import { freeComputerStanding } from "./billing.js";
 import { deviceKeyHashOfRegisteredKey, settleFreeComputer } from "./free-computer.js";
 import { log } from "../../build-session/shared/keys.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
-import type { OwnerCaller, OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
+import type { OwnerCaller, OwnerContext, OwnerDbReader, OwnerDomain, OwnerPurgeMode } from "../registry.js";
 
 const MAX_DEVICES = 64;
 const MAX_SUCCESSION_HOPS = 8;
@@ -267,10 +269,35 @@ const identity = async (
   };
 };
 
+/** This account uses the device: noted once per device while this object lives, and nobody waits on it. */
+export const noteDeviceKey = (ctx: OwnerContext, deviceKeyHash: string): void => {
+  const database = ctx.env.DB;
+  const noted = `deviceKeyNoted:${deviceKeyHash}`;
+  if (!database || ctx.db.memory?.get(noted)) return;
+  ctx.db.memory?.set(noted, true);
+  const { memory } = ctx.db;
+  waitUntil(
+    noteDeviceKeyAccount(database, ctx.ownerId, deviceKeyHash).catch((error: unknown) => {
+      memory?.delete(noted);
+      log("error", "device_key_note_failed", { message: error instanceof Error ? error.message.slice(0, 200) : String(error).slice(0, 200) });
+    }),
+  );
+};
+
+const purgeDevices = async (ctx: OwnerContext, mode: OwnerPurgeMode): Promise<{ pending: boolean }> => {
+  // "Delete data" leaves the person signed in on their devices.
+  if (mode !== "delete" || !ctx.env.DB) return { pending: false };
+  const keys = ctx.db.all<{ public_key: string }>("SELECT public_key FROM devices WHERE public_key IS NOT NULL");
+  const hashes = await Promise.all(keys.map(({ public_key }) => deviceKeyHashOfRegisteredKey(public_key)));
+  await eraseDeviceKeysOfAccount(ctx.env.DB, ctx.ownerId, hashes.filter((hash) => hash !== undefined));
+  return { pending: false };
+};
+
 const settleRegisteredComputer = async (ctx: OwnerContext, devicePublicKey: string): Promise<void> => {
   try {
     const hash = await deviceKeyHashOfRegisteredKey(devicePublicKey);
     if (!hash) return;
+    noteDeviceKey(ctx, hash);
     await settleFreeComputer(ctx, {
       deviceKeyHash: hash,
       standing: freeComputerStanding(ctx),
@@ -1099,6 +1126,7 @@ const deviceIdArg = string({ min: 1, max: 256 });
 
 export const devicesDomain = {
   name: "devices",
+  purge: purgeDevices,
   migrations: [
     DEVICES_MIGRATION,
     DEVICES_REMOTE_EXECUTION_MIGRATION,
