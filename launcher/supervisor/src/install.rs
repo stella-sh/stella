@@ -38,6 +38,32 @@ pub fn connection_error(e: &str) -> &str {
     e.split(CONNECTION_FAILED).last().unwrap_or(e)
 }
 
+/// Set once the other address delivered where the first one couldn't: the next downloads of this run start there.
+static OTHER_ADDRESS_WORKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Where a file of ours can be had, the best address first. A network can cut off dl.stella.sh (a name filter, a
+/// blocked address, a certificate it won't check) while the rest of the internet works; the same bucket also answers
+/// on a name, address and certificate of its own. What comes from there is checked just the same, against a pinned
+/// hash or the release's signature.
+pub fn addresses(url: &str) -> Vec<String> {
+    let mut all = vec![url.to_string()];
+    if let Some(path) = url.strip_prefix(crate::config::DEFAULT_RELEASES_URL).filter(|p| p.starts_with('/')) {
+        all.push(format!("{}{path}", crate::config::OTHER_RELEASES_URL));
+        if OTHER_ADDRESS_WORKS.load(std::sync::atomic::Ordering::Relaxed) {
+            all.reverse();
+        }
+    }
+    all
+}
+
+/// Remembers which of our addresses delivered a file.
+pub fn delivered(from: &str) {
+    let other = from.starts_with(crate::config::OTHER_RELEASES_URL);
+    if other || from.starts_with(crate::config::DEFAULT_RELEASES_URL) {
+        OTHER_ADDRESS_WORKS.store(other, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 fn size_of(path: &Path) -> u64 {
     fs::metadata(path).map(|m| m.len()).unwrap_or(0)
 }
@@ -57,6 +83,7 @@ fn fetch_to(url: &str, dest: &Path, keep: bool, watch: Watch) -> Result<(), Stri
     let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
     let mut resume = keep && size_of(dest) > 0;
     let mut dry = 0;
+    let mut from = addresses(url);
     loop {
         let before = if resume { size_of(dest) } else { 0 };
         let mut cmd = Command::new(curl);
@@ -64,7 +91,7 @@ fn fetch_to(url: &str, dest: &Path, keep: bool, watch: Watch) -> Result<(), Stri
         if resume {
             cmd.args(["-C", "-"]);
         }
-        cmd.arg("-o").arg(dest).arg(url);
+        cmd.arg("-o").arg(dest).arg(&from[0]);
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         crate::platform::hide_window(&mut cmd);
         let mut child = cmd.spawn().map_err(|e| format!("curl could not run: {e}"))?;
@@ -80,6 +107,7 @@ fn fetch_to(url: &str, dest: &Path, keep: bool, watch: Watch) -> Result<(), Stri
         let o = child.wait_with_output().map_err(|e| format!("curl could not run: {e}"))?;
         if o.status.success() {
             watch(size_of(dest), false);
+            delivered(&from[0]);
             return Ok(());
         }
         let code = o.status.code().unwrap_or(-1);
@@ -100,6 +128,12 @@ fn fetch_to(url: &str, dest: &Path, keep: bool, watch: Watch) -> Result<(), Stri
             // Not written (a full disk): what is there only takes the room the next try needs.
             if code == 23 {
                 let _ = fs::remove_file(dest);
+            } else if from.len() > 1 {
+                // A block page or a certificate that isn't ours, say: this address is out, the other one may not be.
+                log!("install: curl {code}, HTTP {http} from {}; using {} ({why})", from[0], from[1]);
+                from.remove(0);
+                resume = keep && size_of(dest) > 0;
+                continue;
             }
             return Err(format!("download of {url} failed: {why}"));
         }
@@ -110,9 +144,16 @@ fn fetch_to(url: &str, dest: &Path, keep: bool, watch: Watch) -> Result<(), Stri
         }
         // An error page never goes to the file (-f), so what is there is the file's own start.
         resume = keep && got > 0;
-        log!("install: curl {code}, HTTP {http}; retrying download (resume={resume}, {got} bytes here)");
+        // It brought next to nothing: the next try goes to the other address, the first time without a wait.
+        let turn = dry > 0 && from.len() > 1;
+        if turn {
+            from.rotate_left(1);
+        }
+        log!("install: curl {code}, HTTP {http} ({why}); retrying download from {} (resume={resume}, {got} bytes here)", from[0]);
         watch(got, true);
-        std::thread::sleep(std::time::Duration::from_secs(1 << dry.saturating_sub(1)));
+        if !(turn && dry == 1) {
+            std::thread::sleep(std::time::Duration::from_secs(1 << dry.saturating_sub(1)));
+        }
     }
 }
 

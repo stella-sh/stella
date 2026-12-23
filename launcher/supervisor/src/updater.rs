@@ -83,7 +83,23 @@ pub fn candidate_trusted(paths: &crate::paths::Paths) -> bool {
     false
 }
 
-fn fetch(url: &str) -> Result<Vec<u8>, String> {
+pub fn fetch(url: &str) -> Result<Vec<u8>, String> {
+    let mut failed = String::new();
+    for from in crate::install::addresses(url) {
+        match fetch_one(&from) {
+            Ok(body) => {
+                crate::install::delivered(&from);
+                return Ok(body);
+            }
+            // The address answered: there is no such file.
+            Err(e) if e.contains("404") => return Err(e),
+            Err(e) => failed = e,
+        }
+    }
+    Err(failed)
+}
+
+fn fetch_one(url: &str) -> Result<Vec<u8>, String> {
     let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
     let mut cmd = std::process::Command::new(curl);
     cmd.args(["-fsSL", "--connect-timeout", "20", "--max-time", "60", url]).stdin(std::process::Stdio::null());
