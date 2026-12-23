@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { checkpointConnectionOffThread } from "@stella/node-shared/storage/wal-checkpoints";
 import {
@@ -36,6 +37,7 @@ import {
 } from "./local-chat-artifacts.js";
 import { CloudConversationCacheClient } from "./cloud-conversation-cache-client.js";
 import type { PiChatRequest, PiJournalRequest } from "@stella/contracts/pi-chat";
+import { CHAT_SERVERS_UNREAD_ENV } from "@stella/contracts/desktop/self-host";
 import { currentServer, serverOfOlderContent } from "./content-server.js";
 
 type LocalChatHistoryServiceOptions = {
@@ -58,6 +60,8 @@ export class LocalChatHistoryService {
   private resetInProgress = false;
   /** This start is on another server than the last one, and each has its own last private chat. */
   switchedServer = false;
+  /** The private chat of a start that couldn't tell which chats are this server's: a new one, until the next start. */
+  private newChat: string | null = null;
   constructor(options: LocalChatHistoryServiceOptions) {
     this.stellaAppDir = options.stellaAppDir;
     this.onUpdated = options.onUpdated;
@@ -71,10 +75,17 @@ export class LocalChatHistoryService {
     checkpointConnectionOffThread(db, dbPath);
     this.db = db;
     this.store = new SessionStore(db);
+    const server = currentServer();
+    this.newChat = null;
+    delete process.env[CHAT_SERVERS_UNREAD_ENV];
     try {
-      if (this.store.chat.startOnServer(currentServer(), serverOfOlderContent())) this.switchedServer = true;
+      if (this.store.chat.startOnServer(server, serverOfOlderContent())) this.switchedServer = true;
     } catch (error) {
-      console.warn("[local-chat] Couldn't open this server's own chats.", error);
+      console.warn("[local-chat] Couldn't tell which chats are this server's.", error);
+      if (serverOfOlderContent() === server) return;
+      this.switchedServer = true;
+      process.env[CHAT_SERVERS_UNREAD_ENV] = "1";
+      this.setActiveConversationId((this.newChat = `local_${randomUUID()}`));
     }
   }
 
@@ -136,23 +147,34 @@ export class LocalChatHistoryService {
   }
 
   getOrCreateDefaultConversationId(): string {
-    return this.getStore().chat.getOrCreateDefaultConversationId();
+    return this.newChat ?? this.getStore().chat.getOrCreateDefaultConversationId();
   }
 
 
   /** Notes the server a chat is written on. True for a copy to an account on another one, which isn't made. */
   keepsHere(request: PiChatRequest | PiJournalRequest): boolean {
-    const { chat } = this.getStore();
-    if (request.op === "importLocal") return chat.isOnOtherServer(request.fromConversationId);
-    try {
-      if (request.op === "submit" || request.op === "journal.turn") chat.noteServer(request.conversationId);
-    } catch (error) {
-      console.warn("[local-chat] Couldn't note the server a chat is written on.", error);
+    if (request.op === "importLocal") {
+      const server = this.getStore().chat.serverOf(request.fromConversationId);
+      return server !== null && server !== currentServer();
     }
+    if (request.op === "submit" || request.op === "journal.turn") this.noteServer(request.conversationId);
     return false;
   }
 
+  private noteServer(conversationId: string): void {
+    try {
+      this.getStore().chat.noteServer(conversationId, currentServer());
+    } catch (error) {
+      console.warn("[local-chat] Couldn't note the server a chat is written on.", error);
+    }
+  }
+
   setActiveConversationId(conversationId: string): { ok: true } {
+    if (this.newChat) {
+      this.newChat = conversationId;
+      this.noteServer(conversationId);
+      return { ok: true };
+    }
     this.getStore().chat.setActiveDefaultConversationId(conversationId);
     return { ok: true };
   }

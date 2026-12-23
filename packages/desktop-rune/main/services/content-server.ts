@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DESKTOP_HOSTED_SERVER_ID } from "@stella/contracts/desktop/self-host";
+import { DESKTOP_HOSTED_SERVER_ID, UNKNOWN_SERVER } from "@stella/contracts/desktop/self-host";
 import { app } from "../../host/platform/index.ts";
 import { launcherServerId } from "./auth-service.js";
 
@@ -9,9 +9,6 @@ import { launcherServerId } from "./auth-service.js";
  * account on another one by themselves.
  */
 export const currentServer = (): string => launcherServerId() ?? DESKTOP_HOSTED_SERVER_ID;
-
-/** Not a server's id: made on several servers, or nobody knows on which. */
-const UNKNOWN_SERVER = "?";
 
 /** Where content from before servers were noted was made: Stella's cloud, unless this install has or had its own server. */
 export const serverOfOlderContent = (): string => {
@@ -63,5 +60,7 @@ export const isFromThisServer = (stellaDataDir: string, kept: Kept): boolean =>
   readServers(stellaDataDir)[kept] === currentServer();
 
 /** The person agreed (or there is nothing to ask about): it counts as made on this server. */
-export const keepForThisServer = (stellaDataDir: string, kept: Kept): void =>
-  writeServers(stellaDataDir, { ...readServers(stellaDataDir), [kept]: currentServer() });
+export const keepForThisServer = (stellaDataDir: string, kept: Kept): void => {
+  const servers = readServers(stellaDataDir);
+  if (servers[kept] !== currentServer()) writeServers(stellaDataDir, { ...servers, [kept]: currentServer() });
+};

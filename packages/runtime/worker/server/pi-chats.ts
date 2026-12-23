@@ -76,6 +76,7 @@ import { maybeCleanDisk, watchDisk, type DiskCleanupHost, type TaskStatus } from
 import type { LocalChatEventRecord } from "@stella/node-shared/storage/shared.js";
 import type { OpenSession } from "./sessions.js";
 import { tokenSubject } from "../../kernel/runner/backend-session.js";
+import { CHAT_SERVERS_UNREAD_ENV, DESKTOP_HOSTED_SERVER_ID } from "@stella/contracts/desktop/self-host";
 
 type DesktopChats = import("@stella/agent/host/desktop-chats").DesktopChats;
 
@@ -758,6 +759,13 @@ export const resumeComputerCleanup = async (session: OpenSession, hostBus: HostB
   if (conversationId) await resumeHeldCleanup(cleanupHost(session, hostBus, conversationId));
 };
 
+const chatOpensHere = (session: OpenSession, conversationId: string): boolean => {
+  const { chat } = session.storage.runtimeStore;
+  const server = process.env.STELLA_LAUNCHER_SERVER_ID?.trim() || DESKTOP_HOSTED_SERVER_ID;
+  if (process.env[CHAT_SERVERS_UNREAD_ENV] === "1" && conversationId.startsWith("local_")) return chat.serverOf(conversationId) === server;
+  return chat.opensHere(conversationId, server);
+};
+
 export const piChatsFor = (
   session: OpenSession,
   hostBus: HostBus.Interface,
@@ -879,9 +887,9 @@ export const piChatsFor = (
       localSessions: () =>
         session.storage.runtimeStore.chat
           .listConversationSummaries({ limit: AGENT_DIRECTORY_SESSIONS })
-          .conversations.filter(({ conversationId }) => !session.storage.runtimeStore.chat.isOnOtherServer(conversationId))
+          .conversations.filter(({ conversationId }) => chatOpensHere(session, conversationId))
           .map(({ conversationId, title, updatedAt }) => ({ conversationId, title, updatedAt })),
-      onOtherServer: (conversationId) => session.storage.runtimeStore.chat.isOnOtherServer(conversationId),
+      onOtherServer: (conversationId) => !chatOpensHere(session, conversationId),
       agentThreads: {
         directory: async (conversationId, threadIds) => {
           const runner = session.runnerCell.get();
