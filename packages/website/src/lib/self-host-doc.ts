@@ -7,7 +7,7 @@ A self-hosted Stella is the same Stella, with its server running on your user's 
 
 One command builds it. Most of it runs on its own; a few steps need a person in the browser (signing in to Cloudflare, choosing the paid plan, turning on storage). This page tells you exactly what each step is and how to handle it.
 
-> **Availability (October 2026):** the server side is ready. Connecting the apps needs the next app releases: the phone's **Connect your own server** comes with Stella for iOS and Android 1.0.47, and the desktop's with the next Stella desktop launcher update. Until those are out, set up the server and tell the user their apps will connect once they update.
+> **Availability:** the server side is ready. The phone's **Connect your own server** is in the current Stella for iOS and Android. On the computer it works with the steps in section 5.
 
 ## 1. Ask your user how to handle it
 
@@ -93,9 +93,9 @@ The last line is \`"status":"ready"\`. The server is running and the line carrie
 
 Each code works **once** and expires after **10 minutes**. Make a new one for every device with \`bun scripts/selfhost.mjs pair --json\` (its last line has the same fields). Once one computer is connected, the user can also make codes there: Stella → Settings → Account → Server → **Connect a device**.
 
-**Phone:** show the user the QR code on their screen (open \`qrFile\`). In the Stella app (App Store or Google Play), they choose **Connect your own server** and scan it.
+**Phone:** show the user the QR code on their screen (open \`qrFile\`). In the Stella app (App Store or Google Play), they tap **Self-host** at the bottom of the sign-in screen, then **Self-hosted server**. Already signed in? **Account** → **More** → **Server** → **Connect a server**. Both open **Connect your own server**: they tap **Scan pairing code**, scan the QR code, check the server's name and address and tap **Connect**. Instead of scanning, they can paste \`link\` under **Pairing link** and tap **Continue**.
 
-**Desktop:** on the computer where Stella is installed, open the link (\`open "<link>"\` on macOS, \`xdg-open "<link>"\` on Linux), or in Stella open Settings → Account → Server → **Connect a server** (on the sign-in screen: **Have your own Stella server? Connect it**) and paste it into **Connect to your own server**. Stella then restarts on the server; the first start downloads Stella from it, which can take a few minutes. No Stella yet? Download it from https://stella.sh first.
+**Desktop:** install Stella on the computer (https://stella.sh), let it update, start it once, then quit it. The desktop launcher starts Stella on Stella's cloud unless it's given another server, so start it with your server's address and id in its environment, **both of them and every time**: \`STELLA_LAUNCHER_BACKEND_URL=<backend>\` and \`STELLA_LAUNCHER_SERVER_ID=<serverId>\`, with \`serverId\` copied exactly from \`<backend>/.well-known/stella\`. On macOS the launcher is \`/Applications/Stella.app/Contents/MacOS/StellaLauncher\`. Stella then shows **Connect this computer to your server**: choose **Paste a pairing link** and paste \`link\`. After that, quit Stella and start it again the same way; until then the window says that this computer isn't signed in. If it still does after that, compare the id, correct it and start again: no new link is needed. Without the two variables Stella starts on Stella's cloud, also if the link was pasted there.
 
 Treat the link like a password until it's used or expired. Don't post it anywhere.
 
