@@ -1938,7 +1938,9 @@ pub fn ask_running_launcher(paths: &crate::paths::Paths, links: &[String]) -> Op
                 let text: Vec<u16> = OsStr::new(l).encode_wide().collect();
                 let data = COPYDATASTRUCT { dwData: OPEN_URL_COPYDATA, cbData: (text.len() * 2) as u32, lpData: text.as_ptr() as *mut c_void };
                 let mut taken = 0usize;
-                if unsafe { SendMessageTimeoutW(w, WM_COPYDATA, 0, &data as *const _ as LPARAM, SMTO_ABORTIFHUNG, 5000, &mut taken) } == 0 || taken == 0 {
+                // Names this link of this launch, so that sending it again counts once.
+                let from = (std::process::id() as usize) << 8 | sent.1;
+                if unsafe { SendMessageTimeoutW(w, WM_COPYDATA, from, &data as *const _ as LPARAM, SMTO_ABORTIFHUNG, 5000, &mut taken) } == 0 || taken == 0 {
                     break;
                 }
                 sent.1 += 1;

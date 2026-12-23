@@ -9,8 +9,9 @@ use std::sync::Mutex;
 pub const APP_ID: &str = "com.stella.app";
 
 static CLOSE: AtomicBool = AtomicBool::new(false);
-/// stella:// links a second start handed over (WM_COPYDATA), passed on with its activate message.
-static OPENED_LINKS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// stella:// links a second start handed over (WM_COPYDATA), passed on with its activate message; each with what its
+/// message names it by (0 from a launcher that doesn't).
+static OPENED_LINKS: Mutex<Vec<(usize, String)>> = Mutex::new(Vec::new());
 
 /// True once after the user closed the window (the caption's close button, Alt+F4); the window is hidden.
 pub fn take_close() -> bool {
@@ -834,16 +835,17 @@ mod imp {
                     return 0;
                 }
                 let mut q = OPENED_LINKS.lock().unwrap();
-                // Sent again when the answer came too late: once is enough.
-                if q.len() < 16 && !q.contains(&url) {
-                    q.push(url);
+                // Sent again when the answer came too late: once is enough. The same link from another launch is another.
+                let link = (wp, url);
+                if q.len() < 16 && (wp == 0 || !q.contains(&link)) {
+                    q.push(link);
                 }
                 1
             }
             WM_UI_ACTIVATE => {
                 // The second launcher allowed any process the foreground; pass that on to Stella's processes
                 // so the one asked to come forward may.
-                let links = std::mem::take(&mut *OPENED_LINKS.lock().unwrap());
+                let links = std::mem::take(&mut *OPENED_LINKS.lock().unwrap()).into_iter().map(|(_, l)| l).collect();
                 let taken = crate::reopen::ask(wp == 1, None, links);
                 if crate::quiet::get().is_none() {
                     for pid in super::super::current_job_pids() {
