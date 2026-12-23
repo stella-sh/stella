@@ -1,5 +1,3 @@
-import { oweEraseRewrite } from "@stella/node-shared/storage/erase-rewrite.js";
-import { desktopTransaction } from "@stella/node-shared/storage/desktop-transaction.js";
 import { Buffer } from "node:buffer";
 import {
   MAX_CLOUD_CONVERSATION_CACHE_CONVERSATIONS,
@@ -858,7 +856,6 @@ export class CloudConversationCacheStore {
       throw new TypeError("threadPrefix is required.");
     }
     const purgedConversations = this.withImmediateTransaction(() => {
-      oweEraseRewrite(this.db);
       const holding = this.cached
         .prepare(
           `SELECT DISTINCT account_scope, owner_generation, conversation_id
@@ -1542,6 +1539,16 @@ export class CloudConversationCacheStore {
   }
 
   private withImmediateTransaction<T>(work: () => T): T {
-    return desktopTransaction(this.db, work);
+    this.db.exec("BEGIN IMMEDIATE;");
+    try {
+      const result = work();
+      this.db.exec("COMMIT;");
+      return result;
+    } catch (error) {
+      try {
+        this.db.exec("ROLLBACK;");
+      } catch {}
+      throw error;
+    }
   }
 }

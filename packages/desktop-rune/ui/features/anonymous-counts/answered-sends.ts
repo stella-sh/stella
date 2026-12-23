@@ -1,7 +1,6 @@
 import type { PiChatEvent, PiChatPlacedResult, PiSendResult, PiEntry } from "@stella/contracts/pi-chat";
 import { sha256Hex } from "@stella/contracts/placement-thread-id";
-import { nextPiJournalTurn } from "@stella/contracts/conversation-journal-projection";
-import { messageText, type JournalRecord, type JournalTurnRecord } from "@stella/contracts/conversation-protocol";
+import type { JournalRecord, JournalTurnRecord } from "@stella/contracts/conversation-protocol";
 import { splitMessageReplyRefs } from "@stella/contracts/reply-refs";
 import { isSafeguardBlock, isSafeguardBlockText } from "@stella/contracts/safeguard-block";
 import { answerEngineOf, type AnswerEngine } from "@stella/contracts/telemetry/answer-engine";
@@ -163,7 +162,7 @@ export const noteChatEvents = (conversationId: string, events: readonly PiChatEv
   }
 };
 
-type Turn = { send: Send; seq: number; next?: string; hidden?: boolean; visible?: boolean; answeredBy?: AnswerEngine; error?: string; blocked?: boolean };
+type Turn = { sends: Send[]; terminal?: JournalTurnRecord; visible?: boolean; answeredBy?: AnswerEngine; error?: string; blocked?: boolean };
 
 const journalOutcome = (turn: Turn, end: JournalTurnRecord): Outcome | undefined => {
   if (end.phase === "started") return;
@@ -194,64 +193,37 @@ export const noteJournalRecords = async (conversationId: string, records: readon
     if (send.journalId) byId.set(send.journalId, send);
   }
   if (!byId.size) return;
-  const turns = new Map<string, Turn[]>();
-  const attach = (turnId: string, turn: Turn) => {
-    const list = turns.get(turnId) ?? [];
-    list.push(turn);
-    turns.set(turnId, list);
-  };
+  const turns = new Map<string, Turn>();
   for (const record of records) {
     if (record.kind !== "message" || record.role !== "user" || record.hidden) continue;
     const send = byId.get(userMessageEventId(record)) ?? byId.get(record.clientMsgId ?? "");
-    if (send) attach(record.turnId, { send, seq: record.seq });
+    if (!send) continue;
+    const turn = turns.get(record.turnId) ?? { sends: [] as Send[] };
+    turn.sends.push(send);
+    turns.set(record.turnId, turn);
   }
   if (!turns.size) return;
   for (const record of records) {
-    const pending = turns.get(record.turnId);
-    if (!pending) continue;
-    if (record.kind === "turn") {
-      if (record.phase === "started") continue;
-      for (const turn of pending) {
-        // The mirror publishes the split before the next prompt, sometimes in a separate frame.
-        // Wait for that exact continuation (or Pi's durable result), never an unrelated later reply.
-        if (record.phase === "completed" && turn.next) {
-          attach(turn.next, { ...turn, next: undefined });
-          continue;
-        }
-        const outcome = journalOutcome(turn, record);
-        if (!outcome) continue;
-        const diagnostic = outcome !== "no_reply" ? undefined : turn.visible ? "journal-partial"
-          : record.phase === "failed" || turn.error ? errorDiagnostic(turn.error ?? record.notice)
-          : turn.hidden ? "hidden" : "journal-empty";
-        settle(turn.send, outcome, outcome === "answered" ? turn.answeredBy : undefined, diagnostic);
-      }
-      turns.delete(record.turnId);
-      continue;
-    }
-    if (record.kind !== "message") continue;
-    const next = nextPiJournalTurn(record);
-    if (next) for (const turn of pending) turn.next = next;
-    if (record.role !== "assistant") continue;
+    const turn = turns.get(record.turnId);
+    if (!turn) continue;
+    if (record.kind === "turn") turn.terminal = record;
+    if (record.kind !== "message" || record.role !== "assistant" || record.hidden) continue;
     const { stopReason, errorMessage, rawStopReason, text, content, stella, api, provider } = record.payload;
-    if (record.hidden || (stella && typeof stella === "object" && "hidden" in stella && stella.hidden)) {
-      for (const turn of pending) turn.hidden = true;
-      continue;
-    }
+    if (stella && typeof stella === "object" && "hidden" in stella && stella.hidden) continue;
     if (stopReason === "error") {
-      for (const turn of pending) {
-        turn.error = typeof errorMessage === "string" ? errorMessage : undefined;
-        turn.blocked = isSafeguardBlock({ stopReason, errorMessage: turn.error, rawStopReason: typeof rawStopReason === "string" ? rawStopReason : undefined });
-      }
-    } else if (!stopReason || stopReason === "stop" || stopReason === "length" || stopReason === "toolUse") {
-      const message = { content: content ?? text };
-      const reply = splitMessageReplyRefs(message);
-      for (const turn of pending) {
-        if (turn.seq >= record.seq) continue;
-        if (reply.text || reply.reactions.some((reaction) => reaction.sequence === turn.seq)) {
-          turn.visible = true;
-          turn.answeredBy = answerEngineOf({ api, provider }) ?? turn.answeredBy;
-        } else if (messageText(message)) turn.hidden = true;
+      turn.error = typeof errorMessage === "string" ? errorMessage : undefined;
+      turn.blocked = isSafeguardBlock({ stopReason, errorMessage: turn.error, rawStopReason: typeof rawStopReason === "string" ? rawStopReason : undefined });
+    } else if (!stopReason || stopReason === "stop" || stopReason === "length") {
+      if (splitMessageReplyRefs({ content: text ?? content }).text) {
+        turn.visible = true;
+        turn.answeredBy = answerEngineOf({ api, provider }) ?? turn.answeredBy;
       }
     }
+  }
+  for (const turn of turns.values()) {
+    const outcome = turn.terminal && journalOutcome(turn, turn.terminal);
+    if (!outcome) continue;
+    const diagnostic = outcome !== "no_reply" ? undefined : turn.visible ? "journal-partial" : turn.error ? errorDiagnostic(turn.error) : "journal-empty";
+    for (const send of turn.sends) settle(send, outcome, outcome === "answered" ? turn.answeredBy : undefined, diagnostic);
   }
 };

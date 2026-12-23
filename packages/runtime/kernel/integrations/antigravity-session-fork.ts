@@ -14,15 +14,14 @@ type SnapshotDatabaseCtor = new (file: string, options: Record<string, boolean>)
 const requireRuntime = createRequire(import.meta.url);
 
 /** The worker runs on Bun or on Node (Electron); each has its own SQLite builtin and spells "read-only" its own way. */
-const openDatabase = (file: string, readOnly: boolean): SnapshotDatabase => {
+const openReadOnly = (file: string): SnapshotDatabase => {
   if (process.versions.bun) {
     const { Database } = requireRuntime("bun:sqlite") as { Database: SnapshotDatabaseCtor };
-    return new Database(file, readOnly ? { readonly: true } : { readwrite: true, create: false });
+    return new Database(file, { readonly: true });
   }
   const { DatabaseSync } = requireRuntime("node:sqlite") as { DatabaseSync: SnapshotDatabaseCtor };
-  return new DatabaseSync(file, { readOnly });
+  return new DatabaseSync(file, { readOnly: true });
 };
-const openReadOnly = (file: string): SnapshotDatabase => openDatabase(file, true);
 
 const conversationFile = (home: string, sessionId: string) =>
   path.join(home, ANTIGRAVITY_APP_DATA_DIR, "conversations", `${sessionId}.db`);
@@ -59,23 +58,6 @@ export const antigravityRecentSteps = (home: string, sessionId: string): string 
     db.exec("PRAGMA busy_timeout = 2000");
     const rows = db.prepare("SELECT step_payload FROM steps ORDER BY idx DESC LIMIT 3").all() as { step_payload: Uint8Array | null }[];
     return rows.reverse().map((row) => (row.step_payload ? Buffer.from(row.step_payload).toString("utf8") : "")).join("\n");
-  } finally {
-    db.close();
-  }
-};
-
-/** Deletes a conversation Stella started, with what it worked on and its line in the list. */
-export const removeAntigravitySession = async (home: string, sessionId: string): Promise<void> => {
-  if (!SESSION_ID.test(sessionId)) return;
-  const file = conversationFile(home, sessionId);
-  const root = path.join(home, ANTIGRAVITY_APP_DATA_DIR);
-  for (const gone of [file, `${file}-wal`, `${file}-shm`, path.join(root, "brain", sessionId)]) await removeQuietly(gone);
-  const list = path.join(root, "conversation_summaries.db");
-  if (!(await stat(list).then((info) => info.isFile(), () => false))) return;
-  const db = openDatabase(list, false);
-  try {
-    db.exec("PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON");
-    db.exec(`DELETE FROM conversation_summaries WHERE conversation_id = ${sqlString(sessionId)}`);
   } finally {
     db.close();
   }

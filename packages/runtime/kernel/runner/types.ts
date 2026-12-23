@@ -414,11 +414,6 @@ safeguards: {
       args: AgentThreadCalls["safeguards.resolve"]["args"],
     ) => Promise<AgentThreadCalls["safeguards.resolve"]["result"]>;
   };
-  erasedQuotes: {
-    [K in "forComputer" | "read" | "confirm"]: (
-      args: import("@stella/contracts/backend/erased-quotes").ErasedQuotesCalls[`erasedQuotes.${K}`]["args"],
-    ) => Promise<import("@stella/contracts/backend/erased-quotes").ErasedQuotesCalls[`erasedQuotes.${K}`]["result"]>;
-  };
     agentLogs: {
     append: (
       args: import("@stella/contracts/backend/agent-logs").AgentLogCalls["agentLogs.append"]["args"],
