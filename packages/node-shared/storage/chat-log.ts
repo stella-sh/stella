@@ -414,8 +414,8 @@ export class ChatLog {
           if (!this.getSetting(chatServerKey(open))) this.setSetting(chatServerKey(open), last);
           this.setSetting(lastChatKey(last), open);
         }
-        // An account's chat that was open is left behind too, once it's known which server that was.
-        if (open?.startsWith("local_") || noted) {
+        // An account's chat that was open is left behind too.
+        if (open || noted) {
           const next = [server, UNKNOWN_SERVER].map((from) => this.getSetting(lastChatKey(from))).find((id) => id && this.opensHere(id, server));
           this.setSetting(DEFAULT_CONVERSATION_SETTING_KEY, next ?? `local_${crypto.randomUUID()}`);
         }
@@ -448,8 +448,8 @@ export class ChatLog {
   }
 
   /** A chat nobody can tell the server of also opens on an own server, where its messages go only there. */
-  opensHere(conversationId: string, server: string, unnoted = server): boolean {
-    const noted = this.serverOf(conversationId) ?? unnoted;
+  opensHere(conversationId: string, server: string): boolean {
+    const noted = this.serverOf(conversationId) ?? server;
     return noted === server || (noted === UNKNOWN_SERVER && server !== DESKTOP_HOSTED_SERVER_ID);
   }
 
