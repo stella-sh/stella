@@ -122,16 +122,66 @@ const unbound = (node: ViewNode, depth: number): ViewNode | null => {
   return { ...node, c };
 };
 
+const opened = new WeakMap<ViewNode, ViewNode>();
+
+/** A node without the height that held a scroller in it: a set height becomes the least it takes. */
+const heightless = (node: ViewNode, c: ViewNode["c"]): ViewNode => {
+  if (node.t === "Rune") {
+    const { h, maxH: _m, ...p } = node.p ?? {};
+    return { ...node, p: typeof h === "number" ? { ...p, minH: typeof p.minH === "number" ? Math.max(p.minH, h) : h } : p, ...(c ? { c } : {}) };
+  }
+  const { height, maxHeight: _m, ...p } = node.p ?? {};
+  return { ...node, p: typeof height === "number" ? { ...p, minHeight: typeof p.minHeight === "number" ? Math.max(p.minHeight, height) : height } : p, ...(c ? { c } : {}) };
+};
+
+/**
+ * What a reply draws is part of its text, and the chat scrolls: nothing in it scrolls up and down inside itself. Such a
+ * box stands at its content's height, as do the boxes around it; one that scrolls sideways still does.
+ */
+const openScrolls = (node: ViewNode): ViewNode => {
+  const seen = opened.get(node);
+  if (seen) return seen;
+  let out = node;
+  // Something pinned to a box's edges takes that box's size, whatever it holds.
+  if (!node.p?.pin) {
+    let held = false;
+    const c = node.c?.map((child) => {
+      if (!isNode(child)) return child;
+      const next = openScrolls(child);
+      if (next !== child) held = true;
+      return next;
+    });
+    if (held) out = heightless(node, c);
+    const p = node.p ?? {};
+    if (node.t === "Rune" && p.scrollY === true) {
+      const { h: _h, maxH: _m, scrollY: _y, stickBottom: _s, ...rest } = p;
+      out = { ...out, p: rest };
+    } else if (node.t === "Scroll" && !p.horizontal) {
+      const { height: _h, maxHeight: _m, grow: _g, stickToBottom: _s, ...rest } = p;
+      out = { ...out, t: "Column", p: rest };
+    } else if (node.t === "List" && (p.height !== undefined || viewGrow(p.grow) !== undefined)) {
+      const { height: _h, grow: _g, ...rest } = p;
+      out = { ...out, p: rest };
+    } else if (node.t === "Table" && p.maxHeight !== undefined) {
+      const { maxHeight: _m, ...rest } = p;
+      out = { ...out, p: rest };
+    }
+  }
+  opened.set(node, out);
+  return out;
+};
+
 /**
  * A view drawn in a reply fills the bubble's width; a small one that can't sensibly stretch (a couple of buttons, one
  * figure) sits centred in it rather than at its left edge.
  */
-export function fitReplyView(tree: ViewChild | null): ViewChild | null {
-  if (!isNode(tree)) return tree;
-  const cached = fitted.get(tree);
+export function fitReplyView(source: ViewChild | null): ViewChild | null {
+  if (!isNode(source)) return source;
+  const cached = fitted.get(source);
   if (cached) return cached;
+  const tree = openScrolls(source);
   if (tree.t === "Rune") {
-    // The bubble sizes itself from the tree. A page-style root must not force it to fill its height cap.
+    // The bubble sizes itself from the tree. A page-style root must not force it to fill the room it is told it has.
     const p = tree.p ?? {};
     const compact = isCompact(tree);
     const hug = compact && choiceRow(tree);
@@ -140,10 +190,10 @@ export function fitReplyView(tree: ViewChild | null): ViewChild | null {
       ? { ...tree, p: { ...p, grow: undefined, h: fillHeight ? undefined : p.h, w: hug ? undefined : p.w } }
       : tree;
     const out: ViewNode = compact ? { t: "Rune", p: { runeTag: "col", align: "center" }, c: [root] } : root;
-    fitted.set(tree, out);
+    fitted.set(source, out);
     return out;
   }
   const out: ViewChild = isCompact(tree) ? { t: "Column", p: { align: "center" }, c: [balance(tree)] } : (unbound(tree, 0) ?? tree);
-  fitted.set(tree, out);
+  fitted.set(source, out);
   return out;
 }

@@ -4,6 +4,7 @@ import type { ViewNode } from "@stella/views/protocol";
 import type { ViewBodyText } from "./ViewRenderer";
 import { focusRingFor, type IconData } from "../kit";
 import { alpha, fontSize, type Tokens } from "../theme";
+import { ownDrag } from "./own-drag";
 import { runeBox, runeColor, runeSpans, runeText, runeVector } from "./rune-node-props";
 
 type Props = {
@@ -47,10 +48,10 @@ export function PortableRuneNode({ node, openLink, driveLinks, t, id, still, dis
     if (scroll) box.onScroll = ({ x, y, maxX, maxY }) => scroll({ kind: "scroll", x, y, maxX, maxY, fy: fraction(y, maxY) });
     if (drag) {
       box.onSize = (size) => { bounds.current = size; };
-      box.onDrag = ({ phase, x, y, dx, dy }) => drag({
+      Object.assign(box, ownDrag(({ phase, x, y, dx, dy }) => drag({
         kind: "drag", phase: phase === "start" ? "down" : phase === "end" ? "up" : "move", x, y, dx, dy,
         fx: fraction(x, bounds.current.w), fy: fraction(y, bounds.current.h),
-      });
+      })));
     }
   }
   const textStyle = () => {
