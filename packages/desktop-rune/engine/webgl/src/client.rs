@@ -59,6 +59,10 @@ impl Patience {
         };
         if worked {
             self.progress = Some((Instant::now(), now));
+        } else if let (Some(now), Some((_, Some(before)))) = (now, &mut self.progress) {
+            // On macOS another app's compiler takes its time out of the sum when it ends. That is no work, but what
+            // comes after it counts from there.
+            *before = now.min(*before);
         }
         open && self.progress.is_some_and(|(at, _)| at.elapsed() < QUIET)
     }
