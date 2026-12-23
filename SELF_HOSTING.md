@@ -481,13 +481,26 @@ never sent to Stella's. `bun install` (the Stella browser) and
 `bun run native:download` (native helpers) download from `STELLA_RELEASES_URL`
 (Stella's bucket when unset).
 
-**With a launcher:** the launchers in `launcher/` install Stella from your
-Artifacts source and keep it updated. An existing launcher can be pointed at
-your backend with `STELLA_LAUNCHER_BACKEND_URL`. Always set
-`STELLA_LAUNCHER_SERVER_ID` with it, to exactly the `serverId` shown at
-`<backend>/.well-known/stella`: Stella then keeps the sign-in for your server
-apart from the one for Stella's cloud. To ship your own launchers, build them
-with your values:
+**With a launcher:** the published launcher installs and updates Stella from
+Stella's own releases, not from your Artifacts source, and it doesn't do a
+first install with your address set. So install Stella first, let it update and
+start it once as usual. Then quit it and start the launcher with both of these
+in its environment:
+
+```bash
+STELLA_LAUNCHER_BACKEND_URL=<backend>
+STELLA_LAUNCHER_SERVER_ID=<serverId>   # exactly as shown at <backend>/.well-known/stella
+```
+
+Always set both: with the id, Stella keeps the sign-in for your server apart
+from the one for Stella's cloud. In owner mode she then asks for a pairing link
+(1.6). After pairing, quit Stella and start it again the same way; until then
+the window says that this computer isn't signed in. If it still says so after
+that, compare the id with `serverId`, correct it and start again: no new link
+is needed. Every start without the two variables is on Stella's cloud. Memory
+and skills on that computer are used on your server too.
+
+To ship your own launchers, build them with your values:
 
 ```bash
 STELLA_BACKEND_URL=https://stella-v2-cloud-builder-prod.<sub>.workers.dev \
