@@ -1982,23 +1982,17 @@ async function legOwnFallback(c0: Candidate, launcher: string) {
     else {
       const b = await breakByUpdate("stuck", old);
       const said = JSON.parse(readFileSync(path.join(b.i.root, "slots.json"), "utf8"));
-      if (said.active === c.commit) run.pass(`stuck: launcher ${launcherVersion(old)} falls back to the first release`, `slots.json slot ${short(said.active)} while the checkout holds ${next.name}: the fault`);
-      else {
-        // The app under test keeps the pointer right, so even that launcher starts the newest release.
-        run.check(said.mode === "slot" && said.active === next.commit, `stuck: launcher ${launcherVersion(old)} starts the newest clean release`, `slots.json slot ${short(said.active)} (${next.name})`, `slots.json ${JSON.stringify(said)}`);
+      if (said.active === c.commit) {
+        run.pass(`stuck: launcher ${launcherVersion(old)} falls back to the first release`, `slots.json slot ${short(said.active)} while the checkout holds ${next.name}: the fault`);
+        await bootAndTurn(run, b.i, "stuck: on the old release", say("s3"), { from: b.readyFrom });
+      } else {
+        // The app under test keeps the pointer right, so that launcher starts the newest release, and doesn't say what it
+        // stands in for.
+        run.check(said.mode === "slot" && said.active === next.commit, `stuck: launcher ${launcherVersion(old)} starts the newest clean release`, `slots.json slot ${short(said.active)} (${next.name}), customFallbackFrom ${said.customFallbackFrom ?? "null"}`, `slots.json ${JSON.stringify(said)}`);
         await bootAndTurn(run, b.i, "stuck: on the clean release", say("s3"), { from: b.readyFrom });
         await notice(b.i, "stuck-clean", "without your changes");
-        await b.i.stop();
-        // What an app from before leaves with that launcher: the release the change was made on, and the pointer to it.
-        const rel = `releases/${c.commit}`;
-        if (!existsSync(path.join(b.i.root, rel))) must("cp", ["-Rp", path.join(a.i.root, rel), path.join(b.i.root, rel)]);
-        const { live: _l, ...now } = said;
-        writeFileSync(path.join(b.i.root, "slots.json"), JSON.stringify({ ...now, mode: "slot", active: c.commit, activePath: rel, knownGood: c.commit, knownGoodPath: rel, baseRelease: c.commit, baseReleasePath: rel, customFallbackFrom: b.merged }, null, 2));
-        must("git", ["-C", b.i.app, "update-ref", "refs/stella/returned-from", b.merged]);
-        b.readyFrom = b.i.logSize();
-        b.i.start();
       }
-      await bootAndTurn(run, b.i, "stuck: on the old release", say("s3"), { from: b.readyFrom });      await waitFor(() => b.i.slots()?.knownGood === c.commit, 3 * 60_000);
+      await waitFor(() => b.i.slots()?.knownGood === said.active, 3 * 60_000);
       await b.i.stop();
       b.i.o.launcher = launcher;
       from = b.i.logSize();
