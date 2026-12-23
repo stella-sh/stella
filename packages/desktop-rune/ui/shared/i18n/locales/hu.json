@@ -3584,7 +3584,7 @@
         "deleteAccountDescription": "Minden eszközön kijelentkeztetünk, és a fiókodat azonnal letiltjuk. 7 nap után a fiókod és a felhőben tárolt adatai véglegesen törlődnek. A visszavonáshoz jelentkezz be addig újra.",
         "deleteAccountTitle": "Törlöd a Stella-fiókodat?",
         "deleteDataButton": "Adatok törlése",
-        "deleteDataDescription": "Ez törli a fiókodból a csevegéseket, a memóriát, a beállításokat, az ütemezéseket, a Drive-fájlokat, a médiatartalmakat, az appokat, a nézeteket, a közzétett oldalakat, a mentett bejelentkezéseket és az AI-fiókokat, valamint Stella csevegéseit, memóriáját és beállításait ezen a számítógépen. Az összekapcsolt szolgáltatások összekapcsolva maradnak, a GitHub kivételével. A szinkronizált Drive-fájlok a többi számítógépedről is eltűnnek; a memória ott megmarad, a nem szinkronizált fájlok pedig újra feltöltődnek. Ez nem vonható vissza.",
+        "deleteDataDescription": "Ez törli a fiókodból a csevegéseket, a memóriát, a beállításokat, az ütemezéseket, a Drive-fájlokat, a médiatartalmakat, az appokat, a nézeteket, a közzétett oldalakat, a készségeket, az e-mail-szabályokat, a felhőprojektek listáját, a mentett bejelentkezéseket, a felhőböngésző bejelentkezéseit, az AI-fiókokat és a saját Stella-verziód mentett másolatát, valamint Stella csevegéseit, memóriáját, ütemezéseit és beállításait ezen a számítógépen.\n\nAz összekapcsolt szolgáltatások összekapcsolva maradnak, a GitHub kivételével. A szinkronizált Drive-fájlok a többi számítógépedről is eltűnnek; a memória ott megmarad. A számítógépeiden lévő készségek és nem szinkronizált fájlok újra feltöltődnek.\n\nEz nem vonható vissza.",
         "deleteDataTitle": "Törlöd a Stella-adataidat?",
         "working": "Törlés…"
       },

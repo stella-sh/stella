@@ -3563,7 +3563,7 @@
         "deleteAccountDescription": "Bạn sẽ bị đăng xuất trên mọi thiết bị và tài khoản bị vô hiệu hóa ngay lập tức. Sau 7 ngày, tài khoản và dữ liệu đám mây của nó sẽ bị xóa vĩnh viễn. Đăng nhập lại trước thời điểm đó để hủy.",
         "deleteAccountTitle": "Xóa tài khoản Stella của bạn?",
         "deleteDataButton": "Xóa dữ liệu",
-        "deleteDataDescription": "Thao tác này xóa khỏi tài khoản của bạn các cuộc trò chuyện, bộ nhớ, cài đặt, lịch, tệp Drive, nội dung đa phương tiện, ứng dụng, chế độ xem, trang đã xuất bản, thông tin đăng nhập đã lưu và tài khoản AI, cùng các cuộc trò chuyện, bộ nhớ và cài đặt của Stella trên máy tính này. Các dịch vụ đã kết nối vẫn được kết nối, trừ GitHub. Tệp Drive đã đồng bộ cũng biến mất khỏi các máy tính khác của bạn; bộ nhớ vẫn còn ở đó, và tệp chưa đồng bộ sẽ được tải lên lại. Không thể hoàn tác thao tác này.",
+        "deleteDataDescription": "Thao tác này xóa khỏi tài khoản của bạn các cuộc trò chuyện, bộ nhớ, cài đặt, lịch, tệp Drive, nội dung đa phương tiện, ứng dụng, chế độ xem, trang đã xuất bản, kỹ năng, quy tắc email, danh sách dự án đám mây, thông tin đăng nhập đã lưu, các lần đăng nhập trong trình duyệt đám mây, tài khoản AI và bản sao đã lưu của phiên bản Stella riêng của bạn, cùng các cuộc trò chuyện, bộ nhớ, lịch và cài đặt của Stella trên máy tính này.\n\nCác dịch vụ đã kết nối vẫn được kết nối, trừ GitHub. Tệp Drive đã đồng bộ cũng biến mất khỏi các máy tính khác của bạn; bộ nhớ vẫn còn ở đó. Kỹ năng và tệp chưa đồng bộ trên các máy tính của bạn sẽ được tải lên lại.\n\nKhông thể hoàn tác thao tác này.",
         "deleteDataTitle": "Xóa dữ liệu Stella của bạn?",
         "working": "Đang xóa…"
       },

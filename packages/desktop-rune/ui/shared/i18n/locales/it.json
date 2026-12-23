@@ -3594,7 +3594,7 @@
         "deleteAccountDescription": "Verrai disconnesso da tutti i dispositivi e il tuo account sarà disattivato subito. Dopo 7 giorni, l'account e i suoi dati cloud verranno eliminati definitivamente. Accedi di nuovo prima di allora per annullare.",
         "deleteAccountTitle": "Eliminare il tuo account Stella?",
         "deleteDataButton": "Elimina dati",
-        "deleteDataDescription": "Questo cancella dal tuo account chat, memoria, impostazioni, pianificazioni, file di Drive, contenuti multimediali, App, viste, pagine pubblicate, accessi salvati e account IA, oltre a chat, memoria e impostazioni di Stella su questo computer. I servizi connessi restano connessi, tranne GitHub. I file di Drive sincronizzati spariscono anche dagli altri tuoi computer; la memoria resta lì e i file non sincronizzati vengono caricati di nuovo. L'operazione non può essere annullata.",
+        "deleteDataDescription": "Questo cancella dal tuo account chat, memoria, impostazioni, pianificazioni, file di Drive, contenuti multimediali, App, viste, pagine pubblicate, skill, regole email, elenco dei progetti cloud, accessi salvati, accessi del browser cloud, account IA e la copia salvata della tua versione di Stella, oltre a chat, memoria, pianificazioni e impostazioni di Stella su questo computer.\n\nI servizi connessi restano connessi, tranne GitHub. I file di Drive sincronizzati spariscono anche dagli altri tuoi computer; la memoria resta lì. Le skill e i file non sincronizzati sui tuoi computer vengono caricati di nuovo.\n\nL'operazione non può essere annullata.",
         "deleteDataTitle": "Eliminare i tuoi dati Stella?",
         "working": "Eliminazione…"
       },
