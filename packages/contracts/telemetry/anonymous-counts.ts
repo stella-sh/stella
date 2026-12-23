@@ -107,6 +107,29 @@ export interface SetupFileError {
   code: number;
 }
 
+/**
+ * What a start that ran out of time was doing (launcher/supervisor/src/stuck.rs): these words and numbers only, never
+ * a path, a file or another program's name. What the computer didn't answer in time is left out.
+ */
+export const SETUP_STUCK_WORDS = {
+  reached: ["engine", "bun", "webview"],
+  app: ["busy", "idle"],
+  disk: ["busy", "quiet"],
+  graphics: ["driver", "software", "system", "none"],
+} as const;
+export interface SetupStuck {
+  reached?: (typeof SETUP_STUCK_WORDS.reached)[number];
+  /** Whether Stella's own processes used the processor or waited. */
+  app?: (typeof SETUP_STUCK_WORDS.app)[number];
+  /** The whole computer's free processor time and memory, in tens of percent. */
+  cpuFree?: number;
+  memoryFree?: number;
+  disk?: (typeof SETUP_STUCK_WORDS.disk)[number];
+  graphics?: (typeof SETUP_STUCK_WORDS.graphics)[number];
+  /** From the time limit until nothing of that start was left. */
+  closeSeconds: number;
+}
+
 export const SETUP_ATTEMPT_MAX = 99;
 
 export const SETUP_OUTCOME_MAX_SECONDS = 7 * 24 * 60 * 60;
@@ -477,6 +500,7 @@ export type AnonymousCountEvent =
       cause?: SetupFailureCause;
       startup?: SetupStartup;
       fileError?: SetupFileError;
+      stuck?: SetupStuck;
       seconds: number;
       attempt?: number;
     }
@@ -575,6 +599,31 @@ const isSetupFileError = (value: unknown): value is SetupFileError =>
   Number.isInteger(value.code) &&
   value.code >= 1 &&
   value.code <= 65_535;
+const isTens = (value: unknown) => value === undefined || (typeof value === "number" && value >= 0 && value <= 100 && value % 10 === 0);
+const isSetupStuck = (value: unknown): value is SetupStuck =>
+  isRecord(value) &&
+  hasOnlyKeys(value, ["reached", "app", "cpuFree", "memoryFree", "disk", "graphics", "closeSeconds"]) &&
+  (Object.keys(SETUP_STUCK_WORDS) as (keyof typeof SETUP_STUCK_WORDS)[]).every(
+    (key) => value[key] === undefined || isOneOf(value[key], SETUP_STUCK_WORDS[key] as readonly string[]),
+  ) &&
+  isTens(value.cpuFree) &&
+  isTens(value.memoryFree) &&
+  typeof value.closeSeconds === "number" &&
+  Number.isInteger(value.closeSeconds) &&
+  value.closeSeconds >= 0 &&
+  value.closeSeconds <= 3_600;
+const setupStuckDetail = (stuck: SetupStuck) =>
+  [
+    stuck.reached,
+    stuck.app && `app-${stuck.app}`,
+    stuck.cpuFree !== undefined && `cpu-free-${stuck.cpuFree}`,
+    stuck.memoryFree !== undefined && `memory-free-${stuck.memoryFree}`,
+    stuck.disk && `disk-${stuck.disk}`,
+    stuck.graphics && `graphics-${stuck.graphics}`,
+    `closed-in-${stuck.closeSeconds}`,
+  ]
+    .filter(Boolean)
+    .join(",");
 const isSetupStartup = (value: unknown): value is SetupStartup =>
   isRecord(value) &&
   hasOnlyKeys(value, ["appRelease", "engineVersion", "termination", "phase"]) &&
@@ -724,7 +773,7 @@ const isEvent = (value: unknown): value is AnonymousCountEvent => {
       return hasOnlyKeys(value, ["type", "from"]) && isSignInFrom(value.from);
     case "setup_outcome":
       return (
-        hasOnlyKeys(value, ["type", "stage", "outcome", "step", "cause", "seconds", "startup", "attempt", "fileError"]) &&
+        hasOnlyKeys(value, ["type", "stage", "outcome", "step", "cause", "seconds", "startup", "attempt", "fileError", "stuck"]) &&
         isOneOf(value.stage, SETUP_OUTCOME_STAGES) &&
         isOneOf(value.outcome, SETUP_OUTCOMES) &&
         (value.step === undefined ||
@@ -742,6 +791,8 @@ const isEvent = (value: unknown): value is AnonymousCountEvent => {
             isSetupStartup(value.startup))) &&
         (value.fileError === undefined ||
           (value.stage === "install" && value.outcome === "failed" && isSetupFileError(value.fileError))) &&
+        (value.stuck === undefined ||
+          (value.outcome === "failed" && isRecord(value.startup) && value.startup.termination === "timeout" && isSetupStuck(value.stuck))) &&
         typeof value.seconds === "number" &&
         Number.isInteger(value.seconds) &&
         value.seconds >= 0 &&
@@ -917,7 +968,7 @@ export const anonymousCountDetail = (event: AnonymousCountEvent): string => {
     case "signin_started":
       return event.from;
     case "setup_outcome":
-      return [event.stage, event.outcome, event.step, event.cause, event.fileError?.at, event.fileError?.code].filter(Boolean).join(":");
+      return [event.stage, event.outcome, event.step, event.cause, event.fileError?.at, event.fileError?.code, event.stuck && setupStuckDetail(event.stuck)].filter(Boolean).join(":");
     case "plan_started":
       return `${event.plan}:${event.seen}`;
     case "starter_tap":

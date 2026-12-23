@@ -26,7 +26,10 @@ use windows_sys::Win32::Storage::FileSystem::*;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
 use windows_sys::Win32::System::JobObjects::*;
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+use windows_sys::Win32::System::Ioctl::{DISK_PERFORMANCE, IOCTL_DISK_PERFORMANCE, IOCTL_DISK_PERFORMANCE_OFF};
 use windows_sys::Win32::System::Pipes::*;
+use windows_sys::Win32::System::ProcessStatus::{K32EnumProcessModulesEx, K32GetModuleBaseNameW, LIST_MODULES_ALL};
+use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::System::IO::{CancelIoEx, DeviceIoControl, GetOverlappedResult, OVERLAPPED};
 use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, FindWindowExW, GetPropW, GetWindowThreadProcessId, PostMessageW, SendMessageTimeoutW, SMTO_ABORTIFHUNG, WM_CLOSE, WM_COPYDATA};
@@ -2035,3 +2038,121 @@ impl ActiveEngine {
 #[allow(dead_code)]
 pub fn forget_active_engine(_paths: &crate::paths::Paths) {}
 pub fn end_orphaned_engines(_paths: &crate::paths::Paths) {}
+
+// ---- What a start that is about to run out of time is doing (stuck.rs) ----
+
+fn ticks(t: &FILETIME) -> u64 {
+    (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64
+}
+
+/// Processor time these processes have used, in 100 ns.
+fn used_by(processes: &[Handle]) -> u64 {
+    let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    processes
+        .iter()
+        .map(|p| {
+            let (mut born, mut ended, mut kernel, mut user) = (zero, zero, zero, zero);
+            if unsafe { GetProcessTimes(p.0, &mut born, &mut ended, &mut kernel, &mut user) } == 0 { 0 } else { ticks(&kernel) + ticks(&user) }
+        })
+        .sum()
+}
+
+/// The whole computer's (idle, total) processor time.
+fn system_times() -> Option<(u64, u64)> {
+    let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let (mut idle, mut kernel, mut user) = (zero, zero, zero);
+    // The kernel time includes the idle time.
+    (unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) } != 0).then(|| (ticks(&idle), ticks(&kernel) + ticks(&user)))
+}
+
+/// The (idle, now) times of the volume Stella is on. Opened without any access, which needs no administrator.
+struct Disk(Handle);
+impl Disk {
+    fn open(root: &Path) -> Option<Disk> {
+        let drive = root.to_str().filter(|r| r.as_bytes().get(1) == Some(&b':'))?.chars().next()?;
+        let h = Handle(unsafe { CreateFileW(wide(format!("\\\\.\\{drive}:")).as_ptr(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut()) });
+        h.valid().then_some(Disk(h))
+    }
+    fn times(&self) -> Option<(i64, i64)> {
+        let mut p: DISK_PERFORMANCE = unsafe { std::mem::zeroed() };
+        let mut n = 0u32;
+        let ok = unsafe { DeviceIoControl(self.0 .0, IOCTL_DISK_PERFORMANCE, std::ptr::null(), 0, &mut p as *mut _ as *mut c_void, std::mem::size_of::<DISK_PERFORMANCE>() as u32, &mut n, std::ptr::null_mut()) };
+        (ok != 0).then_some((p.IdleTime, p.QueryTime))
+    }
+}
+impl Drop for Disk {
+    fn drop(&mut self) {
+        // Asking switched the volume's counters on.
+        let mut n = 0u32;
+        unsafe { DeviceIoControl(self.0 .0, IOCTL_DISK_PERFORMANCE_OFF, std::ptr::null(), 0, std::ptr::null_mut(), 0, &mut n, std::ptr::null_mut()) };
+    }
+}
+
+/// Which graphics code the engine has loaded, by the names display drivers use.
+fn graphics_loaded(engine: u32) -> Option<&'static str> {
+    let h = Handle(unsafe { OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, engine) });
+    if !h.valid() {
+        return None;
+    }
+    let mut modules: Vec<HMODULE> = vec![std::ptr::null_mut(); 1024];
+    let mut bytes = 0u32;
+    if unsafe { K32EnumProcessModulesEx(h.0, modules.as_mut_ptr(), (modules.len() * std::mem::size_of::<HMODULE>()) as u32, &mut bytes, LIST_MODULES_ALL) } == 0 {
+        return None;
+    }
+    modules.truncate(bytes as usize / std::mem::size_of::<HMODULE>());
+    let names: Vec<String> = modules
+        .iter()
+        .map(|m| {
+            let mut name = [0u16; 128];
+            let n = unsafe { K32GetModuleBaseNameW(h.0, *m, name.as_mut_ptr(), name.len() as u32) };
+            String::from_utf16_lossy(&name[..n as usize]).to_ascii_lowercase()
+        })
+        .collect();
+    let any = |starts: &[&str]| names.iter().any(|n| starts.iter().any(|s| n.starts_with(s)));
+    Some(if any(&["nvwgf2um", "nvldumd", "nvoglv", "atidxx", "aticfx", "atiuxp", "amdxx", "amdxn", "amdxc", "amdvlk", "igd10", "igd11", "igd12", "igdumd", "igvk", "igxelp", "qcdx", "qcvk"]) {
+        "driver"
+    } else if any(&["d3d10warp"]) {
+        "software"
+    } else if any(&["d3d11", "d3d12", "vulkan-1"]) {
+        "system"
+    } else {
+        "none"
+    })
+}
+
+impl Child {
+    /// Reads what this start is doing on its own thread; nothing here holds the supervisor up.
+    pub fn stuck_reading(&self, root: &Path) -> Option<std::sync::mpsc::Receiver<crate::stuck::Reading>> {
+        let mut dup: HANDLE = std::ptr::null_mut();
+        if unsafe { DuplicateHandle(GetCurrentProcess(), self.job_handle()?, GetCurrentProcess(), &mut dup, 0, 0, DUPLICATE_SAME_ACCESS) } == 0 {
+            return None;
+        }
+        let (job, engine, root) = (Handle(dup), self.pid, root.to_path_buf());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let job = job;
+            let members = job_members(job.0);
+            // The job can hold a program Stella opened for the person: only Stella's own are looked at.
+            let own = OwnSweep::new(engine, None).filter(members.iter().map(|m| Member { pid: m.pid, name: m.name.clone() }).collect());
+            let open: Vec<Handle> = own.iter().map(|m| Handle(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, m.pid) })).filter(|h| h.valid()).collect();
+            let names: Vec<String> = members.into_iter().map(|m| m.name).collect();
+            let disk = Disk::open(&root);
+            let (app0, system0, disk0) = (used_by(&open), system_times(), disk.as_ref().and_then(Disk::times));
+            std::thread::sleep(std::time::Duration::from_millis(crate::stuck::SAMPLE_MS));
+            let (app1, system1, disk1) = (used_by(&open), system_times(), disk.as_ref().and_then(Disk::times));
+            let share = |part: u64, all: u64| (all > 0).then(|| (part.min(all) * 100 / all) as u32);
+            let mut memory: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+            memory.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+            let _ = tx.send(crate::stuck::Reading {
+                reached: crate::stuck::reached(&names),
+                // Busy: more than a twentieth of one processor.
+                app: (!open.is_empty()).then_some(if app1.saturating_sub(app0) > crate::stuck::SAMPLE_MS * 10_000 / 20 { "busy" } else { "idle" }),
+                cpu_free: system0.zip(system1).and_then(|(a, b)| share(b.0.saturating_sub(a.0), b.1.saturating_sub(a.1))),
+                memory_free: (unsafe { GlobalMemoryStatusEx(&mut memory) } != 0).then(|| share(memory.ullAvailPhys, memory.ullTotalPhys)).flatten(),
+                disk: disk0.zip(disk1).and_then(|(a, b)| share((b.0 - a.0).max(0) as u64, (b.1 - a.1).max(0) as u64)).map(|idle| if idle < 20 { "busy" } else { "quiet" }),
+                graphics: graphics_loaded(engine),
+            });
+        });
+        Some(rx)
+    }
+}

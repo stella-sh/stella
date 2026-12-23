@@ -18,6 +18,7 @@ mod recovery;
 mod signing;
 mod slots;
 mod storage_restore;
+mod stuck;
 mod supervise;
 mod trial;
 mod ui;
