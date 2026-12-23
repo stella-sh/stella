@@ -13,7 +13,7 @@ import {
   RESET_SWEEP, resweepReset, UPLOAD_DRAIN, UPLOAD_EPOCHS,
 } from "./drive-grants.js";
 import { callCatalog, checkDriveAccess, readCatalog } from "./drive-transport.js";
-import { unwrapRpc } from "./errors.js";
+import { RpcError, unwrapRpc } from "./errors.js";
 import type { OwnerContext, OwnerDomain, OwnerRegistry } from "./registry.js";
 
 // Legacy handlers include R2 writes, staged upload completion and cleanup leases.
@@ -78,10 +78,37 @@ const readOnly = new Set([
   "drive.cloudFileVersions", "drive.turnStat", "drive.turnList", "drive.turnRead", "drive.turnTree", "drive.turnLocate",
   "drive.turnAttachments", "drive.signImages",
 ]);
+const DRIVE_RESET = "drive_reset";
+const driveReset = () =>
+  new RpcError("CONFLICT", "This account's Drive was erased after this computer last synced with it, so nothing was changed.", { reason: DRIVE_RESET });
+
+/** A write that names the Drive it was decided against is refused once that Drive was erased by "Delete data". Clients that
+ * don't name one (131 and older, the phone, the web) write as before. */
+const assertSameDrive = (generation: string, name: string, args: unknown): void => {
+  if (readOnly.has(name)) return;
+  const known = (args as { driveEpoch?: unknown } | null | undefined)?.driveEpoch;
+  if (known !== undefined && known !== generation) throw driveReset();
+};
+
+/** Listings say which Drive they describe: a new id after every "Delete data", the same one otherwise. */
+const saysDriveEpoch = (name: string) => name === "drive.list" || name === "drive.changes";
+
 const dispatch = async (ctx: OwnerContext, name: string, args: unknown, original: () => unknown) => {
+  if (!saysDriveEpoch(name)) return await send(ctx, name, args, original);
+  const driveEpoch = readOwnerState(ctx.db).generation;
+  const listing = await send(ctx, name, args, original) as Record<string, unknown>;
+  // Read across a reset: neither the old id nor the new one is known to describe it.
+  if (readOwnerState(ctx.db).generation !== driveEpoch) {
+    throw new RpcError("UNAVAILABLE", "Drive storage is not responding. Retry shortly.", { retryAfterMs: 2_000 });
+  }
+  return { ...listing, driveEpoch };
+};
+
+const send = async (ctx: OwnerContext, name: string, args: unknown, original: () => unknown) => {
   const handoff = ctx.db.memory?.get(HANDOFF);
   if (handoff && !readOnly.has(name)) await Promise.race([handoff, scheduler.wait(40)]);
   checkDriveAccess(ctx);
+  assertSameDrive(readOwnerState(ctx.db).generation, name, args);
   if (grantsUpload(name) || name === "drive.finalizeUpload" || name === "drive.turnFiles") {
     ctx.driveEpoch = readOwnerState(ctx.db).generation;
   }

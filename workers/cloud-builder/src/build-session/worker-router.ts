@@ -1532,7 +1532,7 @@ app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
   const gate = ownerGateStub(c.env.OWNER_GATES, verified.caller.ownerId);
   // The key is filed as a cleanup debt before any byte is stored, so nothing written here outlives a failed commit.
   const prepared = (await gate.drivePrepareDirectPut({
-    direct: { path: meta.path, sizeBytes: declaredLen },
+    direct: { path: meta.path, sizeBytes: declaredLen, ...(meta.driveEpoch !== undefined ? { driveEpoch: meta.driveEpoch } : {}) },
     caller: verified.caller,
   })) as RpcResponse;
   if (!prepared.ok) {
@@ -1571,6 +1571,7 @@ app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
       ...(meta.source ? { source: meta.source } : {}),
       ...(meta.ifAbsent ? { ifAbsent: true } : {}),
       ...(meta.expectedUpdatedAt !== undefined ? { expectedUpdatedAt: meta.expectedUpdatedAt } : {}),
+      ...(meta.driveEpoch !== undefined ? { driveEpoch: meta.driveEpoch } : {}),
     },
     caller: verified.caller,
   })) as RpcResponse;

@@ -4143,6 +4143,8 @@ export const purgeDriveBytes = async (ctx: OwnerContext): Promise<{ pending: boo
 };
 
 const pathArg = string({ min: 1, max: 4_000 });
+/** The Drive a write was decided against (`driveEpoch` of the listing it came from), checked in drive-routes. */
+const driveEpochArg = optional(string({ min: 1, max: 512 }));
 
 export const driveDomain = {
   name: "drive",
@@ -4170,6 +4172,7 @@ export const driveDomain = {
         sendWithoutSavingIfFull: optional(boolean()),
         automaticLinkedFile: optional(boolean()),
         ifAbsent: optional(boolean()),
+        driveEpoch: driveEpochArg,
       }),
       handler: prepareUpload,
     },
@@ -4182,6 +4185,7 @@ export const driveDomain = {
         source: optional(string({ max: 200 })),
         ifAbsent: optional(boolean()),
         expectedUpdatedAt: optional(number()),
+        driveEpoch: driveEpochArg,
       }),
       handler: finalizeUpload,
     },
@@ -4206,7 +4210,7 @@ export const driveDomain = {
     },
     "drive.delete": {
       scope: "owner",
-      parse: object({ path: pathArg }),
+      parse: object({ path: pathArg, driveEpoch: driveEpochArg }),
       handler: async (ctx: OwnerContext, args: { path: string }) => ({
         deleted: await deleteOrTrash(ctx, normalizeDrivePath(args.path), Date.now()),
       }),
@@ -4218,6 +4222,7 @@ export const driveDomain = {
         exact: optional(boolean()),
         expectedUpdatedAt: optional(number()),
         expectedFiles: optional(array(object({ path: pathArg, updatedAt: number() }), { max: DRIVE_FOLDER_TRASH_MAX_FILES })),
+        driveEpoch: driveEpochArg,
       }),
       handler: (
         ctx: OwnerContext,
@@ -4237,6 +4242,7 @@ export const driveDomain = {
       scope: "owner",
       parse: object({
         moves: array(object({ from: pathArg, to: pathArg, expectedUpdatedAt: optional(number()) }), { max: DRIVE_MOVE_MAX_FILES }),
+        driveEpoch: driveEpochArg,
       }),
       handler: (ctx: OwnerContext, args: { moves: DriveMoveRequest[] }) => {
         enforceOwnerRateLimit(ctx.db, ctx.now, "drive.move", { count: 120, windowMs: 60_000 }, "Too many moves at once. Wait a moment and try again.");
@@ -4245,7 +4251,7 @@ export const driveDomain = {
     },
     "drive.restore": {
       scope: "owner",
-      parse: object({ ids: array(string({ min: 1, max: 200 }), { max: DRIVE_TRASH_MAX_ITEMS }) }),
+      parse: object({ ids: array(string({ min: 1, max: 200 }), { max: DRIVE_TRASH_MAX_ITEMS }), driveEpoch: driveEpochArg }),
       handler: (ctx: OwnerContext, args: { ids: string[] }) => restoreEntries(ctx, args.ids),
     },
     "drive.deleteForever": {
@@ -4253,6 +4259,7 @@ export const driveDomain = {
       parse: object({
         ids: optional(array(string({ min: 1, max: 200 }), { max: DRIVE_TRASH_MAX_ITEMS })),
         all: optional(boolean()),
+        driveEpoch: driveEpochArg,
       }),
       handler: (ctx: OwnerContext, args: { ids?: string[]; all?: boolean }) => deleteForever(ctx, args),
     },

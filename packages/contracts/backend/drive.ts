@@ -131,6 +131,7 @@ export type DriveDirectPutMeta = {
   ifAbsent?: boolean;
   expectedUpdatedAt?: number;
   sendWithoutSavingIfFull?: boolean;
+  driveEpoch?: string;
 };
 
 export type DriveChangeEntry = DriveFile & {
@@ -144,15 +145,21 @@ export type DriveChangesResult = {
   cursor: number;
   hasMore: boolean;
   resetRequired: boolean;
+  driveEpoch?: string;
 };
 
+/**
+ * `driveEpoch` names the Drive a listing describes: a new one after every "Delete data". A write that sends it back is
+ * refused (CONFLICT drive_reset, nothing changed) when the Drive was erased since; one that leaves it out is taken as is.
+ * Send it only when a listing gave one: older servers refuse the field, and a computer's own local Drive has none.
+ */
 export type DriveCalls = {
   "drive.prepareUpload": {
-    args: { path: string; sizeBytes: number; contentType?: string; sendWithoutSavingIfFull?: boolean; ifAbsent?: boolean; automaticLinkedFile?: boolean };
+    args: { path: string; sizeBytes: number; contentType?: string; sendWithoutSavingIfFull?: boolean; ifAbsent?: boolean; automaticLinkedFile?: boolean; driveEpoch?: string };
     result: { path: string; uploadId: string; uploadUrl: string; contentType: string; savedToDrive?: false };
   };
   "drive.finalizeUpload": {
-    args: { path: string; uploadId: string; contentType?: string; source?: string; ifAbsent?: boolean; expectedUpdatedAt?: number };
+    args: { path: string; uploadId: string; contentType?: string; source?: string; ifAbsent?: boolean; expectedUpdatedAt?: number; driveEpoch?: string };
     result: DriveFinalizeResult;
   };
   "drive.fileUrl": {
@@ -172,7 +179,7 @@ export type DriveCalls = {
     result: DrivePagePreview;
   };
   "drive.delete": {
-    args: { path: string };
+    args: { path: string; driveEpoch?: string };
     result: { deleted: boolean };
   };
   "drive.moveToTrash": {
@@ -186,6 +193,7 @@ export type DriveCalls = {
        * Files in the folder that aren't named stay where they are.
        */
       expectedFiles?: DriveExpectedFile[];
+      driveEpoch?: string;
     };
     result: { entries: DriveTrashEntry[]; missing: string[] };
   };
@@ -194,20 +202,20 @@ export type DriveCalls = {
    * path deleted without going to Recently deleted. Each move succeeds or fails on its own.
    */
   "drive.move": {
-    args: { moves: DriveMoveRequest[] };
+    args: { moves: DriveMoveRequest[]; driveEpoch?: string };
     result: { moved: Array<DriveFileRecord & { from: string; version: string }>; failed: DriveMoveFailure[] };
   };
   "drive.restore": {
-    args: { ids: string[] };
+    args: { ids: string[]; driveEpoch?: string };
     result: DriveRestoreResult;
   };
   "drive.deleteForever": {
-    args: { ids?: string[]; all?: boolean };
+    args: { ids?: string[]; all?: boolean; driveEpoch?: string };
     result: { deleted: number };
   };
   "drive.list": {
     args: { prefix?: string; limit?: number; after?: string; order?: "path" };
-    result: { files: DriveFile[]; more?: boolean };
+    result: { files: DriveFile[]; more?: boolean; driveEpoch?: string };
   };
   "drive.recordDeviceFiles": {
     args: { deviceId: string; deviceName?: string; files: DeviceFileRecordInput[] };
