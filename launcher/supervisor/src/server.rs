@@ -68,6 +68,13 @@ pub fn stop(ctx: &mut Ctx) -> Option<i32> {
         Err(why) => ("Stella can\u{2019}t read which server you chose, so it hasn\u{2019}t started.", format!("{}: {why}", file.display())),
     };
     log!("server: {detail}; this launcher can't start Stella on it, so nothing is started");
+    // The runtime a restart left for the next start is still on the server it was on: gone before the window is there.
+    let left = crate::platform::end_kept(&ctx.paths);
+    let mut details = vec![detail];
+    if !left.is_empty() {
+        details.push(format!("Still running from before: {}", left.join(", ")));
+        log!("server: {}", details[1]);
+    }
     // An update that is ready, or nearly, is used rather than this window: someone may close it at once.
     crate::updater::before_start(ctx);
     // This window is an answer, not a failed start: a launcher on trial stays.
@@ -91,7 +98,7 @@ pub fn stop(ctx: &mut Ctx) -> Option<i32> {
             look = util::monotonic() + 2.0;
             candidate.exists() && crate::updater::staged_version(&ctx.paths) > tried
         };
-        match ctx.ui.own_server(OWN_SERVER_TITLE, reason, &[detail.clone()], staged) {
+        match ctx.ui.own_server(OWN_SERVER_TITLE, reason, &details, staged) {
             None => {
                 tried = crate::updater::staged_version(&ctx.paths);
                 ctx.ui.progress("Starting the updated Stella…", 0.95, 1.0);
