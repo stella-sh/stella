@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "Vestavěné",
         "email": "E-mail",
-        "music": "Hudba",
-        "meetings": "Schůzky"
+        "music": "Hudba"
       },
       "sharedRun": {
         "title": "Spustit „{title}“?",
@@ -6829,8 +6828,6 @@
     "sourcesBoth": "Mikrofon a zvuk počítače",
     "sourcesMic": "Jen mikrofon",
     "sourcesSystem": "Jen zvuk počítače",
-    "micLost": "Mikrofon se odpojil",
-    "systemLost": "Zvuk počítače se zastavil",
     "pause": "Pozastavit",
     "resume": "Pokračovat",
     "paused": "Pozastaveno",
