@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { type BigIntStats, existsSync, promises as fs, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { releaseFetch } from "./app-source/release-fetch.js";
 import { t } from "./i18n-service.js";
 
 export type ModelFileSpec = {
@@ -549,7 +550,7 @@ async function downloadParallel(ctx: {
         try {
           const reqStart = seg.start + seg.done;
           const expected = seg.end - reqStart + 1;
-          const response = await fetch(url, {
+          const response = await releaseFetch(url, {
             headers: { Range: `bytes=${reqStart}-${seg.end}` },
             signal: localAbort.signal,
           });
@@ -705,7 +706,7 @@ async function downloadSingle(ctx: {
     armStall();
     const response =
       have < spec.bytes
-        ? await fetch(url, { headers: have > 0 ? { Range: `bytes=${have}-` } : {}, signal: localAbort.signal })
+        ? await releaseFetch(url, { headers: have > 0 ? { Range: `bytes=${have}-` } : {}, signal: localAbort.signal })
         : null;
     const hash = createSha256();
     let resumedBytes = 0;

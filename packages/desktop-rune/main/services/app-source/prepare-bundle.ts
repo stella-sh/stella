@@ -18,6 +18,7 @@ import { createGunzip } from "node:zlib";
 import { appReleaseKeysFor, openAppRelease, type AppReleasePublicKey } from "@stella/contracts/app-release";
 import { noteChild } from "@stella/node-shared/app-source/child-scope.js";
 import { PrepareStepError, type PrepareStep } from "./prepare-ledger.js";
+import { releaseFetch } from "./release-fetch.js";
 
 export const DEFAULT_APP_BUNDLES_URL = "https://dl.stella.sh/app-bundles";
 
@@ -87,7 +88,7 @@ export async function prepareFromBundle(args: BundleArgs): Promise<BundleResult>
   const catalogUrl = `${base}/${release.namespace}/${commit}/app-bundle.json`;
 
   track("bundle_fetch");
-  const response = await fetch(catalogUrl, { signal, headers: { "cache-control": "no-cache" } });
+  const response = await releaseFetch(catalogUrl, { signal, headers: { "cache-control": "no-cache" } });
   if (response.status === 404) throw absent(`no app bundle catalog for ${commit.slice(0, 12)} (${catalogUrl})`);
   if (!response.ok) throw new PrepareStepError("bundle_fetch", `the bundle catalog answered HTTP ${response.status}`, "network");
   let catalog: { commit?: unknown; release?: unknown; platforms?: Record<string, { url?: unknown; file?: unknown } | undefined> };
@@ -136,7 +137,7 @@ export async function prepareFromBundle(args: BundleArgs): Promise<BundleResult>
   track("bundle_fetch");
   await fs.mkdir(args.work, { recursive: true });
   const archive = path.join(args.work, `app-${platform}.tar.gz`);
-  const download = await fetch(archiveUrl, { signal });
+  const download = await releaseFetch(archiveUrl, { signal });
   if (download.status === 404) throw absent(`the ${platform} archive is not there (HTTP 404)`);
   if (!download.ok || !download.body) throw new PrepareStepError("bundle_fetch", `the ${platform} archive answered HTTP ${download.status}`, "network");
   const hasher = createHash("sha256");

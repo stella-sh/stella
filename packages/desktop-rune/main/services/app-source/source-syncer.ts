@@ -19,6 +19,7 @@ import {
   sweepDeadGitLocks,
   type SyncLog,
 } from "./source-hygiene.js";
+import { releaseFetch } from "./release-fetch.js";
 
 /**
  * Keeps <installRoot>/app, the checkout every install keeps, at the release the install runs (release-slots.ts),
@@ -165,7 +166,7 @@ const historyEntryOf = async (options: SourceSyncOptions): Promise<HistoryEntry 
   const url = options.historyJsonUrl;
   if (!url) return null;
   if (!isTrustedReleaseUrl(url, options.allowLocalBaseUrl)) throw new Error(`${url} is not on a Stella release origin`);
-  const response = await fetch(url, { signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000) });
+  const response = await releaseFetch(url, { signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000) });
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
   const entry = (await response.json()) as Partial<HistoryEntry> & { file?: string };
   const sha256 = typeof entry.sha256 === "string" ? entry.sha256.toLowerCase() : "";
