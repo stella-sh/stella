@@ -449,6 +449,7 @@ export class TurnCredentialBrokerClient {
   #closedReason: Error | undefined;
   #closedLatch = Deferred.makeUnsafe<void>();
   #requestSignal: AbortSignal;
+  readonly #refused = Promise.withResolvers<void>();
 
   constructor(handoff: TurnBrokerHandoff, fetchImpl: TurnBrokerFetch = fetch) {
     this.identity = {
@@ -488,6 +489,11 @@ export class TurnCredentialBrokerClient {
 
   get closed(): boolean {
     return this.#closedReason !== undefined;
+  }
+
+  /** Settles when the broker has said this turn is over: nothing the turn reports arrives from then on. */
+  get refused(): Promise<void> {
+    return this.#refused.promise;
   }
 
   #takeSequence(): number {
@@ -729,6 +735,7 @@ export class TurnCredentialBrokerClient {
             const denied = response.headers.has(TURN_BROKER_RESPONSE_HEADERS.denial);
             if (denied && TURN_OVER_STATUSES.has(response.status)) {
               this.close(new Error(`Turn credential broker denied request (${response.status}).`));
+              this.#refused.resolve();
             } else if (denied || response.status >= 500) {
               this.#reopenSequence(sequence);
             }

@@ -145,6 +145,7 @@ import {
 import { CLOUD_TOOL_HOME } from "@stella/contracts/cloud-tool-home";
 import { cloudAgentToolContext } from "./cloud-tool-context.js";
 
+import { createNativeTurnCancellation } from "./turn-cancellation.js";
 import { markTurnStep } from "./turn-timing.js";
 import { openClaudeKeeper } from "./claude-keeper-client.js";
 
@@ -661,6 +662,14 @@ export const runAgentTurn = (
       // crash) loses at most one interval. A save with no changes sends nothing; saves never overlap (save lock) and never
       // keep the agent waiting; a failed one is logged and never touches the turn. The end-of-turn save below runs after this stops.
       const autosave = yield* Effect.forkScoped(workspaceAutosave(input.turnId, workspaceRoot, world, savingOn));
+      // Once the server has refused this turn's reports for good, the agent would only work on unseen until the watchdog
+      // stops it. It ends here instead, the ordinary way: the workspace is saved below while its access still lasts, and
+      // the result file, which the server reads from the container, carries everything the agent did.
+      const cancellation = createNativeTurnCancellation();
+      void broker.refused.then(() => {
+        markTurnStep("reportsRefused");
+        cancellation.abort(new Error("Stella lost contact with this agent while it worked, so its run ended early. What it did is in its history: send it a message to carry on."));
+      });
       const nativeOutcome = yield* Effect.promise(async () => {
         try {
           return {
@@ -692,6 +701,7 @@ export const runAgentTurn = (
                 ? { recoveryHistory: input.history ?? [] }
                 : {}),
               claudeToolHost: claudeToolMcpHost,
+              cancellation,
               onModelFallback: (text) => {
                 const request: CloudTraceRequest = { turnId: input.turnId, trace: { line: text, lineAt: Date.now(), times: [] } };
                 void postJson(CLOUD_ACTIVITY_PATH, request).catch(() => undefined);
