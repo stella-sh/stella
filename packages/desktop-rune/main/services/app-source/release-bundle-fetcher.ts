@@ -28,6 +28,7 @@ import {
   sweepDeadGitLocks,
   type SyncLog,
 } from "./source-hygiene.js";
+import { releaseFetch } from "./release-fetch.js";
 
 /**
  * The plain update path: an install with no changes of its own takes Stella's finished, PQ-signed build
@@ -182,7 +183,7 @@ const fetchManifest = async (url: string, allowLocal: boolean, signal?: AbortSig
   if (!isTrustedReleaseUrl(url, allowLocal)) throw new PrebuiltReleaseError("untrusted-url", `${url} is not on a Stella release origin`);
   let response: Response;
   try {
-    response = await fetch(`${url}${url.includes("?") ? "&" : "?"}at=${Date.now()}`, {
+    response = await releaseFetch(`${url}${url.includes("?") ? "&" : "?"}at=${Date.now()}`, {
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000),
       headers: { "cache-control": "no-cache" },
     });

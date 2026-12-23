@@ -31,6 +31,7 @@ import {
   type PrepareStep,
 } from "./prepare-ledger.js";
 import { DEFAULT_APP_BUNDLES_URL, prepareFromBundle, type VerifiedRelease } from "./prepare-bundle.js";
+import { releaseFetch } from "./release-fetch.js";
 
 export type ResolveLevel = "none" | "rerere" | "model";
 
@@ -304,7 +305,7 @@ async function prewarmStagedEngine(
       const dlFile = path.join(runtimes, `.stella-engine-${version}.${unique}.download`);
       const stageDir = path.join(runtimes, `.stella-engine-${version}.${unique}.partial`);
       try {
-        const res = await fetch(asset.url, { signal });
+        const res = await releaseFetch(asset.url, { signal });
         if (!res.ok) return;
         const buf = Buffer.from(await res.arrayBuffer());
         const hash = new Bun.CryptoHasher("sha256").update(buf).digest("hex");
@@ -450,7 +451,7 @@ export async function nextVersionBun(
   const staging = path.join(runtimes, `.bun-${version}.${unique}.partial`);
   try {
     await fs.mkdir(runtimes, { recursive: true });
-    const res = await fetch(asset.url, { signal });
+    const res = await releaseFetch(asset.url, { signal });
     if (!res.ok) return skip(`download answered ${res.status}`, version);
     const buf = Buffer.from(await res.arrayBuffer());
     if (new Bun.CryptoHasher("sha256").update(buf).digest("hex") !== asset.sha256!.toLowerCase()) return skip("sha256 mismatch", version);

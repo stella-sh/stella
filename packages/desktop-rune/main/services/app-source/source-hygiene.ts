@@ -3,6 +3,7 @@ import { gitRaw } from "@stella/node-shared/app-source/git.js";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { clearStaleGitLocks, longestRunningGitMs, STALE_GIT_LOCK_MS, type GitLock } from "@stella/node-shared/app-source/git-locks.js";
+import { releaseFetch } from "./release-fetch.js";
 
 /**
  * What the release slot switcher (release-bundle-fetcher.ts) and the background source syncer (source-syncer.ts)
@@ -223,7 +224,7 @@ export const downloadVerified = async (options: {
       if (options.bytes && have === options.bytes) break;
       let response: Response;
       try {
-        response = await fetch(url, {
+        response = await releaseFetch(url, {
           headers: have > 0 ? { Range: `bytes=${have}-` } : {},
           signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10 * 60_000)]) : AbortSignal.timeout(10 * 60_000),
         });
