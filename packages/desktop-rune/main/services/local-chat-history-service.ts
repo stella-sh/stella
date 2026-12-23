@@ -155,7 +155,7 @@ export class LocalChatHistoryService {
   keepsHere(request: PiChatRequest | PiJournalRequest): boolean {
     if (request.op === "importLocal") {
       const server = this.getStore().chat.serverOf(request.fromConversationId);
-      return server !== null && server !== currentServer();
+      return server === null ? this.newChat !== null : server !== currentServer();
     }
     if (request.op === "submit" || request.op === "journal.turn") this.noteServer(request.conversationId);
     return false;
@@ -163,7 +163,10 @@ export class LocalChatHistoryService {
 
   private noteServer(conversationId: string): void {
     try {
-      this.getStore().chat.noteServer(conversationId, currentServer());
+      const { chat } = this.getStore();
+      // While the chats can't be told apart, an older one may be another server's.
+      if (this.newChat && conversationId.startsWith("local_") && chat.isKnown(conversationId)) return;
+      chat.noteServer(conversationId, currentServer());
     } catch (error) {
       console.warn("[local-chat] Couldn't note the server a chat is written on.", error);
     }

@@ -30,6 +30,7 @@ import type {
 const isOtherComputersChat = (id: string): boolean => id.startsWith("local_p2p-");
 
 const SERVER_SETTING_KEY = "chat-server";
+const OLDER_CHATS_SERVER_KEY = "chat-server-before";
 const chatServerKey = (conversationId: string) => `chat-server:${conversationId}`;
 const lastChatKey = (server: string) => `last-private-chat:${server}`;
 
@@ -400,6 +401,7 @@ export class ChatLog {
     const open = this.getSetting(DEFAULT_CONVERSATION_SETTING_KEY);
     this.tx.immediate(() => {
       this.setSetting(SERVER_SETTING_KEY, server);
+      if (!noted) this.setSetting(OLDER_CHATS_SERVER_KEY, before);
       if (last !== server) {
         this.cached
           .prepare(
@@ -411,6 +413,9 @@ export class ChatLog {
         if (open?.startsWith("local_")) {
           if (!this.getSetting(chatServerKey(open))) this.setSetting(chatServerKey(open), last);
           this.setSetting(lastChatKey(last), open);
+        }
+        // An account's chat that was open is left behind too, once it's known which server that was.
+        if (open?.startsWith("local_") || noted) {
           const next = [server, UNKNOWN_SERVER].map((from) => this.getSetting(lastChatKey(from))).find((id) => id && this.opensHere(id, server));
           this.setSetting(DEFAULT_CONVERSATION_SETTING_KEY, next ?? `local_${crypto.randomUUID()}`);
         }
@@ -429,9 +434,22 @@ export class ChatLog {
     }
   }
 
+  /** Where the chats from before servers were noted were written. */
+  serverOfOlderChats(): string | null {
+    return this.getSetting(OLDER_CHATS_SERVER_KEY);
+  }
+
+  /** Written in, or open, before this moment. */
+  isKnown(conversationId: string): boolean {
+    return (
+      this.getSetting(DEFAULT_CONVERSATION_SETTING_KEY) === conversationId ||
+      Boolean(this.cached.prepare("SELECT 1 FROM conversation WHERE id = ?").get(conversationId))
+    );
+  }
+
   /** A chat nobody can tell the server of also opens on an own server, where its messages go only there. */
-  opensHere(conversationId: string, server: string): boolean {
-    const noted = this.serverOf(conversationId) ?? server;
+  opensHere(conversationId: string, server: string, unnoted = server): boolean {
+    const noted = this.serverOf(conversationId) ?? unnoted;
     return noted === server || (noted === UNKNOWN_SERVER && server !== DESKTOP_HOSTED_SERVER_ID);
   }
 

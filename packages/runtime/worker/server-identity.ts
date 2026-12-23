@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { CHAT_SERVERS_UNREAD_ENV } from "@stella/contracts/desktop/self-host";
 
 export type RuntimeServerIdentity = {
   serverId: string;
@@ -14,6 +15,9 @@ export type RuntimeServerIdentity = {
 export const RUNTIME_SHARED_ENV_KEYS = [
   "STELLA_BROWSER_SOCKET_DIR",
   "STELLA_IN_APP_BROWSER_BOOTSTRAP_SESSION",
+  // Which chats it may open: a runtime left over from a start on another server is restarted.
+  "STELLA_LAUNCHER_SERVER_ID",
+  CHAT_SERVERS_UNREAD_ENV,
 ] as const;
 
 export const readRuntimeLaunchEnv = (
