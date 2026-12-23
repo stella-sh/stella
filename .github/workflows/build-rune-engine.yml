@@ -52,7 +52,9 @@ env:
 jobs:
   # Every build is kept as the artifact stella-engine-<platform>-<profile>-<features>-<engine version>
   # (scripts/stored-engine-builds.mjs), and a platform already built for this engine version is not compiled
-  # again: its job fetches the stored build on a Linux runner. Publish Rune Engine reuses the same builds, so
+  # again: its job fetches the stored build on a Linux runner. So is a platform built on our own machines and recorded in
+  # the commit's packages/desktop-rune/engine-builds.json (scripts/build-engine-local.mjs), the normal way for a release
+  # engine; GitHub compiles what isn't. Publish Rune Engine reuses the same builds, so
   # a release whose engine was built on master signs and publishes it in minutes.
   # Pushes to master build the darwin engines too, as optional jobs: hosted macOS runners are sometimes
   # unavailable ("not acquired"), which must not turn a push run red (Publish then compiles that platform).
@@ -109,8 +111,9 @@ jobs:
           echo "phone=$phone" >> "$GITHUB_OUTPUT"
           version="$(node scripts/engine-version.mjs "$commit")"
           [[ "$version" =~ ^[0-9a-f]{12}$ ]] || { echo "bad engine version '$version'" >&2; exit 1; }
+          git show "$commit:packages/desktop-rune/engine-builds.json" > local-builds.json 2>/dev/null || rm -f local-builds.json
           stored='{}'
-          [ "$engines" = '[]' ] || stored=$(node scripts/stored-engine-builds.mjs --version "$version" --profile "$PROFILE" --features "$ENGINE_FEATURES" $(jq -r '.[].platform' <<<"$engines"))
+          [ "$engines" = '[]' ] || stored=$(node scripts/stored-engine-builds.mjs --local local-builds.json --version "$version" --profile "$PROFILE" --features "$ENGINE_FEATURES" $(jq -r '.[].platform' <<<"$engines"))
           # A stored platform only downloads and re-uploads its build: any Linux runner does, and it is never optional.
           engines=$(jq -c --argjson stored "$stored" 'map(if $stored[.platform] then . + {stored: $stored[.platform], runner: "ubuntu-24.04", optional: false} else . end)' <<<"$engines")
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -145,17 +148,32 @@ jobs:
             packages/desktop-rune
             packages/desktop/build
 
-      # A tree dispatch checks out an older commit; the cache action is always this workflow's own.
+      # A tree dispatch checks out an older commit; the cache action and scripts are always this workflow's own.
       - name: Engine cache action
-        if: ${{ !matrix.stored }}
+        if: ${{ !matrix.stored || matrix.stored == 'local' }}
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
-          sparse-checkout: .github/actions
+          sparse-checkout: |
+            .github/actions
+            scripts
           path: .ci
 
+      - name: Build from our own machine
+        if: matrix.stored == 'local'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          file=packages/desktop-rune/engine-builds.json
+          node .ci/scripts/local-engine-builds.mjs fetch --file "$file" --platform "${{ matrix.platform }}" --out "$RUNNER_TEMP/engine"
+          # A Mac build may come with its signed app: kept as <stored name>-app like the one signed here.
+          if [ "$GITHUB_EVENT_NAME $GITHUB_REF" = "push refs/heads/master" ] && jq -e '.platforms["${{ matrix.platform }}"].app' "$file" >/dev/null; then
+            node .ci/scripts/local-engine-builds.mjs fetch --app --file "$file" --platform "${{ matrix.platform }}" --out "$RUNNER_TEMP/app"
+            echo "SIGNED_APP=1" >> "$GITHUB_ENV"
+          fi
+
       - name: Stored build
-        if: matrix.stored
+        if: matrix.stored && matrix.stored != 'local'
         uses: actions/download-artifact@v4
         with:
           name: ${{ env.STORED_NAME }}

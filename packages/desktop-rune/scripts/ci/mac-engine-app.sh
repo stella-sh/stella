@@ -5,14 +5,16 @@
 # darwin builds with it ahead of time, so a publish of an already built engine needs no macOS runner.
 #   mac-engine-app.sh <engine version> <out dir> <platform>=<stella-engine binary>...
 # With APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD and APPLE_SIGNING_IDENTITY it signs with Developer ID
-# in a temporary keychain and checks the designated requirement (team APPLE_TEAM); without them, ad-hoc.
+# in a temporary keychain and checks the designated requirement (team APPLE_TEAM); without them, ad-hoc. On our own Mac
+# (scripts/local-build/build-engines-mac.sh) APPLE_SIGNING_HASH and APPLE_SIGNING_KEYCHAIN name an identity already in a
+# keychain, and no keychain is made or added to the search list.
 set -euo pipefail
 version="$1" out="$2"; shift 2
 repo="$(cd "$(dirname "$0")/../../../.." && pwd)"
 build="$repo/packages/desktop/build"
 team="${APPLE_TEAM:-7UVYHQ763X}"
-identity="-"
-keychain_path=""
+identity="${APPLE_SIGNING_HASH:--}"
+keychain_path="${APPLE_SIGNING_KEYCHAIN:-}"
 if [[ -n "${APPLE_CERTIFICATE:-}" ]]; then
   temp="${RUNNER_TEMP:-$(mktemp -d)}"
   cert_path="$temp/stella-certificate.p12"

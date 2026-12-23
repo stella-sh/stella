@@ -244,7 +244,7 @@ build_engine() { # <platform>
     node -e '
       const e = process.env, h = e.MANIFEST ? JSON.parse(require("fs").readFileSync(e.MANIFEST, "utf8")) : null;
       console.log(JSON.stringify({ platform: e.P, profile: e.PROFILE_, features: e.FEATURES_, engineVersion: e.VERSION_, bytes: +e.BYTES, gzip: +e.GZIP_,
-        buildSeconds: Math.round(+e.SECONDS_), sha: e.SHA_, ...(e.DIRTY === "true" ? { uncommittedChanges: true } : {}), hermesSeconds: Math.round(+e.HERMES_S), loadAtStart: +e.LOAD,
+        buildSeconds: Math.round(+e.SECONDS_), sha: e.SHA_, ...(e.DIRTY === "true" ? { uncommittedChanges: true } : {}), hermesSeconds: Math.round(+e.HERMES_S), loadAtStart: +e.LOAD, machine: "our Linux machine",
         toolchain: { rustc: e.RUSTC, cc: e.CC_, linker: e.LINKER_, ...(h ? { hermes: h.srcHead, hermesCompiler: h.compiler } : {}), ...(e.MSVC ? { msvcRuntime: e.MSVC, windowsSdk: e.SDK } : {}) } }));
     ' >"$out/$name.json"
   cat "$out/$name.json"

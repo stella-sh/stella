@@ -63,7 +63,8 @@ jobs:
             echo "stella-engine $version is already published: $PUBLIC_BASE/$version/manifest.json" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           # The engine version is the engine's source tree, so a build Build Rune Engine (or an earlier run of this
-          # workflow) stored under it is this build: the platforms found are fetched, not compiled.
+          # workflow) stored under it is this build: the platforms found are fetched, not compiled. So are the ones built on
+          # our own machines and recorded in engine-builds.json (scripts/build-engine-local.mjs).
           # A platform that a Build Rune Engine run is still building for this version is waited for (up to
           # wait-minutes): its build usually lands well before a compile here would finish.
           # master's darwin builds come signed and packaged too (<stored name>-app); with both, the macos job below
@@ -71,9 +72,9 @@ jobs:
           stored='{}' signed='{}'
           if [[ "$REUSE" != "false" && "$published" != "true" ]]; then
             stored=$(node scripts/stored-engine-builds.mjs --version "$version" --profile dist --features "$ENGINE_FEATURES" \
-              --wait-minutes "${{ inputs.wait-minutes }}" linux-x64 linux-arm64 darwin-arm64 darwin-x64 win-x64 win-arm64)
+              --local packages/desktop-rune/engine-builds.json --wait-minutes "${{ inputs.wait-minutes }}" linux-x64 linux-arm64 darwin-arm64 darwin-x64 win-x64 win-arm64)
             signed=$(node scripts/stored-engine-builds.mjs --version "$version" --profile dist --features "$ENGINE_FEATURES" \
-              --suffix -app darwin-arm64 darwin-x64)
+              --local packages/desktop-rune/engine-builds.json --suffix -app darwin-arm64 darwin-x64)
           fi
           echo "stored=$stored" >> "$GITHUB_OUTPUT"
           echo "signed-darwin=$signed" >> "$GITHUB_OUTPUT"
@@ -124,9 +125,15 @@ jobs:
           sparse-checkout: |
             packages/desktop-rune
             .github/actions
+            scripts
+
+      - name: Build from our own machine
+        if: env.STORED_RUN == 'local'
+        working-directory: .
+        run: node scripts/local-engine-builds.mjs fetch --platform "${{ matrix.platform }}" --out "$RUNNER_TEMP/stored"
 
       - name: Stored build
-        if: env.STORED_RUN != ''
+        if: env.STORED_RUN != '' && env.STORED_RUN != 'local'
         uses: actions/download-artifact@v4
         with:
           name: ${{ env.STORED_NAME }}
@@ -242,7 +249,8 @@ jobs:
             sum -c "$name.sha256"
             jq -e --arg v "$VERSION" --arg f "$ENGINE_FEATURES" '.engineVersion == $v and .profile == "dist" and .features == $f' "$name.json"
             cp "$name" "$RUNNER_TEMP/out/stella-engine${{ matrix.exe }}"
-            echo "### ${{ matrix.platform }}: reused stella-engine $VERSION from run $STORED_RUN (commit $(jq -r .sha "$name.json"))" >> "$GITHUB_STEP_SUMMARY"
+            from="run $STORED_RUN"; [ "$STORED_RUN" != local ] || from="our own machine ($(jq -r '.machine // "unnamed"' "$name.json"))"
+            echo "### ${{ matrix.platform }}: reused stella-engine $VERSION from $from (commit $(jq -r .sha "$name.json"))" >> "$GITHUB_STEP_SUMMARY"
           else
             cp "target/${{ matrix.target }}/dist/stella-engine${{ matrix.exe }}" "$RUNNER_TEMP/out/"
             cp "target/${{ matrix.target }}/dist/stella-engine${{ matrix.exe }}" "$RUNNER_TEMP/stored/$name"
@@ -283,8 +291,21 @@ jobs:
       SIGNED_ARM64: ${{ fromJSON(needs.version.outputs.signed-darwin)['darwin-arm64'] || '' }}
       SIGNED_X64: ${{ fromJSON(needs.version.outputs.signed-darwin)['darwin-x64'] || '' }}
     steps:
+      - uses: actions/checkout@v4
+        if: env.SIGNED_ARM64 == 'local' || env.SIGNED_X64 == 'local'
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            scripts
+            packages/desktop-rune/scripts/ci
+      - name: Signed apps from our own machine
+        if: env.SIGNED_ARM64 != '' && env.SIGNED_X64 != '' && (env.SIGNED_ARM64 == 'local' || env.SIGNED_X64 == 'local')
+        run: |
+          set -euo pipefail
+          [ "$SIGNED_ARM64" != local ] || node scripts/local-engine-builds.mjs fetch --app --platform darwin-arm64 --out signed
+          [ "$SIGNED_X64" != local ] || node scripts/local-engine-builds.mjs fetch --app --platform darwin-x64 --out signed
       - name: Signed darwin-arm64 app
-        if: env.SIGNED_ARM64 != '' && env.SIGNED_X64 != ''
+        if: env.SIGNED_ARM64 != '' && env.SIGNED_X64 != '' && env.SIGNED_ARM64 != 'local'
         uses: actions/download-artifact@v4
         with:
           name: stella-engine-darwin-arm64-dist-hermes-${{ needs.version.outputs.version }}-app
@@ -292,7 +313,7 @@ jobs:
           github-token: ${{ github.token }}
           path: signed
       - name: Signed darwin-x64 app
-        if: env.SIGNED_ARM64 != '' && env.SIGNED_X64 != ''
+        if: env.SIGNED_ARM64 != '' && env.SIGNED_X64 != '' && env.SIGNED_X64 != 'local'
         uses: actions/download-artifact@v4
         with:
           name: stella-engine-darwin-x64-dist-hermes-${{ needs.version.outputs.version }}-app
@@ -312,7 +333,7 @@ jobs:
             jq -e --arg v "$VERSION" --arg p "$platform" '.engineVersion == $v and .platform == $p and .signed == "developer-id"' "stella-engine-$platform.zip.json"
             cp "stella-engine-$platform.zip" ../out/
           done
-          echo "darwin: Stella.app signed by Build Rune Engine (runs $SIGNED_ARM64, $SIGNED_X64)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "darwin: Stella.app already signed (arm64: $SIGNED_ARM64, x64: $SIGNED_X64; a number is a Build Rune Engine run)" | tee -a "$GITHUB_STEP_SUMMARY"
           ls -la ../out
       - uses: actions/checkout@v4
         if: env.SIGNED_ARM64 == '' || env.SIGNED_X64 == ''

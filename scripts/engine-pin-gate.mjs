@@ -2,7 +2,8 @@
 // The engine pin gate: a commit that changes the engine (packages/desktop-rune/engine + ../p2p, the engine key of
 // scripts/engine-version.mjs) or the phone app (packages/mobile-rune) lands only when GitHub's "Build Rune Engine" has
 // built that exact tree green on every shipped target. The answer comes from runs GitHub already has (push runs of
-// rune/** branches, dispatch runs titled "Build Rune Engine for <sha>"); the gate never waits on them.
+// rune/** branches, dispatch runs titled "Build Rune Engine for <sha>"); the gate never waits on them. An engine built on
+// our own machines and recorded in the commit's engine-builds.json (scripts/build-engine-local.mjs) counts as built.
 //   node scripts/engine-pin-gate.mjs [--ref <branch|sha>] [--base <ref>] [--dispatch] [--land] [--json]
 // --ref       the pin commit (default HEAD); a branch not here is fetched from origin
 // --base      what it lands on (default origin/master, or origin/rune/mobile-p2p for a phone tree while master has no
@@ -23,6 +24,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { pushGatedPin } from "./lib/land-engine-pin.mjs";
 import { engineKeyOf, ENGINE_PLATFORMS, treeAt } from "./lib/release-approval.mjs";
+import { BUILDS_FILE, recordedBuild } from "./local-engine-builds.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const REPO = process.env.STELLA_GATE_REPO || "stella-sh/stella";
@@ -186,7 +188,12 @@ const macRunnersBusy = (line) => {
   }
   return null;
 };
+const recorded = git("show", `${sha}:${BUILDS_FILE}`);
+const local = recorded.ok ? JSON.parse(recorded.out) : null;
 const results = required.map((want) => {
+  const platform = /^engine \((.+)\)$/.exec(want.name)?.[1];
+  const build = platform && recordedBuild(local, { version: keys.engine.slice(0, 12), profile: "dist", features: "hermes" }, platform);
+  if (build) return { ...want, state: "green", url: `built on ${build.machine ?? "our machine"}, ${build.sha256.slice(0, 12)}`, run: null };
   let pending = null;
   for (const { run: workflowRun, engineMatch, phoneMatch } of matching) {
     if (want.key === "engine" ? !engineMatch : !phoneMatch) continue;

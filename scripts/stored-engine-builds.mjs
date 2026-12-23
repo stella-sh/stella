@@ -7,13 +7,16 @@
 // is the engine key (scripts/engine-version.mjs: one git tree of the engine and the in-repo crates it links), so a
 // build stored under it is the build of exactly that source; profile and features are the rest of the recipe.
 //   node scripts/stored-engine-builds.mjs --version <12 hex> --profile dist --features hermes [--suffix -app]
-//     [--wait-minutes <n>] <platform>...
+//     [--local <engine-builds.json>] [--wait-minutes <n>] <platform>...
 // Prints {"<platform>": "<run id>", ...} for each platform with an unexpired artifact from this repository's own
-// runs (newest first), {} when none or when the lookup fails. With --wait-minutes, a platform that a Build Rune
+// runs (newest first), or "local" for one built on our own machines and recorded in the commit's engine-builds.json
+// (--local, scripts/local-engine-builds.mjs), {} when none or when the lookup fails. With --wait-minutes, a platform that a Build Rune
 // Engine run still in progress is building for this engine key is waited for (up to n minutes) instead of being
 // reported missing. Needs GITHUB_REPOSITORY and GH_TOKEN (actions: read, contents: read).
 
 import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { recordedBuild } from "./local-engine-builds.mjs";
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
@@ -29,6 +32,7 @@ const profile = option("profile");
 const features = option("features");
 const suffix = option("suffix", "");
 const waitMinutes = Number(option("wait-minutes", "0"));
+const localFile = option("local", "");
 const platforms = args;
 if (!/^[0-9a-f]{12}$/.test(version)) throw new Error(`bad engine version '${version}'`);
 
@@ -101,10 +105,18 @@ const buildingRuns = async () => {
   return matching;
 };
 
+const local = localFile && existsSync(localFile) ? JSON.parse(readFileSync(localFile, "utf8")) : null;
 const stored = {};
 for (const platform of platforms) {
   const run = await lookup(platform);
   if (run) stored[platform] = run;
+  else {
+    const build = recordedBuild(local, { version, profile, features }, platform);
+    if (suffix === "-app" ? build?.app : build && !suffix) {
+      stored[platform] = "local";
+      console.error(`${storedName(platform)}: built on ${build.machine ?? "our machine"} (${build.sha256.slice(0, 12)})`);
+    }
+  }
 }
 
 const deadline = Date.now() + waitMinutes * 60_000;
