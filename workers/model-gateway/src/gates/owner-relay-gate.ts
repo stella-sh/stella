@@ -50,6 +50,7 @@ import {
 import type { TierBudgetReserveResult } from "./tier-budget.js";
 import type { RegionLimits, RequestSummary } from "../managed-lane.js";
 import type { EdgeFetch } from "../edge-upstream.js";
+import { withContentBlock, type ContentBlockLog, type ContentBlocks } from "../content-block.js";
 import type {
   GatewayCapabilityCloseRequest,
   GatewayCapabilityCloseResult,
@@ -263,6 +264,7 @@ const scaledLimit = (limit: number, throttled: boolean): number =>
 
 const TEST_UPSTREAMS_KEY = "test_upstreams";
 const REGION_LIMITS_KEY = "region_limits";
+const CONTENT_BLOCKS_KEY = "content_blocks";
 const TEST_UPSTREAMS_MAX_TTL_MS = HOUR_MS;
 
 type TierLease = {
@@ -494,6 +496,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
         ownerEnforcement: (ownerId, now) =>
           this.admitOwnerEnforcement(ownerId, now),
         regionLimits: this.regionLimits,
+        contentBlocks: this.contentBlocks,
         cancellation: {
           begin: (identity) => this.beginManagedRequest(identity),
           release: (key) => this.releaseManagedRequest(key),
@@ -514,6 +517,15 @@ export class OwnerRelayGate extends DurableObject<Env> {
       const kept = Object.fromEntries(Object.entries(stored).filter(([, at]) => at > now));
       for (const host of hosts) kept[host] = until;
       this.ctx.storage.kv.put(REGION_LIMITS_KEY, kept);
+    },
+  };
+
+  /** This owner's calls a provider blocked for their content, counted for the log line (content-block.ts). */
+  private readonly contentBlocks: ContentBlocks = {
+    note: (block) => {
+      const { log, counted } = withContentBlock(this.ctx.storage.kv.get<ContentBlockLog>(CONTENT_BLOCKS_KEY) ?? [], block);
+      this.ctx.storage.kv.put(CONTENT_BLOCKS_KEY, log);
+      return counted;
     },
   };
 

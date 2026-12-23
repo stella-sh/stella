@@ -70,6 +70,7 @@ import {
   ownerEnforcementAdmission,
   type OwnerEnforcementAdmission,
 } from "./owner-enforcement.js";
+import type { ContentBlocks } from "./content-block.js";
 import { isHeldFromMetaModels } from "./meta-hold.js";
 import { RelayTiming } from "./relay-timing.js";
 import { INLINE_BODY_MAX_BYTES, relayBodyFromBytes, type RelayBody } from "./relay-body.js";
@@ -116,6 +117,8 @@ export type LocalOwnerRelay = {
   edgeFetch?: EdgeFetch;
   /** Whether the account is held from Meta models: the receiving Worker's answer, since a busy gate keeps old settings. */
   metaHeld?: boolean;
+  /** Counts the calls a provider blocked for their content, for the log line only. */
+  contentBlocks?: ContentBlocks;
   /** Owner-isolated in-memory Responses continuation cache (raw UTF-8 bytes). */
   continuation?: ResponsesContinuationCache;
   /** Test accounts on dev only: resets this owner gate, as a memory reset or a deploy would. */
@@ -703,6 +706,7 @@ const handleRelay = async (
       ...(callerColo ? { callerColo } : {}),
       ...(localOwner?.edgeFetch ? { edgeFetch: localOwner.edgeFetch } : {}),
       ...(localOwner?.metaHeld !== undefined ? { metaHeld: localOwner.metaHeld } : {}),
+      ...(localOwner?.contentBlocks ? { contentBlocks: localOwner.contentBlocks } : {}),
       ...(localOwner?.body ? { body: localOwner.body } : {}),
       ...(localOwner?.summary ? { summary: localOwner.summary } : {}),
       ...(localOwner?.continuation ? { continuation: localOwner.continuation } : {}),

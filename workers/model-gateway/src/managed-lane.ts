@@ -170,6 +170,16 @@ import {
   responseOutputToReplayItems,
   sanitizeResponsesInputForUpstream,
 } from "@stella/model-catalog/responses-continuation";
+import {
+  contentBlockInError,
+  contentBlockInErrorText,
+  contentBlockInReply,
+  isSecurityRefusal,
+  replyOutline,
+  type ContentBlockCount,
+  type ContentBlocks,
+} from "./content-block.js";
+import { INJECTED_REPLY_KINDS, injectedReply } from "./injected-replies.js";
 import { isHeldFromMetaModels, isMetaModel } from "./meta-hold.js";
 import {
   unreadableKind,
@@ -279,6 +289,7 @@ const INJECTED_KINDS: Record<string, number> = {
   region: INJECTED_REGION,
   gateregion: INJECTED_GATE_REGION,
   everyregion: INJECTED_EVERY_REGION,
+  ...INJECTED_REPLY_KINDS,
 };
 
 const upstreamRetryable = (status: number): boolean =>
@@ -1213,6 +1224,24 @@ const refusalExcerpt = async (response: Response, secrets: readonly string[]): P
   }
 };
 
+/** The category of a refusal that blocked the content, read from a copy of its body; null for any other, or one that doesn't come in time. */
+const contentBlockInRefusal = async (response: Response): Promise<string | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const text = await Promise.race([
+      response.clone().text(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), REFUSAL_EXCERPT_WAIT_MS);
+      }),
+    ]);
+    return text === null ? null : contentBlockInErrorText(text);
+  } catch {
+    return null;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+};
+
 /**
  * An aborted call's input, from the conversation's previous call on the same host and model: what that
  * host counted then (and now has cached), plus the new part by the gateway's estimate.
@@ -1535,6 +1564,8 @@ type ManagedRelayArgs = {
   edgeFetch?: EdgeFetch;
   /** Whether the account is held from Meta models, as the receiving Worker's settings say; without it this isolate's do. */
   metaHeld?: boolean;
+  /** Counts the calls a provider blocked for their content (in the owner gate), for the log line only. */
+  contentBlocks?: ContentBlocks;
   /** The request's body when it isn't read from `request` (the owner gate reads it back from the Worker). */
   body?: RelayBody;
   /** The body's summary, made by the Worker that received it; without it the summary is made here. */
@@ -2949,6 +2980,50 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           testControls.fail.get(candidate.provider))
         : undefined;
     let ownModelFailure: OwnModelFailure | null = null;
+    // Content blocks (content-block.ts): one line per host that says so, counted once per call. Codes only, never text,
+    // and only logged: nothing here changes where a call goes.
+    const blockedBy = new Set<string>();
+    let callBlocks: ContentBlockCount | null = null;
+    const noteContentBlock = (candidate: ManagedUpstream, category: string | null, status: number | null): void => {
+      const label = upstreamLabel(candidate);
+      if (category === null || blockedBy.has(label) || !isMetaModel(candidate.route.resolvedModel)) return;
+      blockedBy.add(label);
+      try {
+        const first = callBlocks === null;
+        callBlocks ??= args.contentBlocks?.note({ at: deps.now(), chat: (key ?? "").slice(0, 12) }) ?? null;
+        console.warn(
+          JSON.stringify({
+            event: "managed_content_block",
+            traceId,
+            host: label,
+            model: candidate.route.resolvedModel,
+            protocol,
+            status,
+            category,
+            counted: first && callBlocks !== null,
+            count: callBlocks?.count ?? null,
+            chats: callBlocks?.chats ?? null,
+          }),
+        );
+      } catch (error) {
+        // Only a log line: the call goes on without it.
+        console.warn(`[model-gateway] trace=${traceId} content block not logged: ${error instanceof Error ? error.message : "unknown"}`);
+      }
+    };
+    const noteSecurityRefusal = (candidate: ManagedUpstream, status: number | null, detail: string | undefined): void => {
+      if (!isSecurityRefusal(candidate.provider, status, detail)) return;
+      console.warn(
+        JSON.stringify({
+          event: "managed_security_refusal",
+          traceId,
+          host: upstreamLabel(candidate),
+          model: candidate.route.resolvedModel,
+          status,
+          category: "openrouter_security_policy",
+          bodyBytes: hop1Bytes,
+        }),
+      );
+    };
     const reportOwnModelUnavailable = (failure: OwnModelFailure, servedBy?: string): void => {
       console.error(
         JSON.stringify({
@@ -3085,6 +3160,13 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         );
       }
       if (injected === INJECTED_SLOW) await waitUnlessAborted(INJECTED_SLOW_MS, signal);
+      if (injected !== undefined) {
+        // Vertex speaks only the Responses API, so its stand-in goes through the same translation as a real reply.
+        const { provider } = candidate;
+        const model = candidate.route.resolvedModel;
+        const reply = injectedReply(injected, { provider, protocol: provider === "vertex" ? "openai-responses" : protocol, model });
+        if (reply) return provider === "vertex" && protocol === "openai-completions" ? await vertexResponseAsChat(reply, model) : reply;
+      }
       if (injected === INJECTED_DENIED) {
         const error = { code: "permission_denied", message: `Injected access refusal (${TEST_UPSTREAMS_HEADER}).` };
         return new Response(
@@ -3464,6 +3546,10 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         const status = opening.kind === "refused" ? opening.response.status : null;
         const detail =
           opening.kind === "refused" ? await refusalExcerpt(opening.response, upstreamSecrets) : undefined;
+        if (opening.kind === "refused" && status !== null && status < 500 && detail !== "(no body in time)") {
+          noteSecurityRefusal(entry.candidate, status, detail);
+          noteContentBlock(entry.candidate, await contentBlockInRefusal(opening.response), status);
+        }
         const locationRefused = isLocationRefusal(entry.candidate.provider, status, detail);
         if (!locationRefused) nonLocationFailure = true;
         if (locationRefused && entryIsOwnModel(entry.candidate)) {
@@ -3557,6 +3643,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
 
     const assembler = { current: assemblerFor(protocol) };
     let assembled: Record<string, unknown> | null = null;
+    let nativeFinishReason: string | undefined;
     let usage: RelayUsage | null = null;
     for (;;) {
       try {
@@ -3606,6 +3693,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         console.warn(
           `[model-gateway] trace=${traceId} upstream=${upstreamLabel(served)} upstream status=${upstream.status} body=${JSON.stringify(body).slice(0, 800)}`,
         );
+        noteContentBlock(served, contentBlockInErrorText(text), upstream.status);
         usageParser.pushText(text);
         const errorUsage = usageParser.finish();
         const unavailable = refusedForNow(upstream);
@@ -3646,6 +3734,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         /application\/json/iu.test(contentType) &&
         !/text\/event-stream/iu.test(contentType);
       assembled = null;
+      nativeFinishReason = undefined;
       let assemblyFailure: {
         message: string;
         detail?: unknown;
@@ -3780,8 +3869,10 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
               controller.abort("budget");
             } else if (!assemblyFailure) {
               const outcome = assembler.current.finish();
-              if (outcome.ok) assembled = outcome.body;
-              else {
+              if (outcome.ok) {
+                assembled = outcome.body;
+                nativeFinishReason = outcome.nativeFinishReason;
+              } else {
                 assemblyFailure = {
                   message: outcome.message,
                   detail: outcome.detail,
@@ -3833,6 +3924,24 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       }
 
       usage = usageParser.finish();
+      noteContentBlock(
+        served,
+        assembled ? contentBlockInReply(assembled) : contentBlockInError(assemblyFailure?.detail),
+        upstream.status,
+      );
+      if (assembled && !hasReportedTokens(usage) && isMetaModel(served.route.resolvedModel)) {
+        // A whole reply without usage: what it looked like, so a block a host marks in no documented way can be told apart.
+        console.warn(
+          JSON.stringify({
+            event: "managed_reply_without_usage",
+            traceId,
+            host: upstreamLabel(served),
+            protocol,
+            recognised: blockedBy.has(upstreamLabel(served)),
+            ...replyOutline(assembled, nativeFinishReason),
+          }),
+        );
+      }
       if (assemblyFailure?.providerError || assemblyFailure?.endedEarly) {
         if (firstUpstreamByte) discardedProviderMicroCents += providerCostOf(served, usage, false);
         readmitOutrun();

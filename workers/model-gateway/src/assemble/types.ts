@@ -1,7 +1,8 @@
 import type { SseFrame } from "./sse.js";
 
 export type AssembleOutcome =
-  | { ok: true; body: Record<string, unknown> }
+  /** `nativeFinishReason`: the host's own word for why the reply ended, for logs only (not part of the reply). */
+  | { ok: true; body: Record<string, unknown>; nativeFinishReason?: string }
   | {
       ok: false;
       message: string;

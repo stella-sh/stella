@@ -43,6 +43,7 @@ export const createOpenAICompletionsAssembler = (): Assembler => {
   let sawChunk = false;
   let sawDone = false;
   let error: unknown;
+  let nativeFinishReason: string | undefined;
 
   const choiceFor = (index: number): Choice => {
     let choice = choices.get(index);
@@ -143,6 +144,7 @@ export const createOpenAICompletionsAssembler = (): Assembler => {
       if (typeof entry.finish_reason === "string") {
         choice.finishReason = entry.finish_reason;
       }
+      if (typeof entry.native_finish_reason === "string") nativeFinishReason = entry.native_finish_reason;
       if (entry.logprobs !== undefined && entry.logprobs !== null) {
         choice.logprobs = entry.logprobs;
       }
@@ -238,7 +240,7 @@ export const createOpenAICompletionsAssembler = (): Assembler => {
       body.system_fingerprint = systemFingerprint;
     if (serviceTier !== undefined) body.service_tier = serviceTier;
     if (usage) body.usage = usage;
-    return { ok: true, body };
+    return { ok: true, body, ...(nativeFinishReason ? { nativeFinishReason } : {}) };
   };
 
   const progress = (): AssemblyProgress => {
