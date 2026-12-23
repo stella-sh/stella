@@ -217,7 +217,7 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-23",
-    at: "2026-12-23T18:00:00.000Z",
+    at: "2026-12-23T15:02:53.185Z",
     release: 131,
     title: "Updates on restricted networks",
     summary: "If your network blocks Stella’s download address, updates and voice models now come from a second one.",
