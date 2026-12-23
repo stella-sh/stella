@@ -76,13 +76,16 @@ export class LocalChatHistoryService {
     this.db = db;
     this.store = new SessionStore(db);
     const server = currentServer();
+    const older = serverOfOlderContent();
     this.newChat = null;
-    delete process.env[CHAT_SERVERS_UNREAD_ENV];
+    // "0" also tells a runtime left over from an older version, which opens any chat, from this one's.
+    if (older === server) delete process.env[CHAT_SERVERS_UNREAD_ENV];
+    else process.env[CHAT_SERVERS_UNREAD_ENV] = "0";
     try {
-      if (this.store.chat.startOnServer(server, serverOfOlderContent())) this.switchedServer = true;
+      if (this.store.chat.startOnServer(server, older)) this.switchedServer = true;
     } catch (error) {
       console.warn("[local-chat] Couldn't tell which chats are this server's.", error);
-      if (serverOfOlderContent() === server) return;
+      if (older === server) return;
       this.switchedServer = true;
       process.env[CHAT_SERVERS_UNREAD_ENV] = "1";
       this.setActiveConversationId((this.newChat = `local_${randomUUID()}`));
