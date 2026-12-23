@@ -483,7 +483,10 @@ never sent to Stella's. `bun install` (the Stella browser) and
 
 **With a launcher:** the launchers in `launcher/` install Stella from your
 Artifacts source and keep it updated. An existing launcher can be pointed at
-your backend with `STELLA_LAUNCHER_BACKEND_URL`; to ship your own, build them
+your backend with `STELLA_LAUNCHER_BACKEND_URL`. Always set
+`STELLA_LAUNCHER_SERVER_ID` with it, to exactly the `serverId` shown at
+`<backend>/.well-known/stella`: Stella then keeps the sign-in for your server
+apart from the one for Stella's cloud. To ship your own launchers, build them
 with your values:
 
 ```bash
