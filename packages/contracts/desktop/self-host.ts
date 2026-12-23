@@ -9,6 +9,10 @@ export type DesktopServerState = {
 };
 
 export const DESKTOP_HOSTED_SERVER_ID = "hosted";
+/** Not a server's id: made on several servers, or nobody knows on which. */
+export const UNKNOWN_SERVER = "?";
+/** Set for the runtime when a start couldn't tell this server's chats from the others: only ones noted here open. */
+export const CHAT_SERVERS_UNREAD_ENV = "STELLA_CHAT_SERVERS_UNREAD";
 
 export type DesktopServerEntry = {
   id: string;

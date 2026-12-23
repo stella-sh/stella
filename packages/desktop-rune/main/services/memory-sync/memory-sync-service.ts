@@ -783,6 +783,7 @@ export class MemorySyncService {
     if (this.subject === null) return;
     while (this.running) await this.running.catch(() => undefined);
     await this.saveState({ ...emptyState(), owner: this.subject, cleared: true });
+    keepForThisServer(this.options.stellaDataDir, "memory");
     await this.syncNow();
   }
 

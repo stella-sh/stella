@@ -1,6 +1,7 @@
 import { FILE_ENTRY_CANDIDATE } from "./schema.js";
 import { parseChannelEnvelope } from "@stella/contracts/local-chat";
 import { isUiHiddenChatMessagePayload } from "@stella/contracts/chat-event-visibility";
+import { DESKTOP_HOSTED_SERVER_ID, UNKNOWN_SERVER } from "@stella/contracts/desktop/self-host";
 import {
   type ReplyCounts,
   type ReplyRef,
@@ -393,8 +394,12 @@ export class ChatLog {
 
   /** On another server than last time, that server's last private chat opens (or a new one). The one left behind stays. */
   startOnServer(server: string, before: string): boolean {
-    const last = this.getSetting(SERVER_SETTING_KEY) ?? before;
+    const noted = this.getSetting(SERVER_SETTING_KEY);
+    if (noted === server) return false;
+    const last = noted ?? before;
+    const open = this.getSetting(DEFAULT_CONVERSATION_SETTING_KEY);
     this.tx.immediate(() => {
+      this.setSetting(SERVER_SETTING_KEY, server);
       if (last !== server) {
         this.cached
           .prepare(
@@ -403,27 +408,31 @@ export class ChatLog {
              ON CONFLICT(key) DO NOTHING`,
           )
           .run(chatServerKey(""), last, Date.now());
-        const open = this.getSetting(DEFAULT_CONVERSATION_SETTING_KEY);
         if (open?.startsWith("local_")) {
           if (!this.getSetting(chatServerKey(open))) this.setSetting(chatServerKey(open), last);
           this.setSetting(lastChatKey(last), open);
-          this.setSetting(DEFAULT_CONVERSATION_SETTING_KEY, this.getSetting(lastChatKey(server)) ?? `local_${crypto.randomUUID()}`);
+          const next = [server, UNKNOWN_SERVER].map((from) => this.getSetting(lastChatKey(from))).find((id) => id && this.opensHere(id, server));
+          this.setSetting(DEFAULT_CONVERSATION_SETTING_KEY, next ?? `local_${crypto.randomUUID()}`);
         }
       }
-      if (this.getSetting(SERVER_SETTING_KEY) !== server) this.setSetting(SERVER_SETTING_KEY, server);
     });
-    return last !== server;
+    return this.getSetting(DEFAULT_CONVERSATION_SETTING_KEY) !== open;
   }
 
-  noteServer(conversationId: string): void {
-    const server = this.getSetting(SERVER_SETTING_KEY);
-    if (server && !this.getSetting(chatServerKey(conversationId))) this.setSetting(chatServerKey(conversationId), server);
+  serverOf(conversationId: string): string | null {
+    return this.getSetting(chatServerKey(conversationId));
   }
 
-  isOnOtherServer(conversationId: string): boolean {
-    const noted = this.getSetting(chatServerKey(conversationId));
-    const server = this.getSetting(SERVER_SETTING_KEY);
-    return noted !== null && server !== null && noted !== server;
+  noteServer(conversationId: string, server: string): void {
+    if (this.serverOf(conversationId) !== server && this.opensHere(conversationId, server)) {
+      this.setSetting(chatServerKey(conversationId), server);
+    }
+  }
+
+  /** A chat nobody can tell the server of also opens on an own server, where its messages go only there. */
+  opensHere(conversationId: string, server: string): boolean {
+    const noted = this.serverOf(conversationId) ?? server;
+    return noted === server || (noted === UNKNOWN_SERVER && server !== DESKTOP_HOSTED_SERVER_ID);
   }
 
   listConversationSummaries(
