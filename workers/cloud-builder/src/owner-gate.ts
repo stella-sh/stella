@@ -142,6 +142,7 @@ import {
   handleMobileRoute,
   type MobileRouteInput,
   snapshotDevices,
+  noteDeviceKey,
 } from "./owner-store/domains/devices.js";
 import {
   handleUserAskReply,
@@ -1108,6 +1109,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       admitSession(ctx, { ...request, paying, snapshot }),
     );
     if (!admission.ok) return admission;
+    noteDeviceKey(this.ownerStore().context(null, now), request.deviceKeyHash);
     const { ownerGeneration, identityLevel } = admission.body;
     if (!paying) {
       try {
