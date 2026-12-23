@@ -1,5 +1,8 @@
 export const CLOUD_TURN_ATTEMPT_ANCHOR = "/workspace/.stella-turn-attempts";
 
+/** Appears in a container that was told to stop, written by its main process (cloud-builder's sandbox-stop-notice.ts). */
+export const CLOUD_CONTAINER_STOPPING_FILE = "/run/stella-container-stopping";
+
 const ATTEMPT_DIRECTORY_PATTERN =
   /^\/workspace\/\.stella-turn-attempts\/[0-9a-f]{64}-[1-9][0-9]{0,15}$/u;
 

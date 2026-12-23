@@ -62,7 +62,8 @@ import {
   type ContainerMeter,
   type MeterCharge,
 } from "./container-meter.js";
-import { ownerGateStub } from "./rpc-release.js";
+import { ownerGateStub, releasingStub } from "./rpc-release.js";
+import { SANDBOX_ENTRYPOINT, SANDBOX_STOPPING_PATHNAME, sandboxStopAnswerText, type SandboxStopAnswer } from "./sandbox-stop-notice.js";
 import { agentGoneBeforeSaveNote, unsavedWorkspaceNote } from "./workspace-save-note.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import { stoppedBackgroundWorkText } from "@stella/executor-cloud/code-wake-protocol";
@@ -171,6 +172,9 @@ type StoredUnsavedHold = SandboxUnsavedHold & {
 };
 
 type StoredUnsavedSnapshot = ContainerSnapshot & { hold: StoredUnsavedHold };
+
+/** The running container was told to stop at `at`, and last asked what was left at `seenAt`. */
+type StopNotice = { at: number; seenAt: number; saves: number; outcome?: "saved" | "kept in a disk copy" | "failed" };
 
 export type SandboxBackgroundHold = {
   save?: Pick<SandboxUnsavedHold, "worldName" | "view" | "turnId" | "attemptGeneration" | "conversationId">;
@@ -318,6 +322,7 @@ const BACKGROUND_SETTLED_KEY = "backgroundSettled";
 const BACKGROUND_HOLD_CHECK_MS = 5 * 60_000;
 const BACKGROUND_HOLD_RETRY_MS = 60_000;
 const UNSAVED_HOLD_KEY = "unsavedHold";
+const STOP_NOTICE_KEY = "stopNotice";
 const UNSAVED_SNAPSHOT_KEY = "unsavedSnapshot";
 const UNSAVED_HOLD_MAX_MS = 2 * 60 * 60_000;
 const UNSAVED_RETRY_MS = [60_000, 2 * 60_000, 5 * 60_000] as const;
@@ -573,10 +578,14 @@ export class SandboxEgress extends WorkerEntrypoint<Env, EgressProps> {
   }
 }
 
-export class SandboxCode extends WorkerEntrypoint<Env, { sha256: string }> {
+export class SandboxCode extends WorkerEntrypoint<Env, { sha256: string; containerId?: string }> {
   async fetch(request: Request): Promise<Response> {
-    const { sha256 } = this.ctx.props;
+    const { sha256, containerId } = this.ctx.props;
     const { pathname } = new URL(request.url);
+    if (request.method === "POST" && pathname === SANDBOX_STOPPING_PATHNAME && containerId) {
+      const sandbox = releasingStub(this.env.Sandbox.get(this.env.Sandbox.idFromString(containerId)));
+      return new Response(sandboxStopAnswerText(await sandbox.stopping()));
+    }
     if (
       (request.method !== "GET" && request.method !== "HEAD") ||
       pathname !== `/${sha256}.tar.gz`
@@ -608,6 +617,8 @@ export class SandboxCode extends WorkerEntrypoint<Env, { sha256: string }> {
 
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
+
+const seconds = (from: number, to: number): number => Math.round((to - from) / 100) / 10;
 
 type DependencyBaseline = Pick<StoredDependencyBackup, "mark" | "fingerprint">;
 
@@ -644,6 +655,7 @@ export class Sandbox extends DurableObject<Env> {
   readonly #agentStop = new WorkSlot();
   // A turn's release, which saves or holds what its agent left; the container is not replaced under it.
   readonly #releasing = new WorkSlot();
+  #stopNotice?: Promise<SandboxStopAnswer>;
   #files?: Files;
   #dependencies?: { world: string; backups: DirectoryBackup };
   #inflight = 0;
@@ -743,6 +755,11 @@ export class Sandbox extends DurableObject<Env> {
     ]) {
       if (kv.get(key) !== undefined) kv.delete(key);
     }
+    const notice = kv.get<StopNotice>(STOP_NOTICE_KEY);
+    if (!notice) return;
+    kv.delete(STOP_NOTICE_KEY);
+    // How long the container is known to have lived after it was told to stop.
+    this.#logStopNotice("sandbox_stop_notice_over", notice, { seconds: seconds(notice.at, notice.seenAt), saves: notice.saves });
   }
 
   get #container(): Container {
@@ -823,7 +840,7 @@ export class Sandbox extends DurableObject<Env> {
         container.interceptOutboundHttp(
           SANDBOX_CODE_HOST,
           this.ctx.exports.SandboxCode({
-            props: { sha256: sandboxCode().sha256 },
+            props: { sha256: sandboxCode().sha256, containerId: this.ctx.id.toString() },
           }),
         ),
       );
@@ -1192,6 +1209,7 @@ export class Sandbox extends DurableObject<Env> {
     const egress = this.#egress(boot);
     container.start({
       ...from,
+      ...(boot.workload === "world" ? { entrypoint: SANDBOX_ENTRYPOINT } : {}),
       instance: INSTANCE_TIERS[boot.size].instance,
       enableInternet: boot.workload !== "app-build" && (egress?.internet ?? true),
       labels: {
@@ -1486,13 +1504,14 @@ export class Sandbox extends DurableObject<Env> {
     })());
   }
 
+  /** Old code, or a machine that is about to stop: the next turn gets a new container. */
   #runsSupersededCode(): boolean {
     const boot = this.ctx.storage.kv.get<SandboxBoot>("boot");
     return (
       this.ctx.container?.running === true &&
       boot?.workload === "world" &&
       !boot.spare &&
-      this.#codeBundle !== sandboxCode().sha256
+      (this.#codeBundle !== sandboxCode().sha256 || this.ctx.storage.kv.get(STOP_NOTICE_KEY) !== undefined)
     );
   }
 
@@ -1501,24 +1520,28 @@ export class Sandbox extends DurableObject<Env> {
     return false;
   }
 
-  /**
-   * Saves the workspace of the last turn whose release has not come, before its container is replaced. Returns why it
-   * could not be saved; undefined when it is saved or this container holds no turn's files.
-   */
-  async #saveOpenTurn(): Promise<string | undefined> {
+  /** The last turn whose release has not come; undefined when this container holds no turn's files. */
+  #openTurn(): (NonNullable<SandboxSessionConfig["saveTarget"]> & { worldName: string }) | undefined {
     const worldName = this.ctx.storage.kv.get<SandboxBoot>("boot")?.world;
     let open: SandboxSessionConfig | undefined;
     for (const [, session] of this.ctx.storage.kv.list<SandboxSessionConfig>({ prefix: SESSION_PREFIX })) {
       if (session.saveTarget && (session.generation ?? 0) >= (open?.generation ?? 0)) open = session;
     }
     if (!open?.saveTarget || !worldName || this.#materializedWorld !== worldName) return undefined;
-    const error = await this.#retryUnsavedWorld({ ...open.saveTarget, worldName }, AGENT_STOP_SAVE_TIMEOUT_MS).catch(errorText);
+    return { ...open.saveTarget, worldName };
+  }
+
+  /** Saves the open turn's workspace before its container is replaced. Returns why it could not be saved. */
+  async #saveOpenTurn(): Promise<string | undefined> {
+    const open = this.#openTurn();
+    if (!open) return undefined;
+    const error = await this.#retryUnsavedWorld(open, AGENT_STOP_SAVE_TIMEOUT_MS).catch(errorText);
     console.log(
       JSON.stringify({
         level: error ? "error" : "info",
         event: "sandbox_open_turn_saved",
         sandbox: this.ctx.id.toString().slice(0, 12),
-        turnId: open.saveTarget.turnId,
+        turnId: open.turnId,
         saved: !error,
         ...(error ? { message: error.slice(0, 300) } : {}),
       }),
@@ -1543,6 +1566,7 @@ export class Sandbox extends DurableObject<Env> {
       return;
     }
     const from = this.#codeBundle;
+    const stopNotice = kv.get(STOP_NOTICE_KEY) !== undefined;
     await this.#stopping.hold((async () => {
       await this.#snapshotReleased();
       this.#clearPendingRelease();
@@ -1562,9 +1586,108 @@ export class Sandbox extends DurableObject<Env> {
           sandbox: this.ctx.id.toString().slice(0, 12),
           from,
           to: sandboxCode().sha256,
+          ...(stopNotice ? { stopNotice } : {}),
         }),
       );
     })());
+  }
+
+  /**
+   * The container was told to stop, and its main process asks what is left to do (sandbox-stop-notice.ts). Saves what
+   * it holds on every call, because work may go on until the machine is gone, and stops it here once nothing needs it.
+   */
+  async stopping(): Promise<SandboxStopAnswer> {
+    this.#stopNotice ??= this.#onStopNotice().finally(() => {
+      this.#stopNotice = undefined;
+    });
+    const step = this.#stopNotice;
+    this.ctx.waitUntil(step.catch(() => undefined));
+    return await step;
+  }
+
+  async #onStopNotice(): Promise<SandboxStopAnswer> {
+    const kv = this.ctx.storage.kv;
+    await this.#booting.settled();
+    await this.#stopping.drained();
+    if (!this.ctx.container?.running) return "exit";
+    const open = this.#openTurn();
+    const unsaved = kv.get<StoredUnsavedHold>(UNSAVED_HOLD_KEY);
+    const background = kv.get<StoredBackgroundHold>(BACKGROUND_HOLD_KEY);
+    const holds = {
+      holds: this.#sessionLive() ? "turn" : unsaved ? "unsaved" : background ? "background" : "nothing",
+      threadId: unsaved?.threadId ?? background?.threadId ?? open?.view,
+    };
+    const startedAt = Date.now();
+    const notice = kv.get<StopNotice>(STOP_NOTICE_KEY) ?? { at: startedAt, seenAt: startedAt, saves: 0 };
+    if (notice.at === startedAt) this.#logStopNotice("sandbox_stop_notice", notice, holds);
+    kv.put(STOP_NOTICE_KEY, notice);
+    let failure: string | undefined;
+    let kept = false;
+    if (open) {
+      failure = await this.#retryUnsavedWorld(open, AGENT_STOP_SAVE_TIMEOUT_MS).catch(errorText);
+    } else if (unsaved) {
+      await this.#checkUnsavedHold(unsaved);
+      let held = kv.get<StoredUnsavedHold>(UNSAVED_HOLD_KEY);
+      // The files are still only here: keep a disk copy the next run starts from, and go on trying if that fails too.
+      if (held && (held.snapshotAttempts ?? 0) < UNSAVED_SNAPSHOT_ATTEMPTS - 1) {
+        await this.#preserveUnsaved(held);
+        held = kv.get<StoredUnsavedHold>(UNSAVED_HOLD_KEY);
+        kept = held === undefined;
+      }
+      failure = held && (held.worldError ?? held.driveError ?? "The save did not complete.");
+    } else if (background?.save) {
+      failure = await this.#retryUnsavedWorld(background.save, AGENT_STOP_SAVE_TIMEOUT_MS, true).catch(errorText);
+    }
+    // The next turn replaced the container while this saved: the notice, and this call, belong to the old one.
+    if (kv.get<StopNotice>(STOP_NOTICE_KEY)?.at !== notice.at) return "exit";
+    const seenAt = Date.now();
+    if (open || unsaved || background?.save) {
+      const outcome = failure !== undefined ? "failed" : kept ? "kept in a disk copy" : "saved";
+      if (notice.outcome !== outcome) {
+        this.#logStopNotice("sandbox_stop_notice_saved", notice, {
+          ...holds,
+          outcome,
+          saveSeconds: seconds(startedAt, seenAt),
+          secondsSinceNotice: seconds(notice.at, seenAt),
+          ...(failure ? { message: failure.slice(0, 300) } : {}),
+        });
+      }
+      Object.assign(notice, { outcome, saves: notice.saves + (outcome === "saved" ? 1 : 0) });
+    }
+    kv.put(STOP_NOTICE_KEY, { ...notice, seenAt } satisfies StopNotice);
+    if (
+      this.#sessionLive() ||
+      this.#inflight > 0 ||
+      this.#releasing.current ||
+      this.#agentStop.current ||
+      this.#booting.current ||
+      this.#stopping.current ||
+      kv.get(ADOPTING_KEY) !== undefined ||
+      kv.get(UNSAVED_HOLD_KEY) !== undefined ||
+      kv.get(BACKGROUND_HOLD_KEY) !== undefined
+    ) {
+      return "stay";
+    }
+    await this.#stopping.hold((async () => {
+      if (kv.get(RELEASE_DUE_KEY) !== undefined) await this.#snapshotReleased().catch(() => undefined);
+      this.#clearPendingRelease();
+      await this.#stopContainer("released");
+      if (!this.ctx.container?.running) this.#clearPendingStop();
+    })());
+    return this.ctx.container?.running ? "stay" : "exit";
+  }
+
+  #logStopNotice(event: string, notice: StopNotice, fields: Record<string, unknown>): void {
+    console.log(
+      JSON.stringify({
+        level: "info",
+        event,
+        sandbox: this.ctx.id.toString().slice(0, 12),
+        ...(this.ctx.id.name ? { name: this.ctx.id.name.slice(0, 16) } : {}),
+        noticeAt: notice.at,
+        ...fields,
+      }),
+    );
   }
 
   #cancelStaleAdoptingHold(): void {

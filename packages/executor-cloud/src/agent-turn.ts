@@ -1,5 +1,6 @@
 import { messageForSyncedHistory } from "@stella/contracts/inline-views";
-import type { CloudTurnAttemptPaths } from "@stella/contracts/cloud-turn-attempt";
+import { existsSync } from "node:fs";
+import { CLOUD_CONTAINER_STOPPING_FILE, type CloudTurnAttemptPaths } from "@stella/contracts/cloud-turn-attempt";
 import { claudeStreamTracer, claudeTaskStepIngester } from "@stella/runtime/kernel/integrations/claude-code-native-tools.js";
 import {
   readFile,
@@ -206,6 +207,13 @@ const workspaceAutosave = (
       ),
     ),
   );
+
+const CONTAINER_STOPPING_POLL_MS = 500;
+
+/** Ends once this container's machine was told to stop. */
+const containerStopping: Effect.Effect<void> = Effect.gen(function* () {
+  while (!existsSync(CLOUD_CONTAINER_STOPPING_FILE)) yield* Effect.sleep(CONTAINER_STOPPING_POLL_MS);
+});
 
 export const runAgentTurn = (
   attempt: CloudTurnAttemptPaths,
@@ -670,6 +678,17 @@ export const runAgentTurn = (
         markTurnStep("reportsRefused");
         cancellation.abort(new Error("Stella lost contact with this agent while it worked, so its run ended early. What it did is in its history: send it a message to carry on."));
       });
+      // The same when the container was told to stop: whatever the agent does next may be cut off half-way and lost.
+      yield* Effect.forkScoped(
+        containerStopping.pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              markTurnStep("containerStopping");
+              cancellation.abort(new Error("The cloud machine this agent worked on was shut down, so its run ended early. What it did is in its history: send it a message to carry on."));
+            }),
+          ),
+        ),
+      );
       const nativeOutcome = yield* Effect.promise(async () => {
         try {
           return {
