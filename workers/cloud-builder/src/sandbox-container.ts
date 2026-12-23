@@ -642,6 +642,8 @@ export class Sandbox extends DurableObject<Env> {
   readonly #stopping = new WorkSlot();
   // Killing what is left of an agent whose turn ended without saving; a new session waits for it (putSession).
   readonly #agentStop = new WorkSlot();
+  // A turn's release, which saves or holds what its agent left; the container is not replaced under it.
+  readonly #releasing = new WorkSlot();
   #files?: Files;
   #dependencies?: { world: string; backups: DirectoryBackup };
   #inflight = 0;
@@ -1460,11 +1462,14 @@ export class Sandbox extends DurableObject<Env> {
     await this.#stopping.drained();
     await this.#booting.drained();
     if (!this.#undersized(floor)) return;
+    await this.#releasing.drained();
+    if (!this.#undersized(floor)) return;
     const from = this.ctx.storage.kv.get<SandboxBoot>("boot")!.size;
     await this.#stopping.hold((async () => {
+      const unsaved = await this.#saveOpenTurn();
       await this.#snapshotReleased();
       this.#clearPendingRelease();
-      await this.#stopContainer("released");
+      if (!unsaved) await this.#stopContainer("released");
       if (this.ctx.container?.running) {
         throw new Error("The cloud workspace could not be moved to a larger machine yet. Try again shortly.");
       }
@@ -1496,9 +1501,36 @@ export class Sandbox extends DurableObject<Env> {
     return false;
   }
 
+  /**
+   * Saves the workspace of the last turn whose release has not come, before its container is replaced. Returns why it
+   * could not be saved; undefined when it is saved or this container holds no turn's files.
+   */
+  async #saveOpenTurn(): Promise<string | undefined> {
+    const worldName = this.ctx.storage.kv.get<SandboxBoot>("boot")?.world;
+    let open: SandboxSessionConfig | undefined;
+    for (const [, session] of this.ctx.storage.kv.list<SandboxSessionConfig>({ prefix: SESSION_PREFIX })) {
+      if (session.saveTarget && (session.generation ?? 0) >= (open?.generation ?? 0)) open = session;
+    }
+    if (!open?.saveTarget || !worldName || this.#materializedWorld !== worldName) return undefined;
+    const error = await this.#retryUnsavedWorld({ ...open.saveTarget, worldName }, AGENT_STOP_SAVE_TIMEOUT_MS).catch(errorText);
+    console.log(
+      JSON.stringify({
+        level: error ? "error" : "info",
+        event: "sandbox_open_turn_saved",
+        sandbox: this.ctx.id.toString().slice(0, 12),
+        turnId: open.saveTarget.turnId,
+        saved: !error,
+        ...(error ? { message: error.slice(0, 300) } : {}),
+      }),
+    );
+    return error;
+  }
+
   async #recycleSupersededCode(): Promise<void> {
     await this.#stopping.drained();
     await this.#booting.drained();
+    // The workspace an ended turn left is saved (or held) first; its release drops the turn's session when it is done.
+    if (this.#runsSupersededCode()) await this.#releasing.drained();
     const kv = this.ctx.storage.kv;
     if (
       !this.#runsSupersededCode() ||
@@ -1875,13 +1907,19 @@ export class Sandbox extends DurableObject<Env> {
 
   async release(options: SandboxReleaseOptions = {}): Promise<void> {
     const kv = this.ctx.storage.kv;
-    let generation = 0;
-    if (options.sessionId !== undefined) {
-      const key = `${SESSION_PREFIX}${options.sessionId}`;
-      generation = kv.get<SandboxSessionConfig>(key)?.generation ?? 0;
-      kv.delete(key);
+    const sessionKey = options.sessionId === undefined ? undefined : `${SESSION_PREFIX}${options.sessionId}`;
+    const generation = (sessionKey && kv.get<SandboxSessionConfig>(sessionKey)?.generation) || 0;
+    let stopNow = false;
+    await this.#releasing.hold(
+      this.#noteUnsavedRelease(options, generation).then((stop) => {
+        stopNow = stop;
+      }),
+    );
+    // Only now: while a session is recorded, its container is not recycled for new code. This also drops earlier
+    // turns whose release never came: their files were in this turn's workspace.
+    for (const [key, session] of [...kv.list<SandboxSessionConfig>({ prefix: SESSION_PREFIX })]) {
+      if ((key === sessionKey || (sessionKey && session.saveTarget)) && (session.generation ?? 0) <= generation) kv.delete(key);
     }
-    const stopNow = await this.#noteUnsavedRelease(options, generation);
     if (options.sessionId !== undefined && this.#newerSession(generation)) return;
     const meter = kv.get<ContainerMeter>(METER_KEY);
     if (meter?.saveUntil !== undefined && options.saved && !options.unsaved) {
@@ -2044,6 +2082,21 @@ export class Sandbox extends DurableObject<Env> {
         return !saved.stopped;
       }
       const { worldError: _asked, driveError: _askedDrive, ...base } = unsaved;
+      const meter = kv.get<ContainerMeter>(METER_KEY);
+      if (
+        saved.worldError &&
+        meter &&
+        options.agentStartedAt !== undefined &&
+        meter.startedAt > options.agentStartedAt &&
+        this.#materializedWorld !== unsaved.worldName
+      ) {
+        // This container started after the agent did and never held its workspace: there is nothing here to save again.
+        const gone: StoredUnsavedHold = { ...unsaved, since: now, until: now, checkAt: now, attempts: 0, generation };
+        this.#logUnsaved("warn", "agent_gone_before_save", gone, { startedAt: options.agentStartedAt, replaced: true });
+        await this.#tellUnsaved(gone, "unsure", options.agentStartedAt).catch(() => false);
+        await releaseSlot(unsaved);
+        return !saved.stopped;
+      }
       const failed: SandboxUnsavedHold = {
         ...base,
         ...(saved.worldError ? { worldError: saved.worldError } : {}),
@@ -3693,8 +3746,12 @@ export class Sandbox extends DurableObject<Env> {
     ) ?? null;
   }
 
+  // Recovery drops a stopped turn's session before it has saved the workspace. That record is what keeps the container
+  // from being recycled, so the turn's release drops it, once the workspace is saved or held.
   async deleteSession(id: string): Promise<void> {
-    this.ctx.storage.kv.delete(`${SESSION_PREFIX}${id}`);
+    const key = `${SESSION_PREFIX}${id}`;
+    if (this.ctx.container?.running && this.ctx.storage.kv.get<SandboxSessionConfig>(key)?.saveTarget) return;
+    this.ctx.storage.kv.delete(key);
   }
 
   async exec(
