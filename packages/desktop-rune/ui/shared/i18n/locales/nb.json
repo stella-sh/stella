@@ -3575,7 +3575,7 @@
       },
       "deleteData": {
         "action": "Slett",
-        "description": "Sletter samtalene, minnet, innstillingene, genererte medier og alle filer i Stella Drive.",
+        "description": "Sletter alle samtaler, minne og lagrede Stella-innstillinger.",
         "label": "Slett data",
         "working": "Sletter…"
       },
@@ -3584,7 +3584,7 @@
         "deleteAccountDescription": "Du blir logget ut på alle enheter, og kontoen din deaktiveres med en gang. Etter 7 dager slettes kontoen og skydataene permanent. Logg inn igjen før det for å avbryte.",
         "deleteAccountTitle": "Slette Stella-kontoen din?",
         "deleteDataButton": "Slett data",
-        "deleteDataDescription": "Dette sletter samtalene, minnet, innstillingene, tidsplanene, appene og visningene, publiserte sider, lagrede private verdier, AI-kontoer, genererte medier og alle filer i Stella Drive fra kontoen din, samt den lokale Stella-tilstanden. Synkroniserte Drive-filer fjernes også fra de andre datamaskinene dine. Minnet blir værende der, og filer som ikke er synkronisert ennå, lastes opp igjen. Dette kan ikke angres.",
+        "deleteDataDescription": "Dette sletter samtalene, minnet, innstillingene og den lokale Stella-tilstanden din. Dette kan ikke angres.",
         "deleteDataTitle": "Slette Stella-dataene dine?",
         "working": "Sletter…"
       },

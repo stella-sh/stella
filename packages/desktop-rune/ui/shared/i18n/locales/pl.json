@@ -3617,7 +3617,7 @@
       },
       "deleteData": {
         "action": "Usuń",
-        "description": "Usuwa Twoje rozmowy, pamięć, ustawienia, wygenerowane multimedia i wszystkie pliki w Stella Drive.",
+        "description": "Usuwa wszystkie rozmowy, pamięć i zapisane ustawienia Stelli.",
         "label": "Usuń dane",
         "working": "Usuwanie…"
       },
@@ -3626,7 +3626,7 @@
         "deleteAccountDescription": "Zostaniesz wylogowany na wszystkich urządzeniach, a konto zostanie od razu wyłączone. Po 7 dniach konto i jego dane w chmurze zostaną trwale usunięte. Zaloguj się ponownie przed tym terminem, aby anulować.",
         "deleteAccountTitle": "Usunąć konto Stelli?",
         "deleteDataButton": "Usuń dane",
-        "deleteDataDescription": "To usuwa z Twojego konta rozmowy, pamięć, ustawienia, harmonogramy, aplikacje i widoki, opublikowane strony, zapisane wartości prywatne, konta AI, wygenerowane multimedia i wszystkie pliki w Stella Drive, a także lokalny stan Stelli. Zsynchronizowane pliki z Drive znikną też z Twoich pozostałych komputerów. Pamięć tam zostanie, a pliki jeszcze niezsynchronizowane zostaną ponownie przesłane. Tego nie można cofnąć.",
+        "deleteDataDescription": "To usuwa Twoje rozmowy, pamięć, ustawienia i lokalny stan Stelli. Tego nie można cofnąć.",
         "deleteDataTitle": "Usunąć dane Stelli?",
         "working": "Usuwanie…"
       },

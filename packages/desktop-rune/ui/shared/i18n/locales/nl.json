@@ -3575,7 +3575,7 @@
       },
       "deleteData": {
         "action": "Verwijderen",
-        "description": "Wist je gesprekken, geheugen, instellingen, gegenereerde media en alle bestanden in Stella Drive.",
+        "description": "Wist alle gesprekken, het geheugen en opgeslagen Stella-instellingen.",
         "label": "Gegevens verwijderen",
         "working": "Verwijderen…"
       },
@@ -3584,7 +3584,7 @@
         "deleteAccountDescription": "Je wordt op elk apparaat uitgelogd en je account wordt meteen uitgeschakeld. Na 7 dagen worden je account en de clouddata ervan definitief verwijderd. Log daarvoor opnieuw in om te annuleren.",
         "deleteAccountTitle": "Je Stella-account verwijderen?",
         "deleteDataButton": "Gegevens verwijderen",
-        "deleteDataDescription": "Dit wist je gesprekken, geheugen, instellingen, planningen, apps en weergaven, gepubliceerde pagina's, bewaarde privéwaarden, AI-accounts, gegenereerde media en alle bestanden in Stella Drive uit je account, plus de lokale Stella-status. Gesynchroniseerde Drive-bestanden verdwijnen ook van je andere computers. Het geheugen blijft daar staan, en bestanden die nog niet gesynchroniseerd zijn, worden opnieuw geüpload. Dit kan niet ongedaan worden gemaakt.",
+        "deleteDataDescription": "Dit wist je gesprekken, geheugen, instellingen en de lokale Stella-status. Dit kan niet ongedaan worden gemaakt.",
         "deleteDataTitle": "Je Stella-gegevens verwijderen?",
         "working": "Verwijderen…"
       },

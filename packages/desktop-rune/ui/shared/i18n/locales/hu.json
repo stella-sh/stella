@@ -3575,7 +3575,7 @@
       },
       "deleteData": {
         "action": "Törlés",
-        "description": "Törli a beszélgetéseidet, a memóriádat, a beállításaidat, a létrehozott médiatartalmakat és a Stella Drive összes fájlját.",
+        "description": "Törli az összes beszélgetést, a memóriát és a mentett Stella-beállításokat.",
         "label": "Adatok törlése",
         "working": "Törlés…"
       },
@@ -3584,7 +3584,7 @@
         "deleteAccountDescription": "Minden eszközön kijelentkeztetünk, és a fiókodat azonnal letiltjuk. 7 nap után a fiókod és a felhőben tárolt adatai véglegesen törlődnek. A visszavonáshoz jelentkezz be addig újra.",
         "deleteAccountTitle": "Törlöd a Stella-fiókodat?",
         "deleteDataButton": "Adatok törlése",
-        "deleteDataDescription": "Ez törli a fiókodból a beszélgetéseidet, a memóriádat, a beállításaidat, az ütemezéseidet, az appokat és nézeteket, a közzétett oldalakat, a mentett privát értékeket, az AI-fiókokat, a létrehozott médiatartalmakat és a Stella Drive összes fájlját, valamint a helyi Stella-állapotot. A szinkronizált Drive-fájlok a többi számítógépedről is törlődnek. A memória ott megmarad, a még nem szinkronizált fájlok pedig újra feltöltődnek. Ez nem vonható vissza.",
+        "deleteDataDescription": "Ez törli a beszélgetéseidet, a memóriádat, a beállításaidat és a helyi Stella-állapotot. Ez nem vonható vissza.",
         "deleteDataTitle": "Törlöd a Stella-adataidat?",
         "working": "Törlés…"
       },
