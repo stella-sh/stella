@@ -1737,8 +1737,8 @@ pub fn run_trial(ctx: &mut crate::Ctx, candidate: &Path, show: bool, timeout: f6
         args.push("--backend".into());
         args.push(b.clone());
     }
-    let links: Vec<String> = ctx.links.drain(..).collect();
-    args.extend(links.iter().cloned());
+    // A copy: should the trial fail, this launcher's own start still has them.
+    args.extend(ctx.links.iter().cloned());
     let job = match create_job(false) {
         Ok(j) => j,
         Err(e) => return TrialEnd::Failed(format!("no job: {e}"), None),
@@ -1767,7 +1767,6 @@ pub fn run_trial(ctx: &mut crate::Ctx, candidate: &Path, show: bool, timeout: f6
     let p = match create_process(candidate, &args, cwd.as_deref(), env.as_deref(), &inherit, None, CREATE_SUSPENDED, show) {
         Ok(p) => p,
         Err(e) => {
-            ctx.links.extend(links);
             return TrialEnd::Failed(format!("could not start: {e}"), None);
         }
     };
@@ -1804,7 +1803,7 @@ pub fn run_trial(ctx: &mut crate::Ctx, candidate: &Path, show: bool, timeout: f6
                     return TrialEnd::Promoted;
                 }
                 if let Some(l) = line.strip_prefix("link ") {
-                    if crate::cli::is_stella_link(l) {
+                    if crate::cli::is_stella_link(l) && !ctx.links.iter().any(|x| x == l) {
                         ctx.links.push(l.to_string());
                     }
                 }

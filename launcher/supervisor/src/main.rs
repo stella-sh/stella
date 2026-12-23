@@ -1038,6 +1038,9 @@ fn recovery_window(ctx: &mut Ctx, why: &str, out: &Outcome) -> i32 {
 
 fn main() {
     let mut args: Vec<String> = std::env::args().collect();
+    // Before the first log line.
+    #[cfg(unix)]
+    platform::wipe_link_args();
     let dropped = cli::only_the_link(&mut args);
     if args.len() == 2 && args[1] == "--version" {
         println!("{}", config::get().version);
@@ -1134,7 +1137,7 @@ fn main() {
             if ctx.opts.self_test || platform::quit_requested() {
                 break code;
             }
-            let Some((token, link)) = reopen::open_again() else { break code };
+            let Some(token) = reopen::open_again() else { break code };
             log!("launcher: Stella was opened again while it was quitting; starting it");
             #[cfg(target_os = "linux")]
             if !token.is_empty() {
@@ -1142,7 +1145,6 @@ fn main() {
             }
             #[cfg(not(target_os = "linux"))]
             let _ = token;
-            ctx.links = link.into_iter().collect();
         };
         log!("launcher: exit {code}");
         std::process::exit(code);

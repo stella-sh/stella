@@ -105,6 +105,8 @@ pub fn parse(args: &[String]) -> Options {
             if is_stella_link(&v) {
                 o.links.push(v);
             }
+            #[cfg(unix)]
+            crate::platform::blank_env(&name);
             std::env::remove_var(&name);
         }
     }
@@ -182,6 +184,8 @@ pub fn parse(args: &[String]) -> Options {
                 log!("launcher: ignoring a stella: argument that isn't a link")
             }
             _ if a.starts_with("-psn_") => {}
+            // After a link it may be the rest of one, cut at a space.
+            _ if !o.links.is_empty() => log!("launcher: ignoring an argument after a stella:// link"),
             _ => log!("launcher: ignoring argument {a}"),
         }
         i += 1;

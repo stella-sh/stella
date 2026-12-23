@@ -9,7 +9,7 @@ use crate::{log, Ctx};
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -418,6 +418,12 @@ fn promote_known_good(ctx: &Ctx, expected: &Slots, live: u64) -> Result<Option<S
     Ok(marked)
 }
 
+/// Whether this version of Stella reads the link in {"op":"focus","url":…}: every release from 64 on does. A computer
+/// can still be on a version of its own made from an older one, which takes links from its arguments only.
+fn takes_links_by_channel(dir: &Path) -> bool {
+    crate::util::read_string(&dir.join("packages/desktop-rune/main/launcher-client.ts")).is_some_and(|t| t.contains("message.url"))
+}
+
 pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome {
     ctx.gen += 1;
     let gen = ctx.gen;
@@ -437,13 +443,17 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
     #[cfg(windows)]
     let channel_name = platform::channel_name(&run, me, gen);
     let env = environment(ctx, launch, gen, &status_file, &channel_name);
-    let mut args = vec![];
-    if let Some(link) = ctx.links.first().cloned() {
-        args.push(link);
-        ctx.links.remove(0);
-        log!("supervisor: a stella:// link goes with this start");
+    // Links go over the channel once Stella is ready, so a start that fails doesn't lose them.
+    if !ctx.links.is_empty() {
+        log!("supervisor: {} stella:// link{} for this start once it is ready", ctx.links.len(), if ctx.links.len() == 1 { " waits" } else { "s wait" });
+        crate::reopen::queue(std::mem::take(&mut ctx.links));
     }
-    let spec = SpawnSpec { program: launch.engine.clone(), args, env, cwd: launch.dir.clone(), channel_name: channel_name.clone() };
+    // It stays in line as well until this start is ready, for the version started next should this one fail.
+    let mut old_way = crate::reopen::first().filter(|_| !takes_links_by_channel(&launch.dir));
+    if old_way.is_some() {
+        log!("supervisor: {} is too old to take a link over the channel; it goes with the start", short(&launch.commit));
+    }
+    let spec = SpawnSpec { program: launch.engine.clone(), args: old_way.iter().cloned().collect(), env, cwd: launch.dir.clone(), channel_name: channel_name.clone() };
     let mut out = Outcome { kind: Kind::Failed, reason: String::new(), detail: String::new(), termination: String::new(), phase: "spawned".into(), ready: false, stable: false, since_ready: 0.0, output: vec![], shutdown: false };
     // The setup counts: what this start runs, and (unless the first install is still going) its start stage.
     let published = ctx.opts.source.is_none() && ctx.opts.backend.is_none() && launch.rel != "app";
@@ -755,6 +765,9 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
         // Stella opened again: bring it forward (once it's ready), with links when they're due.
         platform::poll_reopen();
         let links_due = ready_at.is_some() && pending.is_none() && announced.is_none() && !quit_sent && !out.shutdown;
+        if let Some(link) = old_way.take_if(|_| links_due) {
+            crate::reopen::delivered(&link);
+        }
         if let Some((token, link)) = crate::reopen::take(links_due) {
             let sent = writers.send(None, &crate::reopen::focus_message(&token, link.as_deref()));
             match link {

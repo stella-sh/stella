@@ -139,6 +139,7 @@ pub fn hand_over_if_updated(ctx: &mut Ctx, show: bool) {
     log!("update: {version} is on trial; it becomes the installed launcher once Stella is ready under it");
     crate::updater::TRIAL_RUNNING.store(true, std::sync::atomic::Ordering::SeqCst);
     drop(stage);
+    ctx.links.extend(crate::reopen::drain());
     let end = crate::platform::run_trial(ctx, &candidate, show, timeout);
     crate::updater::TRIAL_RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
     match end {

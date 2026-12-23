@@ -33,6 +33,71 @@ pub fn is_link(p: &Path) -> bool {
     std::fs::symlink_metadata(p).map(|m| m.file_type().is_symlink()).unwrap_or(false)
 }
 pub fn hide_window(_c: &mut Command) {}
+
+#[cfg(target_os = "linux")]
+mod own_args {
+    use std::ffi::{c_char, c_int};
+    use std::sync::atomic::{AtomicI32, AtomicPtr, Ordering};
+    static ARGC: AtomicI32 = AtomicI32::new(0);
+    static ARGV: AtomicPtr<*mut c_char> = AtomicPtr::new(std::ptr::null_mut());
+    // glibc hands main's arguments to every initialiser; std keeps them to itself.
+    #[used]
+    #[link_section = ".init_array"]
+    static KEEP: extern "C" fn(c_int, *mut *mut c_char, *mut *mut c_char) = keep;
+    extern "C" fn keep(argc: c_int, argv: *mut *mut c_char, _env: *mut *mut c_char) {
+        ARGC.store(argc, Ordering::Relaxed);
+        ARGV.store(argv, Ordering::Relaxed);
+    }
+    pub fn get() -> (c_int, *mut *mut c_char) {
+        (ARGC.load(Ordering::Relaxed), ARGV.load(Ordering::Relaxed))
+    }
+}
+#[cfg(target_os = "macos")]
+mod own_args {
+    use std::ffi::{c_char, c_int};
+    extern "C" {
+        fn _NSGetArgc() -> *mut c_int;
+        fn _NSGetArgv() -> *mut *mut *mut c_char;
+    }
+    pub fn get() -> (c_int, *mut *mut c_char) {
+        unsafe { (*_NSGetArgc(), *_NSGetArgv()) }
+    }
+}
+
+/// Blanks a variable's value where this process was given it; taking the variable out of the environment leaves it
+/// there.
+pub fn blank_env(name: &str) {
+    let Ok(name) = std::ffi::CString::new(name) else { return };
+    unsafe {
+        let value = libc::getenv(name.as_ptr());
+        if !value.is_null() {
+            std::ptr::write_bytes(value, 0, libc::strlen(value));
+        }
+    }
+}
+
+/// Blanks the stella: arguments in this process's own command line, as the C launcher did. What follows a link that
+/// comes first may be the rest of it, cut at a space, so it goes too. Read the arguments first.
+pub fn wipe_link_args() {
+    let (argc, argv) = own_args::get();
+    if argv.is_null() {
+        return;
+    }
+    let mut first = false;
+    for i in 1..argc.max(1) as usize {
+        unsafe {
+            let arg = *argv.add(i);
+            if arg.is_null() {
+                break;
+            }
+            let link = libc::strncasecmp(arg.add(libc::strspn(arg, c" \t\r\n".as_ptr())), c"stella:".as_ptr(), 7) == 0;
+            first |= link && i == 1;
+            if link || first {
+                std::ptr::write_bytes(arg, 0, libc::strlen(arg));
+            }
+        }
+    }
+}
 pub fn private_file_ok(p: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(p).map(|m| m.permissions().mode() & 0o077 == 0).unwrap_or(false)

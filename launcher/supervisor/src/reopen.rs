@@ -103,18 +103,30 @@ pub fn leaving() {
 }
 
 /// Stella is gone and this launcher is about to exit: whether it was opened again meanwhile (the activation token,
-/// maybe empty, and the first link; any others go to it once it's ready). From a None on, asks are refused.
-pub fn open_again() -> Option<(String, Option<String>)> {
+/// maybe empty; links stay in line for it). From a None on, asks are refused.
+pub fn open_again() -> Option<String> {
     let mut s = state();
     match s.again.take() {
         Some(token) => {
             s.quitting = false;
-            let link = s.links.pop_front();
-            Some((token, link))
+            Some(token)
         }
         None => {
             s.closed = true;
             None
+        }
+    }
+}
+
+/// Links for Stella, sent over its channel when they're due.
+pub fn queue(links: Vec<String>) {
+    add(&mut state(), links);
+}
+
+fn add(s: &mut State, links: Vec<String>) {
+    for l in links {
+        if s.links.len() < LINK_LIMIT {
+            s.links.push_back(l);
         }
     }
 }
@@ -131,11 +143,7 @@ pub fn ask(focus: bool, token: Option<String>, links: Vec<String>) -> bool {
     let focus = focus || s.quitting && !links.is_empty();
     if !links.is_empty() {
         log!("ui: Stella was opened again with {} stella:// link{}", links.len(), if links.len() == 1 { "" } else { "s" });
-        for l in links {
-            if s.links.len() < LINK_LIMIT {
-                s.links.push_back(l);
-            }
-        }
+        add(&mut s, links);
     }
     crate::quiet::set(None);
     let token = token.filter(|t| valid_token(t));
@@ -169,6 +177,24 @@ pub fn take(links_due: bool) -> Option<(String, Option<String>)> {
     s.sent.retain(|(at, ..)| *at >= now - LATE_SECONDS);
     s.sent.push_back((now, token.clone(), link.clone()));
     Some((token, link))
+}
+
+/// Every link still waiting, for the launcher that takes over.
+pub fn drain() -> Vec<String> {
+    state().links.drain(..).collect()
+}
+
+/// The link next in line, left there.
+pub fn first() -> Option<String> {
+    state().links.front().cloned()
+}
+
+/// This link got there another way.
+pub fn delivered(link: &str) {
+    let mut s = state();
+    if s.links.front().is_some_and(|l| l == link) {
+        s.links.pop_front();
+    }
 }
 
 /// A link that couldn't be sent waits for the next try.
