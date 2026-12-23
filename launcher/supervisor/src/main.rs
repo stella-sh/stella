@@ -1064,6 +1064,9 @@ fn main() {
     }
     let (trial, adopted_lock) = platform::trial_adopt(&paths, &opts);
     let mut lock = platform::InstanceLock::acquire(&paths.lock_file(), adopted_lock);
+    if trial.is_none() && !opts.self_test && platform::being_uninstalled(&paths) {
+        lock = None;
+    }
     if lock.is_none() {
         log!("launcher: another launcher owns {}; exiting", paths.root.display());
         if opts.self_test {
@@ -1071,11 +1074,6 @@ fn main() {
         }
         lock = platform::ask_running_launcher(&paths, &opts.links);
         if lock.is_none() {
-            return;
-        }
-        // It was removed while this launch waited.
-        if paths.uninstalled_file().exists() {
-            log!("launcher: Stella has been uninstalled; exiting");
             return;
         }
         log!("launcher: the other launcher has exited; starting Stella");
@@ -1130,8 +1128,8 @@ fn main() {
                 setup::end(setup::Stage::Install, Some("abandoned"), None);
             }
             setup::flush();
-            // Opened again while it quit. Not after a signal or the end of the session (ask refused it, and that launch starts
-            // Stella itself) or for an uninstall.
+            // Opened again while it quit. Not after a signal or the end of the session: ask refused it, and that launch starts
+            // Stella itself.
             platform::poll_reopen();
             if ctx.opts.self_test || platform::quit_requested() {
                 break code;

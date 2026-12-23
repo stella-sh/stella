@@ -441,8 +441,8 @@ pub fn install_signal_handlers() {
         libc::signal(libc::SIGPIPE, libc::SIG_IGN);
     }
 }
-/// Only Windows' uninstall closes a running Stella.
-pub fn uninstalling() -> bool {
+/// Only Windows has an uninstall of its own.
+pub fn being_uninstalled(_paths: &crate::paths::Paths) -> bool {
     false
 }
 pub fn quit_requested() -> bool {

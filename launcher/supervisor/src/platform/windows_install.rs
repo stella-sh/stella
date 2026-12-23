@@ -36,6 +36,11 @@ fn the_install(paths: &Paths) -> Option<PathBuf> {
     (!paths.isolated && crate::config::get().version > 0 && same(&paths.root, &local.join("Stella")) && same(&installed_launcher(paths), &installed)).then_some(installed)
 }
 
+/// This process runs the installed Stella.exe, not a downloaded one.
+pub fn is_installed_copy(paths: &Paths) -> bool {
+    same(&own_exe(), &installed_launcher(paths))
+}
+
 /// Once Stella is ready, behind it: puts in place what is missing. Never fails a start.
 pub fn settle(paths: &Paths) {
     let Some(installed) = the_install(paths) else { return };
@@ -362,7 +367,7 @@ pub fn uninstall(paths: &Paths) -> i32 {
     }
     log!("uninstall: started");
     let paths = paths.clone();
-    window::run_with(move || {
+    window::run_uninstall(move || {
         unsafe { CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) };
         let ui = crate::ui::Ui::new();
         // The end of a session is what every launcher answers by asking Stella to quit and waiting until it has. This
@@ -373,7 +378,7 @@ pub fn uninstall(paths: &Paths) -> i32 {
             ui.progress("Closing Stella…", 0.0, 0.05);
             let w = find_launcher_window(&paths.root);
             if !w.is_null() && w != told {
-                unsafe { PostMessageW(w, WM_ENDSESSION, 1, super::UNINSTALL_ENDS_IT) };
+                unsafe { PostMessageW(w, WM_ENDSESSION, 1, 0) };
                 told = w;
             }
             util::sleep_ms(250);

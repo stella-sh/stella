@@ -740,9 +740,6 @@ mod imp {
             WM_QUERYENDSESSION => 1,
             WM_ENDSESSION => {
                 if wp != 0 {
-                    if lp == super::super::UNINSTALL_ENDS_IT {
-                        super::super::uninstall_quits();
-                    }
                     super::super::request_quit();
                     crate::util::sleep_ms(3000);
                 }
@@ -890,7 +887,7 @@ mod imp {
                 log!("ui: could not create the window (error {}); running without windows", GetLastError());
                 return w;
             }
-            let prop = wide(super::super::ROOT_PROPERTY);
+            let prop = wide(property());
             SetPropW(w, prop.as_ptr(), root_tag(&crate::paths::Paths::resolve().root) as HANDLE);
             let dpi = GetDpiForWindow(w).max(96);
             let mut rc = RECT { left: 0, top: 0, right: crate::ffi::LUI_WIDTH * dpi as i32 / 96, bottom: crate::ffi::LUI_HEIGHT * dpi as i32 / 96 };
@@ -921,9 +918,18 @@ mod imp {
         }
     }
 
-    /// No other launcher finds this one's window from here on (find_launcher_window).
+    static UNINSTALLS: AtomicBool = AtomicBool::new(false);
+    fn property() -> &'static str {
+        if UNINSTALLS.load(Ordering::SeqCst) { super::super::UNINSTALL_PROPERTY } else { super::super::ROOT_PROPERTY }
+    }
+    /// run_with for an uninstall: until forget(), launchers see that it is under way (being_uninstalled).
+    pub fn run_uninstall(worker: impl FnOnce() + Send + 'static) {
+        UNINSTALLS.store(true, Ordering::SeqCst);
+        run_with(worker);
+    }
+    /// No launcher finds this window from here on.
     pub fn forget() {
-        let prop = wide(super::super::ROOT_PROPERTY);
+        let prop = wide(property());
         unsafe { RemovePropW(HWND_.load(Ordering::SeqCst) as HWND, prop.as_ptr()) };
     }
 

@@ -1557,16 +1557,6 @@ pub fn launch_quiet() -> Option<String> {
 // ---- Quit requests (console control events; session end comes to the window) ----
 
 static QUIT: AtomicBool = AtomicBool::new(false);
-static UNINSTALLING: AtomicBool = AtomicBool::new(false);
-/// WM_ENDSESSION's lParam from an uninstall of this Stella; the system's own is 0 or flags.
-pub(crate) const UNINSTALL_ENDS_IT: isize = 0x5354_554e;
-pub(crate) fn uninstall_quits() {
-    UNINSTALLING.store(true, Ordering::SeqCst);
-}
-/// An uninstall is what asked for the quit.
-pub fn uninstalling() -> bool {
-    UNINSTALLING.load(Ordering::SeqCst)
-}
 /// The person is signing out or the computer shuts down.
 pub fn session_ending() -> bool {
     const SM_SHUTTINGDOWN: i32 = 0x2000;
@@ -1858,6 +1848,8 @@ pub fn run_trial(ctx: &mut crate::Ctx, candidate: &Path, show: bool, timeout: f6
 
 const WINDOW_CLASS: &str = "StellaLauncherWindow";
 const ROOT_PROPERTY: &str = "StellaLauncherRoot";
+/// The same on an uninstall's window, until it is done removing: no launcher to ask, and nothing starts meanwhile.
+const UNINSTALL_PROPERTY: &str = "StellaUninstallRoot";
 const OPEN_URL_COPYDATA: usize = 0x5354_4c4b;
 const WM_UI_ACTIVATE: u32 = windows_sys::Win32::UI::WindowsAndMessaging::WM_APP + 6;
 /// WM_UI_ACTIVATE's answers: the ask was taken; this launcher is exiting. One from before the answer returns 0.
@@ -1883,8 +1875,15 @@ pub(crate) fn root_tag(root: &Path) -> usize {
 }
 
 fn find_launcher_window(root: &Path) -> HWND {
+    find_window(root, ROOT_PROPERTY)
+}
+/// An uninstall of this root closes or removes Stella right now.
+pub fn being_uninstalled(paths: &crate::paths::Paths) -> bool {
+    !find_window(&paths.root, UNINSTALL_PROPERTY).is_null()
+}
+fn find_window(root: &Path, property: &str) -> HWND {
     let class = wide(WINDOW_CLASS);
-    let prop = wide(ROOT_PROPERTY);
+    let prop = wide(property);
     let tag = root_tag(root);
     let mut after: HWND = std::ptr::null_mut();
     loop {
@@ -1909,7 +1908,22 @@ pub fn ask_running_launcher(paths: &crate::paths::Paths, links: &[String]) -> Op
     let mut until = crate::util::monotonic() + 10.0;
     let mut asked = false;
     let mut ask_at = 0.0;
+    let mut waits = false;
     loop {
+        if being_uninstalled(paths) {
+            // The installed copy goes with it. Any other was downloaded to install Stella, and does so after that.
+            if install::is_installed_copy(paths) {
+                log!("launcher: Stella is being uninstalled; exiting");
+                return None;
+            }
+            if !std::mem::replace(&mut waits, true) {
+                log!("launcher: Stella is being uninstalled; installing it after that");
+            }
+            asked = false;
+            until = crate::util::monotonic() + 10.0;
+            crate::util::sleep_ms(100);
+            continue;
+        }
         let w = if asked || crate::util::monotonic() < ask_at { std::ptr::null_mut() } else { find_launcher_window(&paths.root) };
         if !w.is_null() {
             for l in links {
@@ -1941,7 +1955,15 @@ pub fn ask_running_launcher(paths: &crate::paths::Paths, links: &[String]) -> Op
             }
         }
         if let Some(lock) = InstanceLock::acquire(&paths.lock_file(), None) {
-            return (!session_ending()).then_some(lock);
+            if session_ending() {
+                log!("launcher: the session is ending; not starting Stella");
+                return None;
+            }
+            // An uninstall that began meanwhile gets the lock first.
+            if being_uninstalled(paths) {
+                continue;
+            }
+            return Some(lock);
         }
         if crate::util::monotonic() >= until {
             log!("launcher: {}", if asked { "asked the running launcher to show its window" } else { "the running launcher shows no window" });

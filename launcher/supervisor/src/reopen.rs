@@ -124,9 +124,8 @@ pub fn open_again() -> Option<(String, Option<String>)> {
 pub fn ask(focus: bool, token: Option<String>, links: Vec<String>) -> bool {
     let links: Vec<String> = links.into_iter().filter(|l| is_stella_link(l)).collect();
     let mut s = state();
-    // Told to quit by a signal, this launcher can't start anything again. An uninstall wants Stella gone: that ask is
-    // taken, and nothing comes of it.
-    if s.closed || crate::platform::quit_requested() && !crate::platform::uninstalling() {
+    // Told to quit by a signal, this launcher can't start anything again.
+    if s.closed || crate::platform::quit_requested() {
         return false;
     }
     let focus = focus || s.quitting && !links.is_empty();
