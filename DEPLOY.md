@@ -1259,7 +1259,10 @@ uploads, other architectures, CI or backend deployment.
    `env -u CLOUDFLARE_API_TOKEN wrangler r2 bucket domain list stella-files`).
    It is every default releases URL (launchers, workflows, scripts, website).
    Keep the bucket's `pub-a319aaada8144dc9be5a83625033769c.r2.dev` access on:
-   launchers built before 2026-11-27 and their installs still read it.
+   launchers built before 2026-11-27 and their installs still read it, and it is
+   where launchers and the app turn when a network cuts off `dl.stella.sh`
+   (`OTHER_RELEASES_URL` in `launcher/supervisor/src/config.rs`,
+   `release-fetch.ts` in the app).
    Two zone Cache Rules on `dl.stella.sh` make Cloudflare and browsers follow
    each upload's `Cache-Control` (the zone's 4-hour browser TTL otherwise
    overrides `no-cache`) and edge-cache the versioned prefixes (`runtimes/`,

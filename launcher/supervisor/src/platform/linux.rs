@@ -359,7 +359,7 @@ pub fn classical_update_check(version: i64, sums: &str, base: &str) -> Result<()
     }
     let b64 = base64::engine::general_purpose::STANDARD;
     let key = b64.decode(crate::config::get().linux_update_public_key.trim()).ok().filter(|k| k.len() == 32).ok_or("this launcher pins no update key; updates are refused")?;
-    let sig_text = std::process::Command::new("curl").args(["-fsSL", "--max-time", "60", &format!("{base}/SHA256SUMS.sig")]).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    let sig_text = crate::updater::fetch(&format!("{base}/SHA256SUMS.sig")).ok().map(|b| String::from_utf8_lossy(&b).trim().to_string());
     let sig = sig_text.and_then(|t| b64.decode(t.as_bytes()).ok()).filter(|s| s.len() == 64).ok_or("SHA256SUMS.sig is missing or malformed")?;
     let message = format!("stella-launcher-update\n{version}\n{sums}");
     if unsafe { crypto_ed25519_check(sig.as_ptr(), key.as_ptr(), message.as_ptr(), message.len()) } != 0 {
