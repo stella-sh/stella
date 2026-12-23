@@ -918,6 +918,12 @@ mod imp {
         }
     }
 
+    /// No other launcher finds this one's window from here on (find_launcher_window).
+    pub fn forget() {
+        let prop = wide(super::super::ROOT_PROPERTY);
+        unsafe { RemovePropW(HWND_.load(Ordering::SeqCst) as HWND, prop.as_ptr()) };
+    }
+
     // ---- The update hold ----
 
     struct Target {

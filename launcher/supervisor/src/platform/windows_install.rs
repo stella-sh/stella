@@ -341,8 +341,9 @@ fn list_in_settings(paths: &Paths, installed: &Path, version: u32) {
 // ---- Uninstall (Stella.exe --uninstall, from Settings) ----
 
 fn ask(text: &str, buttons: u32) -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDOK, IDYES, MB_SETFOREGROUND};
-    let r = unsafe { MessageBoxW(std::ptr::null_mut(), wide(text).as_ptr(), wide("Stella").as_ptr(), buttons | MB_SETFOREGROUND) };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDOK, IDYES, MB_SETFOREGROUND, MB_TOPMOST};
+    // Topmost: once Stella or the launcher's window is gone, Windows no longer lets this process take the foreground.
+    let r = unsafe { MessageBoxW(std::ptr::null_mut(), wide(text).as_ptr(), wide("Stella").as_ptr(), buttons | MB_SETFOREGROUND | MB_TOPMOST) };
     r == IDYES || r == IDOK
 }
 
@@ -354,8 +355,8 @@ pub fn uninstall(paths: &Paths) -> i32 {
         log!("uninstall: this isn't the installed Stella; nothing to do");
         return 1;
     };
-    let mut lock = InstanceLock::acquire(&paths.lock_file(), None);
-    let open = if lock.is_none() { "\n\nStella is open and will close first." } else { "" };
+    // Held only while removing: a question or message may stay open for hours, and Stella must start meanwhile.
+    let open = if InstanceLock::acquire(&paths.lock_file(), None).is_none() { "\n\nStella is open and will close first." } else { "" };
     if !ask(&format!("Uninstall Stella?\n\nYour chats, files and changes stay on this computer.{open}"), MB_YESNO | MB_ICONQUESTION) {
         return 1;
     }
@@ -367,6 +368,7 @@ pub fn uninstall(paths: &Paths) -> i32 {
         // The end of a session is what every launcher answers by asking Stella to quit and waiting until it has. This
         // never ends it by force: what it still writes (an update, a git step) is finished first.
         let (deadline, mut told) = (util::monotonic() + 300.0, std::ptr::null_mut());
+        let mut lock = InstanceLock::acquire(&paths.lock_file(), None);
         while lock.is_none() && util::monotonic() < deadline {
             ui.progress("Closing Stella…", 0.0, 0.05);
             let w = find_launcher_window(&paths.root);
@@ -377,16 +379,18 @@ pub fn uninstall(paths: &Paths) -> i32 {
             util::sleep_ms(250);
             lock = InstanceLock::acquire(&paths.lock_file(), None);
         }
-        if lock.is_none() {
-            log!("uninstall: Stella is still open; nothing was removed");
-            ui.hide();
-            ask("Stella is still open. Quit Stella, then uninstall it again.", MB_ICONERROR);
-            std::process::exit(1);
-        }
-        ui.progress("Removing Stella…", 0.05, 0.95);
-        let done = remove(&paths, &installed);
+        let done = lock.is_some() && {
+            ui.progress("Removing Stella…", 0.05, 0.95);
+            remove(&paths, &installed)
+        };
+        // Nothing is touched from here on. A Stella started or installed again now is on its own.
+        let removing = lock.take().is_some();
+        window::forget();
         ui.hide();
-        if done {
+        if !removing {
+            log!("uninstall: Stella is still open; nothing was removed");
+            ask("Stella is still open. Quit Stella, then uninstall it again.", MB_ICONERROR);
+        } else if done {
             // data_dir: chats, Drive and files; the root: their version of Stella; AppData: the sign-in and settings.
             let settings = known_folder(&FOLDERID_RoamingAppData).map(|p| format!(", {}", p.join("Stella").display())).unwrap_or_default();
             let kept = format!("Stella is uninstalled. Your chats, files, changes and sign-in are still in {}{settings} and {}; delete those folders to remove them too.", paths.data_dir().display(), paths.root.display());
@@ -394,7 +398,6 @@ pub fn uninstall(paths: &Paths) -> i32 {
         } else {
             ask("Some of Stella's files couldn't be removed. Restart your computer, then uninstall Stella again.", MB_ICONERROR);
         }
-        drop(lock);
         std::process::exit(if done { 0 } else { 1 });
     });
     0
