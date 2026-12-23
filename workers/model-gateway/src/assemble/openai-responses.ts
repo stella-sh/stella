@@ -15,13 +15,22 @@ const TERMINAL_EVENTS = new Set([
 ]);
 
 /**
+ * Errors inside a 200 stream that say the host wouldn't or couldn't answer, whatever was asked (access,
+ * limits, its own faults): another host may. A refusal of the content or a malformed request isn't one.
+ */
+const HOST_FAULT_CODES =
+  /^(?:permission_denied|user_blocked|insufficient_quota|rate_limit(?:ed|_exceeded)?|server_error|internal(?:_server)?_error|overloaded(?:_error)?|service_(?:unavailable|overloaded)|backend_unavailable|40[1238]|429|5\d\d)$/u;
+const hostFault = (error: Record<string, unknown> | null): { providerError?: true } =>
+  HOST_FAULT_CODES.test(String(error?.code ?? "")) ? { providerError: true } : {};
+
+/**
  * The failure a finished Responses result reports about itself, if any. A reply
  * cut short (`incomplete`) is still a reply; `failed`, `cancelled` or one that
  * never finished is not.
  */
 export const responsesResultFailure = (
   response: Record<string, unknown>,
-): { message: string; detail: unknown; final: true } | null => {
+): { message: string; detail: unknown; final: true; providerError?: true } | null => {
   const status = asString(response.status);
   if (status === undefined || status === "completed" || status === "incomplete") {
     return null;
@@ -33,6 +42,7 @@ export const responsesResultFailure = (
       `The model provider ended the response as ${status}.`,
     detail: error ?? { status },
     final: true,
+    ...hostFault(error),
   };
 };
 
@@ -75,6 +85,7 @@ export const createOpenAIResponsesAssembler = (): Assembler => {
           asString(detail?.message) ??
           "The model provider reported a streaming error.",
         detail: error,
+        ...hostFault(inner ?? detail),
       };
     }
     if (!terminal) {
