@@ -28,7 +28,7 @@ fn under(file: &str, dir: &Path) -> bool {
 
 /// The person's one Stella: root %LOCALAPPDATA%\Stella and Programs\Stella\Stella.exe, spelled out here rather than
 /// taken from default_root. A test root, a second install (STELLA_LAUNCHER_ROOT, STELLA_LAUNCHER_INSTALL_DIR), an
-/// unnumbered build and a product built on this launcher with a root or program name of its own (LYON) get None, so
+/// unnumbered build and a product built on this launcher with a root or program name of its own get None, so
 /// none of them ever touches Stella's shortcut, links or entry.
 fn the_install(paths: &Paths) -> Option<PathBuf> {
     let local = local_app_data();
