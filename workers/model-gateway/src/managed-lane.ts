@@ -254,7 +254,10 @@ const INJECTED_SILENT = -4;
 const INJECTED_REGION = -5;
 /** A 429 RESOURCE_EXHAUSTED, as Vertex answers once a per-minute quota is spent. */
 const INJECTED_QUOTA = -6;
+/** A 200 stream whose only event is the provider refusing our access, as OpenRouter passes Meta's block on. */
+const INJECTED_DENIED = -7;
 const INJECTED_KINDS: Record<string, number> = {
+  denied: INJECTED_DENIED,
   quota: INJECTED_QUOTA,
   hang: INJECTED_HANG,
   eof: INJECTED_EOF,
@@ -301,6 +304,12 @@ const providerErrorStatus = (detail: unknown): number | null => {
   const error = detail && typeof detail === "object" ? (detail as Record<string, unknown>).error : null;
   const code = error && typeof error === "object" ? Number((error as Record<string, unknown>).code) : NaN;
   return Number.isInteger(code) && code >= 400 && code <= 599 ? code : null;
+};
+
+const streamedAccessRefusal = (detail: unknown): boolean => {
+  const outer = detail && typeof detail === "object" ? (detail as Record<string, unknown>) : null;
+  const inner = outer?.error && typeof outer.error === "object" ? (outer.error as Record<string, unknown>) : outer;
+  return /^(?:permission_denied|user_blocked|401|403)$/u.test(String(inner?.code ?? ""));
 };
 
 const withNoServingHostMark = async (
@@ -2833,6 +2842,15 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         );
       }
       if (injected === INJECTED_SLOW) await waitUnlessAborted(INJECTED_SLOW_MS, signal);
+      if (injected === INJECTED_DENIED) {
+        const error = { code: "permission_denied", message: `Injected access refusal (${TEST_UPSTREAMS_HEADER}).` };
+        return new Response(
+          protocol === "openai-responses"
+            ? `event: response.failed\ndata: ${JSON.stringify({ type: "response.failed", response: { id: "gen-injected", status: "failed", error } })}\n\n`
+            : `data: ${JSON.stringify({ id: "gen-injected", object: "chat.completion.chunk", error, choices: [] })}\n\ndata: [DONE]\n\n`,
+          { status: 200, headers: { "content-type": "text/event-stream" } },
+        );
+      }
       if (injected === INJECTED_QUOTA) {
         return new Response(
           JSON.stringify([{ error: { code: 429, message: `Resource has been exhausted (e.g. check quota). Injected by ${TEST_UPSTREAMS_HEADER}.`, status: "RESOURCE_EXHAUSTED" } }]),
@@ -3142,7 +3160,6 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             if (!readmitted.has(other.candidate)) outrun.push(other.candidate);
           }
           if (lastRefusal) await lastRefusal.opening.response.body?.cancel().catch(() => undefined);
-          noteHostServed(claims.sub, entry.candidate);
           return { kind: "open", candidate: entry.candidate, response: opening.response, abort: entry.abort };
         }
         const following = pending.length > 0 ? upstreamLabel(pending[0]!) : "-";
@@ -3512,6 +3529,10 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           `[model-gateway] trace=${traceId} upstream=${upstreamLabel(served)} ${brokeMidReply ? "connection broke" : assemblyFailure.endedEarly ? "stream ended early" : "provider error"} mid-reply: ${assemblyFailure.message} detail=${JSON.stringify(assemblyFailure.detail ?? null).slice(0, 2_000)} next=${pending.length > 0 ? upstreamLabel(pending[0]!) : "-"}`,
         );
         attemptAbort?.abort("failed_mid_reply");
+        // An access refusal inside the stream pauses the host for this owner like a 403 would.
+        if (streamedAccessRefusal(assemblyFailure.detail)) {
+          noteHostRefusal(claims.sub, served, 403, assemblyFailure.message, deps.now());
+        }
         if (served.route.resolvedModel === route.resolvedModel) {
           ownModelFailure = {
             provider: failureProvider(served),
@@ -3549,6 +3570,8 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           { retryable: true, upstreamStatus: upstream.status },
         );
       }
+      // Only a whole reply clears a host's refusals: one can answer 200 and refuse inside the stream.
+      noteHostServed(claims.sub, served);
       break;
     }
 
