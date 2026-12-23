@@ -14,7 +14,7 @@
 #include "launcher_ui.h"
 
 /* Rust (src/platform/macos.rs) */
-extern void sup_mac_launched(void);
+extern int sup_mac_launched(void);
 extern void sup_mac_log(const char *line);
 
 static void sw_log(NSString *s) { sup_mac_log(s.UTF8String); }
@@ -562,10 +562,15 @@ int sw_init(Lui *ui) {
     return 1;
 }
 
-/* Runs AppKit on the main thread; the launcher's worker starts once it has finished launching. */
+/* Runs AppKit on the main thread; the launcher's worker starts once it has finished launching. Now and then macOS never
+ * says so (seen with the first start of a new copy) while its events arrive as ever: then the worker starts without it. */
+#define LAUNCH_SECONDS 3
 void sw_run(void) {
     if (g_display != 1) return;
     if (g_launched) sup_mac_launched();
+    else dispatch_after(dispatch_time(DISPATCH_TIME_NOW, LAUNCH_SECONDS * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        if (!g_launched && sup_mac_launched()) sw_log(@"launcher: macOS hasn't said that this start is complete; going on without it");
+    });
     [NSApp run];
 }
 
