@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { constants as fileConstants, promises as fs } from "node:fs";
 import path from "node:path";
 import type { CloudHomeImportOwnership } from "@stella/contracts/cloud-home-sync";
+import { isFromThisServer, keepForThisServer } from "./content-server.js";
 
 const OWNER_FILE = ".cloud-home-import-owner.json";
 const MAX_OWNER_FILE_BYTES = 1_024;
@@ -106,6 +107,7 @@ export const getLocalCloudHomeImportOwnership = async (
   }
   const marker = await readMarkerDigest(stellaDataDir);
   if (marker === "unclaimed" || marker === "corrupt") return marker;
+  if (!isFromThisServer(stellaDataDir, "skills")) return "unclaimed";
   return marker === digest ? "owned" : "other_owner";
 };
 
@@ -125,6 +127,11 @@ export const confirmLocalCloudHomeImportOwnership = async (
   if (!Number.isFinite(confirmedAt) || confirmedAt < 0) return false;
 
   const paths = await ownerPaths(stellaDataDir);
+  // Agreed to for the server used before: this answer replaces it.
+  if (!isFromThisServer(stellaDataDir, "skills")) {
+    await fs.rm(paths.marker, { force: true });
+    keepForThisServer(stellaDataDir, "skills");
+  }
   const noFollow =
     (fileConstants as typeof fileConstants & { O_NOFOLLOW?: number })
       .O_NOFOLLOW ?? 0;

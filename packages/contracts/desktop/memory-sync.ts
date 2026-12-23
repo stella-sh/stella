@@ -9,6 +9,8 @@ export type MemorySyncPhase =
 export type MemorySyncStatus = {
   phase: MemorySyncPhase;
   heldReason?: "wiped" | "other_account" | "local_choice";
+  /** Held because it may come from another server: `agree` lets it go to this account. */
+  otherServer?: true;
   waitingFiles?: number;
   lastSyncedAt: number | null;
   merging: number;

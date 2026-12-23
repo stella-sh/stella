@@ -15,6 +15,7 @@ import { localMemorySource } from "./local-memory-source";
 import { getLocalModelPreferences, type LocalModelPreferencesSnapshot } from "@stella/node-shared/preferences/local-preferences";
 import { localEngineSource, localModelOffer, selectionOf, watchLocalPreferences } from "./local-engine-source";
 import { onStellaRunner } from "./stella-runner";
+import { currentServer, serverOfOlderContent } from "../../main/services/content-server";
 import { joinHardReset } from "../../main/bootstrap/hard-reset-participants";
 import { localOwnerServerVault, type LocalOwnerLiveSocket, type LocalOwnerWatcher } from "../kernel/platform-vault";
 import { currentHostScope } from "../kernel/host-scope";
@@ -62,6 +63,10 @@ const storeOf = (): LocalOwnerStore => {
   const db = new Database(join(dataDir(), "owner.sqlite"), { create: true, strict: false });
   const root = stellaDataDir();
   store = new LocalOwnerStore({ db, domains: localOwnerDomains({ drive: driveOf(), memory: localMemorySource(root), engines: localEngineSource(root) }) });
+  // First of all, so an account's import never sees what was made on another server as unclaimed.
+  void store
+    .internal("imports.startOn", { server: currentServer(), before: serverOfOlderContent() })
+    .catch((error) => console.error("[local-owner] couldn't note the server this computer is on:", error));
   if (listening) {
     try {
       observePreferences(getLocalModelPreferences(root));

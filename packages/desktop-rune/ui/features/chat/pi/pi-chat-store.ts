@@ -490,13 +490,14 @@ desktopSendOutbox.setDeliver(async (entry) => {
   return holderOf(result);
 });
 
-export const importLocalPiChat = async (conversationId: string, fromConversationId: string): Promise<number> => {
+/** How many messages were copied; null when the chat belongs to another server and stays here. */
+export const importLocalPiChat = async (conversationId: string, fromConversationId: string): Promise<number | null> => {
   const chat = api();
   if (!chat) throw new Error(PI_RUNTIME_UNAVAILABLE);
   const result = (await chat.request({ op: "importLocal", conversationId, fromConversationId })) as
-    | { imported?: number }
+    | { imported?: number; kept?: true }
     | undefined;
-  return result?.imported ?? 0;
+  return result?.kept ? null : (result?.imported ?? 0);
 };
 
 export const seedPiChatWelcome = async (conversationId: string): Promise<boolean | null> => {

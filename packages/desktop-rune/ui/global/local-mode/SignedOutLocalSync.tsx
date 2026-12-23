@@ -64,9 +64,9 @@ export function SignedOutLocalSync({
       void importLocalPiChat(target, from)
         .then(async (imported) => {
           noteSignedOutMoveTo(target);
-          await createPrivateConversation();
+          if (imported !== null) await createPrivateConversation();
           clearLocalChatSync();
-          if (imported > 0) showToast({ title: t("global.localMode.synced"), variant: "success" });
+          if (imported) showToast({ title: t("global.localMode.synced"), variant: "success" });
         })
         .catch((error: unknown) => {
           console.warn("[local-mode] Copying the local chat to the account failed.", error);

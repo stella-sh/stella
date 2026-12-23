@@ -154,6 +154,11 @@ export function CloudSyncCard() {
             </text>
           ) : null}
         </col>
+        {memorySync?.otherServer ? (
+          <row {...s.settingsRowControl}>
+            <Button size="sm" onPress={() => void window.desktop?.memorySync.agree()}>{t("settings.account.cloudHome.actions.import")}</Button>
+          </row>
+        ) : null}
       </SettingsRow>
       <SettingsRow>
         <col {...s.settingsRowInfo}>

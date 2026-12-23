@@ -57,6 +57,7 @@ import {
   type SyncedPair,
 } from "./memory-sync-plan.js";
 import { t } from "../i18n-service.js";
+import { isFromThisServer, keepForThisServer } from "../content-server.js";
 
 const STATE_DIR = "memory-sync";
 const STATE_FILE = "state.json";
@@ -673,6 +674,21 @@ export class MemorySyncService {
     return this.status;
   }
 
+  /** The person lets Memory that may come from another server go to this account. */
+  async agree(): Promise<MemorySyncStatus> {
+    while (this.running) await this.running.catch(() => undefined);
+    if (!this.status.otherServer) return this.status;
+    await this.takeOver();
+    return await this.syncNow();
+  }
+
+  /** What another account synced starts over as this one's first import. */
+  private async takeOver(): Promise<void> {
+    const state = await this.loadState();
+    if (state.owner !== this.subject) await this.saveState({ ...state, owner: null, epoch: null });
+    keepForThisServer(this.options.stellaDataDir, "memory");
+  }
+
   private layoutCurrent = false;
   private layoutHeldLogged = false;
   private stopProbationWatch: (() => void) | null = null;
@@ -963,9 +979,16 @@ export class MemorySyncService {
       return;
     }
     this.passSubject = subject;
+    if (!isFromThisServer(this.options.stellaDataDir, "memory")) {
+      if ((await this.local.scan()).files.size > 0) {
+        this.publish({ phase: "held", heldReason: "other_account", otherServer: true });
+        return;
+      }
+      await this.takeOver();
+    }
     let state = await this.loadState();
     if (state.owner !== null && state.owner !== subject) {
-      this.publish({ phase: "held", heldReason: "other_account" });
+      this.publish({ phase: "held", heldReason: "other_account", otherServer: undefined });
       return;
     }
     this.passOrigin = { owner: subject, epoch: state.owner === subject ? state.epoch : null };
@@ -2498,6 +2521,7 @@ export class MemorySyncService {
   private publish(patch: Partial<MemorySyncStatus>): void {
     const next: MemorySyncStatus = { ...this.status, ...patch };
     if (next.phase !== "held") delete next.heldReason;
+    if (next.heldReason !== "other_account") delete next.otherServer;
     if (next.heldReason !== "local_choice") delete next.waitingFiles;
     if (next.phase !== "error") delete next.failure;
     if (next.refused.length === 0) delete next.refusedReasons;

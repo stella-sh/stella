@@ -57,6 +57,27 @@ const reserve = (ctx: OwnerCoreContext, subject: string, asOf: number): LocalImp
     return claimsOf(ctx.db);
   });
 
+const SERVER_ITEM = "server";
+const heldFor = (server: string) => `server:${server}`;
+
+/** What nobody claimed on the server this computer was on before is held for that server, and freed when it's back there. */
+const startOn = (ctx: OwnerCoreContext, server: string, before: string): void =>
+  inTransaction(ctx, () => {
+    const noted = ctx.db.one<{ subject: string }>("SELECT subject FROM local_owner_imports WHERE item = ?", SERVER_ITEM)?.subject;
+    if (noted === server) return;
+    if ((noted ?? before) !== server) {
+      reserve(ctx, heldFor(noted ?? before), Number.MAX_SAFE_INTEGER);
+      ctx.db.run("DELETE FROM local_owner_imports WHERE subject = ?", heldFor(server));
+    }
+    ctx.db.run(
+      `INSERT INTO local_owner_imports (item, subject, mark, updated_at) VALUES (?, ?, '', ?)
+       ON CONFLICT(item) DO UPDATE SET subject = excluded.subject, updated_at = excluded.updated_at`,
+      SERVER_ITEM,
+      server,
+      ctx.now,
+    );
+  });
+
 export const localImportsDomain: CoreDomain = {
   name: "localImports",
   migrations: [
@@ -83,6 +104,10 @@ export const localImportsDomain: CoreDomain = {
     },
   ],
   internal: {
+    "imports.startOn": (ctx, args): void => {
+      const input = args as Record<string, unknown>;
+      startOn(ctx, field(input.server, "server"), field(input.before, "before"));
+    },
     "imports.list": (ctx): LocalImportClaim[] => claimsOf(ctx.db),
     "imports.reserve": (ctx, args): LocalImportClaim[] =>
       reserve(ctx, field((args as Record<string, unknown>).subject, "subject"), Number.MAX_SAFE_INTEGER),
