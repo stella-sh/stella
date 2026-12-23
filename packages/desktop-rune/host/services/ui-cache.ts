@@ -1,6 +1,7 @@
 import path from "node:path";
 import { realpathSync, statSync } from "node:fs";
 import { buildFolder, currentBuild, discardFolder, pathOf, recordBuild, stampAll, stampOf } from "./source-stamps";
+import { SERVER_ENV } from "../vite-compat";
 import { uiBuildMode } from "./ui-mode";
 import { transpilerBinary, uiTranspiler } from "./ui-modules-oxc";
 
@@ -40,8 +41,8 @@ const bootFileOrigin = (spec: UiCacheSpec, root: string): { transpiler?: "bun" |
 };
 
 export function uiCacheKey(spec: UiCacheSpec, root = REPO_ROOT): string {
-  const env = Object.entries(process.env).filter(([k]) => k.startsWith("VITE_") || k === "STELLA_UI_BASE_URL").sort(([a], [b]) => (a < b ? -1 : 1));
-  return JSON.stringify({ v: 2, bun: `${Bun.version}+${Bun.revision}`, platform: process.platform, arch: process.arch, mode: uiBuildMode(), entry: fromRoot(spec.entry, root), tsconfig: fromRoot(spec.tsconfig, root), external: spec.external, modules: !!spec.modules, env, ...bootFileOrigin(spec, root) });
+  const env = Object.entries(process.env).filter(([k]) => (k.startsWith("VITE_") && !SERVER_ENV.includes(k)) || k === "STELLA_UI_BASE_URL").sort(([a], [b]) => (a < b ? -1 : 1));
+  return JSON.stringify({ v: 3, bun: `${Bun.version}+${Bun.revision}`, platform: process.platform, arch: process.arch, mode: uiBuildMode(), entry: fromRoot(spec.entry, root), tsconfig: fromRoot(spec.tsconfig, root), external: spec.external, modules: !!spec.modules, env, ...bootFileOrigin(spec, root) });
 }
 
 export async function validUiCache(dir: string = UI_CACHE_DIR): Promise<{ file: string; key: string } | null> {

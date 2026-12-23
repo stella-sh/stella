@@ -91,6 +91,11 @@ export function resolveSpecifier(spec: string, importer: string): string | undef
   return undefined;
 }
 
+/** What depends on the server Stella is on. The launcher names it at each start, so a built interface reads these as it
+ * starts (ui-env.ts publishServerEnv): a release's holds on Stella's cloud and on someone's own server alike. */
+export const SERVER_ENV = ["VITE_STELLA_BACKEND_URL", "VITE_STELLA_SELF_HOSTED", "VITE_STELLA_APPS_AUTH_HOST", "VITE_CANVAS_SHARE_BASE_URL"];
+export const SERVER_ENV_GLOBAL = "__stellaServerEnv";
+
 function viteEnv(): Record<string, unknown> {
   const mode = uiBuildMode();
   const env: Record<string, unknown> = { MODE: mode, DEV: mode === "development", PROD: mode === "production", SSR: false, BASE_URL: process.env.STELLA_UI_BASE_URL ?? "/" };
@@ -101,7 +106,8 @@ function viteEnv(): Record<string, unknown> {
 export function envExpression(): string {
   const literal = JSON.stringify(viteEnv());
   const global = process.env.STELLA_RUNE_ENV_GLOBAL;
-  return global ? `(globalThis.${global} ?? ${literal})` : `(${literal})`;
+  const own = `({...${literal},...globalThis.${SERVER_ENV_GLOBAL}})`;
+  return global ? `(globalThis.${global} ?? ${own})` : own;
 }
 
 function closeOf(src: string, open: number): number {

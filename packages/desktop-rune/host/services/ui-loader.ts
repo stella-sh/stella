@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import type { UiBuildReply, UiBuildRequest } from "./ui-build-child";
 import { evaluateInScope, mapBootBundle, type UiScope } from "./ui-scope";
 import { treeRoots, uiCacheKey, validUiCache } from "./ui-cache";
+import { publishServerEnv } from "./ui-env";
 import { requestSharedExeBuild } from "./shared-exe";
 import { holdBuild, invalidateBootVerifiedHead } from "./source-stamps";
 import { bootMark } from "./boot-trace";
@@ -466,6 +467,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       this.commit();
       if (loads === 0 && !bootBundle) this.warm();
       const booting = loads++ === 0;
+      publishServerEnv();
       if (!booting) invalidateBootVerifiedHead();
       const found = booting ? await bootBundle : null;
       stillCurrent(at);
