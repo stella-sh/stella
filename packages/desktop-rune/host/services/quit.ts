@@ -87,7 +87,7 @@ export function installQuitHandling() {
     const engineExit = app.hooks.exit;
     app.hooks.exit = (code) => {
       engineExit(code);
-      process.exit(code);
+      if (process.platform !== "win32") process.exit(code);
     };
     app.quit();
   };

@@ -161,6 +161,8 @@ export const launcherVault = {
   startupFaultWatchInstalled: false,
   startupFaultTimer: null as ReturnType<typeof setTimeout> | null,
   exiting: false,
+  /** Settles once the last message to the launcher is in its pipe. */
+  lastWrite: Promise.resolve() as Promise<void>,
   presentedWindowId: null as number | null,
   paintedAwaitingPresentation: new Map<number, () => void>(),
   relaunchRequested: false,

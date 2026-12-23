@@ -1,10 +1,10 @@
-import { app, dialog, globalShortcut } from "../../host/platform/index.ts";
+import { app, BrowserWindow, dialog, globalShortcut } from "../../host/platform/index.ts";
 import { writeFileSync } from "node:fs";
 import { getMainLogger } from "../observability/main-logger.js";
 import { t } from "../services/i18n-service.js";
 import { shutdownBootstrapRuntime } from "./resets.js";
 import { initializeBootstrapApplication } from "./runtime.js";
-import { isLauncherPresent, launcherExitCode, relaunchApp, reportFailed, reportLauncherStartupFailed, } from "../launcher-client.js";
+import { isLauncherPresent, isRelaunching, launcherExitCode, relaunchApp, reportFailed, reportLauncherStartupFailed, } from "../launcher-client.js";
 import { failBootstrapReady, markBootstrapReady } from "../../host/services/main-context.ts";
 const QUIT_PHASE_DEADLINE_MS = {
     "before-quit": 4_000,
@@ -150,6 +150,10 @@ export const registerBootstrapLifecycle = (context) => {
         }
         event.preventDefault();
         context.state.isQuitting = true;
+        if (process.platform === "win32" && !isRelaunching()) {
+            for (const window of BrowserWindow.getAllWindows())
+                window.hide();
+        }
         context.services.globalInputHook.dispose();
         void (async () => {
             const startedAt = Date.now();

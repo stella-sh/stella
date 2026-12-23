@@ -88,7 +88,7 @@ export const isLauncherPresent = (): boolean => (launcherVault.present ??= detec
 const send = (message: Record<string, unknown>): boolean => {
   const ch = launcherVault.channel;
   if (!ch || ch.destroyed) return false;
-  ch.write(`${JSON.stringify({ ...message, ...generation() })}\n`);
+  launcherVault.lastWrite = new Promise((resolve) => ch.write(`${JSON.stringify({ ...message, ...generation() })}\n`, () => resolve()));
   return true;
 };
 
