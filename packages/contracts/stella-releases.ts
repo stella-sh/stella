@@ -217,7 +217,7 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-23",
-    at: "2026-12-23T21:50:55.115Z",
+    at: "2026-12-23T21:53:02.272Z",
     release: 132,
     title: "Your chat history choice stays",
     summary: "If you turn off saving chats in the cloud before you sign in, it now stays off.",
