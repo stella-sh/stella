@@ -346,7 +346,7 @@ const OWN_KEY_NAMES: Record<NonNullable<MediaAccess["ownImageKey"]>["provider"],
 };
 
 const THREE_D_WITHOUT_MEDIA_TEXT = "3D assets: make them from scratch when you can, or use an existing one from online.";
-export const THREE_D_TEXT = `${THREE_D_WITHOUT_MEDIA_TEXT} AI generation costs the user money, so use it when they ask for it or nothing else will do.`;
+export const THREE_D_TEXT = `${THREE_D_WITHOUT_MEDIA_TEXT} AI generation uses more of the user's usage, so use it when they ask for it or nothing else will do.`;
 
 export const renderMediaAccess = (snapshot: ExecutionContextSnapshot): string | undefined => {
   const media = snapshot.media;
