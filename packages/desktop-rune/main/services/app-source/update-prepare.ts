@@ -1092,7 +1092,7 @@ export class UpdatePreparer {
     if (checked) {
       steps.enter("check");
       track("check");
-      gate = await checkMergedUpdate(cwd, to, scratch, this.log, { ...options, files: paths, keepBootBundles, warmUnits });
+      gate = await checkMergedUpdate(cwd, to, scratch, this.log, { ...options, files: paths, keepBootBundles, warmUnits, release: true });
       bundles = needsHostBuild && gate.ok;
       if (gate.ok && gate.bootBundles) bootBundles = gate.bootBundles;
     } else if (needsHostBuild) {

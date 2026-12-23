@@ -22,7 +22,7 @@ const reason = (
 
 Conflicting files:
 ${listing(plan.conflicts)}`
-    : `Git merges it without a single conflict, but the merged tree fails the check the app runs before it applies ${what} by itself: the host must build and Stella's runtime must start (its precompiled build compiles, its worker comes up with every extension, and a chat's agent harness opens; \`bun packages/runtime/headless/start-check.ts\` in the draft runs that part). Resolve what the merge got wrong, not just the symptom.
+    : `Git merges it without a single conflict, but the merged tree fails the check the app runs before it applies ${what} by itself: the host must build, Stella's runtime must start (its precompiled build compiles, its worker comes up with every extension, and a chat's agent harness opens; \`bun packages/runtime/headless/start-check.ts\` in the draft runs that part) and its interface must load and draw its first frame. Resolve what the merge got wrong, not just the symptom.
 
 Check output:
 \`\`\`

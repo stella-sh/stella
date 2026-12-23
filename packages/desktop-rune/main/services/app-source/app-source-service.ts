@@ -2104,6 +2104,7 @@ export class AppSourceService {
           to,
           this.options.updateScratchDir,
           this.options.log,
+          { release: source.kind === "upstream" },
         );
         this.mark("gate");
         if (!gate.ok) {
@@ -4594,6 +4595,8 @@ export class AppSourceService {
         upstreamShown = ready;
         if (ready && record?.to) this.versionReady = version;
         if (ready && record?.to) offeredPhase = "ready";
+        // Merges without a conflict, but doesn't build or start together with the person's changes: shown as what it is.
+        if (ready && record?.to && record.gate && !record.gate.ok) conflicts = { files: [], why: "unsure" };
       }
       if (ready && (target.ref === UPSTREAM_REF || installsItself(record))) this.autoVersion = version;
     }
