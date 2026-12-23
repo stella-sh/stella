@@ -120,7 +120,7 @@ struct Lui {
     int action_head, action_count;
     int dirty;
 
-    Wrap reason_wrap, title_wrap, text_wrap;
+    Wrap reason_wrap, title_wrap, text_wrap, note_wrap;
     Line *log_lines;
     int log_line_count;
     unsigned log_version;
@@ -686,6 +686,7 @@ void lui_free(Lui *ui) {
     free(ui->reason_wrap.tail);
     free(ui->title_wrap.tail);
     free(ui->text_wrap.tail);
+    free(ui->note_wrap.tail);
     free(ui->mark_body.ops);
     free(ui->mark_eye_left.ops);
     free(ui->mark_eye_right.ops);
@@ -1156,7 +1157,9 @@ static void paint_home(Lui *ui, const LuiPainter *p, float alpha, float dx, int 
             int show_recover = (start_failure && ui->can_repair) || ui->offer_recovery == 2;
             const char *label = ui->offer_recovery == 4 ? "Close" : !start_failure ? "Try again" : ui->can_repair ? "Repair" : undo_label(ui);
             LuiTextStyle ls = style(LUI_FONT_TEXT_500, 12);
-            float gap = 16, w1 = 0, w2, x;
+            float gap = 16, w1 = 0, w2, x, links = y + 88;
+            // Room under the buttons for what Stella's cloud means here.
+            if (ui->offer_recovery == 4) y -= 28, control.y -= 28, links = y + 134;
             status_line(ui, p, y, *ui->title ? ui->title : "Stella couldn\xE2\x80\x99t start", NULL, LUI_FONT_TEXT_600,
                         ui->pal.fg, pa);
             if (ui->offer_recovery >= 3) {
@@ -1164,13 +1167,18 @@ static void paint_home(Lui *ui, const LuiPainter *p, float alpha, float dx, int 
                 pill(ui, p, T_RETRY, half, PILL_GHOST, label, 13.5f, 1, pa, on, R_NONE, now);
                 half.x += 162;
                 pill(ui, p, T_RECOVER, half, PILL_GHOST, undo_label(ui), 13.5f, 1, pa, on, R_NONE, now);
+                if (ui->offer_recovery == 4) {
+                    LuiTextStyle ns = style(LUI_FONT_TEXT_400, 11.5f);
+                    wrap_clamped(ui, p, &ui->note_wrap, &ns, "Your chats and memory on this computer are used there too.", half.w, 3);
+                    draw_wrap(ui, p, &ui->note_wrap, &ns, half.x, half.y + half.h + 7, 15, ALIGN_CENTER, fade(ui->pal.muted, pa));
+                }
             } else
                 pill(ui, p, T_RETRY, control, PILL_PRIMARY, label, 13.5f, 1, pa, on, R_NONE, now);
             if (show_recover) w1 = measure(p, &ls, undo_label(ui), (int)strlen(undo_label(ui)));
             w2 = measure(p, &ls, "Details", 7);
             x = (WF - (w1 + (show_recover ? gap : 0) + w2)) / 2 + dx;
-            if (show_recover) link(ui, p, T_RECOVER, x + w1 / 2, y + 88, 18, undo_label(ui), pa, on, now, NULL);
-            link(ui, p, T_DETAILS, x + (show_recover ? w1 + gap : 0) + w2 / 2, y + 88, 18, "Details", pa, on, now, NULL);
+            if (show_recover) link(ui, p, T_RECOVER, x + w1 / 2, links, 18, undo_label(ui), pa, on, now, NULL);
+            link(ui, p, T_DETAILS, x + (show_recover ? w1 + gap : 0) + w2 / 2, links, 18, "Details", pa, on, now, NULL);
             break;
         }
         }
