@@ -83,6 +83,7 @@ import {
 } from "./request-util.js";
 import { assertAgentTypeAllowed, resolveManagedRoute } from "./resolve.js";
 import { sharedGatewayConfigStore } from "./shared-config.js";
+import { unreadableKind } from "./unreadable-input.js";
 
 export type VerifiedRelayContext = {
   auth: AuthenticatedCapability;
@@ -133,6 +134,30 @@ const callerCountryOf = (request: Request): string | undefined => {
   return typeof country === "string" && /^[A-Z0-9]{2}$/u.test(country) ? country : undefined;
 };
 
+const BAD_REQUEST_REASON_WAIT_MS = 1_000;
+/** Why a call was answered 400, as the error's own code (`previous_response_not_found`, …), for the timing line; never its text. */
+const badRequestReason = async (response: Response): Promise<string | undefined> => {
+  if (response.status !== 400 || !response.body) return undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const text = await Promise.race([
+      response.clone().text(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), BAD_REQUEST_REASON_WAIT_MS);
+      }),
+    ]);
+    if (text === null) return "unread";
+    const unreadable = unreadableKind(text);
+    if (unreadable) return `unreadable_${unreadable}`;
+    const error = (JSON.parse(text) as { error?: { code?: unknown; metadata?: { provider_error_code?: unknown } } } | null)?.error;
+    const code = error?.metadata?.provider_error_code ?? error?.code;
+    return typeof code === "string" && /^[a-z0-9_.-]{1,64}$/iu.test(code) ? code : "provider_400";
+  } catch {
+    return "provider_400";
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+};
 /** The data centre the caller connected to (an IATA code), as Cloudflare names it. */
 const callerColoOf = (request: Request): string | undefined => {
   const colo = (request as Request & { cf?: { colo?: unknown } }).cf?.colo;
@@ -451,6 +476,7 @@ const handleRelay = async (
   const callerColo = localOwner ? localOwner.callerColo : callerColoOf(request);
   let status: number | undefined;
   let refusal: { code: string; message?: string; quotaScope?: string } | undefined;
+  let reason: string | undefined;
   let lane = "unknown";
   let forwarded = false;
   let ledgerScope: "owner-relay-v2" | "capability" | undefined;
@@ -633,6 +659,7 @@ const handleRelay = async (
         }
       });
       status = response.status;
+      reason = await badRequestReason(response);
       return response;
     }
     if (auth.claims.credential) {
@@ -644,6 +671,7 @@ const handleRelay = async (
         auth,
       });
       status = response.status;
+      reason = await badRequestReason(response);
       return response;
     }
     const protocol = protocolFromRelayPath(new URL(request.url).pathname);
@@ -675,6 +703,7 @@ const handleRelay = async (
       ...(localOwner?.continuation ? { continuation: localOwner.continuation } : {}),
     });
     status = response.status;
+    reason = await badRequestReason(response);
     if (cancellationKey && localOwner?.cancellation) {
       const key = cancellationKey;
       cancellationKey = undefined;
@@ -720,6 +749,7 @@ const handleRelay = async (
         ledgerScope,
         status,
         ...refusal,
+        ...(reason ? { reason } : {}),
         ...turn,
         ...bodySize,
         ...timing.snapshot(),
