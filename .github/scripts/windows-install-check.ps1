@@ -122,6 +122,12 @@ function Open-Stella([string]$what, [switch]$Old) {
     if (-not $Old) { Start-Sleep 20 }
     return $from
 }
+# Opens a stella:// link. With nothing there to open it, Windows asks for an app and never comes back, so that ends the check.
+function Open-Link([string]$link) {
+    $opens = (Get-ItemProperty "$linksKey\shell\open\command" -ErrorAction SilentlyContinue).'(default)'
+    if ($opens -notmatch '^"([^"]+)"' -or -not (Test-Path $Matches[1])) { throw 'nothing opens stella:// links' }
+    Start-Process $link
+}
 # As the end of a Windows session: the launcher asks Stella to quit and goes.
 function Close-Stella {
     $from = (LogLines).Count
@@ -348,7 +354,7 @@ function Run-Check {
 
     Note '== A link opens the Stella that runs'
     $from = (LogLines).Count
-    Start-Process 'stella://app?id=disk-space-analyzer'
+    Open-Link 'stella://app?id=disk-space-analyzer'
     Check 'the launcher hands the link to Stella' (WaitUntil { Since $from 'a stella:// link goes to Stella' } 30)
     Check 'Stella opens what the link names' (WaitUntil { Get-ChildItem "$env:USERPROFILE\.stella" -Recurse -File -Filter '*.json' -ErrorAction SilentlyContinue | Where-Object { $_.Length -lt 100KB } | Select-String -Pattern 'disk-space-analyzer' -List } 30)
     Start-Sleep 5; Screenshot 'link'
@@ -362,14 +368,14 @@ function Run-Check {
     if (-not (WaitUntil { Since $from 'supervisor: ready' } 300)) { throw "Stella didn't get ready" }
     foreach ($link in 'stella://app" --uninstall', 'STELLA:" --uninstall') {
         $from = (LogLines).Count
-        Start-Process $link
+        Open-Link $link
         Check "while Stella runs, nothing after the link counts: $link" (WaitUntil { Since $from 'ignoring what came after a stella: link' } 30)
         Start-Sleep 3
         Check 'no uninstall is asked' ([Win]::FindWindow('#32770', 'Stella') -eq [IntPtr]::Zero -and -not (Since $from 'uninstall:'))
     }
     $null = Close-Stella
     $from = (LogLines).Count
-    Start-Process "stella://app?id=disk-space-analyzer`" --engine-bin `"$evil"
+    Open-Link "stella://app?id=disk-space-analyzer`" --engine-bin `"$evil"
     Check 'the same when Stella is closed: it starts as always' ((WaitUntil { Since $from 'supervisor: ready' } 300) -and (Since $from 'ignoring what came after a stella: link'))
     Check 'the log keeps nothing of it' (-not (Select-String -Path $log -Pattern 'evil|--engine-bin|ignoring argument' -Quiet))
     $null = Close-Stella
@@ -382,7 +388,7 @@ function Run-Check {
     Check 'a second start changes nothing' (-not (Since $from 'install: (put|wrote|stella://|listed)') -and $before[0] -eq (Get-Item $lnk).LastWriteTimeUtc -and $before[1] -eq (Get-Item $installed).LastWriteTimeUtc)
     $null = Close-Stella
     $from = (LogLines).Count
-    Start-Process 'stella://app?id=disk-space-analyzer'
+    Open-Link 'stella://app?id=disk-space-analyzer'
     Check 'a link starts Stella when it is closed' (WaitUntil { (Since $from 'supervisor: ready') } 300)
     $null = Close-Stella
 
