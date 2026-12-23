@@ -109,9 +109,10 @@ fn stream_m4a(bytes: &[u8], file: &Path) -> Result<Value, String> {
     let mut samples = Vec::new();
     while left > 0 && let Some(packet) = reader.next_sample().map_err(|e| failed(&e))? {
         samples.clear();
-        // A damaged packet is a gap in a long recording, not the end of it.
+        // A damaged packet is its length of silence, so what follows keeps its time.
         if decoder.decode_frame(packet.data, &mut samples).is_err() {
-            continue;
+            samples.clear();
+            samples.resize(rune_audio::aac::SAMPLES_PER_FRAME * channels, 0.0);
         }
         let frames = (samples.len() / channels) as u64;
         let from = skip.min(frames);
@@ -157,7 +158,8 @@ fn peaks_of(samples: &[f32], channels: usize, count: usize) -> Vec<f64> {
 struct Wav {
     file: PathBuf,
     part: PathBuf,
-    out: std::io::BufWriter<std::fs::File>,
+    /// None once closed: Windows moves and deletes only a closed file reliably.
+    out: Option<std::io::BufWriter<std::fs::File>>,
     samples: u64,
     moved: bool,
 }
@@ -171,7 +173,7 @@ impl Wav {
         }
         let part = file.with_extension(format!("{}.part", std::process::id()));
         let out = std::fs::File::create(&part).map_err(|e| format!("{}: {e}", part.display()))?;
-        let mut wav = Self { file: file.to_owned(), part, out: std::io::BufWriter::with_capacity(256 << 10, out), samples: 0, moved: false };
+        let mut wav = Self { file: file.to_owned(), part, out: Some(std::io::BufWriter::with_capacity(256 << 10, out)), samples: 0, moved: false };
         let block = channels * 2;
         let mut head = Vec::with_capacity(WAV_HEADER as usize);
         // The two sizes are filled in by `finish`.
@@ -184,12 +186,16 @@ impl Wav {
         head.extend(block.to_le_bytes());
         head.extend(16u16.to_le_bytes());
         head.extend(b"data\0\0\0\0");
-        wav.out.write_all(&head).map_err(|e| wav.said(&e))?;
+        wav.put(&head)?;
         Ok(wav)
     }
 
     fn said(&self, e: &std::io::Error) -> String {
         format!("{}: {e}", self.file.display())
+    }
+
+    fn put(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.out.as_mut().map_or(Ok(()), |out| out.write_all(bytes)).map_err(|e| self.said(&e))
     }
 
     fn write(&mut self, samples: &[f32]) -> Result<(), String> {
@@ -203,7 +209,7 @@ impl Wav {
                 let v = (s.clamp(-1.0, 1.0) * 32767.0).round() as i16;
                 buf[i * 2..i * 2 + 2].copy_from_slice(&v.to_le_bytes());
             }
-            self.out.write_all(&buf[..chunk.len() * 2]).map_err(|e| self.said(&e))?;
+            self.put(&buf[..chunk.len() * 2])?;
         }
         Ok(())
     }
@@ -213,12 +219,14 @@ impl Wav {
         // `write` keeps this within the header's 32 bits.
         let data = (self.samples * 2) as u32;
         let done = (|| -> std::io::Result<()> {
-            self.out.seek(SeekFrom::Start(4))?;
-            self.out.write_all(&(data + WAV_HEADER as u32 - 8).to_le_bytes())?;
-            self.out.seek(SeekFrom::Start(WAV_HEADER - 4))?;
-            self.out.write_all(&data.to_le_bytes())?;
-            self.out.flush()?;
-            self.out.get_ref().sync_all()?;
+            if let Some(mut out) = self.out.take() {
+                out.seek(SeekFrom::Start(4))?;
+                out.write_all(&(data + WAV_HEADER as u32 - 8).to_le_bytes())?;
+                out.seek(SeekFrom::Start(WAV_HEADER - 4))?;
+                out.write_all(&data.to_le_bytes())?;
+                out.flush()?;
+                out.get_ref().sync_all()?;
+            }
             std::fs::rename(&self.part, &self.file)
         })();
         done.map_err(|e| self.said(&e))?;
@@ -230,6 +238,7 @@ impl Wav {
 impl Drop for Wav {
     fn drop(&mut self) {
         if !self.moved {
+            drop(self.out.take());
             let _ = std::fs::remove_file(&self.part);
         }
     }
