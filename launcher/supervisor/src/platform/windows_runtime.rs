@@ -9,22 +9,33 @@ use std::os::windows::io::AsRawHandle;
 
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
-/// Asks each runtime of this install to quit and waits up to `limit` seconds before it is terminated. Only one that
-/// proves this install's runtime key is ended. Returns what still runs.
-pub fn quit_runtimes(paths: &crate::paths::Paths, limit: f64) -> Vec<String> {
+/// How long a runtime asked to quit gets before it is terminated, and one that didn't take the request: it refuses while
+/// an update replaces it, and then closes by itself (client-server.ts notAdmitted).
+const ASKED: f64 = 20.0;
+const REFUSED: f64 = 10.0;
+
+enum Said {
+    Proven,
+    Asked,
+    Refused(String),
+}
+
+/// Asks each runtime of this install to quit, then terminates one that stays. Only one that proves this install's runtime
+/// key is ended. Returns what still runs.
+pub fn quit_runtimes(paths: &crate::paths::Paths, waiting: &mut dyn FnMut()) -> Vec<String> {
     let data = paths.data_dir();
     let root = format!("{}\\", paths.root.display()).to_lowercase();
     let mut left = vec![];
     for entry in std::fs::read_dir(data.join("runtime")).into_iter().flatten().flatten() {
         let app = std::fs::read_to_string(entry.path().join("root.txt")).unwrap_or_default().trim().to_string();
         if app.to_lowercase().starts_with(&root) {
-            left.extend(quit(&data, &entry.path(), &entry.file_name().to_string_lossy(), app, limit));
+            left.extend(quit(&data, &entry.path(), &entry.file_name().to_string_lossy(), app, waiting));
         }
     }
     left
 }
 
-fn quit(data: &Path, dir: &Path, hash: &str, app: String, limit: f64) -> Option<String> {
+fn quit(data: &Path, dir: &Path, hash: &str, app: String, waiting: &mut dyn FnMut()) -> Option<String> {
     let key = B64.decode(std::fs::read_to_string(dir.join("runtime-auth.key")).ok()?.trim()).ok()?;
     let open = || std::fs::OpenOptions::new().read(true).write(true).security_qos_flags(SECURITY_IDENTIFICATION).open(format!("\\\\.\\pipe\\stella-runtime-{hash}"));
     let mut pipe = open();
@@ -35,7 +46,13 @@ fn quit(data: &Path, dir: &Path, hash: &str, app: String, limit: f64) -> Option<
         crate::util::sleep_ms(50);
         pipe = open();
     }
-    let pipe = pipe.ok()?;
+    let Ok(pipe) = pipe else {
+        // No runtime, or one that doesn't answer: named, never ended.
+        let pid = std::fs::read_to_string(dir.join("runtime.pid")).ok()?.trim().parse::<u32>().ok()?;
+        let process = Handle(unsafe { OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) });
+        let runs = process.valid() && unsafe { WaitForSingleObject(process.0, 0) } == WAIT_TIMEOUT && crate::platform::is_stella_image(&process_image(process.0));
+        return runs.then(|| format!("{pid} (Stella's runtime)"));
+    };
     let mut pid = 0u32;
     if unsafe { GetNamedPipeServerProcessId(pipe.as_raw_handle() as HANDLE, &mut pid) } == 0 {
         return None;
@@ -48,33 +65,53 @@ fn quit(data: &Path, dir: &Path, hash: &str, app: String, limit: f64) -> Option<
     let (hash, data) = (hash.to_string(), data.to_path_buf());
     std::thread::spawn(move || {
         if let Err(why) = ask(pipe, &key, &hash, pid, &app, &data, &tell) {
-            log!("supervisor: asking the runtime ({pid}) to quit: {why}");
+            let _ = tell.send(Said::Refused(why));
         }
     });
-    let proven = told.recv_timeout(std::time::Duration::from_secs_f64(limit)).is_ok();
-    let gone = |seconds: f64| process.valid() && unsafe { WaitForSingleObject(process.0, (seconds.max(0.0) * 1000.0) as u32) } == WAIT_OBJECT_0;
-    if !proven || !process.valid() {
-        if gone(0.0) {
-            return None;
+    let gone = || process.valid() && unsafe { WaitForSingleObject(process.0, 50) } == WAIT_OBJECT_0;
+    let (mut proven, mut heard, mut why_not, mut limit) = (false, false, String::from("no answer"), ASKED);
+    while !gone() && crate::util::monotonic() < asked + limit {
+        waiting();
+        match told.try_recv() {
+            Ok(Said::Proven) => proven = true,
+            Ok(Said::Asked) => heard = true,
+            Ok(Said::Refused(why)) => {
+                log!("supervisor: the runtime ({pid}) didn't take the request to quit: {why}");
+                if !proven {
+                    break;
+                }
+                (why_not, limit) = (why, REFUSED);
+            }
+            Err(_) if !process.valid() => crate::util::sleep_ms(50),
+            Err(_) => {}
         }
+    }
+    if gone() {
+        log!("supervisor: {label}, kept by the last start of Stella, ended after {:.1}s", crate::util::monotonic() - asked);
+        return None;
+    }
+    if !proven || !process.valid() {
         log!("supervisor: {pid} didn't prove to be this install's runtime; leaving it");
         return Some(label);
     }
-    log!("supervisor: ending what the last start of Stella kept running: {label}, started {}", process_start_time(process.0));
-    if !gone(limit - (crate::util::monotonic() - asked)) {
-        log!("supervisor: {label} didn't end within {limit}s; terminating it");
-        unsafe { TerminateProcess(process.0, 1) };
-        if !gone(2.0) {
-            log!("supervisor: {label} survives TerminateProcess; going on");
-            return Some(label);
+    if heard {
+        log!("supervisor: {label} was asked to quit and still runs after {limit}s; terminating it");
+    } else {
+        log!("supervisor: {label} couldn't be asked to quit ({why_not}) and still runs after {limit}s; terminating it");
+    }
+    unsafe { TerminateProcess(process.0, 1) };
+    let until = crate::util::monotonic() + 2.0;
+    while crate::util::monotonic() < until {
+        if gone() {
+            return None;
         }
     }
-    log!("supervisor: ended after {:.1}s", crate::util::monotonic() - asked);
-    None
+    log!("supervisor: {label} survives TerminateProcess; going on");
+    Some(label)
 }
 
-/// The app's handshake, attach and quit. `proven` hears once the other end has shown the key.
-fn ask(mut pipe: File, key: &[u8], hash: &str, pid: u32, app: &str, data: &Path, proven: &Sender<()>) -> Result<(), String> {
+/// The app's handshake, attach and quit. `tell` hears once the other end has shown the key.
+fn ask(mut pipe: File, key: &[u8], hash: &str, pid: u32, app: &str, data: &Path, tell: &Sender<Said>) -> Result<(), String> {
     let mut lines = BufReader::new(pipe.try_clone().map_err(|e| e.to_string())?);
     let mut random = [0u8; 32];
     getrandom::getrandom(&mut random).map_err(|e| e.to_string())?;
@@ -86,13 +123,14 @@ fn ask(mut pipe: File, key: &[u8], hash: &str, pid: u32, app: &str, data: &Path,
     if text(&ready["serverProof"]) != expected {
         return Err("it doesn't hold this install's key".into());
     }
-    let _ = proven.send(());
+    let _ = tell.send(Said::Proven);
     let proof = mac(key, &["stella-runtime-client-v1", &nonce, &theirs]);
     send(&mut pipe, serde_json::json!({"method": "internal.worker.authenticate", "params": {"clientProof": proof}}))?;
     let me = serde_json::json!({"clientName": "stella-launcher", "stellaAppDir": app, "stellaDataDirPath": data, "stellaWorkspacePath": data.join("workspace")});
     call(&mut pipe, &mut lines, "runtime.attach", serde_json::json!({"initializeParams": me, "expectedRootHash": hash}))?;
-    // Answered once running work is saved; it closes when this end has gone.
-    call(&mut pipe, &mut lines, "runtime.shutdown", serde_json::json!({"mode": "quit"}))?;
+    // Answered once running work is saved, unless it closes first; it closes when this end has gone.
+    let _ = tell.send(Said::Asked);
+    let _ = call(&mut pipe, &mut lines, "runtime.shutdown", serde_json::json!({"mode": "quit"}));
     Ok(())
 }
 

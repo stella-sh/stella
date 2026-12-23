@@ -2164,9 +2164,10 @@ impl Child {
 }
 
 /// Ends what a relaunch kept for the next start, when no start follows: its runtime, asked to quit (it saves running work
-/// and ends its tasks, for at most 4 s and 5 s), then what is left in Stella's jobs. Returns what still runs.
-pub fn end_kept(paths: &crate::paths::Paths) -> Vec<String> {
-    let left = runtime::quit_runtimes(paths, 10.0);
+/// and ends its tasks, for at most 4 s and 5 s), then what is left in Stella's jobs. `waiting` is called while it waits. Returns what still
+/// runs.
+pub fn end_kept(paths: &crate::paths::Paths, waiting: &mut dyn FnMut()) -> Vec<String> {
+    let left = runtime::quit_runtimes(paths, waiting);
     let why = "nothing starts after it";
     let own = *STELLA_JOB.lock().unwrap();
     if own != 0 {
