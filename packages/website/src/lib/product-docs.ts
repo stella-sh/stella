@@ -334,7 +334,7 @@ Start chatting on desktop with a free trial of Starter AI, without signing in or
 - It needs nothing from you and changes nothing about how you use Stella.
 
 ## HIPAA and health information
-Stella doesn't sign HIPAA Business Associate Agreements (BAAs), so Stella Cloud isn't set up to hold patient records for a clinic or other HIPAA-covered business. To work with health information that stays entirely on your own computer, use the desktop app signed out with a local model (Ollama or LM Studio): conversations, memory and files stay on that computer, and none of what you write or share is sent to Stella's servers or to an AI company.
+Stella doesn't sign HIPAA Business Associate Agreements (BAAs), so Stella Cloud isn't set up to hold patient records for a clinic or other HIPAA-covered business. Signed out with a local model (Ollama or LM Studio), the desktop app keeps your conversations, memory and files on that computer, and your messages are not sent to Stella's servers or to an AI company. The exception is the web: when Stella searches, the search terms go through Stella's servers to a search provider and can include your own words, and it can open websites. Stella decides when to do that, so don't rely on this setup for health information that must never leave your computer.
 
 ## Self-hosting
 Run Stella's server on your own Cloudflare account: about $5 a month for Cloudflare Workers Paid plus usage, models from your own Claude or ChatGPT subscription, and Stella charges nothing. There is no Stella account: the apps pair with your server by a one-time code. One command sets it up; agents follow ${abs("/self-host.md")}.
