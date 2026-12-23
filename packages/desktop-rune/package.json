@@ -6,6 +6,7 @@
   "scripts": {
     "a11y": "bun scripts/a11y-audit.ts",
     "engine:build": "cd engine && cargo build --release",
+    "engine:quick": "bun scripts/quick-engine.ts",
     "start": "./scripts/launch.sh",
     "typecheck": "bun scripts/typecheck.ts"
   },

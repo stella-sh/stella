@@ -5,7 +5,7 @@
 //
 // Lifecycle
 //   bun scripts/session.ts start [--account signed-in|plus|pro|max|signed-out|lent|stand-in] [--ai stand-in|real] [--stand-in <script.json>]
-//       [--email <test account>] [--engine pinned|build|<path>]
+//       [--email <test account>] [--engine pinned|build|quick|<path>]
 //       [--headless] [--show] [--installed] [--first-run] [--keep-data] [--launcher-pipe <name> | --launcher-channel] [--claude-login host|fixture] [--claude-plan <plan>[:<seat tier>]] [--audible] [--speakers] [--default-size] [--real-desktop] [--name <run>]
 //       [--open-url <stella://…>]   start it the way the system does for a link
 //       [--launcher-root <dir>]     hand it that launcher root's download-source, as a launcher does a new install
@@ -50,6 +50,7 @@
 // --engine: `pinned` (default) is the published engine packages/desktop/launcher.json pins, the one the
 // launchers start for this source; it is downloaded once into ~/.cache/stella-verify/rune-engine/<version>/.
 // `build` is your cargo build of packages/desktop-rune/engine (needed when the change touches engine/).
+// `quick` is your `bun run engine:quick` build of it: fast to rebuild after an edit, too slow running to judge performance.
 // BIN=<path> still names a binary directly.
 // --keep-data restarts a run stopped with `stop --keep-data` on its own data, user-data and home. A plain `stop`
 // deletes the run folder; `start` also deletes other runs whose processes are gone and that sat untouched for 2 hours
@@ -162,7 +163,7 @@ const SLOTS = process.env.STELLA_RUNE_SLOTS ?? path.join(os.homedir(), "projects
 const ENGINE_EXE = WIN ? "stella-engine.exe" : "stella-engine";
 const ENGINE_CACHE = path.join(os.homedir(), ".cache/stella-verify/rune-engine");
 
-type EngineChoice = { path: string; source: "pinned" | "build" | "path"; version?: string; note?: string };
+type EngineChoice = { path: string; source: "pinned" | "build" | "quick" | "path"; version?: string; note?: string };
 type Run = {
   runDir: string; dataDir: string; userDataDir: string; homeDir: string; evidenceDir: string; ctlPort: number;
   display?: string; slot?: string; unseen?: boolean; homeJail?: string; homeShared?: string[]; winJail?: { job: string; spec: string; account?: string; granted: string[] }; runMark?: string; muted?: boolean; engine?: EngineChoice;
@@ -346,14 +347,20 @@ const pinnedEngine = async (): Promise<EngineChoice> => {
   return { path: fromLauncher ? installed : exe, source: "pinned", version: pin.version, note };
 };
 
-const builtEngine = (): EngineChoice => {
+const ENGINE_BUILDS = {
+  build: { profile: "release", command: "cargo build --release", dir: "packages/desktop-rune/engine" },
+  quick: { profile: "quick", command: "bun run engine:quick", dir: "packages/desktop-rune" },
+};
+
+const builtEngine = (source: keyof typeof ENGINE_BUILDS): EngineChoice => {
+  const { profile, command, dir } = ENGINE_BUILDS[source];
   const candidates = [
-    process.env.CARGO_TARGET_DIR ? path.join(process.env.CARGO_TARGET_DIR, "release", ENGINE_EXE) : "",
-    path.join(ROOT, "engine/target/release", ENGINE_EXE),
-    path.join(os.homedir(), "projects/.rune-target/release", ENGINE_EXE),
+    process.env.CARGO_TARGET_DIR ? path.join(process.env.CARGO_TARGET_DIR, profile, ENGINE_EXE) : "",
+    path.join(ROOT, "engine/target", profile, ENGINE_EXE),
+    path.join(os.homedir(), "projects/.rune-target", profile, ENGINE_EXE),
   ].filter(Boolean);
   const exe = candidates.find(existsSync);
-  if (!exe) return fail(`no engine build (looked in ${candidates.join(", ")}). Run \`cargo build --release\` in packages/desktop-rune/engine, or start with --engine pinned.`);
+  if (!exe) return fail(`no engine build (looked in ${candidates.join(", ")}). Run \`${command}\` in ${dir}, or start with --engine pinned.`);
   const built = statSync(exe).mtimeMs;
   const newest = (dir: string): number => {
     let latest = 0;
@@ -365,15 +372,18 @@ const builtEngine = (): EngineChoice => {
   };
   const engineDir = path.join(ROOT, "engine");
   const sources = Math.max(newest(path.join(engineDir, "src")), ...["Cargo.toml", "Cargo.lock"].map((f) => statSync(path.join(engineDir, f)).mtimeMs));
-  const note = sources > built ? `${exe} is older than the engine sources: rebuild (cargo build --release in packages/desktop-rune/engine) unless that is intended.` : undefined;
-  return { path: exe, source: "build", version: engineSource().tree, note };
+  const notes = [
+    sources > built ? `${exe} is older than the engine sources: rebuild (${command} in ${dir}) unless that is intended.` : "",
+    source === "quick" ? "Quick engine build: its own code is unoptimised, so take no performance numbers or smoothness verdicts from it." : "",
+  ].filter(Boolean);
+  return { path: exe, source, version: engineSource().tree, note: notes.join(" ") || undefined };
 };
 
 const resolveEngine = async (): Promise<EngineChoice> => {
   if (process.env.BIN) return { path: process.env.BIN, source: "path" };
   const choice = flag("--engine") ?? "pinned";
   if (choice === "pinned") return pinnedEngine();
-  if (choice === "build") return builtEngine();
+  if (choice === "build" || choice === "quick") return builtEngine(choice);
   if (!existsSync(choice)) return fail(`--engine ${choice}: no such file`);
   return { path: path.resolve(choice), source: "path" };
 };
