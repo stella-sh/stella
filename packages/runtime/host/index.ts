@@ -2689,8 +2689,8 @@ export class StellaRuntimeHost {
       { ensureWorker: true, recordActivity: true, retryOnceOnDisconnect: false },
     );
   }
-  async forgottenChats(): Promise<{ left: number; unsent: number }> {
-    return await this.requestWorker<{ left: number; unsent: number }>(
+  async forgottenChats(): Promise<{ left: string[]; unsent: Record<string, string> }> {
+    return await this.requestWorker<{ left: string[]; unsent: Record<string, string> }>(
       METHOD_NAMES.INTERNAL_WORKER_FORGOTTEN_CHATS,
       {},
       { ensureWorker: true, recordActivity: true },

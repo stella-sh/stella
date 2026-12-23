@@ -26,26 +26,49 @@ export const writeForgottenChats = async (dataDir: string, ids: readonly string[
   const file = forgetChatsFile(dataDir);
   if (ids.length === 0) return await rm(file, { force: true });
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(`${file}.tmp`, JSON.stringify(ids));
-  await rename(`${file}.tmp`, file);
+  const staging = `${file}.${process.pid}.tmp`;
+  await writeFile(staging, JSON.stringify(ids));
+  await rename(staging, file);
 };
 
-/** Notes the chats that are certainly `account`'s. `unsure`: a chat is here that may be theirs, and stays. */
-export const forgetChatsOf = async (dataDir: string, account: string | null): Promise<{ noted: number; unsure: boolean }> => {
+type ChatOwners = Record<string, { owner?: unknown; not?: Record<string, unknown> } | null | undefined>;
+const readOwners = async (dataDir: string) =>
+  ((await readJson(path.join(dataDir, "agent", "owners.json"))) ?? {}) as ChatOwners;
+
+/**
+ * Notes the chats that are certainly `account`'s, except those in `waiting`, which have messages it doesn't have yet.
+ * `waiting` and `unsure` count what stays: chats with such messages, and chats here that may be theirs.
+ */
+export const forgetChatsOf = async (
+  dataDir: string,
+  account: string | null,
+  waiting: readonly string[],
+): Promise<{ noted: string[]; waiting: number; unsure: number }> => {
   const directory = path.join(dataDir, "agent");
-  const owners = ((await readJson(path.join(directory, "owners.json"))) ?? {}) as Record<
-    string,
-    { owner?: unknown; not?: Record<string, unknown> } | null
-  >;
+  const owners = await readOwners(dataDir);
   const names = await readdir(directory).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return [] as string[];
     throw error;
   });
+  const unknown = (id: string) => typeof owners[id]?.owner !== "string" && !(account && owners[id]?.not?.[account]);
   const here = names.filter((name) => name.endsWith(".sqlite") && !isLocal(name)).map((name) => name.slice(0, -".sqlite".length));
-  const owned = account ? Object.keys(owners).filter((id) => !isLocal(id) && owners[id]?.owner === account) : [];
-  if (owned.length > 0) await writeForgottenChats(dataDir, [...new Set([...(await readForgottenChats(dataDir)), ...owned])]);
+  const stays = new Set(waiting);
+  const noted = account ? Object.keys(owners).filter((id) => !isLocal(id) && owners[id]?.owner === account && !stays.has(id)) : [];
+  const before = await readForgottenChats(dataDir);
+  const after = [...new Set([...before, ...noted])].filter((id) => !stays.has(id));
+  if (after.length !== before.length || after.some((id) => !before.includes(id))) await writeForgottenChats(dataDir, after);
   return {
-    noted: owned.length,
-    unsure: here.some((id) => typeof owners[id]?.owner !== "string" && !(account && owners[id]?.not?.[account])),
+    noted,
+    waiting: account ? [...stays].filter((id) => !isLocal(id) && (owners[id]?.owner === account || unknown(id))).length : 0,
+    unsure: here.filter((id) => unknown(id) && !stays.has(id)).length,
   };
+};
+
+/** `account` signed in again: what is still here of its chats stays. */
+export const keepChatsOf = async (dataDir: string, account: string): Promise<void> => {
+  const noted = await readForgottenChats(dataDir);
+  if (noted.length === 0) return;
+  const owners = await readOwners(dataDir);
+  const others = noted.filter((id) => owners[id]?.owner !== account);
+  if (others.length < noted.length) await writeForgottenChats(dataDir, others);
 };

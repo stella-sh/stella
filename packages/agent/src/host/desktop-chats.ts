@@ -158,11 +158,11 @@ import { BunSqliteDatabase, openBunSqliteStorage } from "../storage/bun-sqlite.t
 import { scrubAgentThreads, scrubFound } from "../storage/agent-thread-scrub.ts";
 import { takeWriterLock } from "../storage/writer-lock.ts";
 import { historyIndexes } from "../storage/history-index.ts";
-import { writeForgottenChats } from "@stella/node-shared/storage/forget-chats";
+import { readForgottenChats, writeForgottenChats } from "@stella/node-shared/storage/forget-chats";
 import { plainRecord, readJsonFile, stringList, writeJsonFile } from "../storage/json-file.ts";
 import { PLAN_READINGS_FILE } from "@stella/contracts/plan-usage";
 import { planReadings } from "./plan-readings.ts";
-import { sweepForgottenChats, type ForgottenChats } from "../storage/forget-chats.ts";
+import { sweepForgottenChats, type ForgottenChats, type UnsentReason } from "../storage/forget-chats.ts";
 import { storeCopies } from "../storage/format-guard.ts";
 import { ERASE_ROUND_MS, quotesHeld, startErase, type EraseCommand, type EraseProcess } from "../storage/erase-process.ts";
 import type { StellaPlacement } from "../stella/placement.ts";
@@ -355,8 +355,8 @@ export type DesktopChatsOptions = {
   tools?(conversationId: string): StellaToolHost;
   journal?(conversationId: string): DesktopJournal | undefined;
   account?(): string | null;
-  /** Whether the app database still holds something of this chat that the account doesn't have. */
-  waitsForAccount?(conversationId: string): boolean;
+  /** What the app database still holds of this chat that the account doesn't have. */
+  waitsForAccount?(conversationId: string): "outbox" | "dead" | undefined;
   /** An erase took messages out of this chat. `cleaning`: this computer's copy is being cleaned for it now. */
   erased?(conversationId: string, erased: JournalErased, cleaning: boolean): void;
   /** The sessions saved under this key hold what was erased: none is sent or picked up again. */
@@ -619,7 +619,7 @@ export function desktopChats(options: DesktopChatsOptions) {
   const swept: Promise<ForgottenChats> = sweepForgottenChats({
     dataDir: options.dataDir,
     fileName,
-    waiting: (conversationId) => options.waitsForAccount?.(conversationId) === true,
+    waiting: (conversationId) => options.waitsForAccount?.(conversationId),
     dropped: async (conversationIds) => {
       if (conversationIds.length === 0) return;
       const gone = new Set<unknown>(conversationIds);
@@ -630,7 +630,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     report: options.report,
   }).catch((error: unknown) => {
     options.report(error);
-    return { gone: [], left: [], unsent: [] };
+    return { gone: [], left: [], unsent: {} };
   });
   let active: Promise<Set<string>> | undefined;
   let activeNow: ReadonlySet<string> = new Set();
@@ -704,7 +704,9 @@ export function desktopChats(options: DesktopChatsOptions) {
     }
     if (at === left) {
       // Off the note before its file is opened, or the next start would take it away while it's in use.
-      const noted = saving.then(() => writeForgottenChats(options.dataDir, left.filter((id) => id !== conversationId)));
+      const noted = saving.then(async () =>
+        writeForgottenChats(options.dataDir, (await readForgottenChats(options.dataDir)).filter((id) => id !== conversationId)),
+      );
       saving = noted.catch((error: unknown) => options.report(error));
       await noted;
     }
@@ -4803,10 +4805,10 @@ export function desktopChats(options: DesktopChatsOptions) {
       }
       return false;
     },
-    /** What the removal this runtime started with couldn't take away. */
-    async forgottenChats(): Promise<{ left: number; unsent: number }> {
+    /** What the removal this runtime started with didn't take away. */
+    async forgottenChats(): Promise<{ left: string[]; unsent: Record<string, UnsentReason> }> {
       const { left, unsent } = await swept;
-      return { left: left.length, unsent: unsent.length };
+      return { left: [...left], unsent };
     },
     async resumeActive(): Promise<ResumedChat[]> {
       const resumed: ResumedChat[] = [];

@@ -3,7 +3,7 @@ import { useLocalMode } from "../local-mode/local-mode.styles";
 import { useState, useSyncExternalStore } from "react";
 import { useT } from "@/shared/i18n";
 import { secureSignOut } from "@/global/auth/services/auth";
-import { wipeAccountsFromThisComputer } from "@/features/cloud/paused-account";
+import { hasUnsentMessages, lastAccountScope, wipeAccountsFromThisComputer } from "@/features/cloud/paused-account";
 import { accountHintChanged } from "@/global/auth/hooks/use-account-hint";
 import { SIGN_IN_TOAST_ACTION } from "@/shared/lib/auth-cta";
 
@@ -27,10 +27,11 @@ const removeAccountFromThisComputer = async (): Promise<boolean> => {
     console.warn("[auth] Couldn't remove the account's chat from this computer.", error);
     return false;
   };
+  const unsent = hasUnsentMessages(lastAccountScope());
   // First, so that no window goes back to a chat whose file goes.
-  const forgotten = await wipeAccountsFromThisComputer(null).then(() => true, failed);
+  const forgotten = await wipeAccountsFromThisComputer(null, { keepUnsent: true }).then(() => true, failed);
   const removed = await window.desktop?.system.removeAccountChats().then((chats) => chats.removed, failed);
-  return forgotten && removed !== false;
+  return forgotten && removed !== false && !unsent;
 };
 
 export const signOutOfThisComputer = async (removeFromComputer: boolean): Promise<{ removed: boolean }> => {
@@ -57,7 +58,7 @@ export function SignOutDialog() {
     setBusy(true);
     try {
       const { removed } = await signOutOfThisComputer(remove);
-      if (!removed) showToast({ title: t("global.switchAccount.failed"), variant: "error" });
+      if (!removed) showToast({ title: t("global.signOut.someStayed"), variant: "error" });
       setOpen(false);
       setRemove(false);
     } catch (error) {

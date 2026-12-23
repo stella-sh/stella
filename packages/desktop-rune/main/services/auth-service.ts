@@ -315,6 +315,8 @@ type AuthServiceOptions = {
   onShareLink?: (share: string, askText: string | null) => void;
   onSecondInstanceFocus: (activation: SecondInstanceActivation) => void;
   onSessionInvalidated?: () => void;
+  /** An account signed in here, or its name changed. */
+  onAccountRemembered?: (userId: string) => void;
   onBrowserSignInResult?: (result: BrowserSignInResult) => void;
 };
 
@@ -692,6 +694,7 @@ export class AuthService {
     ) {
       return;
     }
+    this.options.onAccountRemembered?.(userId);
     try {
       this.writeAccountHint(next);
       this.keepLastFrame();

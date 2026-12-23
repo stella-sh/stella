@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { PAUSED_OUTBOX_PREFIX as OUTBOX_PREFIX } from "@stella/contracts/unsent-messages";
 import { uiState } from "@/platform/ui-state";
 import { pendingPrompts } from "./conversation-outbox";
 import { cloudConversationCacheClient } from "./cloud-conversation-cache-client";
@@ -15,7 +16,6 @@ import {
 
 export { isAccountScope, lastAccountScope, readOwnerGeneration };
 
-const OUTBOX_PREFIX = "stella:paused-outbox:";
 const SIGNED_OUT_SCOPE = "signed-out";
 const MAX_WAITING = 20;
 export const MAX_WAITING_TEXT = 8_000;
@@ -138,10 +138,10 @@ export const rememberAccountScope = (accountScope: string): void => {
   }
 };
 
-const removeScopedKeys = (keep: string | null) => {
+const removeScopedKeys = (keep: string | null, prefixes: readonly string[]) => {
   const keepSuffixes = keep ? new Set([encodeURIComponent(keep)]) : new Set<string>();
   for (const key of uiState.keys()) {
-    for (const prefix of [GENERATION_PREFIX, OUTBOX_PREFIX, ACTIVE_CONVERSATION_PREFIX]) {
+    for (const prefix of prefixes) {
       if (!key.startsWith(prefix)) continue;
       const suffix = key.slice(prefix.length);
       if (!keepSuffixes.has(suffix) && decodeURIComponent(suffix).startsWith("account:")) {
@@ -151,15 +151,23 @@ const removeScopedKeys = (keep: string | null) => {
   }
 };
 
+/** Whether messages of this account only wait here: its account doesn't have them. */
+export const hasUnsentMessages = (accountScope: string | null): boolean =>
+  waitingMessages(accountScope).length > 0 ||
+  pendingPrompts.getSnapshot().some((entry) => entry.accountScope === accountScope && entry.send.kind !== "dispatched");
+
+/** `keepUnsent`: messages their account doesn't have yet stay for its next sign-in. */
 export const wipeAccountsFromThisComputer = async (
   keep: string | null,
+  { keepUnsent = false }: { keepUnsent?: boolean } = {},
 ): Promise<void> => {
-  removeScopedKeys(keep);
+  const leaving = keepUnsent ? lastAccountScope() : null;
+  removeScopedKeys(keep, [GENERATION_PREFIX, ACTIVE_CONVERSATION_PREFIX, ...(keepUnsent ? [] : [OUTBOX_PREFIX])]);
   forgetNotificationHistory(keep);
   if (!keep || lastAccountScope() !== keep) uiState.removeItem(LAST_ACCOUNT_SCOPE_KEY);
   if (keep) rememberAccountScope(keep);
   emit();
-  pendingPrompts.retainAccountScope(keep ?? SIGNED_OUT_SCOPE);
+  pendingPrompts.retainAccountScope(keep ?? leaving ?? SIGNED_OUT_SCOPE);
   await cloudConversationCacheClient.retainAccount(keep ?? SIGNED_OUT_SCOPE);
   if (!keep) await window.desktop?.system.forgetAccountHint?.();
 };

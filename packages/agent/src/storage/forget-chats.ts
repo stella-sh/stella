@@ -10,6 +10,7 @@ import { mirrorTurnsOf, type JournalSyncState } from "../stella/journal-sync.ts"
 import { materialize, type Revision } from "./agent-thread-scrub.ts";
 import { takeWriterLock } from "./writer-lock.ts";
 
+/** For all of them together: every chat waits for this. */
 const LOCK_WAIT_MS = 2_000;
 /** The account has these turns although this computer lost them: another one took them on. */
 const IN_ACCOUNT = new Set<string>([PI_BRAIN_ELSEWHERE_CODE, "turn_finished"]);
@@ -28,9 +29,14 @@ const filesOf = async (directory: string, name: string): Promise<string[]> => {
   ];
 };
 
-/** Whether a chat's file holds messages its account never got: what `journalMirror` and `agentLogSync` still have to send. */
-const holdsUnsent = (file: string): boolean => {
-  if (!existsSync(file)) return false;
+/** Why the account doesn't have all of a chat: these are never sent by themselves, the others are once it is signed in. */
+const STUCK = ["lost", "relayFailed", "dead", "helper"] as const;
+export type UnsentReason = (typeof STUCK)[number] | "queued" | "beginning" | "held" | "behind" | "outbox";
+const isStuck = (reason: UnsentReason | undefined) => (STUCK as readonly (string | undefined)[]).includes(reason);
+
+/** What of a chat's file its account never got: what `journalMirror` and `agentLogSync` still have to send. */
+const holdsUnsent = (file: string): UnsentReason | undefined => {
+  if (!existsSync(file)) return undefined;
   const db = new Database(file, { readonly: true, create: false });
   try {
     const statesOf = <T>(kind: string) =>
@@ -57,44 +63,53 @@ const holdsUnsent = (file: string): boolean => {
         )
         .get(conversationId, after) !== null;
     const root = statesOf<JournalSyncState>("stella.journal-sync").find(({ owner }) => owner === ROOT_CONVERSATION_ID)?.state ?? {};
-    return (
-      (root.relayFailed?.length ?? 0) > 0 ||
-      mirrorTurnsOf(root).some(
-        (turn) => turn.s === "beginning" || turn.s === "held" || (turn.s === "lost" && !IN_ACCOUNT.has(turn.reason)),
-      ) ||
-      goesOn(ROOT_CONVERSATION_ID, root.mirrored ?? 0) ||
-      statesOf<AgentLogState>("stella.agent-log").some(({ owner, state }) => !state.released && goesOn(owner, state.mirrored ?? 0))
-    );
+    const turns = mirrorTurnsOf(root);
+    if (turns.some((turn) => turn.s === "lost" && !IN_ACCOUNT.has(turn.reason))) return "lost";
+    if (root.relayFailed?.length) return "relayFailed";
+    if (statesOf<AgentLogState>("stella.agent-log").some(({ owner, state }) => !state.released && goesOn(owner, state.mirrored ?? 0))) return "helper";
+    if (
+      db
+        .query("SELECT 1 FROM submissions WHERE status = 'queued' AND conversation_id = ? AND json_extract(record, '$.type') = 'input' LIMIT 1")
+        .get(ROOT_CONVERSATION_ID)
+    )
+      return "queued";
+    if (turns.some((turn) => turn.s === "beginning")) return "beginning";
+    if (turns.some((turn) => turn.s === "held")) return "held";
+    return goesOn(ROOT_CONVERSATION_ID, root.mirrored ?? 0) ? "behind" : undefined;
   } finally {
     db.close();
   }
 };
 
 /** `left`: couldn't be removed, and is tried again at the next start. `unsent`: stays, because the account doesn't have all of it. */
-export type ForgottenChats = { gone: string[]; left: string[]; unsent: string[] };
+export type ForgottenChats = { gone: string[]; left: string[]; unsent: Record<string, UnsentReason> };
 
 /** Removes the chats `forgetChatsOf` noted. Runs before anything here opens a chat. */
 export async function sweepForgottenChats(options: {
   dataDir: string;
   fileName(conversationId: string): string;
-  /** Whether something of this chat still waits in the app database to be sent. */
-  waiting(conversationId: string): boolean;
+  /** What of this chat is still in the app database: "outbox" is being sent, "dead" was given up. */
+  waiting(conversationId: string): "outbox" | "dead" | undefined;
   /** Takes the removed chats out of the lists kept beside the files. */
   dropped(conversationIds: readonly string[]): Promise<void>;
   report(error: unknown): void;
 }): Promise<ForgottenChats> {
-  const result: ForgottenChats = { gone: [], left: [], unsent: [] };
+  const result: ForgottenChats = { gone: [], left: [], unsent: {} };
   const directory = path.join(options.dataDir, "agent");
   const ids = await readForgottenChats(options.dataDir);
   if (ids.length === 0) return result;
+  const lockedUntil = performance.now() + LOCK_WAIT_MS;
   for (const id of ids) {
     try {
       const name = options.fileName(id);
       const file = path.join(directory, name);
-      const unlock = await takeWriterLock(file, LOCK_WAIT_MS);
+      const unlock = await takeWriterLock(file, Math.max(0, lockedUntil - performance.now()));
       try {
-        if (options.waiting(id) || holdsUnsent(file)) {
-          result.unsent.push(id);
+        const inApp = options.waiting(id);
+        const inFile = holdsUnsent(file);
+        const unsent = isStuck(inFile) ? inFile : (inApp ?? inFile);
+        if (unsent) {
+          result.unsent[id] = unsent;
           continue;
         }
         for (const target of await filesOf(directory, name)) await rm(target, { recursive: true, force: true });
@@ -110,10 +125,12 @@ export async function sweepForgottenChats(options: {
   }
   try {
     await options.dropped(result.gone);
-    await writeForgottenChats(options.dataDir, result.left);
+    // Read again: an account may have been noted, or have signed in again, meanwhile.
+    const done = new Set([...result.gone, ...Object.keys(result.unsent)]);
+    await writeForgottenChats(options.dataDir, (await readForgottenChats(options.dataDir)).filter((id) => !done.has(id)));
   } catch (error) {
     options.report(error);
   }
-  console.info("[pi-chat] removed chats of a signed-out account", { gone: result.gone.length, left: result.left.length, unsent: result.unsent.length });
+  console.info("[pi-chat] removed chats of a signed-out account", { gone: result.gone.length, left: result.left.length, unsent: Object.values(result.unsent) });
   return result;
 }
