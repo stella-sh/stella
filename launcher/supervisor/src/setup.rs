@@ -278,6 +278,10 @@ fn opt_in_region() -> bool {
 }
 
 fn counts_state() -> Counts {
+    // Nothing is counted for a person with their own server, and what waits isn't sent.
+    if crate::server::chosen().is_some() {
+        return Counts::Off;
+    }
     let d = s().data.join("telemetry");
     match fs::metadata(d.join("counts-off")) {
         Ok(_) => return Counts::Off,

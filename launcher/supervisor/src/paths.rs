@@ -50,6 +50,10 @@ impl Paths {
     pub fn signing_pub(&self) -> PathBuf { self.root.join("signing.pub") }
     pub fn state_file(&self) -> PathBuf { self.root.join("launcher-state.json") }
     pub fn isolated_user_data(&self) -> PathBuf { self.root.join("user-data") }
+    /// Where Stella keeps its sign-in and each server's data (app.getPath("userData")).
+    pub fn user_data(&self) -> PathBuf {
+        if self.isolated { self.isolated_user_data() } else { app_data().join("Stella") }
+    }
     pub fn isolated_home(&self) -> PathBuf { self.root.join("stella-home") }
     pub fn download_source(&self) -> PathBuf { self.root.join("download-source") }
     pub fn hydration_file(&self) -> PathBuf { self.root.join("hydration.json") }
@@ -70,4 +74,14 @@ impl Paths {
         let rel = path.strip_prefix(&self.root).ok()?;
         Some(rel.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect::<Vec<_>>().join("/"))
     }
+}
+
+/// app.getPath("appData") as the app has it (packages/desktop-rune/host/platform/app.ts).
+fn app_data() -> PathBuf {
+    let home = crate::platform::home_dir().unwrap_or_default();
+    if cfg!(target_os = "macos") {
+        return home.join("Library/Application Support");
+    }
+    let (var, default) = if cfg!(windows) { ("APPDATA", "AppData/Roaming") } else { ("XDG_CONFIG_HOME", ".config") };
+    std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(default))
 }
