@@ -117,7 +117,16 @@ fn nothing_installed(paths: &Paths) -> bool {
 /// What this install starts: slots.json, made from the checkout a pre-#105 install already has, or by a
 /// fresh install (the signed finished bundle, or --source).
 fn current_slots(ctx: &mut Ctx) -> Result<Slots, String> {
+    // An uninstall takes the releases, notes that, and leaves slots.json and the person's app: installed again, Stella
+    // starts their own version, or the published release with what slots.json says of their own kept. A release that is
+    // missing without that note is the recovery ladder's.
+    let note = ctx.paths.uninstalled_file();
+    if note.exists() && std::fs::read_dir(ctx.paths.releases()).is_ok_and(|d| d.flatten().any(|e| slots::slot_ok(&e.path()))) {
+        let _ = std::fs::remove_file(&note);
+    }
+    let mut gone = false;
     match slots::read(&ctx.paths) {
+        slots::Read::Ok(s) if s.active_path != "app" && note.exists() => gone = true,
         slots::Read::Ok(s) => return Ok(s),
         slots::Read::Broken(why) => {
             let aside = ctx.paths.root.join(format!("slots.json.broken-{}", util::wall_ms()));
@@ -127,7 +136,7 @@ fn current_slots(ctx: &mut Ctx) -> Result<Slots, String> {
         slots::Read::Absent => {}
     }
     let app = ctx.paths.app();
-    if app.join(".git").exists() || app.join("packages/desktop-rune/host/main.tsx").is_file() {
+    if !gone && (app.join(".git").exists() || app.join("packages/desktop-rune/host/main.tsx").is_file()) {
         return slots::migrate_existing(&ctx.paths, ctx.git.as_deref());
     }
     ctx.ui.progress("Getting things ready…", 0.0, 0.2);
@@ -141,13 +150,23 @@ fn current_slots(ctx: &mut Ctx) -> Result<Slots, String> {
     }
     setup::step("bundle");
     let p = install::published(&ctx.paths, &ctx.backend_url())?;
+    if gone {
+        util::remove_tree(&ctx.paths.releases().join(&p.commit)); // what may be left of it
+    }
     let ui = &ctx.ui;
     install::stage_release_watched(ctx, &p, &mut |got, retrying| {
         let part = if p.archive_bytes > 0 { (got as f64 / p.archive_bytes as f64).min(1.0) } else { 0.0 };
         let at = 0.02 + 0.36 * part;
         ui.progress(if retrying { ui::RETRYING } else { "Downloading Stella…" }, at, at);
     })?;
-    let s = write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit))?;
+    let rel = format!("releases/{}", p.commit);
+    let s = if gone {
+        log!("install: Stella was uninstalled here; starting the published release {}", short(&p.commit));
+        slots::update(&ctx.paths, |cur| Ok(cur.map(|x| Slots { active: p.commit.clone(), active_path: rel.clone(), ..x })))?.ok_or("slots.json")?
+    } else {
+        write_slots_fresh(&ctx.paths, &p.commit, &rel)?
+    };
+    let _ = std::fs::remove_file(&note);
     record_floor(ctx, &p);
     Ok(s)
 }
@@ -1009,7 +1028,8 @@ fn recovery_window(ctx: &mut Ctx, why: &str, out: &Outcome) -> i32 {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
+    let mut args: Vec<String> = std::env::args().collect();
+    let dropped = cli::only_the_link(&mut args);
     if args.len() == 2 && args[1] == "--version" {
         println!("{}", config::get().version);
         return;
@@ -1017,6 +1037,13 @@ fn main() {
     let paths = Paths::resolve();
     let _ = std::fs::create_dir_all(paths.logs());
     log::open(&paths.launcher_log());
+    if dropped > 0 {
+        log!("launcher: ignoring what came after a stella: link ({dropped} argument(s))");
+    }
+    #[cfg(windows)]
+    if args.len() == 2 && args[1] == "--uninstall" {
+        std::process::exit(platform::install::uninstall(&paths));
+    }
     quiet::init_from_env();
     let opts = cli::parse(&args);
     if let Some(h) = &opts.hold_window {

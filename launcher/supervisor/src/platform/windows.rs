@@ -36,6 +36,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, FindWindowExW, Ge
 
 #[path = "windows_window.rs"]
 pub mod window;
+#[path = "windows_install.rs"]
+pub mod install;
 
 // ---- Small helpers ----
 
@@ -1873,7 +1875,9 @@ fn find_launcher_window(root: &Path) -> HWND {
         if w.is_null() {
             return w;
         }
-        if unsafe { GetPropW(w, prop.as_ptr()) } as usize == tag {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(w, &mut pid) };
+        if pid != std::process::id() && unsafe { GetPropW(w, prop.as_ptr()) } as usize == tag {
             return w;
         }
         after = w;

@@ -39,6 +39,11 @@ impl Paths {
     pub fn run_dir(&self) -> PathBuf { self.root.join("run") }
     pub fn lock_file(&self) -> PathBuf { self.root.join("launcher.lock") }
     pub fn trial_file(&self) -> PathBuf { self.root.join("launcher-trial.json") }
+    /// An uninstall took the releases (platform/windows_install.rs); here until a release is again.
+    pub fn uninstalled_file(&self) -> PathBuf { self.root.join("launcher-uninstalled.json") }
+    /// Windows: the Start menu shortcut was written here once (platform/windows_install.rs).
+    #[cfg(windows)]
+    pub fn menu_file(&self) -> PathBuf { self.root.join("launcher-menu.json") }
     pub fn slots_file(&self) -> PathBuf { self.root.join("slots.json") }
     pub fn recovery_file(&self) -> PathBuf { self.root.join("supervisor-recovery.json") }
     pub fn bin_dir(&self) -> PathBuf { self.root.join("bin") }
