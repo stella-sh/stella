@@ -79,8 +79,8 @@ export const withReadableReasoning = (
 ): { json: Json; dropped: number } => {
   /** Tagged as the reader's own (true), as another's (false), or can't tell (null: no tag, or tags not checked for this maker). */
   const own = (data: string): boolean | null => {
-    if (reader.provider === "openrouter" && !reader.model.startsWith("meta/")) return null;
     const model = taggedModel(data);
+    if (reader.provider === "openrouter" && !reader.model.startsWith("meta/")) return model?.startsWith("meta/") ? false : null;
     return model === null ? null : reader.provider === "openrouter" && model === reader.model;
   };
   const unreadable = (data: string): boolean =>

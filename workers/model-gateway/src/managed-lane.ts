@@ -151,6 +151,7 @@ import {
   managedRouteFor,
   PROTOCOLS_BY_PROVIDER,
   resolveManagedRoute,
+  withoutMetaModel,
   type ManagedRoute,
 } from "./resolve.js";
 import type { SharedGatewayConfigStore } from "./shared-config.js";
@@ -169,6 +170,7 @@ import {
   responseOutputToReplayItems,
   sanitizeResponsesInputForUpstream,
 } from "@stella/model-catalog/responses-continuation";
+import { isHeldFromMetaModels, isMetaModel } from "./meta-hold.js";
 import {
   unreadableKind,
   withoutLinkedPictures,
@@ -1531,6 +1533,8 @@ type ManagedRelayArgs = {
   callerColo?: string;
   /** Sends a provider request from the receiving Worker, near the caller (edge-upstream.ts). */
   edgeFetch?: EdgeFetch;
+  /** Whether the account is held from Meta models, as the receiving Worker's settings say; without it this isolate's do. */
+  metaHeld?: boolean;
   /** The request's body when it isn't read from `request` (the owner gate reads it back from the Worker). */
   body?: RelayBody;
   /** The body's summary, made by the Worker that received it; without it the summary is made here. */
@@ -2000,6 +2004,8 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         deps.waitUntil(gate.conversationModel({ key, now }).then(() => undefined, () => undefined));
       }
     }
+    const metaHeld = args.metaHeld ?? isHeldFromMetaModels(env, claims.sub);
+    if (metaHeld) route = withoutMetaModel(route);
     if (!PROTOCOLS_BY_PROVIDER[route.provider].includes(protocol)) {
       throw new GatewayError(
         400,
@@ -2104,7 +2110,9 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         }
       }
     };
-    const candidates = managedUpstreams({ route, protocol, env, testControls });
+    const everyHost = managedUpstreams({ route, protocol, env, testControls });
+    const candidates = metaHeld ? everyHost.filter((upstream) => !isMetaModel(upstream.route.resolvedModel)) : everyHost;
+    if (metaHeld) console.log(`[model-gateway] trace=${traceId} meta_hold=1 hosts=${candidates.map(upstreamLabel).join(",")}`);
     const regionLimited = args.regionLimits?.limited(deps.now());
     // A host held after refusing this gate by region goes straight to the edge for a caller it serves.
     // Not one that refused the Worker too: that one waits at the back of the line for the hold.

@@ -11,6 +11,7 @@ import {
   LIGHTER_MODEL_MODE,
   MODELS_THAT_TRAIN,
   STELLA_NON_TRAINING_MODEL_CONFIG,
+  STELLA_PICKED_MODEL_FALLBACKS,
   type ModelConfig,
 } from "@stella/model-catalog/model";
 import { resolveRequestedStellaModel } from "@stella/model-catalog/request-estimate";
@@ -24,6 +25,7 @@ import {
   toProviderNativeModel,
 } from "@stella/model-catalog/request-shaping";
 import { GatewayError } from "./errors.js";
+import { isMetaModel } from "./meta-hold.js";
 
 export type ManagedRoute = {
   requestedModel: string;
@@ -90,6 +92,14 @@ export const managedRouteFor = (requestedModel: string, config: ModelConfig): Ma
       fallbackProviderOptions: undefined,
     },
   };
+};
+
+/** The route for an account held from Meta models (meta-hold.ts): the model's first fallback that isn't Meta's. */
+export const withoutMetaModel = (route: ManagedRoute): ManagedRoute => {
+  if (!isMetaModel(route.resolvedModel)) return route;
+  const config = STELLA_PICKED_MODEL_FALLBACKS[route.resolvedModel]?.find(({ model }) => !isMetaModel(model));
+  if (!config) throw new GatewayError(503, "internal", "No model is available for this request.", { retryable: false });
+  return managedRouteFor(route.requestedModel, config);
 };
 
 export const lighterManagedRoute = (

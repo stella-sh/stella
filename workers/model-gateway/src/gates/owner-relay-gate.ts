@@ -395,6 +395,8 @@ export class OwnerRelayGate extends DurableObject<Env> {
     callerColo?: string;
     /** Sends a provider request from the calling Worker (edge-upstream.ts). */
     edgeFetch?: EdgeFetch;
+    /** Whether the account is held from Meta models, as the calling Worker's settings say (meta-hold.ts). */
+    metaHeld?: boolean;
     /** The received body held no inline data marker prefix (inline-data.ts). */
     markerFree?: boolean;
     /**
@@ -440,6 +442,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
       typeof input.callerCountry === "string" && /^[A-Z0-9]{2}$/u.test(input.callerCountry) ? input.callerCountry : undefined,
       typeof input.callerColo === "string" && /^[A-Z]{3}$/u.test(input.callerColo) ? input.callerColo : undefined,
       input.edgeFetch,
+      typeof input.metaHeld === "boolean" ? input.metaHeld : undefined,
     ).finally(() => {
       for (const stub of [outerReadBody, readBody, readData, readDataSlice, input.edgeFetch]) disposeRpcStub(stub);
     });
@@ -454,6 +457,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
     callerCountry?: string,
     callerColo?: string,
     edgeFetch?: EdgeFetch,
+    metaHeld?: boolean,
   ): Promise<Response> {
     return handleRequest(
       request,
@@ -486,6 +490,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
         ...(callerCountry ? { callerCountry } : {}),
         ...(callerColo ? { callerColo } : {}),
         ...(edgeFetch ? { edgeFetch } : {}),
+        ...(metaHeld !== undefined ? { metaHeld } : {}),
         ownerEnforcement: (ownerId, now) =>
           this.admitOwnerEnforcement(ownerId, now),
         regionLimits: this.regionLimits,
