@@ -982,3 +982,13 @@ pub fn end_orphaned_engines(paths: &crate::paths::Paths) {
     log!("supervisor: the orphaned stella-engine tree is ended");
     let _ = std::fs::remove_file(&file);
 }
+
+impl Child {
+    /// How far a start that is about to run out of time got (stuck.rs). The rest is only read on Windows.
+    pub fn stuck_reading(&mut self, _root: &Path) -> Option<std::sync::mpsc::Receiver<crate::stuck::Reading>> {
+        let names: Vec<String> = self.members().into_iter().map(|m| m.name).collect();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = tx.send(crate::stuck::Reading { reached: crate::stuck::reached(&names), ..Default::default() });
+        Some(rx)
+    }
+}

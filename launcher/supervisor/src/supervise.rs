@@ -531,6 +531,8 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
     let t0 = monotonic();
     let ready_timeout = ctx.opts.ready_timeout;
     let mut ready_deadline = Some(t0 + ready_timeout);
+    let mut reading: Option<(f64, Option<std::sync::mpsc::Receiver<crate::stuck::Reading>>)> = None;
+    let mut stuck: Option<(f64, crate::stuck::Reading)> = None;
     let mut extended = false;
     let mut ready_at: Option<f64> = None;
     let mut stable_at: Option<f64> = None;
@@ -777,6 +779,10 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
             }
         }
         if let Some(d) = ready_deadline {
+            // Read just before the limit, for each limit anew: how a start that runs out of time spent it.
+            if now >= d - crate::stuck::BEFORE_LIMIT_S && ready_at.is_none() && reading.as_ref().map(|(at, _)| *at) != Some(d) {
+                reading = Some((d, child.stuck_reading(&ctx.paths.root)));
+            }
             if now >= d && ready_at.is_none() && pending.is_none() && announced.is_none() {
                 ready_deadline = None;
                 let froze = child.freeze();
@@ -814,6 +820,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
                 } else {
                     pending = Some(format!("Stella didn't finish starting within {} seconds.", (now - generation_start) as i64));
                     out.termination = "timeout".into();
+                    stuck = Some((now, crate::stuck::take(reading.take().and_then(|(_, r)| r))));
                     child.end_tree("no ready by the timeout");
                 }
             }
@@ -953,6 +960,9 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
     child.close_channel();
     let _ = std::fs::remove_file(&status_file);
     crate::reopen::set_running(false);
+    if let Some((from, reading)) = stuck {
+        crate::setup::startup_stuck(crate::stuck::Stuck { reading, close_seconds: (monotonic() - from).round() as u32 });
+    }
     if !out.termination.is_empty() {
         crate::setup::startup_termination(&out.termination);
     }

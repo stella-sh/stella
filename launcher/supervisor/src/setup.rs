@@ -93,6 +93,8 @@ pub struct Startup {
     pub engine_version: String,
     pub termination: String,
     pub phase: String,
+    /// It ran out of time: what it was doing (stuck.rs).
+    pub stuck: Option<crate::stuck::Stuck>,
 }
 
 /// A file operation of the install the system refused: where, and the system's own error code. Never the path.
@@ -576,9 +578,10 @@ fn count_line(event_id: &str, stage: &str, outcome: &str, step: Option<&str>, ca
     let fields = startup
         .map(|st| format!(",\"startup\":{{\"appRelease\":\"{}\",\"engineVersion\":\"{}\",\"termination\":\"{}\",\"phase\":\"{}\"}}", st.app_release, st.engine_version, st.termination, st.phase))
         .unwrap_or_default();
+    let stuck = startup.filter(|st| outcome == "failed" && st.termination == "timeout").and_then(|st| st.stuck.as_ref()).map(|s| format!(",\"stuck\":{}", s.json())).unwrap_or_default();
     let file = file_error.map(|(at, code)| format!(",\"fileError\":{{\"at\":\"{at}\",\"code\":{code}}}")).unwrap_or_default();
     let line = format!(
-        "{{\"eventId\":\"{event_id}\",\"occurredAtMs\":{},\"event\":{{\"type\":\"setup_outcome\",\"stage\":\"{stage}\",\"outcome\":\"{outcome}\"{}{},\"seconds\":{seconds}{wire}{fields}{file}}}}}\n",
+        "{{\"eventId\":\"{event_id}\",\"occurredAtMs\":{},\"event\":{{\"type\":\"setup_outcome\",\"stage\":\"{stage}\",\"outcome\":\"{outcome}\"{}{},\"seconds\":{seconds}{wire}{fields}{stuck}{file}}}}}\n",
         util::wall_ms(),
         step.map(|s| format!(",\"step\":\"{s}\"")).unwrap_or_default(),
         cause.map(|c| format!(",\"cause\":\"{c}\"")).unwrap_or_default(),
@@ -671,7 +674,7 @@ pub fn end(stage: Stage, outcome: Option<&str>, failure: Option<&str>) {
             if noted(counts_state()) {
                 let startup = s().startup.lock().unwrap_or_else(|e| e.into_inner()).clone();
                 let with_startup = (stage == Stage::Install && failed) || (stage == Stage::Start && outcome != "done");
-                let default_startup = Startup { app_release: "none".into(), engine_version: "none".into(), termination: "none".into(), phase: "not-started".into() };
+                let default_startup = Startup { app_release: "none".into(), engine_version: "none".into(), termination: "none".into(), phase: "not-started".into(), stuck: None };
                 let su = if with_startup { Some(startup.unwrap_or(default_startup)) } else { None };
                 let step = if outcome != "done" || stage == Stage::Start { Some(st.step.as_str()) } else { None };
                 let cause = failure.map(failure_cause);
@@ -703,6 +706,7 @@ pub fn startup_begin(app_release: Option<&str>, engine_version: &str) {
         engine_version: rev(Some(engine_version), false),
         termination: "other".into(),
         phase: "launching".into(),
+        stuck: None,
     });
 }
 
@@ -720,6 +724,14 @@ pub fn startup_phase(phase: &str) {
 pub fn startup_termination(termination: &str) {
     if let Some(st) = s().startup.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
         st.termination = termination.into();
+    }
+}
+
+/// The start ran out of time: what it was doing, and how long closing it took.
+pub fn startup_stuck(stuck: crate::stuck::Stuck) {
+    log!("supervisor: at the ready timeout: {}", stuck.json());
+    if let Some(st) = s().startup.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        st.stuck = Some(stuck);
     }
 }
 
