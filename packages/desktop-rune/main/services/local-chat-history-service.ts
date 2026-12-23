@@ -36,8 +36,7 @@ import {
 } from "./local-chat-artifacts.js";
 import { CloudConversationCacheClient } from "./cloud-conversation-cache-client.js";
 import type { PiChatRequest, PiJournalRequest } from "@stella/contracts/pi-chat";
-import { parseWelcomeMark } from "@stella/contracts/welcome-message";
-import { currentServer, serverOfOlderContent, UNKNOWN_SERVER } from "./content-server.js";
+import { currentServer, serverOfOlderContent } from "./content-server.js";
 
 type LocalChatHistoryServiceOptions = {
   stellaAppDir: string;
@@ -46,10 +45,6 @@ type LocalChatHistoryServiceOptions = {
 
 const openNodeSqliteDatabase = (dbPath: string): SqliteConnection =>
   new SqliteConnection(new DatabaseSync(dbPath));
-
-const chatServerKey = (conversationId: string) => `chat-server:${conversationId}`;
-const isWritten = (message: LocalChatMessageRecord): boolean =>
-  !parseWelcomeMark((message.payload?.metadata as { welcome?: unknown } | undefined)?.welcome);
 
 export class LocalChatHistoryService {
   private db: SqliteConnection | null = null;
@@ -61,6 +56,8 @@ export class LocalChatHistoryService {
     payload: LocalChatUpdatedPayload | null,
   ) => void;
   private resetInProgress = false;
+  /** This start is on another server than the last one, and each has its own last private chat. */
+  switchedServer = false;
   constructor(options: LocalChatHistoryServiceOptions) {
     this.stellaAppDir = options.stellaAppDir;
     this.onUpdated = options.onUpdated;
@@ -74,6 +71,11 @@ export class LocalChatHistoryService {
     checkpointConnectionOffThread(db, dbPath);
     this.db = db;
     this.store = new SessionStore(db);
+    try {
+      if (this.store.chat.startOnServer(currentServer(), serverOfOlderContent())) this.switchedServer = true;
+    } catch (error) {
+      console.warn("[local-chat] Couldn't open this server's own chats.", error);
+    }
   }
 
   private getStore(): SessionStore {
@@ -138,26 +140,16 @@ export class LocalChatHistoryService {
   }
 
 
-  /** Notes the server a private chat is written on. True for a copy to an account on another one, which isn't made. */
+  /** Notes the server a chat is written on. True for a copy to an account on another one, which isn't made. */
   keepsHere(request: PiChatRequest | PiJournalRequest): boolean {
-    if (request.op === "importLocal") {
-      return (this.chatServer(request.fromConversationId) ?? serverOfOlderContent()) !== currentServer();
-    }
-    if ((request.op !== "submit" && request.op !== "journal.turn") || !request.conversationId.startsWith("local_")) return false;
+    const { chat } = this.getStore();
+    if (request.op === "importLocal") return chat.isOnOtherServer(request.fromConversationId);
     try {
-      const id = request.conversationId;
-      const noted = this.chatServer(id);
-      const written = noted !== null || this.listMessages({ conversationId: id, maxVisibleMessages: 2 }).messages.some(isWritten);
-      const server = !written || (noted ?? serverOfOlderContent()) === currentServer() ? currentServer() : UNKNOWN_SERVER;
-      if (server !== noted) this.getStore().chat.setSetting(chatServerKey(id), server);
+      if (request.op === "submit" || request.op === "journal.turn") chat.noteServer(request.conversationId);
     } catch (error) {
       console.warn("[local-chat] Couldn't note the server a chat is written on.", error);
     }
     return false;
-  }
-
-  private chatServer(conversationId: string): string | null {
-    return this.getStore().chat.getSetting(chatServerKey(conversationId));
   }
 
   setActiveConversationId(conversationId: string): { ok: true } {

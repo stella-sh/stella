@@ -879,7 +879,9 @@ export const piChatsFor = (
       localSessions: () =>
         session.storage.runtimeStore.chat
           .listConversationSummaries({ limit: AGENT_DIRECTORY_SESSIONS })
-          .conversations.map(({ conversationId, title, updatedAt }) => ({ conversationId, title, updatedAt })),
+          .conversations.filter(({ conversationId }) => !session.storage.runtimeStore.chat.isOnOtherServer(conversationId))
+          .map(({ conversationId, title, updatedAt }) => ({ conversationId, title, updatedAt })),
+      onOtherServer: (conversationId) => session.storage.runtimeStore.chat.isOnOtherServer(conversationId),
       agentThreads: {
         directory: async (conversationId, threadIds) => {
           const runner = session.runnerCell.get();

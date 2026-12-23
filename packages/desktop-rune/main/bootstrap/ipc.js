@@ -358,6 +358,9 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         stellaDataDirPath: state.stellaDataDirPath ?? config.stellaDataDirPath,
         getAllWindows: () => getAllWindows(context),
     });
+    // What was open is a chat of the server this computer was on before.
+    if (services.localChatHistoryService.switchedServer)
+        uiStateKv.store.apply({ "stella:active-private-conversation": null, "stella:lastLocation": null, "view.route": null });
     state.uiStateKvStore = uiStateKv.store;
     state.uiStateKvDispose = uiStateKv.dispose;
     state.processRuntime.registerCleanup("will-quit", "ui-state-session", uiStateKv.closeSession);

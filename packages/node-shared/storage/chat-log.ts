@@ -28,6 +28,10 @@ import type {
 
 const isOtherComputersChat = (id: string): boolean => id.startsWith("local_p2p-");
 
+const SERVER_SETTING_KEY = "chat-server";
+const chatServerKey = (conversationId: string) => `chat-server:${conversationId}`;
+const lastChatKey = (server: string) => `last-private-chat:${server}`;
+
 export const CUTOFF_SCAN_CEILING = 4000;
 
 export const CHAT_MESSAGE_TYPES = [
@@ -385,6 +389,41 @@ export class ChatLog {
         this.ensureConversation(conversationId, now);
       this.setSetting(DEFAULT_CONVERSATION_SETTING_KEY, conversationId);
     });
+  }
+
+  /** On another server than last time, that server's last private chat opens (or a new one). The one left behind stays. */
+  startOnServer(server: string, before: string): boolean {
+    const last = this.getSetting(SERVER_SETTING_KEY) ?? before;
+    this.tx.immediate(() => {
+      if (last !== server) {
+        this.cached
+          .prepare(
+            `INSERT INTO settings (key, value, updated_at)
+             SELECT ? || id, ?, ? FROM conversation WHERE substr(id, 1, 6) = 'local_'
+             ON CONFLICT(key) DO NOTHING`,
+          )
+          .run(chatServerKey(""), last, Date.now());
+        const open = this.getSetting(DEFAULT_CONVERSATION_SETTING_KEY);
+        if (open?.startsWith("local_")) {
+          if (!this.getSetting(chatServerKey(open))) this.setSetting(chatServerKey(open), last);
+          this.setSetting(lastChatKey(last), open);
+          this.setSetting(DEFAULT_CONVERSATION_SETTING_KEY, this.getSetting(lastChatKey(server)) ?? `local_${crypto.randomUUID()}`);
+        }
+      }
+      if (this.getSetting(SERVER_SETTING_KEY) !== server) this.setSetting(SERVER_SETTING_KEY, server);
+    });
+    return last !== server;
+  }
+
+  noteServer(conversationId: string): void {
+    const server = this.getSetting(SERVER_SETTING_KEY);
+    if (server && !this.getSetting(chatServerKey(conversationId))) this.setSetting(chatServerKey(conversationId), server);
+  }
+
+  isOnOtherServer(conversationId: string): boolean {
+    const noted = this.getSetting(chatServerKey(conversationId));
+    const server = this.getSetting(SERVER_SETTING_KEY);
+    return noted !== null && server !== null && noted !== server;
   }
 
   listConversationSummaries(
