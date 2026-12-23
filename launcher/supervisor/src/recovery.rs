@@ -52,6 +52,11 @@ pub const EXIT75_WINDOW_MS: i64 = 60_000;
 /// (a full disk) a lost save would make every failure the first one again and rung 1 would repeat forever.
 static MEMORY: std::sync::Mutex<Option<Recovery>> = std::sync::Mutex::new(None);
 
+/// A launcher on trial may have written supervisor-recovery.json: the next load reads it again.
+pub fn forget() {
+    *MEMORY.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 impl Recovery {
     pub fn load(paths: &Paths) -> Recovery {
         let mut mem = MEMORY.lock().unwrap_or_else(|e| e.into_inner());

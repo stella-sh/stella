@@ -40,6 +40,8 @@ pub struct Ctx {
     pub tree_key: Option<String>,
     pub links: Vec<String>,
     pub trial: Option<platform::TrialHandle>,
+    /// On trial, the ladder already left a version that was never seen working (next_rung).
+    pub trial_stepped: bool,
     pub hold_pid: Option<u32>,
     pub adopt_from: Option<u32>,
     /// Failed starts in a row without a ready in this run (MAX_FAILED_STARTS).
@@ -736,6 +738,26 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
     Err(format!("{} (every version this install can start has failed)", out.reason))
 }
 
+/// After a pre-stable failure: the ladder's next rung. A launcher on trial gives up instead (it exits) when the version
+/// was seen working before, or nothing here was. One never seen working may be broken by itself, like an update just
+/// taken, and giving up over it would refuse this launcher for good: the ladder leaves that version once, and what it
+/// goes back to decides.
+fn next_rung(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
+    if ctx.trial.is_none() {
+        return step_down(ctx, s, out);
+    }
+    if ctx.trial_stepped || s.known_good.is_none() || s.seen_working() {
+        trial::give_up(ctx, &out.reason);
+    }
+    log!("update: on trial, {} was never seen working here, so its failure doesn't count against this launcher yet", short(&s.active));
+    if let Err(why) = step_down(ctx, s, out) {
+        trial::give_up(ctx, &why);
+        return Err(why);
+    }
+    ctx.trial_stepped = !matches!(slots::read(&ctx.paths), slots::Read::Ok(x) if x.active == s.active);
+    Ok(())
+}
+
 /// The window has room for two lines; the error itself is under Details.
 fn download_interrupted(ctx: &mut Ctx, e: String) -> ui::Answer {
     ctx.ui.install_failed("The download was interrupted", "Check your internet connection, then try again. The download will carry on.", &[install::connection_error(&e).to_string()])
@@ -840,8 +862,7 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
                     continue;
                 }
                 let out = Outcome { kind: Kind::Failed, reason: e, detail: String::new(), termination: "not-startable".into(), phase: "none".into(), ready: false, stable: false, since_ready: 0.0, output: vec![], shutdown: false };
-                trial::give_up(ctx, &out.reason);
-                if let Err(why) = step_down(ctx, &s, &out) {
+                if let Err(why) = next_rung(ctx, &s, &out) {
                     return recovery_window(ctx, &why, &out);
                 }
                 continue;
@@ -876,7 +897,7 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
                 let _ = rec.save(&ctx.paths);
                 if !storm {
                     log!("supervisor: Stella asked to be started again (exit 75)");
-                    updater::before_restart(ctx, &ctx.paths.at(&s.active_path));
+                    updater::before_restart(ctx);
                     // A launcher tried at this restart that stopped while its Stella works: that Stella is kept and
                     // watched (M9), never started a second time beside it.
                     #[cfg(unix)]
@@ -889,8 +910,7 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
                 }
                 log!("supervisor: more than {} restarts (exit 75) of {} within 60s without becoming stable", recovery::EXIT75_STORM, short(&s.active));
                 let out = Outcome { reason: "Stella kept restarting without becoming stable.".into(), termination: "exit-75-storm".into(), ..out };
-                trial::give_up(ctx, &out.reason);
-                if let Err(why) = step_down(ctx, &s, &out) {
+                if let Err(why) = next_rung(ctx, &s, &out) {
                     return recovery_window(ctx, &why, &out);
                 }
             }
@@ -899,8 +919,7 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
             }
             Kind::Failed => {
                 log!("supervisor: {}", out.reason);
-                trial::give_up(ctx, &out.reason);
-                if let Err(why) = step_down(ctx, &s, &out) {
+                if let Err(why) = next_rung(ctx, &s, &out) {
                     return recovery_window(ctx, &why, &out);
                 }
             }
@@ -1049,7 +1068,7 @@ fn main() {
             l.truncate(16);
             l
         };
-        let mut ctx = Ctx { paths, opts, instance, gen: 0, git, keeper: None, tree_key: None, links, trial, hold_pid: None, adopt_from: None, failed_starts: 0, timeout_retries: 0, ladder_pick: None, ui: ui::Ui::new(), _lock: lock };
+        let mut ctx = Ctx { paths, opts, instance, gen: 0, git, keeper: None, tree_key: None, links, trial, trial_stepped: false, hold_pid: None, adopt_from: None, failed_starts: 0, timeout_retries: 0, ladder_pick: None, ui: ui::Ui::new(), _lock: lock };
         if let Some(file) = ctx.opts.start_hold.clone() {
             // The hold the launcher before this one left up while it handed over (a Swift launcher's trial).
             match util::read_json(std::path::Path::new(&file)) {
