@@ -843,13 +843,13 @@ mod imp {
                 // The second launcher allowed any process the foreground; pass that on to Stella's processes
                 // so the one asked to come forward may.
                 let links = std::mem::take(&mut *OPENED_LINKS.lock().unwrap());
-                crate::reopen::ask(wp == 1, None, links);
+                let taken = crate::reopen::ask(wp == 1, None, links);
                 if crate::quiet::get().is_none() {
                     for pid in super::super::current_job_pids() {
                         AllowSetForegroundWindow(pid);
                     }
                 }
-                0
+                (if taken { super::super::REOPEN_TAKEN } else { super::super::REOPEN_REFUSED }) as LRESULT
             }
             _ => DefWindowProcW(w, msg, wp, lp),
         }

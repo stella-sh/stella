@@ -1063,14 +1063,17 @@ fn main() {
         platform::wait_for_pid_exit(opts.after, 30.0);
     }
     let (trial, adopted_lock) = platform::trial_adopt(&paths, &opts);
-    let lock = platform::InstanceLock::acquire(&paths.lock_file(), adopted_lock);
+    let mut lock = platform::InstanceLock::acquire(&paths.lock_file(), adopted_lock);
     if lock.is_none() {
         log!("launcher: another launcher owns {}; exiting", paths.root.display());
         if opts.self_test {
             std::process::exit(1);
         }
-        platform::ask_running_launcher_to_show(&paths, &opts.links);
-        return;
+        lock = platform::ask_running_launcher(&paths, &opts.links);
+        if lock.is_none() {
+            return;
+        }
+        log!("launcher: the other launcher has exited; starting Stella");
     }
     if trial.is_some() {
         log!("launcher: started on trial (version {}); holding the lock handed over", config::get().version);
@@ -1115,11 +1118,29 @@ fn main() {
                 None => log!("launcher: --hold-window {file}: nothing to show"),
             }
         }
-        let code = launcher_run(&mut ctx);
-        if setup::active(setup::Stage::Install) {
-            setup::end(setup::Stage::Install, Some("abandoned"), None);
-        }
-        setup::flush();
+        let code = loop {
+            let code = launcher_run(&mut ctx);
+            reopen::leaving();
+            if setup::active(setup::Stage::Install) {
+                setup::end(setup::Stage::Install, Some("abandoned"), None);
+            }
+            setup::flush();
+            // Opened again while it quit. Not when the session ends or an uninstall closes Stella: both ask with a signal
+            // (Windows: the end of a session), and what was asked for then is dropped.
+            platform::poll_reopen();
+            if ctx.opts.self_test || platform::quit_requested() {
+                break code;
+            }
+            let Some((token, link)) = reopen::open_again() else { break code };
+            log!("launcher: Stella was opened again while it was quitting; starting it");
+            #[cfg(target_os = "linux")]
+            if !token.is_empty() {
+                std::env::set_var("XDG_ACTIVATION_TOKEN", token);
+            }
+            #[cfg(not(target_os = "linux"))]
+            let _ = token;
+            ctx.links = link.into_iter().collect();
+        };
         log!("launcher: exit {code}");
         std::process::exit(code);
     };

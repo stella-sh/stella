@@ -649,6 +649,9 @@ fn reopen_socket(paths: &crate::paths::Paths) -> std::path::PathBuf {
     }
 }
 
+/// The listener's answer to an ask it took; any other means this launcher is exiting.
+const REOPEN_TAKEN: u8 = b'k';
+
 /// Listens for another launch of Stella ('f': bring it forward, then its activation token and stella:// links,
 /// one per line; 'w': show the window) and hands each ask to crate::reopen.
 pub fn listen_reopen(paths: &crate::paths::Paths) {
@@ -688,30 +691,19 @@ pub fn listen_reopen(paths: &crate::paths::Paths) {
             } else {
                 (None, vec![])
             };
-            crate::reopen::ask(ask == b'f', token, links);
+            let taken = crate::reopen::ask(ask == b'f', token, links);
+            let _ = std::io::Write::write_all(&mut conn, &[if taken { REOPEN_TAKEN } else { b'n' }]);
         }
     });
 }
 
-/// This launch found another launcher running: ask it to bring Stella forward, with this launch's activation
-/// token (Wayland gives the focus only to the process the user started) and its stella:// links.
-pub fn ask_running_launcher_to_show(paths: &crate::paths::Paths, links: &[String]) {
-    use std::io::Write;
+/// Asks the launcher that holds the lock to bring Stella forward, with this launch's activation token (Wayland gives
+/// the focus only to the process the user started) and its stella:// links. The lock, when that launcher was exiting
+/// and this one is to start Stella itself.
+pub fn ask_running_launcher(paths: &crate::paths::Paths, links: &[String]) -> Option<InstanceLock> {
+    use std::io::{Read, Write};
     use std::os::unix::net::UnixStream;
     let path = reopen_socket(paths);
-    let deadline = crate::util::monotonic() + if links.is_empty() { 0.0 } else { 5.0 };
-    let mut s = loop {
-        match UnixStream::connect(&path) {
-            Ok(s) => break s,
-            Err(_) if crate::util::monotonic() < deadline => crate::util::sleep_ms(100),
-            Err(_) => {
-                if !links.is_empty() {
-                    log!("launcher: no running launcher answered; the stella:// link is dropped");
-                }
-                return;
-            }
-        }
-    };
     let token = std::env::var("XDG_ACTIVATION_TOKEN").ok().filter(|t| !t.is_empty()).or_else(|| std::env::var("DESKTOP_STARTUP_ID").ok()).filter(|t| crate::reopen::valid_token(t));
     let mut msg = String::from("f");
     msg.push_str(token.as_deref().unwrap_or(""));
@@ -720,15 +712,40 @@ pub fn ask_running_launcher_to_show(paths: &crate::paths::Paths, links: &[String
         msg.push_str(l);
         msg.push('\n');
     }
-    if s.write_all(msg.as_bytes()).is_err() {
-        log!("launcher: could not ask the running launcher");
-        return;
+    let mut deadline = crate::util::monotonic() + 5.0;
+    let mut asked = false;
+    loop {
+        if !asked {
+            if let Ok(mut s) = UnixStream::connect(&path) {
+                let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+                let mut answer = [0u8; 1];
+                let sent = s.write_all(msg.as_bytes()).is_ok() && s.shutdown(std::net::Shutdown::Write).is_ok();
+                let answered = sent && matches!(s.read(&mut answer), Ok(1));
+                if answered && answer[0] == REOPEN_TAKEN {
+                    if !links.is_empty() {
+                        log!("launcher: handed {} stella:// link{} to the running launcher", links.len(), if links.len() == 1 { "" } else { "s" });
+                    }
+                    log!("launcher: asked the running launcher to bring Stella forward");
+                    return None;
+                }
+                if sent && !answered {
+                    // A launcher from before the answer took it, or it exited just now: its lock tells.
+                    asked = true;
+                    deadline = crate::util::monotonic() + 1.0;
+                }
+            }
+        }
+        if let Some(lock) = InstanceLock::acquire(&paths.lock_file(), None) {
+            return Some(lock);
+        }
+        if crate::util::monotonic() >= deadline {
+            log!("launcher: {}", if asked { "asked the running launcher to bring Stella forward" } else { "the running launcher didn't answer" });
+            return None;
+        }
+        crate::util::sleep_ms(100);
     }
-    if !links.is_empty() {
-        log!("launcher: handed {} stella:// link{} to the running launcher", links.len(), if links.len() == 1 { "" } else { "s" });
-    }
-    log!("launcher: asked the running launcher to bring Stella forward");
 }
+
 // ---- Sessions: each engine leads its own session (setsid), so what outlives it is found by session id ----
 
 /// The sessions of the engines this launcher started and, on trial, of the launcher that started it

@@ -1845,6 +1845,9 @@ const WINDOW_CLASS: &str = "StellaLauncherWindow";
 const ROOT_PROPERTY: &str = "StellaLauncherRoot";
 const OPEN_URL_COPYDATA: usize = 0x5354_4c4b;
 const WM_UI_ACTIVATE: u32 = windows_sys::Win32::UI::WindowsAndMessaging::WM_APP + 6;
+/// WM_UI_ACTIVATE's answers: the ask was taken; this launcher is exiting. One from before the answer returns 0.
+const REOPEN_TAKEN: usize = 1;
+const REOPEN_REFUSED: usize = 2;
 
 /// The tag a launcher window carries for its install root (FNV-1a over the lower-cased path, as the C++
 /// launcher computed it, so either finds the other).
@@ -1883,33 +1886,48 @@ fn find_launcher_window(root: &Path) -> HWND {
     }
 }
 
-pub fn ask_running_launcher_to_show(paths: &crate::paths::Paths, links: &[String]) {
+/// Asks the launcher that holds the lock to bring Stella forward, with this launch's stella:// links. The lock, when
+/// that launcher was exiting and this one is to start Stella itself.
+pub fn ask_running_launcher(paths: &crate::paths::Paths, links: &[String]) -> Option<InstanceLock> {
     use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
-    let until = crate::util::monotonic() + 10.0;
-    let w = loop {
-        let w = find_launcher_window(&paths.root);
-        if !w.is_null() || crate::util::monotonic() > until {
-            break w;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, IsWindow, ASFW_ANY};
+    let mut until = crate::util::monotonic() + 10.0;
+    let mut asked = false;
+    loop {
+        let w = if asked { std::ptr::null_mut() } else { find_launcher_window(&paths.root) };
+        if !w.is_null() {
+            for l in links {
+                let text: Vec<u16> = OsStr::new(l).encode_wide().collect();
+                let data = COPYDATASTRUCT { dwData: OPEN_URL_COPYDATA, cbData: (text.len() * 2) as u32, lpData: text.as_ptr() as *mut c_void };
+                let mut taken = 0usize;
+                if unsafe { SendMessageTimeoutW(w, WM_COPYDATA, 0, &data as *const _ as LPARAM, SMTO_ABORTIFHUNG, 5000, &mut taken) } == 0 || taken == 0 {
+                    log!("launcher: the running launcher didn't take the stella:// link");
+                }
+            }
+            let mut answer = 0usize;
+            let answered = unsafe {
+                AllowSetForegroundWindow(ASFW_ANY);
+                SendMessageTimeoutW(w, WM_UI_ACTIVATE, 1, 0, SMTO_ABORTIFHUNG, 5000, &mut answer)
+            } != 0;
+            if answered && answer == REOPEN_TAKEN || !answered && unsafe { IsWindow(w) } != 0 {
+                log!("launcher: another launcher owns {}; showed its window", paths.root.display());
+                return None;
+            }
+            if answered && answer == 0 {
+                // A launcher from before the answer took it, or it exited just now: its lock tells.
+                asked = true;
+                until = crate::util::monotonic() + 1.0;
+            }
         }
-        crate::util::sleep_ms(200);
-    };
-    if w.is_null() {
-        log!("launcher: the running launcher shows no window");
-        return;
-    }
-    for l in links {
-        let text: Vec<u16> = OsStr::new(l).encode_wide().collect();
-        let data = COPYDATASTRUCT { dwData: OPEN_URL_COPYDATA, cbData: (text.len() * 2) as u32, lpData: text.as_ptr() as *mut c_void };
-        let mut taken = 0usize;
-        if unsafe { SendMessageTimeoutW(w, WM_COPYDATA, 0, &data as *const _ as LPARAM, SMTO_ABORTIFHUNG, 5000, &mut taken) } == 0 || taken == 0 {
-            log!("launcher: the running launcher didn't take the stella:// link");
+        if let Some(lock) = InstanceLock::acquire(&paths.lock_file(), None) {
+            return Some(lock);
         }
+        if crate::util::monotonic() >= until {
+            log!("launcher: {}", if asked { "asked the running launcher to show its window" } else { "the running launcher shows no window" });
+            return None;
+        }
+        crate::util::sleep_ms(100);
     }
-    unsafe {
-        windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(windows_sys::Win32::UI::WindowsAndMessaging::ASFW_ANY);
-        PostMessageW(w, WM_UI_ACTIVATE, 1, 0);
-    }
-    log!("launcher: another launcher owns {}; showed its window", paths.root.display());
 }
 
 // ---- The update hold (a separate process: Stella.exe --hold-window) ----

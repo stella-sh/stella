@@ -747,6 +747,11 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
             out.shutdown = true;
             log!("supervisor: the window asks Stella to quit");
         }
+        if out.shutdown {
+            crate::reopen::quitting(false);
+        } else if announced.is_some_and(|(code, _)| code != crate::config::RELAUNCH_EXIT_CODE) {
+            crate::reopen::quitting(true);
+        }
         // Stella opened again: bring it forward (once it's ready), with links when they're due.
         platform::poll_reopen();
         let links_due = ready_at.is_some() && pending.is_none() && announced.is_none() && !quit_sent && !out.shutdown;
@@ -957,6 +962,11 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
     }
     child.close_channel();
     let _ = std::fs::remove_file(&status_file);
+    if out.kind == Kind::Quit {
+        crate::reopen::quitting(!out.shutdown);
+    } else {
+        crate::reopen::not_quitting();
+    }
     crate::reopen::set_running(false);
     if !out.termination.is_empty() {
         crate::setup::startup_termination(&out.termination);
