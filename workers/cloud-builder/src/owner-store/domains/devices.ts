@@ -1,5 +1,4 @@
-import { waitUntil } from "cloudflare:workers";
-import { eraseDeviceKeysOfAccount, noteDeviceKeyAccount } from "../../devices/device-key-accounts.js";
+import { deviceKeyNotesMissing, eraseDeviceKeysOfAccount, noteDeviceKeyAccount } from "../../devices/device-key-accounts.js";
 import { EXPO_PUSH_ENDPOINT, expoPushEnabled, expoPushHeaders } from "../../push-expo.js";
 import type {
   ActivityNotificationKind,
@@ -269,19 +268,38 @@ const identity = async (
   };
 };
 
-/** This account uses the device: noted once per device while this object lives, and nobody waits on it. */
+const DEVICE_KEY_NOTE_JOB = "devices.noteKey";
+const DEVICE_KEY_NOTE_WITHOUT_TABLE_MS = 6 * 60 * 60_000;
+
+const noteDeviceKeyLater = (ctx: OwnerContext, deviceKeyHash: string, at: number): void => {
+  ctx.jobs.schedule(DEVICE_KEY_NOTE_JOB, at, { deviceKeyHash }, { id: `devkey:${deviceKeyHash}` });
+};
+
+/**
+ * This account uses the device. Noted once per device while this object lives, as a job: it is retried until it is in,
+ * so no account goes unnoted, and nobody waits on it.
+ */
 export const noteDeviceKey = (ctx: OwnerContext, deviceKeyHash: string): void => {
-  const database = ctx.env.DB;
   const noted = `deviceKeyNoted:${deviceKeyHash}`;
-  if (!database || ctx.db.memory?.get(noted)) return;
+  if (!ctx.env.DB || ctx.db.memory?.get(noted)) return;
   ctx.db.memory?.set(noted, true);
-  const { memory } = ctx.db;
-  waitUntil(
-    noteDeviceKeyAccount(database, ctx.ownerId, deviceKeyHash).catch((error: unknown) => {
-      memory?.delete(noted);
-      log("error", "device_key_note_failed", { message: error instanceof Error ? error.message.slice(0, 200) : String(error).slice(0, 200) });
-    }),
-  );
+  noteDeviceKeyLater(ctx, deviceKeyHash, ctx.now);
+};
+
+export const noteRegisteredDeviceKey = async (ctx: OwnerContext, devicePublicKey: string): Promise<void> => {
+  const hash = await deviceKeyHashOfRegisteredKey(devicePublicKey);
+  if (hash) noteDeviceKey(ctx, hash);
+};
+
+const runDeviceKeyNote = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
+  const { deviceKeyHash } = payload as { deviceKeyHash: string };
+  if (!ctx.env.DB) return;
+  try {
+    await noteDeviceKeyAccount(ctx.env.DB, ctx.ownerId, deviceKeyHash, ctx.now);
+  } catch (error) {
+    if (!deviceKeyNotesMissing(error)) throw error;
+    noteDeviceKeyLater(ctx, deviceKeyHash, ctx.now + DEVICE_KEY_NOTE_WITHOUT_TABLE_MS);
+  }
 };
 
 const purgeDevices = async (ctx: OwnerContext, mode: OwnerPurgeMode): Promise<{ pending: boolean }> => {
@@ -1225,5 +1243,6 @@ export const devicesDomain = {
   },
   jobs: {
     [DEVICES_PUSH_DIGEST_JOB]: { run: (ctx) => flushDigest(ctx), maxAttempts: 3 },
+    [DEVICE_KEY_NOTE_JOB]: { run: runDeviceKeyNote, maxAttempts: Number.POSITIVE_INFINITY },
   },
 } satisfies OwnerDomain;
