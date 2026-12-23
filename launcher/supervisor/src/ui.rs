@@ -50,7 +50,11 @@ pub enum Offer {
     TryAgainFirst = 2,
     /// Both side by side: trying again hasn't helped so far.
     Either = 3,
+    /// Close, and Use Stella's cloud beside it (server.rs).
+    OwnServer = 4,
 }
+
+pub const OWN_SERVER_TITLE: &str = "Stella didn\u{2019}t start";
 
 impl Ui {
     pub fn new() -> Ui {
@@ -136,9 +140,16 @@ impl Ui {
     pub fn install_failed(&mut self, title: &str, reason: &str, output: &[String]) -> Answer {
         self.fail_with(title, reason, output, false, Offer::TryAgain)
     }
+    /// Stella can't start on the person's own server: closed, or on Stella's cloud by their click. None once `until` holds.
+    pub fn own_server(&mut self, title: &str, reason: &str, output: &[String], until: impl FnMut() -> bool) -> Option<Answer> {
+        self.wait_with(title, reason, output, false, Offer::OwnServer, until)
+    }
     fn fail_with(&mut self, title: &str, reason: &str, output: &[String], known_good: bool, recovery: Offer) -> Answer {
+        self.wait_with(title, reason, output, known_good, recovery, || false).unwrap_or(Answer::Quit)
+    }
+    fn wait_with(&mut self, title: &str, reason: &str, output: &[String], known_good: bool, recovery: Offer, mut until: impl FnMut() -> bool) -> Option<Answer> {
         if !self.available {
-            return Answer::Quit;
+            return Some(Answer::Quit);
         }
         *ANSWER.lock().unwrap_or_else(|e| e.into_inner()) = None;
         WAITING.store(true, Ordering::SeqCst);
@@ -147,10 +158,13 @@ impl Ui {
         self.show(true);
         let answer = loop {
             if let Some(a) = ANSWER.lock().unwrap_or_else(|e| e.into_inner()).take() {
-                break a;
+                break Some(a);
             }
             if crate::platform::quit_requested() {
-                break Answer::Quit;
+                break Some(Answer::Quit);
+            }
+            if until() {
+                break None;
             }
             crate::util::sleep_ms(30);
         };

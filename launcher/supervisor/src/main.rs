@@ -15,6 +15,7 @@ mod setup;
 mod paths;
 mod platform;
 mod recovery;
+mod server;
 mod signing;
 mod slots;
 mod storage_restore;
@@ -51,6 +52,8 @@ pub struct Ctx {
     pub timeout_retries: u32,
     /// The version the recovery ladder chose in this run: slots.json isn't moved off it to follow the checkout.
     pub ladder_pick: Option<String>,
+    /// The server.json the person chose Stella's cloud over in this run (server.rs), by when it was written.
+    pub cloud_chosen: Option<i64>,
     pub ui: ui::Ui,
     pub _lock: Option<platform::InstanceLock>,
 }
@@ -786,6 +789,9 @@ fn download_interrupted(ctx: &mut Ctx, e: String) -> ui::Answer {
 fn launcher_run(ctx: &mut Ctx) -> i32 {
     hand_over_download_source(&ctx.paths);
     updater::start(ctx);
+    if let Some(code) = server::stop(ctx) {
+        return code;
+    }
     let resume = slots::resume_pending(&ctx.paths);
     if resume.is_ok() {
         updater::before_start(ctx);
@@ -858,6 +864,10 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
     }
     let mut final_ready = false;
     loop {
+        // Connected to their own server since the last start.
+        if let Some(code) = server::stop(ctx) {
+            return code;
+        }
         s = match slots::read(&ctx.paths) {
             slots::Read::Ok(x) => x,
             _ => s,
@@ -1046,6 +1056,7 @@ fn main() {
     }
     quiet::init_from_env();
     let opts = cli::parse(&args);
+    server::init(&paths, opts.backend.is_some());
     if let Some(h) = &opts.hold_window {
         std::process::exit(platform::hold_window_main(h));
     }
@@ -1096,7 +1107,7 @@ fn main() {
             l.truncate(16);
             l
         };
-        let mut ctx = Ctx { paths, opts, instance, gen: 0, git, keeper: None, tree_key: None, links, trial, trial_stepped: false, hold_pid: None, adopt_from: None, failed_starts: 0, timeout_retries: 0, ladder_pick: None, ui: ui::Ui::new(), _lock: lock };
+        let mut ctx = Ctx { paths, opts, instance, gen: 0, git, keeper: None, tree_key: None, links, trial, trial_stepped: false, hold_pid: None, adopt_from: None, failed_starts: 0, timeout_retries: 0, ladder_pick: None, cloud_chosen: None, ui: ui::Ui::new(), _lock: lock };
         if let Some(file) = ctx.opts.start_hold.clone() {
             // The hold the launcher before this one left up while it handed over (a Swift launcher's trial).
             match util::read_json(std::path::Path::new(&file)) {
