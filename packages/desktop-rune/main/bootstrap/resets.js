@@ -1,6 +1,7 @@
 import { promises as fs } from "fs";
 import { session } from "../../host/platform/index.ts";
 import path from "path";
+import { forgetChatsOf } from "@stella/node-shared/storage/forget-chats";
 import { closeHardResetParticipants, reopenHardResetParticipants } from "./hard-reset-participants.js";
 export const shutdownBootstrapRuntime = async (context, options = {}) => {
     const { lifecycle, state } = context;
@@ -24,6 +25,21 @@ export const shutdownBootstrapRuntime = async (context, options = {}) => {
     }
 };
 export const createBootstrapResetFlows = (context, options) => ({
+    /**
+     * "Also remove your chat from this computer". The runtime takes the chats away as it starts, before it opens any.
+     * @param {string | null} account @returns {Promise<{ removed: boolean }>}
+     */
+    removeAccountChats: async (account) => {
+        const { config, lifecycle, services, state } = context;
+        const { noted, unsure } = await forgetChatsOf(state.stellaDataDirPath ?? config.stellaDataDirPath, account);
+        if (noted === 0) return { removed: !unsure };
+        services.userAskService.cancelAll();
+        services.connectorCredentialService.cancelAll();
+        await shutdownBootstrapRuntime(context, { stopRuntime: true });
+        await options.initializeStellaHostRunner();
+        const { left, unsent } = await lifecycle.getRunner().forgottenChats();
+        return { removed: !unsure && left + unsent === 0 };
+    },
     hardResetLocalState: async () => {
         const { config, services, state } = context;
         const hadRunner = Boolean(state.stellaHostRunner);

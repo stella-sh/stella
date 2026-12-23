@@ -21,11 +21,24 @@ const subscribe = (listener: () => void) => {
 
 export const openSignOutDialog = () => setOpen(true);
 
-export const signOutOfThisComputer = async (removeFromComputer: boolean) => {
+/** False when the chat was to go from this computer and some of it is still here. */
+const removeAccountFromThisComputer = async (): Promise<boolean> => {
+  const failed = (error: unknown) => {
+    console.warn("[auth] Couldn't remove the account's chat from this computer.", error);
+    return false;
+  };
+  // First, so that no window goes back to a chat whose file goes.
+  const forgotten = await wipeAccountsFromThisComputer(null).then(() => true, failed);
+  const removed = await window.desktop?.system.removeAccountChats().then((chats) => chats.removed, failed);
+  return forgotten && removed !== false;
+};
+
+export const signOutOfThisComputer = async (removeFromComputer: boolean): Promise<{ removed: boolean }> => {
   await secureSignOut("current_device", { forgetAccount: removeFromComputer });
-  if (removeFromComputer) await wipeAccountsFromThisComputer(null);
+  const removed = removeFromComputer ? await removeAccountFromThisComputer() : true;
   accountHintChanged();
   SIGN_IN_TOAST_ACTION.onClick();
+  return { removed };
 };
 
 export function SignOutDialog() {
@@ -43,7 +56,8 @@ export function SignOutDialog() {
   const confirm = async () => {
     setBusy(true);
     try {
-      await signOutOfThisComputer(remove);
+      const { removed } = await signOutOfThisComputer(remove);
+      if (!removed) showToast({ title: t("global.switchAccount.failed"), variant: "error" });
       setOpen(false);
       setRemove(false);
     } catch (error) {

@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { getMainLogger } from "../observability/main-logger.js";
 import { restartApp } from "../launcher-client.js";
+import { tokenSubject } from "../services/engine-account-access.js";
 import { visibleDialogParent } from "../windows/dialog-parent.js";
 import { noteAppPainted } from "../observability/app-paint.js";
 import { resolveBundleFrames } from "../source/bundle-stacks.js";
@@ -407,6 +408,8 @@ const watchSignInFiles = (stellaAppDir, onChanged) => {
 };
 export const createSystemApi = (options) => {
     const activeOAuthLogins = new Map();
+    /** @type {string | null} */
+    let signedOutAccount = null;
     const refreshLocalLlmCredentials = () => {
         options.getStellaHostRunner()?.refreshLocalLlmCredentials?.();
     };
@@ -717,7 +720,15 @@ export const createSystemApi = (options) => {
             },
             /** @type {(payload?: SignOutOptions) => OkResult | Promise<OkResult>} */
             signOutAuth: async (payload) => {
+                if (payload?.forgetAccount === true)
+                    signedOutAccount = tokenSubject(options.authService.getCachedAuthToken()) ?? options.authService.readAccountHint()?.userId ?? null;
                 return await options.authService.signOut({ forgetAccount: payload?.forgetAccount === true });
+            },
+            /**
+             * Takes the chats of the account `signOutAuth` just forgot off this computer. `removed`: none of them is left.
+             * @type {() => Promise<{ removed: boolean }>} */
+            removeAccountChats: async () => {
+                return await options.removeAccountChats(signedOutAccount);
             },
             /** @type {() => AccountHint | null | Promise<AccountHint | null>} */
             getAccountHint: async () => {

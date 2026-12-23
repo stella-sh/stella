@@ -2689,6 +2689,13 @@ export class StellaRuntimeHost {
       { ensureWorker: true, recordActivity: true, retryOnceOnDisconnect: false },
     );
   }
+  async forgottenChats(): Promise<{ left: number; unsent: number }> {
+    return await this.requestWorker<{ left: number; unsent: number }>(
+      METHOD_NAMES.INTERNAL_WORKER_FORGOTTEN_CHATS,
+      {},
+      { ensureWorker: true, recordActivity: true },
+    );
+  }
   async createBackgroundAgent(payload: unknown) {
     return await this.requestWorker(
       METHOD_NAMES.INTERNAL_WORKER_CREATE_BACKGROUND_AGENT,

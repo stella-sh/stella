@@ -104,6 +104,7 @@ export const METHOD_NAMES = {
   INTERNAL_WORKER_DELIVER_AGENT_MESSAGE: "internal.worker.deliverAgentMessage",
   INTERNAL_WORKER_STOP_LOCAL_AGENT: "internal.worker.stopLocalAgent",
   INTERNAL_WORKER_ERASE_AGENT_THREADS: "internal.worker.eraseAgentThreads",
+  INTERNAL_WORKER_FORGOTTEN_CHATS: "internal.worker.forgottenChats",
   INTERNAL_WORKER_CREATE_BACKGROUND_AGENT:
     "internal.worker.createBackgroundAgent",
   INTERNAL_WORKER_SEND_AGENT_INPUT: "internal.worker.sendAgentInput",
