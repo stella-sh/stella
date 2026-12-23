@@ -213,11 +213,15 @@ export const mintInstallationToken = async (
   };
 };
 
-export const revokeInstallation = async (env: Cloudflare.Env, installationId: string): Promise<void> => {
+export const revokeInstallation = async (
+  env: Cloudflare.Env,
+  installationId: string,
+  app: GithubAppKind = "projects",
+): Promise<void> => {
   if (!INSTALLATION_ID_PATTERN.test(installationId)) return;
   const response = await fetch(`${GITHUB_API_BASE}/app/installations/${encodeURIComponent(installationId)}`, {
     method: "DELETE",
-    headers: headers(`Bearer ${await appJwt(env)}`),
+    headers: headers(`Bearer ${await appJwt(env, app)}`),
     signal: AbortSignal.timeout(30_000),
   });
   if (response.status === 204 || response.status === 404) return;

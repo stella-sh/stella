@@ -25,6 +25,7 @@ import {
   cachedThread,
   cachedUser,
   type CachedSlackMessage,
+  installedAfter,
   loadInstallation,
   loadThread,
   reviseCachedMessage,
@@ -84,6 +85,7 @@ export type SlackEventEnvelope = {
   type: string;
   team_id?: string;
   event_id?: string;
+  event_time?: number;
   event?: SlackEvent;
   authorizations?: Array<{ team_id?: string }>;
 };
@@ -107,6 +109,11 @@ export const handleSlackEvent = async (
     event.type === "app_uninstalled" ||
     (event.type === "tokens_revoked" && event.tokens?.bot?.length)
   ) {
+    const seconds = envelope.event_time;
+    if (seconds && (await installedAfter(env, teamId, (seconds + 1) * 1000))) {
+      log("slack_installation_revoke_outdated", { teamId, reason: event.type });
+      return;
+    }
     await revokeInstallation(env, teamId);
     log("slack_installation_revoked", { teamId, reason: event.type });
     return;
