@@ -35,6 +35,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, FindWindowExW, Ge
 pub mod window;
 #[path = "windows_install.rs"]
 pub mod install;
+#[path = "windows_runtime.rs"]
+mod runtime;
 
 // ---- Small helpers ----
 
@@ -2039,3 +2041,16 @@ impl ActiveEngine {
 #[allow(dead_code)]
 pub fn forget_active_engine(_paths: &crate::paths::Paths) {}
 pub fn end_orphaned_engines(_paths: &crate::paths::Paths) {}
+/// Ends what a relaunch kept for the next start, when no start follows: its runtime, asked to quit (it saves running work
+/// and ends its tasks, for at most 4 s and 5 s), then what is left in Stella's jobs. Returns what still runs.
+pub fn end_kept(paths: &crate::paths::Paths) -> Vec<String> {
+    let left = runtime::quit_runtimes(paths, 10.0);
+    let why = "nothing starts after it";
+    let own = *STELLA_JOB.lock().unwrap();
+    if own != 0 {
+        end_job(own as HANDLE, 0, why);
+    }
+    end_earlier_job(why);
+    engine_running(false);
+    left
+}
