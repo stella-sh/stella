@@ -3575,7 +3575,7 @@
       },
       "deleteData": {
         "action": "Löschen",
-        "description": "Löscht Chats, Erinnerung, Einstellungen, Drive-Dateien, Medien und mehr aus deinem Konto.",
+        "description": "Löscht deine Konversationen, Erinnerung, Einstellungen, generierten Medien und alle Dateien in Stella Drive.",
         "label": "Daten löschen",
         "working": "Wird gelöscht…"
       },
@@ -3584,7 +3584,7 @@
         "deleteAccountDescription": "Du wirst auf allen Geräten abgemeldet, und dein Konto wird sofort deaktiviert. Nach 7 Tagen werden dein Konto und seine Cloud-Daten endgültig gelöscht. Melde dich vorher wieder an, um das abzubrechen.",
         "deleteAccountTitle": "Dein Stella-Konto löschen?",
         "deleteDataButton": "Daten löschen",
-        "deleteDataDescription": "Dies löscht Chats, Erinnerung, Einstellungen, Zeitpläne, Drive-Dateien, Medien, Apps, Ansichten, veröffentlichte Seiten, gespeicherte Anmeldedaten und KI-Konten aus deinem Konto sowie Stellas Chats, Erinnerung und Einstellungen auf diesem Computer. Verbundene Dienste bleiben verbunden, außer GitHub. Synchronisierte Drive-Dateien verschwinden auch von deinen anderen Computern; die Erinnerung bleibt dort, und nicht synchronisierte Dateien werden wieder hochgeladen. Das kann nicht rückgängig gemacht werden.",
+        "deleteDataDescription": "Dies löscht deine Konversationen, Erinnerung, Einstellungen, Zeitpläne, Apps und Ansichten, veröffentlichten Seiten, gespeicherten privaten Werte, KI-Konten, generierten Medien und alle Dateien in Stella Drive aus deinem Konto sowie den lokalen Stella-Zustand. Synchronisierte Drive-Dateien werden auch von deinen anderen Computern entfernt. Die Erinnerung bleibt dort, und noch nicht synchronisierte Dateien werden wieder hochgeladen. Das kann nicht rückgängig gemacht werden.",
         "deleteDataTitle": "Deine Stella-Daten löschen?",
         "working": "Wird gelöscht…"
       },

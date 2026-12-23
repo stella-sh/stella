@@ -3554,7 +3554,7 @@
       },
       "deleteData": {
         "action": "삭제",
-        "description": "계정에서 채팅, 메모리, 설정, Drive 파일, 미디어 등을 지웁니다.",
+        "description": "대화, 메모리, 설정, 생성된 미디어, Stella Drive의 모든 파일을 지웁니다.",
         "label": "데이터 삭제",
         "working": "삭제 중…"
       },
@@ -3563,7 +3563,7 @@
         "deleteAccountDescription": "모든 기기에서 로그아웃되고 계정이 즉시 비활성화됩니다. 7일 후 계정과 클라우드 데이터가 영구 삭제됩니다. 취소하려면 그 전에 다시 로그인하세요.",
         "deleteAccountTitle": "Stella 계정을 삭제할까요?",
         "deleteDataButton": "데이터 삭제",
-        "deleteDataDescription": "이 작업은 계정에서 채팅, 메모리, 설정, 일정, Drive 파일, 미디어, 앱, 뷰, 게시한 페이지, 저장된 로그인 정보, AI 계정을 지우고, 이 컴퓨터에 있는 Stella의 채팅, 메모리, 설정도 지웁니다. 연결된 서비스는 GitHub를 제외하고 계속 연결되어 있습니다. 동기화된 Drive 파일은 다른 컴퓨터에서도 삭제됩니다. 메모리는 그 컴퓨터에 남고, 동기화되지 않은 파일은 다시 업로드됩니다. 이 작업은 되돌릴 수 없습니다.",
+        "deleteDataDescription": "이 작업은 계정에서 대화, 메모리, 설정, 일정, 앱과 뷰, 게시한 페이지, 저장된 비공개 값, AI 계정, 생성된 미디어, Stella Drive의 모든 파일을 지우고 로컬 Stella 상태도 지웁니다. 동기화된 Drive 파일은 다른 컴퓨터에서도 삭제됩니다. 메모리는 그 컴퓨터에 남고, 아직 동기화되지 않은 파일은 다시 업로드됩니다. 되돌릴 수 없습니다.",
         "deleteDataTitle": "Stella 데이터를 삭제할까요?",
         "working": "삭제 중…"
       },

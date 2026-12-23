@@ -3575,7 +3575,7 @@
       },
       "deleteData": {
         "action": "Poista",
-        "description": "Poistaa tililtäsi keskustelut, muistin, asetukset, Drive-tiedostot, median ja muuta.",
+        "description": "Poistaa keskustelusi, muistisi, asetuksesi, luodun median ja kaikki Stella Driven tiedostot.",
         "label": "Poista tiedot",
         "working": "Poistetaan…"
       },
@@ -3584,7 +3584,7 @@
         "deleteAccountDescription": "Sinut kirjataan ulos kaikilta laitteilta ja tilisi poistetaan käytöstä heti. 7 päivän kuluttua tilisi ja sen pilvitiedot poistetaan pysyvästi. Peru kirjautumalla sisään ennen sitä.",
         "deleteAccountTitle": "Poistetaanko Stella-tilisi?",
         "deleteDataButton": "Poista tiedot",
-        "deleteDataDescription": "Tämä poistaa tililtäsi keskustelut, muistin, asetukset, aikataulut, Drive-tiedostot, median, sovellukset, näkymät, julkaistut sivut, tallennetut kirjautumistiedot ja tekoälytilit sekä Stellan keskustelut, muistin ja asetukset tältä tietokoneelta. Yhdistetyt palvelut pysyvät yhdistettyinä GitHubia lukuun ottamatta. Synkronoidut Drive-tiedostot poistuvat myös muilta tietokoneiltasi; muisti säilyy niillä, ja synkronoimattomat tiedostot ladataan uudelleen tilillesi. Tätä ei voi kumota.",
+        "deleteDataDescription": "Tämä poistaa tililtäsi keskustelut, muistin, asetukset, aikataulut, sovellukset ja näkymät, julkaistut sivut, tallennetut yksityiset arvot, tekoälytilit, luodun median ja kaikki Stella Driven tiedostot sekä paikallisen Stella-tilan. Synkronoidut Drive-tiedostot poistetaan myös muilta tietokoneiltasi. Muisti säilyy niillä, ja vielä synkronoimattomat tiedostot ladataan uudelleen tilillesi. Tätä ei voi kumota.",
         "deleteDataTitle": "Poistetaanko Stella-tietosi?",
         "working": "Poistetaan…"
       },
