@@ -216,6 +216,124 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-23",
+    at: "2026-12-23T11:01:47.052Z",
+    release: 129,
+    title: "Sound on Windows works every time",
+    summary: "On Windows, videos and audio files no longer play silently, and pausing keeps your place. M4A files now play on Linux, big games get the time they need to load, and replies appear at their final size.",
+    tags: ["Improvements", "Fixes"],
+    translations: {
+      ar: {
+        title: "الصوت على Windows يعمل في كل مرة",
+        summary: "على Windows، لم تعد مقاطع الفيديو والملفات الصوتية تعمل بلا صوت، والإيقاف المؤقت يحفظ مكانك. أصبحت ملفات M4A تعمل على Linux، وتحصل الألعاب الكبيرة على الوقت الذي تحتاجه للتحميل، وتظهر الردود بحجمها النهائي.",
+      },
+      cs: {
+        title: "Zvuk ve Windows funguje pokaždé",
+        summary: "Ve Windows se už videa a zvukové soubory nepřehrávají bez zvuku a po pozastavení zůstanete na stejném místě. Soubory M4A se nově přehrávají i v Linuxu, velké hry dostanou na načtení tolik času, kolik potřebují, a odpovědi se zobrazují rovnou v konečné velikosti.",
+      },
+      da: {
+        title: "Lyd på Windows virker hver gang",
+        summary: "På Windows afspilles videoer og lydfiler ikke længere uden lyd, og en pause husker, hvor du var. M4A-filer kan nu afspilles på Linux, store spil får den tid, de skal bruge til at indlæse, og svar vises med det samme i deres endelige størrelse.",
+      },
+      de: {
+        title: "Ton unter Windows klappt jedes Mal",
+        summary: "Unter Windows laufen Videos und Audiodateien nicht mehr ohne Ton, und beim Pausieren bleibt deine Stelle erhalten. M4A-Dateien lassen sich jetzt unter Linux abspielen, große Spiele bekommen die Zeit, die sie zum Laden brauchen, und Antworten erscheinen gleich in ihrer endgültigen Größe.",
+      },
+      el: {
+        title: "Ο ήχος στα Windows λειτουργεί κάθε φορά",
+        summary: "Στα Windows, τα βίντεο και τα αρχεία ήχου δεν παίζουν πλέον χωρίς ήχο, και η παύση κρατά το σημείο όπου ήσασταν. Τα αρχεία M4A παίζουν πλέον στο Linux, τα μεγάλα παιχνίδια έχουν τον χρόνο που χρειάζονται για να φορτώσουν, και οι απαντήσεις εμφανίζονται κατευθείαν στο τελικό τους μέγεθος.",
+      },
+      es: {
+        title: "El sonido en Windows funciona siempre",
+        summary: "En Windows, los videos y archivos de audio ya no se reproducen sin sonido, y al pausar conservas tu posición. Los archivos M4A ahora se reproducen en Linux, los juegos grandes tienen el tiempo que necesitan para cargar y las respuestas aparecen directamente en su tamaño final.",
+      },
+      fi: {
+        title: "Ääni toimii Windowsissa joka kerta",
+        summary: "Windowsissa videot ja äänitiedostot eivät enää toistu ilman ääntä, ja tauko säilyttää kohtasi. M4A-tiedostot toimivat nyt Linuxissa, isot pelit saavat latautumiseen tarvitsemansa ajan ja vastaukset näkyvät heti lopullisessa koossaan.",
+      },
+      fr: {
+        title: "Le son fonctionne à chaque fois sous Windows",
+        summary: "Sous Windows, les vidéos et les fichiers audio ne se lisent plus sans son, et la pause garde votre position. Les fichiers M4A se lisent désormais sous Linux, les gros jeux ont le temps qu’il leur faut pour se charger, et les réponses s’affichent directement à leur taille finale.",
+      },
+      he: {
+        title: "הצליל ב-Windows עובד בכל פעם",
+        summary: "ב-Windows, סרטונים וקובצי שמע כבר לא מתנגנים בלי קול, והשהיה שומרת על המקום שלכם. קובצי M4A מתנגנים עכשיו ב-Linux, משחקים גדולים מקבלים את הזמן שהם צריכים כדי להיטען, ותשובות מופיעות ישר בגודלן הסופי.",
+      },
+      hi: {
+        title: "Windows पर आवाज़ अब हर बार चलती है",
+        summary: "Windows पर वीडियो और ऑडियो फ़ाइलें अब बिना आवाज़ के नहीं चलतीं, और रोकने पर आपकी जगह बनी रहती है। M4A फ़ाइलें अब Linux पर चलती हैं, बड़े गेम को लोड होने के लिए ज़रूरी समय मिलता है, और जवाब सीधे अपने अंतिम आकार में दिखते हैं।",
+      },
+      hu: {
+        title: "A hang Windowson mindig működik",
+        summary: "Windowson a videók és hangfájlok már nem hang nélkül játszódnak le, és szüneteltetéskor megmarad a pozíció. Az M4A-fájlok már Linuxon is lejátszhatók, a nagy játékok megkapják a betöltéshez szükséges időt, a válaszok pedig rögtön a végleges méretükben jelennek meg.",
+      },
+      id: {
+        title: "Suara di Windows selalu berfungsi",
+        summary: "Di Windows, video dan file audio tidak lagi diputar tanpa suara, dan posisi Anda tetap tersimpan saat dijeda. File M4A kini dapat diputar di Linux, game besar mendapat waktu yang dibutuhkan untuk memuat, dan balasan langsung muncul dalam ukuran akhirnya.",
+      },
+      it: {
+        title: "L’audio su Windows funziona ogni volta",
+        summary: "Su Windows, video e file audio non vengono più riprodotti senza suono e la pausa mantiene il punto in cui eri. I file M4A ora si riproducono su Linux, i giochi più grandi hanno il tempo che serve per caricarsi e le risposte appaiono direttamente nella loro dimensione finale.",
+      },
+      ja: {
+        title: "Windowsで音が毎回鳴るように",
+        summary: "Windowsで動画や音声ファイルが無音で再生されることがなくなり、一時停止しても位置が保たれます。LinuxでM4Aファイルを再生できるようになり、大きなゲームは読み込みに必要な時間を取れるようになりました。返信は最初から最終的なサイズで表示されます。",
+      },
+      ko: {
+        title: "Windows에서 소리가 항상 나와요",
+        summary: "Windows에서 동영상과 오디오 파일이 더 이상 소리 없이 재생되지 않고, 일시정지해도 위치가 유지돼요. 이제 Linux에서 M4A 파일이 재생되고, 큰 게임은 불러오는 데 필요한 시간을 충분히 얻으며, 답변은 처음부터 최종 크기로 표시돼요.",
+      },
+      nb: {
+        title: "Lyden på Windows virker hver gang",
+        summary: "På Windows spilles videoer og lydfiler ikke lenger av uten lyd, og en pause husker hvor du var. M4A-filer kan nå spilles av på Linux, store spill får tiden de trenger til å laste inn, og svar vises med én gang i sin endelige størrelse.",
+      },
+      nl: {
+        title: "Geluid op Windows werkt elke keer",
+        summary: "Op Windows worden video’s en audiobestanden niet meer zonder geluid afgespeeld, en bij pauzeren blijf je op dezelfde plek. M4A-bestanden kun je nu afspelen op Linux, grote games krijgen de tijd die ze nodig hebben om te laden en antwoorden verschijnen meteen op hun uiteindelijke grootte.",
+      },
+      pl: {
+        title: "Dźwięk w systemie Windows działa za każdym razem",
+        summary: "W systemie Windows filmy i pliki audio nie odtwarzają się już bez dźwięku, a wstrzymanie zachowuje Twoje miejsce. Pliki M4A można teraz odtwarzać w systemie Linux, duże gry mają tyle czasu na wczytanie, ile potrzebują, a odpowiedzi od razu pojawiają się w ostatecznym rozmiarze.",
+      },
+      pt: {
+        title: "O som no Windows funciona sempre",
+        summary: "No Windows, vídeos e arquivos de áudio não são mais reproduzidos sem som, e pausar mantém o ponto em que você estava. Arquivos M4A agora funcionam no Linux, jogos grandes têm o tempo de que precisam para carregar e as respostas já aparecem no tamanho final.",
+      },
+      ro: {
+        title: "Sunetul pe Windows funcționează de fiecare dată",
+        summary: "Pe Windows, videoclipurile și fișierele audio nu se mai redau fără sunet, iar pauza îți păstrează locul. Fișierele M4A se redau acum pe Linux, jocurile mari au timpul de care au nevoie pentru a se încărca, iar răspunsurile apar direct la dimensiunea finală.",
+      },
+      ru: {
+        title: "Звук в Windows работает каждый раз",
+        summary: "В Windows видео и аудиофайлы больше не воспроизводятся без звука, а пауза сохраняет место, на котором вы остановились. Файлы M4A теперь воспроизводятся в Linux, большие игры получают столько времени на загрузку, сколько нужно, а ответы сразу появляются в окончательном размере.",
+      },
+      sv: {
+        title: "Ljudet i Windows fungerar varje gång",
+        summary: "I Windows spelas videor och ljudfiler inte längre upp utan ljud, och när du pausar behålls din plats. M4A-filer går nu att spela upp i Linux, stora spel får den tid de behöver för att laddas och svar visas direkt i sin slutliga storlek.",
+      },
+      th: {
+        title: "เสียงบน Windows ใช้งานได้ทุกครั้ง",
+        summary: "บน Windows วิดีโอและไฟล์เสียงจะไม่เล่นแบบไม่มีเสียงอีกต่อไป และเมื่อหยุดชั่วคราวก็จะเล่นต่อจากจุดเดิมได้ ตอนนี้ไฟล์ M4A เล่นบน Linux ได้แล้ว เกมใหญ่มีเวลาโหลดเท่าที่ต้องใช้ และคำตอบจะแสดงในขนาดสุดท้ายทันที",
+      },
+      tr: {
+        title: "Windows’ta ses her seferinde çalışıyor",
+        summary: "Windows’ta videolar ve ses dosyaları artık sessiz oynatılmıyor ve duraklattığınızda kaldığınız yer korunuyor. M4A dosyaları artık Linux’ta oynatılıyor, büyük oyunlar yüklenmek için ihtiyaç duydukları süreyi alıyor ve yanıtlar doğrudan son boyutlarında görünüyor.",
+      },
+      vi: {
+        title: "Âm thanh trên Windows luôn hoạt động",
+        summary: "Trên Windows, video và tệp âm thanh không còn phát mà không có tiếng, và khi tạm dừng, vị trí của bạn được giữ nguyên. Tệp M4A nay phát được trên Linux, các trò chơi lớn có đủ thời gian để tải, và câu trả lời hiện ngay ở kích thước cuối cùng.",
+      },
+      "zh-Hans": {
+        title: "Windows 上的声音每次都正常",
+        summary: "在 Windows 上，视频和音频文件不再无声播放，暂停后也会保留播放位置。M4A 文件现在可以在 Linux 上播放，大型游戏有足够的时间加载，回复会直接以最终大小显示。",
+      },
+      "zh-Hant": {
+        title: "Windows 上的聲音每次都正常",
+        summary: "在 Windows 上，影片和音訊檔案不再無聲播放，暫停後也會保留播放位置。M4A 檔案現在可以在 Linux 上播放，大型遊戲有足夠的時間載入，回覆會直接以最終大小顯示。",
+      },
+    },
+  },
+  {
     date: "2026-12-22",
     at: "2026-12-22T22:29:32.043Z",
     release: 128,
