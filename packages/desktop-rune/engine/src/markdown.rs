@@ -526,7 +526,7 @@ fn table_frame(n: u32, md: Markdown, v: &Value) -> Markdown {
         Some(parsed)
     });
     let Some(f) = f else { return md };
-    md.table_frame_with(move |table, t| {
+    md.table_frame(move |table, t| {
         let color = f.action_color.map(|c| c.0).unwrap_or(parse_color("#8a8a8e").unwrap_or(rune::Color::TRANSPARENT));
         let pad = f.button_pad.unwrap_or(4.0);
         let mut actions = rune::row().gap(f.gap.unwrap_or(4.0)).items_center().pl(6.0).radius(6.0);
