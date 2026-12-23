@@ -360,7 +360,11 @@ export const runAgentTurn = (
       let pullNotice: string | undefined;
       markTurnStep("worldPullStarted");
       const worldPullPromise: Promise<{ ok: true } | { ok: false; error: Error }> =
-        pullWorldProjection({ root: workspaceRoot, access: input.world }).then(
+        pullWorldProjection({
+          root: workspaceRoot,
+          access: input.world,
+          onStall: (where) => markTurnStep(`worldPullStalled${where}`),
+        }).then(
           (marker) => {
             pullNotice = worldPullNotice(marker);
             markTurnStep("worldPulled");

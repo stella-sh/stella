@@ -144,6 +144,39 @@ const WORLD_TREE_SCRIPT = fileURLToPath(
   new URL("./world-tree-cli.ts", import.meta.url),
 );
 
+/** The longest a pull waits for the server's answer, or for the next piece of a download, before it asks again. */
+const WORLD_DOWNLOAD_STALL_MS = 60_000;
+/** The longest one step of the tree helper may take: it may be listing and hashing a whole workspace. */
+const WORLD_TREE_STALL_MS = 10 * 60_000;
+const WORLD_PULL_ATTEMPTS = 3;
+
+/** Something that neither fails nor moves on. Without a limit it held a new run until the watchdog, 35 minutes. */
+class WorldStalledError extends Error {
+  constructor(
+    readonly where: "Download" | "Files",
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const orStalled = async <T>(work: Promise<T>, ms: number, stalled: () => WorldStalledError): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(stalled()), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const treeStalled = (): WorldStalledError =>
+  new WorldStalledError("Files", "The world tree helper stopped answering.");
+
 type WorldTreeHelper = {
   readonly root: string;
   readonly child: ChildProcessWithoutNullStreams;
@@ -254,12 +287,12 @@ const sendToWorldTree = async (
       throw new Error(`The world tree helper stopped. ${helper.stderr.trim()}`);
     }
     if (helper.child.stdin.write(part)) continue;
-    await Promise.race([
+    await orStalled(Promise.race([
       new Promise<void>((resolve) => helper.child.stdin.once("drain", resolve)),
       helper.exited.then(() => {
         throw new Error(`The world tree helper stopped reading. ${helper.stderr.trim()}`);
       }),
-    ]);
+    ]), WORLD_TREE_STALL_MS, treeStalled);
   }
 };
 
@@ -281,7 +314,7 @@ async function* worldTreeReplies(
   helper: WorldTreeHelper,
 ): AsyncGenerator<Buffer, unknown> {
   for (;;) {
-    const frame = await helper.frames.next();
+    const frame = await orStalled(helper.frames.next(), WORLD_TREE_STALL_MS, treeStalled);
     if (!frame) {
       await helper.exited;
       throw new Error(`The world tree helper stopped. ${helper.stderr.trim()}`);
@@ -585,11 +618,16 @@ const releaseWorldSlot = (pace: WorldPace): void => {
  * One request to the world, paced per world. Busy answers slow the whole sandbox down, not just this caller. Files going
  * up are paced apart from everything else, so a tool call's pull never queues behind a save.
  */
-const worldFetch = async (access: WorldSyncAccess, url: string, init: RequestInit = {}): Promise<Response> => {
+const worldFetch = async (
+  access: WorldSyncAccess,
+  url: string,
+  init: RequestInit = {},
+  send: (url: string, init: RequestInit) => Promise<Response> = fetch,
+): Promise<Response> => {
   const pace = worldPace(access, init.body !== undefined && init.body !== null && typeof init.body !== "string");
   await acquireWorldSlot(pace);
   try {
-    const response = await fetch(url, init);
+    const response = await send(url, init);
     if (response.status === 503 || response.status === 429) {
       pace.limit = Math.max(1, pace.limit / 2);
       const wait = retryAfterMs(response);
@@ -604,10 +642,12 @@ const worldFetch = async (access: WorldSyncAccess, url: string, init: RequestIni
 };
 
 const withWorldRetry = async <T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> => {
+  let stalls = 0;
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await run();
     } catch (error) {
+      if (error instanceof WorldStalledError && (stalls += 1) >= WORLD_PULL_ATTEMPTS) throw error;
       const status = error instanceof WorldHttpError ? error.status : 0;
       const final = error instanceof WorldFileChangedError || (status >= 400 && status < 500 && ![408, 429].includes(status));
       if (final || signal?.aborted || attempt + 1 >= WORLD_RETRY_ATTEMPTS) throw error;
@@ -616,19 +656,49 @@ const withWorldRetry = async <T>(run: () => Promise<T>, signal?: AbortSignal): P
   }
 };
 
+/** A fetch that gives up when no answer starts. Its time in the queue doesn't count. */
+const answeredFetch = (what: string) => async (url: string, init: RequestInit): Promise<Response> => {
+  const stalled = new AbortController();
+  const signal = init.signal ? AbortSignal.any([init.signal, stalled.signal]) : stalled.signal;
+  return await orStalled(fetch(url, { ...init, signal }), WORLD_DOWNLOAD_STALL_MS, () => {
+    stalled.abort();
+    return new WorldStalledError("Download", `${what} got no answer.`);
+  });
+};
+
 const requestWorldDownload = async (
   access: WorldSyncAccess,
   route: string,
   what: string,
   signal?: AbortSignal,
 ): Promise<Response> => {
-  const response = await worldFetch(access, routeUrl(access, route), { headers: headers(access), signal });
+  const response = await worldFetch(access, routeUrl(access, route), { headers: headers(access), signal }, answeredFetch(what));
   if (!response.ok || !response.body) {
     await response.body?.cancel().catch(() => undefined);
     throw new WorldHttpError(response.status, `${what} failed with HTTP ${response.status}.`);
   }
   return response;
 };
+
+/** A download's bytes. The time its reader takes between pieces doesn't count. */
+async function* downloadedBytes(response: Response, what: string): AsyncGenerator<Uint8Array> {
+  const reader = response.body!.getReader();
+  let ended = false;
+  try {
+    for (;;) {
+      const next = await orStalled(reader.read(), WORLD_DOWNLOAD_STALL_MS, () =>
+        new WorldStalledError("Download", `${what} stopped partway.`));
+      if (next.done) {
+        ended = true;
+        return;
+      }
+      yield next.value;
+    }
+  } finally {
+    // Not waited for: a stalled connection may not answer this either.
+    if (!ended) void reader.cancel().catch(() => undefined);
+  }
+}
 
 /** Opens a world download, retrying until the server answers with a body; the caller then streams it once. */
 const openWorldDownload = async (access: WorldSyncAccess, route: string, what: string): Promise<Response> =>
@@ -679,11 +749,16 @@ const getChanges = async (
   since: number,
 ): Promise<WorldChanges> => {
   const value = await withWorldRetry(async () => {
-    const response = await worldFetch(access, routeUrl(access, `changes?since=${since}`), {
-      headers: headers(access),
-    });
-    const body = (await response.json().catch(() => null)) as unknown;
-    if (!response.ok || !body || typeof body !== "object" || Array.isArray(body)) {
+    const response = await requestWorldDownload(access, `changes?since=${since}`, "World pull");
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of downloadedBytes(response, "World pull")) chunks.push(chunk);
+    let body: unknown = null;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch {
+      // Answered below, like any other answer that isn't a list of changes.
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
       throw new WorldHttpError(response.status, `World pull failed with HTTP ${response.status}.`);
     }
     return body;
@@ -746,7 +821,7 @@ const fetchBlobInto = async (
 ): Promise<void> => {
   const response = await openWorldDownload(access, `blob/${entry.sha256}`, "World blob fetch");
   let size = 0;
-  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+  for await (const chunk of downloadedBytes(response, "World blob fetch")) {
     size += chunk.byteLength;
     if (size > entry.size) {
       throw new Error(`World blob size mismatch for ${entry.path}.`);
@@ -781,7 +856,7 @@ const fetchBlobBatch = async (
     const answered = joined ? files : files.slice(0, 1);
     const bytes = new Uint8Array(answered.reduce((sum, file) => sum + file.size, 0));
     let size = 0;
-    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+    for await (const chunk of downloadedBytes(response, "World blob fetch")) {
       if (size + chunk.byteLength <= bytes.byteLength) bytes.set(chunk, size);
       size += chunk.byteLength;
       if (size > bytes.byteLength) break;
@@ -1077,7 +1152,7 @@ const restoreWorldExport = async (
   const end = new TarEndWatch();
   await withWorldTree(root, async (tree) => {
     await sendToWorldTree(tree, "Q", Buffer.from(JSON.stringify({ op: "extract" })));
-    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+    for await (const chunk of downloadedBytes(response, "World export")) {
       end.feed(chunk);
       await sendDataToWorldTree(tree, chunk);
     }
@@ -1112,7 +1187,7 @@ const resyncWorldExport = async (
   const view = worldCapabilityView(access.capability);
   const merged = (await withWorldTree(root, async (tree) => {
     await sendToWorldTree(tree, "Q", Buffer.from(JSON.stringify({ op: "merge", base })));
-    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+    for await (const chunk of downloadedBytes(response, "World export")) {
       await sendDataToWorldTree(tree, chunk);
     }
     await sendToWorldTree(tree, "Z");
@@ -1239,10 +1314,27 @@ const filesToFetch = (changes: WorldChanges, base: WorldIndex): number =>
       entry.kind === "file" && isSyncedPath(entryPath) && !sameContent(base[entryPath], entry),
   ).length;
 
-export const pullWorldProjection = async (args: {
+type WorldPullArgs = {
   root: string;
   access: WorldSyncAccess;
-}): Promise<WorldMarker> =>
+  /** Called each time a pull stopped moving and was started over. */
+  onStall?: (where: WorldStalledError["where"]) => void;
+};
+
+/** A pull that stops moving is started over: until its marker is written, a new one does the same work again. */
+export const pullWorldProjection = async (args: WorldPullArgs): Promise<WorldMarker> => {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await pullOnce(args);
+    } catch (error) {
+      if (!(error instanceof WorldStalledError)) throw error;
+      args.onStall?.(error.where);
+      if (attempt >= WORLD_PULL_ATTEMPTS) throw error;
+    }
+  }
+};
+
+const pullOnce = async (args: WorldPullArgs): Promise<WorldMarker> =>
   await timed("pull", () => withWorldSyncLock(args.root, async () => {
     const held = await heldWorldMarker(args.root);
     const view = worldCapabilityView(args.access.capability);
