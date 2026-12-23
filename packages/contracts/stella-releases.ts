@@ -217,6 +217,124 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-23",
+    at: "2026-12-23T12:00:00.000Z",
+    release: 130,
+    title: "A clear message when an update doesn’t start",
+    summary: "If an update doesn’t start with your own changes, Stella now tells you which version is running instead, and keeps your changes.",
+    tags: ["Improvements", "Fixes"],
+    translations: {
+      ar: {
+        title: "إشعار واضح عندما لا يبدأ التحديث",
+        summary: "إذا لم يبدأ تحديث مع تغييراتك الخاصة، يخبرك Stella الآن بالإصدار الذي يعمل بدلًا منه، ويحتفظ بتغييراتك.",
+      },
+      cs: {
+        title: "Jasná zpráva, když se aktualizace nespustí",
+        summary: "Když se aktualizace nespustí s vašimi vlastními změnami, Stella vám teď řekne, která verze běží místo ní, a vaše změny zachová.",
+      },
+      da: {
+        title: "Klar besked, når en opdatering ikke starter",
+        summary: "Hvis en opdatering ikke starter med dine egne ændringer, fortæller Stella dig nu, hvilken version der kører i stedet, og beholder dine ændringer.",
+      },
+      de: {
+        title: "Klare Nachricht, wenn ein Update nicht startet",
+        summary: "Wenn ein Update nicht mit deinen eigenen Änderungen startet, sagt dir Stella jetzt, welche Version stattdessen läuft, und behält deine Änderungen.",
+      },
+      el: {
+        title: "Σαφές μήνυμα όταν μια ενημέρωση δεν ξεκινά",
+        summary: "Αν μια ενημέρωση δεν ξεκινήσει με τις δικές σας αλλαγές, το Stella σας λέει πλέον ποια έκδοση εκτελείται στη θέση της και κρατά τις αλλαγές σας.",
+      },
+      es: {
+        title: "Un aviso claro cuando una actualización no se inicia",
+        summary: "Si una actualización no se inicia con tus propios cambios, Stella ahora te dice qué versión se está usando en su lugar y conserva tus cambios.",
+      },
+      fi: {
+        title: "Selkeä ilmoitus, kun päivitys ei käynnisty",
+        summary: "Jos päivitys ei käynnisty omien muutostesi kanssa, Stella kertoo nyt, mikä versio on käytössä sen sijaan, ja säilyttää muutoksesi.",
+      },
+      fr: {
+        title: "Un message clair quand une mise à jour ne démarre pas",
+        summary: "Si une mise à jour ne démarre pas avec vos propres modifications, Stella vous indique désormais quelle version s’exécute à la place et conserve vos modifications.",
+      },
+      he: {
+        title: "הודעה ברורה כשעדכון לא מופעל",
+        summary: "אם עדכון לא מופעל עם השינויים שלך, Stella אומרת עכשיו איזו גרסה פועלת במקומו ושומרת את השינויים שלך.",
+      },
+      hi: {
+        title: "अपडेट शुरू न होने पर साफ़ सूचना",
+        summary: "अगर कोई अपडेट आपके अपने बदलावों के साथ शुरू नहीं होता, तो Stella अब बताती है कि उसकी जगह कौन सा संस्करण चल रहा है, और आपके बदलाव सुरक्षित रखती है।",
+      },
+      hu: {
+        title: "Egyértelmű üzenet, ha egy frissítés nem indul el",
+        summary: "Ha egy frissítés nem indul el a saját módosításaiddal, a Stella most már megmondja, melyik verzió fut helyette, és megőrzi a módosításaidat.",
+      },
+      id: {
+        title: "Pesan yang jelas saat pembaruan tidak dapat dimulai",
+        summary: "Jika pembaruan tidak dapat dimulai dengan perubahan Anda sendiri, Stella kini memberi tahu versi mana yang berjalan sebagai gantinya dan menyimpan perubahan Anda.",
+      },
+      it: {
+        title: "Un messaggio chiaro quando un aggiornamento non si avvia",
+        summary: "Se un aggiornamento non si avvia con le tue modifiche, Stella ora ti dice quale versione è in uso al suo posto e conserva le tue modifiche.",
+      },
+      ja: {
+        title: "アップデートが起動しないときに、はっきりお知らせ",
+        summary: "アップデートがあなた自身の変更を含めて起動しなかった場合、代わりにどのバージョンが動いているかを Stella がお知らせし、変更はそのまま残します。",
+      },
+      ko: {
+        title: "업데이트가 시작되지 않으면 분명하게 알림",
+        summary: "업데이트가 직접 변경한 내용과 함께 시작되지 않으면, 이제 Stella가 대신 실행 중인 버전을 알려 주고 변경 사항을 보관합니다.",
+      },
+      nb: {
+        title: "Tydelig beskjed når en oppdatering ikke starter",
+        summary: "Hvis en oppdatering ikke starter med dine egne endringer, forteller Stella deg nå hvilken versjon som kjører i stedet, og beholder endringene dine.",
+      },
+      nl: {
+        title: "Een duidelijke melding als een update niet start",
+        summary: "Als een update niet start met je eigen wijzigingen, vertelt Stella je nu welke versie er in plaats daarvan draait en bewaart je wijzigingen.",
+      },
+      pl: {
+        title: "Jasna informacja, gdy aktualizacja się nie uruchomi",
+        summary: "Jeśli aktualizacja nie uruchomi się z Twoimi własnymi zmianami, Stella powie Ci teraz, która wersja działa zamiast niej, i zachowa Twoje zmiany.",
+      },
+      pt: {
+        title: "Um aviso claro quando uma atualização não inicia",
+        summary: "Se uma atualização não iniciar com as suas próprias alterações, o Stella agora diz qual versão está em uso no lugar dela e mantém as suas alterações.",
+      },
+      ro: {
+        title: "Un mesaj clar când o actualizare nu pornește",
+        summary: "Dacă o actualizare nu pornește cu modificările tale, Stella îți spune acum ce versiune rulează în locul ei și îți păstrează modificările.",
+      },
+      ru: {
+        title: "Понятное сообщение, если обновление не запустилось",
+        summary: "Если обновление не запускается с вашими собственными изменениями, Stella теперь сообщает, какая версия работает вместо него, и сохраняет ваши изменения.",
+      },
+      sv: {
+        title: "Ett tydligt besked när en uppdatering inte startar",
+        summary: "Om en uppdatering inte startar med dina egna ändringar berättar Stella nu vilken version som körs i stället och behåller dina ändringar.",
+      },
+      th: {
+        title: "แจ้งให้ชัดเจนเมื่ออัปเดตเริ่มทำงานไม่ได้",
+        summary: "หากอัปเดตเริ่มทำงานพร้อมการเปลี่ยนแปลงของคุณเองไม่ได้ ตอนนี้ Stella จะบอกว่าเวอร์ชันใดทำงานแทน และเก็บการเปลี่ยนแปลงของคุณไว้",
+      },
+      tr: {
+        title: "Bir güncelleme başlamadığında açık bir bildirim",
+        summary: "Bir güncelleme kendi değişikliklerinizle başlamazsa Stella artık onun yerine hangi sürümün çalıştığını söyler ve değişikliklerinizi saklar.",
+      },
+      vi: {
+        title: "Thông báo rõ ràng khi bản cập nhật không khởi động được",
+        summary: "Nếu một bản cập nhật không khởi động được với các thay đổi của riêng bạn, Stella giờ sẽ cho biết phiên bản nào đang chạy thay thế và giữ lại các thay đổi của bạn.",
+      },
+      "zh-Hans": {
+        title: "更新无法启动时明确告知",
+        summary: "如果更新无法与你自己的更改一起启动，Stella 现在会告诉你当前运行的是哪个版本，并保留你的更改。",
+      },
+      "zh-Hant": {
+        title: "更新無法啟動時明確告知",
+        summary: "如果更新無法與你自己的更改一起啟動，Stella 現在會告訴你目前執行的是哪個版本，並保留你的更改。",
+      },
+    },
+  },
+  {
+    date: "2026-12-23",
     at: "2026-12-23T09:54:39.731Z",
     release: 129,
     title: "Sound on Windows works every time",
