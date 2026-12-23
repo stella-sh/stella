@@ -170,6 +170,12 @@ import {
   sanitizeResponsesInputForUpstream,
 } from "@stella/model-catalog/responses-continuation";
 import {
+  unreadableKind,
+  withoutLinkedPictures,
+  withReadableReasoning,
+  type UnreadableKind,
+} from "./unreadable-input.js";
+import {
   MAX_CONTINUATION_ENTRY_BYTES,
   acquirePinnedInflightImageBytes,
   appendEncodedInputItems,
@@ -2155,11 +2161,24 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           )
         : null;
     // Built again for each host it is shaped for, from a fresh parse: nothing here outlives one shaping.
+    // What a host said it can't read in this request (unreadable-input.ts), and how many parts were left out for it.
+    const repairs = new Map<ManagedUpstream, Map<UnreadableKind, number>>();
     const requestJsonFor = async (
-      provider: ManagedGatewayProvider,
+      upstream: ManagedUpstream,
       requestJson: Record<string, unknown>,
     ): Promise<Record<string, unknown>> => {
-      let shaped = capRequestJson(requestJson);
+      const { provider } = upstream;
+      const repair = repairs.get(upstream);
+      const readable = withReadableReasoning(
+        requestJson,
+        { provider, model: toProviderNativeModel(upstream.route.resolvedModel, provider) },
+        repair?.has("reasoning") === true,
+      );
+      if (repair?.has("reasoning")) repair.set("reasoning", readable.dropped);
+      else if (readable.dropped > 0 && provider === "openrouter") {
+        console.log(`[model-gateway] trace=${traceId} upstream=${upstreamLabel(upstream)} unreadable_reasoning_dropped=${readable.dropped}`);
+      }
+      let shaped = capRequestJson(readable.json);
       if (hasConversationImageRef(shaped)) {
         const images = await resolveConversationImageRefs(shaped, {
           bucket: env.CONVERSATION_IMAGES,
@@ -2171,11 +2190,20 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         );
         shaped = images.json;
       }
-      if (
-        providerFetchesImageUrls(provider) ||
-        !hasStoredImageRef(shaped, env.STELLA_BACKEND_URL)
-      ) {
-        return shaped;
+      const linkedPicturesOut = (json: Record<string, unknown>): Record<string, unknown> => {
+        if (!repair?.has("pictures")) return json;
+        const noted = withoutLinkedPictures(json);
+        repair.set("pictures", noted.replaced);
+        return noted.json;
+      };
+      // Google's and Meta's hosts of a Meta model fetch a picture only where the site's robots.txt allows it,
+      // which our storage never does, so they get our stored pictures as data on OpenRouter too.
+      const fetchesStored =
+        providerFetchesImageUrls(provider) &&
+        !(provider === "openrouter" && upstream.route.resolvedModel.startsWith("meta/")) &&
+        !repair?.has("pictures");
+      if (fetchesStored || !hasStoredImageRef(shaped, env.STELLA_BACKEND_URL)) {
+        return linkedPicturesOut(shaped);
       }
       const images = await inlineStoredImages(shaped, {
         fetch: deps.fetch,
@@ -2187,7 +2215,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           `[model-gateway] trace=${traceId} provider=${provider} stored_images_inlined=${images.inlined} failed=${images.failed}`,
         );
       }
-      return images.json;
+      return linkedPicturesOut(images.json);
     };
     const sentEfforts = new Map<ManagedUpstream, string>();
     let stablePrefix: Promise<Record<string, unknown>> | undefined;
@@ -2222,7 +2250,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           provider: upstream.provider,
           upstreamModel: toProviderNativeModel(upstream.route.resolvedModel, upstream.provider),
         },
-        requestJson: await requestJsonFor(upstream.provider, requestJson),
+        requestJson: await requestJsonFor(upstream, requestJson),
         // Vertex's "key" is a service account JSON: it signs in at send time and never rides a header.
         apiKey: upstream.provider === "vertex" ? "" : upstream.apiKey,
         ownerMode: ownerModeEnabled(env),
@@ -2890,12 +2918,50 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       const response = await deps.fetch(await outgoingRequest(candidate, signal));
       return withNoServingHostMark(response, candidate.provider, noServingHost);
     };
+    /**
+     * After `candidate` refused the request for a part it can't read (`text` is its error): shapes the request
+     * again without that part, once per kind. False when it said something else, or there was nothing to leave out.
+     */
+    const repairFor = async (candidate: ManagedUpstream, text: string): Promise<boolean> => {
+      const kind = unreadableKind(text);
+      if (!kind || repairs.get(candidate)?.has(kind)) return false;
+      const repair = repairs.get(candidate) ?? new Map<UnreadableKind, number>();
+      repairs.set(candidate, repair);
+      repair.set(kind, 0);
+      dropShaping(candidate);
+      await peekShaped(candidate);
+      const left = repair.get(kind) ?? 0;
+      console.warn(
+        JSON.stringify({
+          event: "managed_unreadable_input",
+          traceId,
+          upstream: upstreamLabel(candidate),
+          kind,
+          leftOut: left,
+          resent: left > 0,
+        }),
+      );
+      return left > 0;
+    };
+    const sendReadable = async (candidate: ManagedUpstream, signal: AbortSignal): Promise<Response> => {
+      let response = await sendUpstream(candidate, signal);
+      // Each kind is repaired once, so this ends after two resends at most.
+      while (response.status === 400) {
+        const text = await response.text();
+        const { status, statusText, headers } = response;
+        response = new Response(text, { status, statusText, headers });
+        if (!(await repairFor(candidate, text))) break;
+        controller.touch();
+        response = await sendUpstream(candidate, signal);
+      }
+      return response;
+    };
     const sendWithRetries = async (
       candidate: ManagedUpstream,
       signal: AbortSignal,
       retries: boolean,
     ): Promise<Response> => {
-      let response = await sendUpstream(candidate, signal);
+      let response = await sendReadable(candidate, signal);
       if (!retries) return response;
       for (const [index, fallbackMs] of UPSTREAM_RETRY_DELAYS_MS.entries()) {
         if (response.ok || !upstreamRetryable(response.status)) break;
@@ -2906,7 +2972,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         await response.body?.cancel().catch(() => undefined);
         await waitUnlessAborted(delayMs, signal);
         controller.touch();
-        response = await sendUpstream(candidate, signal);
+        response = await sendReadable(candidate, signal);
       }
       return response;
     };
@@ -3542,6 +3608,14 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             reason: "failed",
             injected: injectedFault(served) !== undefined,
           };
+        }
+        // The same refusal can come inside the stream, when the host took long to check the request.
+        if (
+          assemblyFailure.providerError &&
+          !controller.signal.aborted &&
+          (await repairFor(served, `${assemblyFailure.message} ${JSON.stringify(assemblyFailure.detail ?? null)}`))
+        ) {
+          pending.unshift(served);
         }
         if (pending.length > 0) {
           controller.touch();
