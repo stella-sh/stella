@@ -286,8 +286,7 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
     section("agent-identity", agentIdentity),
     section("media-access", async (input, context) => {
       const snapshot = await executionContext(input, context);
-      const model = input.agent.model;
-      return snapshot && renderMediaAccess(snapshot, model !== undefined && isBuiltInStellaModel(model.provider, model.modelId));
+      return snapshot && renderMediaAccess(snapshot);
     }),
     section(
       "email",
