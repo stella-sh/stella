@@ -377,6 +377,7 @@ export type DesktopChatsOptions = {
   flushClaudeSessions?(): Promise<void>;
   brain?(conversationId: string): DesktopBrain | undefined;
   localSessions?(): Array<{ conversationId: string; title: string; updatedAt: number }>;
+  onOtherServer?(conversationId: string): boolean;
   agentThreads?: {
     directory(
       conversationId: string,
@@ -2329,6 +2330,10 @@ export function desktopChats(options: DesktopChatsOptions) {
   };
   const open = (conversationId: string): Promise<Chat> => {
     let chat = chats.get(conversationId);
+    if (!chat && options.onOtherServer?.(conversationId)) {
+      // Whatever it does next (a waiting send, an unfinished task) would take its messages to this server.
+      return Promise.reject(new Error("This chat stays with the server it was written on."));
+    }
     if (!chat) {
       let opened: Chat | undefined;
       const notesTried = new Map<string, number>();

@@ -11,7 +11,7 @@ import { launcherServerId } from "./auth-service.js";
 export const currentServer = (): string => launcherServerId() ?? DESKTOP_HOSTED_SERVER_ID;
 
 /** Not a server's id: made on several servers, or nobody knows on which. */
-export const UNKNOWN_SERVER = "?";
+const UNKNOWN_SERVER = "?";
 
 /** Where content from before servers were noted was made: Stella's cloud, unless this install has or had its own server. */
 export const serverOfOlderContent = (): string => {
