@@ -688,16 +688,6 @@ export class DatabaseMaintenance {
     if (!this.disposed) this.walTruncateOwed = true;
   }
 
-  /**
-   * The first erase has the file written anew once the runtime is idle: rows deleted before `secure_delete` was on left
-   * their text in pages no later delete touches.
-   */
-  rewriteAfterFirstErase(): void {
-    const { db } = this.options;
-    if (scrubOwed(db)) return;
-    if (readMeta(db, MAINTENANCE_META_KEYS.rewriteAfterErase) === null) writeMeta(db, MAINTENANCE_META_KEYS.rewriteAfterErase, "owed");
-  }
-
   private checkpoint(connection: SqliteDatabase): void {
     const walPath = walPathFor(this.options.databasePath);
     const walBytesBefore = fileSize(walPath);

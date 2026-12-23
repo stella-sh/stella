@@ -48,7 +48,6 @@ import { redactSecureValues } from "../../kernel/shared/secure-value-redaction.j
 import { prepareChatInput } from "./chat-input.js";
 import { piUserContent } from "./pi-chat-input.js";
 import { brainFor } from "./pi-brain.js";
-import { forgetCachedChats } from "./cached-chats-erase.js";
 import { claudeSessionSyncSink } from "../../kernel/integrations/claude-code-session-sync-sink.js";
 import { cloudJournalFor, noteErasedEpoch } from "./pi-journal.js";
 import { eraseRowsCommand } from "../erase-rows.js";
@@ -768,11 +767,6 @@ export const piChatsFor = (
   let chats = chatsBySession.get(session);
   if (chats) return chats;
   let signer: ReturnType<typeof createRemoteDeviceSigner> | undefined;
-  const signedInRunner = () => {
-    const runner = session.runnerCell.get();
-    if (!runner?.getStellaSiteAuth()) throw new Error("Not signed in to Stella.");
-    return runner;
-  };
   chats = Promise.all([
     import("@stella/agent/host/desktop-chats"),
     import("../../kernel/model-routing.js"),
@@ -786,10 +780,7 @@ export const piChatsFor = (
       dataDir: session.config.get().stellaDataDirPath,
       placementSettled: () => placementReconciled(RESTART_NOTE_WAIT_MS),
       eraseCommand: eraseRowsCommand,
-      cleanedAfterErase: () => {
-        session.storage.maintenance.truncateWalWhenIdle();
-        session.storage.maintenance.rewriteAfterFirstErase();
-      },
+      cleanedAfterErase: () => session.storage.maintenance.truncateWalWhenIdle(),
       deviceId: session.config.deviceId,
       computerName: os.hostname().trim().slice(0, 96) || "this computer",
       workspace: os.homedir(),
@@ -996,17 +987,6 @@ export const piChatsFor = (
           : cloudJournalFor(session, conversationId),
       erased: (conversationId, erased) => noteErasedEpoch(conversationId, erased.epoch),
       forgetSavedSessions: (sessionKey) => claudeSessionSyncSink()?.forgetThread(sessionKey),
-      removeForgottenSessions: async () => {
-        const { claudeCodeProcessesEnded } = await import("../../kernel/integrations/claude-code-session-runtime.js");
-        await claudeCodeProcessesEnded();
-        await claudeSessionSyncSink()?.removeForgotten();
-      },
-      erasedQuotes: {
-        forComputer: async (deviceId) => await signedInRunner().erasedQuotes.forComputer({ deviceId }),
-        read: async (listId, part) => (await signedInRunner().erasedQuotes.read({ listId, part })).text,
-        confirm: async (deviceId, listId) => void (await signedInRunner().erasedQuotes.confirm({ deviceId, listId })),
-        forgetCachedChats: async (listId, quotes, said) => await forgetCachedChats(session.storage.db, listId, quotes, said),
-      },
       cloudThreads: (conversationId) => cloudAgentThreadsFor(session, conversationId),
       deviceAgents: (conversationId) => deviceAgentThreadsFor(session, conversationId),
       devices: (conversationId) =>

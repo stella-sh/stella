@@ -37,7 +37,6 @@ import {
   claudeSessionReplyHashes,
   claudeRestoreBackupPath,
   listClaudeSessionFiles,
-  removeClaudeSession,
   resolveClaudeWorkingFolder,
   writeFileAtomically,
 } from "../integrations/claude-code-session-files.js";
@@ -505,13 +504,6 @@ class ClaudeSessionSyncRepo {
       | { sessionId: string; configDir: string | null; cwd: string }
       | undefined;
     return row ?? null;
-  }
-
-  erasedSessions(): Array<{ sessionId: string; configDir: string | null; cwd: string }> {
-    return this.statement(
-        "SELECT session_id AS sessionId, config_dir AS configDir, cwd FROM claude_session_sync_sessions WHERE last_error = 'erased'",
-      )
-      .all() as Array<{ sessionId: string; configDir: string | null; cwd: string }>;
   }
 
   /** Marked by `forgetThread`; nothing an upload under way still writes here takes the mark off. */
@@ -1305,13 +1297,6 @@ export const createClaudeSessionSync = (options: {
     forgetThread: (threadId) => {
       writeCheckpoints();
       repo.forgetThread(threadId, Date.now());
-    },
-    removeForgotten: async () => {
-      for (const { sessionId, configDir, cwd } of repo.erasedSessions()) {
-        await removeClaudeSession(claudeSessionProjectDir(configDir, cwd), sessionId).catch((error: unknown) =>
-          logger.warn("claude-session-sync.erased-files-left", { sessionId, error: errorMessage(error) }),
-        );
-      }
     },
     consumeRestored: ({ threadId, sessionId }) => {
       try {
