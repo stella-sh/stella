@@ -63,7 +63,7 @@ import {
   type MeterCharge,
 } from "./container-meter.js";
 import { ownerGateStub, releasingStub } from "./rpc-release.js";
-import { SANDBOX_ENTRYPOINT, SANDBOX_STOPPING_PATHNAME, sandboxStopAnswerText, type SandboxStopAnswer } from "./sandbox-stop-notice.js";
+import { SANDBOX_STOPPING_PATHNAME, sandboxEntrypoint, sandboxStopAnswerText, type SandboxStopAnswer } from "./sandbox-stop-notice.js";
 import { agentGoneBeforeSaveNote, unsavedWorkspaceNote } from "./workspace-save-note.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import { stoppedBackgroundWorkText } from "@stella/executor-cloud/code-wake-protocol";
@@ -323,6 +323,7 @@ const BACKGROUND_HOLD_CHECK_MS = 5 * 60_000;
 const BACKGROUND_HOLD_RETRY_MS = 60_000;
 const UNSAVED_HOLD_KEY = "unsavedHold";
 const STOP_NOTICE_KEY = "stopNotice";
+const CONTAINER_START_KEY = "containerStart";
 const UNSAVED_SNAPSHOT_KEY = "unsavedSnapshot";
 const UNSAVED_HOLD_MAX_MS = 2 * 60 * 60_000;
 const UNSAVED_RETRY_MS = [60_000, 2 * 60_000, 5 * 60_000] as const;
@@ -581,10 +582,10 @@ export class SandboxEgress extends WorkerEntrypoint<Env, EgressProps> {
 export class SandboxCode extends WorkerEntrypoint<Env, { sha256: string; containerId?: string }> {
   async fetch(request: Request): Promise<Response> {
     const { sha256, containerId } = this.ctx.props;
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
     if (request.method === "POST" && pathname === SANDBOX_STOPPING_PATHNAME && containerId) {
       const sandbox = releasingStub(this.env.Sandbox.get(this.env.Sandbox.idFromString(containerId)));
-      return new Response(sandboxStopAnswerText(await sandbox.stopping()));
+      return new Response(sandboxStopAnswerText(await sandbox.stopping(searchParams.get("start") ?? "")));
     }
     if (
       (request.method !== "GET" && request.method !== "HEAD") ||
@@ -1207,9 +1208,11 @@ export class Sandbox extends DurableObject<Env> {
     await this.#awaitUnsettledConfigure();
     const startedAt = Date.now();
     const egress = this.#egress(boot);
+    const start = crypto.randomUUID();
+    this.ctx.storage.kv.put(CONTAINER_START_KEY, start);
     container.start({
       ...from,
-      ...(boot.workload === "world" ? { entrypoint: SANDBOX_ENTRYPOINT } : {}),
+      ...(boot.workload === "world" ? { entrypoint: sandboxEntrypoint(start) } : {}),
       instance: INSTANCE_TIERS[boot.size].instance,
       enableInternet: boot.workload !== "app-build" && (egress?.internet ?? true),
       labels: {
@@ -1596,8 +1599,9 @@ export class Sandbox extends DurableObject<Env> {
    * The container was told to stop, and its main process asks what is left to do (sandbox-stop-notice.ts). Saves what
    * it holds on every call, because work may go on until the machine is gone, and stops it here once nothing needs it.
    */
-  async stopping(): Promise<SandboxStopAnswer> {
-    this.#stopNotice ??= this.#onStopNotice().finally(() => {
+  async stopping(start: string): Promise<SandboxStopAnswer> {
+    if (this.ctx.storage.kv.get(CONTAINER_START_KEY) !== start) return "gone";
+    this.#stopNotice ??= this.#onStopNotice(start).finally(() => {
       this.#stopNotice = undefined;
     });
     const step = this.#stopNotice;
@@ -1605,11 +1609,12 @@ export class Sandbox extends DurableObject<Env> {
     return await step;
   }
 
-  async #onStopNotice(): Promise<SandboxStopAnswer> {
+  async #onStopNotice(start: string): Promise<SandboxStopAnswer> {
     const kv = this.ctx.storage.kv;
     await this.#booting.settled();
     await this.#stopping.drained();
-    if (!this.ctx.container?.running) return "exit";
+    if (kv.get(CONTAINER_START_KEY) !== start) return "gone";
+    const running = this.ctx.container?.running === true;
     const open = this.#openTurn();
     const unsaved = kv.get<StoredUnsavedHold>(UNSAVED_HOLD_KEY);
     const background = kv.get<StoredBackgroundHold>(BACKGROUND_HOLD_KEY);
@@ -1619,8 +1624,10 @@ export class Sandbox extends DurableObject<Env> {
     };
     const startedAt = Date.now();
     const notice = kv.get<StopNotice>(STOP_NOTICE_KEY) ?? { at: startedAt, seenAt: startedAt, saves: 0 };
-    if (notice.at === startedAt) this.#logStopNotice("sandbox_stop_notice", notice, holds);
-    kv.put(STOP_NOTICE_KEY, notice);
+    if (notice.at === startedAt) this.#logStopNotice("sandbox_stop_notice", notice, { ...holds, ...(running ? {} : { running }) });
+    kv.put(STOP_NOTICE_KEY, { ...notice, seenAt: startedAt });
+    // Cloudflare already counts it as stopped, so nothing can be run in it from here.
+    if (!running) return this.#sessionLive() ? "gone" : "exit";
     let failure: string | undefined;
     let kept = false;
     if (open) {
@@ -1639,7 +1646,7 @@ export class Sandbox extends DurableObject<Env> {
       failure = await this.#retryUnsavedWorld(background.save, AGENT_STOP_SAVE_TIMEOUT_MS, true).catch(errorText);
     }
     // The next turn replaced the container while this saved: the notice, and this call, belong to the old one.
-    if (kv.get<StopNotice>(STOP_NOTICE_KEY)?.at !== notice.at) return "exit";
+    if (kv.get<StopNotice>(STOP_NOTICE_KEY)?.at !== notice.at) return "gone";
     const seenAt = Date.now();
     if (open || unsaved || background?.save) {
       const outcome = failure !== undefined ? "failed" : kept ? "kept in a disk copy" : "saved";
