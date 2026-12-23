@@ -509,6 +509,8 @@ Migration `0058_account_deliveries` adds the handover record and a trigger that 
 
 Migration `0059_slack_revocations` adds the revocations still owed to Slack and GitHub after a workspace owner's account is deleted: the bot token (encrypted) or the GitHub installation id, never an account id. The hourly cron retries each one and drops it after 7 days at the latest. Apply it before the deploy; without the table an account deletion still completes, but the outside revocation is skipped (`slack_revocations_skipped`). Way back: older code never reads the table, so nothing empties it either: run `DELETE FROM slack_revocations;` after rolling back. To remove it entirely: `DROP TABLE IF EXISTS slack_revocations; DELETE FROM d1_migrations WHERE name = '0059_slack_revocations.sql';`.
 
+Migration `0060_device_key_accounts` notes which accounts use a device, so a deleted account's device encryption keys go unless another account still uses them; keys made before noting began always stay. Apply it before the deploy; without it accounts are still deleted and their keys stay (`device_key_erase_skipped`). Way back: older code never reads the tables. After a rollback to a version without this and a later update, run `UPDATE device_key_notes SET started_at = unixepoch() * 1000;` once the update is live, so keys from the gap always stay.
+
 ### Test accounts' cloud Claude login (dev only)
 
 `STELLA_TEST_CLAUDE_OAUTH_TOKEN` on `stella-v2-cloud-builder-dev` is a

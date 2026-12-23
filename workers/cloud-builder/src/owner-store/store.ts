@@ -90,6 +90,7 @@ const ACTING_JOBS = [
   ...["agentReports.", "agentThreads.", "schedules.", "email."].map((prefix) => `kind LIKE '${prefix}%'`),
   `kind IN (${[
     "devices.pushDigest",
+    "devices.noteKey",
     "device-offline.check",
     "presence.returned",
     "alwaysOn.reflection",
