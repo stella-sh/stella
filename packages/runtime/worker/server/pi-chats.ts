@@ -76,7 +76,8 @@ import { maybeCleanDisk, watchDisk, type DiskCleanupHost, type TaskStatus } from
 import type { LocalChatEventRecord } from "@stella/node-shared/storage/shared.js";
 import type { OpenSession } from "./sessions.js";
 import { tokenSubject } from "../../kernel/runner/backend-session.js";
-import { CHAT_SERVERS_UNREAD_ENV, DESKTOP_HOSTED_SERVER_ID } from "@stella/contracts/desktop/self-host";
+import { DESKTOP_SERVER_ID_PATTERN } from "@stella/contracts/desktop/auth-storage";
+import { CHAT_SERVERS_UNREAD_ENV, DESKTOP_HOSTED_SERVER_ID, UNKNOWN_SERVER } from "@stella/contracts/desktop/self-host";
 
 type DesktopChats = import("@stella/agent/host/desktop-chats").DesktopChats;
 
@@ -761,9 +762,13 @@ export const resumeComputerCleanup = async (session: OpenSession, hostBus: HostB
 
 const chatOpensHere = (session: OpenSession, conversationId: string): boolean => {
   const { chat } = session.storage.runtimeStore;
-  const server = process.env.STELLA_LAUNCHER_SERVER_ID?.trim() || DESKTOP_HOSTED_SERVER_ID;
-  if (process.env[CHAT_SERVERS_UNREAD_ENV] === "1" && conversationId.startsWith("local_")) return chat.serverOf(conversationId) === server;
-  return chat.opensHere(conversationId, server);
+  const id = process.env.STELLA_LAUNCHER_SERVER_ID?.trim() ?? "";
+  const server = DESKTOP_SERVER_ID_PATTERN.test(id) ? id : DESKTOP_HOSTED_SERVER_ID;
+  const unread = process.env[CHAT_SERVERS_UNREAD_ENV] === "1";
+  if (unread && conversationId.startsWith("local_")) return chat.serverOf(conversationId) === server;
+  if (conversationId.startsWith("local_") || session.runnerCell.get()?.getStellaSiteAuth()) return chat.opensHere(conversationId, server);
+  // An account's chat is told apart by its account. Signed out, one from before servers were noted counts as written there.
+  return chat.opensHere(conversationId, server, unread ? UNKNOWN_SERVER : (chat.serverOfOlderChats() ?? server));
 };
 
 export const piChatsFor = (
