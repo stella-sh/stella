@@ -3759,6 +3759,8 @@
       "description": "Đồng bộ cuộc trò chuyện giữa các thiết bị. Khi tắt, chúng ở lại máy tính này.",
       "endVoice": "Hãy kết thúc cuộc trò chuyện bằng giọng nói để thay đổi nơi lưu trò chuyện.",
       "error": "Không thể thay đổi nơi lưu trò chuyện. Hãy thử lại.",
+      "joinsAtSignIn": "Khi bạn đăng nhập, cuộc trò chuyện này được thêm vào tài khoản của bạn.",
+      "staysAfterSignIn": "Khi tắt, cuộc trò chuyện ở lại máy tính này, cả sau khi bạn đăng nhập.",
       "title": "Lưu lịch sử trò chuyện trên đám mây"
     },
     "compactModelList": {

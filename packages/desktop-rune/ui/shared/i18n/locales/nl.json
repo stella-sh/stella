@@ -3780,6 +3780,8 @@
       "description": "Synchroniseer chats tussen apparaten. Uit houdt ze op deze computer.",
       "endVoice": "Beëindig je spraakgesprek om de chatopslag te wijzigen.",
       "error": "Kan de chatopslag niet wijzigen. Probeer het opnieuw.",
+      "joinsAtSignIn": "Als je inlogt, wordt deze chat aan je account toegevoegd.",
+      "staysAfterSignIn": "Uit houdt je chats op deze computer, ook nadat je inlogt.",
       "title": "Chatgeschiedenis in de cloud bewaren"
     },
     "compactModelList": {

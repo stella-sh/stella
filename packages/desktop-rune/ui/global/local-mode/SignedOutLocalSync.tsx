@@ -4,6 +4,8 @@ import { useT } from "@/shared/i18n";
 import {
   clearLocalChatSync,
   createPrivateConversation,
+  getChatStorageMode,
+  isSignedOutLocalMode,
   markLocalChatSync,
   noteSignedOutMoveFrom,
   noteSignedOutMoveTo,
@@ -39,6 +41,7 @@ export function SignedOutLocalSync({
       const chatEmpty = window_.messages.every((message) =>
         Boolean(parseWelcomeMark((message.payload?.metadata as { welcome?: unknown } | undefined)?.welcome)),
       );
+      if (!isSignedOutLocalMode()) return;
       if (!chatEmpty) markLocalChatSync(id);
       await settleSignedOutLocalMode("cloud");
     })()
@@ -61,21 +64,26 @@ export function SignedOutLocalSync({
       }
       if (importing.current === target) return;
       importing.current = target;
-      void importLocalPiChat(target, from)
+      const wanted = () =>
+        importing.current === target && getChatStorageMode() === "cloud" && pendingLocalChatSync() === from;
+      void importLocalPiChat(target, from, wanted)
         .then(async (imported) => {
+          if (imported === null) return;
           noteSignedOutMoveTo(target);
-          if (imported !== null) await createPrivateConversation();
+          if (imported !== "kept") await createPrivateConversation();
           clearLocalChatSync();
-          if (imported) showToast({ title: t("global.localMode.synced"), variant: "success" });
+          if (imported && imported !== "kept") showToast({ title: t("global.localMode.synced"), variant: "success" });
         })
         .catch((error: unknown) => {
           console.warn("[local-mode] Copying the local chat to the account failed.", error);
-          importing.current = null;
           showToast({
             title: t("global.localMode.syncFailed"),
             variant: "error",
             action: { label: t("common.tryAgain"), onClick: () => runImport(target) },
           });
+        })
+        .finally(() => {
+          if (importing.current === target) importing.current = null;
         });
     },
     [t],

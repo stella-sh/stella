@@ -3780,6 +3780,8 @@
       "description": "Synkronoi keskustelut laitteiden välillä. Pois päältä ne pysyvät tällä tietokoneella.",
       "endVoice": "Lopeta puhekeskustelu, jotta voit muuttaa keskustelujen tallennusta.",
       "error": "Keskustelujen tallennusta ei voitu muuttaa. Yritä uudelleen.",
+      "joinsAtSignIn": "Kun kirjaudut sisään, tämä keskustelu lisätään tiliisi.",
+      "staysAfterSignIn": "Pois päältä keskustelut pysyvät tällä tietokoneella, myös kirjautumisen jälkeen.",
       "title": "Tallenna keskusteluhistoria pilveen"
     },
     "compactModelList": {

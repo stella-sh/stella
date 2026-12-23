@@ -3759,6 +3759,8 @@
       "description": "在裝置間同步聊天。關閉後僅保存在這台電腦上。",
       "endVoice": "結束語音對話後才能變更聊天儲存方式。",
       "error": "無法變更聊天儲存方式。請重試。",
+      "joinsAtSignIn": "登入後，這段聊天會加入你的帳號。",
+      "staysAfterSignIn": "關閉後，聊天會保存在這台電腦上，登入後也一樣。",
       "title": "將聊天記錄儲存到雲端"
     },
     "compactModelList": {

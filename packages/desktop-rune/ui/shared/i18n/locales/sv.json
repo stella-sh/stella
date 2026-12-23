@@ -3780,6 +3780,8 @@
       "description": "Synka chattar mellan enheter. Av håller dem på den här datorn.",
       "endVoice": "Avsluta röstsamtalet för att ändra chattlagringen.",
       "error": "Det gick inte att ändra chattlagringen. Försök igen.",
+      "joinsAtSignIn": "När du loggar in läggs den här chatten till i ditt konto.",
+      "staysAfterSignIn": "Av håller dina chattar på den här datorn, även efter att du loggat in.",
       "title": "Spara chatthistoriken i molnet"
     },
     "compactModelList": {

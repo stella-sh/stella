@@ -3822,6 +3822,8 @@
       "description": "Synchronizuje chaty mezi zařízeními. Vypnuto je ponechá v tomto počítači.",
       "endVoice": "Ukončete hlasový hovor, abyste mohli změnit ukládání chatů.",
       "error": "Ukládání chatů se nepodařilo změnit. Zkuste to znovu.",
+      "joinsAtSignIn": "Až se přihlásíte, tento chat se přidá do vašeho účtu.",
+      "staysAfterSignIn": "Vypnuto ponechá chaty v tomto počítači, i po přihlášení.",
       "title": "Ukládat historii chatů do cloudu"
     },
     "compactModelList": {

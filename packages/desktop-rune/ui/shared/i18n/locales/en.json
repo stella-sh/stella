@@ -3780,6 +3780,8 @@
       "description": "Sync chats across devices. Off keeps them on this computer.",
       "endVoice": "End your voice conversation to change chat storage.",
       "error": "Couldn’t change chat storage. Try again.",
+      "joinsAtSignIn": "When you sign in, this chat is added to your account.",
+      "staysAfterSignIn": "Off keeps your chats on this computer, also after you sign in.",
       "title": "Save chat history in the cloud"
     },
     "compactModelList": {

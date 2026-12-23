@@ -3822,6 +3822,8 @@
       "description": "Synchronizuj czaty między urządzeniami. Wyłączone zostają na tym komputerze.",
       "endVoice": "Zakończ rozmowę głosową, aby zmienić sposób zapisywania czatów.",
       "error": "Nie udało się zmienić sposobu zapisywania czatów. Spróbuj ponownie.",
+      "joinsAtSignIn": "Gdy się zalogujesz, ten czat zostanie dodany do Twojego konta.",
+      "staysAfterSignIn": "Wyłączone: czaty zostają na tym komputerze, także po zalogowaniu.",
       "title": "Zapisuj historię czatów w chmurze"
     },
     "compactModelList": {
