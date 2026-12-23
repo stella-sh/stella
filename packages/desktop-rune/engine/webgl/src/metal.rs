@@ -2,7 +2,7 @@
 //! IOSurface. Metal samples it in place. The CPU mailbox is for snapshots only.
 mod export;
 mod ipc;
-use crate::{Socket, spawn::Worker};
+use crate::{client::Wire, spawn::Worker};
 pub(crate) use export::Exporter;
 use objc2_core_foundation::{CFDictionary, CFNumber, CFRetained};
 use objc2_io_surface::{
@@ -219,7 +219,7 @@ impl Worker {
             token,
         )))
     }
-    pub(crate) fn sent(&mut self, _socket: &mut Socket, _slot: u8) -> Result<(), String> {
+    pub(crate) fn sent(&mut self, _wire: &mut Wire, _slot: u8) -> Result<(), String> {
         Ok(())
     }
 }

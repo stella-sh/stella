@@ -3,7 +3,7 @@
 //! a completion reply, not an arbitrary handle or a queue wait on a foreign
 //! fence. Until the compositor releases its last clone, the image is frozen.
 use super::Worker;
-use crate::{Socket, angle::Surface, dispatch::Dispatch, io_error};
+use crate::{Socket, angle::Surface, client::Wire, dispatch::Dispatch, io_error};
 use glow::HasContext;
 use rune_gpu::win_com::{DxWrapper, d3d12 as rune_d3d12};
 use std::io::{self, Read, Write};
@@ -179,7 +179,7 @@ impl Worker {
             std::thread::sleep(Duration::from_millis(1));
         }
     }
-    pub(crate) fn sent(&mut self, socket: &mut Socket, tag: u8) -> Result<(), String> {
+    pub(crate) fn sent(&mut self, wire: &mut Wire, tag: u8) -> Result<(), String> {
         if tag & NEW != 0 {
             let image = self.images.0[usize::from(tag & !NEW)]
                 .as_ref()
@@ -188,8 +188,7 @@ impl Worker {
                 .process
                 .duplicate(HANDLE(image.handle.as_raw_handle()))
                 .map_err(io_error)?;
-            socket
-                .write_all(&(remote as u64).to_le_bytes())
+            wire.write_all(&(remote as u64).to_le_bytes())
                 .map_err(io_error)?;
         }
         Ok(())
@@ -206,7 +205,7 @@ pub(crate) struct Exporter {
 impl Exporter {
     pub(crate) fn new(surface: &Surface) -> Result<Self, String> {
         // SAFETY: all D3D11 objects are worker-thread private. The event and
-        // fence are never shared with the parent, which has its own timeout.
+        // fence are never shared with the parent.
         let create = || -> windows::core::Result<_> {
             unsafe {
                 let dev = surface.device.cast::<ID3D11Device5>()?;
@@ -301,8 +300,12 @@ impl Exporter {
                 self.fence
                     .SetEventOnCompletion(serial, event)
                     .map_err(|e| e.to_string())?;
-                if WaitForSingleObject(event, 5000) != WAIT_OBJECT_0 {
-                    return Err("WebGL GPU timeout".into());
+                // Windows itself takes away a GPU that hangs, and the host ends a worker that stands still.
+                while WaitForSingleObject(event, 1000) != WAIT_OBJECT_0 {
+                    self.context
+                        .GetDevice()
+                        .and_then(|device| device.GetDeviceRemovedReason())
+                        .map_err(|_| "WebGL device lost")?;
                 }
             }
             if self.fence.GetCompletedValue() != serial {

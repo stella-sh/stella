@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useT } from "@/shared/i18n";
-import { MotifIllustration } from "../kit";
-import { fontSize, look, useTokens } from "../theme";
+import { ButtonSpinner, MotifIllustration } from "../kit";
+import { fixed, fontSize, look, radius, useTokens } from "../theme";
 
 export type ViewOpenVariant = "game" | "app" | "view";
 
@@ -21,6 +21,23 @@ const COVER = { left: 0, top: 0, right: 0, bottom: 0 } as const;
 const LEAVE = { opacity: 0, dur: 0.16, bounce: 0 } as const;
 const ARRIVE = { opacity: 0, dur: 0.2, bounce: 0 } as const;
 const TITLE = look(fontSize.xl, 600, { lh: 1.28, em: -0.014 });
+
+const NOTE = look(fontSize.sm, 500, { lh: 1.45 });
+
+/** Over a page whose picture stands still while its graphics are prepared (a game's shaders can take a minute to compile). */
+export function PageLoadingNote({ id }: { id: string }) {
+  const t = useT();
+  return (
+    <row absolute={{ left: 0, right: 0, bottom: 20 }} justify="center" inert enter={ARRIVE} exit={LEAVE}>
+      <row id={id} role="status" align="center" gap={8} px={12} py={7} radius={radius.full} fill={fixed.shade(0.7)}>
+        <ButtonSpinner size={14} color={fixed.white} />
+        <text {...NOTE} color={fixed.white}>
+          {t("common.loading")}
+        </text>
+      </row>
+    </row>
+  );
+}
 
 export function ViewOpenSurface({ ready, ...props }: ViewOpenSurfaceProps) {
   return ready ? null : <Opening {...props} />;

@@ -475,7 +475,9 @@ export type RunePageProps = BoxProps & {
   onRuneReady: (event: { session: string }) => void;
   onRunePress: (event: { session: string }) => void;
 };
-export type HtmlPageState = { state: "painted"; ms: number } | { state: "fallback"; reason: string } | { state: "navigate"; url: string };
+export type HtmlPageState = { state: "painted"; ms: number } | { state: "fallback"; reason: string } | { state: "navigate"; url: string }
+  /** Its picture stands still while its graphics are prepared (shaders compiling, for a second or more), and moves again. */
+  | { state: "waiting" } | { state: "resumed" };
 
 /** An HTML document drawn by the engine itself (Blitz + Hermes), with no WebView: `html`, or a `file:` `url` to read. `url` is also what relative links resolve against. */
 export type HtmlPageProps = BoxProps & {

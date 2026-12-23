@@ -9,6 +9,7 @@ import { sameViewData } from "@stella/views/live-data";
 import type { HtmlPageRequest, HtmlPageState, WebviewMessage, WebviewRequest } from "../../host/rune-jsx/props";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { nativeHtmlAllowed } from "@/platform/desktop/native-html";
+import { PageLoadingNote } from "./ViewOpenSurface";
 import { ViewFailed } from "./ViewProblemNote";
 import { MONA_SANS_FILE } from "../theme/fonts";
 import { useHtmlViewAudio } from "./html-view-audio";
@@ -157,6 +158,7 @@ export type HtmlViewFrameProps = {
 export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = snapshot.game !== undefined ? snapshot.kind : undefined, insets, still = false, active = true, onPainted, onShown, onError, drive: driveGrant }: HtmlViewFrameProps) {
   const views = globalThis.stella.views;
   const [refused, setRefused] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState(false);
   const [failedGame, setFailedGame] = useState<string | null>(null);
   const native = still !== "webview" && refused === null && nativePageAllowed(snapshot);
   const latest = useRef({ snapshot, theme, insets });
@@ -381,6 +383,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = sna
           if (e.state === "fallback") {
             console.info(`[${snapshot.game !== undefined ? "rune-game" : "html-view"}] ${filePath} opens in the WebView: ${e.reason}`);
             onPaintedRef.current?.({ native: false, reason: e.reason });
+            setWaiting(false);
             setRefused(e.reason);
           } else if (e.state === "navigate") {
             if (still) return;
@@ -393,7 +396,8 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = sna
                 // Not after a press, or not on the owner's own surface: the link does nothing.
               }
             }
-          } else if (e.state === "painted") {
+          } else if (e.state === "waiting" || e.state === "resumed") setWaiting(!still && e.state === "waiting");
+          else if (e.state === "painted") {
             console.info(`[${snapshot.game !== undefined ? "rune-game" : "html-view"}] ${filePath} painted natively in ${Math.round(e.ms)} ms (${theme.dark ? "dark" : "light"}${still ? ", still" : ""})`);
             onPaintedRef.current?.({ native: true, ms: e.ms });
             onShownRef.current?.();
@@ -413,7 +417,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind = sna
           audio.pressed();
           views?.press?.(filePath);
         }}
-      />{player}</>
+      />{waiting ? <PageLoadingNote id={`${id}-loading`} /> : null}{player}</>
     );
   }
   if (still === true) return null;

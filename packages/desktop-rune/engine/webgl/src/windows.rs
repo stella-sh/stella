@@ -43,6 +43,9 @@ pub(crate) struct Worker {
     images: images::Pool,
 }
 impl Worker {
+    pub(crate) fn meter(&self) -> io::Result<crate::meter::Meter> {
+        self.process.meter()
+    }
     pub(crate) fn spawn() -> io::Result<(Self, Socket)> {
         #[cfg(feature = "desktop")]
         let luid = images::adapter()?;

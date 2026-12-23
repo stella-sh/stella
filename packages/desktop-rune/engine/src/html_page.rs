@@ -420,6 +420,7 @@ fn open_document(n: u32, slot: &mut Slot, html: String, base: Option<String>, da
                 }
                 PageState::Painted { first: true, ms } => event(n, json!({ "state": "painted", "ms": ms })),
                 PageState::Painted { .. } | PageState::Cursor(_) => {}
+                PageState::Waiting(on) => event(n, json!({ "state": if on { "waiting" } else { "resumed" } })),
                 PageState::Fallback(reason) => event(n, json!({ "state": "fallback", "reason": reason })),
                 PageState::Navigate(_) | PageState::Message(_) if offline => {}
                 PageState::Navigate(url) => event(n, json!({ "state": "navigate", "url": url })),

@@ -6,6 +6,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::{AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use windows::Win32::{
     Foundation::*,
     Security::{
@@ -79,9 +80,34 @@ impl Socket {
         }
     }
 
+    /// Reads what has come, or waits for it as long as `wait`, asked after each `look`, says so.
+    pub(crate) fn read_while(
+        &mut self,
+        buf: &mut [u8],
+        look: Duration,
+        wait: &mut dyn FnMut() -> bool,
+    ) -> io::Result<usize> {
+        // SAFETY: transfer waits for completion before returning the buffer.
+        self.transfer(look.as_millis() as u32, wait, |h, n, op| unsafe {
+            ReadFile(h, Some(buf), Some(n), op)
+        })
+    }
+    pub(crate) fn write_while(
+        &mut self,
+        buf: &[u8],
+        look: Duration,
+        wait: &mut dyn FnMut() -> bool,
+    ) -> io::Result<usize> {
+        // SAFETY: same lifetime as in read_while.
+        self.transfer(look.as_millis() as u32, wait, |h, n, op| unsafe {
+            WriteFile(h, Some(buf), Some(n), op)
+        })
+    }
+
     fn transfer(
         &mut self,
         timeout: u32,
+        wait: &mut dyn FnMut() -> bool,
         start: impl FnOnce(HANDLE, *mut u32, Option<*mut OVERLAPPED>) -> windows::core::Result<()>,
     ) -> io::Result<usize> {
         let pipe = raw(&self.pipe);
@@ -102,7 +128,10 @@ impl Socket {
         // SAFETY: never release the buffer, event or OVERLAPPED while the kernel
         // may still access it. Cancellation can race with successful completion.
         unsafe {
-            if let Err(e) = GetOverlappedResultEx(pipe, &op, &mut n, timeout, false) {
+            while let Err(e) = GetOverlappedResultEx(pipe, &op, &mut n, timeout, false) {
+                if e.code() == WIN32_ERROR(WAIT_TIMEOUT.0).to_hresult() && wait() {
+                    continue;
+                }
                 let _ = CancelIoEx(pipe, Some(&op));
                 let _ = GetOverlappedResult(pipe, &op, &mut n, true);
                 if e.code() == WIN32_ERROR(WAIT_TIMEOUT.0).to_hresult() {
@@ -117,7 +146,7 @@ impl Socket {
 impl Read for Socket {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         // SAFETY: transfer waits for completion before returning the buffer.
-        self.transfer(10_000, |h, n, op| unsafe {
+        self.transfer(10_000, &mut || false, |h, n, op| unsafe {
             ReadFile(h, Some(buf), Some(n), op)
         })
     }
@@ -125,7 +154,7 @@ impl Read for Socket {
 impl Write for Socket {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         // SAFETY: same lifetime as in read.
-        self.transfer(5_000, |h, n, op| unsafe {
+        self.transfer(5_000, &mut || false, |h, n, op| unsafe {
             WriteFile(h, Some(buf), Some(n), op)
         })
     }
@@ -340,6 +369,10 @@ impl Worker {
             return Err(io::Error::last_os_error());
         }
         Ok((worker, socket))
+    }
+
+    pub(crate) fn meter(&self) -> io::Result<crate::meter::Meter> {
+        Ok(crate::meter::Meter(self.process.try_clone()?))
     }
 
     /// Only the host chooses a texture handle to export, never the worker.

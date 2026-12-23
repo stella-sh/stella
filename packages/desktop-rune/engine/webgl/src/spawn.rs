@@ -22,6 +22,9 @@ fn check(code: libc::c_int) -> io::Result<()> {
 }
 
 impl Worker {
+    pub(super) fn meter(&self) -> io::Result<crate::meter::Meter> {
+        Ok(crate::meter::Meter(self.0 as u32))
+    }
     pub(super) fn spawn(peer: UnixStream) -> io::Result<Self> {
         let exe = CString::new(std::env::current_exe()?.as_os_str().as_bytes())?;
         let argv = [
