@@ -33,6 +33,20 @@ there; never copy credentials between machines. A secret only the user has
 `request_secure_input` (sensitive field) and written with `use_secure_value`
 into `bunx wrangler secret put NAME`, never pasted into chat.
 
+## Unfinished work
+
+This repository is public, every ref included. Unfinished or sensitive branches and saved states go only to the private
+repository `stella-sh/stella-unfinished`, as branches `saved/<area>/<name>`:
+
+```bash
+git push https://github.com/stella-sh/stella-unfinished.git <commit>:refs/heads/saved/<area>/<name>
+git fetch https://github.com/stella-sh/stella-unfinished.git saved/<area>/<name>   # then FETCH_HEAD
+```
+
+A branch that needs GitHub's builds has to be here; keep its commit messages short and factual, and remove it when done.
+The private repository runs no Actions and nothing is released from it: a release commit still goes to `release-only/*`
+when it ships. Never put secrets, account ids or customer details in either.
+
 ## Previews: your own backend for testing
 
 `bun run preview -- up` (from `workers/cloud-builder`) deploys your tree's
