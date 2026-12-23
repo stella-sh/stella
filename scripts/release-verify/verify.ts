@@ -290,7 +290,7 @@ function newInstall(name: string, launcher: string, extraEnv: Record<string, str
 
 const START_FAIL = [/Cannot find module/, /launcher: failure:/, /recovery: /, /hydrate: failed/, /setup install failed/];
 
-async function bootAndTurn(run: LegRun, inst: Install, label: string, prompt: string, opts: { from?: number; hydrate?: boolean; firstRun?: boolean } = {}) {
+async function bootAndTurn(run: LegRun, inst: Install, label: string, prompt: string, opts: { from?: number; hydrate?: boolean; firstRun?: boolean; withoutChanges?: boolean } = {}) {
   const from = opts.from ?? 0;
   const ready = await inst.waitLog(/supervisor: ready/, 8 * 60_000, from, START_FAIL);
   if (!ready.ok) {
@@ -308,7 +308,7 @@ async function bootAndTurn(run: LegRun, inst: Install, label: string, prompt: st
   // --trial-capped: a refusal the app logs after this send ends the wait (it would only wait out the timeout).
   const refusals = () => appLogLines(inst, /sign_in_required/, 100_000).length;
   const before = refusals();
-  const t = await inst.turn(prompt, 150_000, () => refusals() > before);
+  const t = await inst.turn(prompt, 150_000, () => refusals() > before, opts.withoutChanges);
   if (!t.ok && inst.usesGateIdentity() && refusals() > before) {
     // A seeded install is refused only when the shared trial is used up (an existing trial never meets the per-IP cap):
     // retire it, so the next install starts (and keeps) a new one.
@@ -1938,7 +1938,8 @@ async function legOwnFallback(c0: Candidate, launcher: string) {
       if (!bell) run.fail(`${name}: the notification`, "no bell on screen");
       await i.post("/control/input", { events: [{ type: "tap", key: bell!.key }] });
       const seen = await waitFor(async () => (await i.shows("didn’t start with your changes")) && (await i.shows(words)), 20_000, 500);
-      const stale = await i.shows("Stella updated");
+      // The bell's own line, not a reply in the chat that says so.
+      const stale = i.texts(await i.els()).some((x) => x.trim() === "Stella updated");
       await sleep(800);
       const shot = await i.shot(path.join(run.dir, `${name}-notice.png`));
       if (shot) run.proof.push(path.relative(OUT, shot));
@@ -1967,7 +1968,7 @@ async function legOwnFallback(c0: Candidate, launcher: string) {
     const lines2 = a.i.logSince(from).split("\n").filter((x) => /recovery:/.test(x)).map((x) => x.slice(25));
     writeFileSync(path.join(run.dir, "clean-recovery.txt"), lines2.join("\n"));
     run.check(clean && s2?.active === next.commit && s2.customFallbackFrom === a.merged, "clean: the newest clean release, not the first one", `slots.json slot ${short(s2?.active)} (${next.name}), not ${short(c.commit)}; ${lines2.slice(-2).join(" | ").slice(0, 260)}`, `slots.json ${JSON.stringify(s2)}; ${lines2.join(" | ").slice(0, 500)}`);
-    await bootAndTurn(run, a.i, "clean: after the fallback", say("b4"), { from: offsetOfLast(a.i, from, /recovery: rung/, true) ?? from });
+    await bootAndTurn(run, a.i, "clean: after the fallback", say("b4"), { from: offsetOfLast(a.i, from, /recovery: rung/, true) ?? from, withoutChanges: true });
     run.kept(await a.i.shows("rv-b3"), "clean: chat kept", "the turn before the fallback is in the open conversation");
     run.check(a.i.git(["merge-base", "--is-ancestor", a.own, "refs/stella/returned-from"]).code === 0, "clean: the person's change is kept", `refs/stella/returned-from holds ${short(a.own)}`);
     const t2 = await waitFor(() => Boolean(told(a.i, a.merged)?.withoutOwnChanges), 60_000);
@@ -1984,12 +1985,12 @@ async function legOwnFallback(c0: Candidate, launcher: string) {
       const said = JSON.parse(readFileSync(path.join(b.i.root, "slots.json"), "utf8"));
       if (said.active === c.commit) {
         run.pass(`stuck: launcher ${launcherVersion(old)} falls back to the first release`, `slots.json slot ${short(said.active)} while the checkout holds ${next.name}: the fault`);
-        await bootAndTurn(run, b.i, "stuck: on the old release", say("s3"), { from: b.readyFrom });
+        await bootAndTurn(run, b.i, "stuck: on the old release", say("s3"), { from: b.readyFrom, withoutChanges: true });
       } else {
         // The app under test keeps the pointer right, so that launcher starts the newest release, and doesn't say what it
         // stands in for.
         run.check(said.mode === "slot" && said.active === next.commit, `stuck: launcher ${launcherVersion(old)} starts the newest clean release`, `slots.json slot ${short(said.active)} (${next.name}), customFallbackFrom ${said.customFallbackFrom ?? "null"}`, `slots.json ${JSON.stringify(said)}`);
-        await bootAndTurn(run, b.i, "stuck: on the clean release", say("s3"), { from: b.readyFrom });
+        await bootAndTurn(run, b.i, "stuck: on the clean release", say("s3"), { from: b.readyFrom, withoutChanges: true });
         await notice(b.i, "stuck-clean", "without your changes");
       }
       await waitFor(() => b.i.slots()?.knownGood === said.active, 3 * 60_000);

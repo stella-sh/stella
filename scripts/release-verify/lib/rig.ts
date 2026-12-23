@@ -682,9 +682,11 @@ export class Install {
     }
     return "no composer";
   }
-  /** Sends `prompt` in the open chat and waits for an assistant reply that is exactly "ok". */
-  /** `stopIf`: ends the wait early (a refusal the caller can see in the app's logs). */
-  async turn(prompt: string, timeoutMs = 150_000, stopIf?: () => boolean): Promise<{ ok: boolean; secs?: number; reply?: string; why?: string; tail?: string[] }> {
+  /** Sends `prompt` in the open chat and waits for an assistant reply that is exactly "ok".
+   *  `stopIf`: ends the wait early (a refusal the caller can see in the app's logs).
+   *  `withoutChanges`: the install just fell back to a clean release, so a reply that tells the person their own changes
+   *  aren't in what runs counts too (Stella says that first, with or without the "ok"). */
+  async turn(prompt: string, timeoutMs = 150_000, stopIf?: () => boolean, withoutChanges = false): Promise<{ ok: boolean; secs?: number; reply?: string; why?: string; tail?: string[] }> {
     let e: El[] = [];
     let box: El | undefined;
     for (let i = 0; i < 40 && !box; i++) {
@@ -715,7 +717,7 @@ export class Install {
       const at = t.lastIndexOf(prompt);
       if (at >= 0) {
         const after = t.slice(at + 1, at + 4).map((s) => s.trim());
-        const ok = after.find((s) => /^ok\b/i.test(s));
+        const ok = after.find((s) => /^ok\b/i.test(s) || (withoutChanges && /\b(your|those) (own )?changes\b/i.test(s)));
         if (ok) return { ok: true, secs: (Date.now() - t0) / 1000, reply: ok };
         const bad = after.find((s) => /couldn.t|could not|went wrong|error|failed|try again|newer version/i.test(s));
         if (bad && Date.now() - t0 > 20_000) return await failed({ ok: false, why: `reply: ${bad}`, tail: t.slice(-8) });
