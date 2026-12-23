@@ -160,19 +160,17 @@ class WorldStalledError extends Error {
   }
 }
 
-const orStalled = async <T>(work: Promise<T>, ms: number, stalled: () => WorldStalledError): Promise<T> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(stalled()), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-};
+/** Runs `work`, or gives up on it after `ms`: its signal is aborted, and nothing waits for it to notice. */
+const orStalled = async <T>(
+  work: (signal: AbortSignal) => Promise<T>,
+  ms: number,
+  stalled: () => WorldStalledError,
+): Promise<T> =>
+  await Effect.runPromise(
+    Effect.tryPromise({ try: work, catch: asError }).pipe(
+      Effect.timeoutOrElse({ duration: ms, orElse: () => Effect.fail(stalled()) }),
+    ),
+  );
 
 const treeStalled = (): WorldStalledError =>
   new WorldStalledError("Files", "The world tree helper stopped answering.");
@@ -287,7 +285,7 @@ const sendToWorldTree = async (
       throw new Error(`The world tree helper stopped. ${helper.stderr.trim()}`);
     }
     if (helper.child.stdin.write(part)) continue;
-    await orStalled(Promise.race([
+    await orStalled(() => Promise.race([
       new Promise<void>((resolve) => helper.child.stdin.once("drain", resolve)),
       helper.exited.then(() => {
         throw new Error(`The world tree helper stopped reading. ${helper.stderr.trim()}`);
@@ -314,7 +312,7 @@ async function* worldTreeReplies(
   helper: WorldTreeHelper,
 ): AsyncGenerator<Buffer, unknown> {
   for (;;) {
-    const frame = await orStalled(helper.frames.next(), WORLD_TREE_STALL_MS, treeStalled);
+    const frame = await orStalled(() => helper.frames.next(), WORLD_TREE_STALL_MS, treeStalled);
     if (!frame) {
       await helper.exited;
       throw new Error(`The world tree helper stopped. ${helper.stderr.trim()}`);
@@ -657,14 +655,12 @@ const withWorldRetry = async <T>(run: () => Promise<T>, signal?: AbortSignal): P
 };
 
 /** A fetch that gives up when no answer starts. Its time in the queue doesn't count. */
-const answeredFetch = (what: string) => async (url: string, init: RequestInit): Promise<Response> => {
-  const stalled = new AbortController();
-  const signal = init.signal ? AbortSignal.any([init.signal, stalled.signal]) : stalled.signal;
-  return await orStalled(fetch(url, { ...init, signal }), WORLD_DOWNLOAD_STALL_MS, () => {
-    stalled.abort();
-    return new WorldStalledError("Download", `${what} got no answer.`);
-  });
-};
+const answeredFetch = (what: string) => async (url: string, init: RequestInit): Promise<Response> =>
+  await orStalled(
+    (signal) => fetch(url, { ...init, signal: init.signal ? AbortSignal.any([init.signal, signal]) : signal }),
+    WORLD_DOWNLOAD_STALL_MS,
+    () => new WorldStalledError("Download", `${what} got no answer.`),
+  );
 
 const requestWorldDownload = async (
   access: WorldSyncAccess,
@@ -686,7 +682,7 @@ async function* downloadedBytes(response: Response, what: string): AsyncGenerato
   let ended = false;
   try {
     for (;;) {
-      const next = await orStalled(reader.read(), WORLD_DOWNLOAD_STALL_MS, () =>
+      const next = await orStalled(() => reader.read(), WORLD_DOWNLOAD_STALL_MS, () =>
         new WorldStalledError("Download", `${what} stopped partway.`));
       if (next.done) {
         ended = true;
