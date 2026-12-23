@@ -943,15 +943,16 @@ pub fn end_orphaned_engines(paths: &crate::paths::Paths) {
         let _ = std::fs::remove_file(&file);
         return;
     }
-    end_followed(&found, &table, "orphaned stella-engine tree from an earlier launcher", 3.0);
+    end_followed(&found, &table, "orphaned stella-engine tree from an earlier launcher", 3.0, &mut || {});
     log!("supervisor: the orphaned stella-engine tree is ended");
     let _ = std::fs::remove_file(&file);
 }
 
 /// Ends what a relaunch kept for the next start (its runtime, git), when no start follows: those processes alone, by pid
 /// and start time. SIGTERM is a quit to the runtime: it saves running work and ends its tasks, for at most 4 s and 5 s
-/// (runtime/worker lifecycle-server.ts, entry.ts), so it is only killed after 10. Returns what still runs.
-pub fn end_kept(_paths: &crate::paths::Paths) -> Vec<String> {
+/// (runtime/worker lifecycle-server.ts, entry.ts), so it is only killed after 20. `waiting` is called while it waits.
+/// Returns what still runs.
+pub fn end_kept(_paths: &crate::paths::Paths, waiting: &mut dyn FnMut()) -> Vec<String> {
     let table = super::process_table();
     let found: HashSet<u32> = kept_alive(&table).into_iter().collect();
     if found.is_empty() {
@@ -965,29 +966,28 @@ pub fn end_kept(_paths: &crate::paths::Paths) -> Vec<String> {
             break;
         }
     }
-    let (killed, mut left) = end_followed(&found, &table, "what the last start of Stella kept running", 10.0);
-    if killed {
-        // Killed, it couldn't end its tasks: they are asked to.
-        let tasks: Vec<(u32, u64)> = under.difference(&found).filter_map(|pid| table.get(pid).map(|p| (*pid, p.start))).collect();
-        let live = || {
-            let t = super::process_table();
-            tasks.iter().filter_map(|(pid, start)| t.get(pid).filter(|p| !p.zombie && p.start == *start).map(|p| Member { pid: *pid, name: p.name.clone() })).collect::<Vec<_>>()
-        };
-        for m in live() {
-            unsafe { libc::kill(m.pid as i32, libc::SIGTERM) };
-        }
-        let until = crate::util::monotonic() + 3.0;
-        while !live().is_empty() && crate::util::monotonic() < until {
-            crate::util::sleep_ms(50);
-        }
-        left.extend(live());
+    let mut left = end_followed(&found, &table, "what the last start of Stella kept running", 20.0, waiting);
+    // Its tasks end with it. One that outlives it, however it ended, is asked to end, never killed.
+    let tasks: Vec<(u32, u64)> = under.difference(&found).filter_map(|pid| table.get(pid).map(|p| (*pid, p.start))).collect();
+    let live = || {
+        let t = super::process_table();
+        tasks.iter().filter_map(|(pid, start)| t.get(pid).filter(|p| !p.zombie && p.start == *start).map(|p| Member { pid: *pid, name: p.name.clone() })).collect::<Vec<_>>()
+    };
+    for m in live() {
+        log!("supervisor: {} ({}) outlived the runtime that started it; asking it to end", m.pid, m.name);
+        unsafe { libc::kill(m.pid as i32, libc::SIGTERM) };
     }
+    let until = crate::util::monotonic() + 3.0;
+    while !live().is_empty() && crate::util::monotonic() < until {
+        waiting();
+        crate::util::sleep_ms(50);
+    }
+    left.extend(live());
     left.iter().map(|m| format!("{} ({})", m.pid, m.name)).collect()
 }
 
-/// SIGTERM, then SIGKILL after `grace` seconds; git is only ever asked to end. Whether one had to be killed, and what
-/// still runs.
-fn end_followed(found: &HashSet<u32>, table: &ProcTable, what: &str, grace: f64) -> (bool, Vec<Member>) {
+/// SIGTERM, then SIGKILL after `grace` seconds; git is only ever asked to end. Returns what still runs.
+fn end_followed(found: &HashSet<u32>, table: &ProcTable, what: &str, grace: f64, waiting: &mut dyn FnMut()) -> Vec<Member> {
     // Followed by pid and start time, so a pid a later process takes is never signalled.
     let members: Vec<(Member, u64)> = found.iter().filter_map(|pid| table.get(pid).map(|p| (Member { pid: *pid, name: p.name.clone() }, p.start))).collect();
     log!("supervisor: ending {what}: {}", members.iter().map(|(m, _)| format!("{} ({})", m.pid, m.name)).collect::<Vec<_>>().join(", "));
@@ -1002,9 +1002,10 @@ fn end_followed(found: &HashSet<u32>, table: &ProcTable, what: &str, grace: f64)
             libc::kill(m.pid as i32, libc::SIGCONT);
         }
     }
-    let wait = |git: bool, seconds: f64| {
+    let mut wait = |git: bool, seconds: f64| {
         let until = crate::util::monotonic() + seconds;
         while !live(git).is_empty() && crate::util::monotonic() < until {
+            waiting();
             crate::util::sleep_ms(50);
         }
         live(git)
@@ -1023,5 +1024,5 @@ fn end_followed(found: &HashSet<u32>, table: &ProcTable, what: &str, grace: f64)
     if !git.is_empty() {
         log!("supervisor: leaving {} git process(es) to finish", git.len());
     }
-    (!stuck.is_empty(), survived.into_iter().chain(git).collect())
+    survived.into_iter().chain(git).collect()
 }

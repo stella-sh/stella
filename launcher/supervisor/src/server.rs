@@ -69,7 +69,13 @@ pub fn stop(ctx: &mut Ctx) -> Option<i32> {
     };
     log!("server: {detail}; this launcher can't start Stella on it, so nothing is started");
     // The runtime a restart left for the next start is still on the server it was on: gone before the window is there.
-    let left = crate::platform::end_kept(&ctx.paths);
+    let (asked, mut told) = (util::monotonic(), false);
+    let left = crate::platform::end_kept(&ctx.paths, &mut || {
+        if !told && util::monotonic() > asked + 1.0 {
+            told = true;
+            ctx.ui.progress("Closing Stella\u{2026}", 0.0, 0.05);
+        }
+    });
     let mut details = vec![detail];
     if !left.is_empty() {
         details.push(format!("Still running from before: {}", left.join(", ")));
