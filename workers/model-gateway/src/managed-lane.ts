@@ -54,6 +54,7 @@ import {
   MANAGED_MODEL_FALLBACKS,
   NAMED_PICK_MODEL_FALLBACKS,
   MANAGED_MODEL_OPENROUTER_ROUTING,
+  MUSE_EMBER_1_1_MODEL,
   STELLA_PICKED_MODEL_FALLBACKS,
   type ManagedModelFallback,
 } from "@stella/model-catalog/model";
@@ -237,7 +238,9 @@ const SILENT_HEADERS_GIVE_UP_MS_PER_BYTE = 0.5 / 1_000;
 const SLOW_START_HEDGE_BASE_MS = 10_000;
 const slowToStart = (candidate: { provider: ManagedGatewayProvider; host?: string; route: { resolvedModel: string } }): boolean =>
   candidate.provider === "openrouter" &&
-  candidate.host?.startsWith("google-vertex") === true &&
+  // Muse Ember 1.1 names no host (OpenRouter picks), so it may be Google's.
+  (candidate.host?.startsWith("google-vertex") === true ||
+    (candidate.host === undefined && candidate.route.resolvedModel === MUSE_EMBER_1_1_MODEL)) &&
   candidate.route.resolvedModel.startsWith("meta/");
 const MAX_LIVE_UPSTREAM_ATTEMPTS = 3;
 const NO_HEADERS = "no_headers";
@@ -1040,6 +1043,33 @@ const REGION_LIMIT_HOLD_MS = 6 * 60 * 60_000;
 const META_RESTRICTED = new Set(
   "AF BY KH CN HK MO CU ER ET HT IR IQ LY MM NI KP PK RU SO SY UA VE EH".split(" "),
 );
+/**
+ * OpenRouter's host of Muse Ember 1.1 answers from OpenRouter's own place, so it can't refuse by region as
+ * Meta and Vertex do: it is left out for callers in Meta's restricted territories, and waits whenever a
+ * direct host of the model is held back for region.
+ */
+const isResoldEmber11 = (upstream: ManagedUpstream): boolean =>
+  upstream.provider === "openrouter" && upstream.route.resolvedModel === MUSE_EMBER_1_1_MODEL;
+const withoutResoldMetaModel = (
+  upstreams: ManagedUpstream[],
+  callerCountry: string | null,
+): ManagedUpstream[] =>
+  callerCountry !== null && META_RESTRICTED.has(callerCountry)
+    ? upstreams.filter((upstream) => !isResoldEmber11(upstream))
+    : upstreams;
+const withResoldRegionLimits = (
+  upstreams: ManagedUpstream[],
+  limits: ReadonlyMap<string, number> = new Map(),
+): ReadonlyMap<string, number> => {
+  const held = Math.max(
+    0,
+    ...upstreams
+      .filter((upstream) => upstream.provider !== "openrouter" && upstream.route.resolvedModel === MUSE_EMBER_1_1_MODEL)
+      .map((upstream) => limits.get(upstreamLabel(upstream)) ?? 0),
+  );
+  if (held === 0) return limits;
+  return new Map([...limits, ...upstreams.filter(isResoldEmber11).map((upstream) => [upstreamLabel(upstream), held] as const)]);
+};
 const isRegionRefusal = (status: number | null, detail: string | undefined): boolean =>
   status === 403 && /not available in your region/iu.test(detail ?? "");
 
@@ -1948,11 +1978,12 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     }
 
     const testControls = await upstreamTestControls(request, env, claims.sub);
+    const allUpstreams = managedUpstreams({ route, protocol, env, testControls });
     const ordered = demoteRefusingHosts(
       claims.sub,
-      managedUpstreams({ route, protocol, env, testControls }),
+      withoutResoldMetaModel(allUpstreams, claims.kind === "turn" ? null : (args.callerCountry ?? null)),
       deps.now(),
-      args.regionLimits?.limited(deps.now()),
+      withResoldRegionLimits(allUpstreams, args.regionLimits?.limited(deps.now())),
     );
     if (ordered.demoted.length > 0) {
       console.warn(
