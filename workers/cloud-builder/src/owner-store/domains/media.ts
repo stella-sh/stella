@@ -43,7 +43,7 @@ const settleJobId = (jobId: string) => `media.settle:${jobId}`;
 const spendId = (jobId: string) => `media:${jobId}`;
 
 const EXPIRE_MS = 30 * 60_000;
-const RATE_LIMIT = { count: 20, windowMs: 5 * 60_000 };
+const RATE_LIMIT = { count: 100, windowMs: 5 * 60_000 };
 // Static tariffs can undershoot what fal bills; hold a margin above the estimate.
 const RESERVE_MARGIN = 1.25;
 const UNPRICED_RESERVE_USD = 0.5;
