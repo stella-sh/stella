@@ -1,6 +1,6 @@
 import { bootMark } from "./services/boot-trace";
 import type { EngineSettling } from "./services/main-boot";
-import { engineHostReady, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
+import { engineHostReady, engineVmGeneration, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 import { watch, statSync, type FSWatcher } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { basename, join, resolve, sep } from "node:path";
@@ -16,6 +16,7 @@ import { scopeDisposerMethod, scopeUiFacing } from "./services/ui-scope";
 import { installRendererErrorRouting } from "./services/renderer-errors";
 import { scheduleHostShrink } from "./services/memory-trim";
 import { retainingHost } from "./services/retained-host";
+import { endEngine } from "./services/end-engine";
 import { launchFrame } from "./services/launch-frame";
 import { holdDeliveries, releaseDeliveries, UiEventListeners } from "./platform/ui-events";
 import { domHost, installDom } from "./dom";
@@ -46,6 +47,7 @@ import {
 
 const SWAP_QUIET_MS = 80;
 const SWAP_HOLD_MAX_MS = Number(process.env.STELLA_RUNE_SWAP_HOLD_MS ?? 1000);
+const ENGINE_SETTLE_MS = 500;
 const SWAP_FX = process.env.STELLA_RUNE_SWAP_FX !== "0";
 
 const viewportOf = (win: BrowserWindow) => {
@@ -95,8 +97,19 @@ async function bootHost(options: BootOptions): Promise<void> {
 
   const quit = (code: number) => {
     if (code === 75 && retainingHost()) process.exit(code);
-    command({ cmd: "quit", code });
-    setTimeout(() => process.exit(code), 1000).unref();
+    const askEngine = () => {
+      command({ cmd: "quit", code });
+      setTimeout(() => process.exit(code), 1000).unref();
+    };
+    if (process.platform !== "win32" || hostRunsInEngine()) {
+      askEngine();
+      return;
+    }
+    const settled = Promise.all([launcherVault.lastWrite, engine.request("p2p.stop").catch(() => {})]);
+    void Promise.race([settled, Bun.sleep(ENGINE_SETTLE_MS)]).then(() => {
+      if (endEngine(code)) process.exit(code);
+      askEngine();
+    });
   };
 
   process.on("unhandledRejection", (err) => console.error("[ui] unhandled rejection:", err));
