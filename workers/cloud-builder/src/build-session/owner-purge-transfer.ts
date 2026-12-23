@@ -10,6 +10,7 @@ import {
   worldSandboxId,
 } from "../workspace.js";
 import { dependencyBackupPrefix } from "../sandbox-dependencies.js";
+import { ownerMemoryWorld, wipeWorldMemory } from "../world-memory.js";
 import {
   isOwnerAppBuildPrefix,
   ownerAppBuildRoot,
@@ -364,6 +365,16 @@ export const purgeOwnerStorage = async (
       fail(store, error);
     }
   })();
+
+  if (request.mode === "reset") {
+    // After the containers are gone, so none can save an old memory file back. The workspace's other files stay:
+    // "Delete data" doesn't name them.
+    try {
+      deleted += await wipeWorldMemory(await ownerMemoryWorld(env.WORLDS, ownerId));
+    } catch (error) {
+      fail("world-memory", error);
+    }
+  }
 
   for (const slug of request.appSlugs ?? []) {
     if (typeof slug !== "string" || !APP_SLUG_PATTERN.test(slug)) {

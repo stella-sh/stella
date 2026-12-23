@@ -44,6 +44,7 @@ import {
   string,
 } from "../args.js";
 import { RpcError } from "../errors.js";
+import { readOwnerState } from "../owner-state.js";
 import {
   MEMORY_UPKEEP_JOB,
   MEMORY_UPKEEP_MIGRATION,
@@ -1612,13 +1613,24 @@ export const homeDomain = {
     [MEMORY_UPKEEP_JOB]: { run: async (ctx) => await runMemoryUpkeepCheck(ctx, await upkeepMemoryFiles(ctx)), maxAttempts: 3 },
   },
   internal,
-  purge: (ctx) => {
+  purge: (ctx, mode) => {
+    const before = readState(ctx.db);
     const wipe = readWipe(ctx.db);
     if (wipe) ctx.jobs.cancel(wipeJobId(wipe.operation_id));
     ctx.jobs.cancel(INTENT_SWEEP_JOB_ID);
     ctx.jobs.cancel(MERGE_TRACES_JOB);
     for (const table of HOME_TABLES) ctx.db.run(`DELETE FROM ${table}`);
     for (const table of [...LEGACY_MEMORY_TABLES, LEGACY_IMPORT_TABLE]) ctx.db.run(`DROP TABLE IF EXISTS ${table}`);
+    if (mode === "reset") {
+      // The state a memory erase leaves: a computer that still has the old memory files keeps them and asks before
+      // sending them up. The reset's own generation is the new epoch, so every pass of one reset writes the same one.
+      const { generation } = readOwnerState(ctx.db);
+      writeState(ctx.db, generation, {
+        memory_epoch: generation,
+        import_disposition: "explicit_required",
+        last_wiped_epoch: before.memory_epoch === generation ? before.last_wiped_epoch : before.memory_epoch,
+      });
+    }
     return { pending: false };
   },
 } satisfies OwnerDomain;
