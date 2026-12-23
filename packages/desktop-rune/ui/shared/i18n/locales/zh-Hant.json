@@ -3554,7 +3554,7 @@
       },
       "deleteData": {
         "action": "刪除",
-        "description": "清除所有對話、記憶和已儲存的 Stella 設定。",
+        "description": "清除你的對話、記憶、設定、生成的媒體以及 Stella Drive 中的所有檔案。",
         "label": "刪除資料",
         "working": "正在刪除…"
       },
@@ -3563,7 +3563,7 @@
         "deleteAccountDescription": "你將在所有裝置上登出，帳號會立即停用。7 天後，你的帳號及其雲端資料將被永久刪除。在此之前重新登入即可取消。",
         "deleteAccountTitle": "刪除你的 Stella 帳號？",
         "deleteDataButton": "刪除資料",
-        "deleteDataDescription": "這將清除你的對話、記憶、設定和本機 Stella 狀態。此操作無法復原。",
+        "deleteDataDescription": "這將從你的帳號中清除你的對話、記憶、設定、排程、應用程式和檢視、已發佈的頁面、已儲存的私密值、AI 帳號、生成的媒體以及 Stella Drive 中的所有檔案，並清除本機 Stella 狀態。已同步的 Drive 檔案也會從你的其他電腦中移除。記憶會保留在那裡，尚未同步的檔案會重新上傳。此操作無法復原。",
         "deleteDataTitle": "刪除你的 Stella 資料？",
         "working": "正在刪除…"
       },

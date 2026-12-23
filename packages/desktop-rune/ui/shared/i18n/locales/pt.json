@@ -3585,7 +3585,7 @@
       },
       "deleteData": {
         "action": "Excluir",
-        "description": "Apaga todas as conversas, a memória e as configurações salvas da Stella.",
+        "description": "Apaga suas conversas, memória, configurações, mídias geradas e todos os arquivos do Stella Drive.",
         "label": "Excluir dados",
         "working": "Excluindo…"
       },
@@ -3594,7 +3594,7 @@
         "deleteAccountDescription": "Você será desconectado em todos os dispositivos e sua conta será desativada imediatamente. Após 7 dias, sua conta e os dados dela na nuvem serão excluídos permanentemente. Entre novamente antes disso para cancelar.",
         "deleteAccountTitle": "Excluir sua conta da Stella?",
         "deleteDataButton": "Excluir dados",
-        "deleteDataDescription": "Isto apaga suas conversas, memória, configurações e o estado local da Stella. Isso não pode ser desfeito.",
+        "deleteDataDescription": "Isto apaga da sua conta as conversas, a memória, as configurações, os agendamentos, os Apps e visualizações, as páginas publicadas, os valores privados guardados, as contas de IA, as mídias geradas e todos os arquivos do Stella Drive, além do estado local da Stella. Os arquivos do Drive sincronizados também são removidos dos seus outros computadores. A memória permanece neles, e os arquivos ainda não sincronizados são enviados novamente. Isso não pode ser desfeito.",
         "deleteDataTitle": "Excluir seus dados da Stella?",
         "working": "Excluindo…"
       },

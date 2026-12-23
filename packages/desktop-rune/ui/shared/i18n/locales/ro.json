@@ -3596,7 +3596,7 @@
       },
       "deleteData": {
         "action": "Șterge",
-        "description": "Șterge toate conversațiile, memoria și setările Stella salvate.",
+        "description": "Șterge conversațiile, memoria, setările, conținutul media generat și toate fișierele din Stella Drive.",
         "label": "Șterge datele",
         "working": "Se șterge…"
       },
@@ -3605,7 +3605,7 @@
         "deleteAccountDescription": "Vei fi deconectat pe toate dispozitivele, iar contul va fi dezactivat imediat. După 7 zile, contul și datele sale din cloud sunt șterse definitiv. Conectează-te din nou înainte pentru a anula.",
         "deleteAccountTitle": "Ștergi contul tău Stella?",
         "deleteDataButton": "Șterge datele",
-        "deleteDataDescription": "Aceasta șterge conversațiile, memoria, setările și starea locală Stella. Această acțiune nu poate fi anulată.",
+        "deleteDataDescription": "Aceasta șterge din contul tău conversațiile, memoria, setările, programările, aplicațiile și vizualizările, paginile publicate, valorile private salvate, conturile AI, conținutul media generat și toate fișierele din Stella Drive, plus starea locală Stella. Fișierele Drive sincronizate sunt eliminate și de pe celelalte computere ale tale. Memoria rămâne acolo, iar fișierele încă nesincronizate se încarcă din nou. Această acțiune nu poate fi anulată.",
         "deleteDataTitle": "Ștergi datele tale Stella?",
         "working": "Se șterge…"
       },
