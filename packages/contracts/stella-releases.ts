@@ -217,7 +217,7 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-23",
-    at: "2026-12-23T18:00:00.000Z",
+    at: "2026-12-23T09:54:39.731Z",
     release: 129,
     title: "Sound on Windows works every time",
     summary: "On Windows, videos and audio files no longer play silently, and pausing keeps your place. M4A files now play on Linux, big games get the time they need to load, and replies appear at their final size.",
