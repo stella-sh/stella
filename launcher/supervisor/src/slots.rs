@@ -49,6 +49,11 @@ impl Slots {
         self.pending_host.as_deref().unwrap_or(self)
     }
 
+    /// Whether what starts next is the version that last ran stable here.
+    pub fn seen_working(&self) -> bool {
+        self.known_good.as_deref() == Some(self.active.as_str())
+    }
+
     pub fn live_id(&self, instance: &str, gen: u64) -> u64 {
         let Some(v) = self.live.as_ref() else { return 0 };
         if v["instance"] != instance || v["spawnGen"] != gen || v["commit"] != self.active || v["path"] != self.active_path {

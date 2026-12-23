@@ -1,7 +1,8 @@
 //! Launcher self-updates by trial, the protocol every launcher since 2025 speaks: the installed launcher
 //! starts a newer candidate, hands it its lock, and the candidate becomes the installed launcher only after
-//! Stella reported ready under it (TLA+ M6: never before). A candidate gives up at its first failure; if it
-//! dies while its Stella works, the installed launcher adopts that Stella instead of ending it (M9).
+//! Stella reported ready under it (TLA+ M6: never before). A candidate gives up at its first failure,
+//! except of a version never seen working (main.rs next_rung); if it dies while its Stella works, the installed
+//! launcher adopts that Stella instead of ending it (M9).
 use crate::paths::Paths;
 use crate::util;
 use crate::{log, Ctx};
@@ -58,7 +59,7 @@ pub fn confirm(ctx: &mut Ctx) {
     });
 }
 
-/// A launcher on trial doesn't walk the recovery ladder: it exits, and the installed launcher carries on.
+/// A launcher on trial shows no recovery window: it exits, and the installed launcher carries on.
 pub fn give_up(ctx: &Ctx, why: &str) {
     if ctx.trial.is_none() {
         return;
@@ -152,6 +153,7 @@ pub fn hand_over_if_updated(ctx: &mut Ctx, show: bool) {
                 util::remove_tree(&candidate);
             }
             write(&ctx.paths, t);
+            crate::recovery::forget();
             log!("update: {version} stopped before Stella was ready ({why}); refused, staying on {own}");
             if let Some(pid) = cand_pid {
                 ctx.adopt_from = Some(pid);

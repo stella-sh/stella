@@ -381,12 +381,17 @@ pub fn before_start(ctx: &mut Ctx) {
 
 /// Before a restart Stella asked for (exit 75): a launcher the version about to start needs
 /// (launcher.json minimumLauncher) is looked for now; a staged one gets its trial.
-pub fn before_restart(ctx: &mut Ctx, slot: &Path) {
+pub fn before_restart(ctx: &mut Ctx) {
     if ctx.trial.is_some() || ctx.opts.self_test {
         return;
     }
     let own = crate::config::get().version as i64;
-    let minimum = util::read_json(&slot.join("packages/desktop/launcher.json")).and_then(|j| j.get("minimumLauncher").and_then(|m| m.as_f64())).filter(|m| *m > 0.0 && *m < 1e9).map(|m| m as i64).unwrap_or(0);
+    // As the restart left it: Stella may have selected an update.
+    let slot = match crate::slots::read(&ctx.paths) {
+        crate::slots::Read::Ok(s) => Some(ctx.paths.at(&s.active_path)),
+        _ => None,
+    };
+    let minimum = slot.and_then(|s| util::read_json(&s.join("packages/desktop/launcher.json"))).and_then(|j| j.get("minimumLauncher").and_then(|m| m.as_f64())).filter(|m| *m > 0.0 && *m < 1e9).map(|m| m as i64).unwrap_or(0);
     let _ = wait_first(1.5);
     let mut staged = staged_version(&ctx.paths);
     if minimum > own && staged < minimum {
