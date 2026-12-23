@@ -195,6 +195,12 @@ export const DEVICES_SIGN_IN_ALERTS_MIGRATION = {
   ],
 };
 
+/** Devices this account is noted for in D1 (devices/device-key-accounts.ts). */
+export const DEVICES_KEYS_NOTED_MIGRATION = {
+  id: "devices.11-keys-noted",
+  statements: ["CREATE TABLE device_keys_noted (device_key_hash TEXT PRIMARY KEY) WITHOUT ROWID"],
+};
+
 type DeviceRow = {
   device_id: string;
   public_key: string | null;
@@ -275,20 +281,35 @@ const noteDeviceKeyLater = (ctx: OwnerContext, deviceKeyHash: string, at: number
   ctx.jobs.schedule(DEVICE_KEY_NOTE_JOB, at, { deviceKeyHash }, { id: `devkey:${deviceKeyHash}` });
 };
 
+const logNoteFailed = (error: unknown): void =>
+  log("error", "device_key_note_failed", { message: (error instanceof Error ? error.message : String(error)).slice(0, 200) });
+
 /**
- * This account uses the device. Noted once per device while this object lives, as a job: it is retried until it is in,
- * so no account goes unnoted, and nobody waits on it.
+ * This account uses the device. Noted once per device and account, as a job: it is retried until it is in, so no account
+ * goes unnoted. Signing in never waits on it or fails with it.
  */
 export const noteDeviceKey = (ctx: OwnerContext, deviceKeyHash: string): void => {
-  const noted = `deviceKeyNoted:${deviceKeyHash}`;
-  if (!ctx.env.DB || ctx.db.memory?.get(noted)) return;
-  ctx.db.memory?.set(noted, true);
-  noteDeviceKeyLater(ctx, deviceKeyHash, ctx.now);
+  try {
+    if (
+      !ctx.env.DB ||
+      ctx.db.one("SELECT 1 AS found FROM device_keys_noted WHERE device_key_hash = ?", deviceKeyHash) ||
+      ctx.db.one("SELECT 1 AS found FROM owner_jobs WHERE id = ?", `devkey:${deviceKeyHash}`)
+    ) {
+      return;
+    }
+    noteDeviceKeyLater(ctx, deviceKeyHash, ctx.now);
+  } catch (error) {
+    logNoteFailed(error);
+  }
 };
 
 export const noteRegisteredDeviceKey = async (ctx: OwnerContext, devicePublicKey: string): Promise<void> => {
-  const hash = await deviceKeyHashOfRegisteredKey(devicePublicKey);
-  if (hash) noteDeviceKey(ctx, hash);
+  try {
+    const hash = await deviceKeyHashOfRegisteredKey(devicePublicKey);
+    if (hash) noteDeviceKey(ctx, hash);
+  } catch (error) {
+    logNoteFailed(error);
+  }
 };
 
 const runDeviceKeyNote = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
@@ -299,9 +320,10 @@ const runDeviceKeyNote = async (ctx: OwnerContext, payload: unknown): Promise<vo
   } catch (error) {
     if (!deviceKeyNotesMissing(error)) throw error;
     noteDeviceKeyLater(ctx, deviceKeyHash, ctx.now + DEVICE_KEY_NOTE_WITHOUT_TABLE_MS);
+    return;
   }
+  ctx.db.run("INSERT OR IGNORE INTO device_keys_noted (device_key_hash) VALUES (?)", deviceKeyHash);
 };
-
 const purgeDevices = async (ctx: OwnerContext, mode: OwnerPurgeMode): Promise<{ pending: boolean }> => {
   // "Delete data" leaves the person signed in on their devices.
   if (mode !== "delete" || !ctx.env.DB) return { pending: false };
@@ -1156,6 +1178,7 @@ export const devicesDomain = {
     DEVICES_BRAIN_HOME_MIGRATION,
     DEVICES_SIGN_IN_ALERTS_MIGRATION,
     DEVICES_SELECTED_AT_MIGRATION,
+    DEVICES_KEYS_NOTED_MIGRATION,
   ],
   calls: {
     "devices.identity": {
