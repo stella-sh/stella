@@ -720,14 +720,21 @@ export const createSystemApi = (options) => {
             },
             /** @type {(payload?: SignOutOptions) => OkResult | Promise<OkResult>} */
             signOutAuth: async (payload) => {
-                if (payload?.forgetAccount === true)
-                    signedOutAccount = tokenSubject(options.authService.getCachedAuthToken()) ?? options.authService.readAccountHint()?.userId ?? null;
-                return await options.authService.signOut({ forgetAccount: payload?.forgetAccount === true });
+                const forgetAccount = payload?.forgetAccount === true;
+                const account = tokenSubject(options.authService.getCachedAuthToken()) ?? options.authService.readAccountHint()?.userId ?? null;
+                const result = await options.authService.signOut({ forgetAccount });
+                if (forgetAccount) {
+                    signedOutAccount = account;
+                    await options.noteAccountChats(account).catch((/** @type {unknown} */ error) => console.warn("[auth] Couldn't note the account's chats for removal.", error));
+                }
+                return result;
             },
             /**
              * Takes the chats of the account `signOutAuth` just forgot off this computer. `removed`: none of them is left.
-             * @type {() => Promise<{ removed: boolean }>} */
+             * @type {() => Promise<{ removed: boolean; stayed: Record<string, number> }>} */
             removeAccountChats: async () => {
+                // Signed in again already: they stay.
+                if (signedOutAccount && tokenSubject(options.authService.getCachedAuthToken()) === signedOutAccount) return { removed: true, stayed: {} };
                 return await options.removeAccountChats(signedOutAccount);
             },
             /** @type {() => AccountHint | null | Promise<AccountHint | null>} */

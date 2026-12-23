@@ -1,3 +1,4 @@
+import { SEND_OUTBOX_PREFIX as PREFIX } from "@stella/contracts/unsent-messages";
 import { PI_CHAT_UNCONFIRMED_SEND, type PiChatSend, type PiChatSendStatus } from "@stella/contracts/pi-chat";
 
 export type SendHolder = { dispatchId?: string; userMessageId?: string };
@@ -23,7 +24,6 @@ type Recheck = (entry: QueuedSend) => Promise<boolean>;
 type Status = (entry: QueuedSend, wake: boolean) => Promise<PiChatSendStatus>;
 type Fence = (entry: QueuedSend) => Promise<PiChatSendStatus>;
 
-const PREFIX = "stella:desktop-send-outbox:v1:";
 const MAX_ENTRY_CHARS = 1_000_000;
 const MAX_QUEUED = 64;
 const RETRY_MS = [1_000, 2_000, 4_000, 8_000];

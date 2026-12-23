@@ -412,6 +412,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         externalLinkService: services.externalLinkService,
         ensurePrivilegedActionApproval: (action, message, detail, event) => services.securityPolicyService.ensureApproval(action, message, detail, event),
         hardResetLocalState: resetFlows.hardResetLocalState,
+        noteAccountChats: resetFlows.noteAccountChats,
         removeAccountChats: resetFlows.removeAccountChats,
         listUserAsks: () => services.userAskService.listOpenAsks(),
         listActionCardResults: () => services.userAskService.listCardResults(),

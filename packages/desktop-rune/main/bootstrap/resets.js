@@ -1,6 +1,7 @@
 import { promises as fs } from "fs";
 import { session } from "../../host/platform/index.ts";
 import path from "path";
+import { chatsWithUnsentMessages } from "@stella/contracts/unsent-messages";
 import { forgetChatsOf } from "@stella/node-shared/storage/forget-chats";
 import { closeHardResetParticipants, reopenHardResetParticipants } from "./hard-reset-participants.js";
 export const shutdownBootstrapRuntime = async (context, options = {}) => {
@@ -24,21 +25,38 @@ export const shutdownBootstrapRuntime = async (context, options = {}) => {
         await runner.stop({ shutdownRuntime: options.stopRuntime === true });
     }
 };
+const noteAccountChats = ({ config, state }, account) =>
+    forgetChatsOf(
+        state.stellaDataDirPath ?? config.stellaDataDirPath,
+        account,
+        account ? chatsWithUnsentMessages(state.uiStateKvStore?.snapshot() ?? {}, account) : [],
+    );
 export const createBootstrapResetFlows = (context, options) => ({
+    /** The next start takes the account's chats away, whether or not `removeAccountChats` gets to it before. */
+    noteAccountChats: (account) => noteAccountChats(context, account),
     /**
      * "Also remove your chat from this computer". The runtime takes the chats away as it starts, before it opens any.
-     * @param {string | null} account @returns {Promise<{ removed: boolean }>}
+     * `stayed` counts the chats still here by reason: "waiting" (a message only the window has), "unsure" (may be
+     * another account's), "left" (couldn't be removed) or an UnsentReason (agent/src/storage/forget-chats.ts).
+     * @param {string | null} account @returns {Promise<{ removed: boolean; stayed: Record<string, number> }>}
      */
     removeAccountChats: async (account) => {
-        const { config, lifecycle, services, state } = context;
-        const { noted, unsure } = await forgetChatsOf(state.stellaDataDirPath ?? config.stellaDataDirPath, account);
-        if (noted === 0) return { removed: !unsure };
+        const { lifecycle, services } = context;
+        // Again: a message may have failed since the sign-out noted them.
+        const { noted, waiting, unsure } = await noteAccountChats(context, account);
+        /** @type {Record<string, number>} */
+        const stayed = { ...(waiting > 0 && { waiting }), ...(unsure > 0 && { unsure }) };
+        if (noted.length === 0) return { removed: Object.keys(stayed).length === 0, stayed };
         services.userAskService.cancelAll();
         services.connectorCredentialService.cancelAll();
         await shutdownBootstrapRuntime(context, { stopRuntime: true });
         await options.initializeStellaHostRunner();
         const { left, unsent } = await lifecycle.getRunner().forgottenChats();
-        return { removed: !unsure && left + unsent === 0 };
+        for (const id of noted) {
+            const reason = left.includes(id) ? "left" : unsent[id];
+            if (reason) stayed[reason] = (stayed[reason] ?? 0) + 1;
+        }
+        return { removed: Object.keys(stayed).length === 0, stayed };
     },
     hardResetLocalState: async () => {
         const { config, services, state } = context;

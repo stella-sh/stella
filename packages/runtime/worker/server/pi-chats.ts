@@ -997,13 +997,16 @@ export const piChatsFor = (
         const auth = session.runnerCell.get()?.getStellaSiteAuth();
         return auth ? tokenSubject(auth.authToken) : null;
       },
-      waitsForAccount: (conversationId) =>
-        session.storage.db
+      waitsForAccount: (conversationId) => {
+        const { dead } = session.storage.db
           .prepare(
-            `SELECT 1 FROM cloud_transcript_outbox WHERE conversation_id = ?1
-             UNION ALL SELECT 1 FROM cloud_journal_outbox WHERE conversation_id = ?1 LIMIT 1`,
+            `SELECT MAX(dead) AS dead FROM (
+               SELECT dead_lettered_at IS NOT NULL AS dead FROM cloud_transcript_outbox WHERE conversation_id = ?1
+               UNION ALL SELECT dead_lettered_at IS NOT NULL FROM cloud_journal_outbox WHERE conversation_id = ?1)`,
           )
-          .get(conversationId) != null,
+          .get(conversationId) as { dead: number | null };
+        return dead === null ? undefined : dead ? "dead" : "outbox";
+      },
       journal: (conversationId) =>
         conversationId.startsWith("local_")
           ? localJournalsFor(session, hostBus).journal(conversationId)
@@ -1770,7 +1773,7 @@ export const piEraseAgentThreads = async (
 export const piForgottenChats = async (
   session: OpenSession,
   hostBus: HostBus.Interface,
-): Promise<{ left: number; unsent: number }> => await (await piChatsFor(session, hostBus)).forgottenChats();
+): Promise<{ left: string[]; unsent: Record<string, string> }> => await (await piChatsFor(session, hostBus)).forgottenChats();
 
 export const piAgentHistory = async (
   session: OpenSession,
