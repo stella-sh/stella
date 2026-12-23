@@ -5919,6 +5919,7 @@
       "addServer": "Connect a server",
       "switchTitle": "Switch to {name}?",
       "switchBody": "Stella restarts on that server.",
+      "switchMemory": "Stella's memory on this computer is used there too.",
       "switchButton": "Switch",
       "removeTitle": "Remove {name}?",
       "removeBody": "This computer forgets the server and its sign-in. You can pair it again later.",

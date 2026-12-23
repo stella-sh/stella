@@ -5919,6 +5919,7 @@
       "addServer": "Forbind en server",
       "switchTitle": "Skift til {name}?",
       "switchBody": "Stella genstarter på den server.",
+      "switchMemory": "Stellas hukommelse på denne computer bruges også der.",
       "switchButton": "Skift",
       "removeTitle": "Fjern {name}?",
       "removeBody": "Computeren glemmer serveren og login. Du kan parre igen senere.",

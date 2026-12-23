@@ -5919,6 +5919,7 @@
       "addServer": "Yhdistä palvelin",
       "switchTitle": "Vaihdetaanko palvelimeen {name}?",
       "switchBody": "Stella käynnistyy uudelleen sillä palvelimella.",
+      "switchMemory": "Tällä tietokoneella olevaa Stellan muistia käytetään myös siellä.",
       "switchButton": "Vaihda",
       "removeTitle": "Poistetaanko {name}?",
       "removeBody": "Tietokone unohtaa palvelimen ja sen kirjautumisen. Voit yhdistää sen myöhemmin uudelleen.",

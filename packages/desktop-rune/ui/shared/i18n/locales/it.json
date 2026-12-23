@@ -5955,6 +5955,7 @@
       "addServer": "Collega un server",
       "switchTitle": "Passare a {name}?",
       "switchBody": "Stella si riavvia su quel server.",
+      "switchMemory": "La memoria di Stella su questo computer viene usata anche lì.",
       "switchButton": "Passa",
       "removeTitle": "Rimuovere {name}?",
       "removeBody": "Questo computer dimentica il server e il relativo accesso. Potrai abbinarlo di nuovo in seguito.",

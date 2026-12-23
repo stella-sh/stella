@@ -5982,6 +5982,7 @@
       "addServer": "חיבור שרת",
       "switchTitle": "לעבור אל {name}?",
       "switchBody": "Stella תופעל מחדש בשרת הזה.",
+      "switchMemory": "הזיכרון של Stella במחשב הזה משמש גם שם.",
       "switchButton": "מעבר",
       "removeTitle": "להסיר את {name}?",
       "removeBody": "המחשב ישכח את השרת ואת ההתחברות אליו. אפשר לצמד שוב מאוחר יותר.",

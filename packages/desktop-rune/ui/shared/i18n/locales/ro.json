@@ -5982,6 +5982,7 @@
       "addServer": "Conectează un server",
       "switchTitle": "Treci la {name}?",
       "switchBody": "Stella repornește pe acel server.",
+      "switchMemory": "Memoria Stellei de pe acest computer este folosită și acolo.",
       "switchButton": "Schimbă",
       "removeTitle": "Elimini {name}?",
       "removeBody": "Computerul uită serverul și autentificarea. Îl poți asocia din nou mai târziu.",

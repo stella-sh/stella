@@ -5919,6 +5919,7 @@
       "addServer": "Koble til en server",
       "switchTitle": "Bytte til {name}?",
       "switchBody": "Stella starter på nytt på den serveren.",
+      "switchMemory": "Stellas minne på denne datamaskinen brukes også der.",
       "switchButton": "Bytt",
       "removeTitle": "Fjerne {name}?",
       "removeBody": "Datamaskinen glemmer serveren og påloggingen. Du kan koble til igjen senere.",

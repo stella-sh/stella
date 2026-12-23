@@ -5919,6 +5919,7 @@
       "addServer": "Szerver csatlakoztatása",
       "switchTitle": "Váltasz erre: {name}?",
       "switchBody": "A Stella újraindul azon a szerveren.",
+      "switchMemory": "A Stella ezen a számítógépen lévő memóriáját ott is használja.",
       "switchButton": "Váltás",
       "removeTitle": "Eltávolítod: {name}?",
       "removeBody": "A számítógép elfelejti a szervert és a bejelentkezést. Később újra párosíthatod.",

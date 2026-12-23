@@ -5856,6 +5856,7 @@
       "addServer": "连接服务器",
       "switchTitle": "切换到 {name}？",
       "switchBody": "Stella 将在该服务器上重新启动。",
+      "switchMemory": "这台电脑上的 Stella 记忆在那里也会使用。",
       "switchButton": "切换",
       "removeTitle": "移除 {name}？",
       "removeBody": "这台电脑将忘记该服务器及其登录信息。你可以稍后重新配对。",

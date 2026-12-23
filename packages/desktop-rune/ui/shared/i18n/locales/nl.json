@@ -5919,6 +5919,7 @@
       "addServer": "Een server verbinden",
       "switchTitle": "Overschakelen naar {name}?",
       "switchBody": "Stella start opnieuw op die server.",
+      "switchMemory": "Stella's geheugen op deze computer wordt daar ook gebruikt.",
       "switchButton": "Overschakelen",
       "removeTitle": "{name} verwijderen?",
       "removeBody": "Deze computer vergeet de server en de aanmelding. Je kunt later opnieuw koppelen.",

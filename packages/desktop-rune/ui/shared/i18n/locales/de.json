@@ -5919,6 +5919,7 @@
       "addServer": "Server verbinden",
       "switchTitle": "Zu {name} wechseln?",
       "switchBody": "Stella startet auf diesem Server neu.",
+      "switchMemory": "Stellas Erinnerung auf diesem Computer wird auch dort genutzt.",
       "switchButton": "Wechseln",
       "removeTitle": "{name} entfernen?",
       "removeBody": "Dieser Computer vergisst den Server und die Anmeldung. Du kannst ihn später erneut koppeln.",
