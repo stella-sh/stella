@@ -24,6 +24,7 @@ export const useSelfHost = sheet((c, t) => ({
   selfHostSigninLink: { ...look(fontSize.sm, font.sansWeight), pad: 0, color: c.textWeak, underline: true, cursor: "pointer" },
   selfHostScreen: { pad: 24, absolute: { left: 0, top: 0, right: 0, bottom: 0 }, fixed: true, align: "center", justify: "center" },
   selfHostScreenCard: { gap: 12 },
+  selfHostScreenSwitch: { grow: 1, shrink: true, minW: 0, align: "start", gap: 6 },
   selfHostScreenTitle: { ...look(fontSize["2xl"], 600), color: c.textStrong },
   selfHostOnboardingTitle: { align: "center", gap: 6 },
   serverListRow: { align: "center", gap: 4, shrink: true, minW: 0 },
