@@ -730,12 +730,13 @@ export const createSystemApi = (options) => {
                 return result;
             },
             /**
-             * Takes the chats of the account `signOutAuth` just forgot off this computer. `removed`: none of them is left.
-             * @type {() => Promise<{ removed: boolean; stayed: Record<string, number> }>} */
-            removeAccountChats: async () => {
+             * Takes the chats of `account`, or of the one `signOutAuth` just forgot, off this computer. `removed`: none of them is left.
+             * @type {(account?: string) => Promise<{ removed: boolean; stayed: Record<string, number> }>} */
+            removeAccountChats: async (account) => {
+                const leaving = typeof account === "string" && account ? account : signedOutAccount;
                 // Signed in again already: they stay.
-                if (signedOutAccount && tokenSubject(options.authService.getCachedAuthToken()) === signedOutAccount) return { removed: true, stayed: {} };
-                return await options.removeAccountChats(signedOutAccount);
+                if (leaving && tokenSubject(options.authService.getCachedAuthToken()) === leaving) return { removed: true, stayed: {} };
+                return await options.removeAccountChats(leaving);
             },
             /** @type {() => AccountHint | null | Promise<AccountHint | null>} */
             getAccountHint: async () => {
