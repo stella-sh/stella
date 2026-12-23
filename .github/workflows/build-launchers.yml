@@ -30,6 +30,12 @@ on:
         description: "Run only this recovery scenario (stuck, undo, reset, electron); empty runs all"
         type: string
         default: ""
+      # Only with a release go that names it: for a launcher that can't wait while GitHub, the download address or the
+      # live desktop release is broken. Skips windows-install and nothing else.
+      skip_install_check_reason:
+        description: "Emergency only, with a release go: why this launcher goes out without the Windows install check; empty runs it"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -257,10 +263,38 @@ jobs:
             ${{ runner.temp }}\stella-root\logs
           if-no-files-found: ignore
 
+  # Whether windows-install runs: always, unless a manual start gives a reason in words (blanks don't count).
+  install-check-choice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.choice.outputs.skip }}
+    steps:
+      - name: Is there a reason to skip the install check
+        id: choice
+        env:
+          REASON: ${{ inputs.skip_install_check_reason }}
+        run: |
+          set -euo pipefail
+          if [[ "$REASON" != *[[:alnum:]]* ]]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+          echo "::warning::The Windows install check was skipped; the reason is in this run's summary."
+          {
+            echo "## ⚠️ This launcher skipped the Windows install check"
+            echo
+            echo "Not checked: Start menu, stella:// links, Installed apps, self-updates and the uninstall. The reason given:"
+            echo
+            printf '%s\n' "$REASON" | sed 's/^/    /'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # What only a real install shows, on a clean account: the launcher's fixed place, the Start menu, stella:// links,
   # Installed apps, self-updates and the uninstall. A launcher that loses one of them isn't signed.
   windows-install:
-    needs: windows-build
+    needs: [windows-build, install-check-choice]
+    if: needs.install-check-choice.outputs.skip != 'true'
     runs-on: windows-latest
     timeout-minutes: 90
     strategy:
@@ -358,8 +392,15 @@ jobs:
   # is signed only after every platform has built and passed its self-test: a run that would not
   # publish never spends one.
   windows-sign:
-    needs: [macos, windows-self-test, windows-install, linux]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: [macos, windows-self-test, install-check-choice, windows-install, linux]
+    # A job after a skipped one is skipped too unless its condition says otherwise, so every result is named here: all
+    # passed, and windows-install either passed or was skipped for a reason given.
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' && inputs.publish &&
+      needs.macos.result == 'success' && needs.windows-self-test.result == 'success' && needs.linux.result == 'success' &&
+      needs.install-check-choice.result == 'success' &&
+      (needs.windows-install.result == 'success' ||
+      (needs.windows-install.result == 'skipped' && needs.install-check-choice.outputs.skip == 'true'))
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -519,7 +560,10 @@ jobs:
 
   publish:
     needs: [macos, windows-sign, linux]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    # Named for the same reason: a skipped windows-install further back would skip this job as well.
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' && inputs.publish &&
+      needs.macos.result == 'success' && needs.windows-sign.result == 'success' && needs.linux.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
