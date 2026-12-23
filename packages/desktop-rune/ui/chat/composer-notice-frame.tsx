@@ -37,13 +37,12 @@ export function ComposerAlignedRow({ mb = 10, hidden, children }: { mb?: number;
       justify="center"
       px={composerPadX(chatW, chat?.composerPadX)}
       mb={mb}
-      opacity={hidden ? 0 : 1}
       inert={hidden}
-      motion={hidden === undefined ? undefined : HIDE_MOTION}
       onSize={(r) => setChatW(r.w)}
       onFocusWithin={onFocusWithin}
     >
-      <row w="full" maxW={chat?.composerMaxW ?? COMPOSER_MAX_W} justify="center" minW={0} enter={ENTER}>
+      {/* Its fade stays off the row above, which rides the composer stack's own spring as what is over it changes height. */}
+      <row w="full" maxW={chat?.composerMaxW ?? COMPOSER_MAX_W} justify="center" minW={0} enter={ENTER} opacity={hidden ? 0 : 1} motion={hidden === undefined ? undefined : HIDE_MOTION}>
         {children}
       </row>
     </row>

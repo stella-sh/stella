@@ -40,6 +40,7 @@ import {
   useChatRowHydrated,
 } from "./row-visibility";
 import { toggleFromEmptySpace } from "../shell/dock/empty-space";
+import { ChatFoldContext } from "./CardFold";
 import { CHAT_GLIDE } from "./glide";
 import { SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
 
@@ -298,7 +299,7 @@ const TimelineRow = memo(
           <col
             id={`chat-row:${item.id}`}
             w="full"
-            arrivesWhole={item.type === "message"}
+            arrivesWhole={item.type !== "working-indicator"}
             followStop={followStop}
             onLayout={onPlaced}
             h={leaving ? 0 : undefined}
@@ -837,6 +838,7 @@ export const ChatTimeline = memo(function ChatTimeline({
       <ChatRowHydrationContext.Provider value={rowHydration}>
         <ChatRowVisibilityContext.Provider value={rowVisibility}>
           <ChatColumnWidthContext.Provider value={columnWidthStore}>
+          <ChatFoldContext.Provider value={list?.holdForFold ?? null}>
           {viewport(
             <>
               {(isLoadingOlder && hasOlderEvents) || olderPending ? (
@@ -860,6 +862,7 @@ export const ChatTimeline = memo(function ChatTimeline({
               </list>
             </>,
           )}
+          </ChatFoldContext.Provider>
           <SendLiftGhosts />
           {stage}
           </ChatColumnWidthContext.Provider>

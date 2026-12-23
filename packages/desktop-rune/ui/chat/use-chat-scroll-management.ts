@@ -20,6 +20,8 @@ const MANUAL_SCROLL_SETTLE_MS = 140;
 const GESTURE_IDLE_MS = 160;
 const PROGRAMMATIC_MS = 700;
 const AT_END_PX = 2;
+/** A card folding open or shut in the chat has landed by then. */
+const FOLD_SETTLE_MS = 1_800;
 
 const followMemory: Map<string, boolean> = ((globalThis as { __stellaChatFollow?: Map<string, boolean> }).__stellaChatFollow ??= new Map());
 const rememberedFollow = (key: string | null): boolean => (key == null ? true : followMemory.get(key) ?? true);
@@ -66,6 +68,8 @@ export type ChatListBinding = {
   glideTo: (y: number) => void;
   restAtEnd: () => Promise<void>;
   followEnd: () => void;
+  /** A card in the chat is about to fold open or shut: its header stays where it was pressed. */
+  holdForFold: (headerId: string) => void;
   /** Where the chat's content ends and where its viewport does, as drawn. */
   onContentEnd: (end: number, viewportEnd: number) => void;
   onAtBottom: (atBottom: boolean) => void;
@@ -458,6 +462,22 @@ export function useChatScrollManagement({
     };
   });
 
+  // Opening a card is reading it, so the chat stops following its end (which would carry the header off the top) for
+  // as long as the card keeps the end out of view; once it has landed with the end showing, the chat follows again.
+  const foldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdForFold = useCallback(
+    (headerId: string) => {
+      setFollow(false);
+      void engine().scroll.keepOnScreen(headerId);
+      if (foldTimerRef.current) clearTimeout(foldTimerRef.current);
+      foldTimerRef.current = setTimeout(() => {
+        foldTimerRef.current = null;
+        if (atBottom.get() && !hasNewerEventsRef.current) setFollow(true);
+      }, FOLD_SETTLE_MS);
+    },
+    [atBottom, setFollow],
+  );
+
   // A reply the view follows to the end slides up past the dock row on its way: the view counts as at the bottom
   // all along, and the row stays bare. One too long to follow turns that off as the view comes to rest above its end.
   const syncUnderDock = useCallback(() => flags.set({ isUnderDock: endBelowComposerRef.current && !flags.get().isAtBottom }), [flags]);
@@ -542,11 +562,12 @@ export function useChatScrollManagement({
       glideTo,
       restAtEnd,
       followEnd,
+      holdForFold,
       onContentEnd: handleContentEnd,
       onAtBottom: handleAtBottom,
       atBottom,
     }),
-    [atBottom, dataKey, flags, followEnd, glideTo, handleAtBottom, handleContentEnd, handleFarFromBottom, handleListReady, handleScroll, handleScrollEdge, listRef, released, restAtEnd, rowsHidden, scrollId],
+    [atBottom, dataKey, flags, followEnd, glideTo, handleAtBottom, handleContentEnd, handleFarFromBottom, handleListReady, handleScroll, handleScrollEdge, holdForFold, listRef, released, restAtEnd, rowsHidden, scrollId],
   );
 
   const scrollToBottom = useCallback(
@@ -581,6 +602,7 @@ export function useChatScrollManagement({
     () => () => {
       if (thumbFadeRef.current) clearTimeout(thumbFadeRef.current);
       if (manualScrollTimerRef.current) clearTimeout(manualScrollTimerRef.current);
+      if (foldTimerRef.current) clearTimeout(foldTimerRef.current);
     },
     [],
   );

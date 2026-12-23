@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import {
   ACTION_CARD_CHOICES,
   ACTION_CARD_QUESTION_ID,
@@ -20,6 +20,8 @@ import { answerUserAsk, recordUserAskAnswer } from "@/features/user-ask/user-ask
 import { sidebarSections } from "@/features/workspace-display/sidebar-sections";
 import { Button, DropdownMenu, Icon, Icons, MenuRadioItem, type IconData } from "../../kit";
 import { APP_TRACKING, derive, fontSize, mixOklch, radius, useTokens } from "../../theme";
+import { rune } from "../engine";
+import { CHAT_GLIDE } from "../glide";
 import { AskTextArea, USER_ASK_UNARMED_OPACITY, UserAskError, UserAskFrame, useUserAskArmed, useUserAskLook } from "./UserAskCard";
 
 type Scope = "once" | "task" | "always";
@@ -135,13 +137,59 @@ function PaymentDetail({ children }: { children: ReactNode }) {
 }
 
 const BODY_LINES = 8;
+const BODY_LINE_H = fontSize.md * 1.55;
+const BODY_FADE = { top: { size: 14, linear: true }, bottom: { size: 30, linear: true } } as const;
+/** What an open card needs of the window's height besides its message: the rest of the card, the composer and the top bar. */
+const AROUND_BODY = 460;
+
+function SendBodyText({ children }: { children: string }) {
+  const tokens = useTokens();
+  return (
+    <text size={fontSize.md} lineHeight={BODY_LINE_H} color={tokens.c.textStrong} selectable>
+      {children}
+    </text>
+  );
+}
+
+/**
+ * A long message shows its first lines until asked for all of it, then as much as fits the window and scrolls. The whole
+ * text is laid out either way and only the box around it grows, so what sits below moves with its edge.
+ */
+function FoldingSendBody({ body }: { body: string }) {
+  const t = useT();
+  const tokens = useTokens();
+  const scrollId = `send-body-${useId()}`;
+  const [open, setOpen] = useState(false);
+  const [height, setHeight] = useState<number | null>(null);
+  const folded = BODY_LINES * BODY_LINE_H;
+  const long = height === null ? body.split("\n").length > BODY_LINES || body.length > 520 : height > folded + 0.5;
+  const toggle = () => {
+    if (open) void rune().scroll.to(scrollId, 0, { animate: true });
+    setOpen(!open);
+  };
+  return (
+    <>
+      <col id={scrollId} w="full" shrink={false} maxH={open ? Math.max(folded, window.innerHeight - AROUND_BODY) : folded} scrollY motion={CHAT_GLIDE} scrollFade={BODY_FADE}>
+        <col w="full" shrink={false} onSize={(r) => setHeight(r.h)}>
+          <SendBodyText>{body}</SendBodyText>
+        </col>
+      </col>
+      {long ? (
+        <row mt={4} role="button" focusable expanded={open} cursor="pointer" align="center" gap={4} onPress={toggle}>
+          <text size={fontSize.base} weight={500} color={tokens.c.textWeak}>
+            {open ? t("actionCards.send.showLess") : t("actionCards.send.showAll")}
+          </text>
+          <Icon icon={open ? Icons.stella.ChevronDown : Icons.stella.ChevronRight} size={13} color={tokens.c.textWeak} />
+        </row>
+      ) : null}
+    </>
+  );
+}
 
 export function SendBody({ card, full = false }: { card: SendCard; full?: boolean }) {
   const t = useT();
   const tokens = useTokens();
   const look = useActionCardLook();
-  const [open, setOpen] = useState(full);
-  const long = card.body.split("\n").length > BODY_LINES || card.body.length > 520;
   const head = (label: string, value: string) => (
     <row w="full" gap={8} minW={0} align="start">
       <text w={56} shrink={false} size={fontSize.base} lineHeight={fontSize.base * 1.5} color={tokens.c.textWeak}>
@@ -158,17 +206,7 @@ export function SendBody({ card, full = false }: { card: SendCard; full?: boolea
       {card.cc.length > 0 ? head(t("actionCards.send.cc"), card.cc.join(", ")) : null}
       {card.subject ? head(t("actionCards.send.subject"), card.subject) : null}
       {card.to.length > 0 || card.subject ? <box h={6} /> : null}
-      <text size={fontSize.md} lineHeight={fontSize.md * 1.55} color={tokens.c.textStrong} selectable maxLines={open || !long ? undefined : BODY_LINES} truncate={open || !long ? undefined : "fade"}>
-        {card.body}
-      </text>
-      {long && !full ? (
-        <row mt={4} role="button" focusable cursor="pointer" align="center" gap={4} onPress={() => setOpen((value) => !value)}>
-          <text size={fontSize.base} weight={500} color={tokens.c.textWeak}>
-            {open ? t("actionCards.send.showLess") : t("actionCards.send.showAll")}
-          </text>
-          <Icon icon={open ? Icons.stella.ChevronDown : Icons.stella.ChevronRight} size={13} color={tokens.c.textWeak} />
-        </row>
-      ) : null}
+      {full ? <SendBodyText>{card.body}</SendBodyText> : <FoldingSendBody body={card.body} />}
       {card.attachments.length > 0 ? (
         <row mt={8} gap={6} wrap>
           {card.attachments.map((name) => (
@@ -335,7 +373,7 @@ export const ActionCardAsk = memo(function ActionCardAsk({ ask, card }: { ask: U
     }
   }, [card, t]);
 
-  const fade = { opacity: armed ? 1 : USER_ASK_UNARMED_OPACITY, motion: { dur: 0.2, bounce: 0 } } as const;
+  const fade = { opacity: armed ? 1 : USER_ASK_UNARMED_OPACITY, motion: CHAT_GLIDE } as const;
   const primary = (label: string, choice: string, icon?: IconData) => (
     // While a change is being typed, its own button is the one accent.
     <Button variant={changing && change.trim() ? "secondary" : "primary"} icon={icon} busy={busy === choice} disabled={Boolean(busy) && busy !== choice} onPress={() => void submit(choice)}>

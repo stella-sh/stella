@@ -1,10 +1,13 @@
-import { memo, useState } from "react";
+import { memo } from "react";
 import { formatMoney, type ActionCardRecord as Record_ } from "@stella/contracts/action-cards";
 import { useT } from "@/shared/i18n";
 import { useActionCardResult } from "@/features/user-ask/card-results-store";
 import { Icon, Icons } from "../../kit";
 import { fontSize, mixOklch, radius, useTokens, derive } from "../../theme";
+import { CardFold } from "../CardFold";
 import { ActionBody, cardIcon, PaymentBody, SendBody, TakeoverShot } from "./ActionCardAsk";
+
+const BODY_W = { payment: 360, other: 460 } as const;
 
 const useRecordLook = () => {
   const t = useTokens();
@@ -22,7 +25,6 @@ export const ActionCardRecordView = memo(function ActionCardRecordView({ record 
   const t = useT();
   const tokens = useTokens();
   const look = useRecordLook();
-  const [open, setOpen] = useState(false);
   const result = useActionCardResult(record.cardId) ?? record.result;
   const card = record.card;
   const failed = result?.status === "failed";
@@ -87,43 +89,55 @@ export const ActionCardRecordView = memo(function ActionCardRecordView({ record 
   const glyph = failed ? Icons.stella.AlertCircle : ok ? Icons.stella.Check : cardIcon(card);
 
   return (
-    <col w="fit" maxW="85%" minW={0} radius={radius["3xl"]} fill={tokens.c.chatAssistantBubbleFillTop} gradient={tokens.gradient.assistantBubble}>
-      <row
-        role="button"
-        focusable
-        label={headline}
-        expanded={open}
-        cursor="pointer"
-        align="center"
-        gap={10}
-        minW={0}
-        pt={8}
-        pb={9}
-        px={14}
-        radius={radius["3xl"]}
-        hoverFill={look.hover}
-        onPress={() => setOpen((value) => !value)}
-      >
-        <box w={28} h={28} radius={radius.lg} fill={look.tile} center shrink={false}>
-          <Icon icon={glyph} size={15} color={failed ? tokens.c.danger : tokens.c.textStrong} />
-        </box>
-        <col minW={0} shrink gap={1}>
-          <text size={fontSize.lg} weight={500} lineHeight={fontSize.lg * 1.35} color={tokens.c.textStrong} truncate nowrap minW={0}>
-            {headline}
-          </text>
-          {meta || note ? (
-            <text size={fontSize.base} lineHeight={18} color={tokens.c.textWeak} truncate nowrap minW={0} features="'tnum' 1">
-              {[meta, note].filter(Boolean).join(" · ")}
-            </text>
-          ) : null}
-        </col>
-        <Icon icon={open ? Icons.stella.ChevronDown : Icons.stella.ChevronRight} size={14} color={tokens.c.textWeak} />
-      </row>
-      {open ? (
-        <col w={card.type === "payment" ? 360 : 460} maxW="100%" pb={14} px={14} gap={8} enter={{ opacity: 0, y: -4, dur: 0.16, bounce: 0 }}>
+    <CardFold
+      id={record.cardId}
+      maxW="85%"
+      radius={radius["3xl"]}
+      body={() => (
+        <col w={card.type === "payment" ? BODY_W.payment : BODY_W.other} maxW="100%" pb={14} px={14} gap={8}>
           {card.type === "payment" ? <PaymentBody card={card} /> : card.type === "send" ? <SendBody card={card} full /> : card.type === "action" ? <ActionBody card={card} /> : <TakeoverShot card={card} maxH={180} />}
         </col>
-      ) : null}
-    </col>
+      )}
+      header={({ id, open, toggle }) => (
+        <row
+          id={id}
+          role="button"
+          focusable
+          label={headline}
+          expanded={open}
+          cursor="pointer"
+          align="center"
+          gap={10}
+          minW={0}
+          pt={8}
+          pb={9}
+          px={14}
+          radius={radius["3xl"]}
+          hoverFill={look.hover}
+          onPress={toggle}
+        >
+          <box w={28} h={28} radius={radius.lg} fill={look.tile} center shrink={false}>
+            <Icon icon={glyph} size={15} color={failed ? tokens.c.danger : tokens.c.textStrong} />
+          </box>
+          <col minW={0} shrink gap={1}>
+            <text size={fontSize.lg} weight={500} lineHeight={fontSize.lg * 1.35} color={tokens.c.textStrong} truncate nowrap minW={0}>
+              {headline}
+            </text>
+            {meta || note ? (
+              <text size={fontSize.base} lineHeight={18} color={tokens.c.textWeak} truncate nowrap minW={0} features="'tnum' 1">
+                {[meta, note].filter(Boolean).join(" · ")}
+              </text>
+            ) : null}
+          </col>
+          <Icon icon={open ? Icons.stella.ChevronDown : Icons.stella.ChevronRight} size={14} color={tokens.c.textWeak} />
+        </row>
+      )}
+    >
+      {(contents) => (
+        <col minW={0} radius={radius["3xl"]} fill={tokens.c.chatAssistantBubbleFillTop} gradient={tokens.gradient.assistantBubble}>
+          {contents}
+        </col>
+      )}
+    </CardFold>
   );
 });
