@@ -3584,7 +3584,7 @@
         "deleteAccountDescription": "Du bliver logget ud på alle enheder, og din konto deaktiveres med det samme. Efter 7 dage slettes din konto og dens clouddata permanent. Log ind igen inden da for at annullere.",
         "deleteAccountTitle": "Slet din Stella-konto?",
         "deleteDataButton": "Slet data",
-        "deleteDataDescription": "Dette sletter dine chats, hukommelse, indstillinger, tidsplaner, Drive-filer, medier, apps, visninger, udgivne sider, færdigheder, e-mailregler, listen over skyprojekter, gemte logins, logins i skybrowseren, AI-konti og den gemte kopi af din egen Stella-version fra din konto samt Stellas chats, hukommelse, tidsplaner og indstillinger på denne computer.\n\nTilsluttede tjenester forbliver tilsluttet, undtagen GitHub. Synkroniserede Drive-filer forsvinder også fra dine andre computere; hukommelsen bliver der. Færdigheder og usynkroniserede filer på dine computere uploades igen.\n\nDette kan ikke fortrydes.",
+        "deleteDataDescription": "Dette sletter dine chats, hukommelse, indstillinger, tidsplaner, Drive-filer, medier, apps, visninger, udgivne sider, gemte logins og AI-konti fra din konto samt Stellas chats, hukommelse og indstillinger på denne computer. Tilsluttede tjenester forbliver tilsluttet, undtagen GitHub. Synkroniserede Drive-filer forsvinder også fra dine andre computere; hukommelsen bliver der, og usynkroniserede filer uploades igen. Dette kan ikke fortrydes.",
         "deleteDataTitle": "Slet dine Stella-data?",
         "working": "Sletter…"
       },

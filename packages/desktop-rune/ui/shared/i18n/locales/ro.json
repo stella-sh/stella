@@ -3605,7 +3605,7 @@
         "deleteAccountDescription": "Vei fi deconectat pe toate dispozitivele, iar contul va fi dezactivat imediat. După 7 zile, contul și datele sale din cloud sunt șterse definitiv. Conectează-te din nou înainte pentru a anula.",
         "deleteAccountTitle": "Ștergi contul tău Stella?",
         "deleteDataButton": "Șterge datele",
-        "deleteDataDescription": "Aceasta șterge din contul tău chaturile, memoria, setările, programările, fișierele din Drive, conținutul media, aplicațiile, vizualizările, paginile publicate, abilitățile, regulile de e-mail, lista proiectelor cloud, autentificările salvate, autentificările din browserul cloud, conturile AI și copia salvată a propriei tale versiuni Stella, precum și chaturile, memoria, programările și setările Stella de pe acest computer.\n\nServiciile conectate rămân conectate, cu excepția GitHub. Fișierele Drive sincronizate dispar și de pe celelalte computere ale tale; memoria rămâne acolo. Abilitățile și fișierele nesincronizate de pe computerele tale se încarcă din nou.\n\nAceastă acțiune nu poate fi anulată.",
+        "deleteDataDescription": "Aceasta șterge din contul tău chaturile, memoria, setările, programările, fișierele din Drive, conținutul media, aplicațiile, vizualizările, paginile publicate, autentificările salvate și conturile AI, precum și chaturile, memoria și setările Stella de pe acest computer. Serviciile conectate rămân conectate, cu excepția GitHub. Fișierele Drive sincronizate dispar și de pe celelalte computere ale tale; memoria rămâne acolo, iar fișierele nesincronizate se încarcă din nou. Această acțiune nu poate fi anulată.",
         "deleteDataTitle": "Ștergi datele tale Stella?",
         "working": "Se șterge…"
       },

@@ -3584,7 +3584,7 @@
         "deleteAccountDescription": "Du wirst auf allen Geräten abgemeldet, und dein Konto wird sofort deaktiviert. Nach 7 Tagen werden dein Konto und seine Cloud-Daten endgültig gelöscht. Melde dich vorher wieder an, um das abzubrechen.",
         "deleteAccountTitle": "Dein Stella-Konto löschen?",
         "deleteDataButton": "Daten löschen",
-        "deleteDataDescription": "Dies löscht Chats, Erinnerung, Einstellungen, Zeitpläne, Drive-Dateien, Medien, Apps, Ansichten, veröffentlichte Seiten, Skills, E-Mail-Regeln, die Liste der Cloud-Projekte, gespeicherte Anmeldedaten, Anmeldungen im Cloud-Browser, KI-Konten und die gespeicherte Kopie deiner eigenen Stella-Version aus deinem Konto sowie Stellas Chats, Erinnerung, Zeitpläne und Einstellungen auf diesem Computer.\n\nVerbundene Dienste bleiben verbunden, außer GitHub. Synchronisierte Drive-Dateien verschwinden auch von deinen anderen Computern; die Erinnerung bleibt dort. Skills und nicht synchronisierte Dateien auf deinen Computern werden wieder hochgeladen.\n\nDas kann nicht rückgängig gemacht werden.",
+        "deleteDataDescription": "Dies löscht Chats, Erinnerung, Einstellungen, Zeitpläne, Drive-Dateien, Medien, Apps, Ansichten, veröffentlichte Seiten, gespeicherte Anmeldedaten und KI-Konten aus deinem Konto sowie Stellas Chats, Erinnerung und Einstellungen auf diesem Computer. Verbundene Dienste bleiben verbunden, außer GitHub. Synchronisierte Drive-Dateien verschwinden auch von deinen anderen Computern; die Erinnerung bleibt dort, und nicht synchronisierte Dateien werden wieder hochgeladen. Das kann nicht rückgängig gemacht werden.",
         "deleteDataTitle": "Deine Stella-Daten löschen?",
         "working": "Wird gelöscht…"
       },

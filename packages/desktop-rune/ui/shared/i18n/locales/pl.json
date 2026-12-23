@@ -3626,7 +3626,7 @@
         "deleteAccountDescription": "Zostaniesz wylogowany na wszystkich urządzeniach, a konto zostanie od razu wyłączone. Po 7 dniach konto i jego dane w chmurze zostaną trwale usunięte. Zaloguj się ponownie przed tym terminem, aby anulować.",
         "deleteAccountTitle": "Usunąć konto Stelli?",
         "deleteDataButton": "Usuń dane",
-        "deleteDataDescription": "To usuwa z Twojego konta czaty, pamięć, ustawienia, harmonogramy, pliki z Drive, multimedia, aplikacje, widoki, opublikowane strony, umiejętności, reguły e-mail, listę projektów w chmurze, zapisane dane logowania, logowania w przeglądarce w chmurze, konta AI i zapisaną kopię Twojej własnej wersji Stelli, a także czaty, pamięć, harmonogramy i ustawienia Stelli na tym komputerze.\n\nPołączone usługi pozostają połączone, z wyjątkiem GitHuba. Zsynchronizowane pliki z Drive znikną też z Twoich pozostałych komputerów; pamięć tam zostanie. Umiejętności i niezsynchronizowane pliki na Twoich komputerach zostaną ponownie przesłane.\n\nTej operacji nie można cofnąć.",
+        "deleteDataDescription": "To usuwa z Twojego konta czaty, pamięć, ustawienia, harmonogramy, pliki z Drive, multimedia, aplikacje, widoki, opublikowane strony, zapisane dane logowania i konta AI, a także czaty, pamięć i ustawienia Stelli na tym komputerze. Połączone usługi pozostają połączone, z wyjątkiem GitHuba. Zsynchronizowane pliki z Drive znikną też z Twoich pozostałych komputerów; pamięć tam zostanie, a niezsynchronizowane pliki zostaną ponownie przesłane. Tej operacji nie można cofnąć.",
         "deleteDataTitle": "Usunąć dane Stelli?",
         "working": "Usuwanie…"
       },

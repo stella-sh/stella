@@ -3584,7 +3584,7 @@
         "deleteAccountDescription": "Du blir logget ut på alle enheter, og kontoen din deaktiveres med en gang. Etter 7 dager slettes kontoen og skydataene permanent. Logg inn igjen før det for å avbryte.",
         "deleteAccountTitle": "Slette Stella-kontoen din?",
         "deleteDataButton": "Slett data",
-        "deleteDataDescription": "Dette sletter chatter, minne, innstillinger, tidsplaner, Drive-filer, medier, apper, visninger, publiserte sider, ferdigheter, e-postregler, listen over skyprosjekter, lagrede pålogginger, innlogginger i skynettleseren, AI-kontoer og den lagrede kopien av din egen Stella-versjon fra kontoen din, samt Stellas chatter, minne, tidsplaner og innstillinger på denne datamaskinen.\n\nTilkoblede tjenester forblir tilkoblet, unntatt GitHub. Synkroniserte Drive-filer forsvinner også fra de andre datamaskinene dine; minnet blir værende der. Ferdigheter og usynkroniserte filer på datamaskinene dine lastes opp igjen.\n\nDette kan ikke angres.",
+        "deleteDataDescription": "Dette sletter chatter, minne, innstillinger, tidsplaner, Drive-filer, medier, apper, visninger, publiserte sider, lagrede pålogginger og AI-kontoer fra kontoen din, samt Stellas chatter, minne og innstillinger på denne datamaskinen. Tilkoblede tjenester forblir tilkoblet, unntatt GitHub. Synkroniserte Drive-filer forsvinner også fra de andre datamaskinene dine; minnet blir værende der, og usynkroniserte filer lastes opp igjen. Dette kan ikke angres.",
         "deleteDataTitle": "Slette Stella-dataene dine?",
         "working": "Sletter…"
       },
