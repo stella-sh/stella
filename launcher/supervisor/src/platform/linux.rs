@@ -4,6 +4,9 @@ use crate::log;
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::path::{Path, PathBuf};
 
+#[path = "linux_install.rs"]
+pub mod install;
+
 pub fn default_root() -> PathBuf {
     match std::env::var("XDG_DATA_HOME") {
         Ok(x) if !x.is_empty() => PathBuf::from(x).join("stella"),

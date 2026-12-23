@@ -44,7 +44,7 @@ pub fn confirm(ctx: &mut Ctx) {
             t.refused = 0;
         }
         write(&paths, t);
-        #[cfg(windows)]
+        #[cfg(not(target_os = "macos"))]
         if !self_test {
             crate::platform::install::settle(&paths);
         }

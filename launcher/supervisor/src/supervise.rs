@@ -565,7 +565,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
         crate::setup::start_ready(&crate::setup::start_version(&active.active, &launch.engine_version));
         crate::quiet::set(None);
         // A launcher on trial does this once it is the installed one.
-        #[cfg(windows)]
+        #[cfg(not(target_os = "macos"))]
         if ctx.trial.is_none() && !ctx.opts.self_test {
             platform::install::settle(&ctx.paths);
         }
