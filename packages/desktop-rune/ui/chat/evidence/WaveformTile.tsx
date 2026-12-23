@@ -45,7 +45,7 @@ export const WaveformTile = memo(function WaveformTile({
 }) {
   const tokens = useTokens();
   const t = useT();
-  const { playing, toggle, seekRatio, clock, failed, pendingSeek } = useFileAudio(filePath, driveOwner);
+  const { playing, toggle, seekRatio, clock, failed, failure, pendingSeek } = useFileAudio(filePath, driveOwner);
   const [drag, setDrag] = useState<number | null>(null);
   const progress = drag ?? pendingSeek ?? (clock?.duration ? Math.min(1, clock.current / clock.duration) : 0);
   const paths = useMemo(() => [{ d: buildWaveformPath(peaks), fill: tokens.c.mutedForeground }], [peaks, tokens.c.mutedForeground]);
@@ -78,8 +78,13 @@ export const WaveformTile = memo(function WaveformTile({
         }} />
       </box>
       <text w={TIME} textAlign="end" size={fontSize["2xs"]} features="'tnum' 1" color={tokens.c.mutedForeground} nowrap truncate>
-        {failed ? t("app.chat.evidence.unavailable") : clock?.duration && (playing || progress > 0) ? formatTime(progress * clock.duration) : durationLabel}
+        {clock?.duration && (playing || progress > 0) ? formatTime(progress * clock.duration) : durationLabel}
       </text>
+      {failed ? (
+        <text absolute={{ left: INSET, right: INSET, bottom: 8 }} textAlign="center" size={fontSize["2xs"]} color={tokens.c.mutedForeground} title={failure ?? undefined} maxLines={2} truncate inert>
+          {failure ?? t("app.chat.evidence.unavailable")}
+        </text>
+      ) : null}
     </row>
   );
 });

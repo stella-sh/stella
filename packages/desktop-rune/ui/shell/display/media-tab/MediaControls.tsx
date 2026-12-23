@@ -4,7 +4,7 @@ import { useT } from "@/shared/i18n";
 import { Icon, IconButton, Icons, useRetainedSurfaceActive, type IconData } from "../../../kit";
 import { alpha, look, radius, useTokens, fontSize, fixed } from "../../../theme";
 import { systemFontFamily } from "../../../theme/system-font";
-import { usePlayableAudio } from "./playable-audio";
+import { type Clip, useClip, usePlayableAudio } from "./playable-audio";
 
 const PLAYING_POLL_MS = 33;
 const IDLE_POLL_MS = 250;
@@ -178,8 +178,11 @@ export function useTransport(
   id: string,
   options: MediaClockOptions,
   onError?: (message: string) => void,
+  /** What the clip itself says, for a player that hasn't opened it yet. */
+  clip?: Clip | null,
 ) {
-  const [clock, patch, readCurrentTime, bumpEpoch, getLastKnownTime] = useMediaClock(id, options);
+  const [read, patch, readCurrentTime, bumpEpoch, getLastKnownTime] = useMediaClock(id, options);
+  const clock = clip && (!read.duration || !read.error) ? { ...read, duration: read.duration || clip.duration, error: read.error ?? clip.error } : read;
   const reported = useRef<string | null>(null);
   const actionSeq = useRef(0);
   useEffect(() => {
@@ -354,13 +357,14 @@ export type AudioPlayerProps = {
 
 export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: startMuted = false, referrer }: AudioPlayerProps) {
   const surfaceActive = useRetainedSurfaceActive();
+  const playable = usePlayableAudio(src);
   const transport = useTransport(
     id,
     { active: surfaceActive, hasControls: true, controlsVisibleWhenPlaying: true, needsErrors: Boolean(onError) },
     onError,
+    useClip(playable),
   );
   const volume = useVolume(startMuted);
-  const playable = usePlayableAudio(src);
   const [playWhenReady, setPlayWhenReady] = useState(false);
   const press = playable === null ? () => setPlayWhenReady((was) => !was) : transport.toggle;
   const playing = transport.clock.playing || (playable === null && playWhenReady);

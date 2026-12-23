@@ -5,7 +5,7 @@ import { BackendRequestError } from "@stella/contracts/backend/client";
 
 // The Drive's own sentence says why better than a generic failure: a file kept on a computer that is offline, or too
 // large for the plan and only on another computer.
-const SAYS_WHY = new Set(["linked_file_offline", "drive_file_too_large"]);
+export const SAYS_WHY = new Set(["linked_file_offline", "drive_file_too_large"]);
 import { localMediaUrl } from "./local-media-url";
 import { useLocalMediaFailure, type LocalMediaNoun } from "./use-local-media-failure";
 
@@ -53,7 +53,7 @@ export const useMediaStream = (filePath: string, noun: LocalMediaNoun) => {
     };
   }, [filePath, key, peek, remote]);
   if (!remote) {
-    return { url: localMediaUrl(filePath), failure: local.failure, onError: local.onError };
+    return { url: localMediaUrl(filePath), failure: local.failure, onError: () => local.onError() };
   }
   const current = resolved?.key === key ? resolved : seeded();
   return {

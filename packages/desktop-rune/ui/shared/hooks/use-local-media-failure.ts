@@ -35,7 +35,9 @@ export const useLocalMediaFailure = (filePath: string, noun: LocalMediaNoun) => 
   const [failure, setFailure] = useState<{ filePath: string; message: string } | null>(
     null,
   );
-  const onError = useCallback(() => {
+  /** `known`: the reason in words, when the player already has it; otherwise it is looked up. */
+  const onError = useCallback((known?: string | null) => {
+    if (known) return setFailure({ filePath, message: known });
     void explainLocalMediaFailure(filePath, noun).then((message) => {
       setFailure({ filePath, message });
     });

@@ -212,7 +212,7 @@ const usePeerDriveGeneration = (owner: DriveOwner): number => {
 const CONNECTION_FAILURE = /fetch|network|connect|offline|unreachable|timed? ?out|ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN/iu;
 
 /** Whether a Drive read failed because this computer can't reach Stella Drive (as opposed to the file or the account). */
-const isConnectionFailure = (caught: unknown): boolean => {
+export const isConnectionFailure = (caught: unknown): boolean => {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
   if (caught instanceof PeerDriveUnavailableError) return true;
   if (caught instanceof BackendRequestError) {

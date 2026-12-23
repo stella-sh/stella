@@ -8,6 +8,8 @@
 // Ogg (Vorbis, Opus) and WebM audio, which Media Foundation and GStreamer read only with codecs the system may
 // not have, play on Windows and Linux from a WAV copy the engine decodes with Rune's own decoders (`media.audio`,
 // rune-audio). Rune's player on macOS (and the phone's) decodes these itself.
+// AAC (M4A, M4B) takes the same way on Linux: GStreamer reads it only with a plugin most distributions leave out of
+// the base install, and says so only once play is pressed, after showing a player that looks fine.
 // `promises` from node:fs, not node:fs/promises: the web build's fs stand-in has no rename or utimes to import by name.
 import { promises as fsp } from "node:fs";
 import { homedir } from "node:os";
@@ -24,9 +26,11 @@ const remote = (src: string) => /^https?:\/\//i.test(src);
 const localPath = (src: string) => (src.startsWith("file://") ? decodeURIComponent(new URL(src).pathname) : src);
 
 const FOREIGN = /\.(ogg|oga|opus|webm|weba|mka)$/i;
+const AAC = /\.(m4a|m4b|aac)$/i;
 const foreignName = (src: string): boolean => {
   try {
-    return FOREIGN.test(remote(src) ? new URL(src).pathname : src);
+    const name = remote(src) ? new URL(src).pathname : src;
+    return FOREIGN.test(name) || (process.platform === "linux" && AAC.test(name));
   } catch {
     return false;
   }
@@ -42,6 +46,8 @@ const engineAudio = (): EngineAudio | undefined =>
   (globalThis as { stella?: { engine?: { media?: { audio?: EngineAudio } } } }).stella?.engine?.media?.audio;
 
 const looksForeign = (bytes: Uint8Array): boolean =>
+  // An MP4 file ("ftyp"): the sound in it is AAC.
+  (process.platform === "linux" && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) ||
   (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) ||
   (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3);
 
@@ -147,9 +153,21 @@ async function keep(path: string, bytes: Uint8Array): Promise<void> {
   void evict(dir, path);
 }
 
+/** A downloaded clip as the player can open it: itself, or its decoded copy. */
+async function readable(path: string): Promise<string> {
+  if (!decodesForeign()) return path;
+  if (!foreignName(path)) {
+    const file = await fsp.open(path, "r");
+    const head = new Uint8Array(8);
+    await file.read(head, 0, 8, 0).finally(() => file.close());
+    if (!looksForeign(head)) return path;
+  }
+  return await decodedCopy(path, `${path}\0decoded`).catch(() => path);
+}
+
 async function remoteCopy(src: string): Promise<string> {
   const path = join(cacheDir(), remoteKey(src) + extensionOf(src));
-  if (await kept(path)) return path;
+  if (await kept(path)) return await readable(path);
   const dir = cacheDir();
   await fsp.mkdir(dir, { recursive: true, mode: 0o700 });
   const part = `${path}.${process.pid}.${Date.now()}.part`;
@@ -183,8 +201,7 @@ async function remoteCopy(src: string): Promise<string> {
     if (fixed) await fsp.writeFile(part, fixed);
     await fsp.rename(part, path);
     void evict(dir, path);
-    if (decodesForeign() && (foreignName(path) || looksForeign(bytes))) return await decodedCopy(path, `${path}\0decoded`).catch(() => path);
-    return path;
+    return await readable(path);
   } catch {
     return src;
   } finally {
@@ -232,4 +249,27 @@ export function usePlayableAudio(src: string): string | null {
   }, [copies, src]);
   if (!copies) return src;
   return state?.src === src ? state.file : null;
+}
+
+export type Clip = { duration: number; error: string | null };
+
+/**
+ * A local clip's length, or why it can't play, before play is pressed. Only Linux needs it: Rune's GStreamer player
+ * opens nothing until then, so a clip shows 0:00 and one that can't play looks like one that can.
+ */
+export function useClip(file: string | null): Clip | null {
+  const [read, setRead] = useState<(Clip & { file: string }) | null>(null);
+  useEffect(() => {
+    if (process.platform !== "linux" || !platformCapabilities.localFiles || !file || remote(file)) return;
+    let live = true;
+    const answer = (clip: Clip) => { if (live) setRead({ ...clip, file }); };
+    void stella.engine.media.probe(localPath(file)).then(
+      ({ duration }) => answer({ duration, error: null }),
+      (error: unknown) => answer({ duration: 0, error: error instanceof Error ? error.message : String(error) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [file]);
+  return read?.file === file ? read : null;
 }

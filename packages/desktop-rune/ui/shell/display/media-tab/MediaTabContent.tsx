@@ -18,7 +18,7 @@ import { revealInFolder, revealLabel } from "@/shared/lib/reveal-in-folder";
 import { ViewerItemContext, useRegisterViewerActions } from "@/shell/workspace-stage/viewer-item-context";
 import { Button, EmptyState, useRetainedSurfaceActive } from "../../../kit";
 import { look, useTokens, fontSize, radius } from "../../../theme";
-import { FileAudioControls } from "./FileAudio";
+import { AudioNotice, FileAudioControls } from "./FileAudio";
 import { LargeImageView, useLargeImage } from "./LargeImageView";
 import { VideoPlayer } from "./MediaControls";
 import { ObjectFrameContext, useReportObjectSize } from "@/shell/workspace-stage/object-size";
@@ -267,7 +267,7 @@ function AudioView({ filePath }: { filePath: string }) {
   return (
     <col w="full" py={4} px={54}>
       {failure ? (
-        <EmptyState motif="unavailable" size="compact" title={t("shell.display.media.audioUnavailable")} body={failure} />
+        <AudioNotice title={t("shell.display.media.audioUnavailable")} body={failure} />
       ) : active ? (
         <FileAudioControls path={filePath} owner={source?.driveOwner} onError={onError} />
       ) : null}
