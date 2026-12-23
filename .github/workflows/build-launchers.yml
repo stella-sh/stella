@@ -8,6 +8,7 @@ on:
       - "packages/desktop-rune/engine/linux-build/**"
       - ".github/workflows/build-launchers.yml"
       - ".github/scripts/update-links-check.ps1"
+      - ".github/scripts/windows-install-check.ps1"
       - "packages/desktop/scripts/check-update-links.mjs"
       - "packages/desktop/electron/services/app-source/dir-links.ts"
       - "packages/desktop-rune/main/services/app-source/update-gate.ts"
@@ -172,6 +173,19 @@ jobs:
           key: launcher-windows-${{ github.run_id }}-${{ github.run_attempt }}
           enableCrossOsArchive: true
 
+      # The same launcher numbered one higher: what windows-install has it update itself to. Never published.
+      - name: Build the next Stella.exe
+        run: |
+          mkdir "$RUNNER_TEMP/this" && mv launcher/windows/build/Stella.exe "$RUNNER_TEMP/this/"
+          STELLA_LAUNCHER_VERSION=$((GITHUB_RUN_NUMBER + 1)) launcher/windows/build.sh
+          mkdir launcher/windows/build/next && mv launcher/windows/build/Stella.exe launcher/windows/build/next/
+
+      - uses: actions/cache/save@v4
+        with:
+          path: launcher/windows/build/next/Stella.exe
+          key: launcher-windows-next-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+
   windows-self-test:
     needs: windows-build
     runs-on: windows-latest
@@ -243,6 +257,59 @@ jobs:
             ${{ runner.temp }}\stella-root\logs
           if-no-files-found: ignore
 
+  # What only a real install shows, on a clean account: the launcher's fixed place, the Start menu, stella:// links,
+  # Installed apps, self-updates and the uninstall. A launcher that loses one of them isn't signed.
+  windows-install:
+    needs: windows-build
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: new, args: "" }
+          - { name: during-checkout, args: "-During checkout" }
+          - { name: during-update, args: "-During update" }
+          - { name: missing-release, args: "-Missing" }
+          # The last public launcher that put nothing in the Start menu: its installs get it with the update.
+          - { name: from-370, args: "-Old 370" }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: .github
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: launcher/windows/build/Stella.exe
+          key: launcher-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: launcher-windows-${{ github.run_id }}-
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: launcher/windows/build/next/Stella.exe
+          key: launcher-windows-next-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: launcher-windows-next-${{ github.run_id }}-
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+
+      - name: Install check (${{ matrix.name }})
+        shell: pwsh
+        run: |
+          $built = "$env:GITHUB_WORKSPACE\launcher\windows\build"
+          & "$env:GITHUB_WORKSPACE\.github\scripts\windows-install-check.ps1" -Exe "$built\Stella.exe" -Version ${{ github.run_number }} `
+            -Next "$built\next\Stella.exe" ${{ matrix.args }} -Out "$env:RUNNER_TEMP\install-evidence"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: launcher-windows-install-${{ matrix.name }}
+          path: ${{ runner.temp }}\install-evidence
+          if-no-files-found: ignore
+
   windows-recovery:
     needs: windows-build
     if: github.event_name == 'workflow_dispatch' && inputs.recovery_check
@@ -291,7 +358,7 @@ jobs:
   # is signed only after every platform has built and passed its self-test: a run that would not
   # publish never spends one.
   windows-sign:
-    needs: [macos, windows-self-test, linux]
+    needs: [macos, windows-self-test, windows-install, linux]
     if: github.event_name == 'workflow_dispatch' && inputs.publish
     runs-on: windows-latest
     timeout-minutes: 20
