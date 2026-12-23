@@ -259,6 +259,18 @@ const archiveLegacyPage = async (ctx: OwnerContext): Promise<void> => {
     if (!oldest) {
       if (reclaiming) break;
       ctx.db.memory?.delete(ARCHIVE_SCHEDULED_CACHE_KEY);
+      // An account that goes quiet writes no log that would queue this again, so what is still too recent is waited for here.
+      const next = ctx.db.one<{ next_at: number | null }>(
+        "SELECT MIN(archive_after) AS next_at FROM agent_log_holders WHERE archive_after IS NOT NULL",
+      )?.next_at ?? null;
+      if (next !== null) {
+        ctx.jobs.schedule(
+          AGENT_LOG_ARCHIVE_JOB,
+          Math.max(ctx.now + AGENT_LOG_ARCHIVE_EVERY_MS, next + inlineMs(ctx) + 1),
+          {},
+          { id: AGENT_LOG_ARCHIVE_JOB_ID },
+        );
+      }
       return;
     }
     const rows = ctx.storage.sql.exec<{ seq: number; payload_json: string }>(
