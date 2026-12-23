@@ -26,14 +26,6 @@ export const dataTransferHasSupportedMedia = (
   return false;
 };
 
-export const fileToDataUri = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error(translateNow("shell.display.media.readFailed")));
-    reader.readAsDataURL(file);
-  });
-
 const assetForImportedFile = (
   file: File,
   filePath: string,
@@ -51,11 +43,11 @@ const assetForImportedFile = (
 };
 
 export const importLocalMedia = async (file: File): Promise<void> => {
-  const saveApi = window.desktop?.media?.saveOutput;
-  if (!saveApi) throw new Error(translateNow("shell.display.media.importUnavailable"));
-  const dataUri = await fileToDataUri(file);
-  const safeBase = file.name.replace(/[^A-Za-z0-9._-]/g, "_") || "import";
-  const result = await saveApi(dataUri, `imported-${Date.now()}-${safeBase}`);
+  const importFile = window.desktop?.media?.importFile;
+  if (!importFile) throw new Error(translateNow("shell.display.media.importUnavailable"));
+  const sourcePath = window.desktop?.files?.getPathForFile?.(file);
+  if (!sourcePath) throw new Error(translateNow("shell.display.media.readFailed"));
+  const result = await importFile(sourcePath);
   if (!result.ok || !result.path) {
     throw new Error(result.error ?? translateNow("shell.display.media.importSaveFailed"));
   }

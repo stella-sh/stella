@@ -3,6 +3,7 @@ import type { ChatContext, ChatContextFile } from "@/shared/types/desktop";
 import { platformCapabilities } from "@/platform/capabilities";
 import { browserAttachmentUploads } from "@/features/cloud/browser-chat-attachments";
 import { attachmentContentType } from "@stella/contracts/attachment-content-type";
+import { bytesToBase64 } from "@/host/base64";
 import { showToast } from "@/kit";
 import { translateNow } from "@/shared/i18n";
 
@@ -41,14 +42,11 @@ const pathForFile = (file: File): string | undefined =>
 const originalPathForFile = (file: File): string | undefined =>
   (file as { originalPath?: string }).originalPath || undefined;
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () =>
-      reject(new Error(translateNow("app.chat.attach.readFailed", { name: file.name })));
-    reader.readAsDataURL(file);
+async function readFileAsDataUrl(file: File): Promise<string> {
+  const bytes = await file.arrayBuffer().catch(() => {
+    throw new Error(translateNow("app.chat.attach.readFailed", { name: file.name }));
   });
+  return `data:${file.type || "application/octet-stream"};base64,${bytesToBase64(new Uint8Array(bytes))}`;
 }
 
 const PREVIEW_MAX_EDGE_PX = 1024;

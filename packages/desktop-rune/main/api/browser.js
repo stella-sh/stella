@@ -1,5 +1,10 @@
+import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
+import { copyFile, mkdir } from "node:fs/promises";
+import path from "node:path";
 import { clipboard, ClipboardItem, nativeImage } from "../../host/platform/index.ts";
 import { callRuntimeAppService } from "../services/runtime-app-services.js";
+import { readyDriveFile } from "../services/drive-files.js";
 import { subscribe } from "./define.js";
 import { browserBridgeStatus } from "./events.js";
 import { t } from "../services/i18n-service.js";
@@ -25,6 +30,30 @@ export const createBrowserApi = (options) => {
                         url: payload?.url,
                         fileName: payload?.fileName,
                     });
+                }
+                catch (error) {
+                    return { ok: false, error: error.message };
+                }
+            },
+            // A picture, video or sound from this computer, copied in as it is: saveOutput
+            // takes a link or a picture's bytes, never a file.
+            /** @type {(sourcePath: string) => FileResult | Promise<FileResult>} */
+            importFile: async (sourcePath) => {
+                const stellaDataDir = options.getStellaDataDir();
+                if (!stellaDataDir) {
+                    return { ok: false, error: "Stella root not initialized" };
+                }
+                try {
+                    const notReady = await readyDriveFile(sourcePath);
+                    if (notReady) {
+                        return { ok: false, error: notReady };
+                    }
+                    const dir = path.join(stellaDataDir, "media", "outputs");
+                    await mkdir(dir, { recursive: true });
+                    const name = path.basename(sourcePath).replace(/[^A-Za-z0-9._-]/g, "_").slice(-120);
+                    const target = path.join(dir, `imported-${randomUUID().slice(0, 8)}-${name}`);
+                    await copyFile(sourcePath, target, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
+                    return { ok: true, path: target };
                 }
                 catch (error) {
                     return { ok: false, error: error.message };
