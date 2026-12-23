@@ -4,6 +4,7 @@
 extra=()
 for a in "$@"; do
   case "$a" in
+    --target=aarch64-*) extra=(); break ;; # x64 only
     *_sse41.c) extra+=(-msse4.1) ;;
     *_avx2.c) extra+=(-mavx2) ;;
   esac
