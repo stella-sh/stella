@@ -193,6 +193,18 @@ esac
 newest_glibc() {
   readelf -V -W "$1" | sed -n 's/.*Name: GLIBC_\([0-9.]*\) *Flags: \([A-Za-z]*\).*/\1 \2/p' | awk '$2 != "WEAK" { print $1 }' | sort -Vu | tail -1
 }
+# Nothing of this machine may be in what ships: its home folder, its user's name or its own name (8- and 16-bit text).
+no_traces() { # <file>
+  local text word found=0
+  text="$(mktemp)"
+  { strings -a "$1"; strings -a -el "$1"; } >"$text"
+  if grep -m3 -F "$HOME" "$text" >&2; then found=1; fi
+  for word in "$(id -un)" "$(uname -n)"; do
+    [ "$word" = runner ] || ! grep -m3 -w -F -- "$word" "$text" >&2 || found=1
+  done
+  rm -f "$text"
+  [ "$found" = 0 ] || { echo "[engines] $1 names this machine, its user or the home folder (above)" >&2; return 1; }
+}
 build_engine() { # <platform>
   local p="$1" start before name file seconds newest floor bytes gzipped manifest cc linker windows=""
   before="$(load)"; start="$(now)"
@@ -215,6 +227,7 @@ build_engine() { # <platform>
       linker="rust-lld of the Rust toolchain"
       windows=1 ;;
   esac
+  no_traces "$file" || return 1
   cp "$file" "$out/$name"
   (cd "$out" && sha256sum "$name" >"$name.sha256")
   bytes="$(stat -c %s "$out/$name")"
