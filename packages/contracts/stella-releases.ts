@@ -217,7 +217,7 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-23",
-    at: "2026-12-23T12:00:00.000Z",
+    at: "2026-12-23T13:50:37.842Z",
     release: 130,
     title: "A clear message when an update doesn’t start",
     summary: "If an update doesn’t start with your own changes, Stella now tells you which version is running instead, and keeps your changes.",
