@@ -8,7 +8,7 @@ import type { ViewRelease } from "@stella/views/session";
 import { hasInlineBlocks, inlineViewPath, splitReply, type ReplySegment } from "../chat/inline-views";
 import { drawnTree, rememberedProblem, rememberedTree, rememberProblem, rememberTree, type InlineProblem } from "./inline-view-memory";
 
-/** How tall a fenced view grows before it scrolls inside the bubble. */
+/** The height a fenced view is told it has (`stella.viewport`). It draws as tall as it is. */
 export const INLINE_MAX_H = 480;
 /** Nothing caps a drawn part's height: it is part of the text, and the chat scrolls. */
 export const UNCAPPED_H = 100_000;

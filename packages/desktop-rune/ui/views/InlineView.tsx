@@ -20,7 +20,7 @@ const STALLED_MS = 15_000;
 /** How long a started block may go without drawing before it says so (with Try again) instead of holding blank space. */
 const UNDRAWN_MS = 10_000;
 const NOTE = look(fontSize.sm, 400, { lh: 1.45 });
-const SEALED = { sealed: true } as const;
+const IN_TEXT = { sealed: true, flowing: true } as const;
 
 export const InlineView = memo(function InlineView({ conversationId, messageKey, index, title, source, onDropped, onCompact }: { conversationId: string | null; messageKey: string; index: number; title: string; source: string; onDropped?: (index: number, problem: { phase: string; message: string }) => void; onCompact?: (index: number, compact: boolean) => void }) {
   const t = useT();
@@ -181,7 +181,7 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   return (
     <col id={scope} w="full" py={4} gap={6} onHover={onHover} onSize={onDrawn} {...keys}>
       <SurfaceScope fill={assistantBubbleSurface(tk)}>
-        <ViewRoot tree={balancedTree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} maxHeight={maxHeight} bodyText={bodyText} mode={SEALED} openDrive={openDrive} />
+        <ViewRoot tree={balancedTree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} bodyText={bodyText} mode={IN_TEXT} openDrive={openDrive} />
       </SurfaceScope>
       {viewStopped(snapshot) ? <InlineViewNote text={t("app.apps.viewStopped")} onRetry={restart} scope={scope} /> : null}
     </col>

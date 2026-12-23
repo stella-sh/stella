@@ -25,7 +25,7 @@ import { AudioPlayer, VideoPlayer } from "../shell/display/media-tab/MediaContro
 import { useEngineWindowId } from "../host/engine-window";
 
 type Dispatch = (handler: number, value?: unknown) => void;
-/** `flowing`: drawn between a reply's paragraphs, at its own height with nothing to scroll. */
+/** `flowing`: drawn in a reply, at its own height with nothing to scroll. */
 export type ViewRenderMode = { sealed?: boolean; still?: boolean; flowing?: boolean };
 /** Opens a Drive file a view links to (`stella://drive/<path>`); only the owner's own surfaces give one. */
 export type OpenViewDrive = (drivePath: string) => void;
@@ -1201,7 +1201,7 @@ export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = tru
   const page = rune && !bodyText;
   const flowing = Boolean(mode?.flowing);
   const sizing = flowing ? {} : maxHeight === undefined ? { grow: 1, minH: 0 } : page ? { h: maxHeight } : { maxH: maxHeight };
-  const overflow = flowing ? { noLook: true } : page ? { clip: 0, noLook: true } : { ...(rune ? { noLook: true } : {}), scrollY: true, scrollFade: still ? undefined : ROOT_FADE };
+  const overflow = flowing ? { ...(rune ? { noLook: true } : {}) } : page ? { clip: 0, noLook: true } : { ...(rune ? { noLook: true } : {}), scrollY: true, scrollFade: still ? undefined : ROOT_FADE };
   const shown = useMemo(() => centreViewContent(tree), [tree]);
   return (
     <RenderCtx.Provider value={ctx}>
