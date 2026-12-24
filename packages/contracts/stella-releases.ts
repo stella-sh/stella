@@ -218,6 +218,124 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-24",
+    at: "2026-12-24T12:44:30.906Z",
+    release: 138,
+    title: "Signing out can remove your chat from this computer",
+    summary: "Tick “Also remove your chat from this computer” when you sign out, and Stella deletes the chat stored here. Anything not yet saved to your account stays, and Stella tells you. Chats you keep only on this computer stay too. For now, so do Stella's copies of pictures and files you attached. Schedules you made before signing in move to your account, and an account's schedules wait until it's signed in again. When Stella signs in to a website for you, it can now read the verification code in your email and enter it. Stella now brings its own search tool, so its agents can search your files quickly even if your computer has none. On a Mac, Stella can now open HEIC photos, the kind an iPhone takes.",
+    tags: ["Fixes"],
+    translations: {
+      ar: {
+        title: "يمكن لتسجيل الخروج إزالة محادثتك من هذا الكمبيوتر",
+        summary: "حدّد «إزالة محادثتك من هذا الكمبيوتر أيضًا» عند تسجيل الخروج، وستحذف Stella المحادثة المحفوظة هنا. ما لم يُحفظ بعد في حسابك يبقى، وتنبّهك Stella إلى ذلك. وتبقى أيضًا المحادثات التي تحتفظ بها على هذا الكمبيوتر فقط. وتبقى كذلك في الوقت الحالي نسخ Stella من الصور والملفات التي أرفقتها. الجدولات التي أنشأتها قبل تسجيل الدخول تنتقل إلى حسابك، وتنتظر جدولات أي حساب حتى يُسجَّل الدخول إليه مجددًا. عندما تسجّل Stella الدخول إلى موقع نيابةً عنك، يمكنها الآن قراءة رمز التحقق في بريدك الإلكتروني وإدخاله. تأتي Stella الآن بأداة بحث خاصة بها، فيستطيع وكلاؤها البحث في ملفاتك بسرعة حتى إن لم تكن على الكمبيوتر لديك أداة بحث. على Mac، تستطيع Stella الآن فتح صور HEIC، وهي الصور التي يلتقطها iPhone.",
+      },
+      cs: {
+        title: "Při odhlášení můžete odebrat chat z tohoto počítače",
+        summary: "Když při odhlášení zaškrtnete „Odebrat chat i z tohoto počítače“, Stella smaže chat uložený v tomto počítači. Co ještě není uložené ve vašem účtu, zůstane a Stella vás na to upozorní. Zůstanou i chaty, které máte jen v tomto počítači. Zatím zůstanou i kopie obrázků a souborů, které jste přiložili. Plány vytvořené před přihlášením se přesunou do vašeho účtu a plány účtu počkají, až bude účet znovu přihlášený. Když se Stella za vás přihlašuje na web, umí si teď přečíst ověřovací kód ve vašem e-mailu a zadat ho. Stella má teď vlastní vyhledávací nástroj, takže její agenti můžou rychle prohledávat vaše soubory, i když ve vašem počítači žádný takový nástroj není. Na Macu teď Stella umí otevřít fotky HEIC, tedy ty, které pořizuje iPhone.",
+      },
+      da: {
+        title: "Når du logger ud, kan din chat fjernes fra denne computer",
+        summary: "Sæt flueben ved »Fjern også din chat fra denne computer«, når du logger ud, så sletter Stella den chat, der er gemt her. Det, der endnu ikke er gemt i din konto, bliver her, og Stella gør dig opmærksom på det. Chats, du kun har på denne computer, bliver her også. Det gør Stellas kopier af billeder og filer, du har vedhæftet, også indtil videre. Tidsplaner, du lavede, før du loggede ind, flyttes til din konto, og en kontos tidsplaner venter, til kontoen er logget ind igen. Når Stella logger ind på et websted for dig, kan hun nu læse bekræftelseskoden i din mail og indtaste den. Stella har nu sit eget søgeværktøj med, så hendes agenter hurtigt kan søge i dine filer, selv om din computer ikke har et. På en Mac kan Stella nu åbne HEIC-billeder, altså den slags, en iPhone tager.",
+      },
+      de: {
+        title: "Beim Abmelden kannst du deinen Chat von diesem Computer entfernen",
+        summary: "Wenn du beim Abmelden „Chat auch von diesem Computer entfernen“ ankreuzt, löscht Stella den hier gespeicherten Chat. Was noch nicht in deinem Konto gespeichert ist, bleibt, und Stella weist dich darauf hin. Auch Chats, die du nur auf diesem Computer hast, bleiben. Vorerst bleiben auch Stellas Kopien von Bildern und Dateien, die du angehängt hast. Zeitpläne, die du vor der Anmeldung erstellt hast, wechseln in dein Konto, und die Zeitpläne eines Kontos warten, bis es wieder angemeldet ist. Wenn Stella sich für dich auf einer Website anmeldet, kann sie jetzt den Bestätigungscode in deinen E-Mails lesen und eingeben. Stella bringt jetzt ein eigenes Suchwerkzeug mit, sodass ihre Agenten deine Dateien schnell durchsuchen können, auch wenn dein Computer keines hat. Auf einem Mac kann Stella jetzt HEIC-Fotos öffnen, also solche, wie sie ein iPhone aufnimmt.",
+      },
+      el: {
+        title: "Με την αποσύνδεση μπορεί να καταργηθεί η συνομιλία σας από αυτόν τον υπολογιστή",
+        summary: "Επιλέξτε «Κατάργηση της συνομιλίας και από αυτόν τον υπολογιστή» όταν αποσυνδέεστε και η Stella διαγράφει τη συνομιλία που είναι αποθηκευμένη εδώ. Ό,τι δεν έχει αποθηκευτεί ακόμη στον λογαριασμό σας μένει και η Stella σάς ενημερώνει. Μένουν επίσης οι συνομιλίες που κρατάτε μόνο σε αυτόν τον υπολογιστή. Προς το παρόν μένουν και τα αντίγραφα της Stella από εικόνες και αρχεία που επισυνάψατε. Οι προγραμματισμοί που δημιουργήσατε πριν συνδεθείτε μεταφέρονται στον λογαριασμό σας και οι προγραμματισμοί ενός λογαριασμού περιμένουν μέχρι να συνδεθεί ξανά. Όταν η Stella συνδέεται σε έναν ιστότοπο για λογαριασμό σας, μπορεί πλέον να διαβάζει τον κωδικό επαλήθευσης στο email σας και να τον εισάγει. Η Stella έχει πλέον το δικό της εργαλείο αναζήτησης, ώστε οι πράκτορές της να μπορούν να ψάχνουν γρήγορα στα αρχεία σας, ακόμη κι αν ο υπολογιστής σας δεν διαθέτει κανένα. Σε Mac, η Stella μπορεί πλέον να ανοίγει φωτογραφίες HEIC, δηλαδή αυτές που τραβάει ένα iPhone.",
+      },
+      es: {
+        title: "Al cerrar sesión puedes eliminar tu chat de este ordenador",
+        summary: "Marca «Eliminar también tu chat de este ordenador» al cerrar sesión y Stella borra el chat guardado aquí. Lo que aún no se haya guardado en tu cuenta se queda, y Stella te lo indica. También se quedan los chats que guardas solo en este ordenador. Por ahora también se quedan las copias de Stella de las imágenes y los archivos que adjuntaste. Las programaciones que creaste antes de iniciar sesión pasan a tu cuenta, y las de una cuenta esperan hasta que se vuelva a iniciar sesión en ella. Cuando Stella inicia sesión en un sitio web por ti, ahora puede leer el código de verificación en tu correo e introducirlo. Stella ahora trae su propia herramienta de búsqueda, así que sus agentes pueden buscar rápido en tus archivos aunque tu ordenador no tenga ninguna. En un Mac, Stella ahora puede abrir fotos HEIC, las que hace un iPhone.",
+      },
+      fi: {
+        title: "Voit poistaa keskustelusi tältä tietokoneelta, kun kirjaudut ulos",
+        summary: "Kun valitset uloskirjautuessasi ”Poista keskustelu myös tältä tietokoneelta”, Stella poistaa tänne tallennetun keskustelun. Se, mitä ei ole vielä tallennettu tilillesi, jää tänne, ja Stella ilmoittaa siitä. Myös keskustelut, joita säilytät vain tällä tietokoneella, jäävät tänne. Toistaiseksi tänne jäävät myös Stellan kopiot liittämistäsi kuvista ja tiedostoista. Ennen kirjautumista luomasi ajastukset siirtyvät tilillesi, ja tilin ajastukset odottavat, kunnes tilille kirjaudutaan uudelleen. Kun Stella kirjautuu puolestasi verkkosivustolle, se voi nyt lukea vahvistuskoodin sähköpostistasi ja syöttää sen. Stellan mukana tulee nyt oma hakutyökalu, joten sen agentit voivat hakea tiedostoistasi nopeasti, vaikka tietokoneellasi ei olisi hakutyökalua. Macissa Stella voi nyt avata HEIC-kuvia eli sellaisia, joita iPhone ottaa.",
+      },
+      fr: {
+        title: "La déconnexion peut supprimer votre conversation de cet ordinateur",
+        summary: "Cochez « Supprimer aussi la conversation de cet ordinateur » en vous déconnectant, et Stella supprime la conversation enregistrée ici. Ce qui n’est pas encore enregistré dans votre compte reste, et Stella vous le signale. Les conversations que vous gardez uniquement sur cet ordinateur restent aussi. Pour l’instant, les copies que Stella a faites des images et des fichiers joints restent également. Les planifications créées avant la connexion passent dans votre compte, et celles d’un compte attendent qu’il soit de nouveau connecté. Quand Stella se connecte à un site pour vous, elle peut désormais lire le code de vérification dans vos e-mails et le saisir. Stella est désormais fournie avec son propre outil de recherche : ses agents peuvent ainsi chercher rapidement dans vos fichiers, même si votre ordinateur n’en a pas. Sur un Mac, Stella peut désormais ouvrir les photos HEIC, celles que prend un iPhone.",
+      },
+      he: {
+        title: "אפשר להסיר את השיחה מהמחשב הזה כשמתנתקים",
+        summary: "כשמתנתקים ומסמנים \"להסיר את השיחה גם מהמחשב הזה\", Stella מוחקת את השיחה ששמורה כאן. מה שעדיין לא נשמר בחשבון שלך נשאר, ו-Stella מציינת זאת. גם שיחות שנשמרות רק במחשב הזה נשארות. בינתיים נשארים גם העותקים של Stella מתמונות ומקבצים שצירפת. תזמונים שיצרת לפני ההתחברות עוברים לחשבון שלך, ותזמונים של חשבון ממתינים עד שמתחברים אליו שוב. כש-Stella מתחברת לאתר בשבילך, היא יכולה עכשיו לקרוא את קוד האימות במייל שלך ולהזין אותו. Stella מגיעה עכשיו עם כלי חיפוש משלה, כך שהסוכנים שלה יכולים לחפש במהירות בקבצים שלך גם אם אין כלי כזה במחשב. ב-Mac, Stella יכולה עכשיו לפתוח תמונות HEIC, כמו אלה שמצלם iPhone.",
+      },
+      hi: {
+        title: "साइन आउट करते समय आप अपनी चैट इस कंप्यूटर से हटा सकते हैं",
+        summary: "साइन आउट करते समय “अपनी चैट इस कंप्यूटर से भी हटाएँ” पर सही का निशान लगाएँ, और Stella यहाँ रखी चैट मिटा देगी। जो कुछ अभी आपके खाते में सेव नहीं हुआ है, वह यहीं रहता है और Stella आपको बता देती है। जो चैट आप सिर्फ़ इस कंप्यूटर पर रखते हैं, वे भी यहीं रहती हैं। फ़िलहाल आपकी अटैच की गई तस्वीरों और फ़ाइलों की Stella वाली कॉपियाँ भी यहीं रहती हैं। साइन इन करने से पहले बनाए गए शेड्यूल आपके खाते में चले जाते हैं, और किसी खाते के शेड्यूल तब तक इंतज़ार करते हैं जब तक उसमें फिर से साइन इन न किया जाए। जब Stella आपकी ओर से किसी वेबसाइट पर साइन इन करती है, तो अब वह आपके ईमेल में आया सत्यापन कोड पढ़कर उसे दर्ज कर सकती है। Stella अब अपना खुद का खोज टूल साथ लाती है, इसलिए उसके एजेंट आपकी फ़ाइलों में तेज़ी से खोज सकते हैं, भले ही आपके कंप्यूटर पर ऐसा कोई टूल न हो। Mac पर Stella अब HEIC फ़ोटो खोल सकती है, यानी वैसी फ़ोटो जैसी iPhone खींचता है।",
+      },
+      hu: {
+        title: "Kijelentkezéskor eltávolíthatod a csevegésedet erről a számítógépről",
+        summary: "Ha kijelentkezéskor bejelölöd ezt: „A csevegés eltávolítása erről a számítógépről is”, a Stella törli az itt tárolt csevegést. Ami még nincs elmentve a fiókodba, az megmarad, és a Stella jelzi ezt. A csak ezen a számítógépen tárolt csevegések is megmaradnak. Egyelőre a csatolt képek és fájlok Stella által készített másolatai is megmaradnak. A bejelentkezés előtt létrehozott ütemezéseid átkerülnek a fiókodba, egy fiók ütemezései pedig várnak, amíg újra be nem jelentkeznek vele. Amikor a Stella helyetted jelentkezik be egy webhelyre, már el tudja olvasni az e-mailben kapott ellenőrző kódot, és be is tudja írni. A Stella mostantól saját keresőeszközt hoz magával, így az ügynökei akkor is gyorsan kereshetnek a fájljaidban, ha a számítógépeden nincs ilyen eszköz. Macen a Stella mostantól meg tudja nyitni a HEIC-fotókat, vagyis az olyanokat, amilyeneket az iPhone készít.",
+      },
+      id: {
+        title: "Saat keluar, obrolanmu bisa dihapus dari komputer ini",
+        summary: "Centang “Hapus juga obrolan dari komputer ini” saat kamu keluar, dan Stella menghapus obrolan yang tersimpan di sini. Yang belum tersimpan di akunmu tetap ada, dan Stella memberi tahu kamu. Obrolan yang hanya kamu simpan di komputer ini juga tetap ada. Untuk saat ini, salinan Stella dari gambar dan file yang kamu lampirkan juga tetap ada. Jadwal yang kamu buat sebelum masuk dipindahkan ke akunmu, dan jadwal sebuah akun menunggu sampai akun itu masuk lagi. Saat Stella masuk ke situs web untukmu, kini Stella bisa membaca kode verifikasi di emailmu dan memasukkannya. Stella kini membawa alat pencarian sendiri, jadi agennya bisa mencari di file kamu dengan cepat meskipun komputermu tidak punya alat seperti itu. Di Mac, Stella kini bisa membuka foto HEIC, yaitu jenis foto yang diambil iPhone.",
+      },
+      it: {
+        title: "Quando esci, puoi rimuovere la chat da questo computer",
+        summary: "Se quando esci selezioni «Rimuovi anche la chat da questo computer», Stella elimina la chat salvata qui. Ciò che non è ancora salvato nel tuo account resta, e Stella te lo segnala. Restano anche le chat che tieni solo su questo computer. Per ora restano anche le copie di Stella delle immagini e dei file che hai allegato. Le pianificazioni create prima di accedere passano al tuo account, e quelle di un account aspettano finché non si accede di nuovo a quell’account. Quando Stella accede a un sito per te, ora può leggere il codice di verifica nella tua email e inserirlo. Stella ora include un proprio strumento di ricerca, così i suoi agenti possono cercare rapidamente nei tuoi file anche se il tuo computer non ne ha uno. Su un Mac, Stella ora può aprire le foto HEIC, quelle scattate da un iPhone.",
+      },
+      ja: {
+        title: "サインアウト時に、このコンピュータからチャットを削除できます",
+        summary: "サインアウトするときに「このコンピュータからもチャットを削除する」にチェックを入れると、Stella がここに保存されているチャットを削除します。まだアカウントに保存されていない内容は残り、Stella がそのことをお知らせします。このコンピュータだけに保存しているチャットも残ります。今のところ、添付した画像やファイルの Stella 側のコピーも残ります。サインイン前に作成したスケジュールはアカウントに移り、アカウントのスケジュールは、そのアカウントに再びサインインするまで待機します。Stella があなたの代わりにウェブサイトにサインインするとき、メールに届いた確認コードを読み取って入力できるようになりました。Stella に専用の検索ツールが付属するようになり、コンピュータに検索ツールがなくても、Stella のエージェントがファイルをすばやく検索できます。Mac で、Stella が iPhone で撮影される形式の HEIC 写真を開けるようになりました。",
+      },
+      ko: {
+        title: "로그아웃할 때 이 컴퓨터에서 채팅을 삭제할 수 있어요",
+        summary: "로그아웃할 때 ‘이 컴퓨터에서도 채팅 삭제’를 선택하면 Stella가 여기에 저장된 채팅을 삭제해요. 아직 계정에 저장되지 않은 내용은 남고, Stella가 이를 알려 줘요. 이 컴퓨터에만 보관하는 채팅도 남아요. 지금은 첨부한 사진과 파일의 Stella 사본도 남아요. 로그인하기 전에 만든 일정은 내 계정으로 옮겨지고, 계정의 일정은 그 계정으로 다시 로그인할 때까지 기다려요. Stella가 대신 웹사이트에 로그인할 때 이제 이메일로 온 인증 코드를 읽고 입력할 수 있어요. 이제 Stella에 자체 검색 도구가 포함되어, 컴퓨터에 검색 도구가 없어도 Stella의 에이전트가 파일을 빠르게 검색할 수 있어요. 이제 Mac에서 Stella가 iPhone으로 찍은 사진 형식인 HEIC 사진을 열 수 있어요.",
+      },
+      nb: {
+        title: "Når du logger ut, kan chatten fjernes fra denne datamaskinen",
+        summary: "Kryss av for «Fjern også chatten fra denne datamaskinen» når du logger ut, så sletter Stella chatten som er lagret her. Det som ennå ikke er lagret i kontoen din, blir værende, og Stella sier fra om det. Chatter du bare har på denne datamaskinen, blir også værende. Foreløpig blir også Stellas kopier av bilder og filer du har lagt ved, værende. Tidsplaner du laget før du logget inn, flyttes til kontoen din, og tidsplanene til en konto venter til kontoen er logget inn igjen. Når Stella logger inn på et nettsted for deg, kan hun nå lese bekreftelseskoden i e-posten din og skrive den inn. Stella har nå med sitt eget søkeverktøy, så agentene hennes kan søke raskt i filene dine selv om datamaskinen din ikke har et. På en Mac kan Stella nå åpne HEIC-bilder, altså den typen en iPhone tar.",
+      },
+      nl: {
+        title: "Bij het afmelden kun je je chat van deze computer verwijderen",
+        summary: "Vink bij het afmelden ‘Je chat ook van deze computer verwijderen’ aan, dan verwijdert Stella de chat die hier is opgeslagen. Wat nog niet in je account is opgeslagen, blijft staan, en Stella laat je dat weten. Chats die je alleen op deze computer bewaart, blijven ook staan. Voorlopig blijven ook Stella’s kopieën van afbeeldingen en bestanden die je hebt bijgevoegd staan. Planningen die je vóór het aanmelden hebt gemaakt, gaan naar je account, en de planningen van een account wachten tot het weer is aangemeld. Als Stella zich voor je aanmeldt bij een website, kan ze nu de verificatiecode in je e-mail lezen en invoeren. Stella heeft nu een eigen zoekhulpmiddel, zodat haar agents snel in je bestanden kunnen zoeken, ook als je computer er geen heeft. Op een Mac kan Stella nu HEIC-foto’s openen, het soort dat een iPhone maakt.",
+      },
+      pl: {
+        title: "Przy wylogowaniu możesz usunąć czat z tego komputera",
+        summary: "Zaznacz „Usuń też czat z tego komputera” przy wylogowaniu, a Stella usunie zapisany tutaj czat. To, co nie jest jeszcze zapisane na Twoim koncie, zostanie, a Stella Cię o tym poinformuje. Zostaną też czaty, które przechowujesz tylko na tym komputerze. Na razie zostaną też kopie załączonych obrazów i plików utworzone przez Stellę. Harmonogramy utworzone przed zalogowaniem przechodzą na Twoje konto, a harmonogramy danego konta czekają, aż będzie ono znów zalogowane. Gdy Stella loguje się za Ciebie w witrynie, może teraz odczytać kod weryfikacyjny z Twojej poczty e-mail i go wpisać. Stella ma teraz własne narzędzie wyszukiwania, dzięki czemu jej agenci mogą szybko przeszukiwać Twoje pliki, nawet jeśli na Twoim komputerze nie ma takiego narzędzia. Na Macu Stella może teraz otwierać zdjęcia HEIC, czyli takie, jakie robi iPhone.",
+      },
+      pt: {
+        title: "Ao sair, você pode remover o chat deste computador",
+        summary: "Marque “Remover também o chat deste computador” ao sair, e a Stella apaga o chat salvo aqui. O que ainda não foi salvo na sua conta fica, e a Stella avisa você. Os chats que você mantém só neste computador também ficam. Por enquanto, as cópias da Stella das imagens e dos arquivos que você anexou também ficam. Os agendamentos que você criou antes de entrar passam para a sua conta, e os agendamentos de uma conta esperam até que ela seja conectada de novo. Quando a Stella entra em um site por você, ela agora pode ler o código de verificação no seu e-mail e inseri-lo. A Stella agora traz sua própria ferramenta de busca, então os agentes dela podem buscar rapidamente nos seus arquivos mesmo que seu computador não tenha uma. Em um Mac, a Stella agora pode abrir fotos HEIC, o tipo que um iPhone tira.",
+      },
+      ro: {
+        title: "La deconectare poți elimina conversația de pe acest computer",
+        summary: "Bifează „Elimină și conversația de pe acest computer” când te deconectezi, iar Stella șterge conversația salvată aici. Ce nu este încă salvat în contul tău rămâne, iar Stella îți semnalează asta. Rămân și conversațiile pe care le păstrezi doar pe acest computer. Deocamdată rămân și copiile Stellei ale imaginilor și fișierelor atașate. Programările create înainte de conectare trec în contul tău, iar programările unui cont așteaptă până când acesta este conectat din nou. Când Stella se conectează la un site în locul tău, poate acum să citească codul de verificare din e-mailul tău și să îl introducă. Stella vine acum cu propriul instrument de căutare, așa că agenții ei pot căuta rapid în fișierele tale chiar dacă pe computerul tău nu există unul. Pe un Mac, Stella poate deschide acum fotografii HEIC, adică cele pe care le face un iPhone.",
+      },
+      ru: {
+        title: "При выходе можно удалить чат с этого компьютера",
+        summary: "Отметьте «Также удалить чат с этого компьютера» при выходе, и Stella удалит сохранённый здесь чат. То, что ещё не сохранено в аккаунте, останется, и Stella сообщит об этом. Чаты, которые вы храните только на этом компьютере, тоже останутся. Пока останутся и копии прикреплённых изображений и файлов, которые сделала Stella. Расписания, созданные до входа, перейдут в ваш аккаунт, а расписания аккаунта будут ждать, пока в него снова не войдут. Когда Stella входит на сайт за вас, она теперь может прочитать код подтверждения в вашей почте и ввести его. У Stella теперь есть собственный инструмент поиска, поэтому её агенты могут быстро искать в ваших файлах, даже если на вашем компьютере такого инструмента нет. На Mac Stella теперь может открывать фотографии HEIC, то есть такие, какие делает iPhone.",
+      },
+      sv: {
+        title: "När du loggar ut kan chatten tas bort från den här datorn",
+        summary: "Kryssa i ”Ta även bort chatten från den här datorn” när du loggar ut, så raderar Stella chatten som är sparad här. Det som ännu inte är sparat i ditt konto blir kvar, och Stella talar om det för dig. Chattar som du bara har på den här datorn blir också kvar. Tills vidare blir även Stellas kopior av bilder och filer som du har bifogat kvar. Scheman som du skapade innan du loggade in flyttas till ditt konto, och ett kontos scheman väntar tills kontot är inloggat igen. När Stella loggar in på en webbplats åt dig kan hon nu läsa verifieringskoden i din e-post och ange den. Stella har nu med sig ett eget sökverktyg, så hennes agenter kan söka snabbt i dina filer även om din dator inte har något. På en Mac kan Stella nu öppna HEIC-bilder, den sorten som en iPhone tar.",
+      },
+      th: {
+        title: "เมื่อออกจากระบบ คุณลบแชทออกจากคอมพิวเตอร์เครื่องนี้ได้",
+        summary: "เลือก “ลบแชทออกจากคอมพิวเตอร์เครื่องนี้ด้วย” เมื่อออกจากระบบ แล้ว Stella จะลบแชทที่เก็บไว้ที่นี่ สิ่งที่ยังไม่ได้บันทึกไว้ในบัญชีของคุณจะยังอยู่ และ Stella จะแจ้งให้คุณทราบ แชทที่คุณเก็บไว้เฉพาะในคอมพิวเตอร์เครื่องนี้ก็ยังอยู่เช่นกัน ในตอนนี้ สำเนารูปภาพและไฟล์ที่คุณแนบซึ่ง Stella เก็บไว้ก็จะยังอยู่เช่นกัน กำหนดการที่คุณสร้างก่อนลงชื่อเข้าใช้จะย้ายไปยังบัญชีของคุณ ส่วนกำหนดการของบัญชีใดจะรอจนกว่าจะลงชื่อเข้าใช้บัญชีนั้นอีกครั้ง เมื่อ Stella ลงชื่อเข้าใช้เว็บไซต์แทนคุณ ตอนนี้ Stella อ่านรหัสยืนยันในอีเมลของคุณและป้อนรหัสให้ได้แล้ว ตอนนี้ Stella มีเครื่องมือค้นหาของตัวเอง เอเจนต์ของ Stella จึงค้นหาไฟล์ของคุณได้อย่างรวดเร็ว แม้คอมพิวเตอร์ของคุณจะไม่มีเครื่องมือค้นหา บน Mac ตอนนี้ Stella เปิดรูปภาพ HEIC ได้แล้ว ซึ่งเป็นรูปแบบภาพที่ถ่ายด้วย iPhone",
+      },
+      tr: {
+        title: "Oturumu kapatırken sohbetini bu bilgisayardan kaldırabilirsin",
+        summary: "Oturumu kapatırken “Sohbeti bu bilgisayardan da kaldır” seçeneğini işaretlersen Stella burada kayıtlı sohbeti siler. Hesabına henüz kaydedilmemiş olanlar kalır ve Stella bunu sana bildirir. Yalnızca bu bilgisayarda tuttuğun sohbetler de kalır. Şimdilik Stella’nın, eklediğin resim ve dosyalardan oluşturduğu kopyalar da kalır. Oturum açmadan önce oluşturduğun zamanlamalar hesabına taşınır, bir hesabın zamanlamaları ise o hesapta tekrar oturum açılana kadar bekler. Stella senin yerine bir web sitesinde oturum açarken artık e-postandaki doğrulama kodunu okuyup girebiliyor. Stella artık kendi arama programıyla geliyor; böylece bilgisayarında böyle bir program olmasa bile Stella’nın aracıları dosyalarında hızlıca arama yapabiliyor. Mac’te Stella artık HEIC fotoğraflarını, yani iPhone’un çektiği türden fotoğrafları açabiliyor.",
+      },
+      vi: {
+        title: "Khi đăng xuất, bạn có thể xóa cuộc trò chuyện khỏi máy tính này",
+        summary: "Đánh dấu “Xóa cả cuộc trò chuyện khỏi máy tính này” khi đăng xuất, và Stella sẽ xóa cuộc trò chuyện được lưu ở đây. Những gì chưa được lưu vào tài khoản của bạn vẫn ở lại, và Stella cho bạn biết điều đó. Những cuộc trò chuyện bạn chỉ giữ trên máy tính này cũng ở lại. Hiện tại, các bản sao mà Stella giữ của hình ảnh và tệp bạn đính kèm cũng ở lại. Lịch bạn tạo trước khi đăng nhập sẽ chuyển vào tài khoản của bạn, còn lịch của một tài khoản sẽ chờ đến khi tài khoản đó được đăng nhập lại. Khi Stella đăng nhập vào một trang web thay bạn, giờ Stella có thể đọc mã xác minh trong email của bạn và nhập mã đó. Stella giờ có sẵn công cụ tìm kiếm riêng, nên các tác nhân của Stella có thể tìm nhanh trong tệp của bạn ngay cả khi máy tính của bạn không có công cụ nào như vậy. Trên máy Mac, Stella giờ có thể mở ảnh HEIC, loại ảnh mà iPhone chụp.",
+      },
+      "zh-Hans": {
+        title: "退出登录时可以从这台电脑上删除聊天",
+        summary: "退出登录时勾选“同时从这台电脑上删除聊天”，Stella 就会删除保存在这里的聊天。尚未保存到你账号中的内容会保留，Stella 也会提示你。你仅保存在这台电脑上的聊天也会保留。目前，Stella 保存的你所附图片和文件的副本也会保留。你在登录前创建的日程会移到你的账号中，而某个账号的日程会等到该账号重新登录。Stella 替你登录网站时，现在可以读取你邮件中的验证码并输入。Stella 现在自带搜索工具，即使你的电脑上没有搜索工具，它的智能体也能快速搜索你的文件。在 Mac 上，Stella 现在可以打开 HEIC 照片，也就是 iPhone 拍摄的那种照片。",
+      },
+      "zh-Hant": {
+        title: "登出時可以從這台電腦移除聊天",
+        summary: "登出時勾選「同時從這台電腦移除聊天」，Stella 就會刪除儲存在這裡的聊天。尚未儲存到你帳號中的內容會保留，Stella 也會提示你。你僅儲存在這台電腦上的聊天也會保留。目前，Stella 儲存的你所附圖片和檔案的副本也會保留。你在登入前建立的排程會移到你的帳號中，而某個帳號的排程會等到該帳號重新登入。Stella 替你登入網站時，現在可以讀取你郵件中的驗證碼並輸入。Stella 現在自帶搜尋工具，即使你的電腦上沒有搜尋工具，它的代理也能快速搜尋你的檔案。在 Mac 上，Stella 現在可以打開 HEIC 照片，也就是 iPhone 拍攝的那種照片。",
+      },
+    },
+  },
+  {
+    date: "2026-12-24",
     at: "2026-12-24T05:52:55.000Z",
     release: 136,
     title: "Stella answers on Linux without a keyring",
