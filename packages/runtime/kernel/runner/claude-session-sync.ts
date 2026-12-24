@@ -66,6 +66,8 @@ const SERVER_REST_MAX_MS = 30_000;
 const MAX_ATTEMPTS_BEFORE_PARK = 40;
 const REPLACE_MODE_MAX_BYTES = 32 * 1024 * 1024;
 const RESUME_RESTORE_TIMEOUT_MS = 20_000;
+/** How long one session is sent for while others are due. A big one goes on after them, from where it stopped. */
+const SESSION_TURN_MS = 10_000;
 /** After a process closed, its session's files are compared with what was sent once they have settled. */
 const CLOSED_CHECK_MS = 15_000;
 /**
@@ -172,6 +174,8 @@ type RestoreRecord = {
   replyHashes: string[];
   cliVersion: string;
 };
+
+class SessionTurnOver extends Error {}
 
 class ClaudeSessionDivergedError extends Error {
   constructor(message: string) {
@@ -386,24 +390,35 @@ class ClaudeSessionSyncRepo {
       .run(row.dirty, row.tagDirty, now, now, row.threadId, row.sessionId);
   }
 
-  markRetry(row: SessionRow, error: string, nextAttemptAt: number, now: number): void {
+  markRetry(row: SessionRow, attempts: number, error: string, nextAttemptAt: number, now: number): void {
     this.statement(
         `UPDATE claude_session_sync_sessions
-            SET attempts = attempts + 1,
+            SET attempts = ?,
                 last_error = ?,
                 next_attempt_at = ?,
-                state = CASE WHEN attempts + 1 >= ? THEN 'parked' ELSE state END,
+                state = CASE WHEN ? >= ? THEN 'parked' ELSE state END,
                 updated_at = ?
           WHERE thread_id = ? AND session_id = ? AND last_error IS NOT 'erased'`,
       )
       .run(
+        attempts,
         error.slice(0, 2_000),
         nextAttemptAt,
+        attempts,
         MAX_ATTEMPTS_BEFORE_PARK,
         now,
         row.threadId,
         row.sessionId,
       );
+  }
+
+  /** Back in the queue behind those already due. Not a failed try. */
+  markTurnOver(row: SessionRow, now: number): void {
+    this.statement(
+        `UPDATE claude_session_sync_sessions SET next_attempt_at = ?
+          WHERE thread_id = ? AND session_id = ? AND last_error IS NOT 'erased'`,
+      )
+      .run(now, row.threadId, row.sessionId);
   }
 
   markParked(row: SessionRow, error: string, now: number): void {
@@ -798,7 +813,21 @@ export const createClaudeSessionSync = (options: {
     if (head.chain !== chain || head.length !== args.state.ackedLength + args.bytes.length) {
       throw new ClaudeSessionDivergedError("The cloud acknowledged a different session state.");
     }
+    gotThrough = true;
     return chain;
+  };
+
+  let turnEndsAt = 0;
+  /** Whether any of the session went through on this try. If so a failure is its first, however often the line was cut before. */
+  let gotThrough = false;
+  /** After each piece sent: whether others have waited long enough for this session to let them go first. */
+  const endTurnIfDue = (row: SessionRow): void => {
+    if (steadyNow() < turnEndsAt) return;
+    turnEndsAt = steadyNow() + SESSION_TURN_MS;
+    const scope = ownerScope();
+    const others = (scope ? repo.listPending(scope, 64) : []).filter((other) => other.threadId !== row.threadId || other.sessionId !== row.sessionId);
+    const due = firstDue(others, MAX_RETRY_MS);
+    if (due && "row" in due) throw new SessionTurnOver();
   };
 
   const syncFile = async (args: {
@@ -864,6 +893,7 @@ export const createClaudeSessionSync = (options: {
           const chain = await uploadChunk({ ...args, state, bytes });
           state = { ...state, ackedLength: end, ackedChain: chain, pendingEnd: null };
           save();
+          if (end < size) endTurnIfDue(row);
         }
         return;
       }
@@ -894,6 +924,7 @@ export const createClaudeSessionSync = (options: {
         });
         state = { ...state, ackedLength: end, ackedChain: chain, pendingEnd: null };
         save();
+        if (end < content.length) endTurnIfDue(row);
       }
     } finally {
       await handle.close().catch(() => undefined);
@@ -1109,15 +1140,22 @@ export const createClaudeSessionSync = (options: {
       const due = firstDue(repo.listPending(scope, 64), MAX_RETRY_MS);
       if (!due || "waitMs" in due) return due?.waitMs ?? null;
       const { row } = due;
+      turnEndsAt = steadyNow() + SESSION_TURN_MS;
+      gotThrough = false;
       try {
         const outcome = await deliver(row, backend);
         if (outbox.stopped) return null;
         refusals = 0;
         if (outcome === "sent") repo.markSynced(row, Date.now());
-        else repo.markRetry(row, "Compared with the cloud's copy.", Date.now() + backoff(row.attempts + 1, BASE_RETRY_MS, MAX_RETRY_MS), Date.now());
+        else repo.markRetry(row, row.attempts + 1, "Compared with the cloud's copy.", Date.now() + backoff(row.attempts + 1, BASE_RETRY_MS, MAX_RETRY_MS), Date.now());
       } catch (error) {
         if (outbox.stopped) return null;
         if (isAccountFenced(error) || ownerScope() !== scope) return 0;
+        if (error instanceof SessionTurnOver) {
+          refusals = 0;
+          repo.markTurnOver(row, Date.now());
+          continue;
+        }
         const message = errorMessage(error);
         if (error instanceof ClaudeSessionDivergedError) {
           repo.markDiverged(row, message, Date.now());
@@ -1138,12 +1176,13 @@ export const createClaudeSessionSync = (options: {
           });
           continue;
         }
-        const delay = backoff(row.attempts + 1, BASE_RETRY_MS, MAX_RETRY_MS);
-        repo.markRetry(row, message, Date.now() + delay, Date.now());
+        const attempts = gotThrough ? 1 : row.attempts + 1;
+        const delay = backoff(attempts, BASE_RETRY_MS, MAX_RETRY_MS);
+        repo.markRetry(row, attempts, message, Date.now() + delay, Date.now());
         logger.warn("claude-session-sync.retry", {
           threadId: row.threadId,
           sessionId: row.sessionId,
-          attempts: row.attempts + 1,
+          attempts,
           error: message,
         });
         if (error instanceof BackendRequestError && error.retryable) {
