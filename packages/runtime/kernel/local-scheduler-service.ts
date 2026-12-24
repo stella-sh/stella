@@ -294,6 +294,13 @@ const shownCronJob = (job: LocalCronJobRecord): LocalCronJobRecord => {
   return copy
 }
 
+const shownHeartbeat = (config: LocalHeartbeatConfigRecord): LocalHeartbeatConfigRecord => {
+  const copy = cloneHeartbeat(config)
+  delete copy.account
+  delete copy.held
+  return copy
+}
+
 type LocalEventSource = {
   key: string
   running: RunningEventSource
@@ -1168,7 +1175,7 @@ export class LocalSchedulerService {
   getSnapshot(): LocalSchedulerSnapshot {
     return {
       cronJobs: sortByUpdatedDesc(this.state.cronJobs).map(shownCronJob),
-      heartbeats: sortByUpdatedDesc(this.state.heartbeats).map(cloneHeartbeat),
+      heartbeats: sortByUpdatedDesc(this.state.heartbeats).map(shownHeartbeat),
     }
   }
 
@@ -1184,7 +1191,7 @@ export class LocalSchedulerService {
     const match = this.state.heartbeats.find(
       (config) => config.conversationId === conversationId,
     )
-    return match ? cloneHeartbeat(match) : null
+    return match ? shownHeartbeat(match) : null
   }
 
   addCronJob(input: LocalCronJobCreateInput) {
@@ -1565,7 +1572,7 @@ export class LocalSchedulerService {
       existing.nextRunAtMs = now + intervalMs
       existing.updatedAt = now
       this.afterMutation()
-      return cloneHeartbeat(existing)
+      return shownHeartbeat(existing)
     }
 
     const record: LocalHeartbeatConfigRecord = {
@@ -1586,7 +1593,7 @@ export class LocalSchedulerService {
     }
     this.state.heartbeats.push(record)
     this.afterMutation()
-    return cloneHeartbeat(record)
+    return shownHeartbeat(record)
   }
 
   runHeartbeat(conversationId: string) {
@@ -1600,7 +1607,7 @@ export class LocalSchedulerService {
     config.updatedAt = Date.now()
     delete config.retry
     this.afterMutation(0)
-    return cloneHeartbeat(config)
+    return shownHeartbeat(config)
   }
 
   listConversationEvents(conversationId: string, maxItems = 200) {
