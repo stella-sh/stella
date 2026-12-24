@@ -41,6 +41,7 @@ import { EARLIER_TOOL_RESULT_CHARS } from "@stella/contracts/context-handoff";
 import type { JournalCheckpoint, JournalErased } from "@stella/contracts/journal-checkpoint";
 import { isStandingSummary, standInSummary, summaryWrittenAt } from "@stella/contracts/erased-summary";
 import { reportedThreadOf } from "@stella/contracts/memory-merge-traces";
+import { picturesNamedIn } from "@stella/contracts/conversation-image-ref";
 import { ConversationImages, type ConversationImageScope } from "../conversation-images.js";
 import type { FitPictureResult } from "../picture-fitter.js";
 import { CLOSE_INTERNAL } from "../conversation-types.js";
@@ -76,6 +77,10 @@ type EraseAgentThreadsScan = {
   reportTurns: string[];
   mixedTurns: string[];
   erased: number;
+  /** The stored pictures of what is erased; those the rest of the chat names too come off again. */
+  pictures?: string[];
+  /** Everything is erased, and the rows from here on are still to be read for the pictures they keep. */
+  keptFrom?: number;
 };
 const SAFEGUARD_REMOVED_TURNS = 64;
 /** Imported history (a chat copied in, a fresh journal filled from this computer) keeps the day each message was said. */
@@ -923,14 +928,24 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       saved?.scope === scope ? saved : { scope, phase: 1, cursor: 0, reportTurns: [], mixedTurns: [], erased: 0 };
     const reportTurns = new Set(scan.reportTurns);
     const mixedTurns = new Set(scan.mixedTurns);
+    const pictures = new Set(scan.pictures);
     const isReport = (row: JournalRow) =>
       row.kind === "message" && row.role === "user" && isTarget(reportedThreadOf(this.journal.rowMessage(row), row.client_msg_id) ?? "");
     const noteReport = (row: JournalRow) => {
       if (isReport(row)) reportTurns.add(row.turn_id);
     };
-    const noteMixed = (row: JournalRow) => {
+    const picturesOf = async (row: JournalRow): Promise<string[]> => {
+      const named = picturesNamedIn(this.journal.rowMessage(row));
+      // A row whose message was stored aside may show none of them. A person's row with smaller pictures names each one.
+      if (!row.spill_key || (row.role === "user" && named.length > 0)) return named;
+      return [...named, ...picturesNamedIn(await this.archive.readSpill(row.spill_key))];
+    };
+    const noteMixed = async (row: JournalRow) => {
       if (row.kind === "message" && row.role === "user" && reportTurns.has(row.turn_id) && !isReport(row)) {
         mixedTurns.add(row.turn_id);
+      }
+      if (row.kind === "message" && reportTurns.has(row.turn_id)) {
+        for (const ref of await picturesOf(row)) pictures.add(ref);
       }
     };
     const lifecycleOfTarget = (row: JournalRow): boolean => {
@@ -946,14 +961,43 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       if (row.kind !== "message" || !reportTurns.has(row.turn_id)) return false;
       return !mixedTurns.has(row.turn_id) || isReport(row);
     };
+    const saveScan = () =>
+      this.ctx.storage.put(ERASE_AGENT_THREADS_SCAN_KEY, {
+        ...scan,
+        reportTurns: [...reportTurns],
+        mixedTurns: [...mixedTurns],
+        pictures: [...pictures],
+      } satisfies EraseAgentThreadsScan);
     const now = Date.now();
     const segments = this.journal.committedSegments();
     let budget = ERASE_AGENT_THREADS_SEGMENTS_PER_REQUEST;
+    /** After everything else: deletes the erased pictures that nothing left in the chat names. False when there is more to read. */
+    const forgetPictures = async (): Promise<boolean> => {
+      const keep = async (row: JournalRow) => {
+        for (const ref of await picturesOf(row)) pictures.delete(ref);
+      };
+      for (const segment of segments) {
+        if (pictures.size === 0) break;
+        if (segment.first_seq < scan.keptFrom!) continue;
+        if (budget <= 0) {
+          await saveScan();
+          return false;
+        }
+        budget -= 1;
+        for (const row of await this.archive.segmentRows(segment)) await keep(row);
+        scan.keptFrom = segment.last_seq + 1;
+      }
+      if (pictures.size > 0) for (const row of this.journal.hotMessageRows()) await keep(row);
+      await this.images.forget([...pictures]);
+      await this.ctx.storage.delete(ERASE_AGENT_THREADS_SCAN_KEY);
+      return true;
+    };
+    if (scan.keptFrom !== undefined) return json({ done: await forgetPictures(), erased: scan.erased });
     while (scan.phase <= 3) {
       const segment = segments.find((candidate) => candidate.first_seq >= scan.cursor);
       if (!segment) {
         if (scan.phase === 1) for (const row of this.journal.hotMessageRows()) noteReport(row);
-        if (scan.phase === 2) for (const row of this.journal.hotMessageRows()) noteMixed(row);
+        if (scan.phase === 2) for (const row of this.journal.hotMessageRows()) await noteMixed(row);
         if (scan.phase === 3) break;
         scan.phase += 1;
         scan.cursor = 0;
@@ -963,7 +1007,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       budget -= 1;
       const rows = await this.archive.segmentRows(segment);
       if (scan.phase === 1) for (const row of rows) noteReport(row);
-      else if (scan.phase === 2) for (const row of rows) noteMixed(row);
+      else if (scan.phase === 2) for (const row of rows) await noteMixed(row);
       else if (rows.some(erases)) {
         await this.archive.rewriteSegment(segment, (row) => {
           if (!erases(row)) return row;
@@ -977,11 +1021,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     }
     const finished = scan.phase === 3 && !segments.some((candidate) => candidate.first_seq >= scan.cursor);
     if (!finished) {
-      await this.ctx.storage.put(ERASE_AGENT_THREADS_SCAN_KEY, {
-        ...scan,
-        reportTurns: [...reportTurns],
-        mixedTurns: [...mixedTurns],
-      } satisfies EraseAgentThreadsScan);
+      await saveScan();
       log("info", "agent_threads_erase_progress", {
         conversationId: this.conversationId(),
         phase: scan.phase,
@@ -994,8 +1034,11 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     const hot = this.journal.hotMessageRows();
     const erased = scan.erased + this.journal.eraseHotMessages(hot.filter(erases).map((row) => row.seq), now);
     // Kept first: a stop between here and the new epoch must not make the retry look like nothing was erased.
-    if (erased > scan.erased) await this.ctx.storage.put(ERASE_AGENT_THREADS_SCAN_KEY, { ...scan, erased } satisfies EraseAgentThreadsScan);
-    const piEntries = await this.erasePiAgentThreads(isTarget);
+    if (erased > scan.erased || pictures.size > 0) {
+      scan.erased = erased;
+      await saveScan();
+    }
+    const piEntries = await this.erasePiAgentThreads(isTarget, pictures, saveScan);
     if (erased + piEntries > 0) {
       await this.archive.drainPurge();
       const epoch = await this.journal.renewEpoch();
@@ -1004,8 +1047,9 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       void this.index.flush({ activity: "idle", updatedAt: now }).catch(() => undefined);
       log("info", "agent_threads_erased", { conversationId: this.conversationId(), erased, piEntries, epoch });
     }
-    await this.ctx.storage.delete(ERASE_AGENT_THREADS_SCAN_KEY);
-    return json({ done: true, erased, piEntries });
+    scan.keptFrom = 0;
+    await saveScan();
+    return json({ done: await forgetPictures(), erased, piEntries });
   }
   private erasedSummariesInFlight?: Promise<ErasedSpan | null>;
 
@@ -1188,7 +1232,11 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       read: (stored) => readHotPiJson(this.ctx.storage.sql, stored),
     });
   }
-  private async erasePiAgentThreads(isTarget: (threadId: string) => boolean): Promise<number> {
+  private async erasePiAgentThreads(
+    isTarget: (threadId: string) => boolean,
+    pictures: Set<string>,
+    savePictures: () => Promise<void>,
+  ): Promise<number> {
     const tables = this.ctx.storage.sql
       .exec<{ count: number }>(
         `SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table'
@@ -1200,27 +1248,44 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     this.piRuntime = undefined;
     const runtime = await pi?.catch(() => undefined);
     await runtime?.close().catch(() => undefined);
-    const [{ scrubAgentThreads, reportTurnEntries }, { clearPendingPiDetails, piDatabase, PI_CHUNK_PREFIX, readHotPiJson }] = await Promise.all([
+    const [{ scrubAgentThreads, reportTurnEntries }, { clearPendingPiDetails, piDatabase, PI_CHUNK_PREFIX, readHotPiJson, readPiJson }] = await Promise.all([
       import("@stella/agent/storage/agent-thread-scrub"),
       import("../pi-sqlite.js"),
     ]);
     clearPendingPiDetails(this.ctx.storage.sql);
+    // Pictures of a cloud turn are named here only, not in the chat's rows.
+    const named = (): Set<string> => {
+      const found = new Set<string>();
+      for (let after = 0; ; ) {
+        const rows = this.ctx.storage.sql.exec<{ id: number; record: string }>("SELECT id, record FROM entries WHERE id > ? ORDER BY id LIMIT 20", after).toArray();
+        for (const { record } of rows) for (const ref of picturesNamedIn(readPiJson(this.ctx.storage.sql, record))) found.add(ref);
+        if (rows.length < 20) return found;
+        after = rows[rows.length - 1]!.id;
+      }
+    };
+    const before = named();
     const scrub = await scrubAgentThreads(
       piDatabase(this.ctx.storage),
       isTarget,
       { prefix: PI_CHUNK_PREFIX, read: (stored) => readHotPiJson(this.ctx.storage.sql, stored) },
       { dropSummaries: true },
     );
-    const archived = await this.archive.rewritePiEntries((entries) =>
-      reportTurnEntries(
+    const kept = before.size > 0 ? named() : before;
+    for (const ref of before) if (!kept.has(ref)) pictures.add(ref);
+    await savePictures();
+    const archived = await this.archive.rewritePiEntries((entries) => {
+      const gone = reportTurnEntries(
         entries.map((entry) => ({
           id: entry.id,
           kind: String((entry.record as { kind?: unknown } | null)?.kind ?? ""),
           record: JSON.stringify(entry.record),
         })),
         isTarget,
-      ),
-    );
+      );
+      for (const { id, record } of entries) for (const ref of picturesNamedIn(record)) (gone.has(id) ? pictures : kept).add(ref);
+      return gone;
+    }).finally(savePictures);
+    for (const ref of kept) pictures.delete(ref);
     return scrub.entries + scrub.conversations + archived;
   }
   private purgeInFlight?: Promise<{ body: Record<string, unknown>; status: number }>;

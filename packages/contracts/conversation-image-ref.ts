@@ -44,6 +44,10 @@ export const withOriginalImageRefs = <T>(message: T): T => {
   };
 };
 
+/** Every stored picture a message or a record of the model's history names, wherever in it. */
+export const picturesNamedIn = (record: unknown): string[] =>
+  (typeof record === "string" ? record : JSON.stringify(record) ?? "").match(/stella-r2-image:conversation-images\/[\w./-]+/g) ?? [];
+
 /** Stands in for a stored image whose bytes are gone (deleted with the chat's cloud copy, or never stored). */
 export const MISSING_IMAGE_NOTE = "[Image unavailable: it is no longer in storage.]";
 
