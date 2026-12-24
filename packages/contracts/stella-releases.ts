@@ -218,7 +218,7 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-24",
-    at: "2026-12-24T19:57:20.480Z",
+    at: "2026-12-24T19:57:20.765Z",
     release: 142,
     title: "Easier to use your saved logins on another computer",
     summary: "If Stella needs a login you saved on another computer, it now tells you and offers to use your saved logins here too. You can also ask again on a computer that was removed from the list. Photos you attach as files, such as HEIC, stay in the chat and show up on your other devices. When another task reports back, Stella now finishes the step it's on first. Signing in to Claude again no longer deletes files Claude Code kept for that account. Removing your chat when you sign out now also removes the copies of files and pictures you attached to it, unless a copy may be the only one left. On Windows, opening a Drive file that's only stored online now downloads it. A login you saved on your phone still opens there after the computer that passed it on is removed.",
