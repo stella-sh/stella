@@ -98,6 +98,7 @@ type cached struct {
 	opens   int
 	used    time.Time
 	started bool
+	counted bool
 }
 
 type driveFS struct {
@@ -113,6 +114,8 @@ type driveFS struct {
 	smallAt   time.Time
 	urls      map[string]located
 	cache     map[string]*cached
+	bytes     int64
+	failed    bool
 	opens     map[uint64]int
 	pathLocks map[string]*sync.Mutex
 	read      map[string]int64
@@ -1024,19 +1027,18 @@ func (d *driveFS) release(c *cached) {
 	d.trimCache()
 }
 
-func (d *driveFS) cacheBytesLocked(skip *cached) int64 {
-	var total int64
-	for _, c := range d.cache {
-		if c == skip {
-			continue
-		}
-		c.mu.Lock()
-		if c.active || (c.done && c.err == 0) {
-			total += c.size
-		}
-		c.mu.Unlock()
+// countLocked brings the running total of the cache's files in step with c. It goes by c's own state, so calling it
+// late or twice does no harm.
+func (d *driveFS) countLocked(c *cached) {
+	c.mu.Lock()
+	holds := c.active || (c.done && c.err == 0)
+	c.mu.Unlock()
+	if holds && !c.counted {
+		d.bytes += c.size
+	} else if !holds && c.counted {
+		d.bytes -= c.size
 	}
-	return total
+	c.counted = holds
 }
 
 func (d *driveFS) download(rel string, where located, c *cached) {
@@ -1057,6 +1059,12 @@ func (d *driveFS) download(rel string, where located, c *cached) {
 		c.done, c.err, c.sha, c.cancel, c.active = true, errno, sha, nil, false
 		c.cond.Broadcast()
 		c.mu.Unlock()
+		if errno != 0 {
+			d.mu.Lock()
+			d.countLocked(c)
+			d.failed = true
+			d.mu.Unlock()
+		}
 	}
 	c.mu.Lock()
 	c.cancel = cancel
@@ -1070,7 +1078,7 @@ func (d *driveFS) download(rel string, where located, c *cached) {
 		}
 		if d.running < downloadsAtOnce {
 			d.trimCacheLocked(c)
-			if d.running == 0 || d.cacheBytesLocked(c)+c.size <= cacheMaxBytes {
+			if d.running == 0 || d.bytes+c.size <= cacheMaxBytes {
 				break
 			}
 		}
@@ -1086,6 +1094,7 @@ func (d *driveFS) download(rel string, where located, c *cached) {
 	c.mu.Lock()
 	c.active = true
 	c.mu.Unlock()
+	d.countLocked(c)
 	d.mu.Unlock()
 	defer func() {
 		d.mu.Lock()
@@ -1175,10 +1184,16 @@ func (d *driveFS) trimCache() {
 }
 
 func (d *driveFS) trimCacheLocked(keep *cached) {
-	total := d.cacheBytesLocked(keep)
+	total := d.bytes
 	if keep != nil {
 		total += keep.size
 	}
+	if total <= cacheMaxBytes && !d.failed {
+		// Nothing to remove. This runs after every closed file, so it must not go through all of them.
+		d.room.Broadcast()
+		return
+	}
+	d.failed = false
 	keys := make([]string, 0, len(d.cache))
 	for key := range d.cache {
 		keys = append(keys, key)
@@ -1195,11 +1210,16 @@ func (d *driveFS) trimCacheLocked(keep *cached) {
 		size := c.size
 		c.mu.Unlock()
 		if !idle || (total <= cacheMaxBytes && !failed) {
+			d.failed = d.failed || failed
 			continue
 		}
 		os.Remove(c.file)
 		if !failed {
 			total -= size
+		}
+		if c.counted {
+			d.bytes -= size
+			c.counted = false
 		}
 		delete(d.cache, key)
 	}
