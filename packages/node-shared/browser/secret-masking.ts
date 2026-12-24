@@ -9,7 +9,8 @@ import {
 
 const MAX_SECRETS_PER_SESSION = 4_096;
 const MAX_SESSIONS = 64;
-const MIN_KNOWN_LENGTH = 4;
+export const MIN_KNOWN_LENGTH = 4;
+const MIN_BASE64_PIECE_LENGTH = 8;
 const INDEX_KEY_LENGTH = 3;
 const MAX_JSON_DEPTH = 64;
 const PLACEHOLDER_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
@@ -225,8 +226,36 @@ export class BrowserSecretVault {
   }
 }
 
+const base64Of = (bytes: Uint8Array): string =>
+  btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+
+/** The value as base64, alone or inside something longer such as `user:password`. */
+const base64Variants = (value: string): string[] => {
+  const bytes = new TextEncoder().encode(value);
+  const whole = base64Of(bytes);
+  const found = [whole, whole.replace(/=+$/, "")];
+  for (const offset of [0, 1, 2]) {
+    const padded = new Uint8Array(offset + bytes.length);
+    padded.set(bytes, offset);
+    const inside = base64Of(padded).slice(
+      Math.ceil((offset * 8) / 6),
+      Math.floor((padded.length * 8) / 6),
+    );
+    // Shorter pieces turn up by chance in long base64 text.
+    if (inside.length >= MIN_BASE64_PIECE_LENGTH) found.push(inside);
+  }
+  return found.flatMap((text) => [text, text.replace(/\+/g, "-").replace(/\//g, "_")]);
+};
+
 const encodedVariants = (value: string): string[] => {
-  const variants = new Set([value]);
+  const variants = new Set([value, ...base64Variants(value)]);
+  variants.add(new URLSearchParams([["", value]]).toString().slice(1));
+  const html = value.replace(/&/g, "&amp;");
+  const text = html.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  for (const escaped of [html, text]) {
+    variants.add(escaped);
+    variants.add(escaped.replace(/"/g, "&quot;"));
+  }
   try {
     variants.add(encodeURIComponent(value));
   } catch {
@@ -272,6 +301,7 @@ export const browserSecretVault = (sessionId: string): BrowserSecretVault => {
 export class BrowserSecretMaskRun {
   readonly #vault: BrowserSecretVault;
   readonly #reverse: ReadonlyMap<string, string> | undefined;
+  readonly #scriptResult: boolean;
   readonly #pending = new Set<SecretEntry>();
   site: string | undefined;
 
@@ -280,11 +310,14 @@ export class BrowserSecretMaskRun {
     options: Readonly<{
       site?: string;
       reverse?: ReadonlyMap<string, string>;
+      /** A page script chose the names and numbers inside the result, so they can carry the value too. */
+      scriptResult?: boolean;
     }> = {},
   ) {
     this.#vault = vault;
     this.site = options.site;
     this.#reverse = options.reverse;
+    this.#scriptResult = options.scriptResult ?? false;
   }
 
   get hasPendingSites(): boolean {
@@ -315,6 +348,10 @@ export class BrowserSecretMaskRun {
 
   deep<T>(value: T, depth = 0): T {
     if (typeof value === "string") return this.text(value) as T;
+    if (this.#scriptResult && typeof value === "number") {
+      const masked = this.text(String(value));
+      return (isBrowserSecretPlaceholder(masked) ? masked : value) as T;
+    }
     if (depth > MAX_JSON_DEPTH || value === null || typeof value !== "object") {
       return value;
     }
@@ -332,8 +369,9 @@ export class BrowserSecretMaskRun {
     const next: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
       const masked = this.deep(item, depth + 1);
-      if (masked !== item) changed = true;
-      next[key] = masked;
+      const name = this.#scriptResult && depth > 0 ? this.text(key) : key;
+      if (masked !== item || name !== key) changed = true;
+      next[name] = masked;
     }
     return (changed ? next : value) as T;
   }

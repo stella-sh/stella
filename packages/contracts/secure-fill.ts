@@ -44,6 +44,22 @@ export const secureFillHash = (value: string, seed: number): number => {
   return 4294967296 * (2097151 & h2) + (h1 >>> 0);
 };
 
+export type SecureFillCheck = Readonly<{ hash: number; seed: number; length: number }>;
+
+/** Reads the value's hash back out of a secureFieldScript, so the browser gateway can tell which typed value came from use_secure_value. */
+export const secureFillCheckOf = (script: unknown): SecureFillCheck | undefined => {
+  const found =
+    typeof script === "string"
+      ? /^\(\(\) => \{\s+const HASH = (\d+);\s+const SEED = (\d+);\s+const LENGTH = (\d+);/u.exec(script)
+      : null;
+  return found
+    ? { hash: Number(found[1]), seed: Number(found[2]), length: Number(found[3]) }
+    : undefined;
+};
+
+export const secureFillMatches = (value: string, check: SecureFillCheck): boolean =>
+  value.length === check.length && secureFillHash(value, check.seed) === check.hash;
+
 export const secureFieldScript = (input: {
   hash: number;
   seed: number;

@@ -3,14 +3,21 @@ import {
   BrowserSecretPlaceholderError,
   BrowserSecretVault,
   protectActionData,
+  rememberFilledSecret,
   siteOfUrl,
   substituteBrowserPlaceholders,
   type SavedBrowserSecrets,
 } from "@stella/node-shared/browser/secret-masking.js";
 import { containsBrowserSecretPlaceholder } from "@stella/node-shared/browser/secret-placeholder.js";
+import {
+  secureFillCheckOf,
+  secureFillMatches,
+  type SecureFillCheck,
+} from "@stella/contracts/secure-fill";
 import { GatewayError } from "./errors.js";
 
 const MAX_VAULTS = 16;
+const MAX_WATCHED_THREADS = 256;
 
 type Params = Record<string, unknown>;
 
@@ -39,6 +46,10 @@ export class ThreadBrowserSecrets {
 
   save(maxChars: number): SavedBrowserSecrets {
     return this.vault.save(maxChars);
+  }
+
+  hide(values: readonly string[]): void {
+    for (const value of values) rememberFilledSecret(this.vault, value);
   }
 
   async substitute(
@@ -126,6 +137,7 @@ export class ThreadBrowserSecrets {
     if (data === undefined || action === "browser.screenshot") return data;
     const run = new BrowserSecretMaskRun(this.vault, {
       ...(inserted ? { reverse: inserted } : {}),
+      scriptResult: action === "browser.evaluate",
     });
     const masked = run.deep(protectActionData(
       run,
@@ -139,6 +151,42 @@ export class ThreadBrowserSecrets {
       );
     }
     return masked;
+  }
+}
+
+const keepNewest = <T>(entries: Map<string, T>, key: string, value: T): void => {
+  entries.delete(key);
+  entries.set(key, value);
+  if (entries.size > MAX_WATCHED_THREADS) entries.delete(entries.keys().next().value!);
+};
+
+/**
+ * Tells a value typed by use_secure_value from any other typing. That tool runs a page check carrying the
+ * value's hash before it types; containers started before that check came first run it right after.
+ */
+export class SecureFillWatch {
+  private readonly checks = new Map<string, SecureFillCheck>();
+  private readonly fills = new Map<string, string>();
+
+  secureValue(threadDigest: string, action: string, params: unknown): string | undefined {
+    const given = (params ?? {}) as Params;
+    const filled = this.fills.get(threadDigest);
+    this.fills.delete(threadDigest);
+    if (action === "browser.fill" && typeof given.value === "string") {
+      const check = this.checks.get(threadDigest);
+      if (check && secureFillMatches(given.value, check)) return given.value;
+      keepNewest(this.fills, threadDigest, given.value);
+      return undefined;
+    }
+    const check = action === "browser.evaluate" ? secureFillCheckOf(given.script) : undefined;
+    if (!check) return undefined;
+    keepNewest(this.checks, threadDigest, check);
+    return filled !== undefined && secureFillMatches(filled, check) ? filled : undefined;
+  }
+
+  clear(): void {
+    this.checks.clear();
+    this.fills.clear();
   }
 }
 

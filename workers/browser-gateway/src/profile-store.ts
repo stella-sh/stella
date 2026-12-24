@@ -85,7 +85,8 @@ export interface ProfileStore {
   deleteReceipts(): void;
   getSecrets(threadDigest: string): Uint8Array | null;
   putSecrets(threadDigest: string, sealed: Uint8Array, now: number): void;
-  deleteSecrets(): void;
+  secretsUpdatedAt(threadDigest: string): number | null;
+  deleteSecrets(threadDigest?: string): void;
   deleteInteractions(): void;
   pendingRemoteCloses(): readonly string[];
   putPendingRemoteClose(sessionId: string, recordedAt: number): void;
@@ -93,7 +94,7 @@ export interface ProfileStore {
   destroy(): Promise<void>;
 }
 
-const THREAD_SECRETS_TTL_MS = 24 * 60 * 60_000;
+export const THREAD_SECRETS_TTL_MS = 24 * 60 * 60_000;
 
 const DDL = [
   `CREATE TABLE IF NOT EXISTS profile_state (
@@ -588,8 +589,25 @@ export class SqliteProfileStore implements ProfileStore {
     }
   }
 
-  deleteSecrets(): void {
-    this.storage.sql.exec("DELETE FROM thread_secrets");
+  secretsUpdatedAt(threadDigest: string): number | null {
+    const row = this.storage.sql
+      .exec<{ updated_at: number }>(
+        "SELECT updated_at FROM thread_secrets WHERE thread_digest = ?",
+        threadDigest,
+      )
+      .toArray()[0];
+    return row?.updated_at ?? null;
+  }
+
+  deleteSecrets(threadDigest?: string): void {
+    if (threadDigest === undefined) {
+      this.storage.sql.exec("DELETE FROM thread_secrets");
+    } else {
+      this.storage.sql.exec(
+        "DELETE FROM thread_secrets WHERE thread_digest = ?",
+        threadDigest,
+      );
+    }
   }
 
   deleteInteractions(): void {
