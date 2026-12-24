@@ -2051,6 +2051,11 @@ const cancelMovedTurn = async (ctx: OwnerContext, payload: unknown): Promise<voi
 const DIRECTORY_AGENTS_RECENT = 50;
 const DIRECTORY_SESSIONS_RECENT = 20;
 const LIVE_STATUSES_SQL = agentStatusSqlList(LIVE_STORED_AGENT_STATUSES);
+/**
+ * For `status IN ${…}` in a query. An account made before 'resuming' went still has it in the live indexes' condition,
+ * and SQLite uses such an index only for a query that names the same list; without it every agent of the chat is read.
+ */
+const LIVE_ROWS_SQL = `${LIVE_STATUSES_SQL} AND status IN ('running', 'resuming', 'waiting_for_user')`;
 const LIVE_STATUSES = new Set<string>(LIVE_STORED_AGENT_STATUSES);
 export const DIRECTORY_THREAD_IDS_MAX = 200;
 const DIRECTORY_THREAD_IDS_PER_QUERY = 50;
@@ -2112,7 +2117,7 @@ const agentDirectory = async (
   ctx: OwnerContext,
   args: { conversationId: string; threadIds?: string[] },
 ): Promise<DirectoryResult> => {
-  const rows = await directoryCards(ctx, args, DIRECTORY_AGENTS_RECENT, LIVE_STATUSES_SQL);
+  const rows = await directoryCards(ctx, args, DIRECTORY_AGENTS_RECENT, LIVE_ROWS_SQL);
   const devices = rows.some((row) => threadDeviceId(row) !== null)
     ? await devicePresence(ctx)
     : new Map<string, DeviceDestination>();
@@ -6812,7 +6817,7 @@ const runningThreads = (db: OwnerDbReader, ownerId: string, conversationId: stri
   const live = conversationThreadRows(
     db,
     conversationId,
-    ` AND status IN ${LIVE_STATUSES_SQL}`,
+    ` AND status IN ${LIVE_ROWS_SQL}`,
     RUNNING_AGENT_THREADS_LIMIT,
   );
   const resolvedDevices = new Map<string, string>();
@@ -7510,7 +7515,7 @@ export const agentThreadsDomain = {
       for (const row of ctx.db.all<ThreadRow>(
         `SELECT * FROM agent_threads
           WHERE origin_conversation_id = ?
-            AND parent_thread_id IS NULL AND harness IS NULL AND status IN ${LIVE_STATUSES_SQL}`,
+            AND parent_thread_id IS NULL AND harness IS NULL AND status IN ${LIVE_ROWS_SQL}`,
         args.conversationId,
       )) {
         matched.set(row.thread_id, row);
@@ -7518,7 +7523,7 @@ export const agentThreadsDomain = {
       for (const row of ctx.db.all<ThreadRow>(
         `SELECT * FROM agent_threads
           WHERE conversation_id = ? AND origin_conversation_id IS NULL
-            AND parent_thread_id IS NULL AND harness IS NULL AND status IN ${LIVE_STATUSES_SQL}`,
+            AND parent_thread_id IS NULL AND harness IS NULL AND status IN ${LIVE_ROWS_SQL}`,
         args.conversationId,
       )) {
         matched.set(row.thread_id, row);
@@ -7853,7 +7858,7 @@ registerIncrementalView<{ conversationId: string }, AgentThreadSummary[], Increm
       const { sorted, state } = initSummaryWindow(
         ctx,
         args.conversationId,
-        ` AND status IN ${LIVE_STATUSES_SQL}`,
+        ` AND status IN ${LIVE_ROWS_SQL}`,
         RUNNING_AGENT_THREADS_LIMIT,
       );
       return { value: sorted.map((e) => e.summary), state };
