@@ -5519,9 +5519,9 @@
     "secureInput": {
       "choosePlaceholder": "選択",
       "optional": "任意",
-      "privateBadge": "プライベート — Stella には見えません",
-      "privateNote": "プライベートな値はこのデバイスにとどまります。Stella は値を読むことなく使用します。",
-      "relayedPrivateNote": "プライベートな値はこのデバイスで暗号化され、リクエストしたコンピュータだけが読み取れます。Stella は値を読むことなく使用します。",
+      "privateBadge": "プライベート",
+      "privateNote": "プライベートな値はこのデバイスにとどまります。ここに入力した内容は Stella には見えません。その後ページに表示された場合は、Stella がそこで目にすることがあります。",
+      "relayedPrivateNote": "プライベートな値はこのデバイスで暗号化され、リクエストしたコンピュータだけが読み取れます。ここに入力した内容は Stella には見えません。その後ページに表示された場合は、Stella がそこで目にすることがあります。",
       "required": "先に {label} を入力してください。",
       "sharedBadge": "Stella と共有",
       "sharedNote": "共有した値は、プレーンテキストで Stella に送信されます。",

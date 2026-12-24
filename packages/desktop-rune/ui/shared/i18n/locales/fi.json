@@ -5566,9 +5566,9 @@
     "secureInput": {
       "choosePlaceholder": "Valitse",
       "optional": "valinnainen",
-      "privateBadge": "Yksityinen — Stella ei koskaan näe sitä",
-      "privateNote": "Yksityiset arvot pysyvät tällä laitteella. Stella käyttää niitä lukematta niitä koskaan.",
-      "relayedPrivateNote": "Yksityiset arvot salataan tällä laitteella niin, että vain niitä pyytänyt tietokone voi lukea ne. Stella käyttää niitä lukematta niitä koskaan.",
+      "privateBadge": "Yksityinen",
+      "privateNote": "Yksityiset arvot pysyvät tällä laitteella. Stella ei näe, mitä kirjoitat tähän. Jos sivu näyttää sen myöhemmin, Stella saattaa nähdä sen siellä.",
+      "relayedPrivateNote": "Yksityiset arvot salataan tällä laitteella niin, että vain niitä pyytänyt tietokone voi lukea ne. Stella ei näe, mitä kirjoitat tähän. Jos sivu näyttää sen myöhemmin, Stella saattaa nähdä sen siellä.",
       "required": "Täytä ensin kenttä {label}.",
       "sharedBadge": "Jaettu Stellan kanssa",
       "sharedNote": "Jaetut arvot lähetetään Stellalle pelkkänä tekstinä.",

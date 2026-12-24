@@ -152,7 +152,7 @@ What the browser returns comes back as it is: page text, `evaluate()` results, c
 
 - What is typed in a password, code, card or key field: snapshots and `inputValue()` give `<hidden>`, and typing into a field never returns the text.
 - Cookie values and the `cookie`, `set-cookie`, `authorization` and `proxy-authorization` headers, in captured requests and HAR files: they come back as placeholders such as `stella-secret-k3j9x2m4q7ab`. To use one, send it back through the browser to the site it came from (a `tab.network.fetch()` header, a `page.evaluate()` argument or script, a `goto()` URL) and the real value goes in on the way out. It is refused for any other site, and a page script that uses one may only name URLs on that site, so use relative URLs there.
-- A value you typed with `use_secure_value`, anywhere it shows up again. Its placeholder can't be sent.
+- A value you typed with `use_secure_value`, anywhere it shows up again in text; a screenshot can still show it. Its placeholder can't be sent.
 
 ## Network
 

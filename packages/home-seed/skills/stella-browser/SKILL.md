@@ -55,7 +55,7 @@ A screenshot is attached to the tool result; its return value is a receipt with 
 
 ## Secrets in browser output
 
-What the browser returns comes back as it is, so a verification code in an email is text you can read and type. Hidden: what is typed in a password, code, card or key field (`<hidden>` in snapshots and `inputValue()`), values typed with `use_secure_value`, and cookies and auth headers, which come back as placeholders such as `stella-secret-k3j9x2m4q7ab`. Send a cookie or header placeholder back through the browser to the site it came from (`tab.network.fetch()`, `page.evaluate()`, a `goto()` URL) and the real value goes out; any other site is refused, and a page script using one may only name URLs on that site.
+What the browser returns comes back as it is, so a verification code in an email is text you can read and type. Hidden: what is typed in a password, code, card or key field (`<hidden>` in snapshots and `inputValue()`), values typed with `use_secure_value` (in text; a screenshot can still show them), and cookies and auth headers, which come back as placeholders such as `stella-secret-k3j9x2m4q7ab`. Send a cookie or header placeholder back through the browser to the site it came from (`tab.network.fetch()`, `page.evaluate()`, a `goto()` URL) and the real value goes out; any other site is refused, and a page script using one may only name URLs on that site.
 
 ## Showing and leaving tabs
 
