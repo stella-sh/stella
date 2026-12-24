@@ -74,18 +74,35 @@ const moveInto = (from: string, to: string): boolean => {
       renameSync(from, claudeRestoreBackupPath(to, Date.now()));
       return true;
     }
-    const left = new Set<string>();
-    // Sorted, `<session>/` comes before `<session>.jsonl`: a session whose side files can't go stays whole.
-    for (const name of readdirSync(from).sort()) {
-      if (left.has(name.replace(/\.jsonl$/u, "")) || !moveInto(path.join(from, name), path.join(to, name))) left.add(name);
+    let whole = true;
+    const names = new Set(readdirSync(from));
+    for (const name of names) {
+      if (names.has(`${name}.jsonl`)) continue;
+      // A session's side files are in `<session>/`, beside its `<session>.jsonl`.
+      if (!moveTogether(from, to, name.endsWith(".jsonl") ? [name.slice(0, -".jsonl".length), name] : [name])) whole = false;
     }
-    if (left.size > 0) return false;
+    if (!whole) return false;
     rmdirSync(from);
     return true;
   } catch (error) {
     console.warn("[claude-accounts] a signed-out folder's file stays for now", { file: path.basename(from), code: (error as NodeJS.ErrnoException).code });
     return false;
   }
+};
+
+/** All of them or none: what already went goes back when a later one can't, so a session keeps its side files. */
+const moveTogether = (from: string, to: string, names: string[]): boolean => {
+  const went: string[] = [];
+  for (const name of names) {
+    const fresh = existsSync(path.join(from, name)) && !existsSync(path.join(to, name));
+    if (moveInto(path.join(from, name), path.join(to, name))) {
+      if (fresh) went.push(name);
+      continue;
+    }
+    for (const back of went.reverse()) moveInto(path.join(to, back), path.join(from, back));
+    return false;
+  }
+  return true;
 };
 
 const settingsOf = (folder: string): Record<string, unknown> => {
@@ -156,7 +173,8 @@ export const takeOverSignedOutClaudeSessions = async (
     if (parts.length === 0 || !keepAsLong(from, to)) continue;
     let whole = open.length === 0;
     const move = () => {
-      for (const part of parts) if (!moveInto(path.join(from, part), path.join(to, part))) whole = false;
+      if (!whole) moveTogether(from, to, parts);
+      else for (const part of parts) if (!moveInto(path.join(from, part), path.join(to, part))) whole = false;
     };
     const sync = claudeSessionSyncSink();
     if (sync) sync.moveSessions({ from, to, move, ...(whole || !wanted ? {} : { sessionId: wanted.sessionId }) });
