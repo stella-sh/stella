@@ -6,7 +6,7 @@ import { useT } from "@/shared/i18n";
 import { settingsPlace } from "@/global/settings/settings-place";
 import { declineUserAsk, recordUserAskAnswer, sendUserAskAnswer, useUserAskRemainingMs } from "@/features/user-ask/user-ask-store";
 import { formatRemaining } from "@/features/user-ask/format-remaining";
-import { useRememberHere } from "@/features/user-ask/remember-here";
+import { useRememberHere, useSavedHere, type SavedHere } from "@/features/user-ask/remember-here";
 import { APP_TRACKING, Button, Form, NativeCheckbox, Select, T, TextField } from "../../kit/compat";
 import { Icon, Icons } from "../../kit";
 import { derive, fontSize, mix, mixOklch, radius, useTokens } from "../../theme";
@@ -373,6 +373,7 @@ function UserAskSecureInputBody({
   detail,
   relayed,
   canRemember,
+  saved,
   busy,
   narrow,
   onAnswerFields,
@@ -382,23 +383,32 @@ function UserAskSecureInputBody({
   detail: UserAskSecureInputDetail;
   relayed: boolean;
   canRemember: boolean;
+  saved: SavedHere | null;
   busy: boolean;
   narrow: boolean;
-  onAnswerFields: (fields: readonly UserAskAnswerFieldValue[], remember: boolean | undefined, note: string) => void;
+  onAnswerFields: (fields: readonly UserAskAnswerFieldValue[], remember: boolean | undefined, note: string, saved: SavedHere | null) => void;
   onDecline: (note: string) => void;
 }) {
   const t = useT();
   const tokens = useTokens();
   const look = useUserAskLook();
   const [values, setValues] = useState<Record<string, string>>({});
-  const offersRemember = canRemember && userAskOffersRemember(detail);
+  // What this device keeps for the card is used unless the person types, or started to before it was found.
+  const [typing, setTyping] = useState(false);
+  const using = typing ? null : saved;
+  const asked = using ? detail.fields.filter((field) => using.fills[field.id] === undefined) : detail.fields;
+  const type = (id: string, next: string) => {
+    if (!using) setTyping(true);
+    setValues((current) => ({ ...current, [id]: next }));
+  };
+  const offersRemember = !using && canRemember && userAskOffersRemember(detail);
   const [remember, setRemember] = useState(true);
   const [note, setNote] = useState("");
   const [missing, setMissing] = useState<string | null>(null);
 
   const submit = () => {
     if (busy) return;
-    const blank = detail.fields.find((field) => !field.optional && !(values[field.id] ?? "").trim());
+    const blank = asked.find((field) => !field.optional && !(values[field.id] ?? "").trim());
     if (blank) {
       setMissing(t("userAsk.secureInput.required", { label: blank.label }));
       return;
@@ -406,15 +416,18 @@ function UserAskSecureInputBody({
     setMissing(null);
     onAnswerFields(
       detail.fields
-        .map((field) => ({ field, value: (values[field.id] ?? "").trim() }))
+        .map((field) => ({ field, value: using?.fills[field.id] ?? (values[field.id] ?? "").trim() }))
         .filter((entry) => entry.value.length > 0)
         .map((entry): UserAskAnswerFieldValue => ({ fieldId: entry.field.id, kind: "plain", value: entry.value })),
       offersRemember ? remember : undefined,
       note.trim(),
+      using,
     );
   };
 
-  const saveNote = detail.save?.replacing
+  const saveNote = using
+    ? null
+    : detail.save?.replacing
     ? t("userAsk.secureInput.replacing", { label: detail.save.label })
     : detail.save?.usingSaved
       ? t("userAsk.secureInput.usingSaved", { label: detail.save.label })
@@ -442,10 +455,11 @@ function UserAskSecureInputBody({
               </text>
             </row>
           ) : null}
-          {narrow ? (
+          {using ? <UserAskSaved saved={using} fields={detail.fields} partly={asked.length > 0} /> : null}
+          {asked.length === 0 ? null : narrow ? (
             // One field to a line, each the card's full width.
             <col w="full" gap={12}>
-              {detail.fields.map((field) => (
+              {asked.map((field) => (
                 <UserAskFieldRow
                   key={field.id}
                   field={field}
@@ -453,13 +467,13 @@ function UserAskSecureInputBody({
                   relayed={relayed}
                   narrow
                   value={values[field.id] ?? ""}
-                  onValueChange={(next) => setValues((current) => ({ ...current, [field.id]: next }))}
+                  onValueChange={(next) => type(field.id, next)}
                 />
               ))}
             </col>
           ) : (
             <row w="full" wrap gap={12} rowGap={10}>
-              {detail.fields.map((field) => (
+              {asked.map((field) => (
                 <UserAskFieldRow
                   key={field.id}
                   field={field}
@@ -467,13 +481,35 @@ function UserAskSecureInputBody({
                   relayed={relayed}
                   narrow={false}
                   value={values[field.id] ?? ""}
-                  onValueChange={(next) => setValues((current) => ({ ...current, [field.id]: next }))}
+                  onValueChange={(next) => type(field.id, next)}
                 />
               ))}
             </row>
           )}
+          {saved ? (
+            <row w="full">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                minH={32}
+                h={32}
+                px={8}
+                ml={-8}
+                color={tokens.c.textBase}
+                onClick={() => {
+                  setMissing(null);
+                  setTyping(using !== null);
+                }}
+              >
+                <T {...ACTION_TEXT} nowrap>
+                  {t(using ? "mobile.userAsk.typeInstead" : "mobile.userAsk.useSavedInstead")}
+                </T>
+              </Button>
+            </row>
+          ) : null}
           {missing ? <UserAskError size={12}>{missing}</UserAskError> : null}
-          <UserAskNoteRow note={note} busy={busy} narrow={narrow} onChange={setNote} onEnter={submit} />
+          <UserAskNoteRow note={note} busy={busy} narrow={narrow} onChange={setNote} onEnter={using ? () => {} : submit} />
         </col>
       </col>
       <row w="full" align="center" justify="end" gap={6} wrap shrink={false} pl={narrow ? 0 : 44}>
@@ -499,7 +535,7 @@ function UserAskSecureInputBody({
           </row>
           </row>
         ) : null}
-        <row align="center" gap={6} shrink={false}>
+        <row align="center" gap={6} shrink={using !== null} wrap={using ? true : undefined} justify={using ? "end" : undefined}>
           <Button
             type="button"
             variant="ghost"
@@ -521,13 +557,48 @@ function UserAskSecureInputBody({
           </Button>
           <Button type="submit" variant="primary" className="pill-btn pill-btn--primary" disabled={busy} minH={32} h={32} px={16 + 1}>
             <T {...ACTION_TEXT} nowrap>
-              {busy ? t("userAsk.secureInput.submitting") : t("userAsk.secureInput.submit")}
+              {t(busy ? "userAsk.secureInput.submitting" : using && asked.length === 0 ? "mobile.userAsk.useSaved" : "userAsk.secureInput.submit")}
             </T>
           </Button>
         </row>
       </row>
     </Form>
     </PhoneCardViewport.Provider>
+  );
+}
+
+/** The saved login a card is answered with: its name and what it fills in, private values hidden. */
+function UserAskSaved({ saved, fields, partly }: { saved: SavedHere; fields: readonly UserAskField[]; partly: boolean }) {
+  const t = useT();
+  const tokens = useTokens();
+  const line = { size: fontSize.sm, lineHeight: fontSize.sm * 1.45, tracking: APP_TRACKING };
+  return (
+    <col w="full" gap={6} minW={0}>
+      <row align="center" gap={6}>
+        <Icon icon={Icons.stella.KeyRound} size={12} color={tokens.c.textBase} />
+        <text {...line} color={tokens.c.textBase}>
+          {t("mobile.userAsk.savedHeading")}
+        </text>
+      </row>
+      <text size={fontSize.md} weight={500} lineHeight={fontSize.md * 1.4} tracking={APP_TRACKING} color={tokens.c.textStrong}>
+        {saved.label}
+      </text>
+      {fields
+        .filter((field) => saved.fills[field.id] !== undefined)
+        .map((field) => (
+          <row key={field.id} w="full" justify="between" gap={12} minW={0}>
+            <text {...line} color={tokens.c.textWeak} nowrap shrink={false}>
+              {field.label}
+            </text>
+            <text {...line} color={tokens.c.textStrong} truncate nowrap minW={0} shrink>
+              {field.sensitive ? "••••••••" : saved.fills[field.id]}
+            </text>
+          </row>
+        ))}
+      <text {...line} color={tokens.c.textBase}>
+        {partly ? t("mobile.userAsk.usingSaved", { label: saved.label }) : t("mobile.userAsk.savedBody")}
+      </text>
+    </col>
   );
 }
 
@@ -610,10 +681,12 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
   const [error, setError] = useState<string | null>(null);
   const [narrow, setNarrow] = useState(false);
   const here = useRememberHere(ask, detail);
+  const saved = useSavedHere(ask);
 
   const send = useCallback(
-    async (fields: readonly UserAskAnswerFieldValue[], wanted: boolean | undefined, note: string) => {
-      if (busy) return;
+    async (fields: readonly UserAskAnswerFieldValue[], wanted: boolean | undefined, note: string, used: SavedHere | null) => {
+      // A saved login only goes out for the account it was found in.
+      if (busy || (used && !used.current())) return;
       setBusy(true);
       setError(null);
       // What this device keeps itself is kept before the answer goes, so the answer says what happened.
@@ -622,7 +695,8 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
         setBusy(false);
         return;
       }
-      const remember = here ? (kept?.saved ?? false) : wanted;
+      // A saved login is remembered already, where this device is the one that remembers for the asker.
+      const remember = used ? (userAskOffersRemember(detail) ? here !== null : undefined) : here ? (kept?.saved ?? false) : wanted;
       const sent = await sendUserAskAnswer({ askId: ask.askId, revision: ask.revision, kind: "fields", fields, ...(remember === undefined ? {} : { remember }), ...(note ? { note } : {}) });
       if (!sent.ok) {
         setError(sent.reason ?? t("userAsk.errors.answer"));
@@ -632,7 +706,7 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
       recordUserAskAnswer(ask.conversationId, userAskSecureRecord(ask, "provided", note));
       kept?.answered();
     },
-    [ask, busy, here, t],
+    [ask, busy, detail, here, t],
   );
 
   const decline = useCallback(
@@ -653,7 +727,7 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
   const phone = onPhone();
   const header = <UserAskHeader ask={ask} title={detail.purpose} detail={detail.detail} narrow={narrow} />;
   const body = (
-    <UserAskSecureInputBody header={header} detail={detail} relayed={ask.relayed === true} canRemember={here?.offered ?? true} busy={busy} narrow={narrow} onAnswerFields={(fields, remember, note) => void send(fields, remember, note)} onDecline={(note) => void decline(note)} />
+    <UserAskSecureInputBody header={header} detail={detail} relayed={ask.relayed === true} canRemember={here?.offered ?? true} saved={saved?.current() ? saved : null} busy={busy} narrow={narrow} onAnswerFields={(fields, remember, note, used) => void send(fields, remember, note, used)} onDecline={(note) => void decline(note)} />
   );
   // On a phone a failed send floats over the card's top edge with × instead of adding a line under
   // the buttons, which pushed the card up past the top bar.

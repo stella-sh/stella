@@ -575,6 +575,8 @@ const candidatesFor = (
 export type SavedLogin = Readonly<{
   label: string;
   fills: Readonly<Record<string, string>>;
+  /** Whether the account it was found in is still the one here. */
+  current: () => boolean;
 }>;
 
 const answerableFrom = (
@@ -601,13 +603,14 @@ export const findSavedLogin = async (ask: UserAsk): Promise<SavedLogin | null> =
     return null;
   }
   const service = normalizeSavedValuePart(detail.save.service);
-  if (!service) return null;
+  const owner = savedValuesAccount();
+  if (!service || !owner) return null;
   const opened = await openAll();
-  if (!opened) return null;
+  if (!opened || !owner.current()) return null;
   const account = usableAccount(service, detail.save.account);
   for (const record of candidatesFor(opened.records, service, account, true)) {
     const fills = answerableFrom(record.payload, detail.fields);
-    if (fills) return { label: record.payload.label, fills };
+    if (fills) return { label: record.payload.label, fills, current: owner.current };
   }
   return null;
 };
