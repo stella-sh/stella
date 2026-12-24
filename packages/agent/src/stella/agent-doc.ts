@@ -12,7 +12,8 @@ export type StellaAgentRole = {
   parentConversationId?: number;
   startedBy?: { threadId: string; label: string };
   moving?: { deviceId: string; name: string; brief: string; key: string; model?: string; sent?: true };
-  switching?: { runsOn: SwitchedRunsOn; label: string; brief: string; key: string };
+  /** `taken`: the input that carries the brief on, and the turn that answered it, so inputs settled by the same turn don't too. */
+  switching?: { runsOn: SwitchedRunsOn; label: string; brief: string; key: string; taken?: { input: string; answer: number } };
   switches?: number;
   /** The model Stella's cloud last named for it. A run that names it again changes nothing: only a new name is a new choice. */
   cloudModel?: string;
