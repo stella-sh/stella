@@ -5,7 +5,6 @@ import os from "os";
 import { createHash } from "crypto";
 import { resolveRuntimeStatePath } from "@stella/node-shared/home/stella-paths.js";
 import { createRuntimeLogger } from "../debug.js";
-import picomatch from "picomatch";
 import { sanitizeSensitiveData } from "@stella/contracts/sensitive-data";
 import {
   DEFAULT_MAX_BYTES,
@@ -109,70 +108,6 @@ export {
   restoreLineEndings,
   stripBom,
 } from "./edit-diff.js";
-
-export const isIgnoredDir = (name: string) =>
-  name === "node_modules" ||
-  name === ".git" ||
-  name === "dist" ||
-  name === "release";
-
-export const globToRegExp = (pattern: string) => {
-  const isMatch = picomatch(pattern, { nocase: process.platform === "win32" });
-  return { test: (str: string) => isMatch(str) };
-};
-
-export const walkFiles = async (basePath: string) => {
-  const results: string[] = [];
-  const stack = [basePath];
-
-  while (stack.length > 0) {
-    const current = stack.pop();
-    if (!current) continue;
-
-    let entries: Dirent[];
-    try {
-      entries = await fs.readdir(current, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-
-    for (const entry of entries) {
-      const fullPath = path.join(current, entry.name);
-      if (entry.isDirectory()) {
-        if (!isIgnoredDir(entry.name)) {
-          stack.push(fullPath);
-        }
-        continue;
-      }
-      if (entry.isFile()) {
-        results.push(fullPath);
-      }
-    }
-  }
-
-  return results;
-};
-
-export const readFileSafe = async (filePath: string) => {
-  const stat = await fs.stat(filePath);
-  if (stat.size > MAX_FILE_BYTES) {
-    return {
-      ok: false as const,
-      error: `File too large to read safely (${stat.size} bytes): ${filePath}`,
-    };
-  }
-  try {
-    const content = await fs.readFile(filePath, "utf-8");
-    return { ok: true as const, content };
-  } catch {
-    const buffer = await fs.readFile(filePath);
-    const base64 = buffer.toString("base64");
-    return {
-      ok: true as const,
-      content: `[binary:${buffer.byteLength} bytes]\n${truncate(base64, 4000)}`,
-    };
-  }
-};
 
 export const loadJson = async <T>(filePath: string, fallback: T) => {
   try {

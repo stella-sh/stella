@@ -488,12 +488,16 @@ const answerFor = async (request: IoRequest, input: Buffer): Promise<{ answer: I
       if ("results" in searched) {
         let size = 0;
         const kept: string[] = [];
+        const unsearched = [...(searched.unsearched ?? [])];
         for (const line of searched.results) {
           size += Buffer.byteLength(JSON.stringify(line)) + 1;
-          if (size > SEARCH_ANSWER_MAX_BYTES) break;
+          if (size > SEARCH_ANSWER_MAX_BYTES) {
+            unsearched.push("it stopped at the most results it can show; narrow the pattern or the folder");
+            break;
+          }
           kept.push(line);
         }
-        return { answer: { ok: true, search: { results: kept } } };
+        return { answer: { ok: true, search: { results: kept, ...(unsearched.length > 0 ? { unsearched } : {}) } } };
       }
       return { answer: { ok: true, search: searched } };
     }

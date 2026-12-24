@@ -3,7 +3,7 @@ import { spawn } from "child_process";
 import { StringDecoder } from "node:string_decoder";
 import { forkDelayed } from "@stella/node-shared/shared/effect-timers.js";
 import type { ToolContext, ToolResult } from "./types.js";
-import { invalidateRipgrepPathCache, resolveRipgrepPath } from "./ripgrep.js";
+import { rejectUnlessItStarts, resolveRipgrepPath } from "./ripgrep.js";
 import {
   expandHomePath,
   toolContextHome,
@@ -42,6 +42,19 @@ const countNewlines = (buf: Buffer): number => {
   return count;
 };
 
+// ripgrep exits 2 when it couldn't open something, even with every other file searched.
+const unreadablePaths = (stderr: string): string | null => {
+  const lines = stderr.split("\n").filter((line) => line.trim());
+  const complete = lines.length > 1 ? lines.slice(0, -1) : lines;
+  if (complete.length === 0 || !complete.every((line) => /\(os error \d+\)|File system loop found/.test(line))) return null;
+  const shown = complete.slice(0, 3).map((line) => line.replace(/^rg: /, "")).join("; ");
+  return lines.length > 3 ? `${shown}; and more` : shown;
+};
+
+/** This copy is what failed to start, not a computer that is out of processes or memory. */
+const copyIsUnusable = (error: NodeJS.ErrnoException): boolean =>
+  !["EAGAIN", "EMFILE", "ENFILE", "ENOMEM"].includes(error.code ?? "");
+
 const spawnRipgrepOnce = (
   ripgrepPath: string,
   args: string[],
@@ -55,7 +68,8 @@ const spawnRipgrepOnce = (
     output: string;
     truncated?: boolean;
     error?: string;
-    enoent?: boolean;
+    unreadable?: string;
+    unusable?: boolean;
   }>((resolve) => {
     // A task whose tools run in a more privileged process searches as itself: ripgrep follows a link named on its
     // command line, so as this process it could read whatever a link in the task's workspace points at.
@@ -108,7 +122,8 @@ const spawnRipgrepOnce = (
       output: string;
       truncated?: boolean;
       error?: string;
-      enoent?: boolean;
+      unreadable?: string;
+      unusable?: boolean;
     }) => {
       if (settled) return;
       settled = true;
@@ -180,10 +195,10 @@ const spawnRipgrepOnce = (
         matched: false,
         output: "",
         error: error.message,
-        enoent: error.code === "ENOENT",
+        unusable: copyIsUnusable(error),
       });
     });
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       if (stdoutCapped) {
         finish({
           ok: true,
@@ -196,12 +211,21 @@ const spawnRipgrepOnce = (
       } else if (code === 1) {
         finish({ ok: true, matched: false, output: "" });
       } else {
-        finish({
-          ok: false,
-          matched: false,
-          output: flushStdout(),
-          error: flushStderr() || `rg exited ${code}`,
-        });
+        const output = flushStdout();
+        const error = flushStderr();
+        const unreadable = code === 2 ? unreadablePaths(error) : null;
+        if (unreadable) {
+          finish({ ok: true, matched: output.length > 0, output, unreadable });
+        } else {
+          finish({
+            ok: false,
+            matched: false,
+            output,
+            error: error || `rg exited ${code ?? signal}`,
+            // Killed as it starts, or a status ripgrep never gives: the system won't run this copy.
+            unusable: code !== 2 && output.length === 0,
+          });
+        }
       }
     });
   });
@@ -216,32 +240,26 @@ const runRipgrep = async (
   matched: boolean;
   output: string;
   error?: string;
+  unreadable?: string;
+  unusable?: boolean;
 }> => {
-  let ripgrepPath = await resolveRipgrepPath(context).catch(() => null);
-  if (!ripgrepPath) {
-    return {
-      ok: false,
-      matched: false,
-      output: "",
-      error: "ripgrep is unavailable",
-    };
-  }
-  let result = await spawnRipgrepOnce(ripgrepPath, args, cwd, timeoutMs, taskIoIdentity(context));
-  if (result.enoent) {
-    invalidateRipgrepPathCache();
-    ripgrepPath = await resolveRipgrepPath(context).catch(() => null);
+  for (;;) {
+    const ripgrepPath = await resolveRipgrepPath(context).catch(() => null);
     if (!ripgrepPath) {
-      return {
-        ok: false,
-        matched: false,
-        output: "",
-        error: "ripgrep is unavailable",
-      };
+      return { ok: false, matched: false, output: "", error: "ripgrep is unavailable", unusable: true };
     }
-    result = await spawnRipgrepOnce(ripgrepPath, args, cwd, timeoutMs, taskIoIdentity(context));
+    // Bun's spawn throws, instead of emitting an error, for a program the system refuses.
+    const result = await spawnRipgrepOnce(ripgrepPath, args, cwd, timeoutMs, taskIoIdentity(context)).catch(
+      (error: NodeJS.ErrnoException) => ({ ok: false, matched: false, output: "", error: error.message, unusable: copyIsUnusable(error) }),
+    );
+    if (!result.unusable || !(await rejectUnlessItStarts(ripgrepPath, taskIoIdentity(context)))) return result;
   }
-  return result;
 };
+
+// Lookaround and backreferences need PCRE2; ripgrep 11, still on older Linux, has no --engine=auto.
+const ANY_REGEX_ENGINE = "--auto-hybrid-regex";
+// Linux distributions built ripgrep without PCRE2 up to version 13; the built-in search knows these patterns.
+const NEEDS_PCRE2 = /PCRE2 is not available in this build|look-around, including look-ahead and look-behind, is not supported|backreferences are not supported/;
 
 const regexMetaPattern = /[.*+?^${}()|[\]\\]/;
 
@@ -254,7 +272,7 @@ const buildProbeArgs = (args: {
   literal?: boolean;
   hidden?: boolean;
 }): string[] => {
-  const probe = ["--quiet", "--max-count", "1"];
+  const probe = [ANY_REGEX_ENGINE, "--quiet", "--max-count", "1"];
   if (args.caseInsensitive) probe.push("-i");
   if (args.literal) probe.push("-F");
   if (args.hidden) probe.push("--hidden", "--no-ignore");
@@ -519,7 +537,7 @@ export const handleGrep = async (
     }
   }
 
-  const rgArgs: string[] = [];
+  const rgArgs: string[] = [ANY_REGEX_ENGINE];
   if (outputMode === "files_with_matches") rgArgs.push("-l");
   if (outputMode === "count") rgArgs.push("-c");
   if (outputMode === "content") {
@@ -537,6 +555,7 @@ export const handleGrep = async (
 
   const rgResult = await runRipgrep(rgArgs, searchCwd, context);
   if (rgResult.ok) {
+    const unread = rgResult.unreadable ? `\n\nNot everything could be read, so there may be more: ${rgResult.unreadable}` : "";
     const lines = rgResult.output.trim();
     if (!lines) {
       const hint = await buildZeroMatchHint({
@@ -550,14 +569,15 @@ export const handleGrep = async (
       });
       return {
         result:
-          `No matches found for pattern: ${pattern}` +
+          (unread ? `No matches for ${pattern} in what could be read.${unread}` : `No matches found for pattern: ${pattern}`) +
           (hint ? `\n\nRecovery hint: ${hint}` : ""),
       };
     }
     return {
-      result: `Found matches:\n\n${truncate(rgResult.output)}`,
+      result: `Found matches:\n\n${truncate(rgResult.output)}${unread}`,
     };
   }
+  if (!rgResult.unusable && !NEEDS_PCRE2.test(rgResult.error ?? "")) return { error: `The search didn't run: ${rgResult.error}` };
 
   const searchRequest: FileSearchRequest = {
     basePath,
@@ -565,6 +585,8 @@ export const handleGrep = async (
     pattern,
     caseInsensitive,
     ...(glob ? { glob } : {}),
+    ...(type ? { type } : {}),
+    ...(contextLines ? { contextLines } : {}),
     outputMode,
     maxResults,
   };
@@ -574,11 +596,19 @@ export const handleGrep = async (
   if ("error" in searched) return { error: searched.error };
   const results = searched.results;
 
+  const unsearched = searched.unsearched?.length
+    ? `\n\nThis search left something out, so there may be more: ${searched.unsearched.join("; ")}.`
+    : "";
+
   if (results.length === 0) {
-    return { result: `No matches found for pattern: ${pattern}` };
+    return {
+      result: unsearched
+        ? `No matches for ${pattern} in what was searched.${unsearched}`
+        : `No matches found for pattern: ${pattern}`,
+    };
   }
 
   return {
-    result: `Found ${results.length} result(s):\n\n${truncate(results.join("\n"))}`,
+    result: `Found ${results.length} result(s):\n\n${truncate(results.join("\n"))}${unsearched}`,
   };
 };
