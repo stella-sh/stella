@@ -59,7 +59,6 @@ export const createBaseBootstrapContext = (config) => {
         startHostRunner: null,
         deviceId: null,
         deviceIdentityPromise: null,
-        deviceSignerPromise: null,
         isQuitting: false,
         localChatUpdateUnsubscribe: null,
         piChatEventsUnsubscribe: null,

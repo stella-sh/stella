@@ -4,6 +4,7 @@ import path from "path";
 import { chatsWithUnsentMessages } from "@stella/contracts/unsent-messages";
 import { forgetChatsOf } from "@stella/node-shared/storage/forget-chats";
 import { closeHardResetParticipants, reopenHardResetParticipants } from "./hard-reset-participants.js";
+import { forgetStellaDeviceIdentity } from "./host-runner.js";
 export const shutdownBootstrapRuntime = async (context, options = {}) => {
     const { lifecycle, state } = context;
     state.localChatUpdateUnsubscribe?.();
@@ -86,6 +87,7 @@ export const createBootstrapResetFlows = (context, options) => ({
             })));
         }
         finally {
+            await forgetStellaDeviceIdentity(context, stellaDataDirPath);
             await services.localChatHistoryService.reopen();
             await reopenHardResetParticipants();
         }
