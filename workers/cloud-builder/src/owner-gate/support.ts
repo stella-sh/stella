@@ -226,7 +226,8 @@ export const dispatchSummary = (row: DispatchRow): DispatchSummary => ({
   ...optional(row.error_code, "errorCode"),
   ...optional(row.error_message, "errorMessage"),
   ...optional(row.result_json, "resultJson"),
-  ...optional(row.cloud_turn_id, "cloudTurnId"),
+  // A turn is named before its start is sent. Its sender stops asking once it sees one, so it is told only of a turn that began.
+  ...(row.state === "cloud_committed" ? {} : optional(row.cloud_turn_id, "cloudTurnId")),
   ...optional(row.cloud_thread_id, "cloudThreadId"),
   createdAt: row.created_at,
   updatedAt: row.updated_at,

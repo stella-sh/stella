@@ -176,6 +176,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
     now: number,
   ): Promise<DispatchRow> {
     if (row.state !== "cloud_committed") return row;
+    if (row.cloud_attempts > DISPATCH_UNANSWERED_RETRY_DELAYS_MS.length) return await this.giveUpStart(row);
     const required = JSON.parse(
       row.required_capabilities,
     ) as ExecutionCapability[];
@@ -268,11 +269,12 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
       return await this.giveBackToComputer(current, now);
     }
     const delay = DISPATCH_UNANSWERED_RETRY_DELAYS_MS[Math.max(0, current.cloud_attempts - 1)];
+    if (delay === undefined) return await this.giveUpStart(current);
     const waiting = await this.transitionDispatch(
       current,
       "cloud_committed",
       {
-        ...(delay === undefined ? {} : { cloud_retry_at: now + delay }),
+        cloud_retry_at: now + delay,
         lease_expires_at: now + DISPATCH_ACCEPTED_LEASE_MS,
         // Named, a stop and the agent's own end both find it.
         ...(current.kind === "agent"
@@ -286,6 +288,50 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
     return waiting.row;
   }
 
+  /**
+   * No try got an answer. One of them may still have arrived, so the conversation is stopped first: once it has taken
+   * that, the sender hears the message failed and can send it again without getting two answers.
+   */
+  private async giveUpStart(row: DispatchRow): Promise<DispatchRow> {
+    const stopped =
+      (row.kind === "chat" && !row.cloud_turn_id) ||
+      (await this.cancelCloudDispatch(
+        row,
+        `${UNSTARTED_CANCEL_PREFIX}${row.dispatch_id}`.slice(0, 128),
+        "The cloud couldn't start this.",
+      ));
+    const now = Date.now();
+    const current = this.dispatchRow(row.dispatch_id) ?? row;
+    if (current.cancel_request_id) return stopped ? await this.settleStoppedStart(current, now) : await this.stopAgain(current);
+    if (current.state !== "cloud_committed") return current;
+    const lapsed = current.lease_expires_at === null || current.lease_expires_at <= now;
+    const next =
+      stopped || lapsed
+        ? await this.transitionDispatch(
+            current,
+            "failed",
+            {
+              payload_json: null,
+              payload_expires_at: null,
+              lease_expires_at: null,
+              error_code: "CLOUD_START_UNANSWERED",
+              error_message: "Stella's cloud couldn't start this. Send it again.",
+            },
+            now,
+          )
+        : await this.transitionDispatch(
+            current,
+            "cloud_committed",
+            { cloud_retry_at: now + DISPATCH_STOP_AGAIN_MS },
+            now,
+            { notifyExecutor: false },
+          );
+    if (!next.applied) return next.row;
+    if (isTerminalDispatchState(next.row.state)) await this.releaseGate(next.row);
+    else await this.scheduleAlarm(now);
+    return next.row;
+  }
+
   /** Its computer answers it, whether it still hears so or has given up waiting: a start that did arrive is stopped. */
   private async giveBackToComputer(row: DispatchRow, now: number): Promise<DispatchRow> {
     const given = await this.transitionDispatch(
@@ -294,6 +340,8 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
       {
         cancel_request_id: `${UNSTARTED_CANCEL_PREFIX}${row.dispatch_id}`.slice(0, 128),
         cancel_reason: "The cloud couldn't start this in time, so the computer it came from answers it.",
+        // Stored before the stop is sent: this account's object may restart in between, and the stop must still go out.
+        cloud_retry_at: now + DISPATCH_STOP_AGAIN_MS,
         ...(row.kind === "agent"
           ? { cloud_turn_id: row.dispatch_id, cloud_thread_id: dispatchThreadId(row.dispatch_id) }
           : {}),
@@ -301,7 +349,9 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
       now,
       { notifyExecutor: false },
     );
-    return given.applied ? await this.stopUnansweredStart(given.row, now) : given.row;
+    if (!given.applied) return given.row;
+    await this.scheduleAlarm(now);
+    return await this.stopUnansweredStart(given.row, now);
   }
 
   /** It was stopped while the start was on its way, and that start may have arrived after the stop. */

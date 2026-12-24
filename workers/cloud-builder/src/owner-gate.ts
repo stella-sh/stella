@@ -281,6 +281,7 @@ import {
   SNAPSHOT_TTL_MS,
   STEER_ACK_TIMEOUT_MS,
   LOCAL_AGENT_MESSAGE_ACK_TIMEOUT_MS,
+  DISPATCH_STOP_AGAIN_MS,
 } from "./owner-gate/constants.js";
 import {
   type PresenceAttachment,
@@ -3818,6 +3819,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         ...(row.state !== "reconciliation_required" && !row.lease_expires_at
           ? { lease_expires_at: now + DISPATCH_ACCEPTED_LEASE_MS }
           : {}),
+        // Stored before the stop is sent, so a restart of this object in between can't lose it.
+        ...(startUnanswered && row.state === "cloud_committed" && !cloudNeverStarted
+          ? { cloud_retry_at: now + DISPATCH_STOP_AGAIN_MS }
+          : {}),
         ...(unaccepted || cloudNeverStarted
           ? {
               payload_json: null,
@@ -3851,6 +3856,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         });
       }
     } else if (next.placement === "cloud" && next.cloud_turn_id) {
+      if (startUnanswered) await this.scheduleAlarm(now);
       const stopped = await this.cancelCloudDispatch(next, cancelRequestId, reason);
       if (startUnanswered) next = stopped ? await this.settleStoppedStart(next, now) : await this.stopAgain(next);
     }
