@@ -79,6 +79,9 @@ const IMMEDIATE_FLUSH_TABLES = new Set(["agent_report_outbox"]);
 const FAST_FLUSH_TABLES = new Set(["drive_files", "drive_deletions", "catalog_routes"]);
 const CLOCK_VIEW_REFRESH_MS = 30_000;
 const FLUSH_LOG_ROWS = 1_000;
+const READS_LOG_EVERY_MS = 60_000;
+const READS_LOG_ROWS = 100_000;
+const READS_LOG_NAMES = 12;
 const QUERY_TABLES_CACHE_MAX = 4_096;
 /** Durable Object SQLite refuses a statement with more than 100 bound values ("too many SQL variables"). */
 const SQL_BIND_LIMIT = 100;
@@ -439,6 +442,7 @@ export class OwnerStore {
   private readonly viewStates = new Map<string, CachedViewState>();
   private readonly threadConvCache = new Map<string, ThreadConvEntry>();
   private readonly memory = new Map<string, unknown>();
+  private rowReads = { since: Date.now(), rows: 0, byName: new Map<string, { runs: number; rows: number }>() };
 
   constructor(options: OwnerStoreOptions) {
     this.ctx = options.ctx;
@@ -698,20 +702,46 @@ export class OwnerStore {
     this.log("info", "sql_binds_near_limit", { count, limit: SQL_BIND_LIMIT, statement });
   }
 
-  private reader(written?: JobRunWatch): OwnerDb {
+  /** What reads this account's database, by the name of the call, view or job: one line a minute, only while it is a lot. */
+  private noteReads(name: string, rows: number, runs = 0): void {
+    const reads = this.rowReads;
+    const entry = reads.byName.get(name) ?? { runs: 0, rows: 0 };
+    entry.runs += runs;
+    entry.rows += rows;
+    reads.byName.set(name, entry);
+    reads.rows += rows;
+    const now = Date.now();
+    if (now - reads.since < READS_LOG_EVERY_MS) return;
+    this.rowReads = { since: now, rows: 0, byName: new Map() };
+    if (reads.rows < READS_LOG_ROWS) return;
+    this.log("info", "owner_rows_read", {
+      seconds: Math.round((now - reads.since) / 1_000),
+      rows: reads.rows,
+      by: [...reads.byName]
+        .sort((a, b) => b[1].rows - a[1].rows)
+        .slice(0, READS_LOG_NAMES)
+        .map(([by, entry]) => `${by} ${entry.rows}/${entry.runs}`),
+    });
+  }
+
+  private reader(name: string, written?: JobRunWatch): OwnerDb {
     const sql = this.sql;
+    this.noteReads(name, 0, 1);
+    const read = <T extends Record<string, SqlValue>>(query: string, params: SqlValue[]) => {
+      this.checkBinds(query, params.length);
+      const cursor = sql.exec<T>(query, ...params);
+      const rows = cursor.toArray();
+      this.noteReads(name, cursor.rowsRead);
+      return rows;
+    };
     return {
-      all: <T extends Record<string, SqlValue>>(query: string, ...params: SqlValue[]) => {
-        this.checkBinds(query, params.length);
-        return sql.exec<T>(query, ...params).toArray();
-      },
-      one: <T extends Record<string, SqlValue>>(query: string, ...params: SqlValue[]) => {
-        this.checkBinds(query, params.length);
-        return sql.exec<T>(query, ...params).toArray()[0] ?? null;
-      },
+      all: <T extends Record<string, SqlValue>>(query: string, ...params: SqlValue[]) => read<T>(query, params),
+      one: <T extends Record<string, SqlValue>>(query: string, ...params: SqlValue[]) => read<T>(query, params)[0] ?? null,
       run: (query: string, ...params: SqlValue[]) => {
         this.checkBinds(query, params.length);
-        const rows = sql.exec(query, ...params).rowsWritten;
+        const cursor = sql.exec(query, ...params);
+        const rows = cursor.rowsWritten;
+        this.noteReads(name, cursor.rowsRead);
         this.noteWrite(query, params);
         if (written) {
           if (rows > 0 && !this.writesOnlyJobs(query)) written.rows += rows;
@@ -1028,10 +1058,12 @@ export class OwnerStore {
   }
 
   private trackingReader(
+    name: string,
     tables: Set<string>,
     stats: { rowsRead: number },
   ): OwnerDb {
     const sql = this.sql;
+    this.noteReads(name, 0, 1);
     const exec = <T extends Record<string, SqlValue>>(query: string, params: SqlValue[]) => {
       for (const table of this.readTables(query)) {
         tables.add(table);
@@ -1041,6 +1073,7 @@ export class OwnerStore {
       const cursor = sql.exec<T>(query, ...params);
       const rows = cursor.toArray();
       stats.rowsRead += cursor.rowsRead;
+      this.noteReads(name, cursor.rowsRead);
       return rows;
     };
     return {
@@ -1107,6 +1140,7 @@ export class OwnerStore {
     now = Date.now(),
     client?: OwnerClient,
     written?: JobRunWatch,
+    name = "gate",
   ): OwnerContext {
     this.ensureSchema();
     return {
@@ -1114,7 +1148,7 @@ export class OwnerStore {
       ownerId: this.ownerIdOf(),
       host: this.host,
       caller,
-      db: this.reader(written),
+      db: this.reader(name, written),
       jobs: this.jobs(written),
       env: this.env,
       storage: this.ctx.storage,
@@ -1142,7 +1176,7 @@ export class OwnerStore {
         throw new RpcError("FORBIDDEN", "This request belongs to another account.");
       }
       const parsed = def.parse(args ?? {});
-      const ctx = fenceSavedWrite(this.context(caller, Date.now(), client), name, parsed, expectedGeneration);
+      const ctx = fenceSavedWrite(this.context(caller, Date.now(), client, undefined, name), name, parsed, expectedGeneration);
       const wake = prepareDormant(ctx, name, parsed);
       if (wake) await wake;
       const value = await def.handler(ctx, parsed as never);
@@ -1181,7 +1215,7 @@ export class OwnerStore {
       };
     }
     try {
-      const ctx = fenceSavedWrite(this.context(null), name, args);
+      const ctx = fenceSavedWrite(this.context(null, Date.now(), undefined, undefined, `internal:${name}`), name, args);
       const wake = prepareDormant(ctx, name, args);
       if (wake) await wake;
       const value = await def({ ...ctx, ...(crew ? { crew } : {}) }, args ?? {});
@@ -2062,8 +2096,8 @@ export class OwnerStore {
     const read = (at: number): Promise<unknown> | undefined => {
       try {
         const args = def.parse(JSON.parse(row.args));
-        const ctx = { ownerId: this.ownerIdOf(), caller, db: this.reader(), env: this.env, now: at };
-        const wake = prepareDormant(this.context(caller,at),row.view,args);
+        const ctx = { ownerId: this.ownerIdOf(), caller, db: this.reader(`view:${row.view}`), env: this.env, now: at };
+        const wake = prepareDormant(this.context(caller, at, undefined, undefined, `view:${row.view}`),row.view,args);
         if(wake) return wake.then(()=>def.readAsync?.(ctx,args as never) ?? def.read(ctx,args as never));
         return def.readAsync?.(ctx, args as never);
       } catch (error) {
@@ -2143,7 +2177,7 @@ export class OwnerStore {
       const viewContext: OwnerViewContext = {
         ownerId: this.ownerIdOf(),
         caller,
-        db: this.trackingReader(tables, stats),
+        db: this.trackingReader(`view:${view}`, tables, stats),
         env: this.env,
         get now() {
           clock = true;
@@ -2474,7 +2508,7 @@ export class OwnerStore {
     }
     try {
       const watch: JobRunWatch = { kind: job.kind, id: job.id, now, rows: 0, jobs: false, soon: false };
-      const ctx = this.context(null, now, undefined, watch), payload = JSON.parse(job.payload);
+      const ctx = this.context(null, now, undefined, watch, `job:${job.kind}`), payload = JSON.parse(job.payload);
       const wake = prepareDormant(ctx,job.kind,payload);
       if(wake) await wake;
       await def.run(ctx,payload);
