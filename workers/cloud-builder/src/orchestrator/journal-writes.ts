@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { parseCloudAgentLifecycleCard } from "@stella/contracts/cloud-agent-lifecycle";
 import {
   applySafeguardEvent,
@@ -28,6 +29,7 @@ import {
   INBOX_MAX_BYTES,
   INBOX_MAX_ROWS,
   type JournalRecord,
+  isSpillStub,
   MAX_ROW_BYTES,
   type MessageRole,
   utf8Length,
@@ -39,6 +41,8 @@ import { EARLIER_TOOL_RESULT_CHARS } from "@stella/contracts/context-handoff";
 import type { JournalCheckpoint, JournalErased } from "@stella/contracts/journal-checkpoint";
 import { isStandingSummary, standInSummary, summaryWrittenAt } from "@stella/contracts/erased-summary";
 import { reportedThreadOf } from "@stella/contracts/memory-merge-traces";
+import { ConversationImages, type ConversationImageScope } from "../conversation-images.js";
+import type { FitPictureResult } from "../picture-fitter.js";
 import { CLOSE_INTERNAL } from "../conversation-types.js";
 import {
   isLocalTurnId,
@@ -49,6 +53,7 @@ import {
 import { parseVoiceJournalRecords } from "../journal-append-protocol.js";
 import type { ChatTurnRequest, OwnerFencedTurn } from "./types.js";
 import { fitMessage } from "./fit-message.js";
+import { hasPictures, withSmallerPictures } from "./smaller-pictures.js";
 import { json, errorMessage, log } from "./support.js";
 import { OrchestratorRunTurn } from "./run-turn.js";
 import { CLAUDE_CODE_SESSION_KEY, ERASED_SPAN_KEY, JOURNAL_CHECKPOINT_KEY, type ErasedSpan } from "./constants.js";
@@ -57,6 +62,9 @@ const SAFEGUARD_FOLD_RECORDS = 400;
 /** Archived segments one /erase-agent-threads request reads (each is an R2 read and a decode of up to 1000 rows). */
 const ERASE_AGENT_THREADS_SEGMENTS_PER_REQUEST = 6;
 const SUMMARY_REBUILD_ATTEMPTS = 2;
+const PICTURES_REPAIRED_KEY = "lost-pictures-repaired";
+const PICTURES_RELOAD_KEY = "lost-pictures-reload";
+const PICTURE_REPAIR_QUIET_MS = 2 * 60_000;
 const EARLIER_HELD_BYTES = 8 * 1024 * 1024;
 /** What was found and cleaned for one erase (one epoch); `checked` once everything could be looked through. */
 type ErasedRecord = { epoch: number; span: ErasedSpan | null; checked: boolean; cleanedAt: number; forgotten?: boolean; rebuilds?: number; through?: string };
@@ -285,6 +293,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
         message: AgentMessage;
         payloadJson: string;
         spillKey?: string;
+        originalKey?: string;
         createdAt: number;
       }> = [];
       for (let ordinal = 0; ordinal < parsedRecords.length; ordinal += 1) {
@@ -304,6 +313,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
           message: sized.message,
           payloadJson: sized.payloadJson,
           ...(sized.spillKey ? { spillKey: sized.spillKey } : {}),
+          ...(sized.originalKey ? { originalKey: sized.originalKey } : {}),
           createdAt: source === "import" ? importedAt(record.message, now) : now,
         });
       }
@@ -369,6 +379,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
                 message: entry.message,
                 payloadJson: entry.payloadJson,
                 ...(entry.spillKey ? { spillKey: entry.spillKey } : {}),
+                ...(entry.originalKey ? { originalKey: entry.originalKey } : {}),
                 createdAt: entry.createdAt,
               });
               if (firstSeq === null) firstSeq = appended.seq;
@@ -433,7 +444,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     }
   }
 
-  /** Durable Object SQLite refuses a row over 2 MB. Providers reject a tool result whose assistant tool call is missing, so an oversize assistant message is shortened rather than spilled. Every message comes out storable: a computer whose reply is refused sends it again for as long as it runs, and the whole turn stays out of the cloud. */
+  /** Durable Object SQLite refuses a row over 2 MB. Providers reject a tool result whose assistant tool call is missing, so an oversize assistant message is shortened rather than spilled. A user's message keeps smaller pictures in its row, so that every device shows them, next to its stored original. Every message comes out storable: a computer whose reply is refused sends it again for as long as it runs, and the whole turn stays out of the cloud. */
   protected async prepareOversize(
     role: MessageRole,
     message: AgentMessage,
@@ -445,11 +456,14 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     message: AgentMessage;
     payloadJson: string;
     spillKey?: string;
+    originalKey?: string;
   }> {
     if (utf8Length(payloadJson) <= MAX_ROW_BYTES) {
       return { message, payloadJson };
     }
     if (role !== "assistant" && spill !== "never") {
+      // A sender that asks again after its row was written gets that row.
+      const shown = role === "user" && !this.journal.hasRow(writerKey) ? this.smallerPictures(message, utf8Length(payloadJson)) : null;
       const spillKey = await this.archive
         .writeSpill(
           writerKey,
@@ -462,6 +476,8 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
           if (spill === "or_fail") throw error;
           return null;
         });
+      const pictures = await shown;
+      if (pictures) return { ...pictures, ...(spillKey ? { originalKey: spillKey } : {}) };
       if (spillKey) return { message, payloadJson, spillKey };
     }
     const fitted = fitMessage(message, MAX_ROW_BYTES);
@@ -469,6 +485,150 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     return { message: fitted, payloadJson: JSON.stringify(fitted) };
   }
 
+  private pictureRepair?: Promise<void>;
+
+  /**
+   * Messages from before rows held their pictures: each is a stub with only its text. Once per opening, after two
+   * quiet minutes, their stored originals are read and the rows get their pictures, and every client loads the chat
+   * again. Anything in the way leaves it for the next opening. Off unless LOST_PICTURE_REPAIR is "1".
+   */
+  protected repairLostPictures(): void {
+    if (this.env.LOST_PICTURE_REPAIR !== "1" || this.pictureRepair || !this.journal.hasSpills()) return;
+    this.pictureRepair = (async () => {
+      const done = await this.ctx.storage.get<number>(PICTURES_REPAIRED_KEY);
+      if (done !== undefined && done >= this.journal.newestSpillAt()) return;
+      await Effect.runPromise(Effect.sleep(PICTURE_REPAIR_QUIET_MS));
+      await this.repairPictures();
+    })()
+      .catch((error: unknown) => {
+        log("error", "lost_pictures_repair_failed", { conversationId: this.conversationId(), message: errorMessage(error) });
+      })
+      .finally(() => {
+        this.pictureRepair = undefined;
+      });
+    this.ctx.waitUntil(this.pictureRepair);
+  }
+
+  /** Whether this chat is at rest: no turn runs or waits, no agent works for it, and nothing was added in the last two minutes. */
+  private async quietForRepair(): Promise<boolean> {
+    const busy =
+      this.purged() || this.live || this.ownerFencedAppends.size > 0 || (await this.turnRunning())
+        ? "turn"
+        : this.journal.runningAgents(1).length > 0
+          ? "agent"
+          : Date.now() - this.journal.newestRowAt() < PICTURE_REPAIR_QUIET_MS
+            ? "recent"
+            : undefined;
+    if (busy) log("info", "lost_pictures_repair_put_off", { conversationId: this.conversationId(), busy });
+    return !busy;
+  }
+
+  private async repairPictures(): Promise<void> {
+    const startedAt = Date.now();
+    if (!(await this.quietForRepair())) return;
+    let kept = 0;
+    const repaired = async (rows: readonly JournalRow[]): Promise<Map<number, AgentMessage>> => {
+      const found = new Map<number, AgentMessage>();
+      for (const row of rows) {
+        if (row.kind !== "message" || row.role !== "user" || !row.spill_key || !isSpillStub(this.journal.rowMessage(row))) continue;
+        const original = (await this.archive.readSpill(row.spill_key)) as AgentMessage | null;
+        if (!original || !hasPictures(original)) continue;
+        const shown = await this.smallerPictures(original, utf8Length(JSON.stringify(original)));
+        if (shown) found.set(row.seq, shown.message);
+        else kept += 1;
+      }
+      return found;
+    };
+    let count = 0;
+    const since = this.journal.oldestSpillAt();
+    for (const segment of this.journal.committedSegments()) {
+      if (segment.created_at < since) continue;
+      const found = await repaired(await this.archive.segmentRows(segment));
+      if (found.size === 0) continue;
+      if (!(await this.quietForRepair())) return;
+      // Kept first: a stop between here and the new epoch must not make the next opening miss the reload.
+      await this.ctx.storage.put(PICTURES_RELOAD_KEY, true);
+      await this.archive.rewriteSegment(segment, (row) => {
+        const message = found.get(row.seq);
+        return message ? this.journal.changedRow(row, message, { keepOriginal: true }) : row;
+      });
+      count += found.size;
+    }
+    for (const row of this.journal.spilledUserRows()) {
+      const message = (await repaired([row])).get(row.seq);
+      if (!message) continue;
+      if (!(await this.quietForRepair())) return;
+      await this.ctx.storage.put(PICTURES_RELOAD_KEY, true);
+      this.journal.changeHotMessage(row, message, Date.now(), { keepOriginal: true });
+      count += 1;
+    }
+    if (await this.ctx.storage.get(PICTURES_RELOAD_KEY)) {
+      let reloaded = false;
+      await this.ctx.blockConcurrencyWhile(async () => {
+        if (!(await this.quietForRepair())) return;
+        const previous = this.journal.meta().epoch;
+        const epoch = await this.journal.renewEpoch();
+        // The records are the same ones, so what is known about them stays: an earlier erase isn't a new one.
+        const [checkpoint, erased] = await Promise.all([
+          this.ctx.storage.get<JournalCheckpoint & { epoch: number }>(JOURNAL_CHECKPOINT_KEY),
+          this.ctx.storage.get<ErasedRecord>(ERASED_SPAN_KEY),
+        ]);
+        if (checkpoint?.epoch === previous) await this.ctx.storage.put(JOURNAL_CHECKPOINT_KEY, { ...checkpoint, epoch });
+        if (erased?.epoch === previous) await this.ctx.storage.put(ERASED_SPAN_KEY, { ...erased, epoch });
+        else if (previous <= 1) {
+          await this.ctx.storage.put(ERASED_SPAN_KEY, { epoch, span: null, checked: true, cleanedAt: 0 } satisfies ErasedRecord);
+        }
+        await this.ctx.storage.delete(PICTURES_RELOAD_KEY);
+        reloaded = true;
+      });
+      if (!reloaded) return;
+      this.hub.closeAll(CLOSE_INTERNAL);
+    }
+    await this.ctx.storage.put(PICTURES_REPAIRED_KEY, startedAt);
+    log("info", "lost_pictures_repaired", { conversationId: this.conversationId(), count, kept, ms: Date.now() - startedAt });
+  }
+
+  protected async smallerPictures(
+    message: AgentMessage,
+    payloadBytes: number,
+  ): Promise<{ message: AgentMessage; payloadJson: string } | null> {
+    const { owner_id: ownerId, conversation_id: conversationId } = this.journal.meta();
+    if (!ownerId || !conversationId) return null;
+    const fitter = this.ctx.exports.PictureFitter({});
+    const startedAt = Date.now();
+    const scope = { ownerId, conversationId };
+    const fits: Array<ReturnType<typeof fitter.fit>> = [];
+    let transformations = 0;
+    const shown = await withSmallerPictures(message, payloadBytes, MAX_ROW_BYTES, async (picture) => {
+      const fit = fitter.fit({ scope, ...picture });
+      fits.push(fit);
+      const fitted = await fit;
+      transformations += fitted.transformations;
+      return fitted;
+    }).catch((error: unknown) => {
+      log("error", "message_pictures_failed", { message: errorMessage(error) });
+      return null;
+    });
+    if (fits.length > 0) {
+      log("info", "message_pictures_fitted", { conversationId, pictures: fits.length, transformations, kept: Boolean(shown), ms: Date.now() - startedAt });
+      this.ctx.waitUntil(this.forgetPicturesOfDeletedChat(scope, fits));
+    }
+    return shown;
+  }
+
+  /** A chat deleted meanwhile swept its pictures already: those stored after that go too, also of a fit nobody waits for. */
+  private async forgetPicturesOfDeletedChat(scope: ConversationImageScope, fits: ReadonlyArray<PromiseLike<FitPictureResult>>): Promise<void> {
+    const settled = await Promise.allSettled(fits);
+    if (!this.purged()) return;
+    const stored = settled.flatMap((fit) => (fit.status === "fulfilled" && fit.value.picture ? [fit.value.picture.original] : []));
+    if (stored.length === 0) return;
+    // The chat's own scope is gone with it.
+    const images = new ConversationImages({ env: this.env, scope: () => scope, log: (event, fields) => log("info", event, fields) });
+    await images.forget(stored).then(
+      () => log("info", "deleted_chat_pictures_forgotten", { pictures: stored.length }),
+      (error: unknown) => log("error", "deleted_chat_pictures_kept", { pictures: stored.length, message: errorMessage(error) }),
+    );
+  }
   protected async handleCard(request: Request): Promise<Response> {
     let body: {
       ownerId?: string;

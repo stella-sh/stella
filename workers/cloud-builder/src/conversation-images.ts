@@ -266,6 +266,16 @@ export class ConversationImages {
     }
   }
 
+  /** Deletes these stored pictures of this chat; one stored for another chat of the account stays. */
+  async forget(refs: readonly string[]): Promise<void> {
+    const bucket = this.#env.DRIVE;
+    const prefix = await this.#prefix();
+    if (!bucket || !prefix) return;
+    const keys = [...new Set(refs.filter(isImageRef).map(imageRefKey))].filter((key) => key.startsWith(prefix.conversation) && !key.includes(".."));
+    for (const key of keys) this.#knownKeys.delete(key);
+    for (let at = 0; at < keys.length; at += 1_000) await withTimeout(bucket.delete(keys.slice(at, at + 1_000)), "Image delete");
+  }
+
   async purge(): Promise<{ deleted: number; done: boolean }> {
     const bucket = this.#env.DRIVE;
     const prefix = await this.#prefix();

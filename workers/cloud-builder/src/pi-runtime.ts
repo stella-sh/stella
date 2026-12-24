@@ -11,6 +11,7 @@ import { isScheduleGoneText } from "@stella/contracts/agent-waiting";
 import { parseAgentReportId } from "@stella/contracts/backend/agent-reports";
 import { workingToolName } from "@stella/contracts/working-status";
 import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-home";
+import { withOriginalImageRefs } from "@stella/contracts/conversation-image-ref";
 import { parseHandoffTokens } from "@stella/contracts/context-handoff";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
 import type { Context } from "@earendil-works/chord/context";
@@ -3259,7 +3260,7 @@ export class PiConversationRuntime {
           own = Boolean(await root.commit((tx) => tx.submissionByRequest(root.id, `turn:${record.turnId}`), context));
           ran.set(record.turnId, own);
         }
-        const message = record.payload as JournalMessage["message"] | null;
+        const message = withOriginalImageRefs(record.payload as JournalMessage["message"] | null);
         if (own || !message || typeof message !== "object" || message.role !== record.role) continue;
         messages.push({ seq: record.seq, turnId: record.turnId, role: record.role, hidden: record.hidden === true, message });
       }

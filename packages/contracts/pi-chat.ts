@@ -20,6 +20,8 @@ export type PiPartMarks = {
   source?: "schedule";
   agentReport?: AgentReportEnvelope;
   sentAfterEntry?: number;
+  /** The stored picture this one is a smaller copy of (`stella-r2-image:…`). */
+  original?: string;
 };
 
 export type PiUserDisplay = {

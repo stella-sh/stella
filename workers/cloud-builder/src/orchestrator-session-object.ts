@@ -709,7 +709,9 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
     const identity = parseSocketIdentity(request);
     if (!identity) return json({ error: "Unauthorized." }, 401);
     // A plain 4xx before the 101 reaches a browser as close code 1006 with no detail.
-    return this.hub.upgrade(request, identity);
+    const response = await this.hub.upgrade(request, identity);
+    this.repairLostPictures();
+    return response;
   }
 
   async webSocketMessage(

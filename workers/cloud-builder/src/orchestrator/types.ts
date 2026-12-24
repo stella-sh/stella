@@ -45,7 +45,7 @@ export type Env = Pick<
       | "BROWSER_GATEWAY"
       | "CANVAS_SHARE_BASE_URL"
     >
-  >;
+  > & { LOST_PICTURE_REPAIR?: string };
 
 export type ChatTurnRequest = {
   kind: "chat";

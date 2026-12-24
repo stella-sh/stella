@@ -483,7 +483,10 @@ export type AppendMessageInput = {
   clientMsgId?: string;
   createdAt?: number;
   payloadJson?: string;
+  /** The row keeps only a stub of the message stored here. */
   spillKey?: string;
+  /** The whole message is stored here, and the row holds one with smaller pictures. */
+  originalKey?: string;
 };
 
 export type AppendTurnInput = {
@@ -1625,7 +1628,7 @@ export class Journal {
           source: null,
           notice: null,
           payload_json: payloadJson,
-          spill_key: input.spillKey ?? null,
+          spill_key: input.spillKey ?? input.originalKey ?? null,
         },
         input.writerKey,
       );
@@ -3231,6 +3234,45 @@ export class Journal {
     return erased;
   }
 
+  /** The row holding `message` instead, in the same place; a body stored on its own is no longer part of it, unless kept as its original. */
+  changedRow(row: JournalRow, message: unknown, options: { keepOriginal?: boolean } = {}): JournalRow {
+    const encoded = this.encodePayload(JSON.stringify(message));
+    return { ...row, payload_json: encoded, bytes: utf8Length(encoded), tokens: estimateTokens(message as Parameters<typeof estimateTokens>[0]), spill_key: options.keepOriginal ? row.spill_key : null };
+  }
+
+  /** Puts `message` in a hot row's place, in search too. */
+  changeHotMessage(row: JournalRow, message: unknown, now: number, options: { keepOriginal?: boolean } = {}): void {
+    const next = this.changedRow(row, message, options);
+    this.sql.exec(
+      `UPDATE journal SET payload_json = ?, bytes = ?, tokens = ?, spill_key = ? WHERE seq = ?`,
+      next.payload_json,
+      next.bytes,
+      next.tokens,
+      next.spill_key,
+      row.seq,
+    );
+    this.sql.exec(
+      `UPDATE meta SET hot_bytes = MAX(0, hot_bytes + ?), hot_tokens = MAX(0, hot_tokens + ?) WHERE id = 0`,
+      next.bytes - row.bytes,
+      next.tokens - row.tokens,
+    );
+    if (row.spill_key && !next.spill_key) this.queueErasedSpill(row.spill_key, now);
+    this.searchAgain(row, message);
+  }
+
+  /** Files a changed message in search as it now reads. */
+  searchAgain(row: JournalRow, message: unknown): void {
+    this.transcriptSearch.index({
+      seq: row.seq,
+      turnId: row.turn_id,
+      role: row.role!,
+      createdAt: row.created_at,
+      hidden: row.hidden === 1,
+      spillKey: null,
+      payload: message,
+    });
+  }
+
   queueErasedSpill(key: string, now: number): void {
     this.sql.exec(`DELETE FROM spills WHERE r2_key = ?`, key);
     this.sql.exec(`INSERT OR IGNORE INTO purge_queue (r2_key, queued_at) VALUES (?, ?)`, key, now);
@@ -3264,6 +3306,33 @@ export class Journal {
       now,
       Math.max(0, Math.trunc(bytes)),
     );
+  }
+
+  hasSpills(): boolean {
+    return this.sql.exec(`SELECT 1 FROM spills LIMIT 1`).toArray().length > 0;
+  }
+
+  newestSpillAt(): number {
+    return this.sql.exec<{ at: number | null }>(`SELECT MAX(created_at) AS at FROM spills`).one().at ?? 0;
+  }
+
+  oldestSpillAt(): number {
+    return this.sql.exec<{ at: number | null }>(`SELECT MIN(created_at) AS at FROM spills`).one().at ?? 0;
+  }
+
+  newestRowAt(): number {
+    return this.sql.exec<{ at: number }>(`SELECT created_at AS at FROM journal ORDER BY seq DESC LIMIT 1`).toArray()[0]?.at ?? 0;
+  }
+
+  /** The user messages here with a body stored on its own, one at a time: each may be a megabyte. */
+  *spilledUserRows(): Generator<JournalRow> {
+    let after = -1;
+    for (;;) {
+      const row = this.selectRows(`WHERE seq > ? AND kind = 'message' AND role = 'user' AND spill_key IS NOT NULL ORDER BY seq LIMIT 1`, after)[0];
+      if (!row) return;
+      yield row;
+      after = row.seq;
+    }
   }
 
   allSpillKeys(): string[] {

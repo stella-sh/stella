@@ -73,6 +73,8 @@
     "SANDBOX_IDLE_TIMEOUT_MS": "300000",
     "SANDBOX_STANDARD_TIER": "2g",
     "TURN_STATE_ARCHIVE_FORMAT": "squashfs-zstd-v1",
+    // Puts the pictures back in messages stored without them, when their chat is opened.
+    "LOST_PICTURE_REPAIR": "0",
     "SANDBOX_PREWARM_IDLE_TIMEOUT_MS": "90000",
     "ORCHESTRATOR_IDLE_TIMEOUT_MS": "120000",
     "SANDBOX_SNAPSHOTS": "0",
@@ -364,6 +366,8 @@
       "SANDBOX_IDLE_TIMEOUT_MS": "300000",
       "SANDBOX_STANDARD_TIER": "2g",
       "TURN_STATE_ARCHIVE_FORMAT": "squashfs-zstd-v1",
+      // Puts the pictures back in messages stored without them, when their chat is opened.
+      "LOST_PICTURE_REPAIR": "0",
       "SANDBOX_PREWARM_IDLE_TIMEOUT_MS": "90000",
       "ORCHESTRATOR_IDLE_TIMEOUT_MS": "120000",
       "SANDBOX_SNAPSHOTS": "0",
@@ -567,6 +571,8 @@
         "SANDBOX_IDLE_TIMEOUT_MS": "300000",
         "SANDBOX_STANDARD_TIER": "2g",
         "TURN_STATE_ARCHIVE_FORMAT": "squashfs-zstd-v1",
+        // Puts the pictures back in messages stored without them, when their chat is opened.
+        "LOST_PICTURE_REPAIR": "0",
         "SANDBOX_PREWARM_IDLE_TIMEOUT_MS": "90000",
         "ORCHESTRATOR_IDLE_TIMEOUT_MS": "120000",
         "SANDBOX_SNAPSHOTS": "0",
@@ -843,6 +849,8 @@
         "SANDBOX_IDLE_TIMEOUT_MS": "300000",
         "SANDBOX_STANDARD_TIER": "2g",
         "TURN_STATE_ARCHIVE_FORMAT": "squashfs-zstd-v1",
+        // Puts the pictures back in messages stored without them, when their chat is opened.
+        "LOST_PICTURE_REPAIR": "0",
         "SANDBOX_PREWARM_IDLE_TIMEOUT_MS": "90000",
         "ORCHESTRATOR_IDLE_TIMEOUT_MS": "120000",
         "SANDBOX_SNAPSHOTS": "0",

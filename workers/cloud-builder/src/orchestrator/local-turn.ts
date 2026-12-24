@@ -456,6 +456,7 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
       payloadJson: sizedPrompt.payloadJson,
       ...(options?.hidden ? { hidden: true } : {}),
       ...(sizedPrompt.spillKey ? { spillKey: sizedPrompt.spillKey } : {}),
+      ...(sizedPrompt.originalKey ? { originalKey: sizedPrompt.originalKey } : {}),
       ...(lease.clientMsgId ? { clientMsgId: lease.clientMsgId } : {}),
       createdAt: now,
     });

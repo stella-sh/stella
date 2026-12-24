@@ -18,6 +18,32 @@ export const isImageRef = (data: unknown): data is string =>
 export const imageRef = (key: string): string => `${IMAGE_REF_PREFIX}${key}`;
 
 export const imageRefKey = (data: string): string => data.slice(IMAGE_REF_PREFIX.length);
+/**
+ * A message too large for one stored row keeps a smaller picture in `data`, and names the stored one beside it
+ * (`stella.original`). Whatever sends the message to a model uses that one.
+ */
+export const originalImageRef = (part: unknown): string | undefined => {
+  const block = part as { type?: unknown; stella?: { original?: unknown } } | null;
+  return block?.type === "image" && isImageRef(block.stella?.original) ? block.stella.original : undefined;
+};
+
+const STORED_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
+
+/** The message with every smaller picture named as its stored one, as cloud turns keep theirs. */
+export const withOriginalImageRefs = <T>(message: T): T => {
+  const content = (message as { content?: unknown } | null)?.content;
+  if (!Array.isArray(content) || !content.some((part) => originalImageRef(part))) return message;
+  return {
+    ...message,
+    content: content.map((part) => {
+      const ref = originalImageRef(part);
+      if (!ref) return part;
+      const mimeType = STORED_TYPES[ref.slice(ref.lastIndexOf(".") + 1)];
+      return { ...part, data: ref, ...(mimeType ? { mimeType } : {}) };
+    }),
+  };
+};
+
 /** Stands in for a stored image whose bytes are gone (deleted with the chat's cloud copy, or never stored). */
 export const MISSING_IMAGE_NOTE = "[Image unavailable: it is no longer in storage.]";
 
