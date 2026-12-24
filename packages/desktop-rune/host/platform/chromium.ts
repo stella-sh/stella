@@ -65,6 +65,7 @@ type ChromiumRegistry = {
   liveProcesses: Set<ChromiumProcess>;
   exitHooked: boolean;
   majorVersion: string | null | undefined;
+  beforeStart?: Map<string, () => void>;
 };
 
 const REGISTRY_KEY = Symbol.for("stella.rune.chromium.registry");
@@ -326,6 +327,9 @@ export class ChromiumProcess extends EventEmitter {
 
 const { processes, starting, stoppingByProfile, liveProcesses } = registry;
 
+/** By profile folder: runs right before a Chromium starts on it, while none of Stella's has it open. */
+export const beforeChromiumStart = (registry.beforeStart ??= new Map<string, () => void>());
+
 export function chromiumAvailable() {
   return resolveChromium() !== null || managedChromeAvailable();
 }
@@ -371,6 +375,11 @@ export function chromiumFor(profileDir: string): Promise<ChromiumProcess> {
     if (!registry.exitHooked) {
       registry.exitHooked = true;
       process.once("exit", () => { for (const p of liveProcesses) if (!p.exited) p.child.kill("SIGKILL"); });
+    }
+    try {
+      beforeChromiumStart.get(profileDir)?.();
+    } catch (error) {
+      console.error("[chromium] profile not prepared:", error);
     }
     const created = new ChromiumProcess(profileDir, binary, () => {
       liveProcesses.delete(created);

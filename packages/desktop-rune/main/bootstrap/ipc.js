@@ -140,6 +140,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
     if (!state.inAppBrowserService) {
         state.inAppBrowserService = new InAppBrowserService({
             stellaDataDir: state.stellaDataDirPath ?? config.stellaDataDirPath,
+            getUserDownloadsDir: () => app.getPath("downloads"),
             getWindow: () => state.windowManager?.getFullWindow() ?? null,
             ensureBrowserBridgeStarted: () => {
                 if (stopWatchingBrowserPort) void state.startInAppBrowserBootstrapServer?.();

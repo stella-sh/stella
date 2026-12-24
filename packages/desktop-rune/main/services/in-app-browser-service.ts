@@ -27,6 +27,8 @@ import type {
 } from "@stella/contracts/desktop/browser-view";
 import { BROWSER_BRIDGE_MISSING_ERROR } from "../utils/register-stella-native-messaging-host.js";
 import { STELLA_BROWSER_EXTENSION_STORE_URL } from "@stella/node-shared/tools/stella-browser-bridge-config";
+import { beforeChromiumStart } from "../../host/platform/chromium.ts";
+import { leaveLandingFolder } from "./in-app-browser/landing-folder.js";
 import { trimInAppBrowserStorage } from "./in-app-browser/storage-hygiene.js";
 import { keepSessionCookies } from "./in-app-browser/session-cookie-keeper.js";
 import {
@@ -57,6 +59,7 @@ export type InAppBrowserDrawableLease = {
 
 type InAppBrowserServiceOptions = {
   stellaDataDir: string;
+  getUserDownloadsDir: () => string;
   getWindow: () => BrowserWindow | null;
   ensureBrowserBridgeStarted: () => void | Promise<void>;
   openExtensionStore?: () => void | Promise<void>;
@@ -908,6 +911,12 @@ export class InAppBrowserService {
         );
         this.browserUserAgent = this.customUserAgent;
         this.browserSession.setUserAgent(this.customUserAgent);
+      }
+      const profileDir = this.browserSession.chromiumProfileDir;
+      if (profileDir) {
+        beforeChromiumStart.set(profileDir, () =>
+          leaveLandingFolder(profileDir, this.options.stellaDataDir, this.options.getUserDownloadsDir()),
+        );
       }
       this.releaseSessionCookies = keepSessionCookies(this.browserSession);
       void trimInAppBrowserStorage(this.browserSession);
