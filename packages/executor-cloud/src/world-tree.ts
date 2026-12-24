@@ -200,7 +200,8 @@ export const listWorldTree = async (
       if (!isSyncedPath(child)) continue;
       const childPath = absoluteWorldPath(root, child);
       let stat = await lstat(childPath).catch((error: unknown) => {
-        if (isErrno(error, "ENOENT") && skippedDeferred(root, child, previous[child])) return null;
+        // Something never saved that is gone again, such as a temporary file: the agent goes on working during a save.
+        if (isErrno(error, "ENOENT") && (!previous[child] || skippedDeferred(root, child, previous[child]))) return null;
         throw error;
       });
       if (!stat) continue;
@@ -211,11 +212,8 @@ export const listWorldTree = async (
           : stat.isFile()
             ? "file"
             : null;
-      if (!kind) {
-        throw new Error(
-          `World contains an unsupported filesystem entry: ${child}`,
-        );
-      }
+      // A socket, pipe or device holds nothing to save: it lives only as long as the process or machine it belongs to.
+      if (!kind) continue;
       const durableNodeModulesEntry =
         insideDurableNodeModules || durableNodeModules.has(child);
       if (
