@@ -850,11 +850,13 @@ export class InAppBrowserService {
       tab.agentIdleTimer = undefined;
       if (!tab.agentActive || !this.tabs.has(tab.id)) return;
       tab.agentActive = false;
+      if (!tab.view.webContents.isDestroyed()) tab.view.webContents.setAwake(false);
       this.syncState();
     }, AGENT_ACTIVITY_IDLE_MS);
     tab.agentIdleTimer.unref?.();
     if (tab.agentActive) return;
     tab.agentActive = true;
+    tab.view.webContents.setAwake(true);
     this.syncState();
   }
 

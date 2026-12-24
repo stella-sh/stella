@@ -131,6 +131,7 @@ export class WebContents extends EventEmitter {
   private readonly browser: boolean;
   private readonly offscreen: boolean;
   private adoptTarget: string | undefined;
+  private awake = false;
   private page: Promise<ChromiumPage> | null = null;
   private livePage: ChromiumPage | null = null;
   private userAgentSet = false;
@@ -209,6 +210,7 @@ export class WebContents extends EventEmitter {
       }
       followUps.push(page.setUserAgent(latestUa).catch(() => {}));
       await Promise.all(followUps);
+      if (this.awake) void page.focus();
       if (this.adoptTarget) void page.catchUp().catch(() => {});
       return page;
     })();
@@ -372,6 +374,16 @@ export class WebContents extends EventEmitter {
     if (this.livePage) void this.livePage.focus();
     WebContents.host.onFocus?.(this);
     this.emit("focus");
+  }
+
+  /**
+   * Behind another page Chrome lets one sleep: it takes seconds to answer a click, and a click into another site's frame
+   * is lost. Awake, it believes it has the focus, without taking it from anything.
+   */
+  setAwake(awake: boolean) {
+    if (this.awake === awake) return;
+    this.awake = awake;
+    if (awake || !this.focused) void this.livePage?.focus(awake);
   }
 
   markFocused(focused: boolean) {
