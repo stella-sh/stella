@@ -218,7 +218,7 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-24",
-    at: "2026-12-24T17:22:49.962Z",
+    at: "2026-12-24T17:22:50.218Z",
     release: 141,
     title: "Drive files stay with the right account",
     summary: "If you switch accounts while files are still syncing, they now wait and go to the Drive of the account they belong to.",
