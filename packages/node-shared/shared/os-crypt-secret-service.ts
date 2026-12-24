@@ -32,7 +32,18 @@ const unlock = async (bus: Bus, objects: string[]): Promise<string[]> => {
 };
 
 const lookup = async (bus: Bus, session: string, attributes: Record<string, string>): Promise<string | null> => {
-  const [unlocked, locked] = (await bus.call(DEST, SERVICE_PATH, SERVICE, "SearchItems", "a{ss}", [attributes])) as [string[], string[]];
+  const search = (by: Record<string, string>) => bus.call(DEST, SERVICE_PATH, SERVICE, "SearchItems", "a{ss}", [by]) as Promise<[string[], string[]]>;
+  let [unlocked, locked] = await search(attributes);
+  if (!unlocked.length && !locked.length) {
+    // GNOME's keyring never matches a locked item by its schema: without this, a locked keyring reads as one that has no
+    // key yet, and the new key replaces the one that everything saved is sealed with.
+    const { "xdg:schema": _schema, ...others } = attributes;
+    const [, hidden] = await search(others);
+    if (hidden.length) {
+      await unlock(bus, hidden);
+      [unlocked, locked] = await search(attributes);
+    }
+  }
   const items = unlocked.length ? unlocked : locked.length ? await unlock(bus, locked.slice(0, 1)) : [];
   if (!items.length) {
     if (locked.length) throw new Error("the keyring stayed locked");
