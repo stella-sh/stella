@@ -114,6 +114,8 @@ type SyncState = {
   classicalTo?: Record<string, string[]>;
   pins?: Record<string, SavedValuesRosterPin>;
   founding?: string;
+  /** The list (its founding entry's hash) the person asked to be let in to, until this computer is on it. */
+  joining?: string;
   hsigned?: Record<string, number>;
   hybridBackends?: string[];
 };
@@ -378,6 +380,7 @@ export class SavedValuesSync {
       ...(stored.classicalTo ? { classicalTo: { ...stored.classicalTo } } : {}),
       ...(stored.pins ? { pins: { ...stored.pins } } : {}),
       ...(str(stored.founding) ? { founding: stored.founding } : {}),
+      ...(str(stored.joining) ? { joining: stored.joining } : {}),
       ...(stored.hsigned ? { hsigned: { ...stored.hsigned } } : {}),
       ...(Array.isArray(stored.hybridBackends) ? { hybridBackends: [...stored.hybridBackends] } : {}),
     };
@@ -888,7 +891,10 @@ export class SavedValuesSync {
   async askAgain(): Promise<{ ok: boolean; error?: string }> {
     const state = this.loadState();
     if (!state) return { ok: false, error: "Saved values aren't syncing here." };
-    if (state.pin && (!this.latest || !checkRoster(this.latest.roster, state.pin).ok)) this.setPin(state, null);
+    const listed = this.latest ? checkRoster(this.latest.roster, state.pin) : null;
+    if (state.pin && !listed?.ok) this.setPin(state, null);
+    if (listed?.ok) state.joining = listed.roster.head.genesis;
+    else delete state.joining;
     delete state.joinPaused;
     delete state.ownJoin;
     this.posted = null;
@@ -1025,6 +1031,7 @@ export class SavedValuesSync {
     if (kept) state.pin = kept;
     else delete state.pin;
     delete state.founding;
+    delete state.joining;
     delete state.joinPaused;
     delete state.ownJoin;
     this.answered.clear();
@@ -1112,6 +1119,7 @@ export class SavedValuesSync {
 
     this.setPin(state, roster.head);
     delete state.founding;
+    delete state.joining;
     delete state.joinPaused;
     this.wanted = null;
     if (state.ownJoin) {
@@ -1163,7 +1171,8 @@ export class SavedValuesSync {
     now: number,
   ) {
     const client = this.client()!;
-    if (state.pin && roster.removed.has(state.deviceId) && state.joinPaused !== "removed") {
+    // Not once the person asked again: then it waits to be let in like any other.
+    if (state.pin && roster.removed.has(state.deviceId) && state.joinPaused !== "removed" && state.joining !== roster.head.genesis) {
       await this.forgetSynced(state);
       delete state.ownJoin;
       state.joinPaused = "removed";
