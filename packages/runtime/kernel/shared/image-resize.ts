@@ -8,18 +8,14 @@ import {
   SAFE_FALLBACK_MAX_BYTES,
   SAFE_FALLBACK_MAX_EDGE,
 } from "./image-caps.js";
-import {
-  applyExifOrientation,
-  getExifOrientation,
-} from "@stella/node-shared/shared/exif-orientation.js";
+import { getExifOrientation } from "@stella/node-shared/shared/exif-orientation.js";
 import {
   getVerifiedDecodedImage,
   imageBytesKey,
-  loadPhoton,
   rememberVerifiedDecodedImage,
 } from "./photon.js";
-import { encodePngBounded } from "./png-encode.js";
 import { detectImageMediaType } from "./image-payload.js";
+import { withOpenPicture } from "./open-picture.js";
 
 export type ImageResizeOptions = Partial<ImageCaps>;
 
@@ -126,42 +122,27 @@ export const resizeImage = async (
     }
   }
 
-  const photon = await loadPhoton();
-  if (!photon) {
-    return null;
-  }
-
-  let image:
-    | ReturnType<typeof photon.PhotonImage.new_from_byteslice>
-    | undefined;
-  let currentResized:
-    | ReturnType<typeof photon.PhotonImage.new_from_byteslice>
-    | undefined;
-  try {
-    const rawImage = photon.PhotonImage.new_from_byteslice(inputBytes);
-    const rawWidth = rawImage.get_width();
-    const rawHeight = rawImage.get_height();
-    const detected = detectImageMediaType(inputBytes);
-    if (detected && rawWidth > 0 && rawHeight > 0) {
+  return withOpenPicture(inputBytes, async (picture) => {
+    const { width: originalWidth, height: originalHeight } = picture;
+    const rememberDecoded = () => {
+      const detected = detectImageMediaType(inputBytes);
+      if (!detected) return;
       rememberVerifiedDecodedImage(inputKey, {
         mimeType: detected,
-        width: rawWidth,
-        height: rawHeight,
+        width: picture.encodedWidth,
+        height: picture.encodedHeight,
       });
-    }
-    image = applyExifOrientation(photon, rawImage, inputBytes);
-    if (image !== rawImage) rawImage.free();
-
-    const originalWidth = image.get_width();
-    const originalHeight = image.get_height();
-    const format = mimeType.split("/")[1] ?? "png";
+    };
 
     if (
+      detectImageMediaType(inputBytes) &&
       imageFitsCaps(opts, originalWidth, originalHeight, inputBytes.byteLength, mimeType)
     ) {
+      await picture.assertDecodes();
+      rememberDecoded();
       const result: ResizedImage = {
         data: toBase64(inputBytes),
-        mimeType: mimeType || `image/${format}`,
+        mimeType: mimeType || "image/png",
         originalWidth,
         originalHeight,
         width: originalWidth,
@@ -172,44 +153,17 @@ export const resizeImage = async (
       return { ...result };
     }
 
-    let currentW = -1;
-    let currentH = -1;
-    let currentRawPixels: Uint8Array | null = null;
     const triedCandidates = new Map<string, EncodedBytesCandidate>();
-    const failedPngCap = new Map<string, number>();
 
-    const ensureTargetImage = (width: number, height: number) => {
-      if (width !== originalWidth || height !== originalHeight) {
-        if (!currentResized || currentW !== width || currentH !== height) {
-          currentResized?.free();
-          currentResized = photon.resize(
-            image!,
-            width,
-            height,
-            photon.SamplingFilter.Lanczos3,
-          );
-          currentW = width;
-          currentH = height;
-          currentRawPixels = null;
-        }
-        return currentResized;
-      }
-      if (currentW !== originalWidth || currentH !== originalHeight) {
-        currentRawPixels = null;
-      }
-      return image!;
-    };
-
-    const encodeJpegAt = (
+    const encodeJpegAt = async (
       width: number,
       height: number,
       quality: number,
-    ): EncodedBytesCandidate => {
-      const encKey = `${width}x${height}:jpg:${quality}`;
+    ): Promise<EncodedBytesCandidate> => {
+      const encKey = `${width}x${height}:${quality}`;
       const existing = triedCandidates.get(encKey);
       if (existing) return existing;
-      const targetImage = ensureTargetImage(width, height);
-      const encodedBytes = targetImage.get_bytes_jpeg(quality);
+      const encodedBytes = await picture.jpeg(width, height, quality);
       const candidate: EncodedBytesCandidate = {
         bytes: encodedBytes,
         encodedSize: base64EncodedLength(encodedBytes.byteLength),
@@ -219,40 +173,18 @@ export const resizeImage = async (
       return candidate;
     };
 
-    const encodePngAt = (
+    const encodePngAt = async (
       width: number,
       height: number,
       maxBase64Bytes: number,
-    ): EncodedBytesCandidate | null => {
-      const encKey = `${width}x${height}:png`;
-      const existing = triedCandidates.get(encKey);
-      if (existing) {
-        return existing.encodedSize < maxBase64Bytes ? existing : null;
-      }
-      const prevFailedCap = failedPngCap.get(encKey);
-      if (prevFailedCap !== undefined && maxBase64Bytes <= prevFailedCap) {
-        return null;
-      }
+    ): Promise<EncodedBytesCandidate | null> => {
       const maxRawBytes = Math.floor(((maxBase64Bytes - 1) / 4) * 3);
-      const targetImage = ensureTargetImage(width, height);
-      currentRawPixels ??= targetImage.get_raw_pixels();
-      const encodedBytes = encodePngBounded(
-        currentRawPixels,
-        targetImage.get_width(),
-        targetImage.get_height(),
-        maxRawBytes,
-      );
-      if (!encodedBytes) {
-        failedPngCap.set(encKey, Math.max(prevFailedCap ?? 0, maxBase64Bytes));
-        return null;
-      }
-      const candidate: EncodedBytesCandidate = {
-        bytes: encodedBytes,
-        encodedSize: base64EncodedLength(encodedBytes.byteLength),
-        mimeType: "image/png",
-      };
-      triedCandidates.set(encKey, candidate);
-      return candidate.encodedSize < maxBase64Bytes ? candidate : null;
+      const encodedBytes = await picture.png(width, height, maxRawBytes);
+      if (!encodedBytes) return null;
+      const encodedSize = base64EncodedLength(encodedBytes.byteLength);
+      return encodedSize < maxBase64Bytes
+        ? { bytes: encodedBytes, encodedSize, mimeType: "image/png" }
+        : null;
     };
 
     const acceptCandidate = (
@@ -261,6 +193,7 @@ export const resizeImage = async (
       height: number,
     ): ResizedImage => {
       const outMime = candidate.mimeType as "image/png" | "image/jpeg";
+      rememberDecoded();
       rememberVerifiedDecodedImage(imageBytesKey(candidate.bytes), {
         mimeType: outMime,
         width,
@@ -285,7 +218,7 @@ export const resizeImage = async (
       while (idx < encodings.length) {
         const encoding = encodings[idx]!;
         if (encoding.format === "image/png") {
-          const candidate = encodePngAt(pass.width, pass.height, pass.maxBytes);
+          const candidate = await encodePngAt(pass.width, pass.height, pass.maxBytes);
           if (candidate) {
             return acceptCandidate(candidate, pass.width, pass.height);
           }
@@ -310,14 +243,14 @@ export const resizeImage = async (
 
         if (runEnd - idx >= 2) {
           const lowest = encodings[runEnd - 1] as { format: "image/jpeg"; quality: number };
-          const lowestCandidate = encodeJpegAt(pass.width, pass.height, lowest.quality);
+          const lowestCandidate = await encodeJpegAt(pass.width, pass.height, lowest.quality);
           if (lowestCandidate.encodedSize >= pass.maxBytes) {
             idx = runEnd;
             continue;
           }
           for (let k = idx; k < runEnd - 1; k += 1) {
             const q = (encodings[k] as { format: "image/jpeg"; quality: number }).quality;
-            const candidate = encodeJpegAt(pass.width, pass.height, q);
+            const candidate = await encodeJpegAt(pass.width, pass.height, q);
             if (candidate.encodedSize < pass.maxBytes) {
               return acceptCandidate(candidate, pass.width, pass.height);
             }
@@ -325,7 +258,7 @@ export const resizeImage = async (
           return acceptCandidate(lowestCandidate, pass.width, pass.height);
         }
 
-        const candidate = encodeJpegAt(pass.width, pass.height, encoding.quality);
+        const candidate = await encodeJpegAt(pass.width, pass.height, encoding.quality);
         if (candidate.encodedSize < pass.maxBytes) {
           return acceptCandidate(candidate, pass.width, pass.height);
         }
@@ -334,14 +267,7 @@ export const resizeImage = async (
     }
 
     return null;
-  } catch {
-    return null;
-  } finally {
-    currentResized?.free();
-    if (image) {
-      image.free();
-    }
-  }
+  });
 };
 
 export const formatDimensionNote = (

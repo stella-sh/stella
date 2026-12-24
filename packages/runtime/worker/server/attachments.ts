@@ -9,11 +9,12 @@ import {
   type ImageCapTarget,
   type ImageCaps,
 } from "../../kernel/shared/image-caps.js";
+import { resolveImageMimeType } from "../../kernel/shared/image-mime.js";
 import {
-  detectImageMimeTypeFromBytes,
-  imageMimeTypeFromPath,
-} from "../../kernel/shared/image-mime.js";
-import { parseBase64DataUrl } from "../../kernel/shared/image-payload.js";
+  detectConvertibleImageType,
+  parseBase64DataUrl,
+  unreadablePictureReason,
+} from "../../kernel/shared/image-payload.js";
 import type { RuntimeAttachmentRef } from "@stella/contracts/protocol";
 import type { DroppedAttachment } from "./dropped-attachments.js";
 import { createRuntimeLogger } from "../../kernel/debug.js";
@@ -283,8 +284,7 @@ const materializeLocalFileImage = async (
     budget,
   );
   try {
-    const mimeType =
-      detectImageMimeTypeFromBytes(data) ?? imageMimeTypeFromPath(filePath);
+    const mimeType = resolveImageMimeType(filePath, data);
     if (!mimeType) {
       return null;
     }
@@ -295,6 +295,8 @@ const materializeLocalFileImage = async (
         mimeType: resized.mimeType,
       };
     }
+    const convertible = detectConvertibleImageType(data);
+    if (convertible) throw new Error(unreadablePictureReason(convertible));
     return {
       url: `data:${mimeType};base64,${data.toString("base64")}`,
       mimeType,

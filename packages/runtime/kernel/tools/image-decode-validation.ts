@@ -8,9 +8,9 @@ import {
 import {
   getVerifiedDecodedImage,
   imageBytesKey,
-  loadPhoton,
   rememberVerifiedDecodedImage,
 } from "../shared/photon.js";
+import { withOpenPicture } from "../shared/open-picture.js";
 
 export const MAX_GENERATED_IMAGE_BYTES = 64 * 1024 * 1024;
 export const MAX_IMAGE_EDGE_PIXELS = 16_384;
@@ -247,31 +247,14 @@ export const decodeAndValidateImage = async (
   ) {
     return { mimeType: cached.mimeType, width: cached.width, height: cached.height };
   }
-  const photon = await loadPhoton();
-  if (!photon) return null;
-  let image: ReturnType<typeof photon.PhotonImage.new_from_byteslice> | null =
-    null;
-  try {
-    image = photon.PhotonImage.new_from_byteslice(bytes);
-    const width = image.get_width();
-    const height = image.get_height();
-    if (
-      !Number.isFinite(width) ||
-      !Number.isFinite(height) ||
-      width < 1 ||
-      height < 1
-    ) {
-      return null;
-    }
+  return withOpenPicture(bytes, async (picture) => {
+    const { encodedWidth: width, encodedHeight: height } = picture;
     if (width !== encoded.width || height !== encoded.height) return null;
+    await picture.assertDecodes();
     const info = { mimeType, width, height };
     rememberVerifiedDecodedImage(key, info);
     return info;
-  } catch {
-    return null;
-  } finally {
-    image?.free();
-  }
+  });
 };
 
 export const validateDecodedImageFile = async (

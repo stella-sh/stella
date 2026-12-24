@@ -1,4 +1,6 @@
 import {
+  type ConvertibleImageMediaType,
+  detectConvertibleImageType,
   detectImageMediaType,
   type SupportedImageMediaType,
 } from "./image-payload.js";
@@ -6,6 +8,11 @@ import {
 export type SupportedImageMimeType = SupportedImageMediaType;
 
 export const detectImageMimeTypeFromBytes = detectImageMediaType;
+
+export const detectPictureMimeType = (
+  bytes: Uint8Array,
+): SupportedImageMimeType | ConvertibleImageMediaType | null =>
+  detectImageMediaType(bytes) ?? detectConvertibleImageType(bytes);
 
 export const imageMimeTypeFromPath = (
   filePath: string,
@@ -21,5 +28,5 @@ export const imageMimeTypeFromPath = (
 export const resolveImageMimeType = (
   filePath: string,
   bytes: Uint8Array,
-): SupportedImageMimeType | null =>
-  detectImageMimeTypeFromBytes(bytes) ?? imageMimeTypeFromPath(filePath);
+): SupportedImageMimeType | ConvertibleImageMediaType | null =>
+  detectPictureMimeType(bytes) ?? imageMimeTypeFromPath(filePath);
