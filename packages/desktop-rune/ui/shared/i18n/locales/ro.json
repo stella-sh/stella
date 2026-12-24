@@ -459,6 +459,7 @@
         "remove": "Elimină",
         "notSentReason": "Netrimis.",
         "runtimeNotResponding": "Mediul de rulare Stella de pe acest computer nu răspunde.",
+        "networkUnavailable": "Stella nu este disponibilă din această rețea.",
         "unconfirmed": "Stella nu a putut confirma că mesajul a fost livrat."
       },
       "evidence": {
@@ -6905,7 +6906,7 @@
       "capabilityUnavailable": "Niciun computer care are ce trebuie pentru asta nu este online acum.",
       "signInRequired": "Conectează-te la Stella ca să folosești sarcinile din cloud.",
       "subscriptionRequired": "Rularea în cloud necesită un abonament Stella.",
-      "ownerSuspended": "Acest cont nu poate folosi cloudul Stella acum.",
+      "ownerSuspended": "Acest cont este suspendat pentru încălcarea Termenilor Stella.",
       "internal": "Nu s-a trimis. Încearcă din nou.",
       "retryAfter": "{message} Încearcă din nou peste {seconds} s.",
       "timedOut": "Solicitarea de trimitere în cloud a expirat. Încearcă din nou.",

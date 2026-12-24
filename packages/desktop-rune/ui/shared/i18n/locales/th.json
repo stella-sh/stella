@@ -439,6 +439,7 @@
         "remove": "นำออก",
         "notSentReason": "ยังไม่ได้ส่ง",
         "runtimeNotResponding": "รันไทม์ของ Stella บนคอมพิวเตอร์เครื่องนี้ไม่ตอบสนอง",
+        "networkUnavailable": "ใช้ Stella จากเครือข่ายนี้ไม่ได้",
         "unconfirmed": "Stella ยืนยันไม่ได้ว่าข้อความนี้ส่งถึงแล้ว"
       },
       "evidence": {
@@ -6721,7 +6722,7 @@
       "capabilityUnavailable": "ตอนนี้ไม่มีคอมพิวเตอร์ที่มีสิ่งที่งานนี้ต้องใช้ออนไลน์อยู่",
       "signInRequired": "ลงชื่อเข้าใช้ Stella เพื่อสั่งงานบนคลาวด์",
       "subscriptionRequired": "การรันบนคลาวด์ต้องมีการสมัครสมาชิก Stella",
-      "ownerSuspended": "บัญชีนี้ใช้คลาวด์ของ Stella ไม่ได้ในขณะนี้",
+      "ownerSuspended": "บัญชีนี้ถูกระงับเนื่องจากละเมิดข้อกำหนดของ Stella",
       "internal": "ส่งไม่สำเร็จ ลองอีกครั้ง",
       "retryAfter": "{message} ลองอีกครั้งในอีก {seconds} วินาที",
       "timedOut": "คำขอส่งงานไปยังคลาวด์หมดเวลา ลองอีกครั้ง",

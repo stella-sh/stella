@@ -439,6 +439,7 @@
         "remove": "Xóa",
         "notSentReason": "Chưa gửi.",
         "runtimeNotResponding": "Môi trường chạy của Stella trên máy tính này không phản hồi.",
+        "networkUnavailable": "Không thể dùng Stella từ mạng này.",
         "unconfirmed": "Stella không thể xác nhận tin nhắn này đã được chuyển đến."
       },
       "evidence": {
@@ -6721,7 +6722,7 @@
       "capabilityUnavailable": "Hiện không có máy tính nào đang trực tuyến đáp ứng được yêu cầu này.",
       "signInRequired": "Đăng nhập vào Stella để dùng tác vụ đám mây.",
       "subscriptionRequired": "Chạy trên đám mây cần có gói đăng ký Stella.",
-      "ownerSuspended": "Tài khoản này hiện không thể dùng đám mây của Stella.",
+      "ownerSuspended": "Tài khoản này đã bị đình chỉ vì vi phạm Điều khoản của Stella.",
       "internal": "Không gửi được. Hãy thử lại.",
       "retryAfter": "{message} Hãy thử lại sau {seconds} giây.",
       "timedOut": "Yêu cầu gửi công việc lên đám mây đã hết thời gian chờ. Hãy thử lại.",

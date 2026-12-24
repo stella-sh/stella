@@ -439,6 +439,7 @@
         "remove": "移除",
         "notSentReason": "未傳送。",
         "runtimeNotResponding": "這台電腦上的 Stella 執行環境沒有回應。",
+        "networkUnavailable": "無法從此網路使用 Stella。",
         "unconfirmed": "Stella 無法確認這則訊息是否已送達。"
       },
       "evidence": {
@@ -6721,7 +6722,7 @@
       "capabilityUnavailable": "目前沒有符合所需條件的電腦在線上。",
       "signInRequired": "登入 Stella 以使用雲端任務。",
       "subscriptionRequired": "在雲端執行需要 Stella 訂閱。",
-      "ownerSuspended": "此帳號目前無法使用 Stella 的雲端。",
+      "ownerSuspended": "此帳號因違反 Stella 的條款已被停用。",
       "internal": "傳送未成功，請再試一次。",
       "retryAfter": "{message}請在 {seconds} 秒後再試一次。",
       "timedOut": "傳送到雲端的請求已逾時。請再試一次。",

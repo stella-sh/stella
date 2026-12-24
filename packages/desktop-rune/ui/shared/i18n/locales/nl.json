@@ -449,6 +449,7 @@
         "remove": "Verwijderen",
         "notSentReason": "Niet verzonden.",
         "runtimeNotResponding": "Stella's runtime op deze computer reageert niet.",
+        "networkUnavailable": "Stella is niet beschikbaar vanaf dit netwerk.",
         "unconfirmed": "Stella kon niet bevestigen dat dit bericht is afgeleverd."
       },
       "evidence": {
@@ -6813,7 +6814,7 @@
       "capabilityUnavailable": "Er is nu geen computer online die heeft wat hiervoor nodig is.",
       "signInRequired": "Log in bij Stella om cloudtaken te gebruiken.",
       "subscriptionRequired": "Voor draaien in de cloud is een Stella-abonnement nodig.",
-      "ownerSuspended": "Dit account kan Stella's cloud nu niet gebruiken.",
+      "ownerSuspended": "Dit account is geschorst wegens schending van de voorwaarden van Stella.",
       "internal": "Versturen is niet gelukt. Probeer het opnieuw.",
       "retryAfter": "{message} Probeer het over {seconds} s opnieuw.",
       "timedOut": "Het verzoek aan de cloud duurde te lang. Probeer het opnieuw.",
