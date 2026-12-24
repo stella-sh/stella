@@ -1260,7 +1260,7 @@ export const extractWorldTree = async (
   input: NodeJS.ReadableStream,
 ): Promise<void> => {
   await clearSyncedEntries(root);
-  const tar = spawn("/usr/bin/tar", ["-x", "-f", "-", "-C", root, "--no-same-owner", "--preserve-permissions"], {
+  const tar = spawn("/usr/bin/tar", ["-x", "-f", "-", "-C", root, "--no-same-owner", "--preserve-permissions", "--delay-directory-restore"], {
     stdio: ["pipe", "ignore", "inherit"],
   });
   const exited = new Promise<number | null>((resolve, reject) => {
