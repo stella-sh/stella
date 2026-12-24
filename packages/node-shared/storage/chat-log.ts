@@ -459,6 +459,16 @@ export class ChatLog {
     });
   }
 
+  /** A local chat nothing opens any more: not the open, signed-out or private one, nor an earlier private one. `to`, where it was copied, is on its server. */
+  isLeftOver(id: string, to: string): boolean {
+    const [server, toServer] = [this.serverOf(id), this.serverOf(to)];
+    if (server && toServer && server !== toServer) return false;
+    const held = this.cached
+      .prepare("SELECT 1 FROM settings WHERE key NOT LIKE 'chat-server:%' AND instr(value, ?) > 0 LIMIT 1")
+      .get(id);
+    return !held;
+  }
+
   /** On another server than last time, that server's last private chat opens (or a new one). The one left behind stays. */
   startOnServer(server: string, before: string): boolean {
     const noted = this.getSetting(SERVER_SETTING_KEY);
@@ -664,6 +674,7 @@ export class ChatLog {
       this.cached
         .prepare("DELETE FROM settings WHERE key = ? AND value = ?")
         .run(DEFAULT_CONVERSATION_SETTING_KEY, conversationId);
+      this.cached.prepare("DELETE FROM settings WHERE key = ?").run(chatServerKey(conversationId));
       this.cached
         .prepare("DELETE FROM conversation WHERE id = ?")
         .run(conversationId);

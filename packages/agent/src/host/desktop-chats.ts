@@ -52,7 +52,6 @@ import {
   piEntriesForClients,
   piMessageText,
   piEventsForClients,
-  piJournalUserMessage,
   piUserHidden,
   piUserView,
   withSentAfterEntry,
@@ -78,7 +77,7 @@ import type { AgentReportEnvelope } from "@stella/contracts/agent-wake-prompt";
 import { EARLIER_TOOL_RESULT_CHARS } from "@stella/contracts/context-handoff";
 import type { JournalErased } from "@stella/contracts/journal-checkpoint";
 import type { P2pTurnWithdrawn } from "@stella/contracts/p2p";
-import { isWelcomeAssistantMessage, WELCOME_VERSION, welcomeAssistantMessage } from "@stella/contracts/welcome-message";
+import { WELCOME_VERSION, welcomeAssistantMessage } from "@stella/contracts/welcome-message";
 import { parseInstallGuide } from "@stella/contracts/install-source";
 import type { DeviceSigner } from "@stella/node-shared/home/device";
 import {
@@ -162,6 +161,7 @@ import { readForgottenChats, writeForgottenChats } from "@stella/node-shared/sto
 import { plainRecord, readJsonFile, stringList, writeJsonFile } from "../storage/json-file.ts";
 import { PLAN_READINGS_FILE } from "@stella/contracts/plan-usage";
 import { planReadings } from "./plan-readings.ts";
+import { copiedMessage, type AccountCopy, type CopiedMessage } from "../storage/account-copy.ts";
 import { sweepForgottenChats, type ForgottenChats, type UnsentReason } from "../storage/forget-chats.ts";
 import { storeCopies } from "../storage/format-guard.ts";
 import { ERASE_ROUND_MS, quotesHeld, startErase, type EraseCommand, type EraseProcess } from "../storage/erase-process.ts";
@@ -255,7 +255,6 @@ const AGENT_REPORT_REQUEST_PREFIX = "agent-report:";
 const PROMPT_SCAN_PAGE = 200;
 const IMPORT_BATCH_ROWS = 200;
 const IMPORT_BATCH_BYTES = 3 * 1024 * 1024;
-const IMPORT_RECORD_MAX_BYTES = 1024 * 1024;
 const ENGINE_OK_TTL_MS = 10_000;
 const MAX_IDLE_RESIDENT_CHATS = 8;
 
@@ -357,8 +356,10 @@ export type DesktopChatsOptions = {
   account?(): string | null;
   /** What the app database still holds of this chat that the account doesn't have. */
   waitsForAccount?(conversationId: string): "outbox" | "dead" | undefined;
-  /** Rows the app database already sent for a chat stay readable in its file until this. */
-  eraseSentRows?(): void;
+  /** Nothing opens this local chat any more, and `to`, where it was copied, isn't on another server. */
+  isCopyLeftOver?(conversationId: string, to: string): boolean;
+  /** What the app database and the local journals still hold of removed chats, sent rows included, stays readable until this. */
+  eraseRows?(conversationIds: readonly string[]): void;
   /** An erase took messages out of this chat. `cleaning`: this computer's copy is being cleaned for it now. */
   erased?(conversationId: string, erased: JournalErased, cleaning: boolean): void;
   /** The sessions saved under this key hold what was erased: none is sent or picked up again. */
@@ -534,7 +535,7 @@ const LocaleDoc = defineDoc<{ locale?: string }>({
   checkpointWhen: boundedReplay,
 });
 
-const AccountCopyDoc = defineDoc<{ to?: string; ends: number[] }>({
+const AccountCopyDoc = defineDoc<AccountCopy>({
   kind: "stella.account-copy",
   version: 1,
   scope: "conversation",
@@ -629,11 +630,12 @@ export function desktopChats(options: DesktopChatsOptions) {
       await withoutChats(threadsFile, plainRecord, (index) => Object.fromEntries(Object.entries(index).filter(([, id]) => !gone.has(id))));
       await withoutChats(ownersFile, plainRecord, (index) => Object.fromEntries(Object.entries(index).filter(([id]) => !gone.has(id))));
     },
-    eraseSentRows: () => options.eraseSentRows?.(),
+    isCopyLeftOver: (conversationId, to) => options.isCopyLeftOver?.(conversationId, to) === true,
+    eraseRows: (conversationIds) => options.eraseRows?.(conversationIds),
     report: options.report,
   }).catch((error: unknown) => {
     options.report(error);
-    return { gone: [], left: [], unsent: {} };
+    return { gone: [], left: [], unsent: {}, copies: [] };
   });
   let active: Promise<Set<string>> | undefined;
   let activeNow: ReadonlySet<string> = new Set();
@@ -3336,32 +3338,14 @@ export function desktopChats(options: DesktopChatsOptions) {
   };
 
   const historyRecords = async (source: { harness: Chat["harness"]; root: Chat["root"] }) => {
-    const records: Array<{ role: "user" | "assistant"; payloadJson: string }> = [];
+    const records: CopiedMessage[] = [];
     await source.harness.commit(async (tx) => {
       let cursor: Parameters<typeof tx.scanEntries>[2];
       do {
         const page = await tx.scanEntries({ conversationId: source.root.id, order: "ascending" }, HISTORY_PAGE, cursor);
         for (const entry of page.items) {
-          const message = entry.model?.[0];
-          if (!message || (entry.data as { localOnly?: unknown } | undefined)?.localOnly === true) continue;
-          if (isWelcomeAssistantMessage(message)) continue;
-          if (entry.kind === "pi.user" && message.role === "user") {
-            const journaled = piJournalUserMessage(message as PiUserMessage);
-            if (journaled.hidden) continue;
-            let payloadJson = JSON.stringify(journaled.message);
-            if (payloadJson.length > IMPORT_RECORD_MAX_BYTES) {
-              const text = piUserView(message as PiUserMessage).text;
-              if (!text.trim()) continue;
-              payloadJson = JSON.stringify({ role: "user", content: text, timestamp: message.timestamp });
-            }
-            records.push({ role: "user", payloadJson });
-          } else if (entry.kind === "pi.assistant" && message.role === "assistant") {
-            const content = message.content.filter((part) => part.type === "text" && part.text.trim());
-            if (content.length === 0) continue;
-            const payloadJson = JSON.stringify(messageForSyncedHistory({ ...message, content }));
-            if (payloadJson.length > IMPORT_RECORD_MAX_BYTES) continue;
-            records.push({ role: "assistant", payloadJson });
-          }
+          const { message } = copiedMessage(entry);
+          if (message) records.push(message);
         }
         cursor = page.next;
       } while (cursor !== undefined);
@@ -3369,9 +3353,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     return records;
   };
 
-  type HistoryRecord = { role: "user" | "assistant"; payloadJson: string };
-
-  const batchEnds = (records: readonly HistoryRecord[], from: number): number[] => {
+  const batchEnds = (records: readonly CopiedMessage[], from: number): number[] => {
     const ends: number[] = [];
     let start = from;
     let bytes = 0;
@@ -3391,7 +3373,7 @@ export function desktopChats(options: DesktopChatsOptions) {
   const appendHistory = async (
     journal: DesktopJournal,
     appendIdPrefix: string,
-    records: readonly HistoryRecord[],
+    records: readonly CopiedMessage[],
     ends = batchEnds(records, 0),
   ) => {
     for (const [index, end] of ends.entries()) {

@@ -4,10 +4,10 @@ import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { AssistantEntry, ROOT_CONVERSATION_ID, ToolResultEntry, UserEntry } from "@earendil-works/pi-durable";
 import { PI_BRAIN_ELSEWHERE_CODE } from "@stella/contracts/turn-plane/pi-brain";
-import { readForgottenChats, writeForgottenChats } from "@stella/node-shared/storage/forget-chats";
+import { readForgottenChats, readForgottenCopies, writeForgottenChats, writeForgottenCopies } from "@stella/node-shared/storage/forget-chats";
 import type { AgentLogState } from "../stella/agent-log-sync.ts";
 import { mirrorTurnsOf, type JournalSyncState } from "../stella/journal-sync.ts";
-import { materialize, type Revision } from "./agent-thread-scrub.ts";
+import { accountCopyOf, latestStates } from "./account-copy.ts";
 import { takeWriterLock } from "./writer-lock.ts";
 
 /** For all of them together: every chat waits for this. */
@@ -31,7 +31,7 @@ const filesOf = async (directory: string, name: string): Promise<string[]> => {
 
 /** Why the account doesn't have all of a chat: these are never sent by themselves, the others are once it is signed in. */
 const STUCK = ["lost", "relayFailed", "dead", "helper"] as const;
-export type UnsentReason = (typeof STUCK)[number] | "queued" | "beginning" | "held" | "behind" | "outbox";
+export type UnsentReason = (typeof STUCK)[number] | "queued" | "beginning" | "held" | "behind" | "outbox" | "copy";
 const isStuck = (reason: UnsentReason | undefined) => (STUCK as readonly (string | undefined)[]).includes(reason);
 
 /** What of a chat's file its account never got: what `journalMirror` and `agentLogSync` still have to send. */
@@ -39,20 +39,6 @@ const holdsUnsent = (file: string): UnsentReason | undefined => {
   if (!existsSync(file)) return undefined;
   const db = new Database(file, { readonly: true, create: false });
   try {
-    const statesOf = <T>(kind: string) =>
-      db
-        .query<{ id: number; owner: number }, [string, string]>(
-          "SELECT id, owner_id AS owner FROM documents WHERE kind IN (?, ?) AND scope_kind = 'conversation' AND retired_at IS NULL",
-        )
-        .all(kind, JSON.stringify(kind))
-        .map(({ id, owner }) => ({
-          owner,
-          state: (materialize(
-            db
-              .query<Revision, [number]>("SELECT document_id, seq, kind, version, content FROM document_revisions WHERE document_id = ? ORDER BY seq")
-              .all(id),
-          ) ?? {}) as T,
-        }));
     const goesOn = (conversationId: number, after: number) =>
       db
         .query(
@@ -62,11 +48,11 @@ const holdsUnsent = (file: string): UnsentReason | undefined => {
              AND json_extract(record, '$.data.localOnly') IS NOT 1 LIMIT 1`,
         )
         .get(conversationId, after) !== null;
-    const root = statesOf<JournalSyncState>("stella.journal-sync").find(({ owner }) => owner === ROOT_CONVERSATION_ID)?.state ?? {};
+    const root = latestStates<JournalSyncState>(db, "stella.journal-sync").find(({ owner }) => owner === ROOT_CONVERSATION_ID)?.state ?? {};
     const turns = mirrorTurnsOf(root);
     if (turns.some((turn) => turn.s === "lost" && !IN_ACCOUNT.has(turn.reason))) return "lost";
     if (root.relayFailed?.length) return "relayFailed";
-    if (statesOf<AgentLogState>("stella.agent-log").some(({ owner, state }) => !state.released && goesOn(owner, state.mirrored ?? 0))) return "helper";
+    if (latestStates<AgentLogState>(db, "stella.agent-log").some(({ owner, state }) => !state.released && goesOn(owner, state.mirrored ?? 0))) return "helper";
     if (
       db
         .query("SELECT 1 FROM submissions WHERE status = 'queued' AND conversation_id = ? AND json_extract(record, '$.type') = 'input' LIMIT 1")
@@ -81,8 +67,11 @@ const holdsUnsent = (file: string): UnsentReason | undefined => {
   }
 };
 
-/** `left`: couldn't be removed, and is tried again at the next start. `unsent`: stays, because the account doesn't have all of it. */
-export type ForgottenChats = { gone: string[]; left: string[]; unsent: Record<string, UnsentReason> };
+/**
+ * `left`: couldn't be removed, and is tried again at the next start. `unsent`: stays, because the account doesn't have all
+ * of it ("copy": a local chat that was copied there). `copies`: local chats that went with the account's chat they are in.
+ */
+export type ForgottenChats = { gone: string[]; left: string[]; unsent: Record<string, UnsentReason>; copies: string[] };
 
 /** Removes the chats `forgetChatsOf` noted. Runs before anything here opens a chat. */
 export async function sweepForgottenChats(options: {
@@ -92,44 +81,92 @@ export async function sweepForgottenChats(options: {
   waiting(conversationId: string): "outbox" | "dead" | undefined;
   /** Takes the removed chats out of the lists kept beside the files. */
   dropped(conversationIds: readonly string[]): Promise<void>;
-  /** What the app database sent for them leaves its file too. */
-  eraseSentRows(): void;
+  /** Nothing opens this local chat any more, and `to`, where it was copied, is on the same server. */
+  isCopyLeftOver(conversationId: string, to: string): boolean;
+  /** What the app database and the journals of local chats hold of them goes too, out of the files as well. */
+  eraseRows(conversationIds: readonly string[]): void;
   report(error: unknown): void;
 }): Promise<ForgottenChats> {
-  const result: ForgottenChats = { gone: [], left: [], unsent: {} };
+  const result: ForgottenChats = { gone: [], left: [], unsent: {}, copies: [] };
   const directory = path.join(options.dataDir, "agent");
   const ids = await readForgottenChats(options.dataDir);
-  if (ids.length === 0) return result;
+  if (ids.length === 0 && (await readForgottenCopies(options.dataDir)).length === 0) return result;
   const lockedUntil = performance.now() + LOCK_WAIT_MS;
-  for (const id of ids) {
+  /** False: `allowed` said no once nothing else could write in it, and it stays. */
+  const removeFiles = async (id: string, allowed: () => boolean): Promise<boolean> => {
+    const name = options.fileName(id);
+    const file = path.join(directory, name);
+    const unlock = await takeWriterLock(file, Math.max(0, lockedUntil - performance.now()));
     try {
-      const name = options.fileName(id);
-      const file = path.join(directory, name);
-      const unlock = await takeWriterLock(file, Math.max(0, lockedUntil - performance.now()));
+      if (!allowed()) return false;
+      for (const target of await filesOf(directory, name)) await rm(target, { recursive: true, force: true });
+    } finally {
+      unlock();
+    }
+    for (const suffix of ["", "-lock"]) await rm(`${file}.writer${suffix}`, { force: true });
+    return true;
+  };
+  /**
+   * What someone wrote before signing in, copied to a chat that just went: this computer's own copy goes with it. The
+   * account's chat stays noted until these are gone too, so a removal cut short comes back to them.
+   */
+  const removeCopies = async (): Promise<void> => {
+    const noted = await readForgottenCopies(options.dataDir);
+    // Without its file it was proven before that went, and only what lies beside it is left.
+    const going = new Map<string, string | undefined>(noted.filter((id) => !existsSync(path.join(directory, options.fileName(id)))).map((id) => [id, undefined]));
+    for (const name of result.gone.length > 0 ? await readdir(directory) : []) {
+      if (!name.startsWith("local_") || !name.endsWith(".sqlite")) continue;
+      const id = name.slice(0, -".sqlite".length);
       try {
-        const inApp = options.waiting(id);
-        const inFile = holdsUnsent(file);
-        const unsent = isStuck(inFile) ? inFile : (inApp ?? inFile);
-        if (unsent) {
-          result.unsent[id] = unsent;
+        const copy = accountCopyOf(path.join(directory, name));
+        if (!copy || !result.gone.includes(copy.to) || !options.isCopyLeftOver(id, copy.to)) continue;
+        if (copy.whole) going.set(id, copy.to);
+        else result.unsent[id] = "copy";
+      } catch (error) {
+        options.report(error);
+      }
+    }
+    if (going.size > 0 || noted.length > 0) await writeForgottenCopies(options.dataDir, [...going.keys()]);
+    for (const [id, to] of going) {
+      try {
+        if (!(await removeFiles(id, () => to === undefined || accountCopyOf(path.join(directory, options.fileName(id)))?.whole === true))) {
+          going.delete(id);
+          await writeForgottenCopies(options.dataDir, [...going.keys()]);
+          result.unsent[id] = "copy";
           continue;
         }
-        for (const target of await filesOf(directory, name)) await rm(target, { recursive: true, force: true });
-      } finally {
-        unlock();
+        result.copies.push(id);
+      } catch (error) {
+        options.report(error);
+        if (to && result.gone.includes(to)) {
+          result.gone.splice(result.gone.indexOf(to), 1);
+          result.left.push(to);
+        }
       }
-      for (const suffix of ["", "-lock"]) await rm(`${file}.writer${suffix}`, { force: true });
-      result.gone.push(id);
+    }
+  };
+  for (const id of ids) {
+    try {
+      const removed = await removeFiles(id, () => {
+        const inApp = options.waiting(id);
+        const inFile = holdsUnsent(path.join(directory, options.fileName(id)));
+        const unsent = isStuck(inFile) ? inFile : (inApp ?? inFile);
+        if (unsent) result.unsent[id] = unsent;
+        return !unsent;
+      });
+      if (removed) result.gone.push(id);
     } catch (error) {
       options.report(error);
       result.left.push(id);
     }
   }
   try {
-    await options.dropped(result.gone);
-    if (result.gone.length > 0) {
+    await removeCopies();
+    await options.dropped([...result.gone, ...result.copies]);
+    if (result.gone.length + result.copies.length > 0) {
       try {
-        options.eraseSentRows();
+        options.eraseRows([...result.gone, ...result.copies]);
+        await writeForgottenCopies(options.dataDir, (await readForgottenCopies(options.dataDir)).filter((id) => !result.copies.includes(id)));
       } catch (error) {
         // Their text is still in there: they stay noted, and the next start tries again.
         options.report(error);
@@ -142,6 +179,6 @@ export async function sweepForgottenChats(options: {
   } catch (error) {
     options.report(error);
   }
-  console.info("[pi-chat] removed chats of a signed-out account", { gone: result.gone.length, left: result.left.length, unsent: Object.values(result.unsent) });
+  console.info("[pi-chat] removed chats of a signed-out account", { gone: result.gone.length, copies: result.copies.length, left: result.left.length, unsent: Object.values(result.unsent) });
   return result;
 }

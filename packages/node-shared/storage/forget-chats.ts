@@ -7,6 +7,9 @@ import path from "node:path";
  */
 export const forgetChatsFile = (dataDir: string) => path.join(dataDir, "agent", "forget-chats.json");
 
+/** The local chats that go with them, because the account has all of what they hold. Noted once that is proven, before their files go. */
+const forgetCopiesFile = (dataDir: string) => path.join(dataDir, "agent", "forget-copies.json");
+
 const isLocal = (conversationId: string) => conversationId.startsWith("local_");
 
 const readJson = async (file: string): Promise<unknown> => {
@@ -17,13 +20,18 @@ const readJson = async (file: string): Promise<unknown> => {
   }
 };
 
-export const readForgottenChats = async (dataDir: string): Promise<string[]> => {
-  const ids = await readJson(forgetChatsFile(dataDir));
-  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && id !== "" && !isLocal(id)) : [];
+const readIds = async (file: string): Promise<string[]> => {
+  const ids = await readJson(file);
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && id !== "") : [];
 };
 
-export const writeForgottenChats = async (dataDir: string, ids: readonly string[]): Promise<void> => {
-  const file = forgetChatsFile(dataDir);
+export const readForgottenChats = async (dataDir: string): Promise<string[]> => (await readIds(forgetChatsFile(dataDir))).filter((id) => !isLocal(id));
+export const readForgottenCopies = async (dataDir: string): Promise<string[]> => (await readIds(forgetCopiesFile(dataDir))).filter(isLocal);
+
+export const writeForgottenChats = async (dataDir: string, ids: readonly string[]): Promise<void> => await writeIds(forgetChatsFile(dataDir), ids);
+export const writeForgottenCopies = async (dataDir: string, ids: readonly string[]): Promise<void> => await writeIds(forgetCopiesFile(dataDir), ids);
+
+const writeIds = async (file: string, ids: readonly string[]): Promise<void> => {
   if (ids.length === 0) return await rm(file, { force: true });
   await mkdir(path.dirname(file), { recursive: true });
   const staging = `${file}.${process.pid}.tmp`;

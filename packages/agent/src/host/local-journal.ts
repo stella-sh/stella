@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync, truncateSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, truncateSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { JournalHubHead } from "@stella/contracts/conversation-channel";
@@ -42,6 +42,7 @@ const publicRecord = ({ appendId: _a, localTurnId: _l, leaseToken: _t, ...record
 
 export function localJournals(options: { dir: string; deviceId: string; report(error: unknown): void }) {
   const books = new Map<string, Book>();
+  const fileOf = (conversationId: string) => join(options.dir, `${encodeURIComponent(conversationId)}.jsonl`);
   const listeners = new Set<(change: LocalJournalChange) => void>();
   const emit = (change: LocalJournalChange) => {
     for (const listener of listeners) {
@@ -70,7 +71,7 @@ export function localJournals(options: { dir: string; deviceId: string; report(e
     const known = books.get(conversationId);
     if (known) return known;
     mkdirSync(options.dir, { recursive: true, mode: 0o700 });
-    const file = join(options.dir, `${encodeURIComponent(conversationId)}.jsonl`);
+    const file = fileOf(conversationId);
     const opened: Book = {
       file,
       epoch: 0,
@@ -347,6 +348,10 @@ export function localJournals(options: { dir: string; deviceId: string; report(e
       const active = book(conversationId).activeTurnsByTurnId.get(turnId);
       if (active && !active.turn.ended) return { ...active.turn, localTurnId: active.localTurnId };
       return null;
+    },
+    remove(conversationId: string): void {
+      books.delete(conversationId);
+      rmSync(fileOf(conversationId), { force: true });
     },
     subscribe(listener: (change: LocalJournalChange) => void) {
       listeners.add(listener);

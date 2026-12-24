@@ -410,6 +410,16 @@ export class SessionStore {
     });
   }
 
+  /** Each holds what was sent, for as long as it could be sent again. */
+  deleteCloudJournalReceipts(conversationId: string): void {
+    this.cached
+      .prepare(
+        `DELETE FROM cloud_journal_admission_receipts
+          WHERE CASE WHEN json_valid(substr(id, instr(id, '['))) THEN json_extract(substr(id, instr(id, '[')), '$[1]') END = ?`,
+      )
+      .run(conversationId);
+  }
+
   listCloudJournalOutbox(limit = 256): CloudJournalOutboxRecord[] {
     return this.journalOutbox.list(limit);
   }

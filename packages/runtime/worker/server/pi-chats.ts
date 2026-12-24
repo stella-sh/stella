@@ -1003,7 +1003,17 @@ export const piChatsFor = (
           .get(conversationId) as { dead: number | null };
         return dead === null ? undefined : dead ? "dead" : "outbox";
       },
-      eraseSentRows: () => wipeDeletedRows(session.storage.db),
+      isCopyLeftOver: (conversationId, to) => session.storage.chatStore.chat.isLeftOver(conversationId, to),
+      eraseRows: (conversationIds) => {
+        const { chatStore } = session.storage;
+        for (const id of conversationIds) {
+          chatStore.deleteCloudJournalReceipts(id);
+          if (!id.startsWith("local_")) continue;
+          chatStore.chat.deleteConversation(id);
+          localJournalsFor(session, hostBus).remove(id);
+        }
+        wipeDeletedRows(session.storage.db);
+      },
       journal: (conversationId) =>
         conversationId.startsWith("local_")
           ? localJournalsFor(session, hostBus).journal(conversationId)
