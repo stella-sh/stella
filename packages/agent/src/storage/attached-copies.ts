@@ -133,7 +133,8 @@ export const copiesOfChat = async (dataDir: string, conversationId: string, chat
   // Whatever else is in its folder is its own too, but nothing says what it was made from.
   for (const name of await readdir(path.join(attachedCopiesDir(dataDir), own)).catch(() => [] as string[])) if (!isNotACopy(name)) add(`${own}/${name}`);
   const leaving: LeavingCopy[] = [];
-  for (const { sent, ...copy } of found) leaving.push({ ...copy, ...((await hasNoSmaller(dataDir, copy.copies, sent)) ? { has: true as const } : {}) });
+  // One that can't be read just now can't be compared, and that is no reason to give up the others.
+  for (const { sent, ...copy } of found) leaving.push({ ...copy, ...((await hasNoSmaller(dataDir, copy.copies, sent).catch(() => false)) ? { has: true as const } : {}) });
   return leaving;
 };
 
@@ -239,6 +240,18 @@ const nothingIsLost = async (dataDir: string, { copies, from, has }: LeavingCopy
     return true;
   } catch {
     return false;
+  }
+};
+
+/** Why one of them can't be read just now, like one that another program has open and shares with nobody. */
+const unreadable = async (dataDir: string, copies: readonly string[]): Promise<unknown> => {
+  try {
+    for (const copy of copies) {
+      const file = await fileOf(dataDir, copy);
+      if (file) await (await open(file, "r")).close();
+    }
+  } catch (error) {
+    return error;
   }
 };
 
@@ -376,7 +389,10 @@ export const clearCopies = async (
       const all = await limited(withUnnotedCopies(dataDir, entry, used.from));
       const leaving = all ?? entry;
       const odd = await Promise.all(leaving.copies.map(async (copy) => (await isThere(dataDir, copy)) && !(await fileOf(dataDir, copy).catch(() => undefined))));
-      if (!all || odd.includes(true) || leaving.copies.some((copy) => used.copies.has(copy)) || !(await limited(nothingIsLost(dataDir, leaving)))) {
+      const isKept = !all || odd.includes(true) || leaving.copies.some((copy) => used.copies.has(copy));
+      const locked = isKept ? undefined : await unreadable(dataDir, leaving.copies);
+      failed ??= locked;
+      if (isKept || locked || !(await limited(nothingIsLost(dataDir, leaving)))) {
         if ((await Promise.all(leaving.copies.map((copy) => isThere(dataDir, copy)))).includes(true)) stays.push(leaving);
         continue;
       }
