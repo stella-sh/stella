@@ -3,8 +3,10 @@ import { serveAgentMemoryRequest } from "./build-session/agent-memory.js";
 import { publishCloudFiles } from "./publish-cloud-files.js";
 import { JsonPieces, markTakesJsonPieces } from "@stella/provider-http/json-pieces.ts";
 import { Buffer } from "node:buffer";
-import { cloudHarnessSettings } from "./cloud-harness-settings.js";
+import { cloudHarnessSettings, type RequestSizes } from "./cloud-harness-settings.js";
 import { cloudPiModels } from "./pi-models.js";
+import { PLAN_CATALOG, normalizeBillingPlan } from "@stella/contracts/billing-plans";
+import { isUncappedAccount } from "@stella/contracts/uncapped-accounts";
 import { retryAfterDeploy } from "./agent-failure-diagnostic.js";
 import { defaultAgentExecution } from "./cloud-spawn-model.js";
 import { supportsClaudeFastMode } from "@stella/contracts/claude-usage-limit";
@@ -587,6 +589,17 @@ type Outgoing = {
 
 const UPLOAD_CHARS = 64 * 1024;
 
+const REQUEST_SIZE_PREFIX = "piRequestBytes:";
+
+/** Each agent's last request size, kept across restarts for admission. */
+const requestSizes = (storage: DurableObjectStorage): RequestSizes => ({
+  get: async (id) => await storage.get<number>(REQUEST_SIZE_PREFIX + String(id)),
+  put: (id, size) => void storage.put(REQUEST_SIZE_PREFIX + String(id), size).catch(() => undefined),
+});
+
+/** Of the model calls a plan may have open at once, the ones agents leave to the user's own chat and the app. */
+const PLACES_LEFT_FREE = 16;
+
 /** The text as UTF-8, a piece at a time: encoding it whole would be one more copy of a large request. */
 const utf8 = (pieces: string[] | AsyncIterable<string>): ReadableStream<Uint8Array> => {
   const encoder = new TextEncoder();
@@ -1020,6 +1033,18 @@ export class PiConversationRuntime {
       "This agent has no admitted run to carry its model request.",
       signal,
     );
+  }
+
+  /** How many of Stella's own model calls this agent's account may have open; undefined on the user's own plan or key. */
+  #gatewayPlaces(id: ConversationId): number | undefined {
+    for (const runs of this.#runs.values()) {
+      const active = runs.at(-1);
+      if (active?.run.agentConversationId !== id) continue;
+      const { execution, audience, ownerId } = active.authority;
+      if (execution.engine !== "stella" || isUncappedAccount(this.#options.env, ownerId)) return undefined;
+      return PLAN_CATALOG[normalizeBillingPlan(audience)].limits.modelRequestsAtOnce - PLACES_LEFT_FREE;
+    }
+    return undefined;
   }
 
   async #openGuard(run: AgentRun, authority: PiAuthority, turnId: string): Promise<PiAgentGuard | undefined> {
@@ -2838,11 +2863,15 @@ export class PiConversationRuntime {
       const { harness, turnLimits, refreshTools, startAgent, messageAgent, stopAgent, agentStanding, markCatchUp, recheckWaiting, threadHistory } = await openStellaHarness(
         {
           storage,
-          settings: cloudHarnessSettings(this.#options.log),
+          settings: cloudHarnessSettings({
+            log: this.#options.log,
+            sizes: requestSizes(this.#options.storage),
+            gatewayPlaces: (id) => this.#gatewayPlaces(id),
+          }),
           models: cloudPiModels(this.#models, () => {
             const authority = this.#binding?.authority ?? this.#state?.authority;
             if (authority) this.#prewarmSandbox(authority);
-          }),
+          }, { isAgent: (sessionId) => sessionId !== undefined && this.#runs.has(sessionId), log: this.#options.log }),
           ...(this.#options.simulateSafeguardBlocks ? { simulateSafeguardBlocks: true } : {}),
           ...(handoffAt !== undefined ? { handoffAtTokens: handoffAt } : {}),
           ...(this.#options.erasedSummary ? { erasedSummary: this.#options.erasedSummary } : {}),

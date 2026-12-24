@@ -1,11 +1,78 @@
-import type { AssistantMessage, Models } from "@earendil-works/pi-ai";
+import {
+  createAssistantMessageEventStream,
+  type AssistantMessage,
+  type AssistantMessageEvent,
+  type AssistantMessageEventStream,
+  type Models,
+} from "@earendil-works/pi-ai";
 import { CLAUDE_CODE_PROVIDER_ID } from "@stella/agent/engine/claude-code";
+import { restoreTranscript } from "@stella/agent/provider/request-route";
 import { isDurableObjectResetFailure } from "./agent-failure-diagnostic.js";
 
 const PREWARM_SANDBOX_TOOLS = new Set(["spawn_agent", "code"]);
 
-export const cloudPiModels = (models: Models, prewarm: () => void): Models => {
-  // Pi retries only the failed generation or compaction at its durable checkpoint.
+type StreamArgs = Parameters<Models["streamSimple"]>;
+
+/** The gateway's words for an account that has as many model calls going as it may have. */
+const NO_PLACE = /too many model requests in flight|sending model requests too quickly/i;
+const PLACE_WAIT_MS = 30 * 60_000;
+
+/**
+ * An agent the gateway has no place for waits and asks again. Pi's own three attempts are over in seconds, and with many
+ * agents at work in several conversations a place can take minutes: the agent would fail for having company.
+ */
+const askingAgain = (
+  ask: () => AssistantMessageEventStream,
+  options: StreamArgs[2],
+  log: (event: string, fields: Record<string, unknown>) => void,
+): AssistantMessageEventStream => {
+  const out = createAssistantMessageEventStream();
+  const signal = options?.signal;
+  const from = Date.now();
+  let started = false;
+  void (async () => {
+    for (let asked = 1; ; asked++) {
+      let refused: Extract<AssistantMessageEvent, { type: "error" }> | undefined;
+      for await (const event of ask()) {
+        if (event.type === "start") {
+          if (started) continue;
+          started = true;
+        }
+        if (
+          event.type === "error" &&
+          event.error.content.length === 0 &&
+          NO_PLACE.test(event.error.errorMessage ?? "") &&
+          Date.now() - from < PLACE_WAIT_MS &&
+          !signal?.aborted
+        ) {
+          refused = event;
+          break;
+        }
+        out.push(event);
+      }
+      if (!refused) return;
+      if (asked === 1 || asked % 20 === 0) log("pi_waits_for_gateway_place", { asked, waitedMs: Date.now() - from });
+      try {
+        await scheduler.wait(Math.min(20_000, 2_000 * asked) * (0.5 + Math.random()), { signal: signal ?? undefined });
+        await restoreTranscript(options);
+      } catch (error) {
+        out.push(
+          signal?.aborted
+            ? { type: "error", reason: "aborted", error: { ...refused.error, stopReason: "aborted" } }
+            : { ...refused, error: { ...refused.error, errorMessage: error instanceof Error ? error.message : String(error) } },
+        );
+        return;
+      }
+    }
+  })().finally(() => out.end());
+  return out;
+};
+
+export const cloudPiModels = (
+  models: Models,
+  prewarm: () => void,
+  waits: { isAgent: (sessionId: string | undefined) => boolean; log: (event: string, fields: Record<string, unknown>) => void },
+): Models => {  // Pi retries only the failed generation or compaction at its durable checkpoint.
   // Claude Code can execute tools inside a provider request, unlike the model gateway.
   const gatewayResult = (message: AssistantMessage): AssistantMessage => {
     if (
@@ -25,7 +92,9 @@ export const cloudPiModels = (models: Models, prewarm: () => void): Models => {
       }
       if (key === "streamSimple") {
         return (...args: Parameters<typeof target.streamSimple>) => {
-          const inner = target.streamSimple(...args);
+          const inner = waits.isAgent(args[2]?.sessionId)
+            ? askingAgain(() => target.streamSimple(...args), args[2], waits.log)
+            : target.streamSimple(...args);
           const result = inner.result.bind(inner);
           inner.result = async () => gatewayResult(await result());
           const origIter = inner[Symbol.asyncIterator].bind(inner);

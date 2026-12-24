@@ -723,12 +723,23 @@ index 5ceb3824cdcdf6cc6f86ac1d2080894eb3317780..c41815c01dc2c1a3896d0aede239a034
      const message = { role: "user", content, timestamp: now };
 diff --git a/dist/harness/request-release.js b/dist/harness/request-release.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..e8bd6de0857f642b81f83d0bee066eb3ba60febd
+index 0000000000000000000000000000000000000000..46ddd26d65b1cf6ed4bc11e7f5d0b9851dc86b1e
 --- /dev/null
 +++ b/dist/harness/request-release.js
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,51 @@
 +/** The request body fields that carry the transcript, across the providers' formats. */
 +const TRANSCRIPT_FIELDS = ["input", "messages", "contents", "instructions", "system", "tools"];
++/** Characters of text in a JSON value, near enough to its serialized size to budget memory by. */
++function textSize(value) {
++    if (typeof value === "string")
++        return value.length;
++    if (value === null || typeof value !== "object")
++        return 8;
++    let size = 2;
++    for (const key in value)
++        size += key.length + 4 + textSize(value[key]);
++    return size;
++}
 +const forget = (body) => {
 +    if (body === null || typeof body !== "object")
 +        return;
@@ -737,21 +748,22 @@ index 0000000000000000000000000000000000000000..e8bd6de0857f642b81f83d0bee066eb3
 +            body[field] = undefined;
 +};
 +/**
-+ * Drop the transcript once uploaded without releasing admission. The provider may keep streaming for minutes; the
-+ * request must occupy its place until then even though its transcript need not stay in memory. The host's
++ * Drop the transcript once uploaded, and give back the room it was admitted to (`HarnessSettings.acquireContext`). The
++ * provider may keep streaming for minutes: the request keeps its place until then, without its transcript. The host's
 + * transport calls `onRequestSent` when the body has left; without that, a successful response does it. `messages` is
 + * emptied in place, since every layer below shares the array. Without a hold, nothing is dropped.
 + */
 +export function releaseOnceSent(runtime, model, messages, options) {
 +    let payload;
-+    const sent = (body) => {
++    const sent = (body, bytes = 0) => {
 +        if (!runtime.transcript.held() || payload === undefined)
 +            return;
++        const size = Math.max(textSize(payload), bytes);
 +        messages.length = 0;
 +        forget(payload);
 +        forget(body);
 +        payload = undefined;
-+        runtime.transcript.drop();
++        runtime.transcript.drop(size);
 +    };
 +    return {
 +        ...options,
@@ -768,7 +780,7 @@ index 0000000000000000000000000000000000000000..e8bd6de0857f642b81f83d0bee066eb3
 +//# sourceMappingURL=request-release.js.map
 \ No newline at end of file
 diff --git a/dist/harness/scheduler.js b/dist/harness/scheduler.js
-index 4abd6434f53ee031c9a7ffb92727ed7d35e2d9c0..8d1e1edc2c5d9baf56d9d59c8f9b7f731fa41148 100644
+index 4abd6434f53ee031c9a7ffb92727ed7d35e2d9c0..7ff2eef2f453372cc93713e25d560f4fa20f4380 100644
 --- a/dist/harness/scheduler.js
 +++ b/dist/harness/scheduler.js
 @@ -6,7 +6,7 @@ import { errorMessage, ReadOnlySession } from "../errors.js";
@@ -866,28 +878,34 @@ index 4abd6434f53ee031c9a7ffb92727ed7d35e2d9c0..8d1e1edc2c5d9baf56d9d59c8f9b7f73
                          return { plan: END };
                      const current = found;
                      return { current, plan: plan(current) };
-@@ -2603,7 +2626,28 @@ export class TaskScheduler {
+@@ -2603,7 +2626,34 @@ export class TaskScheduler {
          };
          const settings = this.#settings;
          const models = this.#models;
-+        let release;
++        let admitted;
 +        const transcript = {
-+            held: () => release !== undefined,
++            held: () => admitted !== undefined,
++            // Also after `drop`: reading the transcript again takes room for it again.
 +            hold: async () => {
-+                if (release !== undefined)
-+                    return;
-+                release = await settings().acquireContext?.(invocation.conversationId, invocation.controller.signal);
-+                if (release !== undefined)
-+                    invocation.controller.signal.throwIfAborted();
++                const signal = invocation.controller.signal;
++                if (admitted === undefined)
++                    admitted = await settings().acquireContext?.(invocation.conversationId, signal);
++                else
++                    await admitted.build(signal);
++                if (admitted !== undefined)
++                    signal.throwIfAborted();
 +            },
-+            drop: () => this.#dropContext(invocation.conversationId),
-+            release: () => {
-+                if (release === undefined)
-+                    return;
-+                const end = release;
-+                release = undefined;
++            drop: (size) => {
 +                this.#dropContext(invocation.conversationId);
-+                end();
++                admitted?.sent(size);
++            },
++            release: () => {
++                if (admitted === undefined)
++                    return;
++                const { release } = admitted;
++                admitted = undefined;
++                this.#dropContext(invocation.conversationId);
++                release();
 +            },
 +        };
          const runtime = {
@@ -895,7 +913,7 @@ index 4abd6434f53ee031c9a7ffb92727ed7d35e2d9c0..8d1e1edc2c5d9baf56d9d59c8f9b7f73
              taskId: invocation.taskId,
              conversationId: invocation.conversationId,
              signal: invocation.controller.signal,
-@@ -2733,7 +2777,7 @@ export class TaskScheduler {
+@@ -2733,7 +2783,7 @@ export class TaskScheduler {
                  return this.#read(invocation, async () => {
                      // An entry of the conversation's kept context range is committed and visible: no Storage read.
                      const kept = this.#contexts.get(invocation.conversationId);
@@ -904,7 +922,7 @@ index 4abd6434f53ee031c9a7ffb92727ed7d35e2d9c0..8d1e1edc2c5d9baf56d9d59c8f9b7f73
                          (await this.#session.readOnLine((storage) => storage.entry(invocation.conversationId, id, context)))
                              ?.entry;
                      return token === undefined || entry?.kind === token.kind ? entry : undefined;
-@@ -2745,16 +2789,26 @@ export class TaskScheduler {
+@@ -2745,16 +2795,26 @@ export class TaskScheduler {
                  const { view } = read;
                  // Checked again here, synchronously up to the install below: a commit published since the read returned
                  // was not seen by `#advanceContexts`, so a range that missed it must not be advanced.
@@ -932,7 +950,7 @@ index 4abd6434f53ee031c9a7ffb92727ed7d35e2d9c0..8d1e1edc2c5d9baf56d9d59c8f9b7f73
                      // A read of another, idle conversation starts or continues its retention period.
                      if (!this.#inactive(conversationId)) {
                          this.#contexts.set(conversationId, { range, idleSince: undefined });
-@@ -2838,7 +2892,9 @@ export class TaskScheduler {
+@@ -2838,7 +2898,9 @@ export class TaskScheduler {
                  const found = this.#liveRecord(invocation.taskId);
                  if (found === undefined)
                      throw new Error(`Task ${invocation.taskId} is terminal`);
@@ -1184,7 +1202,7 @@ index 3aef96f719170347789ea7669b5792c84c24eaa5..27d5632a7d8c06d30ac9d34d69675440
      return harnessError("invalid_arguments", message);
  }
 diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
-index 7bc6eb0cdfd10c612936495450a20a2c37b91c18..783083be33dec7a0f6be5fc99540cd01305bda02 100644
+index 7bc6eb0cdfd10c612936495450a20a2c37b91c18..28bad95ff25c8e5f596a70432e21563b9e882051 100644
 --- a/dist/harness/types.d.ts
 +++ b/dist/harness/types.d.ts
 @@ -1,7 +1,7 @@
@@ -1213,7 +1231,7 @@ index 7bc6eb0cdfd10c612936495450a20a2c37b91c18..783083be33dec7a0f6be5fc99540cd01
  /**
   * Operations available to one tool invocation. A plain object, so a wrapper can spread it. Every operation rejects after
   * the invocation ends.
-@@ -731,6 +737,15 @@ export type HarnessSettings = {
+@@ -731,6 +737,22 @@ export type HarnessSettings = {
       * always keep it; `0` drops it once the conversation is inactive.
       */
      readonly contextRetentionMs?: number;
@@ -1224,12 +1242,19 @@ index 7bc6eb0cdfd10c612936495450a20a2c37b91c18..783083be33dec7a0f6be5fc99540cd01
 +     * empty `data` and its former length as `releasedLength`. `beforeRequest` must replace such blocks.
 +     */
 +    readonly releasableImages?: (messages: readonly Message[]) => Iterable<ImageContent> | undefined;
-+    /** Admit context-heavy phases before loading their transcripts, outside the session line. */
-+    readonly acquireContext?: (conversationId: ConversationId, signal: AbortSignal) => Promise<(() => void) | undefined>;
++    /**
++     * Admit context-heavy phases before loading their transcripts, outside the session line. `sent` gives back the room
++     * the transcript took, with the request's size, and `build` takes it again; `release` ends the phase.
++     */
++    readonly acquireContext?: (conversationId: ConversationId, signal: AbortSignal) => Promise<{
++        build(signal: AbortSignal): Promise<void>;
++        sent(size: number): void;
++        release(): void;
++    } | undefined>;
      /**
       * How long a loaded document that no watch observes stays in memory after its last read or write;
       * the next access loads it from Storage. Observed documents always stay. Default ten minutes; `0` drops one right
-@@ -772,6 +787,9 @@ export type Settings = {
+@@ -772,6 +794,9 @@ export type Settings = {
      readonly steeringMode: QueueMode;
      readonly followUpMode: QueueMode;
      readonly contextRetentionMs: number;

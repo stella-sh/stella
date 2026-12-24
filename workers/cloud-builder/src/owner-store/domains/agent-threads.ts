@@ -139,6 +139,7 @@ import { array, boolean, literal, number, object, optional, string, type Parser 
 import { RpcError } from "../errors.js";
 import { log } from "../../build-session/shared/keys.js";
 import { executionUnavailableMessage, snapshotAllowsExecution } from "../../owner-gate/support.js";
+import { isUncappedAccount } from "@stella/contracts/uncapped-accounts";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import {
   DispatchError,
@@ -1036,6 +1037,11 @@ const readCloudDeviceThread = (
   return thread;
 };
 
+const enforceStartRate = (ctx: OwnerContext, message: string): void => {
+  if (isUncappedAccount(ctx.env, ctx.ownerId)) return;
+  enforceOwnerRateLimit(ctx.db, ctx.now, "agentThreads.spawn", { count: 30, windowMs: 10 * 60_000 }, message);
+};
+
 const spawnOnDeviceForCloud = async (ctx: OwnerContext, raw: unknown): Promise<AgentThreadControl> => {
   const args = object({
     ownerGeneration: generation,
@@ -1071,13 +1077,7 @@ const spawnOnDeviceForCloud = async (ctx: OwnerContext, raw: unknown): Promise<A
   const replay = replayAttempt(ctx.db, args.clientMsgId, fingerprint, args.ownerGeneration);
   if (replay) return replay;
   await assertGeneration(ctx, args.ownerGeneration);
-  enforceOwnerRateLimit(
-    ctx.db,
-    ctx.now,
-    "agentThreads.spawn",
-    { count: 30, windowMs: 10 * 60_000 },
-    "Too many agents started at once. Wait a moment and try again.",
-  );
+  enforceStartRate(ctx, "Too many agents started at once. Wait a moment and try again.");
   const destination = await assertDeviceDestination(ctx, args.targetDeviceId, undefined, { refuseOffline: true });
   const raced = replayAttempt(ctx.db, args.clientMsgId, fingerprint, args.ownerGeneration);
   if (raced) return raced;
@@ -1442,13 +1442,7 @@ const spawnFromDesktop = async (ctx: OwnerContext, args: SpawnArgs): Promise<Age
   const replay = replayAttempt(ctx.db, args.clientMsgId, fingerprint, args.ownerGeneration);
   if (replay) return replay;
   await assertGeneration(ctx, args.ownerGeneration);
-  enforceOwnerRateLimit(
-    ctx.db,
-    ctx.now,
-    "agentThreads.spawn",
-    { count: 30, windowMs: 10 * 60_000 },
-    "Too many cloud agents started at once. Wait a moment and try again.",
-  );
+  enforceStartRate(ctx, "Too many cloud agents started at once. Wait a moment and try again.");
   const destination = args.targetDeviceId?.trim()
     ? await assertDeviceDestination(ctx, args.targetDeviceId.trim(), args.originDeviceId, { refuseOffline: true })
     : null;
