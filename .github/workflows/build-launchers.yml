@@ -305,6 +305,7 @@ jobs:
           - { name: during-checkout, args: "-During checkout" }
           - { name: during-update, args: "-During update" }
           - { name: missing-release, args: "-Missing" }
+          - { name: own-server, args: "-OwnServer" }
           # The last public launcher that put nothing in the Start menu: its installs get it with the update.
           - { name: from-370, args: "-Old 370" }
     steps:

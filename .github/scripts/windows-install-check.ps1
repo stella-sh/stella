@@ -7,6 +7,8 @@
 #   -During   (instead) uninstalls in the middle of something: "checkout", while Stella still makes the install's
 #             checkout, or "update", while it prepares an update from the older release -OldRelease
 #   -Missing  (instead) uninstalls nothing: the active release is gone and there is no network
+#   -OwnServer (instead) the person chose their own server, which this version of Stella can't use: nothing starts, and
+#             nobody is asked anything, until they choose
 param(
     [Parameter(Mandatory)][string]$Exe,
     [Parameter(Mandatory)][int]$Version,
@@ -14,6 +16,7 @@ param(
     [string]$Old = '',
     [ValidateSet('', 'checkout', 'update')][string]$During = '',
     [switch]$Missing,
+    [switch]$OwnServer,
     [string]$OldRelease = '2499636e9c2acfa78fcf16c32f7a941f13f091a5',
     [Parameter(Mandatory)][string]$Out
 )
@@ -53,6 +56,27 @@ public static class Win {
     public static void ClickAt(int x, int y) {
         SetCursorPos(x, y); System.Threading.Thread.Sleep(200);
         mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+    }
+    // A point of the launcher's window, in its own 380 wide layout.
+    public static void ClickIn(IntPtr w, int x, int y) {
+        Box b; Spot p = new Spot(); SetProcessDPIAware(); GetClientRect(w, out b); ClientToScreen(w, ref p);
+        ClickAt(p.X + x * b.Right / 380, p.Y + y * b.Right / 380);
+    }
+    struct Spot { public int X, Y; }
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr w, out Box box);
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr w, ref Spot spot);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out int pid);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr w, int what, out int value, int size);
+    // The windows of these programs that a person sees: on the screen, not hidden by Windows, and larger than a tooltip.
+    public static string[] Shown(int[] pids) {
+        var all = new System.Collections.Generic.List<string>(); IntPtr w = IntPtr.Zero;
+        while ((w = FindWindowEx(IntPtr.Zero, w, null, null)) != IntPtr.Zero) {
+            int pid, hidden; Box b; GetWindowThreadProcessId(w, out pid); GetWindowRect(w, out b);
+            if (Array.IndexOf(pids, pid) < 0 || !IsWindowVisible(w) || b.Right - b.Left < 200 || b.Bottom - b.Top < 200) continue;
+            if (DwmGetWindowAttribute(w, 14, out hidden, 4) == 0 && hidden != 0) continue;
+            var c = new StringBuilder(64); GetClassName(w, c, 64); all.Add(c + " " + (b.Right - b.Left) + "x" + (b.Bottom - b.Top));
+        }
+        return all.ToArray();
     }
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr w);
     // Console windows that flash up while Stella installs, runs and is uninstalled; the ones already there don't count.
@@ -121,6 +145,35 @@ function Open-Stella([string]$what, [switch]$Old) {
     if (-not (WaitUntil { Since $from 'supervisor: ready' } 1200)) { Screenshot 'not-ready'; throw "Stella didn't get ready from $what" }
     if (-not $Old) { Start-Sleep 20 }
     return $from
+}
+function Its-Programs { @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$root\*" }) }
+# Quit in Stella itself, and Stella opened again a few seconds later.
+function Quit-Reopen([string]$what) {
+    $from = (LogLines).Count
+    try { $null = Invoke-WebRequest -Method Post "http://127.0.0.1:$($env:STELLA_RUNE_CTL_PORT)/quit" -TimeoutSec 8 } catch { }
+    $began = Get-Date
+    Check 'a quit in Stella ends it' ((WaitUntil { (Launchers).Count -eq 0 } 60) -and (Since $from 'stella-engine is exiting with 0'))
+    Note "      quitting took $([int]((Get-Date) - $began).TotalSeconds) s"
+    Start-Sleep 3
+    $null = Open-Stella $what
+    $shown = [Win]::Shown(@(@(Launchers; Its-Programs) | ForEach-Object ProcessId))
+    Check "opened again, Stella runs once, with one window ($($shown -join ', '))" ((Launchers).Count -eq 1 -and $shown.Count -eq 1)
+    Screenshot 'opened-again'
+}
+# Every outgoing connection the installed launcher and what it started have made since then, from Windows' own record,
+# but for the launcher's look for an update, which is answered here.
+function Asked([datetime]$since) {
+    Start-Sleep 3
+    $its = @{}
+    foreach ($e in Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4688, 5156; StartTime = $since } -ErrorAction SilentlyContinue | Sort-Object RecordId) {
+        $p = $e.Properties
+        if ($e.Id -eq 4688) {
+            $started = [long]$p[4].Value
+            if ($p[5].Value -eq $installed -or $its[[long]$p[7].Value]) { $its[$started] = Split-Path -Leaf $p[5].Value } else { $its.Remove($started) }
+        } elseif ($its[[long]$p[0].Value] -and $p[2].Value -eq '%%14593' -and "$($p[5].Value):$($p[6].Value)" -ne '127.0.0.1:47113') {
+            "$($its[[long]$p[0].Value]) to $($p[5].Value):$($p[6].Value)"
+        }
+    }
 }
 # Opens a stella:// link. With nothing there to open it, Windows asks for an app and never comes back, so that ends the check.
 function Open-Link([string]$link) {
@@ -255,6 +308,43 @@ function Missing-Release {
     Check "Stella starts its last good version ($($now.active))" ($now.active -eq $good -and -not (Since $from 'Stella was uninstalled here'))
     $null = Close-Stella
 }
+function Own-Server {
+    Note "== The person chose their own server, which this version of Stella can't use"
+    # What connecting to one leaves (self-host-service.ts): the server's folder and server.json. Nothing answers there.
+    New-Item -ItemType Directory -Force "$env:APPDATA\Stella\servers\made-up-server" | Out-Null
+    Set-Content "$root\server.json" (@{ origin = 'http://127.0.0.1:47114'; serverId = 'made-up-server'; name = 'Made-up server' } | ConvertTo-Json)
+    $file = (Get-FileHash "$root\server.json").Hash
+    wevtutil sl Security /ms:268435456
+    foreach ($what in '{0CCE922B-69AE-11D9-BED3-505054503030}', '{0CCE9226-69AE-11D9-BED3-505054503030}') { auditpol /set "/subcategory:$what" /success:enable | Out-Null } # program starts, connections
+    function Start-Stopped([string]$picture) {
+        $script:from = (LogLines).Count
+        $script:began = Get-Date
+        Start-Process $installed
+        $null = WaitUntil { Since $from 'nothing is started|supervisor: spawned' } 120
+        Start-Sleep 10
+        Screenshot $picture
+        $shown = [Win]::Shown(@(@(Launchers; Its-Programs) | ForEach-Object ProcessId))
+        $stopped = (Since $from 'nothing is started') -and -not (Since $from 'supervisor: spawned') -and (Its-Programs).Count -eq 0
+        Check "the launcher says that Stella didn't start, and starts nothing ($($shown -join ', '))" ($stopped -and $shown.Count -eq 1 -and $shown[0] -like 'StellaLauncherWindow*')
+        $asked = @(Asked $began | Sort-Object -Unique)
+        Check "nobody is asked anything before the person chooses ($($asked -join ', '))" ($asked.Count -eq 0)
+        if (-not $stopped) { throw 'Stella started without the server the person chose' }
+    }
+    Start-Stopped 'own-server'
+    [Win]::ClickIn((LauncherWindow), 109, 334)
+    Check 'Close ends everything' ((WaitUntil { (Launchers).Count -eq 0 } 20) -and (Since $from 'launcher: exit 0') -and (Its-Programs).Count -eq 0 -and -not (Test-Path "$root\server-default-chosen.json"))
+
+    Start-Stopped 'own-server-again'
+    [Win]::ClickIn((LauncherWindow), 271, 334)
+    Check "Use Stella's cloud starts Stella" ((WaitUntil { Since $from 'supervisor: ready' } 300) -and (Since $from "the person chose Stella's cloud"))
+    Start-Sleep 10
+    Screenshot 'own-server-cloud'
+    Check 'Windows recorded the connections Stella makes then, so there were none before' (@(Asked $began).Count -gt 0)
+    $null = Close-Stella
+    $from = Open-Stella $installed
+    Check 'the choice is remembered, and server.json stays as it was' (-not (Since $from 'nothing is started') -and (Get-FileHash "$root\server.json").Hash -eq $file)
+    $null = Close-Stella
+}
 function Run-Check {
     # A console window as a program without one gets it, so that seeing none below means there was none.
     Start-Sleep 1
@@ -291,6 +381,12 @@ function Run-Check {
         Check 'the install has its checkout' (WaitUntil { (Test-Path "$app\.git\HEAD") -and -not (Get-Process git -ErrorAction SilentlyContinue) } 900)
         $null = Close-Stella
         Missing-Release
+        return
+    }
+    if ($OwnServer) {
+        $null = Open-Stella $download
+        $null = Close-Stella
+        Own-Server
         return
     }
     if ($During) {
@@ -330,6 +426,9 @@ function Run-Check {
         }
         $from = Open-Stella $download
         Check 'Stella installs and starts again with that message still open' (-not $p.HasExited)
+        $linked = (LogLines).Count
+        Open-Link 'stella://app?id=disk-space-analyzer'
+        Check 'a link reaches that Stella' (WaitUntil { Since $linked 'a stella:// link goes to Stella' } 30)
         $null = Answer 2 'busy-uninstalled' -Covered # by the window of the Stella that just started
         Check 'the uninstall ends with it' ($p.WaitForExit(20000) -and $p.ExitCode -eq 0)
         Start-Sleep 10
@@ -391,6 +490,13 @@ function Run-Check {
     Open-Link 'stella://app?id=disk-space-analyzer'
     Check 'a link starts Stella when it is closed' (WaitUntil { (Since $from 'supervisor: ready') } 300)
     $null = Close-Stella
+
+    Note '== Stella is quit and opened again'
+    $env:STELLA_RUNE_CTL_PORT = '17811' # what Stella takes the quit on
+    $null = Open-Stella $lnk
+    Quit-Reopen $lnk
+    $null = Close-Stella
+    Remove-Item env:STELLA_RUNE_CTL_PORT
 
     Note '== The person deletes the shortcut, then Stella updates itself'
     Remove-Item $lnk
@@ -463,8 +569,12 @@ function Run-Check {
     $null = Close-Stella
     $p = Start-Uninstall
     $null = WaitUntil { [Win]::FindWindow('#32770', 'Stella') -ne [IntPtr]::Zero } 60
-    $null = Open-Stella $installed
-    Check 'Stella starts while the question is still open' (-not $p.HasExited)
+    Copy-Item $Next $download
+    $null = Open-Stella $download
+    Check 'a downloaded Stella starts while the question is still open' (-not $p.HasExited)
+    $from = (LogLines).Count
+    Open-Link 'stella://app?id=disk-space-analyzer'
+    Check 'a link reaches it, and the question stays' ((WaitUntil { Since $from 'a stella:// link goes to Stella' } 30) -and -not $p.HasExited)
     $null = Answer 7 'question-left-open'
 
     $from = (LogLines).Count
