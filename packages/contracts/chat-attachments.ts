@@ -50,7 +50,7 @@ export const portableFileName = (name: string, fallback = "attachment"): string 
     return shown.length <= PORTABLE_NAME_MAX_CHARS && new TextEncoder().encode(shown).length <= PORTABLE_NAME_MAX_BYTES;
   };
   while (stem.length > 1 && !fits()) stem.pop();
-  return stem.join("").trimEnd() + extension;
+  return (stem.join("") + extension).replace(/[. ]+$/, "");
 };
 
 export const chatAttachmentDrivePath = (args: {
