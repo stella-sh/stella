@@ -181,6 +181,8 @@ object App : Engine.Callbacks {
       "userAgent" to userAgent,
       "args" to ArrayList<String>(),
       "env" to stellaEnv,
+      // Password fields show dots here (NativeFields): JS that hides them itself on older binaries leaves it to them.
+      "secureDots" to true,
     )
     script = launch.script
     val runtime = JSRuntime(appContext)

@@ -11,6 +11,7 @@ import android.text.Editable
 import android.text.InputType
 import android.text.StaticLayout
 import android.text.TextWatcher
+import android.text.method.PasswordTransformationMethod
 import android.util.TypedValue
 import android.view.ActionMode
 import android.view.Gravity
@@ -502,7 +503,7 @@ object NativeFields {
       }
     }
     et.highlightColor = (tint and 0x00ffffff) or 0x55000000
-    et.hint = m.optString("placeholder", "").ifEmpty { null }
+    et.hint = if (m.isNull("placeholder")) null else m.optString("placeholder").ifEmpty { null }
     et.setHintTextColor(color(m.opt("placeholderColor")) ?: ((fg and 0x00ffffff) or 0x80000000.toInt()))
     val readOnly = m.optBoolean("readOnly", false)
     val spellcheck = if (m.has("spellcheck") && !m.isNull("spellcheck")) m.optBoolean("spellcheck", true) else true
@@ -519,7 +520,10 @@ object NativeFields {
       et.gravity = Gravity.TOP or Gravity.START
       et.imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION
     } else {
-      et.isSingleLine = true
+      // `isSingleLine = true` puts the platform's plain single-line transformation in place of the
+      // password dots, and setting either again restarts the keyboard: each only when it's missing.
+      if (!secure || !et.isSingleLine) et.isSingleLine = true
+      if (secure && et.transformationMethod !is PasswordTransformationMethod) et.transformationMethod = PasswordTransformationMethod.getInstance()
       et.gravity = Gravity.CENTER_VERTICAL or Gravity.START
       et.imeOptions = if (m.optBoolean("submit", false)) EditorInfo.IME_ACTION_GO else EditorInfo.IME_ACTION_DONE
     }
