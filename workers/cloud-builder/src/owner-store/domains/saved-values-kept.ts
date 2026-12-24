@@ -258,6 +258,38 @@ export const keepCopies = (ctx: OwnerContext, founder: SavedValuesMember): numbe
   return copies;
 };
 
+/**
+ * A login was deleted: its kept copies go at once from every kept list the signer was on, checked
+ * against the keys it had there. Any other kept copy stays for its end date, and so does one newer
+ * than the deletion.
+ */
+export const eraseKeptCopiesOf = (
+  ctx: OwnerContext,
+  deletion: { id: string; updatedAt: number; by: string; sig: string | undefined; hsig: string | undefined },
+): number => {
+  let erased = 0;
+  for (const list of keptLists(ctx)) {
+    const { members } = fold(keptEntries(ctx.db, list));
+    if (!deletionValid({ ...deletion, roster: asRoster(members) })) continue;
+    let bytes = 0;
+    for (const deviceId of members.keys()) {
+      const copy = ctx.db.one<{ size: number }>(
+        "SELECT LENGTH(seal) AS size FROM saved_value_kept_copies WHERE device_id = ? AND list = ? AND id = ? AND updated_at <= ?",
+        deviceId,
+        list,
+        deletion.id,
+        deletion.updatedAt,
+      );
+      if (!copy) continue;
+      ctx.db.run("DELETE FROM saved_value_kept_copies WHERE device_id = ? AND list = ? AND id = ?", deviceId, list, deletion.id);
+      bytes += copy.size + 256;
+      erased += 1;
+    }
+    if (bytes > 0) ctx.db.run("UPDATE saved_value_kept_lists SET bytes = MAX(0, bytes - ?) WHERE list = ?", bytes, list);
+  }
+  return erased;
+};
+
 type Candidate = { list: number; deviceId: string; updatedAt: number; updatedBy: string };
 
 /** After the list or a device's card changed: each device on it that has kept copies gets its own back. */

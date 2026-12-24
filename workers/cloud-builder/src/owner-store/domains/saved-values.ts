@@ -41,6 +41,7 @@ import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
 import {
   SAVED_VALUES_KEPT_JOB,
   SAVED_VALUES_KEPT_MIGRATION,
+  eraseKeptCopiesOf,
   expireKept,
   keepCopies,
   purgeKept,
@@ -585,21 +586,27 @@ const putRecord = (
   }
   const deleteSig = args.deleted ? args.deleteSig ?? null : null;
   const deleteHsig = args.deleted ? args.deleteHsig ?? null : null;
-  ctx.db.run(
-    `INSERT INTO saved_value_records (id, updated_at, updated_by, deleted, recipients, sealed, delete_sig, delete_hsig)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, updated_by = excluded.updated_by,
-       deleted = excluded.deleted, recipients = excluded.recipients, sealed = excluded.sealed,
-       delete_sig = excluded.delete_sig, delete_hsig = excluded.delete_hsig`,
-    args.id,
-    args.updatedAt,
-    args.updatedBy,
-    args.deleted ? 1 : 0,
-    JSON.stringify(recipients),
-    sealed ? JSON.stringify(sealed) : null,
-    deleteSig,
-    deleteHsig,
-  );
+  // A deletion and the kept copies it erases go together, or not at all.
+  atomically(ctx, () => {
+    ctx.db.run(
+      `INSERT INTO saved_value_records (id, updated_at, updated_by, deleted, recipients, sealed, delete_sig, delete_hsig)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, updated_by = excluded.updated_by,
+         deleted = excluded.deleted, recipients = excluded.recipients, sealed = excluded.sealed,
+         delete_sig = excluded.delete_sig, delete_hsig = excluded.delete_hsig`,
+      args.id,
+      args.updatedAt,
+      args.updatedBy,
+      args.deleted ? 1 : 0,
+      JSON.stringify(recipients),
+      sealed ? JSON.stringify(sealed) : null,
+      deleteSig,
+      deleteHsig,
+    );
+    if (args.deleted) {
+      eraseKeptCopiesOf(ctx, { id: args.id, updatedAt: args.updatedAt, by: args.updatedBy, sig: args.deleteSig, hsig: args.deleteHsig });
+    }
+  });
   if (!current && ctx.db.memory) {
     const cached = ctx.db.memory.get(RECORD_COUNT_CACHE_KEY);
     if (typeof cached === "number") ctx.db.memory.set(RECORD_COUNT_CACHE_KEY, cached + 1);
@@ -711,8 +718,14 @@ const rosterAppend = (ctx: OwnerContext, raw: unknown): { seq: number } => {
   }
   const before =
     entry.op === "add" ? readListedKeys(ctx.db)?.get(entry.device.deviceId) : undefined;
-  writeEntry(ctx, entry);
-  afterEntry(ctx, entry, before);
+  atomically(ctx, () => {
+    // A first list where there is none, yet copies are kept: "Delete data" ran on a server that
+    // didn't know them. They were meant to go with the rest. A list that is replaced goes through
+    // rosterReset and keeps them.
+    if (entry.op === "found") purgeKept(ctx);
+    writeEntry(ctx, entry);
+    afterEntry(ctx, entry, before);
+  });
   if (entry.op === "add") giveBack(ctx);
   return { seq: entry.seq };
 };
