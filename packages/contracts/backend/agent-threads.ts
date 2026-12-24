@@ -308,6 +308,11 @@ export type AgentThreadCalls = {
     args: { ownerGeneration: string; moveId: string; threadId: string };
     result: AgentMoveSettlement;
   };
+  /** An agent on this computer switched itself to another model: its later runs are asked for on it. */
+  "agentThreads.noteModel": {
+    args: { ownerGeneration: string; threadId: string; deviceId: string; model: string; was: string };
+    result: { noted: boolean };
+  };
   "agentThreads.move": {
     args: {
       ownerGeneration: string;

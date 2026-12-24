@@ -103,6 +103,7 @@ import {
   switchedAgentBrief,
   switchedByStarterNote,
   asksForSwitch,
+  bringsModel,
   switchToTool,
   untilOnline,
   whileDeviceOffline,
@@ -516,6 +517,8 @@ export type PlacedAgentRun = {
   prompt: string;
   inputId?: string;
   runsOn?: RunsOn;
+  /** The model Stella's cloud named for this run, as it named it. */
+  cloudModel?: string;
   signal?: AbortSignal;
   scheduled?: true;
   /** It still owed its starter an answer where it ran before (Stella's cloud's ledger). */
@@ -625,6 +628,8 @@ export type AgentDirectoryHost = {
     context: Context,
   ): Promise<AgentMoveResult>;
   settleMove?(args: { key: string; threadId: string }, context: Context): Promise<AgentMoveSettlement>;
+  /** Tells Stella's cloud the model an agent here switched itself to; true once the cloud has it. */
+  noteModel?(args: { threadId: string; model: string; was: string }): Promise<boolean>;
   history?(
     args: { threadId: string; query: Record<string, unknown> },
     context: Context,
@@ -1500,7 +1505,7 @@ export function stellaAgents(host: StellaAgentsHost) {
           }
           const ownSwitch =
             settled?.status === "done" && settled.type === "input" ? await takeSwitch(runtime, agentConversationId, context) : undefined;
-          if (ownSwitch && "text" in ownSwitch && settled?.status === "done" && settled.type === "input") {
+          if (ownSwitch && settled?.status === "done" && settled.type === "input") {
             const answered = settled.answer;
             for (const note of (await runtime.snapshot(StellaAgentDoc, agentConversationId, context))?.notes ?? []) {
               await deliverNote(runtime.conversationId, note, context, (id) => runtime.conversation(id, context)).catch(() => false);
@@ -1945,12 +1950,49 @@ export function stellaAgents(host: StellaAgentsHost) {
   const switchFailedText = (error: unknown): string =>
     `[switch_to: your model switch did not happen: ${error instanceof Error ? error.message : String(error)} You still run on the model you had, with everything as you left it; carry on with your work.]`;
 
+  const setCloudModel = async (store: Pick<SwitchStore, "commit">, agentConversationId: ConversationId, model: string, context: Context, from?: string) => {
+    await store.commit(async (tx) => {
+      const role = await tx.doc(StellaAgentDoc, agentConversationId);
+      if (from !== undefined && role.cloudModel !== from) return undefined;
+      if (from !== undefined || role.cloudModel !== undefined) delete role.ownModel;
+      role.cloudModel = model;
+      return undefined;
+    }, context);
+  };
+
+  const noteOwnModel = (agentConversationId: ConversationId, threadId: string | undefined, model: string | undefined, was: string | undefined): void => {
+    const note = host.directory?.noteModel;
+    const harness = boundHarness;
+    if (!note || !harness || !threadId || !model || !was || model === was) return;
+    void note({ threadId, model, was })
+      .then(async (noted) => {
+        if (noted) await setCloudModel(harness, agentConversationId, model, BACKGROUND_CONTEXT, was);
+      })
+      .catch((error: unknown) => console.warn("[stella-agents] Stella's cloud did not take an agent's own model switch", { threadId, error }));
+  };
+
+  /** What an agent here runs on, when the model the cloud names for its next run is the one it named before. */
+  const keptModel = async (
+    harness: Harness,
+    args: { agentKey: string; threadId?: string; cloudModel: string; prompt: string },
+    context: Context,
+  ): Promise<RunsOn | undefined> => {
+    if (bringsModel(args.prompt)) return undefined;
+    const state = await harness.snapshot(StellaAgentsDoc, (await harness.root(context)).id, context);
+    const record = state?.agents[state.calls[`${PLACED_CALL_PREFIX}${args.agentKey}`]?.threadId ?? args.threadId ?? ""];
+    if (!record || record.remote || record.away || record.moved || record.conversationId < 0) return undefined;
+    const own = record.conversationId as ConversationId;
+    const named = (await harness.snapshot(StellaAgentDoc, own, context))?.cloudModel;
+    if (named !== undefined && named !== args.cloudModel) return undefined;
+    const agent = await harness.snapshot(AgentDoc, own, context);
+    return agent?.model ? { model: agent.model, ...(agent.thinkingLevel ? { thinkingLevel: agent.thinkingLevel } : {}) } : undefined;
+  };
+
   const takeSwitch = async (
     store: SwitchStore,
     agentConversationId: ConversationId,
     context: Context,
-    placed?: { threadId: string },
-  ): Promise<{ text: string } | { moved: string } | undefined> => {
+  ): Promise<{ text: string } | undefined> => {
     const role = await store.snapshot(StellaAgentDoc, agentConversationId, context);
     const pending = role?.switching;
     if (!pending) return undefined;
@@ -1959,33 +2001,16 @@ export function stellaAgents(host: StellaAgentsHost) {
       return undefined;
     }, context);
     if (role.done) return undefined;
-    if (placed && execution?.moveAgent) {
-      const agent = await store.snapshot(AgentDoc, agentConversationId, context);
-      try {
-        const done = await execution.moveAgent(
-          {
-            threadId: placed.threadId,
-            agentConversationId,
-            deviceId: "",
-            name: "",
-            brief: pending.brief,
-            key: pending.key,
-            pick: pending.label,
-            inPlace: true,
-            ...(agent?.cwd ? { cwd: agent.cwd } : {}),
-          },
-          context,
-        );
-        return "error" in done ? { text: switchFailedText(done.error) } : { moved: done.where };
-      } catch (error) {
-        return { text: switchFailedText(error) };
-      }
-    }
     try {
       await switchModel(store, agentConversationId, pending.runsOn, context);
+      await store.commit(async (tx) => {
+        (await tx.doc(StellaAgentDoc, agentConversationId)).ownModel = true;
+        return undefined;
+      }, context);
     } catch (error) {
       return { text: switchFailedText(error) };
     }
+    noteOwnModel(agentConversationId, role.threadId, agentMoveModel(pending.runsOn.model, pending.runsOn.thinkingLevel), role.cloudModel);
     return { text: switchedAgentBrief(pending.label, pending.brief) };
   };
 
@@ -4270,10 +4295,19 @@ export function stellaAgents(host: StellaAgentsHost) {
       : undefined;
     const switchAsked = asksForSwitch(args.prompt);
     let switchLater = false;
-    if (chosen) {
+    const kept = args.cloudModel ? await keptModel(harness, { ...args, cloudModel: args.cloudModel }, context) : undefined;
+    const cloudModelTaken = async () => {
+      if (args.cloudModel) await setCloudModel(harness, agent.id, args.cloudModel, context);
+    };
+    if (kept) {
+      const role = await harness.snapshot(StellaAgentDoc, agent.id, context);
+      if (!role?.cloudModel) await cloudModelTaken();
+      if (role?.ownModel) noteOwnModel(agent.id, args.threadId, agentMoveModel(kept.model, kept.thinkingLevel), args.cloudModel);
+    } else if (chosen) {
       try {
         await switchModel(harness, agent.id, chosen, context, switchAsked);
         switchLater = !switchAsked && !runsOnAlready(await harness.snapshot(AgentDoc, agent.id, context), chosen);
+        if (!switchLater) await cloudModelTaken();
       } catch (error) {
         return { threadId, status: "error", error: `It couldn't switch to its new model here: ${error instanceof Error ? error.message : String(error)}` };
       }
@@ -4498,7 +4532,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         return { threadId, status: "error", error: settled.status === "unanswered" ? unansweredText(settled) : "The agent did not answer." };
       }
       if (switchLater && chosen && (await switchesOf(harness, agent.id, context)) === switchesAtSubmit) {
-        await switchModel(harness, agent.id, chosen, context, false).catch((error: unknown) =>
+        await switchModel(harness, agent.id, chosen, context, false).then(cloudModelTaken).catch((error: unknown) =>
           console.warn("[stella-agents] a task keeps its model: the new one could not be taken up", { threadId, error }),
         );
         switchLater = false;
@@ -4518,9 +4552,8 @@ export function stellaAgents(host: StellaAgentsHost) {
         requestId = `placed:${args.runKey}:stayed:${retry}`;
         continue;
       }
-      const ownSwitch = await takeSwitch(harness, agent.id, context, args.threadId ? { threadId: args.threadId } : undefined);
+      const ownSwitch = await takeSwitch(harness, agent.id, context);
       if (ownSwitch) await settle();
-      if (ownSwitch && "moved" in ownSwitch) return { threadId, status: "moved", where: ownSwitch.moved };
       if (ownSwitch) {
         content = ownSwitch.text;
         requestId = `placed:${args.runKey}:switched:${retry}`;
@@ -4689,7 +4722,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         details: { move: "model", model: label },
       };
     };
-    if (!elsewhere) return await switchHere();
+    if (!elsewhere || samePlacement(elsewhere, host.rootPlacement)) return await switchHere();
     const moveAgent = execution?.moveAgent;
     const agentTarget = execution?.agentTarget;
     if (!moveAgent || !agentTarget) throw new Error("This chat is stored only on this computer, so you can only run here.");
@@ -5136,6 +5169,7 @@ export function stellaAgents(host: StellaAgentsHost) {
     agentStanding,
     recheckWaiting,
     runPlacedAgent,
+    keptModel,
     steerPlacedAgent,
     markCatchUp,
     settleFinishedWaits,

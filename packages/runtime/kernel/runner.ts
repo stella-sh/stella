@@ -743,6 +743,12 @@ export const createStellaHostRunner = (
           ...args,
           ownerGeneration: await context.cloudOwnerGeneration(),
         }),
+      noteModel: async (args) =>
+        await context.backend.require().call("agentThreads.noteModel", {
+          ...args,
+          deviceId: context.deviceId,
+          ownerGeneration: await context.cloudOwnerGeneration(),
+        }),
     },
     agentLogs: {
       append: async (args) => await context.backend.require().call("agentLogs.append", args),

@@ -23,6 +23,7 @@ import {
   type AgentSubtreeStop,
   type PlacedAgentResult,
   type PlacedAgentRun,
+  type RunsOn,
   type StellaAgentRecord,
   type StellaAgentsHost,
   type ThreadHistoryOptions,
@@ -156,6 +157,7 @@ export type OpenStellaHarness = {
     context: Context,
   ): Promise<void>;
   runPlacedAgent(args: PlacedAgentRun, context: Context): Promise<PlacedAgentResult>;
+  keptModel(args: { agentKey: string; threadId?: string; cloudModel: string; prompt: string }, context: Context): Promise<RunsOn | undefined>;
   steerPlacedAgent(args: { key: string; agentKey: string; message: string }, context: Context): Promise<boolean>;
   settleFinishedWaits(context: Context): Promise<Array<{ threadId: string; attempt: number; parentThreadId?: string }>>;
 };
@@ -292,6 +294,7 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
     recheckWaiting: (threadId, recheckContext, hostedConversationId) =>
       agents.recheckWaiting(harness, threadId, recheckContext, hostedConversationId),
     runPlacedAgent: (args, runContext) => agents.runPlacedAgent(harness, args, runContext),
+    keptModel: (args, keptContext) => agents.keptModel(harness, args, keptContext),
     steerPlacedAgent: (args, steerContext) => agents.steerPlacedAgent(harness, args, steerContext),
     markCatchUp: (threadId, markContext) => agents.markCatchUp(harness, threadId, markContext),
     settleFinishedWaits: (settleContext) => agents.settleFinishedWaits(harness, settleContext),
