@@ -163,6 +163,8 @@ const ALIGN_SCAN_PAGE = 64;
 
 export type JournalStart = {
   contextStartSeq: number;
+  /** Nothing is stored for this conversation. The server says the same to every account until the first message binds it to one. */
+  empty?: true;
   checkpoint?: JournalCheckpoint;
 };
 

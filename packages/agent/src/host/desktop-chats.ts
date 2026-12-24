@@ -241,6 +241,8 @@ const CLAUDE_SIGN_IN_ALERT_AFTER_MS = 8 * 60_000;
 const FOLLOW_MS = 2_000;
 const ACCOUNT_WAIT_MS = 20_000;
 const NOT_OWNER_RECHECK_MS = 24 * 60 * 60_000;
+/** How long a chat nobody knows the account of waits to hear whether it is the one signed in. */
+const OWNER_ANSWER_MS = 5_000;
 const FOLLOW_BACKOFF_MAX_MS = 60_000;
 const GONE_RECHECK_MS = CONVERSATION_GONE_RECHECK_MS;
 const BRAIN_TTL_MS = 5_000;
@@ -710,6 +712,19 @@ export function desktopChats(options: DesktopChatsOptions) {
     const account = options.account?.() ?? null;
     if (!account || conversationId.startsWith("local_")) return false;
     return (await ownerIndex())[conversationId]?.owner === account;
+  };
+  /** Asks the account signed in now whether it has this chat, and notes the answer. Undefined when it didn't say, or nothing is stored there yet. */
+  const askAccount = async (conversationId: string): Promise<boolean | undefined> => {
+    const account = options.account?.() ?? null;
+    const journal = account ? options.journal?.(conversationId) : undefined;
+    if (!journal || journal.soleWriter) return undefined;
+    const inAccount = await journal.start().then(
+      ({ empty }) => (empty ? undefined : true),
+      (error: unknown) => (isConversationGone(error) ? false : undefined),
+    );
+    if (account !== (options.account?.() ?? null)) return undefined;
+    if (inAccount !== undefined) noteAccountAnswer(conversationId, inAccount, account);
+    return inAccount;
   };
   /** Which chats Stella in `from` finds and writes to: its own, and the others of the account signed in now. One kept only on this computer stands alone. */
   const reaches = async (from: string, to: string): Promise<boolean> =>
@@ -1913,11 +1928,18 @@ export function desktopChats(options: DesktopChatsOptions) {
 
   const directoryFor = (conversationId: string): AgentDirectoryHost => {
     const threads = conversationId.startsWith("local_") ? undefined : options.agentThreads;
-    /** The cloud answers for the account signed in now, whoever asks. Another account's chat gets nothing from it. */
-    const cloudNow = async () => ((await otherAccountsChat(conversationId)) ? undefined : threads);
+    /** The cloud answers for the account signed in now, whoever asks. Only a chat known to be that account's gets anything from it. */
+    const cloudNow = async () => {
+      const account = options.account?.() ?? null;
+      if (!threads || !account) return undefined;
+      if (await inAccountNow(conversationId)) return threads;
+      if ((await ownerIndex())[conversationId]?.owner !== undefined) return undefined;
+      const inAccount = await within(askAccount(conversationId), OWNER_ANSWER_MS, "The account did not answer.").catch(() => undefined);
+      return inAccount && options.account?.() === account ? threads : undefined;
+    };
     const cloudOrRefuse = async () => {
       const cloud = await cloudNow();
-      if (!cloud) throw new Error("This chat belongs to another account, so it can reach only its own agents.");
+      if (!cloud) throw new Error("It isn't known right now that this chat belongs to the account signed in, so it can reach only its own agents. Try again later.");
       return cloud;
     };
     const outsideMoveId = (key: string) =>
@@ -4864,16 +4886,7 @@ export function desktopChats(options: DesktopChatsOptions) {
               await new Promise((resolve) => setTimeout(resolve, 500));
             }
           }
-          const account = options.account?.() ?? null;
-          const journal = account && !(await ownerIndex())[conversationId] ? options.journal?.(conversationId) : undefined;
-          if (journal && !journal.soleWriter) {
-            const inAccount = await journal.start().then(
-              () => true,
-              (error: unknown) => (isConversationGone(error) ? false : undefined),
-            );
-            if (inAccount !== undefined) noteAccountAnswer(conversationId, inAccount, account);
-            if (inAccount === false) continue;
-          }
+          if (!(await ownerIndex())[conversationId] && (await askAccount(conversationId)) === false) continue;
         }
         if (await otherAccountsChat(conversationId).catch(() => false)) continue;
         const chat = await open(conversationId).catch((error: unknown) => {

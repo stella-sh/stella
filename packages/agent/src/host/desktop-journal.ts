@@ -380,6 +380,8 @@ export async function journalMirror(args: {
   const accountNow = () => args.account?.() ?? null;
   let gone: { at: number; account: string | null } | undefined;
   let answeredFor: string | null | undefined;
+  /** Something of it is stored there: only then does an answer say whose it is. */
+  let stored = false;
   const goneNow = () =>
     gone !== undefined && gone.account === accountNow() && performance.now() - gone.at < GONE_RECHECK_MS;
   const noteGone = (error: unknown, account: string | null = accountNow()) => {
@@ -658,6 +660,7 @@ export async function journalMirror(args: {
     for (;;) {
       if (stopped) return;
       const page = await journal.read(after);
+      if (after >= 0 || page.records.length > 0) stored = true;
       if (page.erased) await cleanFor(page.erased);
       let messages: JournalMessage[] = [];
       let pendingMsgIds: Array<[string, number]> = [];
@@ -792,7 +795,7 @@ export async function journalMirror(args: {
           noteGone(error, account);
           return;
         }
-        if (account && answeredFor !== account && account === accountNow()) {
+        if (stored && account && answeredFor !== account && account === accountNow()) {
           answeredFor = account;
           gone = undefined;
           args.onAccount?.(true, account);

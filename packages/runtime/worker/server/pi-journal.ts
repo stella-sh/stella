@@ -214,6 +214,7 @@ export const cloudJournalFor = (
       const window = await runner().cloudJournal.history(conversationId);
       return {
         contextStartSeq: window.contextStartSeq,
+        ...(window.contextEndSeq < 0 ? { empty: true as const } : {}),
         ...(window.checkpoint ? { checkpoint: window.checkpoint } : {}),
       };
     },
