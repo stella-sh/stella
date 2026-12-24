@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -10,7 +10,7 @@ import { engine, onEngine, warnOnce } from "./engine";
 import { ProcessSingleton } from "./process-singleton";
 import { attachHostScopeToEmitter, runAsKernel } from "../kernel/host-scope";
 import { noteSharedExeStale } from "../services/shared-exe";
-import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
+import { bunExecutable, launcherRoot } from "@stella/node-shared/shared/bun-executable";
 import { engineNative, enginePid } from "@stella/node-shared/shared/engine-native";
 
 const home = os.homedir();
@@ -299,6 +299,19 @@ class App extends EventEmitter {
 
   forgetLastFrame() {
     engine()?.command({ cmd: "lastFrame.forget" });
+    // The engine names its file after the folder the app runs from, new with every update: it doesn't know the earlier ones.
+    const dir = path.join(launcherRoot(), "last-frame");
+    let names: string[] = [];
+    try {
+      names = readdirSync(dir).filter((name) => name.endsWith(".bin"));
+    } catch {}
+    for (const name of names) {
+      try {
+        rmSync(path.join(dir, name), { force: true });
+      } catch (error) {
+        console.warn("[app] couldn't remove an earlier last frame:", (error as Error).message);
+      }
+    }
   }
 
   getAppMetrics() {
