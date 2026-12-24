@@ -2126,13 +2126,29 @@ export class Journal {
     let used = 0;
     let start = scan.length;
     for (let index = scan.length - 1; index >= 0; index -= 1) {
-      used += scan[index]!.tokens;
-      if (used > budgetTokens) break;
+      const row = scan[index]!;
+      used += row.tokens;
+      if (used > budgetTokens) {
+        // Pictures alone don't keep out the message being answered, or the one before it.
+        const recent = row.role === "user" && scan.slice(index + 1).filter((later) => later.role === "user").length <= 1;
+        if (recent && used - row.tokens + this.tokensWithoutPictures(row.seq) <= budgetTokens) start = index;
+        break;
+      }
       start = index;
     }
     // The provider rejects a toolResult with no preceding call.
     while (start < scan.length && scan[start]!.role !== "user") start += 1;
     return start < scan.length ? scan[start]!.seq : this.meta().next_seq;
+  }
+
+  private tokensWithoutPictures(seq: number): number {
+    const row = this.selectRows(`WHERE seq = ?`, seq)[0];
+    const message = row && (this.rowMessage(row) as { content?: unknown } | null);
+    if (!message) return Number.POSITIVE_INFINITY;
+    const { content } = message;
+    return estimateTokens(
+      Array.isArray(content) ? { ...message, content: content.filter((part) => (part as { type?: unknown } | null)?.type !== "image") } : message,
+    );
   }
 
   importStartSeq(contextStartSeq: number): number {

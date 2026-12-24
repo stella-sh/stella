@@ -12,6 +12,7 @@ import { parseAgentReportId } from "@stella/contracts/backend/agent-reports";
 import { workingToolName } from "@stella/contracts/working-status";
 import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-home";
 import { withOriginalImageRefs } from "@stella/contracts/conversation-image-ref";
+import { withPictureRoom } from "./takeover-pictures.js";
 import { parseHandoffTokens } from "@stella/contracts/context-handoff";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
 import type { Context } from "@earendil-works/chord/context";
@@ -3204,6 +3205,8 @@ export class PiConversationRuntime {
     }
     const state = await harness.snapshot(JournalSyncDoc, root.id, context);
     const start = await journalImportAfter(state, () => this.#options.journalStart());
+    const model = start.seed ? (await root.agent(context)).model : undefined;
+    const window = model ? this.#windowOf(model) : 0;
     let after = start.after;
     let written = 0;
     const ran = new Map<string, boolean>();
@@ -3260,8 +3263,9 @@ export class PiConversationRuntime {
           own = Boolean(await root.commit((tx) => tx.submissionByRequest(root.id, `turn:${record.turnId}`), context));
           ran.set(record.turnId, own);
         }
-        const message = withOriginalImageRefs(record.payload as JournalMessage["message"] | null);
-        if (own || !message || typeof message !== "object" || message.role !== record.role) continue;
+        const stored = withOriginalImageRefs(record.payload as JournalMessage["message"] | null);
+        if (own || !stored || typeof stored !== "object" || stored.role !== record.role) continue;
+        const message = start.seed ? withPictureRoom(stored, window) : stored;
         messages.push({ seq: record.seq, turnId: record.turnId, role: record.role, hidden: record.hidden === true, message });
       }
       const through: number = page.records.at(-1)?.seq ?? after;
