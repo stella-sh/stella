@@ -14,8 +14,18 @@ type Gate = { opened: Promise<void>; open: () => void; retired: boolean; held: n
 /** How long a result written just after its call ends gets to land before the worker is replaced. */
 const RESULT_SETTLE_MS = 1_000;
 
+/** How often a wait for running calls asks whether it may go on. */
+const WAIT_STEP_MS = 500;
+
 /** A gate nobody retires or reopens (an update that lost its way) opens by itself after this long. */
 const GATE_FAILSAFE_MS = 60_000;
+
+/**
+ * How long a call made from inside a code cell counts. A cell that gives up on one doesn't end it, and one that never
+ * settles would hold every update from then on. By now nobody has waited for its answer for a long time (a request to
+ * the runtime gives up after the same 30 min).
+ */
+const NESTED_CALL_COUNTS_MS = 30 * 60_000;
 
 let running = 0;
 let gate: Gate | null = null;
@@ -29,14 +39,23 @@ const ended = () => {
   if (running === 0) for (const wake of [...settled]) wake();
 };
 
-/** Counts a call while it runs, without the gate: a tool called from inside another (a code cell's `tools.x`). */
-export const countToolCall = (): (() => void) => {
+const count = (): (() => void) => {
   running += 1;
   let done = false;
   return () => {
     if (done) return;
     done = true;
     ended();
+  };
+};
+
+/** Counts a call while it runs, without the gate: a tool called from inside another (a code cell's `tools.x`). */
+export const countNestedToolCall = (): (() => void) => {
+  const leave = count();
+  const cancel = forkCancelableTimeout(NESTED_CALL_COUNTS_MS, leave);
+  return () => {
+    cancel();
+    leave();
   };
 };
 
@@ -55,16 +74,17 @@ export const enterToolCall = async (): Promise<(() => void) | null> => {
     held.held -= 1;
     if (held.retired) return null;
   }
-  return countToolCall();
+  return count();
 };
 
 export const toolCallsRunning = (): number => running;
 
 /**
  * Closes the gate and waits up to `ms` for every running call to end. True: none runs and the gate stays closed until
- * `retireToolCalls` or `reopenToolCalls`. False: the gate is open again and the calls go on.
+ * `retireToolCalls` or `reopenToolCalls`. False: the gate is open again and the calls go on. `mayWait` turning false
+ * ends the wait early.
  */
-export const drainToolCalls = async (ms: number): Promise<boolean> => {
+export const drainToolCalls = async (ms: number, mayWait?: () => Promise<boolean>): Promise<boolean> => {
   if (!gate) {
     let open!: () => void;
     const opened = new Promise<void>((resolve) => {
@@ -73,13 +93,16 @@ export const drainToolCalls = async (ms: number): Promise<boolean> => {
     gate = { opened, open, retired: false, held: 0 };
   }
   const hadCalls = running > 0;
-  if (hadCalls) {
+  const until = performance.now() + ms;
+  while (running > 0) {
+    const left = until - performance.now();
+    if (left <= 0 || (mayWait && !(await mayWait()))) break;
     let wake!: () => void;
     const quiet = new Promise<void>((resolve) => {
       wake = resolve;
     });
     settled.add(wake);
-    const cancel = forkCancelableTimeout(ms, wake);
+    const cancel = forkCancelableTimeout(mayWait ? Math.min(left, WAIT_STEP_MS) : left, wake);
     try {
       await quiet;
     } finally {

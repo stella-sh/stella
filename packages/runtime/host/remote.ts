@@ -1,7 +1,7 @@
 import { steadyNow } from "@stella/contracts/server-clock";
 import path from "node:path";
 import { isPrebuiltReleaseDir, resolveSourceAppDir } from "@stella/node-shared/shared/prebuilt-release.js";
-import { UPDATE_SETTLE_MS, UPDATE_STEP_GRACE_MS } from "../worker/update-boundary.js";
+import { UPDATE_LONG_WAIT_MS, UPDATE_SETTLE_MS, UPDATE_STEP_GRACE_MS } from "../worker/update-boundary.js";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { Socket } from "node:net";
@@ -41,6 +41,7 @@ import {
   type RuntimeHostCall,
   type RuntimeHostHandler,
 } from "./client-protocol.js";
+import { isRepeatableCall, OpenCalls } from "./open-calls.js";
 import { readRuntimeLaunchEnv } from "../worker/server-identity.js";
 import {
   probeRunningWorker,
@@ -244,7 +245,7 @@ export class RemoteRuntimeHost {
   private stopDriveWake: (() => void) | null = null;
   private waking: { reason: string; startedAt: number } | null = null;
   private configSnapshot: RuntimeConfigureParams = {};
-  private inFlightCalls = 0;
+  private readonly openCalls = new OpenCalls();
   private readonly fenceLogAt = new Map<string, number>();
   private readonly chatWatches = new Map<string, number>();
   private fenceDrops = 0;
@@ -288,7 +289,7 @@ export class RemoteRuntimeHost {
     if (!this.started || this.stopped || this.stopping) return "stopped";
     if (this.activation) return "runtime-update";
     if (!this.sleepRecord.asleep) return "worker-awake";
-    if (this.waking || this.inFlightCalls > 0) return "waking";
+    if (this.waking || this.openCalls.size > 0) return "waking";
     if (this.sleepRecord.keeper.pendingEvents > 0) return "presence-pending";
     return null;
   }
@@ -500,7 +501,7 @@ export class RemoteRuntimeHost {
     if (!this.started || this.stopping || this.stopped) return "stopped";
     if (this.activation) return "activating";
     if (this.connecting || this.waking || this.pendingSleep) return "connecting";
-    if (this.inFlightCalls) return "calls";
+    if (this.openCalls.holdsUpdate) return "calls";
     if (this.lentFront?.busy()) return "lent-ai";
     return this.sleepPhase === "asleep" || (this.connection && !this.connection.peer.isClosed()) ? null : "disconnected";
   }
@@ -513,7 +514,7 @@ export class RemoteRuntimeHost {
     return connection.peer.request<RuntimeUpdateResult>(
       RUNTIME_UPDATE,
       { action, attachmentId: connection.attachmentId } satisfies RuntimeUpdateRequest,
-      { timeoutMs: RESTART_SHUTDOWN_RPC_TIMEOUT_MS + (action === "activate" ? 0 : UPDATE_SETTLE_MS + UPDATE_STEP_GRACE_MS) },
+      { timeoutMs: RESTART_SHUTDOWN_RPC_TIMEOUT_MS + (action === "activate" ? 0 : UPDATE_SETTLE_MS + (action === "check" ? UPDATE_LONG_WAIT_MS : UPDATE_STEP_GRACE_MS)) },
     );
   }
 
@@ -523,7 +524,7 @@ export class RemoteRuntimeHost {
     if (!live) return true;
     const result = await this.update(live, "check").catch(() => null);
     if (result?.ok !== true) {
-      getFileLogger()?.process("host.runtime-update-busy", { blockers: result?.blockers ?? ["no-answer"] });
+      getFileLogger()?.process("host.runtime-update-busy", { blockers: result?.blockers ?? ["no-answer"], ...(result?.openCalls?.length ? { runtimeCalls: result.openCalls } : {}) });
       return false;
     }
     return live === this.connection && (await this.settledForUpdate()) && live === this.connection;
@@ -536,7 +537,7 @@ export class RemoteRuntimeHost {
       const held = this.heldForUpdate();
       if (!held) return true;
       if (held === "stopped" || held === "activating" || performance.now() >= until) {
-        getFileLogger()?.process("host.runtime-update-busy", { blockers: [held] });
+        getFileLogger()?.process("host.runtime-update-busy", { blockers: [held], ...(held === "calls" ? { appCalls: this.openCalls.describeHolding() } : {}) });
         return false;
       }
       await runHostEffect(Effect.sleep(UPDATE_SETTLE_STEP_MS));
@@ -565,7 +566,7 @@ export class RemoteRuntimeHost {
       if (old) {
         const result = await this.update(old, "retire");
         if (!result.ok) {
-          getFileLogger()?.process("host.runtime-update-busy", { blockers: result.blockers });
+          getFileLogger()?.process("host.runtime-update-busy", { blockers: result.blockers, ...(result.openCalls?.length ? { runtimeCalls: result.openCalls } : {}) });
           return { status: "busy" };
         }
         resume = result.ticket?.resume;
@@ -688,7 +689,7 @@ export class RemoteRuntimeHost {
     if (method === "configure") {
       this.configSnapshot = { ...this.configSnapshot, ...((args[0] ?? {}) as RuntimeConfigureParams) };
     }
-    this.inFlightCalls += 1;
+    let answered = this.openCalls.begin(method, args);
     try {
       const connection = await this.ensureConnected().catch((error: unknown) => {
         if (!woke || this.stopped) throw error;
@@ -705,14 +706,15 @@ export class RemoteRuntimeHost {
           attachmentId: connection.attachmentId,
         } satisfies FencedRuntimeCallParams);
       } catch (error) {
-        if (!isNotAdmitted(error) || notAdmittedRetries >= NOT_ADMITTED_RETRIES || this.stopped) throw error;
+        const cutByUpdate = connection.retired === true && isRepeatableCall(method, args);
+        if (!(isNotAdmitted(error) || cutByUpdate) || notAdmittedRetries >= NOT_ADMITTED_RETRIES || this.stopped) throw error;
         getFileLogger()?.process("host.runtime-call-not-admitted", { method, retry: notAdmittedRetries + 1 });
-        this.inFlightCalls -= 1;
+        answered();
         try {
           await waitForPeerClosed(connection.peer, NOT_ADMITTED_WAIT_MS);
           return await this.call(method, args, notAdmittedRetries + 1);
         } finally {
-          this.inFlightCalls += 1;
+          answered = this.openCalls.begin(method, args);
         }
       }
       if (method === "piChat") this.noteChatWatch(args[0]);
@@ -723,7 +725,7 @@ export class RemoteRuntimeHost {
       }
       return result;
     } finally {
-      this.inFlightCalls -= 1;
+      answered();
     }
   }
 
@@ -774,7 +776,7 @@ export class RemoteRuntimeHost {
       connection !== this.connection ||
       this.activation ||
       this.sleepPhase !== "awake" ||
-      this.inFlightCalls > 0 ||
+      this.openCalls.size > 0 ||
       this.connecting ||
       this.lentFront?.busy()
     ) {

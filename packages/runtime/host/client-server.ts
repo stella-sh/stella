@@ -30,6 +30,7 @@ import {
   type RuntimeAttachFence,
   type RuntimeHostHandler,
 } from "./client-protocol.js";
+import { OpenCalls } from "./open-calls.js";
 import { forkDelayed, sleepMs, type WorkerTimerHandle } from "../worker/effect-runtime.js";
 import { UPDATE_SETTLE_MS } from "../worker/update-boundary.js";
 
@@ -172,7 +173,7 @@ export class RuntimeClientServer {
   private draining = false;
   private closeComingBack = false;
   private readonly sleepCapable = new WeakSet<JsonRpcPeer>();
-  private inFlight = 0;
+  private readonly openCalls = new OpenCalls();
   private staged: { owner: JsonRpcPeer; activation: Promise<void>; release: () => void; ready: boolean } | null = null;
 
   constructor(private readonly options: RuntimeClientServerOptions) {}
@@ -184,7 +185,7 @@ export class RuntimeClientServer {
   beginDrain(): void {
     if (this.draining) return;
     this.draining = true;
-    getFileLogger()?.process("runtime.draining", { clients: this.clients.length, inFlight: this.inFlight });
+    getFileLogger()?.process("runtime.draining", { clients: this.clients.length, inFlight: this.openCalls.size });
   }
 
   private notAdmitted(what: string): RpcError {
@@ -194,13 +195,18 @@ export class RuntimeClientServer {
     );
   }
 
+  /** Whether the app waits for something an update must not cut. */
+  get callsHoldUpdate(): boolean {
+    return this.openCalls.holdsUpdate;
+  }
+
   sleepBlockers(updating = false): string[] {
     const blockers: string[] = [];
     if (this.closed || this.draining) blockers.push("closing");
     if (this.staged) blockers.push("staged");
     if (this.clients.length !== 1 || this.connections.size !== 1) blockers.push("clients");
     else if (!updating && !this.sleepCapable.has(this.clients[0]!)) blockers.push("client-not-sleep-capable");
-    if (this.inFlight > 0) blockers.push("calls");
+    if (updating ? this.openCalls.holdsUpdate : this.openCalls.size > 0) blockers.push("calls");
     if (!this.host) blockers.push("host-not-ready");
     else if (!this.host.sleepState) blockers.push("host-not-sleep-capable");
     else blockers.push(...this.host.sleepState(updating).blockers);
@@ -245,12 +251,15 @@ export class RuntimeClientServer {
     }
     if (request.action !== "check" && request.action !== "retire") throw invalidParams("Unknown runtime update request.");
     // A call, a sync or an offer in flight ends within moments: one sample would refuse a busy computer every time.
-    const settleBy = performance.now() + UPDATE_SETTLE_MS;
+    let settleBy = performance.now() + UPDATE_SETTLE_MS;
     let blockers: string[];
     for (;;) {
       let activity: string[];
+      const asked = performance.now();
       try {
         activity = await update.blockers(request.action);
+        // Waiting for the running tool calls takes nothing from the moment the rest gets.
+        settleBy += performance.now() - asked;
       } catch (error) {
         if (request.action === "retire") update.release?.();
         throw error;
@@ -264,13 +273,16 @@ export class RuntimeClientServer {
       await sleepMs(UPDATE_SETTLE_STEP_MS);
     }
     if (blockers.length) {
-      if (request.action === "retire") update.release?.();
-      return { ok: false, blockers };
+      // A check that waited for the running calls left the gate shut too.
+      update.release?.();
+      return { ok: false, blockers, ...(blockers.includes("calls") ? { openCalls: this.openCalls.describeHolding() } : {}) };
     }
     if (request.action === "check") return { ok: true };
     // No await between the last check and closing admission, including to a second client.
     this.beginDrain();
     this.host?.suspendScheduling?.();
+    const handedBack = this.openCalls.handBackRepeatable();
+    if (handedBack > 0) getFileLogger()?.process("runtime.update-calls-handed-back", { calls: handedBack });
     return { ok: true, ticket: update.retire() };
   }
 
@@ -525,7 +537,11 @@ export class RuntimeClientServer {
     if (this.draining || this.staged) throw this.notAdmitted(`call ${params.method}`);
     const args = Array.isArray(params.args) ? params.args : [];
     const keepalive = params.method === "presenceSocketEvents";
-    this.inFlight += 1;
+    const name = params.method;
+    let handBack!: (error: Error) => void;
+    const handedBack = new Promise<never>((_resolve, reject) => { handBack = reject; });
+    handedBack.catch(() => undefined);
+    const answered = this.openCalls.begin(name, args, () => handBack(this.notAdmitted(`call ${name}`)));
     if (!keepalive) this.noteActivity();
     try {
       await this.hostReady;
@@ -537,9 +553,9 @@ export class RuntimeClientServer {
       if (!host || typeof method !== "function") {
         throw createRuntimeUnavailableError("The Stella runtime is not running.");
       }
-      return await method.apply(host, args);
+      return await Promise.race([method.apply(host, args), handedBack]);
     } finally {
-      this.inFlight -= 1;
+      answered();
       if (!keepalive) this.noteActivity();
     }
   }
@@ -560,12 +576,12 @@ export class RuntimeClientServer {
     args: unknown[],
   ): Promise<unknown> {
     const keepalive = name === "presenceSocket";
-    this.inFlight += 1;
+    const answered = this.openCalls.begin(name, args);
     if (!keepalive) this.noteActivity();
     try {
       return await this.requestClientNow(name, args);
     } finally {
-      this.inFlight -= 1;
+      answered();
       if (!keepalive) this.noteActivity();
     }
   }
