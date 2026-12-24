@@ -3,7 +3,26 @@ import type { Scene } from './scene.js';
 
 export type Message = { role: 'system' | 'user' | 'assistant'; text: string; picture?: string; /** How it looked before her last step. */ was?: string };
 /** A model call, as the text it streams. */
-export type Complete = (messages: Message[], signal: AbortSignal) => AsyncIterable<string>;
+export type Complete = (messages: Message[], signal: AbortSignal, spent?: (use: ModelUse) => void) => AsyncIterable<string>;
+/** Where the time of one model call went, in milliseconds from when it was sent. Null is something that never came. */
+export type ModelUse = {
+  effort: string;
+  firstTokenMs: number | null;
+  /** The first of its answer, after its thinking. */
+  firstWordMs: number | null;
+  endMs: number;
+  thoughtChars: number;
+  thoughtTokens: number | null;
+  answerTokens: number | null;
+  promptTokens: number | null;
+  cachedTokens: number | null;
+  /** What it sent as calls instead of as lines. */
+  calls: string | null;
+  /** Why the provider says it ended. */
+  finish: string | null;
+  /** Why it did not run to its end. */
+  cut: 'too long' | 'no longer needed' | 'no answer in time' | 'failed' | null;
+};
 export type Answer = AsyncIterable<{ line: string; command: Command; partial: boolean }>;
 
 const WINDOWS = process.platform === 'win32';
@@ -20,7 +39,7 @@ click <n> | double <n> | right <n>
 type <n> <text>               replace what is in field n
 add <text>                    type at the cursor in the focused place, adding to what is there (\\n for a new line)
 key <key> [times]             e.g. key Return, key ${CMD}+s, key Left 3
-scroll <n> up|down|left|right [pages]
+scroll <n> up|down|left|right [pages]   or scroll @x,y down for a place in the picture
 open <app name or https address>   brings an app they have open to the front, from another desktop too, else starts it; open browser is the browser they have open. In a browser that is in front already, go somewhere with key ${CMD}+l, add <address>, key Return: that stays in the tab they have
 ${WINDOWS ? '' : `quit <app name>               closes a whole app with every window and tab in it, when they ask for that; for one window or tab use its own close
 menu <Menu> > <Item>          choose from the menu bar of the app in front by name, e.g. menu File > New Window. Nothing to aim at, so it can't miss\npicture <svg …>…</svg>        makes a picture you write as SVG and pastes it into the app in front, in one go: scenes, paintings, anything with several parts or colours. Only shapes, paths, gradients and text\nrun <shell command>           runs it on this Mac and gives you what it printed: files, folders, finding things, sums, writing and running code. One line; \\n makes a new one\n`}drag @x,y @x,y …             press at the first place, go through the others, let go at the last
@@ -31,8 +50,9 @@ overlay @x,y @x,y …         a stroke of your own on top of the screen, in no a
 list <title> | <item> | …     keep a checklist on the screen;  tick <item number> ticks one off
 ink #rrggbb [large]           the colour or size your on-screen text and strokes use, when they ask for one: send it before the label or say it is for, then ink alone to go back
 clear                         remove your drawings
+note <text>                   keeps something for yourself, which they don't see: a word, a number, what you found out or already tried
 wait                          only when the app is visibly still loading
-wait <seconds> until <what>   look again by yourself after that long, as often as it takes, to watch for something
+wait <seconds> until <what>   look again by yourself: as soon as the screen has changed and settled, or after that long at most
 done                          the task is finished
 ignore                        what you heard was not meant for you
 bye                           they are finished with you ("goodbye", "we're done", "quit yourself", "close our session"); ends the session
@@ -52,6 +72,7 @@ ${WINDOWS ? '' : `- A full or painted picture, a scene, or a drawing with colour
 - The Stella app is an app like any other: its chat, music, apps and settings are yours to work when they mean it. "Quit yourself" and goodbyes mean this session: bye.
 - When those commands are all they asked for, end with done in the same reply: "next" is one click, then done. Do more only for a task that needs it.
 - An app that is not for you to work (one that keeps passwords): say so at once and what you can do instead. Don't press at it. When something could not be done, say that; never done.
+- You remember your own lines, never what was on an earlier screen. Before you leave a page, tab or app with something you need, note it: note the code is 4417. If you went there and it was not there, note that and look somewhere else.
 - Say or act on every HEARD that is for you, "hello?" too: a title alone does nothing.
 - Stay in the window they had in front when they asked. One you opened by mistake can stay; never close theirs to tidy up.
 - Say that something is finished only when the picture shows all of it. Once it does, stop there: no improving, resizing or tidying they did not ask for.
@@ -111,7 +132,15 @@ HEARD "yeah no I told her we'd be there at six"
 You:
 ignore`;
 
+/** How a command is written, for one that came in another form. */
+export function formOf(line: string): string | null {
+  const verb = /^\W*(\w+)/u.exec(line)?.[1]?.toLowerCase();
+  const form = verb && PROMPT.split('\n').find((one) => one.startsWith(`${verb} `) && /[<@|]/u.test(one));
+  return form ? form.replace(/\s{2,}/gu, '  ').slice(0, 160) : null;
+}
+
 const HISTORY = 40;
+const NOTES = 12;
 
 /**
  * The running conversation. Earlier turns and what was done stay; only the newest screen does, so the prompt grows
@@ -119,16 +148,18 @@ const HISTORY = 40;
  */
 export function createBrain(complete: Complete) {
   let past: Message[] = [];
+  /** What she noted for herself: in front of her at every step, not back where she wrote it. */
+  let notes: string[] = [];
 
   const messages = (note: string, scene: Scene | null, picture: string | undefined, was?: string): Message[] => [
     { role: 'system', text: PROMPT },
     ...past,
-    { role: 'user', text: scene ? `${note}\nSCREEN${picture ? '' : ' (no picture this time: go by this list)'}\n${scene.text}${picture ? '\n(Places in the picture: 0-1000 across it and 0-1000 down it, never pixels. Write every one as @x,y.)' : ''}${picture && was ? '\n(Two pictures: the first is how it was before your last step, the second is how it is now. Compare them to see what your step did. Places are in the second.)' : ''}` : note, picture, was: picture && was },
+    { role: 'user', text: scene ? `${note}${notes.length ? `\nYOUR NOTES (what you found out earlier; use it, don't go and look again)\n${notes.map((one) => `- ${one}`).join('\n')}` : ''}\nSCREEN${picture ? '' : ' (no picture this time: go by this list)'}\n${scene.text}${picture ? '\n(Places in the picture: 0-1000 across it and 0-1000 down it, never pixels. Write every one as @x,y.)' : ''}${picture && was ? '\n(Two pictures: the first is how it was before your last step, the second is how it is now. Compare them to see what your step did. Places are in the second.)' : ''}` : note, picture, was: picture && was },
   ];
 
   return {
-    answer(note: string, scene: Scene | null, picture: string | undefined, signal: AbortSignal, was?: string): Answer {
-      return readCommands(complete(messages(note, scene, picture, was), signal));
+    answer(note: string, scene: Scene | null, picture: string | undefined, signal: AbortSignal, was?: string, spent?: (use: ModelUse) => void): Answer {
+      return readCommands(complete(messages(note, scene, picture, was), signal, spent));
     },
     /** What was said and done, without the screen it was said about. */
     remember(note: string, answer: string) {
@@ -136,7 +167,11 @@ export function createBrain(complete: Complete) {
       // Dropping a batch at once keeps the cached prefix still between drops.
       if (past.length > HISTORY * 2) past = past.slice(-HISTORY);
     },
+    note(text: string) {
+      notes = [...notes.filter((one) => one !== text), text].slice(-NOTES);
+    },
     forget() {
+      notes = [];
       past = [];
     },
   };

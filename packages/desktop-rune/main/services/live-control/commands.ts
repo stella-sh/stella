@@ -4,11 +4,13 @@
  */
 export type Command =
   | { verb: 'title'; text: string }
+  /** Something she read and will need once the screen has changed: only for herself. */
+  | { verb: 'note'; text: string }
   | { verb: 'say' | 'ask'; text: string }
   | { verb: 'click' | 'double' | 'right'; at: Target }
   | { verb: 'type'; at: number | null; text: string; replace: boolean }
   | { verb: 'key'; key: string; times: number }
-  | { verb: 'scroll'; at: number | null; direction: 'up' | 'down' | 'left' | 'right'; pages: number }
+  | { verb: 'scroll'; at: Target | null; direction: 'up' | 'down' | 'left' | 'right'; pages: number }
   | { verb: 'drag'; points: Point[] }
   | { verb: 'open' | 'quit'; name: string }
   /** A command or small script for this computer itself. */
@@ -109,12 +111,20 @@ export function parseCommand(line: string): Command | null {
       const times = /^x?(\d+)$/u.exec(words[1] ?? '');
       return words[0] ? { verb, key: words[0], times: Math.min(20, Math.max(1, Number(times?.[1] ?? 1))) } : null;
     }
+    case 'note':
+      return rest ? { verb, text: rest.slice(0, 600) } : null;
     case 'scroll': {
-      const at = /^\d+$/u.test(words[0] ?? '') ? Number(words[0]) : null;
-      const [way, pages] = at === null ? words : words.slice(1);
-      const direction = (way ?? 'down').toLowerCase();
-      if (direction !== 'up' && direction !== 'down' && direction !== 'left' && direction !== 'right') return null;
-      return { verb, at, direction, pages: Math.min(10, Math.max(1, Number(pages) || 1)) };
+      // A control or a place, the way and how far, in whatever order they come.
+      const place = /@\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)/u.exec(rest);
+      const where = place && point(place[1], place[2]);
+      if (place && !where) return null;
+      const said = place ? rest.replace(place[0], ' ').trim() : rest;
+      const way = /\b(up|down|left|right)\b/iu.exec(said);
+      if (!way && said && !/^\d+$/u.test(said)) return null;
+      const number = place ? null : /^\d+\b/u.exec(said);
+      const pages = way ? /\d+(?:\.\d+)?/u.exec(said.slice(way.index + way[0].length)) : null;
+      const at = where ? { ...where, seen: '' } : number && Number(number[0]) > 0 ? { control: Number(number[0]) } : null;
+      return { verb, at, direction: (way?.[1]?.toLowerCase() ?? 'down') as 'up' | 'down' | 'left' | 'right', pages: Math.min(10, Math.max(1, Math.round(Number(pages?.[0])) || 1)) };
     }
     case 'drag': {
       const points = pairs(rest);
@@ -199,7 +209,7 @@ export async function* readCommands(stream: AsyncIterable<string>): AsyncGenerat
       end = buffer.indexOf('\n');
       shown = '';
       const command = parseCommand(line) ?? (/\w/u.test(line) && !WRAPS.test(line) ? ({ verb: 'unclear' } as const) : null);
-      if (command) yield { line: line.trim(), command, partial: false };
+      if (command) yield { line: untagged(line).trim(), command, partial: false };
     }
     if (/^\s*(?:say|ask)\s+\S+\s/iu.test(buffer) && buffer.length - shown.length > 6) {
       shown = buffer;
@@ -208,5 +218,5 @@ export async function* readCommands(stream: AsyncIterable<string>): AsyncGenerat
     }
   }
   const command = parseCommand(buffer) ?? (/\w/u.test(buffer) && !WRAPS.test(buffer) ? ({ verb: 'unclear' } as const) : null);
-  if (command) yield { line: buffer.trim(), command, partial: false };
+  if (command) yield { line: untagged(buffer).trim(), command, partial: false };
 }

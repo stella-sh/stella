@@ -1,14 +1,17 @@
-import type { Complete, Message } from './brain.js';
+import type { Complete, Message, ModelUse } from './brain.js';
 
 const URL = 'https://api.fireworks.ai/inference/v1/chat/completions';
 const MODEL = 'accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast';
+const EFFORT = 'low';
 const FIRST_BYTE_MS = 9_000;
 /** How long the first try gets before it is asked again. */
 const AGAIN_MS = 3_000;
-/** Room for the thinking a picture takes as well as the answer: cut short, there is no answer at all. */
-const MAX_TOKENS = 8_000;
-/** Now and then it thinks in circles and never answers. Past this many characters of thinking it is asked again to just answer. */
-const MAX_THOUGHT = 4_000;
+/** As long as the model itself allows: how much she thinks is up to her, and is never cut short. */
+const MAX_TOKENS = 131_072;
+/** A connection this long without a single byte is dead. */
+const DEAD_MS = 9_000;
+/** How long the count of what an answer took is waited for once the answer itself is in use. */
+const COUNT_MS = 1_000;
 
 export class FireworksError extends Error {
   constructor(message: string) {
@@ -16,6 +19,11 @@ export class FireworksError extends Error {
     this.name = 'FireworksError';
   }
 }
+
+type Part = {
+  choices?: Array<{ delta?: { content?: string | null; reasoning_content?: string | null; tool_calls?: Array<{ index?: number; function?: { name?: string | null; arguments?: string | null } }> | null }; finish_reason?: string | null }>;
+  usage?: { prompt_tokens?: number; completion_tokens?: number; completion_tokens_details?: { reasoning_tokens?: number } | null; prompt_tokens_details?: { cached_tokens?: number } | null } | null;
+};
 
 /** Nothing came back in the time it was given. */
 class Hung extends FireworksError {}
@@ -43,28 +51,27 @@ const wire = ({ role, text, picture, was }: Message) => ({
 export function fireworks(readKey: () => string | undefined): Complete {
   const affinity = crypto.randomUUID();
   /** A request that hangs is asked again soon: nearly every answer has begun long before that. */
-  async function* asked(messages: Message[], effort: 'low' | 'none', signal: AbortSignal): AsyncGenerator<string> {
+  async function* asked(messages: Message[], signal: AbortSignal, spent?: (use: ModelUse) => void): AsyncGenerator<string> {
+    let begun = false;
     try {
-      yield* ask(messages, effort, signal, AGAIN_MS);
-    } catch (error) {
-      if (!(error instanceof Hung)) throw error;
-      yield* ask(messages, effort, signal, FIRST_BYTE_MS);
-    }
-  }
-  return async function* (messages, signal) {
-    for (const effort of ['low', 'none'] as const) {
-      let said = false;
-      for await (const piece of asked(messages, effort, signal)) {
-        said ||= piece.trim() !== '';
+      for await (const piece of ask(messages, signal, AGAIN_MS, spent)) {
+        begun = true;
         yield piece;
       }
-      if (said) return;
+    } catch (error) {
+      if (!(error instanceof Hung) || begun) throw error;
+      yield* ask(messages, signal, FIRST_BYTE_MS, spent);
     }
-  };
+  }
+  return asked;
 
-  async function* ask(messages: Message[], effort: 'low' | 'none', signal: AbortSignal, patience: number): AsyncGenerator<string> {
+  async function* ask(messages: Message[], signal: AbortSignal, patience: number, spent?: (use: ModelUse) => void): AsyncGenerator<string> {
     const key = readKey();
     if (!key) throw new FireworksError('Add a Fireworks key to use Live control.');
+    const began = performance.now();
+    const since = () => Math.round(performance.now() - began);
+    const use: ModelUse = { effort: EFFORT, firstTokenMs: null, firstWordMs: null, endMs: 0, thoughtChars: 0, thoughtTokens: null, answerTokens: null, promptTokens: null, cachedTokens: null, calls: null, finish: null, cut: null };
+    const tell = () => spent?.({ ...use, endMs: use.endMs || since() });
     const slow = new AbortController();
     const timer = setTimeout(() => slow.abort(), patience);
     let response: Response;
@@ -77,13 +84,16 @@ export function fireworks(readKey: () => string | undefined): Complete {
         body: JSON.stringify({
           model: MODEL,
           messages: messages.map(wire),
-          reasoning_effort: effort,
+          reasoning_effort: EFFORT,
           max_tokens: MAX_TOKENS,
           temperature: 0,
           stream: true,
+          stream_options: { include_usage: true },
         }),
       });
     } catch (error) {
+      use.cut = signal.aborted ? 'no longer needed' : slow.signal.aborted ? 'no answer in time' : 'failed';
+      tell();
       signal.throwIfAborted();
       throw slow.signal.aborted ? new Hung(refused(504).message) : error instanceof Error ? new FireworksError('Couldn’t reach Fireworks.') : error;
     } finally {
@@ -91,32 +101,110 @@ export function fireworks(readKey: () => string | undefined): Complete {
     }
     if (!response.ok || !response.body) {
       await response.body?.cancel().catch(() => undefined);
+      use.cut = 'failed';
+      tell();
       throw refused(response.status);
     }
+    const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
     let said = false;
-    let thought = 0;
-    for await (const chunk of response.body) {
-      signal.throwIfAborted();
-      buffer += decoder.decode(chunk, { stream: true });
-      let end = buffer.indexOf('\n');
-      while (end >= 0) {
+    /** Now and then it writes its commands as calls to tools it was never given, and the provider takes them out of the text. They are its answer all the same. */
+    const calls: Array<{ name: string; given: string }> = [];
+    const asLines = (): string | null => {
+      if (!calls.length) return null;
+      use.calls = JSON.stringify(calls).slice(0, 600);
+      const lines = calls.splice(0).map(({ name, given }) => {
+        let values: unknown = given;
+        try {
+          values = JSON.parse(given);
+        } catch {
+          // Not a list of values: taken as it stands.
+        }
+        const parts = values && typeof values === 'object' ? Object.entries(values).map(([key, value]) => `<parameter name="${key}">${typeof value === 'string' ? value.replace(/\n/gu, '\\n') : JSON.stringify(value)}</parameter>`).join('') : String(values ?? '');
+        return `<invoke name="${name}">${parts}</invoke>`;
+      });
+      use.firstWordMs ??= since();
+      use.endMs = since();
+      said = true;
+      return `\n${lines.join('\n')}\n`;
+    };
+    /** The next of its answer; null once there is no more. */
+    const next = async (): Promise<string | null> => {
+      for (;;) {
+        const end = buffer.indexOf('\n');
+        if (end < 0) {
+          let dead: ReturnType<typeof setTimeout> | undefined;
+          const { done, value } = await Promise.race([
+            reader.read(),
+            new Promise<never>((_, reject) => {
+              dead = setTimeout(() => reject(new Hung(refused(504).message)), DEAD_MS);
+            }),
+          ]).finally(() => clearTimeout(dead));
+          if (done) return asLines();
+          buffer += decoder.decode(value, { stream: true });
+          continue;
+        }
         const line = buffer.slice(0, end).trim();
         buffer = buffer.slice(end + 1);
-        end = buffer.indexOf('\n');
         if (!line.startsWith('data:')) continue;
         const data = line.slice(5).trim();
-        if (data === '[DONE]') return;
-        const delta = (JSON.parse(data) as { choices?: Array<{ delta?: { content?: string | null; reasoning_content?: string | null } }> }).choices?.[0]?.delta;
-        thought += delta?.reasoning_content?.length ?? 0;
-        // Leaving the loop closes the stream.
-        if (!said && thought > MAX_THOUGHT) return;
-        const piece = delta?.content;
-        if (piece) {
-          said ||= piece.trim() !== '';
-          yield piece;
+        if (data === '[DONE]') return asLines();
+        const part = JSON.parse(data) as Part;
+        if (part.usage) {
+          use.thoughtTokens = part.usage.completion_tokens_details?.reasoning_tokens ?? null;
+          use.answerTokens = (part.usage.completion_tokens ?? 0) - (use.thoughtTokens ?? 0);
+          use.promptTokens = part.usage.prompt_tokens ?? null;
+          use.cachedTokens = part.usage.prompt_tokens_details?.cached_tokens ?? null;
         }
+        const choice = part.choices?.[0];
+        if (choice?.finish_reason) use.finish = choice.finish_reason;
+        for (const { index = 0, function: call } of choice?.delta?.tool_calls ?? []) {
+          const one = (calls[index] ??= { name: '', given: '' });
+          one.name += call?.name ?? '';
+          one.given += call?.arguments ?? '';
+        }
+        if (choice?.finish_reason === 'length') use.cut = 'too long';
+        const thought = choice?.delta?.reasoning_content?.length ?? 0;
+        const piece = choice?.delta?.content ?? '';
+        if (thought || piece) use.firstTokenMs ??= since();
+        use.thoughtChars += thought;
+        if (!piece) continue;
+        said ||= piece.trim() !== '';
+        if (said) use.firstWordMs ??= since();
+        use.endMs = since();
+        return piece;
+      }
+    };
+    let whole = false;
+    let failed = false;
+    try {
+      for (let piece = await next(); piece !== null; piece = await next()) {
+        signal.throwIfAborted();
+        yield piece;
+      }
+      whole = true;
+    } catch (error) {
+      failed = true;
+      if (!signal.aborted) use.cut = error instanceof Hung ? 'no answer in time' : 'failed';
+      throw error;
+    } finally {
+      if (whole || failed || signal.aborted) {
+        if (signal.aborted) use.cut ??= 'no longer needed';
+        tell();
+        await reader.cancel().catch(() => undefined);
+      } else {
+        // Its last line was all she needed. What it took is only said after that, and nothing waits for it.
+        const enough = setTimeout(() => void reader.cancel().catch(() => undefined), COUNT_MS);
+        void (async () => {
+          while ((await next()) !== null);
+        })()
+          .catch(() => undefined)
+          .finally(() => {
+            clearTimeout(enough);
+            tell();
+            void reader.cancel().catch(() => undefined);
+          });
       }
     }
   }
