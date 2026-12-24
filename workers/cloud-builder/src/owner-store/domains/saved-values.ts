@@ -28,6 +28,7 @@ import {
   joinCommit,
   memberIsHybrid,
   memberKeysValid,
+  rosterEntryHash,
   savedValueSealBasis,
   type SavedValuesJoin,
   type SavedValuesMember,
@@ -44,9 +45,19 @@ import {
   eraseKeptCopiesOf,
   expireKept,
   keepCopies,
+  listedNow,
   purgeKept,
   returnKeptCopies,
 } from "./saved-values-kept.js";
+import {
+  currentListId,
+  forgetKeyHistory,
+  forgetPresses,
+  noteListStarted,
+  pointToListedDevice,
+  refuseEarlierList,
+  rememberLists,
+} from "./saved-values-lists.js";
 
 export const SAVED_VALUES_MIGRATION = {
   id: "saved-values.1-init",
@@ -705,6 +716,11 @@ const rosterAppend = (ctx: OwnerContext, raw: unknown): { seq: number } => {
   enforceOwnerRateLimit(ctx.db, ctx.now, "savedValues.roster", { count: 60, windowMs: 60 * 60_000 },
     "Too many changes to your devices. Please wait a moment.");
   const entry = parseEntry(raw);
+  if (entry.op === "found") {
+    const id = rosterEntryHash(entry);
+    if (id === currentListId(ctx.db)) return { seq: 0 };
+    refuseEarlierList(ctx, id);
+  }
   const entries = readRoster(ctx.db);
   if (entries.length >= SAVED_VALUES_MAX_ROSTER_ENTRIES) {
     throw new RpcError("CONFLICT", "Your devices' list is full.", { retryable: false });
@@ -731,19 +747,28 @@ const rosterAppend = (ctx: OwnerContext, raw: unknown): { seq: number } => {
 };
 
 const rosterReset = (ctx: OwnerContext, raw: unknown): { seq: number } => {
-  enforceOwnerRateLimit(ctx.db, ctx.now, "savedValues.rosterReset", { count: 5, windowMs: 24 * 60 * 60_000 },
-    "Your devices' list was started over too often today.");
+  enforceOwnerRateLimit(ctx.db, ctx.now, "savedValues.startOver", { count: 60, windowMs: 60 * 60_000 },
+    "Too many changes to your devices. Please wait a moment.");
   const entry = parseEntry(raw);
   if (entry.op !== "found" || !checkRoster([entry]).ok) {
     throw new RpcError("BAD_REQUEST", "A new list starts with one device, signed by itself.");
   }
+  const id = rosterEntryHash(entry);
+  // The list this entry started is the one in use: it arrived before, and may have grown since.
+  if (id === currentListId(ctx.db)) return { seq: 0 };
+  refuseEarlierList(ctx, id);
+  pointToListedDevice(ctx, entry, listedNow(ctx.db));
+  enforceOwnerRateLimit(ctx.db, ctx.now, "savedValues.rosterReset", { count: 5, windowMs: 24 * 60 * 60_000 },
+    "Your devices' list was started over too often today.");
   // All of it or none: the old list goes only once its copies are put aside.
   const kept = atomically(ctx, () => {
+    rememberLists(ctx);
     const copies = keepCopies(ctx, entry.device);
     ctx.db.run("DELETE FROM saved_value_roster");
     ctx.db.run("DELETE FROM saved_value_joins");
     writeEntry(ctx, entry);
     keepSealsOnlyFor(ctx, entry.device);
+    noteListStarted(ctx);
     return copies;
   });
   log("saved_values_started_over", { kept });
@@ -1030,11 +1055,13 @@ export const savedValuesDomain = {
       }),
   },
   purge: (ctx) => {
+    rememberLists(ctx);
     ctx.db.run("DELETE FROM saved_value_records");
     ctx.db.run("DELETE FROM saved_value_devices");
     ctx.db.run("DELETE FROM saved_value_roster");
     ctx.db.run("DELETE FROM saved_value_joins");
-    ctx.db.run("DELETE FROM saved_value_key_history");
+    forgetKeyHistory(ctx);
+    forgetPresses(ctx);
     purgeKept(ctx);
     ctx.db.memory?.delete(RECORD_COUNT_CACHE_KEY);
     return { pending: false };

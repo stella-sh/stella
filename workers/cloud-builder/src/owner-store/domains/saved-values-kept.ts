@@ -9,6 +9,7 @@ import {
 } from "@stella/contracts/saved-values-trust";
 import { RpcError } from "../errors.js";
 import type { OwnerContext, OwnerDbReader } from "../registry.js";
+import { rememberLists } from "./saved-values-lists.js";
 
 /**
  * The sealed copies a Start over takes off the list, put aside instead of dropped.
@@ -129,6 +130,9 @@ const sameKeys = (then: SavedValuesMember | undefined, now: SavedValuesMember | 
 const sealFits = (seal: SavedValueSeal, member: SavedValuesMember): boolean =>
   seal.algorithm !== SAVED_VALUE_HYBRID_SEAL_ALGORITHM || memberIsHybrid(member);
 
+/** Who is on the list now. */
+export const listedNow = (db: OwnerDbReader): ReadonlyMap<string, SavedValuesMember> => fold(currentEntries(db)).members;
+
 const currentEntries = (db: OwnerDbReader): SavedValuesRosterEntry[] =>
   parseEntries(db.all<{ entry: string }>("SELECT entry FROM saved_value_roster ORDER BY seq"));
 
@@ -141,6 +145,7 @@ const keptEntries = (db: OwnerDbReader, list: number): SavedValuesRosterEntry[] 
   parseEntries(db.all<{ entry: string }>("SELECT entry FROM saved_value_kept_entries WHERE list = ? ORDER BY seq", list));
 
 export const expireKept = (ctx: OwnerContext): void => {
+  rememberLists(ctx);
   for (const { list } of ctx.db.all<{ list: number }>(
     "SELECT list FROM saved_value_kept_lists WHERE expires_at <= ?",
     ctx.now,
@@ -154,6 +159,7 @@ export const expireKept = (ctx: OwnerContext): void => {
 };
 
 export const purgeKept = (ctx: OwnerContext): void => {
+  rememberLists(ctx);
   ctx.db.run("DELETE FROM saved_value_kept_copies");
   ctx.db.run("DELETE FROM saved_value_kept_entries");
   ctx.db.run("DELETE FROM saved_value_kept_lists");

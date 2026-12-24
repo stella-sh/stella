@@ -19,6 +19,8 @@ export const SAVED_VALUES_FENCE_CAPABILITY = 1 as const;
 export const SAVED_VALUES_KEPT_CAPABILITY = 1 as const;
 /** The reason on the CONFLICT a write gets when it was sealed for devices that have since changed. */
 export const SAVED_VALUES_STALE_RECIPIENTS = "stale_recipients" as const;
+/** The reason on the CONFLICT a first Start over gets while a listed device seen lately can let this one in. */
+export const SAVED_VALUES_STILL_ELSEWHERE = "still_elsewhere" as const;
 
 export type SavedValuesState = {
   devices: SavedValueDevice[];
