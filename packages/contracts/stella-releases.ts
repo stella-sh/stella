@@ -218,6 +218,124 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-24",
+    at: "2026-12-24T05:52:55.447Z",
+    release: 136,
+    title: "Stella answers on Linux without a keyring",
+    summary: "On Linux computers where no keyring was set up, Stella couldn't send messages. Now it can. Starting Stella with a locked keyring no longer loses your sign-in and saved API keys.",
+    tags: ["Fixes"],
+    translations: {
+      ar: {
+        title: "Stella تجيب على Linux من دون حلقة مفاتيح",
+        summary: "على أجهزة Linux التي لم تُعدّ عليها حلقة مفاتيح، لم تكن Stella قادرة على إرسال الرسائل. أصبح ذلك ممكنًا الآن. إذا كانت حلقة المفاتيح مقفلة عند بدء تشغيل Stella، فلن تفقد بعد الآن تسجيل دخولك ومفاتيح API المحفوظة.",
+      },
+      cs: {
+        title: "Stella na Linuxu odpovídá i bez klíčenky",
+        summary: "Na počítačích s Linuxem, kde nebyla nastavená žádná klíčenka, nemohla Stella odesílat zprávy. Teď už může. Když je klíčenka při spuštění Stelly zamčená, už nepřijdete o své přihlášení ani o uložené klíče API.",
+      },
+      da: {
+        title: "Stella svarer på Linux uden nøglering",
+        summary: "På Linux-computere, hvor der ikke var sat en nøglering op, kunne Stella ikke sende beskeder. Det kan hun nu. Hvis nøgleringen er låst, når Stella starter, mister du ikke længere dit login og dine gemte API-nøgler.",
+      },
+      de: {
+        title: "Stella antwortet unter Linux auch ohne Schlüsselbund",
+        summary: "Auf Linux-Computern, auf denen kein Schlüsselbund eingerichtet war, konnte Stella keine Nachrichten senden. Jetzt geht das. Wenn der Schlüsselbund beim Start von Stella gesperrt ist, gehen deine Anmeldung und deine gespeicherten API-Schlüssel nicht mehr verloren.",
+      },
+      el: {
+        title: "Η Stella απαντά στο Linux χωρίς κλειδοθήκη",
+        summary: "Σε υπολογιστές Linux όπου δεν είχε ρυθμιστεί κλειδοθήκη, η Stella δεν μπορούσε να στείλει μηνύματα. Τώρα μπορεί. Αν η κλειδοθήκη είναι κλειδωμένη όταν ξεκινά η Stella, δεν χάνονται πλέον η σύνδεσή σας και τα αποθηκευμένα κλειδιά API.",
+      },
+      es: {
+        title: "Stella responde en Linux sin depósito de claves",
+        summary: "En los ordenadores con Linux donde no había configurado ningún depósito de claves, Stella no podía enviar mensajes. Ahora sí puede. Si el depósito de claves está bloqueado al iniciar Stella, ya no se pierden tu inicio de sesión ni tus claves de API guardadas.",
+      },
+      fi: {
+        title: "Stella vastaa Linuxissa ilman avainnippua",
+        summary: "Linux-tietokoneilla, joilla avainnippua ei ollut otettu käyttöön, Stella ei voinut lähettää viestejä. Nyt se onnistuu. Jos avainnippu on lukittu, kun Stella käynnistyy, kirjautumisesi ja tallennetut API-avaimesi eivät enää katoa.",
+      },
+      fr: {
+        title: "Stella répond sous Linux sans trousseau de clés",
+        summary: "Sur les ordinateurs Linux où aucun trousseau de clés n’était configuré, Stella ne pouvait pas envoyer de messages. Maintenant, elle le peut. Si le trousseau de clés est verrouillé au démarrage de Stella, vous ne perdez plus votre connexion ni vos clés API enregistrées.",
+      },
+      he: {
+        title: "Stella עונה ב-Linux גם בלי קבוצת ססמאות",
+        summary: "במחשבי Linux שלא הוגדרה בהם קבוצת ססמאות, Stella לא יכלה לשלוח הודעות. עכשיו היא יכולה. אם קבוצת הססמאות נעולה כש-Stella מופעלת, ההתחברות שלך ומפתחות ה-API השמורים כבר לא הולכים לאיבוד.",
+      },
+      hi: {
+        title: "Linux पर Stella कीरिंग के बिना भी जवाब देती है",
+        summary: "जिन Linux कंप्यूटरों पर कोई कीरिंग सेट नहीं था, वहाँ Stella संदेश नहीं भेज पाती थी। अब भेज सकती है। Stella शुरू होते समय कीरिंग लॉक हो, तो भी अब आपका साइन-इन और सहेजी गई API कुंजियाँ नहीं खोतीं।",
+      },
+      hu: {
+        title: "A Stella Linuxon kulcstartó nélkül is válaszol",
+        summary: "Azokon a linuxos gépeken, amelyeken nem volt beállítva kulcstartó, a Stella nem tudott üzenetet küldeni. Most már tud. Ha a kulcstartó zárolva van a Stella indításakor, már nem vész el a bejelentkezésed és a mentett API-kulcsaid.",
+      },
+      id: {
+        title: "Stella menjawab di Linux tanpa ring kunci",
+        summary: "Di komputer Linux yang ring kuncinya belum diatur, Stella tidak bisa mengirim pesan. Sekarang bisa. Jika ring kunci terkunci saat Stella dimulai, info masuk dan kunci API Anda yang tersimpan tidak lagi hilang.",
+      },
+      it: {
+        title: "Stella risponde su Linux senza portachiavi",
+        summary: "Sui computer Linux in cui non era configurato un portachiavi, Stella non riusciva a inviare messaggi. Ora ci riesce. Se il portachiavi è bloccato all’avvio di Stella, non perdi più il tuo accesso né le chiavi API salvate.",
+      },
+      ja: {
+        title: "Linux でキーリングがなくても Stella が返信します",
+        summary: "キーリングが設定されていない Linux コンピュータでは、Stella はメッセージを送信できませんでした。これからは送信できます。キーリングがロックされた状態で Stella を起動しても、サインイン情報や保存した API キーが失われなくなりました。",
+      },
+      ko: {
+        title: "Linux에서 키 모음 없이도 답하는 Stella",
+        summary: "키 모음이 설정되지 않은 Linux 컴퓨터에서는 Stella가 메시지를 보낼 수 없었습니다. 이제 보낼 수 있습니다. 키 모음이 잠긴 상태에서 Stella를 시작해도 이제 로그인 정보와 저장된 API 키가 사라지지 않습니다.",
+      },
+      nb: {
+        title: "Stella svarer på Linux uten nøkkelring",
+        summary: "På Linux-maskiner der ingen nøkkelring var satt opp, kunne ikke Stella sende meldinger. Nå kan hun det. Hvis nøkkelringen er låst når Stella starter, mister du ikke lenger innloggingen din og de lagrede API-nøklene.",
+      },
+      nl: {
+        title: "Stella antwoordt op Linux zonder sleutelbos",
+        summary: "Op Linux-computers waarop geen sleutelbos was ingesteld, kon Stella geen berichten versturen. Nu kan dat wel. Als de sleutelbos vergrendeld is wanneer Stella start, gaan je aanmelding en opgeslagen API-sleutels niet meer verloren.",
+      },
+      pl: {
+        title: "Stella odpowiada w systemie Linux bez bazy kluczy",
+        summary: "Na komputerach z systemem Linux, na których nie skonfigurowano bazy kluczy, Stella nie mogła wysyłać wiadomości. Teraz już może. Jeśli baza kluczy jest zablokowana podczas uruchamiania Stelli, nie tracisz już logowania ani zapisanych kluczy API.",
+      },
+      pt: {
+        title: "A Stella responde no Linux sem chaveiro",
+        summary: "Em computadores Linux sem um chaveiro configurado, a Stella não conseguia enviar mensagens. Agora consegue. Se o chaveiro estiver bloqueado quando a Stella iniciar, você não perde mais seu login nem suas chaves de API salvas.",
+      },
+      ro: {
+        title: "Stella răspunde pe Linux fără inel de chei",
+        summary: "Pe computerele cu Linux pe care nu era configurat un inel de chei, Stella nu putea trimite mesaje. Acum poate. Dacă inelul de chei este blocat la pornirea Stellei, nu îți mai pierzi autentificarea și cheile API salvate.",
+      },
+      ru: {
+        title: "Stella отвечает в Linux и без связки ключей",
+        summary: "На компьютерах с Linux, где связка ключей не была настроена, Stella не могла отправлять сообщения. Теперь может. Если при запуске Stella связка ключей заблокирована, данные для входа и сохранённые ключи API больше не теряются.",
+      },
+      sv: {
+        title: "Stella svarar på Linux utan nyckelring",
+        summary: "På Linux-datorer där ingen nyckelring hade ställts in kunde Stella inte skicka meddelanden. Nu kan hon det. Om nyckelringen är låst när Stella startar förlorar du inte längre din inloggning och dina sparade API-nycklar.",
+      },
+      th: {
+        title: "Stella ตอบบน Linux ได้โดยไม่ต้องมีพวงกุญแจ",
+        summary: "บนคอมพิวเตอร์ Linux ที่ไม่ได้ตั้งค่าพวงกุญแจไว้ Stella เคยส่งข้อความไม่ได้ ตอนนี้ส่งได้แล้ว หากพวงกุญแจล็อกอยู่ตอนที่ Stella เริ่มทำงาน การเข้าสู่ระบบและคีย์ API ที่คุณบันทึกไว้จะไม่หายไปอีก",
+      },
+      tr: {
+        title: "Stella, Linux’ta anahtarlık olmadan da yanıt veriyor",
+        summary: "Anahtarlık ayarlanmamış Linux bilgisayarlarda Stella mesaj gönderemiyordu. Artık gönderebiliyor. Stella başlatılırken anahtarlık kilitliyse oturumunuz ve kayıtlı API anahtarlarınız artık kaybolmuyor.",
+      },
+      vi: {
+        title: "Stella trả lời trên Linux mà không cần chùm khóa",
+        summary: "Trên các máy tính Linux chưa thiết lập chùm khóa, Stella từng không gửi được tin nhắn. Giờ thì được rồi. Nếu chùm khóa đang bị khóa khi Stella khởi động, thông tin đăng nhập và các khóa API đã lưu của bạn không còn bị mất nữa.",
+      },
+      "zh-Hans": {
+        title: "在没有密钥环的 Linux 上，Stella 也能回复",
+        summary: "在没有设置密钥环的 Linux 电脑上，Stella 以前无法发送消息。现在可以了。如果启动 Stella 时密钥环已锁定，你的登录状态和已保存的 API 密钥不会再丢失。",
+      },
+      "zh-Hant": {
+        title: "在沒有鑰匙圈的 Linux 上，Stella 也能回覆",
+        summary: "在沒有設定鑰匙圈的 Linux 電腦上，Stella 以前無法傳送訊息。現在可以了。如果啟動 Stella 時鑰匙圈已鎖定，你的登入狀態和已儲存的 API 金鑰不會再遺失。",
+      },
+    },
+  },
+  {
+    date: "2026-12-24",
     at: "2026-12-24T03:48:38.762Z",
     release: 133,
     title: "Stella closes right away on Windows",
