@@ -1398,9 +1398,23 @@ export class UserAskService {
         }
         return { ok: withdrawn };
     }
+    /** Whose work this chat holds (runtime work-accounts.ts), for a question asked without a sign-in, as while offline. */
+    workAccountOf(conversationId) {
+        const dir = this.options.getStellaAppDir();
+        try {
+            const noted = dir ? /** @type {any} */ (readPrivateJsonValueSync(path.join(dir, "agent", "work-accounts.json"))) : null;
+            return typeof noted?.[conversationId] === "string" ? noted[conversationId] : null;
+        }
+        catch {
+            return null;
+        }
+    }
     /** Another account's questions close unanswered when this one signs in, and nothing of them goes to it. */
     closeOtherAccountsAsks() {
         const others = (/** @type {{ account?: string | null }} */ item) => Boolean(item.account) && item.account !== this.account;
+        for (const record of this.asks.values()) {
+            record.account ??= this.workAccountOf(record.ask.conversationId);
+        }
         for (const [key, preAsk] of [...this.preAsks]) {
             if (others(preAsk)) {
                 this.preAsks.delete(key);
@@ -1542,6 +1556,9 @@ export class UserAskService {
                     : save.service
                         ? this.existingRecordFor(await this.saved.findMatches(save.service, ""), account)
                         : "";
+            if (this.asks.get(askId) !== record) {
+                throw new Error("That ask is no longer open.");
+            }
             const stored = await this.saved.save({
                 ...(existing ? { existingId: existing } : {}),
                 service: save.service || detail.purpose,
