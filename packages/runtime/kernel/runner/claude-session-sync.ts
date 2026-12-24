@@ -40,6 +40,7 @@ import {
   claudeSessionReplyHashes,
   claudeRestoreBackupPath,
   listClaudeSessionFiles,
+  listClaudeSetAsideFiles,
   resolveClaudeWorkingFolder,
   writeFileAtomically,
 } from "../integrations/claude-code-session-files.js";
@@ -695,6 +696,26 @@ const sameFile = (a: string, b: string): boolean => a.slice(a.indexOf(":")) === 
 const fileIdAt = async (absolute: string): Promise<string | null> =>
   await fs.stat(absolute, { bigint: true }).then(fileIdOf, () => null);
 
+/** Whether all of `file` is how `other` begins. */
+const isBeginningOf = async (file: string, other: string): Promise<boolean> => {
+  const handles: FileHandle[] = [];
+  try {
+    for (const path of [file, other]) handles.push(await fs.open(path, "r"));
+    const [a, b] = handles as [FileHandle, FileHandle];
+    const size = (await a.stat()).size;
+    if ((await b.stat()).size < size) return false;
+    for (let at = 0; at < size; at += CLAUDE_SESSION_CHUNK_MAX_BYTES) {
+      const end = Math.min(size, at + CLAUDE_SESSION_CHUNK_MAX_BYTES);
+      if (!Buffer.from(await readRange(a, at, end)).equals(await readRange(b, at, end))) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  } finally {
+    for (const handle of handles) await handle.close().catch(() => undefined);
+  }
+};
+
 const appendChunkEnd = async (
   handle: FileHandle,
   start: number,
@@ -784,11 +805,10 @@ export const createClaudeSessionSync = (options: {
     backend: ClaudeSessionSyncBackend;
     row: SessionRow;
     tag: ClaudeSessionSyncTag;
-    projectDir: string;
+    absolute: string;
     path: string;
   }): Promise<void> => {
-    const { row, path } = args;
-    const absolute = claudeSessionFileAbsolutePath(args.projectDir, path);
+    const { row, path, absolute } = args;
     let handle: FileHandle;
     try {
       handle = await fs.open(absolute, "r");
@@ -891,7 +911,7 @@ export const createClaudeSessionSync = (options: {
     const tag = await tagOf({ ...row, cwd: workingFolder });
     for (const path of files) {
       if (outbox.stopped) return;
-      await syncFile({ backend, row, tag, projectDir, path });
+      await syncFile({ backend, row, tag, absolute: claudeSessionFileAbsolutePath(projectDir, path), path });
     }
     if (row.tagDirty > 0 && !outbox.stopped) {
       await withTimeout(backend.tag(tag));
@@ -905,6 +925,66 @@ export const createClaudeSessionSync = (options: {
         });
       }
     }
+  };
+
+  /**
+   * A file that was put aside because another version took its place (a restore, a move between account folders) can hold
+   * an end that was never sent. It is kept in the cloud beside the session, under an id made from its name, so that
+   * trying again meets the same copy. One that is only the beginning of today's file has nothing of its own.
+   */
+  const setAsideId = (sessionId: string, file: string): string => {
+    const hash = sha256Hex(`${sessionId}/${nodePath.basename(file)}`);
+    return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+  };
+
+  const sendSetAside = async (row: SessionRow, backend: ClaudeSessionSyncBackend): Promise<void> => {
+    const workingFolder = await resolveClaudeWorkingFolder(row.cwd);
+    const projectDir = claudeSessionProjectDir(row.configDir, workingFolder);
+    for (const { path, absolute } of await listClaudeSetAsideFiles(projectDir, row.sessionId)) {
+      const version: SessionRow = { ...row, cwd: workingFolder, forkId: setAsideId(row.sessionId, absolute) };
+      const size = await setAsideUnsent(version, path, absolute);
+      if (outbox.stopped) return;
+      if (size === 0) continue;
+      const nothingToSend = () => repo.putFile(row.threadId, version.forkId!, path, {
+        generation: 1, ackedLength: size, ackedChain: CLAUDE_SESSION_CHAIN_GENESIS, contentSha256: null, pendingEnd: null, fileId: null,
+      });
+      if (await isBeginningOf(absolute, claudeSessionFileAbsolutePath(projectDir, path))) {
+        nothingToSend();
+        continue;
+      }
+      // Its chat may have been erased or deleted since: then nothing of it goes back up.
+      const manifest = await withTimeout(backend.latest({ threadId: row.threadId, sessionId: row.forkId ?? row.sessionId })).catch((error: unknown) => {
+        if (deliveryVerdict(error) === "gone") return null;
+        throw error;
+      });
+      if (!manifest) {
+        if (repo.wasSent(row.threadId, row.forkId ?? row.sessionId)) throw new ClaudeSessionDivergedError(GONE_FROM_CLOUD);
+        return;
+      }
+      const send = async () => await syncFile({ backend, row: version, tag: await tagOf(version), absolute, path });
+      try {
+        await send();
+      } catch (error) {
+        if (!isDivergence(error)) throw error;
+        // An answer got lost: the cloud has more of this same file than was noted here.
+        const held = await withTimeout(backend.latest({ threadId: row.threadId, sessionId: version.forkId! }));
+        const file = held?.files.find((entry) => entry.path === cloudPath(version, path));
+        if (!file || !(await localCoversCloud(absolute, file))) throw error;
+        repo.putFile(row.threadId, version.forkId!, path, {
+          generation: file.generation, ackedLength: file.length, ackedChain: file.chain, pendingEnd: null, fileId: await fileIdAt(absolute),
+          contentSha256: claudeSessionFileMode(path) === "append" ? null : sha256Hex(await fs.readFile(absolute)),
+        });
+        await send();
+      }
+      logger.info("claude-session-sync.set-aside-sent", { threadId: row.threadId, sessionId: row.sessionId, bytes: size });
+    }
+  };
+
+  /** The size of a file put aside that wasn't sent or looked at to its end yet, else 0. */
+  const setAsideUnsent = async (version: SessionRow, path: string, absolute: string): Promise<number> => {
+    const size = await fs.stat(absolute).then((stat) => stat.size, () => 0);
+    if (claudeSessionFileMode(path) !== "append" && size > REPLACE_MODE_MAX_BYTES) return 0;
+    return (repo.getFile(version.threadId, version.forkId!, path)?.ackedLength ?? 0) < size ? size : 0;
   };
 
   /** The files here that hold bytes that weren't sent. Sizes only: nothing is read. */
@@ -922,6 +1002,9 @@ export const createClaudeSessionSync = (options: {
       if ((repo.getFile(row.threadId, row.forkId ?? row.sessionId, path)?.ackedLength ?? 0) < size) {
         missing.push(claudeSessionFileAbsolutePath(projectDir, path));
       }
+    }
+    for (const { path, absolute } of await listClaudeSetAsideFiles(projectDir, row.sessionId)) {
+      if ((await setAsideUnsent({ ...row, forkId: setAsideId(row.sessionId, absolute) }, path, absolute)) > 0) missing.push(absolute);
     }
     // Without its main file a session isn't sent at all.
     const main = claudeSessionFileAbsolutePath(projectDir, `${row.sessionId}.jsonl`);
@@ -995,8 +1078,10 @@ export const createClaudeSessionSync = (options: {
     if (!taken) {
       try {
         await syncSession(row, backend);
+        await sendSetAside(row, backend);
         return "sent";
       } catch (error) {
+        if (error instanceof ClaudeSessionDivergedError && error.message === GONE_FROM_CLOUD) throw error;
         taken = isStaleLease(error);
         if (!taken && !isDivergence(error)) throw error;
       }
@@ -1004,6 +1089,7 @@ export const createClaudeSessionSync = (options: {
     const outcome = await reconcile(row, backend, taken);
     logger.info("claude-session-sync.reconciled", { threadId: row.threadId, sessionId: row.sessionId, by: taken ? "lease" : "copy", outcome });
     if (outcome === "gone") throw new ClaudeSessionDivergedError(GONE_FROM_CLOUD);
+    if (outcome === "sent") await sendSetAside(row, backend);
     return outcome;
   };
 
@@ -1449,6 +1535,7 @@ export const createClaudeSessionSync = (options: {
     let bytes = 0;
     let keptLocalFiles = 0;
     let mainText = "";
+    let setAside = false;
     const seeded: Array<{ path: string; state: FileState }> = [];
     const filesToDownload: ClaudeSessionManifest["files"] = [];
     const keptFiles = new Set<string>();
@@ -1485,6 +1572,7 @@ export const createClaudeSessionSync = (options: {
       const content = downloaded.get(file.path)!;
       try {
         await fs.rename(absolute, claudeRestoreBackupPath(absolute, Date.now()));
+        setAside = true;
       } catch {}
       await writeFileAtomically(absolute, content);
       bytes += content.length;
@@ -1512,14 +1600,14 @@ export const createClaudeSessionSync = (options: {
       ownerScope: scope,
       configDir: args.configDir,
       cwd: workingFolder,
-      dirty: keptLocalFiles > 0,
+      dirty: keptLocalFiles > 0 || setAside,
       record: {
         replyHashes: claudeSessionReplyHashes(mainText),
         cliVersion: manifest.cliVersion,
       },
       now: Date.now(),
     });
-    if (keptLocalFiles > 0) outbox.schedule(0);
+    if (keptLocalFiles > 0 || setAside) outbox.schedule(0);
     logger.info("claude-session-sync.restored", {
       threadId: manifest.threadId,
       sessionId: manifest.sessionId,

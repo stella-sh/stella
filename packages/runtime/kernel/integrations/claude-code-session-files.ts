@@ -93,6 +93,28 @@ export const listClaudeSessionFiles = async (
   ];
 };
 
+/** What a restore or a move put aside of this session, with the path each file had. */
+export const listClaudeSetAsideFiles = async (
+  projectDir: string,
+  sessionId: string,
+): Promise<Array<{ path: string; absolute: string }>> => {
+  const found: Array<{ path: string; absolute: string }> = [];
+  const walk = async (relative: string, depth: number): Promise<void> => {
+    const entries = await fs.readdir(path.join(projectDir, relative), { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      const child = relative ? `${relative}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        if (depth < MAX_SIDECAR_DEPTH && (relative || entry.name === sessionId)) await walk(child, depth + 1);
+      } else if (entry.isFile() && CLAUDE_RESTORE_BACKUP.test(entry.name)) {
+        const original = child.replace(CLAUDE_RESTORE_BACKUP, "");
+        if (isClaudeSessionFilePath(sessionId, original)) found.push({ path: original, absolute: path.join(projectDir, child) });
+      }
+    }
+  };
+  await walk("", 0);
+  return found;
+};
+
 type SelectedCli = Pick<ClaudeCliLaunch, "executable" | "identity" | "version">;
 
 type DiskCliFlagsEntry = {
