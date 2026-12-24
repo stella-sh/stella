@@ -851,16 +851,35 @@ const offerToDevice = (
 
 type WaitingReport = { report_id: string; requester_id: string; created_at: number };
 
-/** Chat reports that wait on a computer's shared wait instead of a retry of their own, oldest first. */
-const waitingReports = (db: OwnerDbReader, where: { deviceId: string } | { conversationId: string }): WaitingReport[] =>
+const oldestFirst = (a: WaitingReport, b: WaitingReport): number =>
+  a.created_at - b.created_at || (a.report_id < b.report_id ? -1 : 1);
+
+const waitingOn = (db: OwnerDbReader, deviceId: string): WaitingReport[] =>
   db.all<WaitingReport>(
     `SELECT report_id, requester_id, created_at FROM agent_report_outbox o
-      WHERE ${"deviceId" in where ? "target_device_id = ?" : "target_device_id IS NOT NULL AND requester_id = ?"}
-        AND state = 'offered' AND requester_kind = 'conversation'
+      WHERE target_device_id = ? AND state = 'offered' AND requester_kind = 'conversation'
         AND NOT EXISTS (SELECT 1 FROM owner_jobs j WHERE j.id = 'agent-report:' || o.report_id)
       ORDER BY created_at ASC, report_id ASC`,
-    "deviceId" in where ? where.deviceId : where.conversationId,
+    deviceId,
   );
+
+/** Chat reports that wait on a computer's shared wait instead of a retry of their own, oldest first. */
+const waitingReports = (db: OwnerDbReader, where: { deviceId: string } | { conversationId: string }): WaitingReport[] => {
+  if ("deviceId" in where) return waitingOn(db, where.deviceId);
+  // A chat's own index entries lead to every report it ever got, and reading one means reading past its text. In a long
+  // chat that held the whole account up for over a second on each new report, so go by the computers reports wait for.
+  const waiting: WaitingReport[] = [];
+  for (let after = ""; ; ) {
+    const target = db.one<{ id: string | null }>(
+      "SELECT MIN(target_device_id) AS id FROM agent_report_outbox WHERE target_device_id > ?",
+      after,
+    )?.id;
+    if (!target) break;
+    waiting.push(...waitingOn(db, target).filter((report) => report.requester_id === where.conversationId));
+    after = target;
+  }
+  return waiting.sort(oldestFirst);
+};
 
 const deliverInOrder = (ctx: Pick<OwnerContext, "jobs" | "now">, reports: readonly { report_id: string }[], from: number): void =>
   reports.forEach(({ report_id }, index) =>
@@ -878,7 +897,7 @@ const reofferReplaced = (ctx: OwnerContext, deviceId: string): WaitingReport[] =
       deviceId,
     )
     .flatMap(({ id }) => waitingReports(ctx.db, { deviceId: id }))
-    .sort((a, b) => a.created_at - b.created_at || (a.report_id < b.report_id ? -1 : 1));
+    .sort(oldestFirst);
   deliverInOrder(ctx, replaced, ctx.now);
   return replaced;
 };
