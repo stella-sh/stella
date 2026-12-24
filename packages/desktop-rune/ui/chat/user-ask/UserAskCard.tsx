@@ -6,6 +6,7 @@ import { useT } from "@/shared/i18n";
 import { settingsPlace } from "@/global/settings/settings-place";
 import { answerUserAsk, declineUserAsk, recordUserAskAnswer, useUserAskRemainingMs } from "@/features/user-ask/user-ask-store";
 import { formatRemaining } from "@/features/user-ask/format-remaining";
+import { useRememberHere } from "@/features/user-ask/remember-here";
 import { Button, Checkbox, Icon, Icons, Select, TextField, type TextFieldProps } from "../../kit";
 import { APP_TRACKING, derive, fontSize, mixOklch, radius, useTokens } from "../../theme";
 import { floatingCard } from "../surfaces";
@@ -296,6 +297,7 @@ export function AskTextArea({ value, placeholder, disabled, maxLength, size = fo
 function UserAskSecureInputBody({
   detail,
   relayed,
+  canRemember,
   busy,
   armed,
   narrow,
@@ -304,6 +306,7 @@ function UserAskSecureInputBody({
 }: {
   detail: UserAskSecureInputDetail;
   relayed: boolean;
+  canRemember: boolean;
   busy: boolean;
   armed: boolean;
   narrow: boolean;
@@ -313,7 +316,7 @@ function UserAskSecureInputBody({
   const t = useT();
   const tokens = useTokens();
   const [values, setValues] = useState<Record<string, string>>({});
-  const offersRemember = userAskOffersRemember(detail);
+  const offersRemember = canRemember && userAskOffersRemember(detail);
   const [remember, setRemember] = useState(true);
   const [note, setNote] = useState("");
   const [missing, setMissing] = useState<string | null>(null);
@@ -409,12 +412,16 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [narrow, setNarrow] = useState(false);
+  const here = useRememberHere(ask, detail);
 
   const send = useCallback(
-    async (fields: readonly UserAskAnswerFieldValue[], remember: boolean | undefined, note: string) => {
+    async (fields: readonly UserAskAnswerFieldValue[], wanted: boolean | undefined, note: string) => {
       if (busy) return;
       setBusy(true);
       setError(null);
+      // What this device keeps itself is kept before the answer goes, so the answer says what happened.
+      const kept = here && wanted ? await here.save(fields) : null;
+      const remember = here ? (kept?.saved ?? false) : wanted;
       const ok = await answerUserAsk({ askId: ask.askId, revision: ask.revision, kind: "fields", fields, ...(remember === undefined ? {} : { remember }), ...(note ? { note } : {}) });
       if (!ok) {
         setError(t("userAsk.errors.answer"));
@@ -422,8 +429,9 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
         return;
       }
       recordUserAskAnswer(ask.conversationId, userAskSecureRecord(ask, "provided", note));
+      kept?.answered();
     },
-    [ask, busy, t],
+    [ask, busy, here, t],
   );
 
   const decline = useCallback(
@@ -444,7 +452,7 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
   return (
     <UserAskFrame label={detail.purpose} onLayoutNarrow={setNarrow}>
       <UserAskHeader ask={ask} title={detail.purpose} detail={detail.detail} narrow={narrow} />
-      <UserAskSecureInputBody detail={detail} relayed={ask.relayed === true} busy={busy} armed={armed} narrow={narrow} onAnswerFields={(fields, remember, note) => void send(fields, remember, note)} onDecline={(note) => void decline(note)} />
+      <UserAskSecureInputBody detail={detail} relayed={ask.relayed === true} canRemember={here?.offered ?? true} busy={busy} armed={armed} narrow={narrow} onAnswerFields={(fields, remember, note) => void send(fields, remember, note)} onDecline={(note) => void decline(note)} />
       {error ? <UserAskError>{error}</UserAskError> : null}
     </UserAskFrame>
   );
