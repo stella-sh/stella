@@ -504,7 +504,11 @@ export const takeCompactCopy = (file: string, open: OpenDatabase): "taken" | "bu
           db,
           `INSERT INTO main.meta (key, value, updated_at) VALUES (?, ?, ?)
            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-          (statement) => statement.run(FREELIST_RECLAIMED, JSON.stringify({ at: Date.now(), fileBytesBefore: before, how: "copy" }), Date.now()),
+          (statement) => {
+            statement.run(FREELIST_RECLAIMED, JSON.stringify({ at: Date.now(), fileBytesBefore: before, how: "copy" }), Date.now());
+            // Nothing deleted ever got into the copy, and one is never taken while a rewrite is owed.
+            statement.run(REWRITE_AFTER_ERASE, "done", Date.now());
+          },
         );
         db.exec(`PRAGMA main.user_version = ${value<number>(db, "PRAGMA live.user_version") ?? 0}`);
       }

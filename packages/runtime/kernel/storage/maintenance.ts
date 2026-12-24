@@ -204,6 +204,7 @@ export const checkpointWal = (
 };
 
 const WIPE_ROW_BYTES = 16 * MiB;
+const WIPE_WAIT_MS = 5_000;
 
 /** Fills the free pages with zeros and frees them again. Takes as long as there are free pages, however large the rest is. */
 const wipeFreePages = (db: SqliteDatabase, pageSize: number): void => {
@@ -232,10 +233,13 @@ export const wipeDeletedRows = (db: SqliteDatabase): void => {
   if (liveBytes <= MAINTENANCE_DEFAULTS.reclaimAttachedMaxLiveBytes) db.exec("VACUUM;");
   else wipeFreePages(db, pageSize);
   // While another connection writes the log back, SQLite answers "busy" at once, whatever the timeout.
-  for (let left = 40; checkpointWal(db, "TRUNCATE").busy; left -= 1) {
-    if (left === 0) throw new Error("The app database is in use, so what was deleted is still readable in it.");
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-  }
+  const until = performance.now() + WIPE_WAIT_MS;
+  withBusyTimeout(db, 100, () => {
+    while (checkpointWal(db, "TRUNCATE").busy) {
+      if (performance.now() >= until) throw new Error("The app database is in use, so what was deleted is still readable in it.");
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  });
 };
 
 const readMeta = (db: SqliteDatabase, key: string): string | null => {
@@ -376,20 +380,21 @@ export const evaluateReclaim = (
   connection: SqliteDatabase,
   databasePath: string,
   policy: ReclaimPolicy,
-): { ready: true; health: DatabaseHealth; owed: boolean } | (ReclaimOutcome & { ready?: false }) => {
+): { ready: true; health: DatabaseHealth; owed: boolean; once: boolean } | (ReclaimOutcome & { ready?: false }) => {
   const lastAt = lastReclaimAt(readMeta(connection, MAINTENANCE_META_KEYS.freelistReclaimed));
   const noted = readMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase);
   const owed = scrubOwed(connection) || noted === "owed";
-  // Up to 142 deleted rows stayed readable between live ones, where only a rewrite reaches them. It waits like any other.
-  const due = owed || noted !== "done";
-  if (!due && lastAt !== null && savedAgeMs(lastAt) < policy.cooldownMs) {
+  // Up to 142 deleted rows stayed readable between live ones, where only a rewrite reaches them: each file gets one.
+  const once = !owed && noted !== "done";
+  if (!owed && !once && lastAt !== null && savedAgeMs(lastAt) < policy.cooldownMs) {
     return { status: "skipped", reason: "recently-done", detail: { lastAt } };
   }
   const health = readDatabaseHealth(connection, databasePath);
   const totalBytes = health.pageCount * health.pageSize;
   const ratio = totalBytes > 0 ? health.freelistBytes / totalBytes : 0;
   if (
-    !due &&
+    !owed &&
+    !once &&
     (health.freelistBytes < policy.minFreelistBytes ||
       ratio < policy.minFreelistRatio)
   ) {
@@ -403,7 +408,7 @@ export const evaluateReclaim = (
   if (!disk.ok) {
     return { status: "skipped", reason: "insufficient-disk", detail: disk.detail };
   }
-  return { ready: true, health, owed };
+  return { ready: true, health, owed, once };
 };
 
 export const reclaimFreelist = (
@@ -893,20 +898,21 @@ export class DatabaseMaintenance {
       this.reclaimReady = false;
       return;
     }
-    this.reclaimReady = true;
-    if (this.isDetached()) {
-      if (this.idleStreak < this.settings.reclaimIdleTicks) return;
-    } else {
+    // The one after 142 isn't worth staying on for after a quit: it comes round while Stella is open too.
+    this.reclaimReady = !evaluation.once;
+    const detached = this.isDetached();
+    if (detached && this.idleStreak < this.settings.reclaimIdleTicks) return;
+    if (!detached || evaluation.once) {
       if (!evaluation.owed && evaluation.health.liveBytes > this.settings.reclaimAttachedMaxLiveBytes) {
         this.logOnce("waiting-for-detach", "storage.maintenance.reclaim-waiting", {
-          reason: "clients-attached",
+          reason: detached ? "large" : "clients-attached",
           liveBytes: evaluation.health.liveBytes,
           freelistBytes: evaluation.health.freelistBytes,
         });
         this.makeCompactCopy(connection);
         return;
       }
-      if (this.idleStreak < this.settings.reclaimAttachedIdleTicks) return;
+      if (!detached && this.idleStreak < this.settings.reclaimAttachedIdleTicks) return;
     }
     const startedAt = performance.now();
     let outcome: ReclaimOutcome;
