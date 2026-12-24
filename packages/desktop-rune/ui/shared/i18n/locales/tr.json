@@ -5557,9 +5557,9 @@
     "secureInput": {
       "choosePlaceholder": "Seçin",
       "optional": "isteğe bağlı",
-      "privateBadge": "Gizli — Stella asla görmez",
-      "privateNote": "Gizli değerler bu cihazda kalır. Stella bunları hiç okumadan kullanır.",
-      "relayedPrivateNote": "Gizli değerler bu cihazda şifrelenir, böylece yalnızca isteyen bilgisayar okuyabilir. Stella bunları hiç okumadan kullanır.",
+      "privateBadge": "Gizli",
+      "privateNote": "Gizli değerler bu cihazda kalır. Stella burada yazdıklarını görmez. Sayfa bunu sonradan gösterirse Stella orada görebilir.",
+      "relayedPrivateNote": "Gizli değerler bu cihazda şifrelenir, böylece yalnızca isteyen bilgisayar okuyabilir. Stella burada yazdıklarını görmez. Sayfa bunu sonradan gösterirse Stella orada görebilir.",
       "required": "Önce {label} alanını doldurun.",
       "sharedBadge": "Stella ile paylaşılır",
       "sharedNote": "Paylaşılan değerler Stella'ya düz metin olarak gönderilir.",
