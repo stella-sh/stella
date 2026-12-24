@@ -199,11 +199,12 @@ export const worldMaterializationCommand = (args: {
     `rm -f -- ${shellQuote(restore.pid)} ${shellQuote(restore.ready)} ${shellQuote(restore.seed)} ${shellQuote(restore.pending)} ${shellQuote(restore.failed)}`,
     `rm -f -- ${shellQuote(index)} ${shellQuote(pendingPush)}`,
     "t_wipe=$(date +%s%3N)",
-    `fetch_tree() { said="$( { curl --fail --silent --show-error --connect-timeout 10 --speed-limit 1024 --speed-time 60 --dump-header "$headers" -H ${shellQuote(`Authorization: Bearer ${args.capability}`)} ${shellQuote(deferredExportUrl(args.exportUrl))} 2>&3 | ${IN_TOOL_TREE} /usr/bin/tar -x -f - -C "$root" --no-same-owner --preserve-permissions; printf '\\n%s' "\${PIPESTATUS[*]}" >&2; } 3>&2 2>&1 >/dev/null )"; codes=(\${said##*$'\\n'}); said="\${said%$'\\n'*}"; [ -z "$said" ] || printf '%s\\n' "$said" >&2; [ "\${codes[0]}" = 0 ] && [ "\${codes[1]}" = 0 ] && list_arrived; }`,
+    `fetch_tree() { said="$( { curl --fail --silent --show-error --connect-timeout 10 --speed-limit 1024 --speed-time 60 --dump-header "$headers" -H ${shellQuote(`Authorization: Bearer ${args.capability}`)} ${shellQuote(deferredExportUrl(args.exportUrl))} 2>&3 | ${IN_TOOL_TREE} /usr/bin/tar -x -f - -C "$root" --no-same-owner --preserve-permissions; printf '\\n%s' "\${PIPESTATUS[*]}" >&2; } 3>&2 2>&1 >/dev/null )"; codes=(\${said##*$'\\n'}); said="\${said%$'\\n'*}"; printf '%s' "$said" >&2; [ "\${codes[0]}" = 0 ] && [ "\${codes[1]}" = 0 ] && list_arrived; }`,
     // Retried: no connection, timeouts, a stalled or cut transfer, and a server or gateway error. Anything else (a
     // refused capability, a bad archive) fails at once. When the store restarts in the middle, its answer can end as if it
     // were whole: curl is content, and tar too if the cut fell between two files. Only the list at the end proves it isn't.
-    `transient() { case "\${codes[0]}" in 0) [ "\${codes[1]}" = 0 ] || [[ "$said" == *"Unexpected EOF"* ]];; 5|6|7|16|18|28|35|52|55|56|92) return 0;; 22) grep -qE '^HTTP/[0-9.]+ (5[0-9][0-9]|429|408)' "$headers";; *) return 1;; esac; }`,
+    // An answer cut before its first block is "not a tar archive" to tar, but without a next header to skip to.
+    `transient() { case "\${codes[0]}" in 0) [ "\${codes[1]}" = 0 ] || [[ "$said" == *"Unexpected EOF"* ]] || { [[ "$said" == *"not look like a tar archive"* ]] && [[ "$said" != *"Skipping to next header"* ]]; };; 5|6|7|16|18|28|35|52|55|56|92) return 0;; 22) grep -qE '^HTTP/[0-9.]+ (5[0-9][0-9]|429|408)' "$headers";; *) return 1;; esac; }`,
     "tries=0",
     "fetch_deadline=$(( $(date +%s) + 480 ))",
     "until fetch_tree; do",
