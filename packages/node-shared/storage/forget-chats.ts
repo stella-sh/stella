@@ -45,7 +45,9 @@ export const hasSchedule = async (dataDir: string, conversationId: string): Prom
       cronJobs?: LocalCronJobRecord[];
       heartbeats?: { conversationId?: string }[];
     };
-    return [...cronJobs.filter((job) => !isSpentOneShot(job)), ...heartbeats].some((entry) => entry.conversationId === conversationId);
+    const jobs = cronJobs.filter((job) => !isSpentOneShot(job));
+    // One still to move to the account needs the chat it was made in, to know that it may.
+    return jobs.some((job) => job.move?.from === conversationId) || [...jobs, ...heartbeats].some((entry) => entry.conversationId === conversationId);
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== "ENOENT";
   }
