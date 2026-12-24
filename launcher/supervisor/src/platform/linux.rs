@@ -119,10 +119,27 @@ struct GError {
 type LookupFn = unsafe extern "C" fn(*const SecretSchema, *mut c_void, *mut *mut GError, ...) -> *mut c_char;
 type StoreFn = unsafe extern "C" fn(*const SecretSchema, *const c_char, *const c_char, *const c_char, *mut c_void, *mut *mut GError, ...) -> c_int;
 
+#[repr(C)]
+struct GList {
+    data: *mut c_void,
+    next: *mut GList,
+    prev: *mut GList,
+}
+
 struct Secret {
     lookup: LookupFn,
     store: StoreFn,
     free: unsafe extern "C" fn(*mut c_char),
+    attributes: unsafe extern "C" fn(*const SecretSchema, ...) -> *mut c_void,
+    search: unsafe extern "C" fn(*mut c_void, *const SecretSchema, *mut c_void, c_int, *mut c_void, *mut *mut GError) -> *mut GList,
+    service: unsafe extern "C" fn(c_int, *mut c_void, *mut *mut GError) -> *mut c_void,
+    collections: unsafe extern "C" fn(*mut c_void) -> *mut GList,
+    collection: unsafe extern "C" fn(*mut c_void, *const c_char, c_int, *mut c_void, *mut *mut GError) -> *mut c_void,
+    locked: unsafe extern "C" fn(*mut c_void) -> c_int,
+    item_locked: unsafe extern "C" fn(*mut c_void) -> c_int,
+    unlock: unsafe extern "C" fn(*mut c_void, *mut GList, *mut c_void, *mut *mut GList, *mut *mut GError) -> c_int,
+    value: unsafe extern "C" fn(*const c_char, isize, *const c_char) -> *mut c_void,
+    create: unsafe extern "C" fn(*mut c_void, *const SecretSchema, *mut c_void, *const c_char, *mut c_void, c_int, *mut c_void, *mut *mut GError) -> *mut c_void,
     schema: Box<SecretSchema>,
 }
 
@@ -132,17 +149,35 @@ fn libsecret() -> Option<Secret> {
         if h.is_null() {
             return None;
         }
-        let lookup = libc::dlsym(h, c"secret_password_lookup_sync".as_ptr());
-        let store = libc::dlsym(h, c"secret_password_store_sync".as_ptr());
-        let free = libc::dlsym(h, c"secret_password_free".as_ptr());
-        if lookup.is_null() || store.is_null() || free.is_null() {
-            return None;
+        macro_rules! symbol {
+            ($name:literal) => {{
+                let p = libc::dlsym(h, $name.as_ptr());
+                if p.is_null() {
+                    return None;
+                }
+                std::mem::transmute(p)
+            }};
         }
         let mut schema: Box<SecretSchema> = Box::new(std::mem::zeroed());
         schema.name = c"sh.stella.launcher.TreeSigning".as_ptr();
         schema.attributes[0] = SecretSchemaAttribute { name: c"service".as_ptr(), kind: 0 };
         schema.attributes[1] = SecretSchemaAttribute { name: c"account".as_ptr(), kind: 0 };
-        Some(Secret { lookup: std::mem::transmute(lookup), store: std::mem::transmute(store), free: std::mem::transmute(free), schema })
+        Some(Secret {
+            lookup: symbol!(c"secret_password_lookup_sync"),
+            store: symbol!(c"secret_password_store_sync"),
+            free: symbol!(c"secret_password_free"),
+            attributes: symbol!(c"secret_attributes_build"),
+            search: symbol!(c"secret_service_search_sync"),
+            service: symbol!(c"secret_service_get_sync"),
+            collections: symbol!(c"secret_service_get_collections"),
+            collection: symbol!(c"secret_collection_for_alias_sync"),
+            locked: symbol!(c"secret_collection_get_locked"),
+            item_locked: symbol!(c"secret_item_get_locked"),
+            unlock: symbol!(c"secret_service_unlock_sync"),
+            value: symbol!(c"secret_value_new"),
+            create: symbol!(c"secret_item_create_sync"),
+            schema,
+        })
     }
 }
 
@@ -161,9 +196,89 @@ fn secret_lookup(s: &Secret, account: &str) -> Result<Option<String>, String> {
     Ok(Some(out))
 }
 
+enum Found {
+    Key(String),
+    Locked(&'static str),
+    Missing,
+}
+
+/// The service with its keyrings, and the default one, null where there is none yet. libsecret (0.20.5 and 0.21.4) finds
+/// no default keyring without the service in hand.
+fn keyrings(s: &Secret) -> Result<(*mut c_void, *mut c_void), String> {
+    const LOAD_COLLECTIONS: c_int = 1 << 2;
+    let mut err: *mut GError = std::ptr::null_mut();
+    unsafe {
+        let service = (s.service)(LOAD_COLLECTIONS, std::ptr::null_mut(), &mut err);
+        if !err.is_null() || service.is_null() {
+            return Err("the keyrings can't be read".into());
+        }
+        let default = (s.collection)(service, c"default".as_ptr(), 0, std::ptr::null_mut(), &mut err);
+        if err.is_null() { Ok((service, default)) } else { Err("the default keyring can't be read".into()) }
+    }
+}
+
+/// "Nothing found" isn't yet "no key": KeePassXC shows what a database holds only once it is open, and GNOME's keyring
+/// doesn't find a locked entry by its schema. So the default keyring is opened and asked again, and a key that may still
+/// be in a locked one is `Locked`. `recorded`: launcher-state.json says that the key is in a keyring.
+fn secret_find(s: &Secret, account: &str, recorded: bool) -> Result<Found, String> {
+    if let Some(v) = secret_lookup(s, account)? {
+        return Ok(Found::Key(v));
+    }
+    let null = std::ptr::null_mut();
+    let mut err: *mut GError = std::ptr::null_mut();
+    let (service, default) = keyrings(s)?;
+    if !default.is_null() && unsafe { (s.locked)(default) } != 0 {
+        let mut one = GList { data: default, next: std::ptr::null_mut(), prev: std::ptr::null_mut() };
+        let mut opened: *mut GList = std::ptr::null_mut();
+        if unsafe { (s.unlock)(service, &mut one, null, &mut opened, &mut err) } < 1 {
+            return Ok(Found::Locked("the keyring is locked"));
+        }
+        if let Some(v) = secret_lookup(s, account)? {
+            return Ok(Found::Key(v));
+        }
+    }
+    let acct = CString::new(account).unwrap();
+    unsafe {
+        const DONT_MATCH_NAME: c_int = 1 << 1;
+        const SEARCH_ALL: c_int = 1 << 1;
+        let mut any: SecretSchema = std::ptr::read(&*s.schema);
+        any.flags = DONT_MATCH_NAME;
+        let attributes = (s.attributes)(&any, c"service".as_ptr(), c"sh.stella.launcher.tree-signing".as_ptr(), c"account".as_ptr(), acct.as_ptr(), std::ptr::null::<c_char>());
+        let hidden = (s.search)(service, &any, attributes, SEARCH_ALL, null, &mut err);
+        if !err.is_null() {
+            return Err("the keyrings can't be searched".into());
+        }
+        let mut keyring = (s.collections)(service);
+        while recorded && !keyring.is_null() && ((*keyring).data == default || (s.locked)((*keyring).data) == 0) {
+            keyring = (*keyring).next;
+        }
+        // KDE Wallet now and then hands libsecret nothing for a key that it holds, open: ask once more.
+        if !hidden.is_null() && (s.item_locked)((*hidden).data) == 0 {
+            return Ok(secret_lookup(s, account)?.map_or(Found::Locked("Stella's signing key is in the keyring, but it couldn't be read"), Found::Key));
+        }
+        Ok(if !hidden.is_null() {
+            Found::Locked("Stella's signing key is in another keyring, which is locked")
+        } else if recorded && !keyring.is_null() {
+            Found::Locked("Stella's signing key wasn't found, but another keyring is locked and may hold it")
+        } else {
+            Found::Missing
+        })
+    }
+}
+
+/// Adds the key; nothing that is stored is replaced.
 fn secret_store(s: &Secret, account: &str, label: &str, value: &str) -> Result<(), String> {
     let (acct, lab, val) = (CString::new(account).unwrap(), CString::new(label).unwrap(), CString::new(value).unwrap());
     let mut err: *mut GError = std::ptr::null_mut();
+    let (_, default) = keyrings(s)?;
+    if !default.is_null() {
+        let added = unsafe {
+            let attributes = (s.attributes)(&*s.schema, c"service".as_ptr(), c"sh.stella.launcher.tree-signing".as_ptr(), c"account".as_ptr(), acct.as_ptr(), std::ptr::null::<c_char>());
+            (s.create)(default, &*s.schema, attributes, lab.as_ptr(), (s.value)(val.as_ptr(), -1, c"text/plain".as_ptr()), 0, std::ptr::null_mut(), &mut err)
+        };
+        return if added.is_null() { Err("could not store the signing key in the Secret Service".into()) } else { Ok(()) };
+    }
+    // No keyring yet: libsecret offers to make one.
     let ok = unsafe { (s.store)(&*s.schema, c"default".as_ptr(), lab.as_ptr(), val.as_ptr(), std::ptr::null_mut(), &mut err, c"service".as_ptr(), c"sh.stella.launcher.tree-signing".as_ptr(), c"account".as_ptr(), acct.as_ptr(), std::ptr::null::<c_char>()) };
     if ok == 0 || !err.is_null() {
         return Err("could not store the signing key in the Secret Service".into());
@@ -194,9 +309,12 @@ pub fn keystore_load(paths: &crate::paths::Paths, store: &str) -> Result<(p256::
         }
         return file_fallback("libsecret is not installed".into());
     };
-    let key = match secret_lookup(&s, "p256") {
-        Ok(Some(pem)) => crate::signing::key_from_pem(&pem).ok_or("the signing key in the Secret Service is unreadable")?,
-        Ok(None) => {
+    let key = match secret_find(&s, "p256", store == "secret") {
+        Ok(Found::Key(pem)) => crate::signing::key_from_pem(&pem).ok_or("the signing key in the Secret Service is unreadable")?,
+        // A key file that is already there stays in use; none is made while a keyring is locked.
+        Ok(Found::Locked(why)) if store.is_empty() && paths.root.join("signing.key").exists() => return file_fallback(why.into()),
+        Ok(Found::Locked(why)) => return Err(format!("{why}. No other key is made; until a start with that keyring open nothing is signed, and changes of the person's own can't go in.")),
+        Ok(Found::Missing) => {
             let mut raw = [0u8; 32];
             let key = loop {
                 crate::signing::random_bytes(&mut raw);
@@ -216,14 +334,14 @@ pub fn keystore_load(paths: &crate::paths::Paths, store: &str) -> Result<(p256::
         Err(e) if store.is_empty() => return file_fallback(e),
         Err(e) => return Err(format!("Stella's signing key is in the keyring, which isn't available right now ({e}).")),
     };
-    let seed = match secret_lookup(&s, "mldsa44-seed") {
-        Ok(Some(t)) => b64.decode(t.trim()).ok().and_then(|v| v.try_into().ok()),
-        Ok(None) => {
+    let seed = match secret_find(&s, "mldsa44-seed", store == "secret") {
+        Ok(Found::Key(t)) => b64.decode(t.trim()).ok().and_then(|v| v.try_into().ok()),
+        Ok(Found::Missing) => {
             let mut seed = [0u8; 32];
             crate::signing::random_bytes(&mut seed);
             secret_store(&s, "mldsa44-seed", "Stella app signing key (post-quantum)", &b64.encode(seed)).ok().map(|_| seed)
         }
-        Err(_) => None,
+        Ok(Found::Locked(_)) | Err(_) => None,
     };
     Ok((key, seed))
 }
