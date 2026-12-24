@@ -28,11 +28,18 @@ import type {
 } from "./event-window.js";
 
 const isOtherComputersChat = (id: string): boolean => id.startsWith("local_p2p-");
+const newLocalChatId = () => `local_${crypto.randomUUID()}`;
 
 const SERVER_SETTING_KEY = "chat-server";
 const OLDER_CHATS_SERVER_KEY = "chat-server-before";
 const chatServerKey = (conversationId: string) => `chat-server:${conversationId}`;
 const lastChatKey = (server: string) => `last-private-chat:${server}`;
+// The chat open while signed out, whether it's the one signing in adds to the account, and the chat saving off opens.
+const signedOutChatKey = (server: string) => `signed-out-chat:${server}`;
+const joiningChatKey = (server: string) => `joining-chat:${server}`;
+const privateChatKey = (server: string) => `private-chat:${server}`;
+// Every private chat another one took the place of. Nothing opens them yet.
+const earlierPrivateChatsKey = (server: string) => `earlier-private-chats:${server}`;
 
 export const CUTOFF_SCAN_CEILING = 4000;
 
@@ -390,6 +397,65 @@ export class ChatLog {
       if (!conversationId.startsWith("local_"))
         this.ensureConversation(conversationId, now);
       this.setSetting(DEFAULT_CONVERSATION_SETTING_KEY, conversationId);
+    });
+  }
+
+  /**
+   * Opens the chat for this computer without an account. Signed out with saving on, that is one of its own, and only it
+   * joins the account at sign-in: a chat written in while saving was off never does.
+   * `older` is about the chat open since before the two were told apart: nobody was ever signed in here ("joins"), or it
+   * was open signed out and may be either ("unknown", so it stays open but never joins).
+   */
+  openLocalChat(args: { server: string; signedOut: boolean; requested: string | null; older: () => "joins" | "unknown" | null }): string {
+    const { server, signedOut } = args;
+    const local = (id: string | null) => (id?.startsWith("local_") && !isOtherComputersChat(id) ? id : null);
+    const open = local(this.getSetting(DEFAULT_CONVERSATION_SETTING_KEY));
+    const signedOutChat = this.getSetting(signedOutChatKey(server));
+    const privateChat = this.getSetting(privateChatKey(server));
+    if (!signedOut) {
+      const id = [local(args.requested), privateChat, open].find((candidate) => candidate && candidate !== signedOutChat) ?? newLocalChatId();
+      if (id !== privateChat) this.tx.immediate(() => this.setPrivateChat(server, id));
+      this.setActiveDefaultConversationId(id);
+      return id;
+    }
+    if (signedOutChat) {
+      this.setActiveDefaultConversationId(signedOutChat);
+      return signedOutChat;
+    }
+    const older = privateChat || !open ? null : args.older();
+    const id = older && open ? open : newLocalChatId();
+    this.tx.immediate(() => {
+      this.setSetting(signedOutChatKey(server), id);
+      if (older !== "unknown") this.setSetting(joiningChatKey(server), id);
+      if (!privateChat && open && !older) this.setSetting(privateChatKey(server), open);
+      this.setSetting(DEFAULT_CONVERSATION_SETTING_KEY, id);
+    });
+    return id;
+  }
+
+  private setPrivateChat(server: string, id: string): void {
+    const before = this.getSetting(privateChatKey(server));
+    if (before && before !== id) {
+      const earlier = JSON.parse(this.getSetting(earlierPrivateChatsKey(server)) ?? "[]") as string[];
+      this.setSetting(earlierPrivateChatsKey(server), JSON.stringify([...new Set([...earlier, before])]));
+    }
+    this.setSetting(privateChatKey(server), id);
+  }
+
+  signedOutChat(server: string): { id: string | null; joins: boolean } {
+    const id = this.getSetting(signedOutChatKey(server));
+    return { id, joins: id !== null && this.getSetting(joiningChatKey(server)) === id };
+  }
+
+  /** The chat written signed out is done with: it is in the account now, or ("private") it is the one saving off opens. */
+  leaveSignedOutChat(server: string, as: "copied" | "private"): void {
+    const id = this.getSetting(signedOutChatKey(server));
+    if (!id) return;
+    this.tx.immediate(() => {
+      this.cached.prepare("DELETE FROM settings WHERE key IN (?, ?)").run(signedOutChatKey(server), joiningChatKey(server));
+      const next = as === "private" ? id : (this.getSetting(privateChatKey(server)) ?? newLocalChatId());
+      this.setPrivateChat(server, next);
+      if (this.getSetting(DEFAULT_CONVERSATION_SETTING_KEY) === id) this.setSetting(DEFAULT_CONVERSATION_SETTING_KEY, next);
     });
   }
 

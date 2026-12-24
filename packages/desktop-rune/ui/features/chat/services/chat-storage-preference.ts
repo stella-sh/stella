@@ -1,11 +1,15 @@
 import { uiState } from "@/platform/ui-state";
 import { useSyncExternalStore } from "react";
 import { parseRemoteConversationId } from "@stella/contracts/p2p";
+import { lastAccountScope } from "@/features/cloud/cloud-conversation-cache";
+import { readAccountHint } from "@/global/auth/hooks/use-account-hint";
 
 const KEY = "stella:chat-storage-mode";
 const EVENT = "stella:chat-storage-changed";
 const SIGNED_OUT_KEY = "stella:chat-storage-signed-out";
 const MEMORY_KEPT_LOCAL_KEY = "stella:memory-kept-local";
+// The local conversation the last selection settled on, kept with the UI state so a launch knows it before the host answers.
+const ACTIVE_PRIVATE_KEY = "stella:active-private-conversation";
 export const isPrivateConversationId = (id: string | null | undefined) =>
   Boolean(id?.startsWith("local_"));
 export const getChatStorageMode = (): "cloud" | "local" =>
@@ -29,22 +33,17 @@ export const setChatStorageMode = async (mode: "cloud" | "local") => {
     enabled: mode === "cloud",
   });
   uiState.setItem(KEY, mode);
-  if (mode === "cloud") uiState.removeItem(MEMORY_KEPT_LOCAL_KEY);
+  if (mode === "cloud") {
+    uiState.removeItem(MEMORY_KEPT_LOCAL_KEY);
+    // Which local chat opens next depends on how saving is off then: signed out, or by choice.
+    uiState.removeItem(ACTIVE_PRIVATE_KEY);
+  }
   window.dispatchEvent(new Event(EVENT));
 };
 const isRemoteConversation = (id: string | null | undefined): boolean => parseRemoteConversationId(id) !== null;
-// The local conversation the last selection settled on, kept with the UI state so a launch knows it before the host answers.
-const ACTIVE_PRIVATE_KEY = "stella:active-private-conversation";
 const rememberPrivateSelection = (id: string) => {
   if (isPrivateConversationId(id) && !isRemoteConversation(id)) uiState.setItem(ACTIVE_PRIVATE_KEY, id);
   return id;
-};
-export const createPrivateConversation = async () => {
-  const id = `local_${crypto.randomUUID()}`;
-  await window.desktop!.localChat.setActiveConversationId({
-    conversationId: id,
-  });
-  return rememberPrivateSelection(id);
 };
 /** What `selectPrivateConversation(requested)` will settle on, known without asking the host (null when it can't be): the
  * first frame shows that conversation, with a composer that takes typing, instead of waiting a turn for the answer. */
@@ -54,19 +53,17 @@ export const peekPrivateConversation = (requested: string | null): string | null
   return isPrivateConversationId(last) && !isRemoteConversation(last) ? last : null;
 };
 
+/** Signed out with saving on, a chat of its own opens: only that one joins the account at sign-in. Otherwise the private chat does. */
 export const selectPrivateConversation = async (requested: string | null) => {
-  const cached =
-    await window.desktop!.localChat.getOrCreateDefaultConversationId();
-  const id = isPrivateConversationId(requested)
-    ? requested
-    : isPrivateConversationId(cached) && !isRemoteConversation(cached)
-      ? cached
-      : null;
-  if (!id) return createPrivateConversation();
-  if (isRemoteConversation(id)) return id;
-  await window.desktop!.localChat.setActiveConversationId({
-    conversationId: id,
+  if (requested && isRemoteConversation(requested)) return requested;
+  const { id, joins } = await window.desktop!.localChat.openLocalChat({
+    requested,
+    signedOut: isSignedOutLocalMode(),
+    signedOutAtStart,
+    hadAccount: lastAccountScope() !== null || (await readAccountHint()) !== null,
   });
+  openChatJoins = joins;
+  window.dispatchEvent(new Event(EVENT));
   return rememberPrivateSelection(id);
 };
 
@@ -83,8 +80,15 @@ export const enterSignedOutLocalMode = () => {
 export const isSignedOutLocalMode = () =>
   getChatStorageMode() === "local" && uiState.getItem(SIGNED_OUT_KEY) === "1";
 
+// Read before this start signs anyone out: the chat open then may be from before private and signed-out chats were told apart.
+const signedOutAtStart = isSignedOutLocalMode();
+
 export const useSignedOutLocalMode = () =>
   useSyncExternalStore(subscribe, isSignedOutLocalMode, () => false);
+
+let openChatJoins = false;
+export const useOpenChatJoins = () =>
+  useSyncExternalStore(subscribe, () => openChatJoins && isSignedOutLocalMode(), () => false);
 
 export const settleSignedOutLocalMode = async (mode: "cloud" | "local") => {
   await setChatStorageMode(mode);
@@ -100,13 +104,13 @@ export const useMemorySyncHeld = () =>
   useSyncExternalStore(subscribe, isMemorySyncHeld, () => false);
 
 export const chooseChatStorage = async (mode: "cloud" | "local", signedOut: boolean) => {
-  const keptFromAccount = uiState.getItem(MEMORY_KEPT_LOCAL_KEY) === "1";
   if (mode === "local" && isSignedOutLocalMode()) {
+    await window.desktop!.localChat.leaveSignedOutChat({ as: "private" });
     await settleSignedOutLocalMode("local");
     clearLocalChatSync();
     return;
   }
-  if (mode === "cloud" && getChatStorageMode() === "local" && (signedOut || keptFromAccount)) {
+  if (mode === "cloud" && getChatStorageMode() === "local" && signedOut) {
     uiState.setItem(SIGNED_OUT_KEY, "1");
     uiState.removeItem(MEMORY_KEPT_LOCAL_KEY);
     window.dispatchEvent(new Event(EVENT));

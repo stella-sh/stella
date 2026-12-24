@@ -5,6 +5,7 @@ import { useUiState } from "@/context/ui-state";
 import {
   chooseChatStorage,
   useChatStorageMode,
+  useOpenChatJoins,
   useSignedOutLocalMode,
 } from "@/features/chat/services/chat-storage-preference";
 import { useCloudMemoryPreference } from "@/features/cloud/use-cloud-memory-preference";
@@ -46,6 +47,7 @@ export function PrivacyTab() {
   const t = useT();
   const storageMode = useChatStorageMode();
   const joinsAtSignIn = useSignedOutLocalMode();
+  const openChatJoins = useOpenChatJoins();
   const selfHosted = useSelfHostedServer();
   const chatSignedOut = useAuthBootstrapState().status === "signed_out";
   const { state: uiState } = useUiState();
@@ -64,8 +66,8 @@ export function PrivacyTab() {
       <SettingsTabHeader titleKey="settings.tabs.privacy" />
       {platformCapabilities.nativeSettings ? (
         <SettingsToggleCard titleKey="settings.chatStorage.title" description={t(
-            // On an own server the open chat may be one from elsewhere, which signing in doesn't add.
-            !chatSignedOut || (selfHosted && joinsAtSignIn)
+            // On an own server the open chat may be one from elsewhere, which signing in doesn't add. Nor does it add an older one that may be private.
+            !chatSignedOut || (joinsAtSignIn && (selfHosted || !openChatJoins))
               ? "settings.chatStorage.description"
               : joinsAtSignIn
                 ? "settings.chatStorage.joinsAtSignIn"
