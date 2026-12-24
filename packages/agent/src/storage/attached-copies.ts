@@ -1,10 +1,10 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { lstat, open, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, readFile, readlink, realpath, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { ROOT_CONVERSATION_ID, UserEntry } from "@earendil-works/pi-durable";
-import { piUserView, type PiUserMessage } from "@stella/contracts/pi-chat";
+import { piJournalUserMessage, piUserView, type PiContentBlock, type PiUserMessage } from "@stella/contracts/pi-chat";
 import {
   attachedCopiesDir,
   chatCopiesName,
@@ -20,7 +20,13 @@ import { openChatFile } from "./account-copy.ts";
 const QUOTED = String.raw`("(?:[^"\\]|\\.)*")`;
 /** What `attachmentNotice` (runtime/worker/server/pi-chat-input.ts) tells the model of an attachment. */
 const NOTICE = new RegExp(String.raw`^The user attached (a file|an image): .*? (?:available|saved) locally at ${QUOTED}(?:.*? attached it from ${QUOTED})?`);
-const DATA_URL = /^data:[^;,]+;base64,(.+)$/s;
+
+/** Only a still picture is in the account as it is here: what it gets of one that moves or has pages is a single picture. */
+const isStill = (picture: Buffer): boolean => {
+  if (picture.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return true;
+  if (picture.toString("latin1", 1, 4) === "PNG") return !picture.subarray(0, Math.max(0, picture.indexOf("IDAT"))).includes("acTL");
+  return picture.toString("latin1", 0, 4) === "RIFF" && picture.toString("latin1", 8, 12) === "WEBP" && !picture.includes("ANIM");
+};
 
 /** Long side first, so a picture stored turned compares like the one that is shown. */
 const sidesOf = async (picture: Uint8Array): Promise<[number, number] | undefined> => {
@@ -43,29 +49,31 @@ const fileOf = async (dataDir: string, copy: string): Promise<string | undefined
 };
 
 const hasNoSmaller = async (dataDir: string, copies: readonly string[], sent: string | undefined): Promise<boolean> => {
-  const data = DATA_URL.exec(sent ?? "")?.[1];
-  const there = data ? await sidesOf(Buffer.from(data, "base64")) : undefined;
+  const there = sent ? await sidesOf(Buffer.from(sent, "base64")) : undefined;
   if (!there) return false;
   for (const copy of copies) {
     const file = await fileOf(dataDir, copy);
     if (!file) continue;
-    const here = await sidesOf(await readFile(file));
+    const picture = await readFile(file);
+    const here = isStill(picture) ? await sidesOf(picture) : undefined;
     if (!here || here[0] > there[0] || here[1] > there[1]) return false;
+    // Of other proportions it is another picture. Making one smaller rounds a side by up to a pixel.
+    if (Math.abs((there[0] * here[1]) / here[0] - there[1]) > 1) return false;
   }
   return true;
 };
 
 /**
  * The copies that belong to a chat, read from its file and from the note beside them, before the file goes. Its account
- * confirmed every message in it by then. Of a picture it got what the message shows, of a file only the name.
+ * confirmed every message in it by then. Of a picture it got at most what the message shows, of a file only the name.
  */
 export const copiesOfChat = async (dataDir: string, conversationId: string, chatFile: string): Promise<LeavingCopy[]> => {
   const own = chatCopiesName(conversationId);
-  const found: Array<AttachedCopy & { sent?: string }> = await readAttachedCopies(dataDir, own);
-  const add = (copy: string, from?: string, sent?: string) => {
+  const found: Array<LeavingCopy & { sent?: string }> = await readAttachedCopies(dataDir, own);
+  const add = (copy: string, said: { from?: string; sent?: string; sentAt?: number } = {}) => {
     const known = found.find(({ copies }) => copies.includes(copy));
-    if (!known) found.push({ copies: [copy], ...(from ? { from } : {}), ...(sent ? { sent } : {}) });
-    else Object.assign(known, !known.from && from ? { from } : {}, sent ? { sent } : {});
+    if (known) Object.assign(known, said, known.from ? { from: known.from } : {});
+    else found.push({ copies: [copy], ...said });
   };
   if (existsSync(chatFile)) {
     const db = openChatFile(chatFile);
@@ -84,11 +92,16 @@ export const copiesOfChat = async (dataDir: string, conversationId: string, chat
           const copy = at ? copiesIn(JSON.parse(at) as string)[0] : undefined;
           return copy ? [{ copy, picture: kind === "an image", from: from ? (JSON.parse(from) as string) : undefined }] : [];
         });
-        const pictures = shown.filter(({ kind }) => kind === "image");
-        // Both are in the order they were attached. One that couldn't be read is missing in only one of them.
-        const matched = entry.data?.localOnly !== true && told.filter(({ picture }) => picture).length === pictures.length;
+        const pictures = (piJournalUserMessage(message).message.content as PiContentBlock[]).flatMap((part) => (part.type === "image" ? [part.data] : []));
+        // Both are in the order they were attached. One that couldn't be read, or wasn't sent, is missing in only some of them.
+        const matched =
+          entry.data?.localOnly !== true &&
+          [told.filter(({ picture }) => picture), shown.filter(({ kind }) => kind === "image")].every(({ length }) => length === pictures.length);
         let at = 0;
-        for (const { copy, picture, from } of told) add(copy, from, picture && matched ? pictures[at++]?.url : undefined);
+        for (const { copy, picture, from } of told) {
+          const sent = picture && matched ? pictures[at++] : undefined;
+          add(copy, { sentAt: message.timestamp, ...(from ? { from } : {}), ...(sent ? { sent } : {}) });
+        }
         for (const { path: shownPath } of shown) for (const copy of copiesIn(shownPath ?? "")) add(copy);
       }
     } finally {
@@ -107,13 +120,34 @@ const isInside = (child: string, parent: string): boolean => {
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 };
 
-const TEMPORARY = process.platform === "win32" ? [] : ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp", "/private/var/folders", "/dev/shm", "/run"];
+/** What the system or a program clears by itself. In any language of the system these folders keep their names. */
+const NOT_KEPT = new Set([".trash", ".trashes", "trash", "$recycle.bin", ".cache", "cache", "caches", "inetcache", "temp", "tmp"]);
+const isNotKept = (name: string) => NOT_KEPT.has(name.toLowerCase()) || name.toLowerCase().startsWith(".trash-");
+/** Temporary folders, and where other volumes and network drives appear. */
+const ELSEWHERE = ["/private/var/folders", "/var/folders", "/dev", "/run", "/Volumes", "/System/Volumes", "/mnt", "/media", "/net", "/Network"];
+/** Outside Linux a folder answers to its name in any case. */
+const isWithin = (child: string, parent: string) => (process.platform === "linux" ? isInside(child, parent) : isInside(child.toLowerCase(), parent.toLowerCase()));
+
+/**
+ * By the path alone, without touching it: may a file attached from there be looked at? Not on the network or another
+ * drive, which may answer late or never, not in Stella's own folders, and nowhere files don't stay.
+ */
+const mayLookAt = (dataDir: string, from: string): boolean => {
+  if (!path.isAbsolute(from)) return false;
+  const file = path.resolve(from);
+  if (process.platform === "win32") {
+    const drive = (of: string) => /^[a-z]:[\\/]/i.exec(of)?.[0][0]!.toLowerCase();
+    if (!drive(file) || drive(file) !== drive(path.resolve(dataDir))) return false;
+  } else if (ELSEWHERE.some((folder) => isWithin(file, folder))) return false;
+  if (file.split(/[\\/]/).some(isNotKept)) return false;
+  return ![dataDir, path.join(os.homedir(), ".stella"), os.tmpdir(), process.env.XDG_CACHE_HOME].some((folder) => folder && isWithin(file, path.resolve(folder)));
+};
 
 /** macOS asks the person before an app reads in these, unless it has Full Disk Access. Opening this database says which, silently. */
 const macAsksFor = async (file: string): Promise<boolean> => {
   if (process.platform !== "darwin") return false;
   const home = os.homedir();
-  const asks = ["Desktop", "Documents", "Downloads", "Library", "Pictures", "Movies", "Music"].some((name) => isInside(file, path.join(home, name)));
+  const asks = ["Desktop", "Documents", "Downloads", "Library", "Pictures", "Movies", "Music"].some((name) => isWithin(file, path.join(home, name)));
   if (!asks) return false;
   const database = await open("/Library/Application Support/com.apple.TCC/TCC.db", "r").catch(() => undefined);
   await database?.close();
@@ -121,18 +155,29 @@ const macAsksFor = async (file: string): Promise<boolean> => {
 };
 
 /** The person's own file, if it can be read without asking anyone and is there to stay. */
-const originalAt = async (dataDir: string, from: string) => {
-  if (!path.isAbsolute(from)) return undefined;
-  const info = await lstat(from);
-  const file = await realpath(from);
+const originalAt = async (dataDir: string, from: string): Promise<string | undefined> => {
   const own = await realpath(dataDir);
+  const mayTouch = async (at: string) => mayLookAt(dataDir, at) && mayLookAt(own, at) && !(await macAsksFor(at));
+  let file = path.resolve(from);
+  if (!path.isAbsolute(from) || !(await mayTouch(file))) return undefined;
+  // One folder after the other: one on the way may be a link to where nothing may be touched.
+  for (let at = path.parse(file).root, links = 0; at !== file; ) {
+    const next = path.join(at, path.relative(at, file).split(path.sep)[0]!);
+    if (!(await lstat(next)).isSymbolicLink()) {
+      at = next;
+      continue;
+    }
+    // The file itself is a link: not the content that was attached, only where it is now.
+    if (next === file || (links += 1) > 40) return undefined;
+    file = path.resolve(at, await readlink(next), path.relative(next, file));
+    if (!(await mayTouch(file))) return undefined;
+    at = path.parse(file).root;
+  }
+  const info = await lstat(file);
   // Another volume may be unplugged. A file without blocks or permissions is one whose content is only online.
   if (!info.isFile() || info.dev !== (await stat(own)).dev || (info.size > 0 && info.blocks === 0) || (info.mode & 0o777) === 0) return undefined;
-  if (isInside(file, own) || isInside(file, path.join(os.homedir(), ".stella"))) return undefined;
-  if ([await realpath(os.tmpdir()), ...TEMPORARY].some((folder) => isInside(file, folder)) || (await macAsksFor(file))) return undefined;
-  return { file, size: info.size };
+  return file;
 };
-
 const CHUNK = 1024 * 1024;
 const sameContent = async (left: string, right: string): Promise<boolean> => {
   const [{ size }, other] = [await stat(left), await stat(right)];
@@ -167,8 +212,8 @@ const nothingIsLost = async (dataDir: string, { copies, from, has }: LeavingCopy
     const files = (await Promise.all(copies.map((copy) => fileOf(dataDir, copy)))).filter((file) => file !== undefined);
     const taken = copies.findIndex((copy) => copy.startsWith("attached/"));
     const first = taken < 0 ? undefined : await fileOf(dataDir, copies[taken]!);
-    if (first) return await sameContent(original.file, first);
-    for (const file of files) if (!(await sameContent(original.file, file))) return false;
+    if (first) return await sameContent(original, first);
+    for (const file of files) if (!(await sameContent(original, file))) return false;
     return true;
   } catch {
     return false;
@@ -222,16 +267,23 @@ const usedElsewhere = async (dataDir: string, gone: (folder: string) => boolean,
   return { copies, from };
 };
 
-/** Older messages don't say which `attached` copy a picture had: it has the original's name, and its content or that of the copy they do name. */
+/** For all originals together: the start waits for them. */
+const ORIGINALS_MS = 15_000;
+
+/**
+ * Older messages don't say which `attached` copy a picture had: it has the original's name, its content or that of the
+ * copy they do name, and was there before the message. One taken later is in the message field, or was.
+ */
 const withUnnotedCopies = async (dataDir: string, leaving: LeavingCopy, alsoFrom: ReadonlySet<string>): Promise<LeavingCopy> => {
-  if (!leaving.from || alsoFrom.has(leaving.from) || leaving.copies.some((copy) => copy.startsWith("attached/"))) return leaving;
-  const known = (await Promise.all([originalAt(dataDir, leaving.from).then((original) => original?.file), ...leaving.copies.map((copy) => fileOf(dataDir, copy))].map((file) => file.catch(() => undefined)))).filter((file) => file !== undefined);
+  if (!leaving.from || leaving.sentAt === undefined || alsoFrom.has(leaving.from) || leaving.copies.some((copy) => copy.startsWith("attached/"))) return leaving;
+  const known = (await Promise.all([originalAt(dataDir, leaving.from), ...leaving.copies.map((copy) => fileOf(dataDir, copy))].map((file) => file.catch(() => undefined)))).filter((file) => file !== undefined);
   const attached = path.join(attachedCopiesDir(dataDir), "attached");
   const copies = [...leaving.copies];
   for (const name of await readdir(attached).catch(() => [] as string[])) {
     const [copy] = copiesIn(`chat-attachments/attached/${name}`);
     const file = copy === `attached/${name}` ? await fileOf(dataDir, copy).catch(() => undefined) : undefined;
     if (!copy || !file || path.basename(file) !== path.basename(withPlainSlashes(leaving.from))) continue;
+    if ((await stat(path.join(attached, name))).mtimeMs > leaving.sentAt) continue;
     for (const other of known) {
       if (!(await sameContent(other, file).catch(() => false))) continue;
       copies.push(copy);
@@ -239,6 +291,27 @@ const withUnnotedCopies = async (dataDir: string, leaving: LeavingCopy, alsoFrom
     }
   }
   return { ...leaving, copies };
+};
+
+const noteStays = async (dataDir: string, conversationId: string, stays: readonly LeavingCopy[]): Promise<void> => {
+  const folder = path.join(attachedCopiesDir(dataDir), chatCopiesName(conversationId));
+  // A chat may only have had copies under `attached`.
+  await mkdir(folder, { recursive: true, mode: 0o700 });
+  await writeFile(path.join(folder, COPIES_NOTE), stays.map(({ copies, from }) => `${JSON.stringify({ copies, ...(from ? { from } : {}) })}\n`).join(""), { mode: 0o600 });
+};
+
+/** For copies that can't be judged: they stay, noted beside them for the next removal of their chat. */
+export const keepCopies = async (dataDir: string, chats: Readonly<Record<string, readonly LeavingCopy[]>>, isGone: (conversationId: string) => boolean): Promise<void> => {
+  for (const [id, copies] of Object.entries(chats)) if (isGone(id)) await noteStays(dataDir, id, copies);
+};
+
+/** Of a chat's own folder and the copies in it: really in there, whatever a note or a link says. */
+const removeCopy = async (root: string, target: string): Promise<void> => {
+  const at = path.resolve(root, target);
+  const holder = await realpath(path.dirname(at)).catch(() => undefined);
+  if (!holder) return;
+  if (at === path.resolve(root) || !isInside(at, path.resolve(root)) || !isInside(holder, await realpath(root))) throw new Error("Not one of Stella's copies of attachments.");
+  await rm(at, { recursive: true, force: true });
 };
 
 /**
@@ -259,27 +332,41 @@ export const clearCopies = async (
   }
   // One that is back here keeps everything.
   const gone = Object.entries(chats).filter(([id]) => isGone(id));
+  if (gone.length === 0) return stayed;
   const goneFolders = new Set(gone.map(([id]) => chatCopiesName(id)));
   const used = await usedElsewhere(dataDir, (folder) => goneFolders.has(folder), gone.flatMap(([, copies]) => copies).flatMap(({ from }) => (from ? [from] : [])));
+  // What doesn't answer in time stays.
+  const late = new Promise<undefined>((resolve) => void setTimeout(resolve, ORIGINALS_MS, undefined).unref());
+  const limited = <T>(work: Promise<T>): Promise<T | undefined> => Promise.race([work, late]);
+  let failed: unknown;
   for (const [id, list] of gone) {
     const folder = path.join(root, chatCopiesName(id));
     if ((await lstat(folder).catch(() => undefined))?.isSymbolicLink()) throw new Error("A chat's copies of attachments are behind a link, so they stay.");
     const stays: LeavingCopy[] = [];
     for (const entry of list) {
-      const leaving = await withUnnotedCopies(dataDir, entry, used.from);
-      if (leaving.copies.some((copy) => used.copies.has(copy)) || !(await nothingIsLost(dataDir, leaving))) {
+      const all = await limited(withUnnotedCopies(dataDir, entry, used.from));
+      const leaving = all ?? entry;
+      if (!all || leaving.copies.some((copy) => used.copies.has(copy)) || !(await limited(nothingIsLost(dataDir, leaving)))) {
         if ((await Promise.all(leaving.copies.map((copy) => fileOf(dataDir, copy).catch(() => copy)))).some(Boolean)) stays.push(leaving);
         continue;
       }
-      for (const copy of leaving.copies) await rm(path.join(root, copy), { recursive: true, force: true });
+      try {
+        for (const copy of leaving.copies) await removeCopy(root, copy);
+      } catch (error) {
+        // Open in another program, or locked like the file it was made from. The others go all the same.
+        failed ??= error;
+        stays.push(leaving);
+      }
     }
     if (stays.length > 0) {
       stayed[id] = stays.length;
-      await writeFile(path.join(folder, COPIES_NOTE), stays.map(({ copies, from }) => `${JSON.stringify({ copies, ...(from ? { from } : {}) })}\n`).join(""), { mode: 0o600 });
+      await noteStays(dataDir, id, stays);
       continue;
     }
     // Only hidden files are left: the note, and downloads that never finished.
-    await rm(folder, { recursive: true, force: true });
+    await removeCopy(root, chatCopiesName(id));
   }
+  // Tried again at the next start.
+  if (failed) throw failed;
   return stayed;
 };

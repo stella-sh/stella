@@ -17,13 +17,15 @@ import {
 import type { AgentLogState } from "../stella/agent-log-sync.ts";
 import { mirrorTurnsOf, type JournalSyncState } from "../stella/journal-sync.ts";
 import { latestStates, localChatCopy, openChatFile, type LocalChatCopy } from "./account-copy.ts";
-import { clearCopies, copiesOfChat } from "./attached-copies.ts";
+import { clearCopies, copiesOfChat, keepCopies } from "./attached-copies.ts";
 import { takeWriterLock } from "./writer-lock.ts";
 
 /** Copies made since then without a note of it, up to release 131, were of the one local chat there was. Before, there could be several. */
 const ONE_LOCAL_CHAT_SINCE = Date.UTC(2026, 10, 26);
 /** For all of them together: every chat waits for this. */
 const LOCK_WAIT_MS = 2_000;
+/** How many starts try to take away the copies of a chat's attachments. */
+const ATTACHED_TRIES = 3;
 /** The account has these turns although this computer lost them: another one took them on. */
 const IN_ACCOUNT = new Set<string>([PI_BRAIN_ELSEWHERE_CODE, "turn_finished"]);
 
@@ -105,7 +107,8 @@ export async function sweepForgottenChats(options: {
   const result: ForgottenChats = { gone: [], left: [], unsent: {}, copies: [], attached: {} };
   const directory = path.join(options.dataDir, "agent");
   const ids = await readForgottenChats(options.dataDir);
-  const attached = await readForgottenAttached(options.dataDir);
+  const noted = await readForgottenAttached(options.dataDir);
+  const attached = noted.chats;
   if (ids.length === 0 && (await readForgottenCopies(options.dataDir)).length === 0 && Object.keys(attached).length === 0) return result;
   const lockedUntil = performance.now() + LOCK_WAIT_MS;
   /** False: `allowed` said no once nothing else could write in it, and it stays. */
@@ -120,7 +123,8 @@ export async function sweepForgottenChats(options: {
         const copies = existsSync(file) || !attached[id] ? await copiesOfChat(options.dataDir, id, file) : [];
         if (copies.length > 0) {
           attached[id] = copies;
-          await writeForgottenAttached(options.dataDir, attached);
+          noted.tries = 0;
+          await writeForgottenAttached(options.dataDir, noted);
         }
       } catch (error) {
         // The chat goes all the same, and its copies stay.
@@ -177,13 +181,21 @@ export async function sweepForgottenChats(options: {
       }
     }
   };
-  /** Last, when nothing of those chats names their copies any more. What fails stays noted for the next start. */
+  /**
+   * Last, when nothing of those chats names their copies any more. What fails stays noted for the next start, but not for
+   * ever: something here that can't be read is read again each time.
+   */
   const forgetAttached = async (): Promise<void> => {
     if (Object.keys(attached).length === 0) return;
+    const isGone = (id: string) => !existsSync(path.join(directory, options.fileName(id)));
     try {
-      const stayed = await clearCopies(options.dataDir, attached, (id) => !existsSync(path.join(directory, options.fileName(id))));
-      Object.assign(result.attached, stayed);
-      await writeForgottenAttached(options.dataDir, {});
+      if (noted.tries >= ATTACHED_TRIES) await keepCopies(options.dataDir, attached, isGone);
+      else {
+        noted.tries += 1;
+        await writeForgottenAttached(options.dataDir, noted);
+        Object.assign(result.attached, await clearCopies(options.dataDir, attached, isGone));
+      }
+      await writeForgottenAttached(options.dataDir, { tries: 0, chats: {} });
     } catch (error) {
       options.report(error);
       for (const [id, copies] of Object.entries(attached)) result.attached[id] = copies.length;

@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isSpentOneShot, type LocalCronJobRecord } from "@stella/contracts/scheduling";
-import type { AttachedCopy } from "./attached-copies.ts";
+import { attachedCopyOf, type AttachedCopy } from "./attached-copies.js";
 
 /**
  * "Also remove your chat from this computer": which chats still have to go. Written before the first file goes and read
@@ -67,15 +67,24 @@ const writeJson = async (file: string, value: unknown): Promise<void> => {
 const writeIds = async (file: string, ids: readonly string[]): Promise<void> =>
   ids.length === 0 ? await rm(file, { force: true }) : await writeJson(file, ids);
 
-/** `has`: the account has this picture, no smaller than any of its copies. */
-export type LeavingCopy = AttachedCopy & { has?: true };
+/** `has`: the account has this picture, no smaller than any of its copies. `sentAt`: when its message was written. */
+export type LeavingCopy = AttachedCopy & { has?: true; sentAt?: number };
+/** `tries`: how many starts have begun to take them away. */
+export type ForgottenAttached = { tries: number; chats: Record<string, LeavingCopy[]> };
 
-export const readForgottenAttached = async (dataDir: string): Promise<Record<string, LeavingCopy[]>> => {
-  const noted = await readJson(forgetAttachedFile(dataDir));
-  return noted && typeof noted === "object" && !Array.isArray(noted) ? (noted as Record<string, LeavingCopy[]>) : {};
+export const readForgottenAttached = async (dataDir: string): Promise<ForgottenAttached> => {
+  const noted = (await readJson(forgetAttachedFile(dataDir))) as { tries?: unknown; chats?: unknown } | null | undefined;
+  const chats: ForgottenAttached["chats"] = {};
+  for (const [id, list] of Object.entries(noted?.chats ?? {})) {
+    chats[id] = (Array.isArray(list) ? list : []).flatMap((value: { has?: unknown; sentAt?: unknown } | null) => {
+      const copy = attachedCopyOf(value);
+      return copy ? [{ ...copy, ...(value?.has === true ? { has: true as const } : {}), ...(typeof value?.sentAt === "number" ? { sentAt: value.sentAt } : {}) }] : [];
+    });
+  }
+  return { tries: typeof noted?.tries === "number" ? noted.tries : 0, chats };
 };
-export const writeForgottenAttached = async (dataDir: string, chats: Readonly<Record<string, readonly LeavingCopy[]>>): Promise<void> =>
-  Object.keys(chats).length === 0 ? await rm(forgetAttachedFile(dataDir), { force: true }) : await writeJson(forgetAttachedFile(dataDir), chats);
+export const writeForgottenAttached = async (dataDir: string, noted: ForgottenAttached): Promise<void> =>
+  Object.keys(noted.chats).length === 0 ? await rm(forgetAttachedFile(dataDir), { force: true }) : await writeJson(forgetAttachedFile(dataDir), noted);
 
 type ChatOwners = Record<string, { owner?: unknown; not?: Record<string, unknown> } | null | undefined>;
 const readOwners = async (dataDir: string) =>
