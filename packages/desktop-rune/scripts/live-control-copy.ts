@@ -7,12 +7,13 @@
  *   bun scripts/live-control-copy.ts shortcuts  Windows: put "Stella Live" and "Close Stella Live" on the desktop
  */
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, rmdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { closeToOthers } from "./run-dirs";
 
-const RUN = "stella-live";
+/** STELLA_LIVE_RUN: another name, for trying this script without the copy the person uses. */
+const RUN = process.env.STELLA_LIVE_RUN?.trim() || "stella-live";
 const SESSION = path.join(import.meta.dir, "session.ts");
 const FOLDER = path.join(homedir(), ".stella-live");
 const LOG = path.join(FOLDER, "log.txt");
@@ -42,12 +43,14 @@ const tell = (message: string) => {
 const ready = (): boolean => {
   if (process.platform !== "win32" || !HOME_OF_COPY || env.STELLA_RUNE_RUNS_DIR !== HOME_OF_COPY) return true;
   const mark = path.join(HOME_OF_COPY, "ready.txt");
+  const made = !existsSync(HOME_OF_COPY);
   try {
-    const made = !existsSync(HOME_OF_COPY);
     if (made) mkdirSync(HOME_OF_COPY);
     closeToOthers(HOME_OF_COPY);
     if (made) writeFileSync(mark, "ready\r\n");
   } catch (error) {
+    // Left there without ready.txt, it would look like one somebody is setting up. Only ever an empty one goes.
+    if (made) try { rmdirSync(HOME_OF_COPY); } catch {}
     appendFileSync(LOG, `${new Date().toISOString()} folder: ${(error as Error).message}\n`);
     tell(`Stella Live didn't start: its folder isn't private. What happened is in ${LOG}`);
     return false;
