@@ -1,4 +1,3 @@
-import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -7,7 +6,7 @@ import { PI_BRAIN_ELSEWHERE_CODE } from "@stella/contracts/turn-plane/pi-brain";
 import { readForgottenChats, readForgottenCopies, writeForgottenChats, writeForgottenCopies } from "@stella/node-shared/storage/forget-chats";
 import type { AgentLogState } from "../stella/agent-log-sync.ts";
 import { mirrorTurnsOf, type JournalSyncState } from "../stella/journal-sync.ts";
-import { latestStates, localChatCopy, type LocalChatCopy } from "./account-copy.ts";
+import { latestStates, localChatCopy, openChatFile, type LocalChatCopy } from "./account-copy.ts";
 import { takeWriterLock } from "./writer-lock.ts";
 
 /** Copies made since then without a note of it, up to release 131, were of the one local chat there was. Before, there could be several. */
@@ -39,7 +38,7 @@ const isStuck = (reason: UnsentReason | undefined) => (STUCK as readonly (string
 /** What of a chat's file its account never got: what `journalMirror` and `agentLogSync` still have to send. */
 const holdsUnsent = (file: string): UnsentReason | undefined => {
   if (!existsSync(file)) return undefined;
-  const db = new Database(file, { readonly: true, create: false });
+  const db = openChatFile(file);
   try {
     const goesOn = (conversationId: number, after: number) =>
       db
