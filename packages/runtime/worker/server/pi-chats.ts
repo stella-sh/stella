@@ -51,6 +51,7 @@ import { piUserContent } from "./pi-chat-input.js";
 import { brainFor } from "./pi-brain.js";
 import { claudeSessionSyncSink } from "../../kernel/integrations/claude-code-session-sync-sink.js";
 import { cloudJournalFor, noteErasedEpoch } from "./pi-journal.js";
+import { wipeDeletedRows } from "../../kernel/storage/maintenance.js";
 import { eraseRowsCommand } from "../erase-rows.js";
 import { localJournalRequest, localJournalsFor, noteLocalChatEvents } from "./pi-local-journal.js";
 import {
@@ -1007,6 +1008,7 @@ export const piChatsFor = (
           .get(conversationId) as { dead: number | null };
         return dead === null ? undefined : dead ? "dead" : "outbox";
       },
+      eraseSentRows: () => wipeDeletedRows(session.storage.db),
       journal: (conversationId) =>
         conversationId.startsWith("local_")
           ? localJournalsFor(session, hostBus).journal(conversationId)

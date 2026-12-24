@@ -360,6 +360,8 @@ export type DesktopChatsOptions = {
   account?(): string | null;
   /** What the app database still holds of this chat that the account doesn't have. */
   waitsForAccount?(conversationId: string): "outbox" | "dead" | undefined;
+  /** Rows the app database already sent for a chat stay readable in its file until this. */
+  eraseSentRows?(): void;
   /** An erase took messages out of this chat. `cleaning`: this computer's copy is being cleaned for it now. */
   erased?(conversationId: string, erased: JournalErased, cleaning: boolean): void;
   /** The sessions saved under this key hold what was erased: none is sent or picked up again. */
@@ -630,6 +632,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       await withoutChats(threadsFile, plainRecord, (index) => Object.fromEntries(Object.entries(index).filter(([, id]) => !gone.has(id))));
       await withoutChats(ownersFile, plainRecord, (index) => Object.fromEntries(Object.entries(index).filter(([id]) => !gone.has(id))));
     },
+    eraseSentRows: () => options.eraseSentRows?.(),
     report: options.report,
   }).catch((error: unknown) => {
     options.report(error);

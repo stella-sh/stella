@@ -92,6 +92,8 @@ export async function sweepForgottenChats(options: {
   waiting(conversationId: string): "outbox" | "dead" | undefined;
   /** Takes the removed chats out of the lists kept beside the files. */
   dropped(conversationIds: readonly string[]): Promise<void>;
+  /** What the app database sent for them leaves its file too. */
+  eraseSentRows(): void;
   report(error: unknown): void;
 }): Promise<ForgottenChats> {
   const result: ForgottenChats = { gone: [], left: [], unsent: {} };
@@ -125,6 +127,15 @@ export async function sweepForgottenChats(options: {
   }
   try {
     await options.dropped(result.gone);
+    if (result.gone.length > 0) {
+      try {
+        options.eraseSentRows();
+      } catch (error) {
+        // Their text is still in there: they stay noted, and the next start tries again.
+        options.report(error);
+        result.left.push(...result.gone.splice(0));
+      }
+    }
     // Read again: an account may have been noted, or have signed in again, meanwhile.
     const done = new Set([...result.gone, ...Object.keys(result.unsent)]);
     await writeForgottenChats(options.dataDir, (await readForgottenChats(options.dataDir)).filter((id) => !done.has(id)));
