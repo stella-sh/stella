@@ -51,9 +51,10 @@ const displayOf = (
         attachment.kind === "file" ? undefined : contentTypeFromName(attachment.path ?? attachment.url);
       const image =
         attachment.kind === "image" ||
-        (attachment.mimeType ?? "").startsWith("image/") ||
+        // A picture sent as a file (HEIC, or one without a preview) travels as a file: its bytes aren't in the message.
         (attachment.kind !== "file" &&
-          (/^data:image\//i.test(attachment.previewUrl ?? attachment.url ?? "") ||
+          ((attachment.mimeType ?? "").startsWith("image/") ||
+            /^data:image\//i.test(attachment.previewUrl ?? attachment.url ?? "") ||
             Boolean(typeFromLocation?.startsWith("image/"))));
       const drivePath = attachment.drivePath?.trim() || undefined;
       const preview = attachment.previewUrl ?? (image && !drivePath ? attachment.url : undefined);
