@@ -16,6 +16,7 @@ import {
   SOCKET_KEEPALIVE_PING,
   SOCKET_KEEPALIVE_PONG,
 } from "@stella/contracts/backend/protocol";
+import { isRuntimeUnavailableError, RpcTimeoutError } from "@stella/contracts/protocol/rpc-peer";
 import WebSocket from "ws";
 import {
   DEVICE_PRESENCE_PING_INTERVAL_MS,
@@ -1408,6 +1409,9 @@ export class ExecutionPlacementBridge {
         });
       } catch (error) {
         this.log("warn", "An agent message was not delivered.", error);
+        // No answer from the worker is not a no: it may be busy or restarting, and may still take the message.
+        // Without an ack the cloud holds the message and sends it again under the same id.
+        if (error instanceof RpcTimeoutError || isRuntimeUnavailableError(error)) return;
       }
     }
     this.send({ type: "agent-message.ack", messageId, threadId, outcome });
