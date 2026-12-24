@@ -33,8 +33,9 @@ const UNCONFIRMED_MS = 24 * 60 * 60 * 1000;
 export const SEND_NOT_TAKEN = "Stella's runtime on this computer isn't responding.";
 export const SEND_NOT_SENT = "Not sent.";
 
+// The first one: right after a start, the main process doesn't know the open chat yet. Tried again like the others.
 const RUNTIME_GONE =
-  /Stella runtime not available|runtime client is not connected|Stella's runtime is (?:not available|restarting)|Stella runtime is restarting|The Stella runtime is not running|Runtime worker is not running|RPC peer is closed|read ECONNRESET|write EPIPE/i;
+  /Select a conversation before continuing|Stella runtime not available|runtime client is not connected|Stella's runtime is (?:not available|restarting)|Stella runtime is restarting|The Stella runtime is not running|Runtime worker is not running|RPC peer is closed|read ECONNRESET|write EPIPE/i;
 
 export const runtimeUnavailable = (error: unknown): boolean =>
   RUNTIME_GONE.test(error instanceof Error ? error.message : String(error));
