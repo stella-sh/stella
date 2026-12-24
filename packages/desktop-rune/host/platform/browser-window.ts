@@ -220,9 +220,10 @@ export type WebPreferences = { partition?: string; session?: Session; offscreen?
 
 export class WebContentsView extends View {
   readonly webContents: WebContents;
-  constructor(options: { webPreferences?: WebPreferences } = {}) {
+  constructor(options: { webPreferences?: WebPreferences; adoptTarget?: string } = {}) {
     super(options);
     this.webContents = new WebContents({
+      adoptTarget: options.adoptTarget,
       partition: options.webPreferences?.partition,
       session: options.webPreferences?.session,
       offscreen: Boolean(options.webPreferences?.offscreen),
@@ -643,14 +644,18 @@ export type WindowOpenDetails = {
   disposition: "foreground-tab" | "new-window";
   referrer: { url: string; policy: string };
   postBody: undefined;
+  /** Chrome's own window, when it has already opened one. */
+  targetId?: string;
 };
-export type WindowOpenResponse = { action: "allow" | "deny"; overrideBrowserWindowOptions?: WindowOptions };
+/** `kept`: the handler shows the window of `targetId` itself. */
+export type WindowOpenResponse = { action: "allow" | "deny" | "kept"; overrideBrowserWindowOptions?: WindowOptions };
 export type WindowOpenHandler = (details: WindowOpenDetails) => WindowOpenResponse;
 
 export function openChromiumPopup(opener: WebContents, targetId: string, url: string) {
   const handler = opener.getWindowOpenHandler();
-  const details: WindowOpenDetails = { url, frameName: "", features: "", disposition: "foreground-tab", referrer: { url: opener.getURL(), policy: "strict-origin-when-cross-origin" }, postBody: undefined };
+  const details: WindowOpenDetails = { url, frameName: "", features: "", disposition: "foreground-tab", referrer: { url: opener.getURL(), policy: "strict-origin-when-cross-origin" }, postBody: undefined, targetId };
   const decision: WindowOpenResponse = handler ? handler(details) ?? { action: "deny" } : { action: "allow" };
+  if (decision.action === "kept") return null;
   if (decision.action !== "allow") {
     void opener.chromiumPage().then((page) => page.proc.send("Target.closeTarget", { targetId })).catch(() => {});
     return null;

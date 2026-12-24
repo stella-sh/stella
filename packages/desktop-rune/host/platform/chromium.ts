@@ -191,6 +191,7 @@ export class ChromiumProcess extends EventEmitter {
       this.resolveExited = resolve;
     });
     mkdirSync(profileDir, { recursive: true });
+    const major = chromiumMajorVersion();
     this.child = spawn(binary, [
       "--headless=new",
       "--remote-debugging-pipe",
@@ -201,6 +202,8 @@ export class ChromiumProcess extends EventEmitter {
       "--hide-scrollbars",
       "--force-device-scale-factor=1",
       "--window-size=1280,720",
+      // A window a page opens asks for its page before anything can be set on it.
+      ...(major ? [`--user-agent=${chromeUserAgent()}`] : []),
       ...(accountHome ? ["--use-mock-keychain", "--password-store=basic"] : []),
       ...(process.env.STELLA_RUNE_MUTE_AUDIO === "1" ? ["--mute-audio"] : []),
       ...extraArgs,

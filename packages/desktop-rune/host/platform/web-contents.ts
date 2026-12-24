@@ -130,7 +130,7 @@ export class WebContents extends EventEmitter {
   private devToolsOpen = false;
   private readonly browser: boolean;
   private readonly offscreen: boolean;
-  private readonly adoptTarget: string | undefined;
+  private adoptTarget: string | undefined;
   private page: Promise<ChromiumPage> | null = null;
   private livePage: ChromiumPage | null = null;
   private userAgentSet = false;
@@ -209,6 +209,7 @@ export class WebContents extends EventEmitter {
       }
       followUps.push(page.setUserAgent(latestUa).catch(() => {}));
       await Promise.all(followUps);
+      if (this.adoptTarget) void page.catchUp().catch(() => {});
       return page;
     })();
     this.page = opening;
@@ -265,6 +266,9 @@ export class WebContents extends EventEmitter {
         this.livePage = null;
         this.page = null;
         if (this.loading) { this.loading = false; this.emit("did-stop-loading"); }
+        // A window that a page opened can close itself, and its opener can close it.
+        if (this.adoptTarget && page.proc.isActive) return this.close();
+        this.adoptTarget = undefined;
         if (!this.destroyed) this.emit("render-process-gone", { preventDefault() {} }, { reason: "killed", exitCode: 0 });
       });
     });
