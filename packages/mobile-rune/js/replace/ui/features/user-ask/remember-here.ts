@@ -7,15 +7,19 @@
 
 import { useMemo, useRef } from "react";
 import type { UserAsk, UserAskAnswerFieldValue, UserAskSecureInputDetail } from "@stella/contracts/user-ask";
-import type { RememberHere } from "../../../../../../desktop-rune/ui/features/user-ask/remember-here";
+import type { RememberHere, SavedHere } from "../../../../../../desktop-rune/ui/features/user-ask/remember-here";
+import { canSealUserAskValue } from "@stella/contracts/user-ask-seal";
 import { useT } from "@/shared/i18n";
 import { phoneSheet } from "../../../../../ui/phone/ask";
-import { rememberOnDevices, rememberedByPhone } from "../../../../../ui/saved-values/saved-values";
+import { rememberOnDevices, rememberedByPhone, useSavedLogin } from "../../../../../ui/saved-values/saved-values";
 import { isAccountChanged, savedValuesAccount, savedValuesMembership, useSavedValuesTrust } from "../../../../../ui/saved-values/trust";
 
-export type { RememberHere };
+export type { RememberHere, SavedHere };
 
 const SAVE_LIMIT_MS = 6_000;
+
+/** The saved login that answers this card, only when it can go out sealed for whoever asked. */
+export const useSavedHere = (ask: UserAsk): SavedHere | null => useSavedLogin(ask, canSealUserAskValue(ask.recipientKey)).login;
 
 export const useRememberHere = (ask: UserAsk, detail: UserAskSecureInputDetail): RememberHere | null => {
   const t = useT();

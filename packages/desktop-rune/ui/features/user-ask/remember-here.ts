@@ -11,5 +11,17 @@ export type RememberHere = Readonly<{
   save: (fields: readonly UserAskAnswerFieldValue[]) => Promise<{ saved: boolean; answered: () => void } | null>;
 }>;
 
+/** What this device already keeps for a card, offered instead of typing it. */
+export type SavedHere = Readonly<{
+  label: string;
+  /** The kept value of each field it answers, by field id. */
+  fills: Readonly<Record<string, string>>;
+  /** Whether the account it belongs to is still the one here: asked again at the press. */
+  current: () => boolean;
+}>;
+
+/** Nothing is kept here to offer. The phone has its own (mobile-rune's js/replace). */
+export const useSavedHere = (_ask: UserAsk): SavedHere | null => null;
+
 /** Nothing is kept here: whoever asked keeps it. The phone has its own (mobile-rune's js/replace). */
 export const useRememberHere = (_ask: UserAsk, _detail: UserAskSecureInputDetail): RememberHere | null => null;
