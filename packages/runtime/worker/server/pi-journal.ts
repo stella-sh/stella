@@ -367,9 +367,12 @@ export const cloudJournalFor = (
       const uploaded = await uploads;
       const relayed = relayContext(message.context);
       const post = (limit: number) => {
-        const { prompt, attachments } = withinAttachmentLimit({ prompt: message.prompt, attachments: uploaded.map((upload) => upload.path) }, limit);
-        const attachmentsOnly = !prompt && !relayed?.text;
-        const context = attachmentsOnly ? withAttachmentsOnlyDisplay(relayed) : relayed;
+        const { prompt, attachments, context: carried } = withinAttachmentLimit(
+          { prompt: message.prompt, attachments: uploaded.map((upload) => upload.path), context: relayed },
+          limit,
+        );
+        const attachmentsOnly = !prompt && !carried?.text;
+        const context = attachmentsOnly ? withAttachmentsOnlyDisplay(carried) : carried;
         const body: CloudTurnStartRequest = {
           protocol: TURN_PLANE_PROTOCOL,
           clientMsgId,

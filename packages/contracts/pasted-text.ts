@@ -102,6 +102,17 @@ export const typedTextAsPasted = (
   return text.length > TURN_PROMPT_MAX_CHARS ? { text: LONG_TYPED_TEXT_PROMPT, pastedTexts: [...pastedTexts, text] } : null;
 };
 
+/** Typed text moved out of the prompt into the message's context, as one more paste. */
+export const typedTextInContext = (typed: string, context?: CloudTurnContext): CloudTurnContext => {
+  const text = [context?.text, pastedTextsContextText([typed])].filter(Boolean).join("\n\n");
+  if (text.length > TURN_CONTEXT_TEXT_MAX_CHARS) throw new ChatSendTooLargeError(text.length);
+  const { text: preview, ...counts } = toPastedTextDescriptor(typed);
+  const before = Array.isArray(context?.display?.pastedTexts) ? context.display.pastedTexts : [];
+  const display = (descriptor: PastedTextDescriptor) => ({ ...context?.display, pastedTexts: [...before, descriptor] });
+  const full = display({ text: preview, ...counts });
+  return { text, display: JSON.stringify(full).length > TURN_CONTEXT_DISPLAY_MAX_CHARS ? display(counts) : full };
+};
+
 export const normalizePastedText = (text: string): string =>
   text.replace(/\s+$/, "");
 

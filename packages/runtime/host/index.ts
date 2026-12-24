@@ -2094,7 +2094,7 @@ export class StellaRuntimeHost {
     const dispatch = await submit(dispatchPayload).catch((error: unknown) => {
       const limit = refusedAttachmentLimit(error);
       if (limit === null || attachments.length <= limit) throw error;
-      return submit({ ...dispatchPayload, ...withinAttachmentLimit({ prompt, attachments }, limit) });
+      return submit({ ...dispatchPayload, ...withinAttachmentLimit({ prompt, attachments, context }, limit) });
     });
     if (!dispatch?.dispatchId)
       throw new Error("Execution placement returned an invalid dispatch.");
