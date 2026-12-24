@@ -113,6 +113,7 @@ import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import { findDeviceDestination } from "@stella/contracts/turn-plane/placement";
 import type { PiBrainHost } from "@stella/contracts/turn-plane/pi-brain";
 import {
+  agentCallReporters,
   agentRunOutcome,
   StellaAgentsDoc,
   type AgentNote,
@@ -1944,7 +1945,7 @@ export class PiConversationRuntime {
   async #agentInfo(threadId: string, context: Context): Promise<PiAgentInfo> {
     const { harness, root } = await this.open();
     const state = await harness.snapshot(StellaAgentsDoc, root.id, context);
-    const calls = Object.values(state?.calls ?? {}).filter((call) => call.threadId === threadId).length;
+    const calls = agentCallReporters(state?.calls, threadId).length;
     const agent = state?.agents[threadId];
     const live =
       agent && !agent.remote ? await harness.snapshot(LiveDoc, agent.conversationId as ConversationId, context) : undefined;

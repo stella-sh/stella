@@ -337,16 +337,32 @@ export const agentRunOutcome = (
         ? { outcome: "completed", text: end.answer }
         : undefined;
 
-const attemptOf = (
-  state: { calls: Record<string, { threadId: string; reporter: number }> } | undefined,
-  threadId: string,
-  reporter: number,
-): number =>
-  Math.max(
-    1,
-    Object.values(state?.calls ?? {}).filter((call) => call.threadId === threadId && call.reporter >= 0 && call.reporter <= reporter)
-      .length,
-  );
+type AgentCalls = Record<string, { threadId: string; reporter: number }>;
+
+const reportersByThread = new WeakMap<AgentCalls, Map<string, number[]>>();
+
+/**
+ * The reporters of one agent's calls. A conversation keeps every call it ever made, and after a restart each running
+ * agent asks: scanning them all for each one held the object for 11 s with 350 agents. Counted once per version of the
+ * document instead, so pass a snapshot's calls, never a transaction's, which change in place.
+ */
+export const agentCallReporters = (calls: AgentCalls | undefined, threadId: string): readonly number[] => {
+  if (!calls) return [];
+  let index = reportersByThread.get(calls);
+  if (!index) {
+    index = new Map();
+    for (const call of Object.values(calls)) {
+      const known = index.get(call.threadId);
+      if (known) known.push(call.reporter);
+      else index.set(call.threadId, [call.reporter]);
+    }
+    reportersByThread.set(calls, index);
+  }
+  return index.get(threadId) ?? [];
+};
+
+const attemptOf = (state: { calls: AgentCalls } | undefined, threadId: string, reporter: number): number =>
+  Math.max(1, agentCallReporters(state?.calls, threadId).filter((id) => id >= 0 && id <= reporter).length);
 
 /**
  * What a task that will wait on one helper needs from its starter's StellaAgentsDoc. Each commit to that document makes
