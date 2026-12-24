@@ -7,9 +7,9 @@
 // 108 bytes, which a run under ~/.cache would overshoot). macOS's /tmp and Windows' temp folder are on disk.
 //
 // Runs live in a folder of this user's own inside that temp root (srr-<uid>, mode 0700, kept short for the socket
-// limit), and each run folder carries a marker naming it. The sweep looks only there and only at marked folders:
-// a shared temp root holds other people's and other tools' folders, and an `sr-*` name alone proves nothing.
-// Folders from before the marker (sr-* directly in /var/tmp or /tmp) are never swept; remove them by hand.
+// limit), and each run folder carries a marker naming it, which says `test: true` when a Stella task started it. The
+// sweep looks only there and deletes only folders with that mark: a copy a person opened and keeps, one from before
+// the mark and any other folder stay however old they are, and are listed instead. Remove those by hand.
 
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, constants } from "node:fs";
@@ -26,7 +26,7 @@ const DEAD_RUN_MS = 2 * 60 * 60 * 1000;
 const KEPT_RUN_MS = 24 * 60 * 60 * 1000;
 
 const MARKER = ".stella-rune-run";
-const MARKER_KIND = "stella-rune-run/1";
+const MARKER_KIND = "stella-rune-run/2"; // /1 had no test mark, and scripts from then swept every /1 folder
 const RUN_NAME = /^sr-[a-z0-9-]{1,22}$/i;
 
 const uid = () => process.getuid?.();
@@ -98,15 +98,17 @@ export function ensureRunsRoot(): string {
   return root;
 }
 
-export function markRunDir(dir: string) {
+/** `test`: a Stella task starts it. A folder that was there before keeps what it was: a test start never makes one sweepable. */
+export function markRunDir(dir: string, { test, existing }: { test: boolean; existing: boolean }) {
   ensureRunsRoot();
+  const sweepable = existing ? markedTest(dir) : test;
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const info = lstatSync(dir);
   if (info.isSymbolicLink() || !info.isDirectory()) fail(`${dir} is not a folder.`);
-  writeFileSync(path.join(dir, MARKER), JSON.stringify({ kind: MARKER_KIND, name: path.basename(dir), uid: uid() ?? null, at: new Date().toISOString() }) + "\n", { mode: 0o600 });
+  writeFileSync(path.join(dir, MARKER), JSON.stringify({ kind: MARKER_KIND, name: path.basename(dir), uid: uid() ?? null, test: sweepable, at: new Date().toISOString() }) + "\n", { mode: 0o600 });
 }
 
-function markedRun(dir: string): boolean {
+export function markedTest(dir: string): boolean {
   const file = path.join(dir, MARKER);
   let fd: number | undefined;
   try {
@@ -116,7 +118,7 @@ function markedRun(dir: string): boolean {
     const opened = fstatSync(fd);
     if (opened.ino !== info.ino || opened.dev !== info.dev) return false;
     const marker = JSON.parse(readFileSync(fd, "utf8"));
-    return marker?.kind === MARKER_KIND && marker.name === path.basename(dir) && (marker.uid ?? null) === (uid() ?? null);
+    return marker?.kind === MARKER_KIND && marker.test === true && marker.name === path.basename(dir) && (marker.uid ?? null) === (uid() ?? null);
   } catch {
     return false;
   } finally {
@@ -132,29 +134,31 @@ const readRecord = (file: string): { pids?: Record<string, number>; keptData?: b
 
 const mtime = (file: string) => { try { return statSync(file).mtimeMs; } catch { return 0; } };
 
-export function sweepDeadRuns(keep: string): string[] {
+/** Deletes dead test runs. `left`: folders as old that no test's mark names, left alone. */
+export function sweepDeadRuns(keep: string): { swept: string[]; left: string[] } {
   const root = ensureRunsRoot();
   const me = uid();
   const now = Date.now();
   const swept: string[] = [];
+  const left: string[] = [];
   let entries: string[];
-  try { entries = readdirSync(root).filter((name) => RUN_NAME.test(name)); } catch { return swept; }
+  try { entries = readdirSync(root).filter((name) => RUN_NAME.test(name)); } catch { return { swept, left }; }
   for (const name of entries) {
     const dir = path.join(root, name);
     if (path.resolve(dir) === path.resolve(keep)) continue;
     let info;
     try { info = lstatSync(dir); } catch { continue; }
     if (info.isSymbolicLink() || !info.isDirectory() || (me !== undefined && info.uid !== me)) continue;
-    if (!markedRun(dir)) continue;
     const pointer = readRecord(path.join(dir, "run.json"));
     const last = readRecord(path.join(dir, "last-run.json"));
     if (Object.values({ ...last?.pids, ...pointer?.pids }).some((pid) => typeof pid === "number" && pid > 0 && alive(pid))) continue;
     const touched = Math.max(info.mtimeMs, ...[MARKER, "run.json", "last-run.json", "host.log", "metrics.jsonl", "desktop.log"].map((f) => mtime(path.join(dir, f))));
     if (now - touched < (last?.keptData ? KEPT_RUN_MS : DEAD_RUN_MS)) continue;
+    if (!markedTest(dir)) { left.push(dir); continue; }
     if (!releaseRunSink(dir, pointer?.sink ?? last?.sink)) continue;
     try { forceRemove(dir); swept.push(dir); } catch {}
   }
-  return swept;
+  return { swept, left };
 }
 
 const unlockFolders = (dir: string): void => {
