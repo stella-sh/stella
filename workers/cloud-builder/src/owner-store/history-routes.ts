@@ -60,8 +60,13 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
   if (write) {
     const handoff = db.memory?.get(handoffKey(threadId)) as Promise<void> | undefined;
     if (handoff) await Promise.race([handoff, scheduler.wait(100)]);
-    if (name === "agentLogs.append" && typeof conversationId === "string" && !hasChatEntry(db, conversationId)) {
-      await assertOwnChat(ctx, conversationId);
+    // A session copy too: a computer that was away while its chat was erased may still hold one it never sent.
+    if ((name === "agentLogs.append" || syncing) && typeof conversationId === "string" && !hasChatEntry(db, conversationId)) {
+      await assertOwnChat(ctx, conversationId).catch((error: unknown) => {
+        // Released desktops only stop for good on a session's own reason.
+        if (syncing && error instanceof RpcError && !error.retryable) throw sessionErased();
+        throw error;
+      });
     }
     if (!readOwnerState(db).writable) throw accountResettingError();
     if (typeof conversationId === "string") {
