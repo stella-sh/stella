@@ -55,6 +55,7 @@ import type {
 import {
   DISPATCH_CLOUD_RETRY_DELAY_MS,
   DISPATCH_CLOUD_MAX_ATTEMPTS,
+  DISPATCH_DESKTOP_WAITS_MS,
 } from "./constants.js";
 import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/backend/billing";
 import {
@@ -224,7 +225,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
         attempt: attempting.cloud_attempts,
         message: error instanceof Error ? error.message : String(error),
       });
-      return await this.retryUnansweredStart(attempting);
+      return await this.retryUnansweredStart(attempting, now);
     }
   }
 
@@ -232,16 +233,21 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
    * The start got no answer: the conversation died, or only its answer was lost. It may have the message, so the next
    * attempt carries the same ids and gets the first start back if there was one.
    */
-  protected async retryUnansweredStart(row: DispatchRow): Promise<DispatchRow> {
+  protected async retryUnansweredStart(row: DispatchRow, attemptedAt: number): Promise<DispatchRow> {
     const now = Date.now();
     const current = this.dispatchRow(row.dispatch_id) ?? row;
     if (current.cancel_request_id) return await this.stopUnansweredStart(current, now);
     if (current.state !== "cloud_committed") return current;
+    // Attempted as it was submitted, so the computer that sent it was still waiting for this answer.
+    const answeredByItsComputer =
+      current.ingress === "desktop" &&
+      attemptedAt === current.created_at &&
+      now - attemptedAt >= DISPATCH_DESKTOP_WAITS_MS;
     const waiting = await this.transitionDispatch(
       current,
       "cloud_committed",
       {
-        ...(current.cloud_attempts < DISPATCH_CLOUD_MAX_ATTEMPTS
+        ...(current.cloud_attempts < DISPATCH_CLOUD_MAX_ATTEMPTS && !answeredByItsComputer
           ? { cloud_retry_at: now + DISPATCH_CLOUD_RETRY_DELAY_MS }
           : {}),
         lease_expires_at: now + DISPATCH_ACCEPTED_LEASE_MS,

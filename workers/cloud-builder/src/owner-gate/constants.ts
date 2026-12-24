@@ -36,6 +36,11 @@ export const DISPATCH_RECONCILE_MAX_MS = 3_600_000;
 export const DISPATCH_STOP_HOLD_MS = 7 * 24 * 60 * 60_000;
 export const DISPATCH_CLOUD_RETRY_DELAY_MS = 1_000;
 export const DISPATCH_CLOUD_MAX_ATTEMPTS = 2;
+/**
+ * A computer waits 15 s for its message to be taken (HTTP_TIMEOUT_MS in the runtime's placement bridge), then answers it
+ * itself. A start that failed later than this, with room for the way back, must not be sent again.
+ */
+export const DISPATCH_DESKTOP_WAITS_MS = 10_000;
 export const DEFAULT_TURN_TIMEOUT_MS = 900_000;
 export const OWNER_MODEL_GRANT_FREEZE_TIMEOUT_MS = 5_000;
 export const CLOUD_CHAT_READER_PREPARE_TIMEOUT_MS = 1_000;
