@@ -288,7 +288,13 @@ const clearHostRunnerSubscriptions = (context) => {
     state.upkeepChoiceUnsubscribe?.();
     state.upkeepChoiceUnsubscribe = null;
 };
-const savedCloudSyncEnabled = (stellaDataDirPath) => {
+/**
+ * From the store the window writes to, not from its file: the file follows a moment later, and what the window told the
+ * main process before there was a runner is lost.
+ */
+const savedCloudSyncEnabled = ({ stellaDataDirPath, uiStateKvStore }) => {
+    if (uiStateKvStore)
+        return uiStateKvStore.get("stella:chat-storage-mode") !== "local";
     if (!stellaDataDirPath)
         return true;
     try {
@@ -309,11 +315,11 @@ const connectHostRunner = async (context) => {
     getMainLogger()?.process("startup.host-runner.account", {
         connected: services.authService.getHostHasConnectedAccount(),
         cachedToken: Boolean(services.authService.getCachedAuthToken()),
-        cloudSync: savedCloudSyncEnabled(state.stellaDataDirPath),
+        cloudSync: savedCloudSyncEnabled(state),
         handover: Boolean(state.handover),
     });
     runner.setBackendUrl(services.authService.getBackendUrl());
-    runner.setCloudSyncEnabled(savedCloudSyncEnabled(state.stellaDataDirPath));
+    runner.setCloudSyncEnabled(savedCloudSyncEnabled(state));
     runner.setHasConnectedAccount(services.authService.getHostHasConnectedAccount());
     const cachedAuthToken = services.authService.getCachedAuthToken();
     if (cachedAuthToken) {
