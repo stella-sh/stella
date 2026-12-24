@@ -4,6 +4,7 @@ import {
   USER_ASK_PRESETS,
   normalizeUserAskOptions,
   userAskPresetFields,
+  type SavedValuesElsewhere,
   type SecureInputNotSaved,
   type SecureValueTarget,
   type SecureValueUseReceipt,
@@ -75,6 +76,8 @@ export type SecureInputRequest = {
   fields: readonly UserAskField[];
   save?: SecureInputSaveRequest;
   savedOnly?: true;
+  /** The look Stella-first takes before a card, not one the task asked for: the card itself follows. */
+  screening?: true;
   computerBound?: true;
   waitMs?: number;
   conversationId?: string;
@@ -436,6 +439,23 @@ const cloudNotSavedNote = (service: string, found: SecureInputNotSaved): string 
   return `Nothing saved matches "${service}". savedHere lists what is saved (names only). If one of them is what you need, call again with its service (and account); otherwise ${retry.charAt(0).toLowerCase()}${retry.slice(1)}`;
 };
 
+/** What a lookup says when this computer hasn't been let in to what the user has saved, so "nothing is saved" would be wrong. */
+const elsewhereNote = (service: string, found: SecureInputNotSaved, elsewhere: SavedValuesElsewhere): string => {
+  const names = elsewhere.devices.join(" / ") || "the user's other devices";
+  const values = elsewhere.count === 1 ? "1 saved value" : `${elsewhere.count} saved values`;
+  const here = found.savedHere.length === 0
+    ? `Nothing for "${service}" is on this computer yet, but the user has ${values} on ${names} that this computer hasn't been let in to`
+    : `Nothing on this computer matches "${service}" (savedHere lists what is), but the user also has ${values} on ${names} that this computer hasn't been let in to`;
+  const next =
+    elsewhere.state === "not_let_in"
+      ? `Call again without saved_only to ask them: they allow this computer once on ${names}, and the lookup runs again with everything they saved.`
+      : elsewhere.state === "asked"
+        ? `They have been asked to allow this computer on ${names} and haven't yet. Call again without saved_only to wait for it.`
+        : elsewhere.state === "problem"
+          ? "This computer can't check their list of devices; they can fix that in Settings > Saved private values. Call again without saved_only to ask them for this one value."
+          : `${elsewhere.state === "removed" ? "This computer was taken off their devices" : "They chose not to use them here"}; they can change that in Settings > Saved private values. Call again without saved_only to ask them for this one value.`;
+  return `${here}, so Stella can't tell whether it is one of them. Don't say it isn't saved. ${next}`;
+};
 const notSavedResult = (service: string, found: SecureInputNotSaved | null): ToolResult => {
   const savedHere = found?.savedHere ?? [];
   if (found?.reason) {
@@ -447,6 +467,10 @@ const notSavedResult = (service: string, found: SecureInputNotSaved | null): Too
       ...(found.message ? { message: found.message } : {}),
     };
     return { result: { ...details, note }, details };
+  }
+  if (found?.elsewhere) {
+    const details = { outcome: "not_saved" as const, savedHere, elsewhere: found.elsewhere };
+    return { result: { ...details, note: elsewhereNote(service, found, found.elsewhere) }, details };
   }
   const note = savedHere.length === 0
     ? `Nothing is saved on this computer for "${service}" or anything else. Call again without saved_only to ask the user on a secure card.`
@@ -500,6 +524,7 @@ export const handleRequestSecureInput = async (
         ...(replace ? { replace: true } : {}),
       },
       ...(savedOnly ? { savedOnly: true as const } : {}),
+      ...(savedOnly && args.saved_only !== true ? { screening: true as const } : {}),
       ...(args.at_computer === true ? { computerBound: true as const } : {}),
       ...waitOf(args),
       ...contextFields(context, args),

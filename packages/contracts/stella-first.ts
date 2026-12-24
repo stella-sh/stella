@@ -1,4 +1,5 @@
 import { PI_ASK_FIRST_PREFIX } from "./pi-chat.js";
+import type { SavedValuesElsewhere } from "./user-ask.js";
 
 /**
  * Stella-first: a task's card for the user (ask_user, request_secure_input) goes to Stella first, and reaches the
@@ -74,13 +75,27 @@ const describeSavedHere = (savedHere: readonly Record<string, unknown>[]): strin
   return `Nothing saved in Stella on this computer matched that service. Saved here (names only):\n${lines.join("\n")}`;
 };
 
+const describeElsewhere = (elsewhere: SavedValuesElsewhere): string => {
+  const names = elsewhere.devices.join(" / ") || "their other devices";
+  const lead = `They have ${elsewhere.count} saved in Stella on ${names} that this computer hasn't been let in to, so it may be one of those.`;
+  if (elsewhere.state === "not_let_in" || elsewhere.state === "asked") {
+    return `${lead} They are asked to allow this computer first (that gives it all of them), and get the card only if it still isn't found.`;
+  }
+  return elsewhere.state === "problem" ? lead : `${lead} They chose not to use them here (Settings > Saved private values changes that).`;
+};
 /** The note Stella gets before a task's card reaches the user. */
-export const stellaFirstNote = (tool: string, args: Record<string, unknown>, savedHere?: readonly Record<string, unknown>[]): string =>
+export const stellaFirstNote = (
+  tool: string,
+  args: Record<string, unknown>,
+  savedHere?: readonly Record<string, unknown>[],
+  elsewhere?: SavedValuesElsewhere,
+): string =>
   [
     tool === ASK_USER_TOOL
       ? `${PI_ASK_FIRST_PREFIX} I'd ask them:\n${describeQuestions(args)}`
       : `${PI_ASK_FIRST_PREFIX} I'd show them ${describeSecureCard(args)}.`,
     ...(savedHere ? [describeSavedHere(savedHere)] : []),
+    ...(elsewhere ? [describeElsewhere(elsewhere)] : []),
     `It goes to them in ${STELLA_FIRST_WAIT_MS / 1000} seconds unless you reply.`,
   ].join("\n\n");
 

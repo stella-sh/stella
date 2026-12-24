@@ -2,16 +2,9 @@ import { Button, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitl
 import { useRemoteExecutionConsent } from "../execution/remote-execution-consent.styles";
 import { useSavedValuesDevice } from "./saved-values-device.styles";
 import { useEffect, useState } from "react";
-import type { DeviceDestination } from "@stella/contracts/turn-plane/placement";
 import { formatJoinCode } from "@stella/contracts/saved-values-trust";
-import { listExecutionDevices } from "@/features/cloud/placement-client";
-import { useExecutionDeviceList } from "@/features/cloud/use-execution-device-list";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
-import { getAuthToken } from "@/global/auth/services/auth-token";
 import { useOnboardingState } from "@/global/onboarding/use-onboarding-state";
-import { backendUrl } from "@/platform/backend/backend-client";
-import { getDeviceIdOrNull } from "@/platform/desktop/device";
-import { getDesktopApi } from "@/platform/desktop/api";
 import { useT } from "@/shared/i18n";
 import { useSavedValuesSync } from "@/features/saved-values/use-saved-values-sync";
 
@@ -44,11 +37,6 @@ export const SavedValuesDeviceLayer = () => {
   const { hasConnectedAccount } = useAuthSessionState();
   const onboarding = useOnboardingState();
   const { status, act } = useSavedValuesSync();
-  const [deviceId, setDeviceId] = useState<string | null>(null);
-  const [devicesState, setDevicesState] = useState<{
-    joinId: string;
-    devices: DeviceDestination[];
-  } | null>(null);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -67,36 +55,6 @@ export const SavedValuesDeviceLayer = () => {
   const showRequest = ready && Boolean(request);
   const showAsking = hasConnectedAccount && asking;
   const free = useScreenFree(showRequest || showAsking);
-
-  const activeJoinId = showRequest && request ? request.joinId : null;
-
-  useEffect(() => {
-    if (!activeJoinId || !hasConnectedAccount) {
-      setDevicesState(null);
-      return;
-    }
-    setDevicesState((current) => (current?.joinId === activeJoinId ? current : null));
-    let cancelled = false;
-    void getDeviceIdOrNull().then(
-      (id) => {
-        if (!cancelled) setDeviceId(id);
-      },
-      () => {
-        if (!cancelled) setDeviceId(null);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [activeJoinId, hasConnectedAccount]);
-
-  useExecutionDeviceList({
-    httpOrigin: hasConnectedAccount && activeJoinId && backendUrl ? backendUrl : null,
-    onDevices: (next) => {
-      if (!activeJoinId) return;
-      setDevicesState({ joinId: activeJoinId, devices: next });
-    },
-  });
 
   const dismiss = (key: string) => {
     setDismissed((current) => new Set([...current, key]));
@@ -118,28 +76,7 @@ export const SavedValuesDeviceLayer = () => {
   if (!free) return null;
 
   if (showRequest && request) {
-    const allow = async () => {
-      const result = await act({ action: "allow", joinId: request.joinId });
-      if (!result.ok) return result;
-      const resolvedDeviceId = deviceId ?? (await getDeviceIdOrNull().catch(() => null));
-      let currentDevices =
-        devicesState?.joinId === request.joinId ? devicesState.devices : null;
-      if (!currentDevices && hasConnectedAccount && backendUrl) {
-        currentDevices = await listExecutionDevices({
-          httpOrigin: backendUrl,
-          getToken: (tokenOptions) => getAuthToken(tokenOptions ?? {}),
-        })
-          .then((response) => response.devices)
-          .catch(() => null);
-      }
-      const self = resolvedDeviceId
-        ? currentDevices?.find((device) => device.deviceId === resolvedDeviceId)
-        : undefined;
-      if (self?.remoteExecution === "unconfigured") {
-        await getDesktopApi()?.remoteExecution?.answer?.(true).catch(() => undefined);
-      }
-      return result;
-    };
+    const allow = () => act({ action: "allow", joinId: request.joinId });
     const decline = () =>
       void run(() => act({ action: "decline", joinId: request.joinId }), () => dismiss(request.joinId));
     return (
