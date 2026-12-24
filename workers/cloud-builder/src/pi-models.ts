@@ -22,6 +22,7 @@ const PLACE_WAIT_MS = 30 * 60_000;
  * agents at work in several conversations a place can take minutes: the agent would fail for having company.
  */
 const askingAgain = (
+  model: StreamArgs[0],
   ask: () => AssistantMessageEventStream,
   options: StreamArgs[2],
   log: (event: string, fields: Record<string, unknown>) => void,
@@ -64,7 +65,26 @@ const askingAgain = (
         return;
       }
     }
-  })().finally(() => out.end());
+  })()
+    .catch((error: unknown) => {
+      const reason = signal?.aborted ? "aborted" : "error";
+      out.push({
+        type: "error",
+        reason,
+        error: {
+          role: "assistant",
+          content: [],
+          api: model.api,
+          provider: model.provider,
+          model: model.id,
+          usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+          stopReason: reason,
+          errorMessage: error instanceof Error ? error.message : String(error),
+          timestamp: Date.now(),
+        },
+      });
+    })
+    .finally(() => out.end());
   return out;
 };
 
@@ -93,7 +113,7 @@ export const cloudPiModels = (
       if (key === "streamSimple") {
         return (...args: Parameters<typeof target.streamSimple>) => {
           const inner = waits.isAgent(args[2]?.sessionId)
-            ? askingAgain(() => target.streamSimple(...args), args[2], waits.log)
+            ? askingAgain(args[0], () => target.streamSimple(...args), args[2], waits.log)
             : target.streamSimple(...args);
           const result = inner.result.bind(inner);
           inner.result = async () => gatewayResult(await result());

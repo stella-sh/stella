@@ -1,5 +1,5 @@
 /**
- * Accounts the server's own numbers don't hold back: model calls at once and a minute, tasks started, machines rented.
+ * Accounts the server's own numbers don't hold back: model calls at once and a minute, tasks started, moved and stopped.
  * Their ids are the secret UNCAPPED_ACCOUNTS, separated by commas. Usage and spending still count as for anyone.
  */
 export const isUncappedAccount = (env: object, ownerId: string): boolean => {

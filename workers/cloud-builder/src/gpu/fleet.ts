@@ -1,4 +1,3 @@
-import { isUncappedAccount } from "@stella/contracts/uncapped-accounts";
 import { guardExpiry, heartbeatHost } from "./expiry.js";
 import { watchVast } from "./guest-expiry.js";
 import { DurableObject } from "cloudflare:workers";
@@ -178,7 +177,7 @@ export class GpuFleet extends DurableObject<Cloudflare.Env> {
       return failure("Provider paused. List GPUs again for other offers.");
     if (args.maxCentsPerHour && quote.centsPerHour > args.maxCentsPerHour)
       return failure("The quoted rate exceeds the hourly limit.");
-    if (!isUncappedAccount(this.env, owner) && this.#active().filter((l) => l.owner === owner).length >= maxConcurrent)
+    if (this.#active().filter((l) => l.owner === owner).length >= maxConcurrent)
       return failure(`You already have ${maxConcurrent} GPU rentals. Stop one first.`);
     const l: Lease = {
       id: crypto.randomUUID(),
