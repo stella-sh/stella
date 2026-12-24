@@ -56,12 +56,12 @@ export const closeToOthers = (root: string) => {
   const strangers = () => {
     const r = spawnSync("icacls", [root], { encoding: "utf8", windowsHide: true });
     const listed = (r.stdout ?? "").split(/\r?\n/).map((line) => line.replace(root, "").trim()).filter((line) => line.includes(":("));
-    if (r.status !== 0 || !listed.length) fail(`Could not read who may use the runs folder ${root}: ${(r.stdout + r.stderr).trim() || r.error?.message || `icacls exit ${r.status}`}`);
+    if (r.status !== 0 || !listed.length) fail(`Could not read who may use the runs folder ${root}: ${((r.stdout ?? "") + (r.stderr ?? "")).trim() || r.error?.message || `icacls exit ${r.status}`}`);
     return listed.filter((line) => line.includes("(I)") || (!/^(NT AUTHORITY\\SYSTEM|BUILTIN\\Administrators):/i.test(line) && !line.toLowerCase().includes(`\\${me}:`)));
   };
   if (!strangers().length) return;
   const r = spawnSync("icacls", [root, "/inheritance:r", "/grant:r", `${os.userInfo().username}:(OI)(CI)F`, "*S-1-5-18:(OI)(CI)F", "/Q"], { encoding: "utf8", windowsHide: true });
-  if (r.status !== 0) fail(`Could not make the runs folder ${root} private: ${(r.stdout + r.stderr).trim()}`);
+  if (r.status !== 0) fail(`Could not make the runs folder ${root} private: ${((r.stdout ?? "") + (r.stderr ?? "")).trim() || r.error?.message || `icacls exit ${r.status}`}`);
   const left = strangers();
   if (left.length) fail(`The runs folder ${root} is still open to others: ${left.join("; ")}`);
 };
