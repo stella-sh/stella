@@ -43,7 +43,7 @@ await rows.count();
 - Locators resolve when called, so a DOM change doesn't invalidate them. Selectors reach same-origin iframes and open shadow roots; act inside a cross-origin frame with a ref from the latest snapshot.
 - There is no `page.keyboard`: `tab.press("Control+a")` sends a key to the focus, `tab.keyboard.type(text)` inserts text (emoji, CJK, canvas editors), and `locator.press(key)` focuses first.
 - Wrap an action that opens a tab: `var t2 = await tab.expectNewTab(async () => await link.click())`.
-- A file input opens no picker: `locator.setInputFiles([absolutePath])`. Downloads: in Stella's browser, `await tab.waitForDownload(async () => …)` returns the saved file's path; in the user's own, Chrome saves to their Downloads folder. If after about ten seconds there is no new file, not even a `.crdownload`, or Chrome holds the file back, tell them and stop (see the reference).
+- A file input opens no picker: `locator.setInputFiles([absolutePath])`. Downloads: in Stella's browser, `await tab.waitForDownload(async () => …)` returns the saved file's path; in the user's own, Chrome saves to their Downloads folder. If after about ten seconds there is no new file, not even a `.crdownload`, or only a temporary one such as `.com.google.Chrome.…` (never open, copy or rename it), or Chrome holds the file back, tell them and stop (see the reference).
 - Page dialogs never block: alerts are dismissed, confirms answer Cancel. To accept one, set `window.confirm = () => true` with `page.evaluate` just before the click.
 - After a timeout on a mutating action, check the page before repeating it. A tab that stops answering usually recovers with `goto(url)`; otherwise close it and open a new one.
 
