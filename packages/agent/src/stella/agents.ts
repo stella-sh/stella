@@ -4156,7 +4156,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         ? (args.reportFrom ?? /\nthread_id: (\S+)/.exec(args.message)?.[1])
         : undefined;
       if (reported) {
-        await noteRemoteReport(tx, agent.conversationId as ConversationId, {
+        await noteRemoteReport(tx, (args.hostedConversationId ?? agent.conversationId) as ConversationId, {
           threadId: reported,
           requestId: callKey,
           text: args.message,

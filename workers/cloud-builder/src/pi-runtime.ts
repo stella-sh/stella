@@ -8,6 +8,7 @@ import { retryAfterDeploy } from "./agent-failure-diagnostic.js";
 import { defaultAgentExecution } from "./cloud-spawn-model.js";
 import { supportsClaudeFastMode } from "@stella/contracts/claude-usage-limit";
 import { isScheduleGoneText } from "@stella/contracts/agent-waiting";
+import { parseAgentReportId } from "@stella/contracts/backend/agent-reports";
 import { workingToolName } from "@stella/contracts/working-status";
 import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-home";
 import { parseHandoffTokens } from "@stella/contracts/context-handoff";
@@ -3024,12 +3025,14 @@ export class PiConversationRuntime {
     ) {
       return;
     }
+    const report = parseAgentReportId(args.messageId);
     await agents.messageAgent(
       {
         key: `${threadCallKey(args.threadId, args.attemptGeneration)}:steer:${args.messageId}`,
         threadId: args.threadId,
         message: args.text,
         fromOrchestrator: true,
+        ...(report ? { report: true as const, reportFrom: report.threadId } : {}),
         ...(hostedConversationId !== undefined ? { hostedConversationId } : {}),
       },
       context,
