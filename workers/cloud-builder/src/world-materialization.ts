@@ -191,6 +191,7 @@ export const worldMaterializationCommand = (args: {
     'rm -f -- "$marker"',
     "headers=/workspace/.world-export-headers",
     "trap 'rm -f -- \"$headers\"' EXIT",
+    `list_arrived() { [ -f "$root/${WORLD_DEFERRED_LIST_PATH}" ] && [ ! -L "$root/${WORLD_DEFERRED_LIST_PATH}" ]; }`,
     `in_world_root() { if grep -qs " $root/drive ${DRIVE_VIEW_FS_TYPE} " /proc/mounts; then ${IN_TOOL_TREE} /usr/bin/find "$root" -mindepth 1 -maxdepth 1 ! -path "$root/drive" -exec "$@" -- {} +; else ${IN_TOOL_TREE} /usr/bin/find "$root" -mindepth 1 -maxdepth 1 -exec "$@" -- {} +; fi; }`,
     "in_world_root rm -rf || { in_world_root chmod -R u+rwX && in_world_root rm -rf; }",
     `if ${restorerAlive}; then kill "$old" 2>/dev/null || true; fi`,
@@ -198,15 +199,19 @@ export const worldMaterializationCommand = (args: {
     `rm -f -- ${shellQuote(restore.pid)} ${shellQuote(restore.ready)} ${shellQuote(restore.seed)} ${shellQuote(restore.pending)} ${shellQuote(restore.failed)}`,
     `rm -f -- ${shellQuote(index)} ${shellQuote(pendingPush)}`,
     "t_wipe=$(date +%s%3N)",
-    `fetch_tree() { curl --fail --silent --show-error --connect-timeout 10 --speed-limit 1024 --speed-time 60 --dump-header "$headers" -H ${shellQuote(`Authorization: Bearer ${args.capability}`)} ${shellQuote(deferredExportUrl(args.exportUrl))} | ${IN_TOOL_TREE} /usr/bin/tar -x -f - -C "$root" --no-same-owner --preserve-permissions; codes=("\${PIPESTATUS[@]}"); [ "\${codes[0]}" = 0 ] && [ "\${codes[1]}" = 0 ]; }`,
+    `fetch_tree() { said="$( { curl --fail --silent --show-error --connect-timeout 10 --speed-limit 1024 --speed-time 60 --dump-header "$headers" -H ${shellQuote(`Authorization: Bearer ${args.capability}`)} ${shellQuote(deferredExportUrl(args.exportUrl))} 2>&3 | ${IN_TOOL_TREE} /usr/bin/tar -x -f - -C "$root" --no-same-owner --preserve-permissions; printf '\\n%s' "\${PIPESTATUS[*]}" >&2; } 3>&2 2>&1 >/dev/null )"; codes=(\${said##*$'\\n'}); said="\${said%$'\\n'*}"; [ -z "$said" ] || printf '%s\\n' "$said" >&2; [ "\${codes[0]}" = 0 ] && [ "\${codes[1]}" = 0 ] && list_arrived; }`,
     // Retried: no connection, timeouts, a stalled or cut transfer, and a server or gateway error. Anything else (a
-    // refused capability, a bad archive) fails at once.
-    `transient() { case "\${codes[0]}" in 5|6|7|16|18|28|35|52|55|56|92) return 0;; 22) grep -qE '^HTTP/[0-9.]+ (5[0-9][0-9]|429|408)' "$headers";; *) return 1;; esac; }`,
+    // refused capability, a bad archive) fails at once. When the store restarts in the middle, its answer can end as if it
+    // were whole: curl is content, and tar too if the cut fell between two files. Only the list at the end proves it isn't.
+    `transient() { case "\${codes[0]}" in 0) [ "\${codes[1]}" = 0 ] || [[ "$said" == *"Unexpected EOF"* ]];; 5|6|7|16|18|28|35|52|55|56|92) return 0;; 22) grep -qE '^HTTP/[0-9.]+ (5[0-9][0-9]|429|408)' "$headers";; *) return 1;; esac; }`,
     "tries=0",
     "fetch_deadline=$(( $(date +%s) + 480 ))",
     "until fetch_tree; do",
     "tries=$((tries + 1))",
-    'if [ "$(date +%s)" -ge "$fetch_deadline" ] || ! transient; then exit 1; fi',
+    'if [ "$(date +%s)" -ge "$fetch_deadline" ] || ! transient; then',
+    '[ "${codes[0]}${codes[1]}" != 00 ] || echo "The world export ended without its list of large files." >&2',
+    "exit 1",
+    "fi",
     'echo "The workspace download failed (try $tries); trying again." >&2',
     // Jittered (half fixed, half random) and never sooner than a busy store's Retry-After, so sandboxes that failed
     // together don't retry together.
@@ -219,9 +224,6 @@ export const worldMaterializationCommand = (args: {
     "done",
     "t_tar=$(date +%s%3N)",
     `deferred=/workspace/.world-deferred.json`,
-    `if [ ! -f "$root/${WORLD_DEFERRED_LIST_PATH}" ] || [ -L "$root/${WORLD_DEFERRED_LIST_PATH}" ]; then`,
-    `{ echo "The world export ended without its list of large files."; } >&2; exit 1`,
-    "fi",
     `cat -- "$root/${WORLD_DEFERRED_LIST_PATH}" > "$deferred"`,
     `rm -f -- "$root/${WORLD_DEFERRED_LIST_PATH}"`,
     `if [ "$(head -c 2 "$deferred")" != "[]" ]; then`,
