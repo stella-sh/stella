@@ -56,6 +56,9 @@ export const createBootstrapResetFlows = (context, options) => ({
             const reason = left.includes(id) ? "left" : unsent[id];
             if (reason) stayed[reason] = (stayed[reason] ?? 0) + 1;
         }
+        // Written here before the sign-in and copied to one of those chats, but not all of it.
+        const copies = Object.values(unsent).filter((reason) => reason === "copy").length;
+        if (copies > 0) stayed.copy = copies;
         return { removed: Object.keys(stayed).length === 0, stayed };
     },
     hardResetLocalState: async () => {

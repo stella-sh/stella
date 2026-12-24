@@ -1,0 +1,98 @@
+import { Database } from "bun:sqlite";
+import { AssistantEntry, ROOT_CONVERSATION_ID, ToolResultEntry, UserEntry } from "@earendil-works/pi-durable";
+import { messageForSyncedHistory } from "@stella/contracts/inline-views";
+import { piJournalUserMessage, piProviderAttachmentPaths, piUserView, type PiUserMessage } from "@stella/contracts/pi-chat";
+import { isWelcomeAssistantMessage } from "@stella/contracts/welcome-message";
+import { materialize, type Revision } from "./agent-thread-scrub.ts";
+
+/** Which chat of the account a local chat was copied to, and how many of its messages after each batch. */
+export type AccountCopy = { to?: string; ends: number[] };
+
+const RECORD_MAX_BYTES = 1024 * 1024;
+
+export type CopiedMessage = { role: "user" | "assistant"; payloadJson: string };
+type Entry = { kind: string; model?: readonly unknown[]; data?: unknown };
+
+/** What the account gets of an entry, if anything. `whole`: nothing the person sees in it is missing there. */
+export const copiedMessage = (entry: Entry): { message?: CopiedMessage; whole: boolean } => {
+  const message = entry.model?.[0] as { role?: string; content?: unknown; timestamp?: number } | undefined;
+  if (!message || (entry.data as { localOnly?: unknown } | undefined)?.localOnly === true) return { whole: true };
+  if (isWelcomeAssistantMessage(message)) return { whole: true };
+  if (entry.kind === UserEntry.kind && message.role === "user") {
+    const user = message as unknown as PiUserMessage;
+    const journaled = piJournalUserMessage(user);
+    if (journaled.hidden) return { whole: true };
+    const payloadJson = JSON.stringify(journaled.message);
+    if (payloadJson.length > RECORD_MAX_BYTES) {
+      const { text } = piUserView(user);
+      if (!text.trim()) return { whole: false };
+      return { message: { role: "user", payloadJson: JSON.stringify({ role: "user", content: text, timestamp: message.timestamp }) }, whole: false };
+    }
+    return { message: { role: "user", payloadJson }, whole: takesEveryAttachment(user, journaled.message) };
+  }
+  if (entry.kind === AssistantEntry.kind && message.role === "assistant") {
+    const parts = message.content as Array<{ type: string; text?: string }>;
+    const whole = parts.every((part) => part.type === "text" || part.type === "thinking" || part.type === "toolCall");
+    const content = parts.filter((part) => part.type === "text" && part.text?.trim());
+    if (content.length === 0) return { whole };
+    const payloadJson = JSON.stringify(messageForSyncedHistory({ ...message, content }));
+    if (payloadJson.length > RECORD_MAX_BYTES) return { whole: false };
+    return { message: { role: "assistant", payloadJson }, whole };
+  }
+  return { whole: true };
+};
+
+/** Only images go along themselves. Of a file the account gets no more than its name and where it is. */
+const takesEveryAttachment = (user: PiUserMessage, copied: Record<string, unknown>): boolean => {
+  const imagesIn = (content: unknown) => (Array.isArray(content) ? content.filter((part) => part?.type === "image").length : 0);
+  const attached = piUserView(user).display?.attachments ?? [];
+  const taken = imagesIn(copied.content);
+  return piProviderAttachmentPaths(user).length === 0 && attached.length === taken && imagesIn(user.content) <= taken;
+};
+
+/** The latest state of every document of one kind in a chat's file, with the conversation it belongs to. */
+export const latestStates = <T>(db: Database, kind: string): Array<{ owner: number; state: T }> =>
+  db
+    .query<{ id: number; owner: number }, [string, string]>(
+      "SELECT id, owner_id AS owner FROM documents WHERE kind IN (?, ?) AND scope_kind = 'conversation' AND retired_at IS NULL",
+    )
+    .all(kind, JSON.stringify(kind))
+    .map(({ id, owner }) => ({
+      owner,
+      state: (materialize(
+        db
+          .query<Revision, [number]>("SELECT document_id, seq, kind, version, content FROM document_revisions WHERE document_id = ? ORDER BY seq")
+          .all(id),
+      ) ?? {}) as T,
+    }));
+
+/**
+ * The account's chat this local one was copied to. `whole`: that chat has all of it. Not when anything was written in it
+ * since, a message or one of its files didn't go along, or an agent worked in it. Nothing may have the file open.
+ */
+export const accountCopyOf = (file: string): { to: string; whole: boolean } | undefined => {
+  const db = new Database(file, { readonly: true, create: false });
+  try {
+    const copy = latestStates<AccountCopy>(db, "stella.account-copy").find(({ owner }) => owner === ROOT_CONVERSATION_ID)?.state;
+    if (!copy?.to) return undefined;
+    const { to } = copy;
+    const elsewhere = db
+      .query(
+        `SELECT 1 FROM entries WHERE conversation_id <> ? AND json_extract(record, '$.kind') IN ('${UserEntry.kind}', '${AssistantEntry.kind}', '${ToolResultEntry.kind}')
+         UNION ALL SELECT 1 FROM submissions WHERE status = 'queued' LIMIT 1`,
+      )
+      .get(ROOT_CONVERSATION_ID);
+    if (elsewhere) return { to, whole: false };
+    let messages = 0;
+    for (const { record } of db
+      .query<{ record: string }, [number]>("SELECT record FROM entries WHERE conversation_id = ? ORDER BY id")
+      .iterate(ROOT_CONVERSATION_ID)) {
+      const { message, whole } = copiedMessage(JSON.parse(record) as Entry);
+      if (!whole) return { to, whole: false };
+      if (message) messages += 1;
+    }
+    return { to, whole: messages > 0 && messages === copy.ends.at(-1) };
+  } finally {
+    db.close();
+  }
+};
