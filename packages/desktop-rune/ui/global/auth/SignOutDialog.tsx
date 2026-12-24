@@ -58,7 +58,7 @@ export function SignOutDialog() {
     setBusy(true);
     try {
       const { removed } = await signOutOfThisComputer(remove);
-      if (!removed) showToast({ title: t("global.signOut.someStayed"), variant: "error" });
+      if (!removed) showToast({ title: t("global.signOut.someStayed"), variant: "error", duration: 0 });
       setOpen(false);
       setRemove(false);
     } catch (error) {
