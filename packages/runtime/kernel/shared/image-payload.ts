@@ -90,6 +90,26 @@ export const detectImageMediaType = (
   return null;
 };
 
+export type ConvertibleImageMediaType = "image/heic" | "image/bmp";
+
+const HEIC_BRANDS = new Set(["heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1"]);
+
+/** Pictures no model reads as they are; they need converting before they are sent. */
+export const detectConvertibleImageType = (
+  bytes: Uint8Array,
+): ConvertibleImageMediaType | null => {
+  if (bytes.length < 12) return null;
+  const head = Buffer.from(bytes.buffer, bytes.byteOffset, 12);
+  if (head.toString("latin1", 4, 8) === "ftyp" && HEIC_BRANDS.has(head.toString("latin1", 8, 12))) {
+    return "image/heic";
+  }
+  const isBmp = head.toString("latin1", 0, 2) === "BM" && head.readUInt32LE(6) === 0;
+  return isBmp ? "image/bmp" : null;
+};
+
+export const unreadablePictureReason = (type: ConvertibleImageMediaType): string =>
+  `this computer can't open ${type === "image/heic" ? "HEIC" : "BMP"} pictures, or the file is damaged`;
+
 /**
  * Bounded trailing windows for terminator scans (see `tailContainsMarker`).
  * The distinctive multi-byte markers (PNG's IEND+CRC, JPEG's EOI) tolerate a

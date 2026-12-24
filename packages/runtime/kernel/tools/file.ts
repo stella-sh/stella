@@ -37,7 +37,7 @@ import {
 } from "./memory-read-ledger.js";
 import { memorySyncNoteForFile } from "../memory/memory-sync-note.js";
 import {
-  detectImageMimeTypeFromBytes,
+  detectPictureMimeType,
   imageMimeTypeFromPath,
   resolveImageMimeType,
 } from "../shared/image-mime.js";
@@ -48,7 +48,11 @@ import {
 } from "./skill-read-dedup.js";
 import { decodeAndValidateImage } from "./image-decode-validation.js";
 import { READ_IMAGE_CAPS, READ_IMAGE_MAX_SOURCE_BYTES } from "../shared/image-caps.js";
-import type { SupportedImageMediaType } from "../shared/image-payload.js";
+import {
+  detectConvertibleImageType,
+  type SupportedImageMediaType,
+  unreadablePictureReason,
+} from "../shared/image-payload.js";
 import { formatDimensionNote, resizeImage } from "../shared/image-resize.js";
 import {
   applyEditsToContent,
@@ -474,23 +478,26 @@ const readImageResult = async (
   bytes: Buffer,
   imageMimeType: string,
 ): Promise<ToolResult> => {
-  const decoded = await decodeAndValidateImage(bytes);
-  if (!decoded || decoded.mimeType !== imageMimeType) {
+  const convertible = detectConvertibleImageType(bytes);
+  const decoded = convertible ? null : await decodeAndValidateImage(bytes);
+  if (!convertible && decoded?.mimeType !== imageMimeType) {
     return {
       result: `Image file could not be decoded safely: ${filePath}`,
       details: { path: filePath, mimeType: imageMimeType },
     };
   }
-  const resized = await resizeImage(bytes, decoded.mimeType, READ_IMAGE_CAPS);
+  const resized = await resizeImage(bytes, imageMimeType, READ_IMAGE_CAPS);
   if (!resized) {
     return {
-      result: `Image file could not be fitted to the model's image limits: ${filePath} (${decoded.width}x${decoded.height}, ${bytes.length} bytes)`,
-      details: { path: filePath, mimeType: decoded.mimeType },
+      result: convertible
+        ? `Image file could not be read: ${filePath} (${unreadablePictureReason(convertible)})`
+        : `Image file could not be fitted to the model's image limits: ${filePath} (${decoded?.width}x${decoded?.height}, ${bytes.length} bytes)`,
+      details: { path: filePath, mimeType: imageMimeType },
     };
   }
   const note = formatDimensionNote(resized, {
     bytes: bytes.length,
-    mimeType: decoded.mimeType,
+    mimeType: imageMimeType,
   });
   const data = resized.wasResized
     ? Buffer.from(resized.data, "base64")
@@ -504,7 +511,7 @@ const readImageResult = async (
       height: resized.height,
       ...(resized.wasResized
         ? {
-            originalMimeType: decoded.mimeType,
+            originalMimeType: imageMimeType,
             originalWidth: resized.originalWidth,
             originalHeight: resized.originalHeight,
             originalBytes: bytes.length,
@@ -682,7 +689,7 @@ export const handleRead = async (
       throw new Error(pathBlock);
     }
     const readBudget = (head: Uint8Array): number =>
-      imageMimeTypeFromPath(filePath!) || detectImageMimeTypeFromBytes(head)
+      imageMimeTypeFromPath(filePath!) || detectPictureMimeType(head)
         ? READ_IMAGE_MAX_SOURCE_BYTES
         : MAX_FILE_BYTES;
     const access = scopedFileAccess(context);

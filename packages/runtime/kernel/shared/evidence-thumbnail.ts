@@ -4,8 +4,9 @@ import {
   EVIDENCE_THUMBNAIL_SOURCE_MAX_BYTES,
   evidenceThumbnailSize,
 } from "@stella/contracts/chat-evidence-thumbnails";
-import { applyExifOrientation } from "@stella/node-shared/shared/exif-orientation.js";
-import { imageBytesKey, loadPhoton } from "./photon.js";
+import { detectImageMediaType } from "./image-payload.js";
+import { withOpenPicture } from "./open-picture.js";
+import { imageBytesKey, loadPhoton, type PhotonImageType } from "./photon.js";
 
 const MAX_THUMBNAIL_CACHE_ENTRIES = 32;
 const MAX_THUMBNAIL_CACHE_BYTES = 2 * 1024 * 1024;
@@ -57,6 +58,23 @@ const flattenOntoWhite = (pixels: Uint8Array): boolean => {
   return transparent;
 };
 
+const encodeOnWhite = async (png: Uint8Array): Promise<Uint8Array | null> => {
+  const photon = await loadPhoton();
+  if (!photon) return null;
+  const image = photon.PhotonImage.new_from_byteslice(png);
+  let flattened: PhotonImageType | undefined;
+  try {
+    const pixels = image.get_raw_pixels();
+    if (flattenOntoWhite(pixels)) {
+      flattened = new photon.PhotonImage(pixels, image.get_width(), image.get_height());
+    }
+    return (flattened ?? image).get_bytes_jpeg(EVIDENCE_THUMBNAIL_JPEG_QUALITY);
+  } finally {
+    flattened?.free();
+    image.free();
+  }
+};
+
 export const renderEvidenceThumbnail = async (
   bytes: Uint8Array,
 ): Promise<Uint8Array | null> => {
@@ -66,42 +84,18 @@ export const renderEvidenceThumbnail = async (
   const cacheKey = imageBytesKey(bytes);
   const cached = getCachedThumbnail(cacheKey);
   if (cached) return cached;
-  const photon = await loadPhoton();
-  if (!photon) return null;
-  let decoded: InstanceType<typeof photon.PhotonImage> | undefined;
-  let oriented: InstanceType<typeof photon.PhotonImage> | undefined;
-  let resized: InstanceType<typeof photon.PhotonImage> | undefined;
-  let flattened: InstanceType<typeof photon.PhotonImage> | undefined;
-  try {
-    decoded = photon.PhotonImage.new_from_byteslice(bytes);
-    oriented = applyExifOrientation(photon, decoded, bytes);
-    const size = evidenceThumbnailSize(oriented.get_width(), oriented.get_height());
+  const jpeg = await withOpenPicture(bytes, async (picture) => {
+    const size = evidenceThumbnailSize(picture.width, picture.height);
     if (!size) return null;
-    resized =
-      size.width === oriented.get_width() && size.height === oriented.get_height()
-        ? undefined
-        : photon.resize(oriented, size.width, size.height, photon.SamplingFilter.Lanczos3);
-    const target = resized ?? oriented;
-    // JPEG has no alpha channel, so its pixels are always opaque and need no white-matte pass.
-    const isJpeg = bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8;
-    if (!isJpeg) {
-      const pixels = target.get_raw_pixels();
-      if (flattenOntoWhite(pixels)) {
-        flattened = new photon.PhotonImage(pixels, target.get_width(), target.get_height());
-      }
+    if (detectImageMediaType(bytes) === "image/jpeg") {
+      return picture.jpeg(size.width, size.height, EVIDENCE_THUMBNAIL_JPEG_QUALITY);
     }
-    const jpeg = (flattened ?? target).get_bytes_jpeg(EVIDENCE_THUMBNAIL_JPEG_QUALITY);
-    if (jpeg.byteLength > 0 && jpeg.byteLength <= EVIDENCE_THUMBNAIL_MAX_BYTES) {
-      rememberThumbnail(cacheKey, jpeg);
-      return jpeg;
-    }
+    const shrunk = await picture.png(size.width, size.height, EVIDENCE_THUMBNAIL_SOURCE_MAX_BYTES);
+    return shrunk && encodeOnWhite(shrunk);
+  });
+  if (!jpeg || jpeg.byteLength === 0 || jpeg.byteLength > EVIDENCE_THUMBNAIL_MAX_BYTES) {
     return null;
-  } catch {
-    return null;
-  } finally {
-    flattened?.free();
-    resized?.free();
-    if (oriented && oriented !== decoded) oriented.free();
-    decoded?.free();
   }
+  rememberThumbnail(cacheKey, jpeg);
+  return jpeg;
 };

@@ -7,7 +7,8 @@ import {
   MAX_IMAGE_REFERENCE_BYTES,
   readAuthorizedImageReference,
 } from "./image-reference-policy.js";
-import { imageBytesKey, loadPhoton } from "../shared/photon.js";
+import { withOpenPicture } from "../shared/open-picture.js";
+import { imageBytesKey } from "../shared/photon.js";
 import { parseBase64DataUrl } from "../shared/image-payload.js";
 
 export const MAX_MANAGED_IMAGE_REFERENCE_ITEMS = 4;
@@ -119,82 +120,50 @@ export const normalizeManagedImageReferenceBytes = async (
     return { ...result };
   }
 
-  const photon = await loadPhoton();
-  if (!photon) {
-    throw new Error("managed reference normalization is unavailable");
-  }
-  const original = photon.PhotonImage.new_from_byteslice(bytes);
-  try {
-    const originalWidth = original.get_width();
-    const originalHeight = original.get_height();
+  const normalized = await withOpenPicture(bytes, async (picture) => {
     const edgeCandidates = [1600, 1400, 1200, 1024, 896, 768, 640, 512, 384];
     const qualities = [82, 74, 66, 58, 50, 42];
+    const lowestQuality = qualities.at(-1)!;
     let lastWidth = -1;
     let lastHeight = -1;
     for (const edge of edgeCandidates) {
-      const scale = Math.min(1, edge / Math.max(originalWidth, originalHeight));
-      const width = Math.max(1, Math.round(originalWidth * scale));
-      const height = Math.max(1, Math.round(originalHeight * scale));
+      const scale = Math.min(1, edge / Math.max(picture.width, picture.height));
+      const width = Math.max(1, Math.round(picture.width * scale));
+      const height = Math.max(1, Math.round(picture.height * scale));
       if (width === lastWidth && height === lastHeight) continue;
       lastWidth = width;
       lastHeight = height;
-      const resized =
-        width === originalWidth && height === originalHeight
-          ? null
-          : photon.resize(
-              original,
-              width,
-              height,
-              photon.SamplingFilter.Lanczos3,
-            );
-      const candidate = resized ?? original;
-      try {
-        const firstEncoded = candidate.get_bytes_jpeg(qualities[0]!);
-        if (firstEncoded.byteLength <= maxBytes) {
-          const verified = await decodeAndValidateImage(firstEncoded);
-          if (verified && verified.mimeType === "image/jpeg") {
-            const result: PreparedManagedReference = {
-              dataUri: dataUri("image/jpeg", firstEncoded),
-              byteLength: firstEncoded.byteLength,
-              width: verified.width,
-              height: verified.height,
-            };
-            rememberNormalizedRef(cacheKey, result);
-            return { ...result };
-          }
-        }
-
-        const lowestIndex = qualities.length - 1;
-        const lowestEncoded = candidate.get_bytes_jpeg(qualities[lowestIndex]!);
-        if (lowestEncoded.byteLength > maxBytes) continue;
-
-        for (let qi = 1; qi <= lowestIndex; qi += 1) {
-          const encoded =
-            qi === lowestIndex
-              ? lowestEncoded
-              : candidate.get_bytes_jpeg(qualities[qi]!);
-          if (encoded.byteLength > maxBytes) continue;
-          const verified = await decodeAndValidateImage(encoded);
-          if (!verified || verified.mimeType !== "image/jpeg") continue;
-          const result: PreparedManagedReference = {
-            dataUri: dataUri("image/jpeg", encoded),
-            byteLength: encoded.byteLength,
-            width: verified.width,
-            height: verified.height,
-          };
-          rememberNormalizedRef(cacheKey, result);
-          return { ...result };
-        }
-      } finally {
-        resized?.free();
+      const encodeWithin = async (quality: number): Promise<PreparedManagedReference | null> => {
+        const encoded = await picture.jpeg(width, height, quality);
+        if (encoded.byteLength > maxBytes) return null;
+        const verified = await decodeAndValidateImage(encoded);
+        if (!verified || verified.mimeType !== "image/jpeg") return null;
+        return {
+          dataUri: dataUri("image/jpeg", encoded),
+          byteLength: encoded.byteLength,
+          width: verified.width,
+          height: verified.height,
+        };
+      };
+      const best = await encodeWithin(qualities[0]!);
+      if (best) return best;
+      const lowest = await encodeWithin(lowestQuality);
+      if (!lowest) continue;
+      for (const quality of qualities.slice(1, -1)) {
+        const candidate = await encodeWithin(quality);
+        if (candidate) return candidate;
       }
+      return lowest;
     }
-  } finally {
-    original.free();
+    return null;
+  });
+  if (!normalized) {
+    throw new Error(
+      `managed reference could not be normalized below ${maxBytes} bytes`,
+    );
   }
-  throw new Error(
-    `managed reference could not be normalized below ${maxBytes} bytes`,
-  );
+  rememberNormalizedRef(cacheKey, normalized);
+  return { ...normalized };
 };
 
 export const prepareManagedImageReferences = async (args: {

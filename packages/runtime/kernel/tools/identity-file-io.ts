@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { forkDelayed } from "@stella/node-shared/shared/effect-timers.js";
-import { detectImageMimeTypeFromBytes } from "../shared/image-mime.js";
+import { detectPictureMimeType } from "../shared/image-mime.js";
 import {
   type FileSearchAnswer,
   type FileSearchRequest,
@@ -59,7 +59,7 @@ const SEARCH_ANSWER_MAX_BYTES = 2 * 1024 * 1024;
 const budgetOf = (limit: FileReadLimit): ReadBudget =>
   limit.imageMaxBytes === undefined
     ? limit.maxBytes
-    : (head) => (detectImageMimeTypeFromBytes(head) ? limit.imageMaxBytes! : limit.maxBytes);
+    : (head) => (detectPictureMimeType(head) ? limit.imageMaxBytes! : limit.maxBytes);
 
 const identityOf = (stat: WorkspaceFileIdentity): WorkspaceFileIdentity => ({
   dev: stat.dev,
