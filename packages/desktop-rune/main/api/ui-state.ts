@@ -19,6 +19,9 @@ export type UiStateKvApiOptions = {
   getAllWindows: () => BrowserWindow[];
 };
 
+// Where chats are kept is on disk as soon as it's chosen: a crash right after must not put them back in the account.
+const WRITTEN_AT_ONCE = ["stella:chat-storage-mode", "stella:chat-storage-signed-out"];
+
 const sharedAcrossWindows = (changes: UiStateChanges): UiStateChanges =>
   Object.fromEntries(
     Object.entries(changes).filter(([key]) => !key.startsWith(VIEW_STATE_KEY_PREFIX)),
@@ -132,7 +135,9 @@ export const createUiStateKvApi = (options: UiStateKvApiOptions) => {
         apply: syncCallFromWindow((caller, rawChanges: Record<string, string | null>) => {
           const changes = sanitizeUiStateChanges(rawChanges);
           if (!changes) return;
-          broadcast(sharedAcrossWindows(store.apply(changes)), caller.sender.id);
+          const applied = store.apply(changes);
+          if (WRITTEN_AT_ONCE.some((key) => key in applied)) store.flushSync();
+          broadcast(sharedAcrossWindows(applied), caller.sender.id);
         }),
         clear: syncCallFromWindow((caller) => {
           broadcast(store.clear(), caller.sender.id);
