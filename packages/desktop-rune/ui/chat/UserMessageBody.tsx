@@ -208,7 +208,12 @@ export const UserMessageBody = memo(function UserMessageBody({ text, viewAction,
           onLink={ghost || standIn ? undefined : onLink}
           onLinkContextMenu={ghost || standIn ? undefined : onLinkContextMenu}
         />
-        {needsMeasure ? <text {...look} spans={runs} absolute={SHADOW_ABSOLUTE} hidden inert onSize={handleFullSize} /> : null}
+        {needsMeasure ? (
+          // Clipped to nothing: the full text's height must not lengthen the chat's scroll area.
+          <col absolute={SHADOW_ABSOLUTE} h={0} clip={0} hidden inert>
+            <text {...look} spans={runs} shrink={false} onSize={handleFullSize} />
+          </col>
+        ) : null}
       </col> : null}
       {viewAction ? null : showToggle && (ghost || standIn) ? (
         <box selfAlign="end" mt={6} py={2} hidden={ghost || undefined} inert>
