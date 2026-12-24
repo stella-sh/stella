@@ -11,6 +11,10 @@ import {
 } from "../protocol.js";
 import { isPlainObject } from "./validation.js";
 
+/** In the user's own browser Chrome saves downloads itself. */
+export const USER_BROWSER_DOWNLOADS =
+  "In the user's own browser, Chrome saves the file itself: to the user's Downloads folder, or the one they chose. It may ask them where, or hold the file back. Click as usual, then look there for the new file; a name ending in .crdownload isn't finished. If Chrome holds it back, leave it and tell the user: don't release it for them, and don't get the same file another way (curl, fetch, a script).";
+
 export const delay = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 

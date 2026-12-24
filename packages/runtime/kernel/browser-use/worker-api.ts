@@ -1,6 +1,6 @@
 import { MAX_BROWSER_CHAIN_STEPS } from "./protocol.js";
 import { sanitizeChainOptions, sanitizeChainStep } from "./worker-api/chain.js";
-import { createBrowserWorkerContext } from "./worker-api/context.js";
+import { createBrowserWorkerContext, USER_BROWSER_DOWNLOADS } from "./worker-api/context.js";
 import { createLocators } from "./worker-api/locators.js";
 import { createTabs } from "./worker-api/tabs.js";
 import { isPlainObject } from "./worker-api/validation.js";
@@ -375,7 +375,14 @@ export function installBrowserWorkerApi(
         backend: BrowserWorkerBackend;
       }>;
     },
-    downloads: () => context.downloads(),
+    downloads: async () => {
+      if ((await context.ensureBackend()) === "external") {
+        throw new Error(
+          `browser.downloads() lists what Stella's browser saved; call browser.use("in-app") first for that list. ${USER_BROWSER_DOWNLOADS}`,
+        );
+      }
+      return await context.downloads();
+    },
     browsers: async () => {
       let data: unknown;
       try {
@@ -417,7 +424,7 @@ export function installBrowserWorkerApi(
         "locator actions",
         "low-level chain",
         "network observation",
-        "downloads saved without a dialog",
+        "downloads saved without a dialog in Stella's browser",
       ]),
       notes: Object.freeze([
         "Prefer state reads before snapshots.",
@@ -425,7 +432,8 @@ export function installBrowserWorkerApi(
         "Screenshots attach automatically.",
         "Page text, script results and bodies come back as they are, verification codes included. Cookies and auth headers come back as stella-secret-… placeholders; send one back through the browser to the site it came from (fetch headers, evaluate arguments, goto URLs) and the real value is used.",
         "Reuse one task-owned tab.",
-        "A download never opens a save dialog, in Stella's browser or the user's: var file = await tab.waitForDownload(() => locator.click()) gives file.path; browser.downloads() lists recent ones.",
+        "Stella's browser saves a download without a dialog: var file = await tab.waitForDownload(() => locator.click()) gives file.path; browser.downloads() lists recent ones.",
+        USER_BROWSER_DOWNLOADS,
       ]),
     }),
     chain: async (
