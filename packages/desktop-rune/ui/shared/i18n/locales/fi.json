@@ -6887,7 +6887,7 @@
     },
     "deleted": "Tiedosto ei ole enää saatavilla — {name} on siirretty tai poistettu.",
     "goneFromHere": "{name} ei ole enää tällä tietokoneella. Se on siirretty tai poistettu.",
-    "notHere": "{name} ei ole tällä tietokoneella. Se voi olla jollakin toisella tietokoneellasi.",
+    "notHere": "Stellalla ei ole tiedostoa ”{name}” tällä tietokoneella. Etsi sitä paikasta, johon tallensit sen, täältä tai joltakin toiselta tietokoneeltasi.",
     "noPreview": "Tiedoston {name} sijainti on {device}. Stella ei voi esikatsella tämäntyyppistä tiedostoa, joten avaa se suoraan sieltä: {device}.",
     "couldntOpen": "Tiedostoa {name} ei voitu avata.",
     "cloudWorkspace": "Tämä tiedosto on Stellan pilvityötilassa, ei tällä tietokoneella, joten avattavaa paikallista tiedostoa ei ole. Pyydä Stellaa siirtämään se Driveen."

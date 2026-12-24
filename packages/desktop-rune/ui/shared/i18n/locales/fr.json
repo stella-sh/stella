@@ -6972,7 +6972,7 @@
     },
     "deleted": "Fichier indisponible — {name} a été déplacé ou supprimé.",
     "goneFromHere": "{name} n’est plus sur cet ordinateur. Il a été déplacé ou supprimé.",
-    "notHere": "{name} n’est pas sur cet ordinateur. Il se trouve peut-être sur un autre de vos ordinateurs.",
+    "notHere": "Stella n’a pas le fichier « {name} » sur cet ordinateur. Cherchez-le là où vous l’avez enregistré, ici ou sur un autre de vos ordinateurs.",
     "noPreview": "{name} se trouve sur {device}. Stella ne peut pas afficher d’aperçu pour ce type de fichier : ouvrez-le sur {device}.",
     "couldntOpen": "Impossible d’ouvrir {name}.",
     "cloudWorkspace": "Ce fichier se trouve dans l’espace de travail cloud de Stella, pas sur cet ordinateur : il n’y a donc aucun fichier local à ouvrir. Demandez à Stella de le placer dans votre Drive."

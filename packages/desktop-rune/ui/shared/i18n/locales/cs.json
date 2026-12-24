@@ -7071,7 +7071,7 @@
     },
     "deleted": "Soubor už není dostupný — {name} byl přesunut nebo smazán.",
     "goneFromHere": "Soubor {name} už na tomto počítači není. Byl přesunut nebo smazán.",
-    "notHere": "Soubor {name} na tomto počítači není. Může být na jiném z vašich počítačů.",
+    "notHere": "Stella na tomto počítači soubor „{name}“ nemá. Podívejte se tam, kam jste ho uložili, tady nebo na jiném z vašich počítačů.",
     "noPreview": "Soubor {name} je na {device}. Stella u tohoto typu souboru neumí zobrazit náhled, otevřete ho proto na {device}.",
     "couldntOpen": "Soubor {name} se nepodařilo otevřít.",
     "cloudWorkspace": "Tento soubor je v cloudovém pracovním prostoru Stelly, ne na tomto počítači, takže tu není žádný místní soubor, který by šlo otevřít. Požádejte Stellu, aby ho umístila na váš Drive."

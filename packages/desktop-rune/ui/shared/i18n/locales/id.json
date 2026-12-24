@@ -6795,7 +6795,7 @@
     },
     "deleted": "File tidak tersedia lagi — {name} sudah dipindahkan atau dihapus.",
     "goneFromHere": "{name} sudah tidak ada di komputer ini. File itu sudah dipindahkan atau dihapus.",
-    "notHere": "{name} tidak ada di komputer ini. Mungkin ada di komputer Anda yang lain.",
+    "notHere": "Stella tidak memiliki “{name}” di komputer ini. Cari di tempat Anda menyimpannya, di sini atau di komputer Anda yang lain.",
     "noPreview": "{name} ada di {device}. Stella tidak dapat menampilkan pratinjau untuk jenis file ini, jadi buka di {device}.",
     "couldntOpen": "Tidak dapat membuka {name}.",
     "cloudWorkspace": "File ini berada di ruang kerja cloud Stella, bukan di komputer ini, jadi tidak ada file lokal yang bisa dibuka. Minta Stella untuk menaruhnya di Drive Anda."

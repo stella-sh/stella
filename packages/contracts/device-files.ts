@@ -133,7 +133,7 @@ export const localPathNotFoundMessage = (
 ): string =>
   wasOnThisComputer
     ? `${fileNameOf(filePath)} is no longer on this computer. It was moved or deleted.`
-    : `${fileNameOf(filePath)} isn't on this computer. It may be on another of your computers.`;
+    : `Stella doesn't have “${fileNameOf(filePath)}” on this computer. Look for it where you saved it, here or on another of your computers.`;
 
 export const deviceFileNoPreviewMessage = (filePath: string, deviceName: string): string => {
   const device = friendlyDeviceName(deviceName);

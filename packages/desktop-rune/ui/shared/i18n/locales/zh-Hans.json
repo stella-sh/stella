@@ -6795,7 +6795,7 @@
     },
     "deleted": "文件已不可用 — {name} 已被移动或删除。",
     "goneFromHere": "{name} 已不在这台电脑上。它已被移动或删除。",
-    "notHere": "{name} 不在这台电脑上。它可能在你的另一台电脑上。",
+    "notHere": "Stella 在这台电脑上没有“{name}”。请到你保存它的位置查找，可能在这台电脑上，也可能在你的另一台电脑上。",
     "noPreview": "{name} 在 {device} 上。Stella 无法预览这类文件，请在 {device} 上打开它。",
     "couldntOpen": "无法打开 {name}。",
     "cloudWorkspace": "此文件位于 Stella 的云工作区，而不在这台电脑上，因此没有可打开的本地文件。请让 Stella 将它放入你的 Drive。"

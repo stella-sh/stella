@@ -6952,7 +6952,7 @@
     },
     "deleted": "File non più disponibile: {name} è stato spostato o eliminato.",
     "goneFromHere": "{name} non è più su questo computer. È stato spostato o eliminato.",
-    "notHere": "{name} non è su questo computer. Potrebbe essere su un altro dei tuoi computer.",
+    "notHere": "Stella non ha «{name}» su questo computer. Cercalo dove l'hai salvato, qui o su un altro dei tuoi computer.",
     "noPreview": "{name} si trova su {device}. Stella non può mostrare l'anteprima di questo tipo di file, quindi aprilo su {device}.",
     "couldntOpen": "Impossibile aprire {name}.",
     "cloudWorkspace": "Questo file si trova nello spazio di lavoro cloud di Stella, non su questo computer, quindi non c'è un file locale da aprire. Chiedi a Stella di metterlo nel tuo Drive."

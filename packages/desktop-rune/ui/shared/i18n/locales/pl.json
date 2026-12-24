@@ -7071,7 +7071,7 @@
     },
     "deleted": "Plik nie jest już dostępny — {name} został przeniesiony lub usunięty.",
     "goneFromHere": "Pliku {name} nie ma już na tym komputerze. Został przeniesiony lub usunięty.",
-    "notHere": "Pliku {name} nie ma na tym komputerze. Może być na innym z Twoich komputerów.",
+    "notHere": "Stella nie ma pliku „{name}” na tym komputerze. Poszukaj go tam, gdzie został zapisany, tutaj lub na innym z Twoich komputerów.",
     "noPreview": "Plik {name} jest na {device}. Stella nie może wyświetlić podglądu plików tego typu, więc otwórz go na {device}.",
     "couldntOpen": "Nie udało się otworzyć pliku {name}.",
     "cloudWorkspace": "Ten plik znajduje się w chmurowym obszarze roboczym Stelli, a nie na tym komputerze, więc nie ma lokalnego pliku do otwarcia. Poproś Stellę, aby umieściła go na Twoim Drive."

@@ -6887,7 +6887,7 @@
     },
     "deleted": "Filen er ikke længere tilgængelig — {name} er flyttet eller slettet.",
     "goneFromHere": "{name} ligger ikke længere på denne computer. Den er flyttet eller slettet.",
-    "notHere": "{name} ligger ikke på denne computer. Den ligger måske på en anden af dine computere.",
+    "notHere": "Stella har ikke “{name}” på denne computer. Kig der, hvor du gemte filen, her eller på en anden af dine computere.",
     "noPreview": "{name} ligger på {device}. Stella kan ikke forhåndsvise denne type fil, så åbn den på {device}.",
     "couldntOpen": "Kunne ikke åbne {name}.",
     "cloudWorkspace": "Denne fil ligger i Stellas arbejdsområde i skyen, ikke på denne computer, så der er ingen lokal fil at åbne. Bed Stella om at lægge den på dit Drive."

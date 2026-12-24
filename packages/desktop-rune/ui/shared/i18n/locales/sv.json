@@ -6887,7 +6887,7 @@
     },
     "deleted": "Filen är inte längre tillgänglig — {name} har flyttats eller raderats.",
     "goneFromHere": "{name} finns inte längre på den här datorn. Den har flyttats eller raderats.",
-    "notHere": "{name} finns inte på den här datorn. Den kan finnas på en annan av dina datorer.",
+    "notHere": "Stella har inte ”{name}” på den här datorn. Leta efter filen där du sparade den, här eller på en annan av dina datorer.",
     "noPreview": "{name} finns på {device}. Stella kan inte förhandsvisa den här typen av fil, så öppna den på {device}.",
     "couldntOpen": "Det gick inte att öppna {name}.",
     "cloudWorkspace": "Den här filen finns i Stellas molnarbetsyta, inte på den här datorn, så det finns ingen lokal fil att öppna. Be Stella lägga den i din Drive."
