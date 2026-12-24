@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { STELLA_UPDATES_FILE } from "@stella/contracts/stella-updates";
 import os from "node:os";
 import path from "node:path";
-import type { PiChatAgent, PiChatRequest, PiChatUsageRequest, PiJournalRequest } from "@stella/contracts/pi-chat";
+import type { PiChatAgent, PiChatRequest, PiChatUsageRequest, PiCopiedChatsRequest, PiJournalRequest } from "@stella/contracts/pi-chat";
 import type { P2pTurnWithdrawn } from "@stella/contracts/p2p";
 import {
   METHOD_NAMES,
@@ -762,10 +762,14 @@ export const resumeComputerCleanup = async (session: OpenSession, hostBus: HostB
   if (conversationId) await resumeHeldCleanup(cleanupHost(session, hostBus, conversationId));
 };
 
+const currentServer = (): string => {
+  const id = process.env.STELLA_LAUNCHER_SERVER_ID?.trim() ?? "";
+  return DESKTOP_SERVER_ID_PATTERN.test(id) ? id : DESKTOP_HOSTED_SERVER_ID;
+};
+
 const chatOpensHere = (session: OpenSession, conversationId: string): boolean => {
   const { chat } = session.storage.runtimeStore;
-  const id = process.env.STELLA_LAUNCHER_SERVER_ID?.trim() ?? "";
-  const server = DESKTOP_SERVER_ID_PATTERN.test(id) ? id : DESKTOP_HOSTED_SERVER_ID;
+  const server = currentServer();
   const unread = process.env[CHAT_SERVERS_UNREAD_ENV] === "1";
   if (unread && conversationId.startsWith("local_")) return chat.serverOf(conversationId) === server;
   if (conversationId.startsWith("local_") || session.runnerCell.get()?.getStellaSiteAuth()) return chat.opensHere(conversationId, server);
@@ -1021,6 +1025,8 @@ export const piChatsFor = (
         }
         wipeDeletedRows(session.storage.db);
       },
+      mayFollowCopy: (conversationId) =>
+        currentServer() === DESKTOP_HOSTED_SERVER_ID && chatOpensHere(session, conversationId) && !session.storage.chatStore.chat.isPrivate(conversationId),
       journal: (conversationId) =>
         conversationId.startsWith("local_")
           ? localJournalsFor(session, hostBus).journal(conversationId)
@@ -1844,10 +1850,11 @@ const loadP2pContracts = () => (p2pContractsModule ??= import("@stella/contracts
 export const piChatRequest = async (
   session: OpenSession,
   hostBus: HostBus.Interface,
-  request: PiChatRequest | PiChatUsageRequest | PiJournalRequest,
+  request: PiChatRequest | PiChatUsageRequest | PiJournalRequest | PiCopiedChatsRequest,
 ): Promise<unknown> => {
   if (request.op === "usage") return await piModelUsage(session.config.get().stellaDataDirPath, request);
   const chats = await piChatsFor(session, hostBus);
+  if (request.op === "copiedChats") return await chats.copiedChats(request.conversationIds);
   if (request.op === "journal.turn") return await piJournalTurn(session, hostBus, request);
   if (request.op === "journal.withdraw") return await piJournalWithdraw(session, hostBus, request);
   if (

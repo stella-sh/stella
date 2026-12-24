@@ -1,5 +1,5 @@
 import { METHOD_NAMES } from "@stella/contracts/protocol";
-import type { PiChatRequest, PiChatUsageRequest, PiJournalRequest } from "@stella/contracts/pi-chat";
+import type { PiChatRequest, PiChatUsageRequest, PiCopiedChatsRequest, PiJournalRequest } from "@stella/contracts/pi-chat";
 import { RunnerUnavailableError } from "../errors.js";
 import { piChatRequest } from "../pi-chats.js";
 import { requireSession } from "../sessions.js";
@@ -15,7 +15,7 @@ export const piChatHandlers: WorkerRpcHandlers = {
     return await piChatRequest(
       session,
       ctx.hostBus,
-      params as PiChatRequest | PiChatUsageRequest | PiJournalRequest,
+      params as PiChatRequest | PiChatUsageRequest | PiJournalRequest | PiCopiedChatsRequest,
     );
   },
 };

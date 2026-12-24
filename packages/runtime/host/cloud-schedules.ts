@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import * as Effect from "effect/Effect";
 import type { BackendClient } from "@stella/contracts/backend/client";
-import type { ScheduleRow } from "@stella/contracts/backend/schedules";
+import type { ScheduleCalls, ScheduleRow } from "@stella/contracts/backend/schedules";
 import {
   cloudEventSourceOf,
   cronJobOfScheduleRow as toCronJob,
@@ -28,6 +28,7 @@ export const isCloudSchedulePayload = (
     (Boolean(payload.script) || cloudEventSourceOf(payload) !== undefined));
 
 const LIST_TIMEOUT_MS = 15_000;
+const MOVE_TIMEOUT_MS = 20_000;
 
 const requestIdFor = (...parts: unknown[]): string =>
   `desk-${createHash("sha256")
@@ -272,6 +273,37 @@ export const createCloudSchedules = (options: {
     return { ...toCronJob(row), ...made };
   };
 
+  /** What the account is asked for to take over a schedule of this computer: the same times, whatever zone either is in. */
+  const moveArgs = (job: LocalCronJobRecord, conversationId: string): Record<string, unknown> => {
+    const { schedule } = job;
+    const deviceId = options.getDeviceId();
+    const args = {
+      kind: kindFor(job.payload),
+      ...watchFields(job.payload),
+      prompt: promptFor(job.payload),
+      schedule:
+        schedule.kind === "every"
+          ? { ...schedule, anchorMs: job.nextRunAtMs }
+          : schedule.kind === "cron" && !schedule.tz?.trim() && job.zone
+            ? { ...schedule, tz: job.zone }
+            : schedule,
+      description: job.name,
+      ...(job.description?.trim() ? { about: job.description.trim() } : {}),
+      conversationId,
+      ...(deviceId ? { targetDeviceId: deviceId } : {}),
+    };
+    return { requestId: requestIdFor("move", job.id, args), ...args };
+  };
+
+  /** Asked again with the same arguments, the account answers with the one it made the first time. */
+  const move = async (args: Record<string, unknown>): Promise<LocalCronJobRecord> => {
+    const backend = client();
+    const fence = captureFence(backend);
+    const row = await backend.call("schedules.create", args as ScheduleCalls["schedules.create"]["args"], { timeoutMs: MOVE_TIMEOUT_MS });
+    upsertCachedRow(backend, fence, row);
+    return toCronJob(row);
+  };
+
   const update = async (
     jobId: string,
     patch: LocalCronJobUpdatePatch,
@@ -397,5 +429,5 @@ export const createCloudSchedules = (options: {
     };
   };
 
-  return { list, get, add, update, remove, runNow, subscribe };
+  return { list, get, add, moveArgs, move, update, remove, runNow, subscribe };
 };

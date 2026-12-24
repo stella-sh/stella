@@ -750,6 +750,7 @@ export class StellaRuntimeHost {
     this.cloudScheduleUnsubscribe = null;
     const key = this.hostAccountServicesKey;
     if (!this.schedulerService || !key) return;
+    this.followCopiedChats();
     void this.getCloudSchedulesAsync().then((schedules) => {
       if (!this.schedulerService || this.hostAccountServicesKey !== key) return;
       this.cloudScheduleUnsubscribe?.();
@@ -757,6 +758,34 @@ export class StellaRuntimeHost {
         this.events.emit("schedule-updated", undefined);
       });
     });
+  }
+  private movingSchedules: Promise<void> = Promise.resolve();
+  private readonly refusedSchedules = new Set<string>();
+  /** Schedules made before signing in follow the chat they were made in, once all of it is in the account. */
+  followCopiedChats(justCopied?: string) {
+    this.movingSchedules = this.movingSchedules
+      .then(async () => {
+        // Just copied, the account may still have to say that the chat is its own.
+        for (const wait of justCopied ? [0, 5_000, 20_000] : [0]) {
+          if (wait) await hostRuntime.runPromise(Effect.sleep(wait));
+          const scheduler = this.schedulerService;
+          const key = this.hostAccountServicesKey;
+          const there = () => this.hostAccountServicesKey === key && this.schedulerService === scheduler && this.configCache.cloudSyncEnabled === true;
+          if (!scheduler || !key || !there()) return;
+          const conversationIds = scheduler.chatsWithSchedules();
+          if (conversationIds.length === 0 || (justCopied && !conversationIds.includes(justCopied))) return;
+          const copied = await this.requestWorker<Record<string, string>>(
+            METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
+            { op: "copiedChats", conversationIds },
+            { ensureWorker: true, recordActivity: false },
+          );
+          if (justCopied && !copied[justCopied]) continue;
+          if (Object.keys(copied).length === 0) return;
+          const { moveSchedules } = await import("./move-schedules.js");
+          return await moveSchedules(scheduler, await this.getCloudSchedulesAsync(), copied, this.refusedSchedules, there);
+        }
+      })
+      .catch((error) => console.warn("[schedules] couldn't move this computer's schedules to the account", error));
   }
   async claimDeviceIdentitySuccession(): Promise<void> {
     const previousDeviceId = this.deviceIdentity?.supersededDeviceId;
@@ -2528,7 +2557,7 @@ export class StellaRuntimeHost {
         request.dispatchIds,
       );
     const admitsTurn = request?.op === "submit" || request?.op === "journal.turn";
-    return await this.requestWorker(
+    const answer = await this.requestWorker(
       METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
       request,
       {
@@ -2537,6 +2566,8 @@ export class StellaRuntimeHost {
         admitsTurn,
       },
     );
+    if (request?.op === "importLocal" && (answer as { answering?: boolean } | undefined)?.answering === false) this.followCopiedChats(request.fromConversationId);
+    return answer;
   }
   async cancelPiPlacements(conversationId: string, remoteTurnIds: unknown) {
     const running = new Set(

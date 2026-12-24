@@ -234,6 +234,9 @@ export type PiChatRequest =
   | { op: "importLocal"; conversationId: string; fromConversationId: string }
   | { op: "welcome"; conversationId: string; guide?: InstallGuide };
 
+/** Asked by the runtime itself: which of these local chats went to the signed-in account completely, and to which chat of it. */
+export type PiCopiedChatsRequest = { op: "copiedChats"; conversationIds: string[] };
+
 export type PiJournalRequest =
   | { op: "journal.head"; conversationId: string }
   | { op: "journal.range"; conversationId: string; fromSeq: number; toSeq: number; limit: number }

@@ -18,6 +18,7 @@ import {
 } from "@stella/contracts/claude-usage-limit";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { Database } from "bun:sqlite";
 import path from "node:path";
@@ -365,6 +366,8 @@ export type DesktopChatsOptions = {
   gotBatches?(conversationId: string, to: string, batches: number): boolean;
   /** What the app database and the local journals still hold of removed chats, sent rows included, stays readable until this. */
   eraseRows?(conversationIds: readonly string[]): void;
+  /** A local chat whose schedules may go where it was copied: never the private one, and only on Stella's own server. */
+  mayFollowCopy?(conversationId: string): boolean;
   /** An erase took messages out of this chat. `cleaning`: this computer's copy is being cleaned for it now. */
   erased?(conversationId: string, erased: JournalErased, cleaning: boolean): void;
   /** The sessions saved under this key hold what was erased: none is sent or picked up again. */
@@ -3421,6 +3424,24 @@ export function desktopChats(options: DesktopChatsOptions) {
     return { imported: await copyToAccount(journal, conversationId, fromConversationId, chat), answering };
   };
 
+  /**
+   * Of these local chats, each that went to a chat of the account signed in now, and that one. All of it: every batch
+   * noted arrived. What its own schedules added since isn't there, and doesn't keep them from following it.
+   */
+  const copiedChats = async (conversationIds: readonly string[]): Promise<Record<string, string>> => {
+    const copied: Record<string, string> = {};
+    const account = options.account?.() ?? null;
+    if (!account) return copied;
+    for (const id of conversationIds) {
+      if (!options.mayFollowCopy?.(id) || !existsSync(path.join(directory, fileName(id)))) continue;
+      const chat = await open(id);
+      const { to, ends = [] } = (await chat.harness.snapshot(AccountCopyDoc, chat.root.id, context)) ?? {};
+      if (!to || (await ownerIndex())[to]?.owner !== account) continue;
+      if (options.gotBatches?.(id, to, ends.length)) copied[id] = to;
+    }
+    return copied;
+  };
+
   const welcome = async (conversationId: string, rawGuide?: unknown): Promise<PiChatWelcomeResult> => {
     const guide = parseInstallGuide(rawGuide);
     if (!conversationId.startsWith("local_")) return { seeded: false };
@@ -5044,6 +5065,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           return welcome(request.conversationId, request.guide);
       }
     },
+    copiedChats,
     async terminateCommands(): Promise<void> {
       await environments.terminateCommands(context);
     },

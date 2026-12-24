@@ -501,6 +501,18 @@ export class ChatLog {
     return this.getSetting(DEFAULT_CONVERSATION_SETTING_KEY) !== open;
   }
 
+  /** It is the private chat, or was before another one took its place. */
+  isPrivate(conversationId: string): boolean {
+    return Boolean(
+      this.cached
+        .prepare(
+          `SELECT 1 FROM settings
+            WHERE (substr(key, 1, 13) = 'private-chat:' OR substr(key, 1, 22) = 'earlier-private-chats:') AND instr(value, ?) > 0 LIMIT 1`,
+        )
+        .get(conversationId),
+    );
+  }
+
   serverOf(conversationId: string): string | null {
     return this.getSetting(chatServerKey(conversationId));
   }
