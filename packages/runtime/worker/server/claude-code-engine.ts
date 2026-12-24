@@ -163,6 +163,7 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
     stellaAgentShellEnvironment({
       stellaAppDir: appDir,
       stellaDataDir: dataDir(),
+      conversationId: ref.conversationId,
       ...(ref.threadId ? { agentId: ref.threadId } : {}),
     });
   const leaseEpoch = (ref: ClaudeCodeSessionRef): number | null =>

@@ -9,6 +9,7 @@ import {
 } from "@stella/contracts/backend/shared-client";
 import type { OwnerIdentity } from "@stella/contracts/backend/conversations";
 import { raceWithTimeoutError } from "./cloud-effect-runtime.js";
+import { currentWorkAccount, isOtherAccounts, OTHER_ACCOUNT_MESSAGE } from "../shared/work-accounts.js";
 
 const OWNER_IDENTITY_TIMEOUT_MS = 15_000;
 const OWNER_IDENTITY_AUTH_BACKOFF_BASE_MS = 10_000;
@@ -154,14 +155,46 @@ export const createBackendSession = (
     return client;
   };
 
+  const workClients = new Map<string, BackendClient>();
+
+  /** The client for what a chat's work asks: it takes the sign-in only from the account the work belongs to. */
+  const forWork = (): BackendClient => {
+    const account = currentWorkAccount();
+    const url = getState().backendUrl;
+    if (account === undefined || !url) return requireClient();
+    const key = `${url}\0${account}`;
+    const known = workClients.get(key);
+    if (known) return known;
+    const client = new BackendClient({
+      baseUrl: url,
+      getToken: async (options) => {
+        const token = options?.force ? await forceToken().catch(() => cachedToken()) : cachedToken();
+        if (isOtherAccounts(token)) {
+          throw new BackendRequestError({
+            code: "UNAUTHENTICATED",
+            message: OTHER_ACCOUNT_MESSAGE,
+            retryable: false,
+            reason: ACCOUNT_FENCE_REASON,
+          });
+        }
+        return token;
+      },
+    });
+    workClients.set(key, client);
+    return client;
+  };
+
+  const requireClient = (): BackendClient => {
+    const current = get();
+    if (!current) throw new Error("Stella's cloud is not configured on this device yet.");
+    return current;
+  };
+
   return {
     client: get,
     fencedClient,
-    require(): BackendClient {
-      const current = get();
-      if (!current) throw new Error("Stella's cloud is not configured on this device yet.");
-      return current;
-    },
+    forWork,
+    require: requireClient,
     setBackendUrl(value: string | null): void {
       getState().backendUrl =
         sanitizeBackendUrl(value) ?? sanitizeBackendUrl(process.env.STELLA_BACKEND_URL);
@@ -188,7 +221,7 @@ export const createBackendSession = (
       }
       const prevFailures = sameAuth ? identityAuthFailure!.failures : 0;
       const value = raceWithTimeoutError(
-        this.require().call("owner.identity", {}),
+        requireClient().call("owner.identity", {}),
         OWNER_IDENTITY_TIMEOUT_MS,
         () => new Error("Stella's cloud did not confirm your account in time. Try again in a moment."),
       );
@@ -229,6 +262,8 @@ export const createBackendSession = (
       identityAuthFailure = null;
       fenced?.client.dispose();
       fenced = null;
+      for (const client of workClients.values()) client.dispose();
+      workClients.clear();
       lease?.release();
       lease = null;
       clientUrl = null;

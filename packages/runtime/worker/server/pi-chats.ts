@@ -78,6 +78,7 @@ import { maybeCleanDisk, watchDisk, type DiskCleanupHost, type TaskStatus } from
 import type { LocalChatEventRecord } from "@stella/node-shared/storage/shared.js";
 import type { OpenSession } from "./sessions.js";
 import { tokenSubject } from "../../kernel/runner/backend-session.js";
+import { accountOfToken, forgetWorkAccounts, inWorkOf, noteWorkAccount, workAccountOf, workOf } from "../../kernel/shared/work-accounts.js";
 import { DESKTOP_SERVER_ID_PATTERN } from "@stella/contracts/desktop/auth-storage";
 import { CHAT_SERVERS_UNREAD_ENV, DESKTOP_HOSTED_SERVER_ID, UNKNOWN_SERVER } from "@stella/contracts/desktop/self-host";
 
@@ -940,7 +941,7 @@ export const piChatsFor = (
         note: async (args) => {
           const runner = session.runnerCell.get();
           if (!runner?.getStellaSiteAuth()) throw new Error("Sign in to Stella to send Stella a note from an agent.");
-          await runner.agentThreads.note(args);
+          await inWorkOf(args.conversationId, () => runner.agentThreads.note(args));
         },
         move: async (args) => {
           const runner = session.runnerCell.get();
@@ -1003,7 +1004,7 @@ export const piChatsFor = (
       agentHandoff: async (args) => {
         const runner = session.runnerCell.get();
         if (!runner?.getStellaSiteAuth()) throw new Error("Sign in to Stella to move agents to your other computers.");
-        return await runner.agentThreads.handoff(args);
+        return await inWorkOf(args.conversationId, () => runner.agentThreads.handoff(args));
       },
       agentSettleMove: async (args) => {
         const runner = session.runnerCell.get();
@@ -1016,6 +1017,12 @@ export const piChatsFor = (
       account: () => {
         const auth = session.runnerCell.get()?.getStellaSiteAuth();
         return auth ? tokenSubject(auth.authToken) : null;
+      },
+      workAccounts: {
+        now: () => accountOfToken(session.runnerCell.get()?.getStellaSiteAuth()?.authToken),
+        of: workAccountOf,
+        note: noteWorkAccount,
+        forget: forgetWorkAccounts,
       },
       waitsForAccount: (conversationId) => {
         const { dead } = session.storage.db
@@ -1048,8 +1055,14 @@ export const piChatsFor = (
           : cloudJournalFor(session, conversationId),
       erased: (conversationId, erased) => noteErasedEpoch(conversationId, erased.epoch),
       forgetSavedSessions: (sessionKey) => claudeSessionSyncSink()?.forgetThread(sessionKey),
-      cloudThreads: (conversationId) => cloudAgentThreadsFor(session, conversationId),
-      deviceAgents: (conversationId) => deviceAgentThreadsFor(session, conversationId),
+      cloudThreads: (conversationId) => {
+        const threads = cloudAgentThreadsFor(session, conversationId);
+        return threads && workOf(conversationId, threads);
+      },
+      deviceAgents: (conversationId) => {
+        const threads = deviceAgentThreadsFor(session, conversationId);
+        return threads && workOf(conversationId, threads);
+      },
       devices: (conversationId) =>
         httpDevices(
           conversationId,

@@ -17,6 +17,7 @@ import {
   type MediaOperation,
 } from "./media-request.js";
 import { requestMediaFromBridge } from "../connectors/cli-broker-client.js";
+import { OTHER_ACCOUNT_MESSAGE } from "../shared/work-accounts.js";
 
 type MediaJobStatus =
   | "queued"
@@ -190,7 +191,10 @@ const callMedia = async (operation: MediaOperation): Promise<unknown> => {
       socketPath,
       operation,
       ...(deviceId ? { deviceId } : {}),
-    }).catch(() => null);
+    }).catch((error: unknown) => {
+      if (error instanceof Error && error.message === OTHER_ACCOUNT_MESSAGE) throw error;
+      return null;
+    });
   }
   result ??= await sendMediaRequest(getAuth(), operation);
   if (result.status < 200 || result.status >= 300) {

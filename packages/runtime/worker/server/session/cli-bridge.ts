@@ -29,6 +29,7 @@ import {
   createBackendMediaBroker,
   createBackendXApiBroker,
 } from "../../backend-session-broker.js";
+import { signInForWork } from "../../../kernel/shared/work-accounts.js";
 import type * as HostBus from "../host-bus.js";
 import type * as SessionConfig from "./config.js";
 import type * as RunnerCell from "./runner-cell.js";
@@ -93,14 +94,11 @@ export const make = async (args: {
     getSiteAuth: () => {
       const baseUrl = config.get().backendUrl?.trim();
       const authToken = config.get().authToken?.trim();
-      return baseUrl && authToken ? { baseUrl, authToken } : null;
+      return signInForWork(baseUrl && authToken ? { baseUrl, authToken } : null);
     },
     refreshSiteAuth: async () => {
-      try {
-        return await refreshSiteAuth();
-      } catch {
-        return null;
-      }
+      const refreshed = await refreshSiteAuth().catch(() => null);
+      return signInForWork(refreshed);
     },
   };
   const requestMedia = createBackendMediaBroker(liveSession);
@@ -135,6 +133,7 @@ export const make = async (args: {
         requestAccountMcp,
         requestConnectorCredential: async (params) => {
           try {
+            liveSession.getSiteAuth();
             return await hostBus.request<
               | { ok: true }
               | {

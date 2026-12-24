@@ -82,6 +82,15 @@ const folderPrefixes = (folder: string): string[] => {
 const mentionsDrive = (text: string, folder: string, cwdInside: boolean): boolean =>
   cwdInside || text.includes(folder) || /STELLA_DRIVE|stella:\/\/drive\/|\.stella[\\/]drive/.test(text);
 
+/** Whether a tool call reads or writes in the Drive folder, as far as what it was given tells. */
+export const namesDrive = (args: Record<string, unknown>, fallbackFolder?: string, workingDirectory?: string): boolean => {
+  const folder = current?.folder ?? fallbackFolder;
+  if (!folder) return false;
+  const { text, cwd } = textOf("", args);
+  const at = path.resolve(workingDirectory ?? "", cwd ?? "");
+  return mentionsDrive(text, folder, (cwd !== undefined || workingDirectory !== undefined) && (at === folder || at.startsWith(folder + path.sep)));
+};
+
 /** Text variants a path may appear in: as written, with shell escapes undone, and with URL escapes undone. */
 const variants = (text: string): string[] => {
   const out = [text];

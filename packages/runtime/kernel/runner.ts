@@ -258,7 +258,7 @@ export const createStellaHostRunner = (
           ...(searchOptions?.category ? { category: searchOptions.category } : {}),
         });
       }
-      const result = await context.backend.require().call("search.web", {
+      const result = await context.backend.forWork().call("search.web", {
         query,
         ...(searchOptions?.category ? { category: searchOptions.category } : {}),
       });
@@ -676,7 +676,7 @@ export const createStellaHostRunner = (
         readAgentMessageDelivery(
           await withinAgentControlTimeout(
             (async () =>
-              await context.backend.require().call("agentThreads.message", {
+              await context.backend.forWork().call("agentThreads.message", {
                 ...args,
                 ownerGeneration: await context.cloudOwnerGeneration(),
               }))(),
@@ -687,7 +687,7 @@ export const createStellaHostRunner = (
         readAgentStopResult(
           await withinAgentControlTimeout(
             (async () =>
-              await context.backend.require().call("agentThreads.stop", {
+              await context.backend.forWork().call("agentThreads.stop", {
                 ...args,
                 ownerGeneration: await context.cloudOwnerGeneration(),
               }))(),
@@ -697,7 +697,7 @@ export const createStellaHostRunner = (
       note: async (args) => {
         await withinAgentControlTimeout(
           (async () =>
-            await context.backend.require().call("agentReports.note", {
+            await context.backend.forWork().call("agentReports.note", {
               ...args,
               ownerGeneration: await context.cloudOwnerGeneration(),
             }))(),
@@ -711,7 +711,7 @@ export const createStellaHostRunner = (
               args.targetDeviceId.trim().toLowerCase() === "cloud"
                 ? await context.piCloudAgentThreads.execution(undefined)
                 : undefined;
-            return await context.backend.require().call("agentThreads.move", {
+            return await context.backend.forWork().call("agentThreads.move", {
               ...args,
               ...(execution ? { execution } : {}),
               ownerGeneration: await context.cloudOwnerGeneration(),
@@ -726,7 +726,7 @@ export const createStellaHostRunner = (
             : undefined;
         const ownerGeneration = await context.cloudOwnerGeneration();
         return await sendNewerFields(args, async (sent) =>
-          await context.backend.require().call(
+          await context.backend.forWork().call(
             "agentThreads.handoff",
             {
               ...sent,

@@ -2,6 +2,7 @@ import { constants as fsConstants, promises as fsPromises } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import path from "node:path";
 import { forkDelayed } from "./effect-runtime.js";
+import { inWorkOf } from "../kernel/shared/work-accounts.js";
 import { runtimeIpcPathUsesFilesystem } from "@stella/node-shared/worker/runtime-paths.js";
 import { maxAutomationSocketPathBytes } from "@stella/node-shared/computer-use/automation-socket-paths.js";
 import {
@@ -36,6 +37,8 @@ type RequestMessage = {
   method?: string;
   params?: unknown;
   auth?: unknown;
+  /** The chat whose work asks. A person's own terminal has none. */
+  chat?: unknown;
 };
 
 type ResponseMessage =
@@ -378,11 +381,8 @@ const handleConnection = (
 
     void (async () => {
       try {
-        const result = await dispatch(
-          method,
-          request.params,
-          handlers,
-          connectionAbort.signal,
+        const result = await inWorkOf(typeof request.chat === "string" ? request.chat : undefined, () =>
+          dispatch(method, request.params, handlers, connectionAbort.signal),
         );
         writeResponse(socket, { id, result });
       } catch (error) {

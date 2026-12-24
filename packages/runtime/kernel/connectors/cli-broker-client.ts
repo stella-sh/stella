@@ -1,6 +1,7 @@
 import { connect, type Socket } from "node:net";
 
 import { forkTimeoutFiber } from "./timers.js";
+import { currentWorkChat, WORK_CHAT_ENV } from "../shared/work-accounts.js";
 import { parseCliBridgeEndpoint } from "@stella/node-shared/connectors/cli-bridge-endpoint.js";
 import type {
   MediaHttpResult,
@@ -62,6 +63,7 @@ const sendRequest = (
 ): Promise<unknown> =>
   new Promise((resolve, reject) => {
     const id = nextRequestId++;
+    const chat = currentWorkChat() ?? process.env[WORK_CHAT_ENV]?.trim();
     let buffer = "";
     let settled = false;
 
@@ -89,6 +91,7 @@ const sendRequest = (
           id,
           method,
           params,
+          ...(chat ? { chat } : {}),
           ...(endpoint.token ? { auth: endpoint.token } : {}),
         })}\n`,
       );
