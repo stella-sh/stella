@@ -9,6 +9,7 @@ import { getStellaComputerSessionId } from "../stella-computer-session.js";
 import { stellaAgentShellEnvironment } from "../stella-agent-env.js";
 import type { ShellState } from "./sessions.js";
 import { isStellaShellShim, isStellaShellShimDir, powerShellShimFallback } from "./shims.js";
+import { fetchMissingRipgrep, stellaCliToolsDir } from "../ripgrep.js";
 import { withHeavyShimPath } from "./heavy-lease.js";
 import { bunExecutable } from "../../shared/bun-executable.js";
 import { agentGitConfigEnvironment } from "./git-config-env.js";
@@ -673,8 +674,10 @@ const resolveStellaShellEnvOverrides = (
       existsSync(entry) && entries.indexOf(entry) === index,
   );
 
-  if (localBinPaths.length > 0) {
-    envOverrides.PATH = [...localBinPaths, process.env.PATH ?? ""]
+  fetchMissingRipgrep(context);
+  const carriedTools = stellaCliToolsDir(context);
+  if (localBinPaths.length > 0 || carriedTools) {
+    envOverrides.PATH = [...localBinPaths, process.env.PATH ?? "", carriedTools ?? ""]
       .filter(Boolean)
       .join(path.delimiter);
   }

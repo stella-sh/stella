@@ -239,6 +239,7 @@ const PACKAGE_SKIP = /(?:^|\/)README[^/]*\.md$|\.d\.[cm]?ts$|\.map$/;
 const BROWSER_PLATFORMS = ["darwin-arm64", "darwin-x64", "win-x64", "linux-x64"];
 const PREPARE_STEPS = [
   ["native helpers", "packages/desktop/scripts/download-native-helpers.mjs"],
+  ["command-line programs", "packages/desktop/scripts/download-cli-tools.mjs"],
   // stella-browser is published only for the platforms build-stella-browser.yml builds; elsewhere (the arm64 pair) an
   // install has never had it, so the bundle goes without it, as those installs do.
   ["stella-browser", "packages/desktop/scripts/ensure-stella-browser.mjs", ...(BROWSER_PLATFORMS.includes(platform) ? [] : ["--best-effort"])],
@@ -361,6 +362,8 @@ try {
   }
   const browserBinary = `packages/stella-browser/out/${platform}/stella-browser${platform.startsWith("win-") ? ".exe" : ""}`;
   if (BROWSER_PLATFORMS.includes(platform) && !prepared.includes(browserBinary) && !tracked.has(browserBinary)) abort(`stella-browser was not fetched (${browserBinary}).`);
+  const searchBinary = `packages/native/out/bin/rg${platform.startsWith("win-") ? ".exe" : ""}`;
+  if (!prepared.includes(searchBinary) && !tracked.has(searchBinary)) abort(`ripgrep was not fetched (${searchBinary}): without it every search on this app falls back to a slow one.`);
 
   // The packages it loads by name, each into its home's node_modules with the packages it depends on.
   const staging = path.join(work, "packages");

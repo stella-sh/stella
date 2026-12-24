@@ -1,17 +1,49 @@
-import { promises as fs } from "fs";
+import { execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
+import { existsSync, promises as fs } from "fs";
 import path from "path";
-import type { ToolContext } from "./types.js";
-
-const moduleDir = import.meta.dirname;
+import { getStellaAppDir } from "../shared/runtime-paths.js";
+import { bunExecutable } from "../shared/bun-executable.js";
+import { taskChildEnv } from "./identity-file-io.js";
+import { isolateToolProcessLaunch } from "./process-isolation.js";
+import type { ToolContext, ToolProcessIdentity } from "./types.js";
 
 let cachedRipgrepPath: string | null = null;
 let cachedRipgrepUntil = 0;
 let pendingResolve: Promise<string | null> | null = null;
+let repairStarted = false;
+const unusable = new Set<string>();
 const RIPGREP_CACHE_TTL_MS = 30_000;
 
-export const invalidateRipgrepPathCache = (): void => {
+const clearCachedPath = (): void => {
   cachedRipgrepPath = null;
   cachedRipgrepUntil = 0;
+};
+
+const starts = async (ripgrepPath: string, identity: ToolProcessIdentity | null): Promise<boolean> => {
+  try {
+    const launch = isolateToolProcessLaunch({ command: ripgrepPath, commandArgs: ["--version"], ...(identity ? { identity } : {}) });
+    await promisify(execFile)(launch.command, launch.args, {
+      windowsHide: true,
+      timeout: 10_000,
+      ...(identity ? { env: taskChildEnv(identity) } : {}),
+      ...(launch.nativeIdentity ?? {}),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * After a search that didn't start: whether that is the copy's fault (blocked, damaged, built for another processor).
+ * If so it isn't offered again and the next one is; a vanished folder or an outside kill leaves it in use.
+ */
+export const rejectUnlessItStarts = async (ripgrepPath: string, identity: ToolProcessIdentity | null): Promise<boolean> => {
+  if (await starts(ripgrepPath, identity)) return false;
+  unusable.add(ripgrepPath);
+  clearCachedPath();
+  return true;
 };
 
 const executableName = () => (process.platform === "win32" ? "rg.exe" : "rg");
@@ -29,62 +61,40 @@ const isExecutableFile = async (filePath: string): Promise<boolean> => {
   }
 };
 
-const pathEntries = (): string[] => {
-  const rawPath = process.env.PATH ?? process.env.Path ?? "";
-  return rawPath.split(path.delimiter).filter(Boolean);
-};
+/**
+ * Where packages/desktop/scripts/download-cli-tools.mjs puts the programs the desktop app carries. Never from a
+ * context's stellaAppDir: in the cloud that is the task's own workspace, where it could plant a program of its own.
+ */
+export const stellaCliToolsDir = (context?: ToolContext): string | null =>
+  context?.executionHost === "sandbox" || context?.toolProcessIdentity
+    ? null
+    : path.join(getStellaAppDir(), "packages", "native", "out", "bin");
 
-const pathExts = (): string[] => {
-  if (process.platform !== "win32") return [""];
-  const raw =
-    process.env.PATHEXT ?? process.env.PathExt ?? ".EXE;.CMD;.BAT;.COM";
-  return raw.split(";").filter(Boolean);
-};
+const candidates = (context?: ToolContext): string[] => [
+  ...[stellaCliToolsDir(context)].filter((dir) => dir !== null).map((dir) => path.join(dir, executableName())),
+  ...(process.env.PATH ?? process.env.Path ?? "")
+    .split(path.delimiter)
+    .filter(Boolean)
+    .map((entry) => path.join(entry, executableName())),
+];
 
-const findOnPath = async (): Promise<string | null> => {
-  const name = executableName();
-  for (const entry of pathEntries()) {
-    const direct = path.join(entry, name);
-    if (await isExecutableFile(direct)) return direct;
-    if (process.platform !== "win32" || path.extname(name)) continue;
-    for (const ext of pathExts()) {
-      const candidate = path.join(entry, `${name}${ext.toLowerCase()}`);
-      if (await isExecutableFile(candidate)) return candidate;
-    }
-  }
-  return null;
-};
-
-const bundledCandidates = (context?: ToolContext): string[] => {
-  const platformPackage = `sdk-${process.platform}-${process.arch === "x64" ? "x64" : process.arch}`;
-  const roots = [
-    process.env.STELLA_APP_RESOURCES_PATH,
-    context?.stellaAppDir,
-    process.env.STELLA_APP_DIR,
-    path.resolve(moduleDir, "..", "..", ".."),
-  ].filter((entry): entry is string => Boolean(entry?.trim()));
-  return roots.flatMap((root) => [
-    path.join(root, "node_modules", ".bin", executableName()),
-    path.join(
-      root,
-      "node_modules",
-      "@cursor",
-      platformPackage,
-      "bin",
-      executableName(),
-    ),
-    path.join(root, "resources", "bin", executableName()),
-    path.join(root, "bin", executableName()),
-  ]);
-};
-
-const findBundledRipgrep = async (
-  context?: ToolContext,
-): Promise<string | null> => {
-  for (const candidate of bundledCandidates(context)) {
-    if (await isExecutableFile(candidate)) return candidate;
-  }
-  return null;
+/** A Stella built from source fetches its programs at an update; one that couldn't then tries again here, once a start. */
+export const fetchMissingRipgrep = (context?: ToolContext): void => {
+  if (repairStarted) return;
+  const binDir = stellaCliToolsDir(context);
+  const script = path.join(getStellaAppDir(), "packages", "desktop", "scripts", "download-cli-tools.mjs");
+  if (!binDir || existsSync(path.join(binDir, executableName())) || !existsSync(script)) return;
+  repairStarted = true;
+  try {
+    const child = spawn(bunExecutable(), [script, "--best-effort"], {
+      cwd: getStellaAppDir(),
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    child.on("error", () => {});
+    child.on("close", clearCachedPath);
+    child.unref();
+  } catch {}
 };
 
 export const resolveRipgrepPath = async (
@@ -97,16 +107,16 @@ export const resolveRipgrepPath = async (
       cachedRipgrepUntil = now + RIPGREP_CACHE_TTL_MS;
       return cachedRipgrepPath;
     }
-    cachedRipgrepPath = null;
-    cachedRipgrepUntil = 0;
+    clearCachedPath();
   }
   if (pendingResolve) return pendingResolve;
 
   pendingResolve = (async () => {
-    const system = await findOnPath();
-    if (system) return system;
-
-    return await findBundledRipgrep(context);
+    fetchMissingRipgrep(context);
+    for (const candidate of candidates(context)) {
+      if (!unusable.has(candidate) && (await isExecutableFile(candidate))) return candidate;
+    }
+    return null;
   })();
 
   try {
@@ -117,4 +127,3 @@ export const resolveRipgrepPath = async (
     pendingResolve = null;
   }
 };
-

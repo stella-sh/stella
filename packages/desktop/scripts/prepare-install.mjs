@@ -27,6 +27,7 @@ if (head && stampPath && !process.argv.includes("--force") && readStamp() === he
 
 const steps = [
   ["native helpers", process.execPath, "packages/desktop/scripts/download-native-helpers.mjs"],
+  ["command-line programs", process.execPath, "packages/desktop/scripts/download-cli-tools.mjs", "--best-effort"],
   [
     "stella-browser",
     process.execPath,
