@@ -37,14 +37,12 @@ export type BlobRow = {
 
 type Range = { sha256: string; offset: number; size: number };
 
-/** A restore reads a group of nearby file ranges with one GET per pack, not
- * one per file. Don't read a whole pack to serve two distant one-byte files. */
-export const readPacked = async (
-  bucket: Pick<R2Bucket, "get">,
-  blobs: Iterable<BlobRow>,
-  into: Map<string, Uint8Array>,
-  maxGap = 16_384,
-): Promise<void> => {
+export type PackedRequest = { key: string; items: Range[]; offset: number; length: number };
+
+/** The GETs a group of files takes: one per run of nearby files in a pack, not
+ * one per file. Don't read a whole pack to serve two distant one-byte files.
+ * Each loads `length` bytes, the gaps between its files included. */
+export const packedRequests = (blobs: Iterable<BlobRow>, maxGap = 16_384): PackedRequest[] => {
   const groups = new Map<string, Range[]>();
   for (const row of blobs) {
     if (row.pack_offset === null || row.size === 0) continue;
@@ -53,7 +51,7 @@ export const readPacked = async (
     group.push({ sha256: row.sha256, offset: row.pack_offset, size: row.size });
     groups.set(row.r2_key, group);
   }
-  const requests: { key: string; items: Range[]; offset: number; length: number }[] = [];
+  const requests: PackedRequest[] = [];
   for (const [key, items] of groups) {
     items.sort((a, b) => a.offset - b.offset);
     for (const item of items) {
@@ -66,6 +64,21 @@ export const readPacked = async (
       }
     }
   }
+  return requests;
+};
+
+export const readPacked = async (
+  bucket: Pick<R2Bucket, "get">,
+  blobs: Iterable<BlobRow>,
+  into: Map<string, Uint8Array>,
+  maxGap = 16_384,
+): Promise<void> => await readPackedRequests(bucket, packedRequests(blobs, maxGap), into);
+
+export const readPackedRequests = async (
+  bucket: Pick<R2Bucket, "get">,
+  requests: readonly PackedRequest[],
+  into: Map<string, Uint8Array>,
+): Promise<void> => {
   // Limit parallelism and retained memory even for badly fragmented pages.
   for (let i = 0; i < requests.length; i += 4) {
     const results = await Promise.allSettled(requests.slice(i, i + 4).map(async ({ key, items, offset, length }) => {

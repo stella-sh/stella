@@ -37,6 +37,9 @@ import {
 import {
   ObjectJournal,
   PACK_BYTES,
+  type PackedRequest,
+  packedRequests,
+  readPackedRequests,
   PACK_DEAD_INDEX,
   PACK_MIN_FILES,
   PACK_REWRITE_META,
@@ -58,6 +61,8 @@ import {
   storedViewPath,
   type WorldView,
 } from "./view.js";
+
+import { ExportMemory, type ExportShare, type ExportWaitReport } from "./export-memory.js";
 
 type TarPage = {
   manifest: string;
@@ -351,6 +356,11 @@ const CHANGES_SINCE_COALESCE_LIMIT = 1_000;
 const TAR_OUTPUT_COALESCE_BYTES = 64 * 1024;
 const TAR_BLOB_PREFETCH_MAX_COUNT = 64;
 const TAR_BLOB_PREFETCH_MAX_BYTES = 2 * 1024 * 1024;
+const EXPORT_GROUPS_AHEAD = 4;
+/** Past this many exports at once each looks up fewer files at a time: the rows of a page take memory too. */
+const EXPORTS_WITH_FULL_PAGES = 16;
+const EXPORT_SIGN_OF_LIFE_MS = 10_000;
+const EXPORT_SIGN_OF_LIFE_BYTES = 32 * 1024;
 /**
  * How long an uploaded file is kept before the save that lists it commits. It must outlast a slow save and its retries:
  * a file dropped earlier is asked for again, so a save longer than this never ends.
@@ -486,6 +496,19 @@ const paxPayload = (entry: WorldEntry): Uint8Array | null => {
   return payload;
 };
 
+/** A global PAX header with nothing but a comment. Large enough that curl's limit of 1 KB/s over a minute sees it. */
+const tarComment = (): Uint8Array => {
+  const start = encoder.encode(`${EXPORT_SIGN_OF_LIFE_BYTES} comment=`);
+  const block = new Uint8Array(512 + EXPORT_SIGN_OF_LIFE_BYTES).fill(0x20);
+  block.set(tarHeader(
+    { path: "PaxHeaders/stella", kind: "file", mode: 0o644, mtime: 0, size: EXPORT_SIGN_OF_LIFE_BYTES },
+    { typeFlag: 0x67 },
+  ));
+  block.set(start, 512);
+  block[block.byteLength - 1] = 0x0a;
+  return block;
+};
+
 export class WorldSqlStore implements WorldToolFileApi {
   private readonly objects: ObjectJournal;
   private readonly archive: WorldArchive;
@@ -506,6 +529,9 @@ export class WorldSqlStore implements WorldToolFileApi {
   private verifiedDirs: Set<string> | null = null;
   private readonly streamingExports = new Set<symbol>();
   private readonly tarPages = new Set<TarPage>();
+  /** Told, at most once a minute, that exports had to wait for memory. */
+  onExportsWaited: (report: ExportWaitReport) => void = () => undefined;
+  private readonly exportMemory = new ExportMemory(() => this.now(), () => this.tarPages.size, (report) => this.onExportsWaited(report));
   private r2ScopeCache: string | null = null;
   private durableGcDirtyCache: boolean | null = null;
   private earliestPinExpiryCache: number | null | undefined = undefined;
@@ -3891,6 +3917,16 @@ export class WorldSqlStore implements WorldToolFileApi {
     return prefetched;
   }
 
+  private blobChunk(sha256: string, ordinal: number): Uint8Array {
+    const row = this.sql.exec<ChunkRow>(
+      `SELECT c.bytes FROM world_blob_chunks bc JOIN world_chunks c ON c.sha256 = bc.chunk_sha256
+        WHERE bc.blob_sha256 = ? AND bc.ordinal = ?`,
+      sha256, ordinal,
+    ).toArray()[0];
+    if (!row) throw new Error(`Missing world blob chunk ${sha256}#${ordinal}.`);
+    return byteView(row.bytes);
+  }
+
   blobLocation(
     sha256: string,
     readCold: <T>(run: () => Promise<T>) => Promise<T> = (run) => this.reading(run),
@@ -3962,6 +3998,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     const lease: TarPage = { manifest: exportedManifestId, sqlite: new Set(), objects: new Set() };
     store.tarPages.add(lease);
     const finishExport = (): void => { store.tarPages.delete(lease); };
+    let leftBehind = false;
     const zeroPad = new Uint8Array(512);
     const deferred: Array<{ path: string; sha256: string; size: number; mode: number; mtime: number }> = [];
     async function* generate(): AsyncGenerator<Uint8Array> {
@@ -3974,12 +4011,6 @@ export class WorldSqlStore implements WorldToolFileApi {
       };
       const flushParts = (): Uint8Array | null => {
         if (pendingBytes === 0) return null;
-        if (pendingParts.length === 1) {
-          const single = pendingParts[0]!;
-          pendingParts.length = 0;
-          pendingBytes = 0;
-          return single;
-        }
         const merged = new Uint8Array(pendingBytes);
         let off = 0;
         for (const part of pendingParts) {
@@ -3991,162 +4022,226 @@ export class WorldSqlStore implements WorldToolFileApi {
         return merged;
       };
 
-      const emitBoundedGroup = async function* (
-        groupRows: readonly TarEntryRow[],
-        groupShas: readonly string[],
-      ): AsyncGenerator<Uint8Array> {
-        const prefetched = store.fetchSingleChunkBlobsByShas(groupShas);
+      // What a page is sent in: files loaded together, or one file that is streamed in pieces.
+      type Group = { rows: TarEntryRow[]; packed: PackedRequest[]; sqlite: string[]; streamed: boolean; bytes: number; share?: ExportShare; loading?: Promise<void> };
+      const memory = store.exportMemory;
+      let clock: Promise<null> | null = null;
+      const gone = (): boolean => leftBehind || !store.tarPages.has(lease);
+
+      const isDeferred = (row: TarEntryRow): boolean =>
+        options.deferR2 === true && row.kind === "file" && row.blob_sha256 !== null && row.size > 0 &&
+        row.blob_storage === "r2" && row.pack_offset === null;
+      const isSent = (row: TarEntryRow): boolean =>
+        !isWorldDrivePath(row.path) && !(options.deferR2 && row.path === WORLD_DEFERRED_LIST_PATH);
+      const hasContent = (row: TarEntryRow): boolean =>
+        row.kind === "file" && row.blob_sha256 !== null && row.size > 0 && isSent(row) && !isDeferred(row);
+      const isStreamed = (row: TarEntryRow): boolean =>
+        hasContent(row) && row.pack_offset === null && (row.blob_storage === "r2" || row.size > WORLD_CHUNK_BYTES);
+
+      const planGroup = (rows: TarEntryRow[]): Group => {
         const packed = new Map<string, BlobRow>();
-        for (const row of groupRows) {
-          if (row.pack_offset === null || !row.blob_sha256) continue;
-          packed.set(row.blob_sha256, {
-            sha256: row.blob_sha256, size: row.size, storage: "r2",
-            r2_key: row.blob_r2_key, pack_offset: row.pack_offset,
-          });
-        }
-        await readPacked(store.bucket, packed.values(), prefetched);
-        try {
-          for (const row of groupRows) {
-            const entry = rowEntry(row);
-            if (isWorldDrivePath(entry.path)) continue;
-            if (options.deferR2 && entry.path === WORLD_DEFERRED_LIST_PATH) continue;
-            if (
-              options.deferR2 &&
-              entry.kind === "file" &&
-              entry.sha256 &&
-              entry.size > 0 &&
-              row.blob_storage === "r2" && row.pack_offset === null
-            ) {
-              deferred.push({ path: entry.path, sha256: entry.sha256, size: entry.size, mode: entry.mode, mtime: entry.mtime });
-              continue;
-            }
-            const pax = paxPayload(entry);
-            if (pax) {
-              pushPart(
-                tarHeader(entry, {
-                  archivePath: "PaxHeaders/stella",
-                  linkTarget: "",
-                  size: pax.byteLength,
-                  typeFlag: 0x78,
-                }),
-              );
-              pushPart(pax);
-              const paxPadding = (512 - (pax.byteLength % 512)) % 512;
-              if (paxPadding) pushPart(zeroPad.subarray(0, paxPadding));
-            }
-            pushPart(tarHeader(entry));
-            if (entry.kind === "file" && entry.sha256 && entry.size > 0) {
-              const cached = prefetched.get(entry.sha256);
-              if (cached) {
-                pushPart(cached.subarray(0, entry.size));
-              } else if (row.pack_offset !== null) {
-                throw new Error("Missing prefetched world range.");
-              } else if (row.blob_storage === "r2") {
-                const pre = flushParts();
-                if (pre) {
-                  yield pre;
-                }
-                const r2Key = row.blob_r2_key ?? `blobs/${entry.sha256}`;
-                const object = await store.bucket.get(r2Key);
-                if (!object) {
-                  throw new Error(`Missing world R2 blob ${entry.sha256}.`);
-                }
-                const reader = (
-                  object.body as ReadableStream<Uint8Array>
-                ).getReader();
-                let seen = 0;
-                try {
-                  for (;;) {
-                    const next = await reader.read();
-                    if (next.done) break;
-                    seen += next.value.byteLength;
-                    yield next.value;
-                  }
-                } finally {
-                  reader.releaseLock();
-                }
-                if (seen !== entry.size) {
-                  throw new Error(
-                    `World R2 blob ${entry.sha256} size mismatch during export.`,
-                  );
-                }
-              } else {
-                const chunkCount = Math.ceil(entry.size / WORLD_CHUNK_BYTES);
-                for (let ordinal = 0; ordinal < chunkCount; ordinal += 1) {
-                  const chunkRow = store.sql
-                    .exec<ChunkRow>(
-                      `SELECT c.bytes FROM world_blob_chunks bc JOIN world_chunks c ON c.sha256 = bc.chunk_sha256
-                        WHERE bc.blob_sha256 = ? AND bc.ordinal = ?`,
-                      entry.sha256,
-                      ordinal,
-                    )
-                    .toArray()[0];
-                  if (!chunkRow) {
-                    throw new Error(
-                      `Missing world blob chunk ${entry.sha256}#${ordinal}.`,
-                    );
-                  }
-                  pushPart(byteView(chunkRow.bytes));
-                  if (pendingBytes >= TAR_OUTPUT_COALESCE_BYTES) {
-                    yield flushParts()!;
-                  }
-                }
-              }
-              const padding = (512 - (entry.size % 512)) % 512;
-              if (padding) pushPart(zeroPad.subarray(0, padding));
-            }
-            if (pendingBytes >= TAR_OUTPUT_COALESCE_BYTES) {
-              yield flushParts()!;
-            }
+        const sqlite = new Map<string, number>();
+        const streamed = rows.length === 1 && isStreamed(rows[0]!);
+        for (const row of streamed ? [] : rows) {
+          if (!hasContent(row)) continue;
+          if (row.pack_offset === null) sqlite.set(row.blob_sha256!, row.size);
+          else {
+            packed.set(row.blob_sha256!, {
+              sha256: row.blob_sha256!, size: row.size, storage: "r2",
+              r2_key: row.blob_r2_key, pack_offset: row.pack_offset,
+            });
           }
-        } finally {
-          prefetched.clear();
+        }
+        const requests = packedRequests(packed.values());
+        return {
+          rows, packed: requests, sqlite: [...sqlite.keys()], streamed,
+          bytes: requests.reduce((sum, request) => sum + request.length, 0) + [...sqlite.values()].reduce((sum, size) => sum + size, 0),
+        };
+      };
+
+      /** The page's next group from `at` on. */
+      const nextGroup = (rows: readonly TarEntryRow[], at: number): Group => {
+        const limit = memory.groupBytes();
+        const seen = new Set<string>();
+        let bytes = 0;
+        let sqlite = 0;
+        let sqliteBytes = 0;
+        let end = at;
+        for (; end < rows.length; end += 1) {
+          const row = rows[end]!;
+          if (isStreamed(row)) {
+            if (end === at) end += 1;
+            break;
+          }
+          if (!hasContent(row) || seen.has(row.blob_sha256!)) continue;
+          const inDatabase = row.pack_offset === null;
+          if (seen.size > 0 && bytes + row.size > limit) break;
+          if (inDatabase && sqlite > 0 && (sqlite >= TAR_BLOB_PREFETCH_MAX_COUNT || sqliteBytes + row.size > TAR_BLOB_PREFETCH_MAX_BYTES)) break;
+          seen.add(row.blob_sha256!);
+          bytes += row.size;
+          if (inDatabase) {
+            sqlite += 1;
+            sqliteBytes += row.size;
+          }
+        }
+        return planGroup(rows.slice(at, end));
+      };
+
+      const load = async (group: Group, share: ExportShare): Promise<void> => {
+        group.share = share;
+        const data = store.fetchSingleChunkBlobsByShas(group.sqlite);
+        await readPackedRequests(store.bucket, group.packed, data);
+        if (!share.released) share.data = data;
+      };
+      const takeAndLoad = async (group: Group, urgent = false): Promise<void> =>
+        await load(group, await memory.take(group.bytes, lease, gone, urgent));
+      const drop = (group: Group): void => {
+        // One still loading gives its share back once its reads are over, not while they fill memory.
+        if (group.loading) void group.loading.catch(() => undefined).then(() => group.share?.release());
+        else group.share?.release();
+      };
+
+      /** Pieces sent are copies, so none keeps the files it came from in memory while a slow reader has yet to take it. */
+      const settleParts = (): void => {
+        const kept = flushParts();
+        if (kept) pushPart(kept);
+      };
+
+      const emitGroup = async function* (group: Group): AsyncGenerator<Uint8Array> {
+        for (let index = 0; index < group.rows.length; index += 1) {
+          const row = group.rows[index]!;
+          const entry = rowEntry(row);
+          if (!isSent(row)) continue;
+          if (isDeferred(row)) {
+            deferred.push({ path: entry.path, sha256: row.blob_sha256!, size: entry.size, mode: entry.mode, mtime: entry.mtime });
+            continue;
+          }
+          const pax = paxPayload(entry);
+          if (pax) {
+            pushPart(
+              tarHeader(entry, {
+                archivePath: "PaxHeaders/stella",
+                linkTarget: "",
+                size: pax.byteLength,
+                typeFlag: 0x78,
+              }),
+            );
+            pushPart(pax);
+            const paxPadding = (512 - (pax.byteLength % 512)) % 512;
+            if (paxPadding) pushPart(zeroPad.subarray(0, paxPadding));
+          }
+          pushPart(tarHeader(entry));
+          if (hasContent(row)) {
+            if (isStreamed(row) && row.blob_storage === "r2") {
+              const pre = flushParts();
+              if (pre) yield pre;
+              const r2Key = row.blob_r2_key ?? `blobs/${row.blob_sha256}`;
+              const object = await store.bucket.get(r2Key);
+              if (!object) throw new Error(`Missing world R2 blob ${row.blob_sha256}.`);
+              const reader = (object.body as ReadableStream<Uint8Array>).getReader();
+              let seen = 0;
+              try {
+                for (;;) {
+                  const next = await reader.read();
+                  if (next.done) break;
+                  seen += next.value.byteLength;
+                  yield next.value;
+                }
+              } finally {
+                void reader.cancel().catch(() => undefined);
+              }
+              if (seen !== entry.size) throw new Error(`World R2 blob ${row.blob_sha256} size mismatch during export.`);
+            } else {
+              for (let at = 0; at < entry.size; ) {
+                const chunkAt = isStreamed(row) ? Math.floor(at / WORLD_CHUNK_BYTES) : 0;
+                if (isStreamed(row) && at % WORLD_CHUNK_BYTES === 0) group.share?.release();
+                if (!group.share || group.share.released) {
+                  // In the middle of a file, or given back while its reader was slow: ahead of those who start one.
+                  if (isStreamed(row)) {
+                    group.share = await memory.take(Math.min(WORLD_CHUNK_BYTES, entry.size - chunkAt * WORLD_CHUNK_BYTES), lease, gone, true);
+                    group.share.data = new Map([[row.blob_sha256!, store.blobChunk(row.blob_sha256!, chunkAt)]]);
+                  } else {
+                    const rest = planGroup(group.rows.slice(index));
+                    group.packed = rest.packed;
+                    group.sqlite = rest.sqlite;
+                    group.bytes = rest.bytes;
+                    await takeAndLoad(group, true);
+                  }
+                }
+                const from = at - chunkAt * WORLD_CHUNK_BYTES;
+                const until = Math.min(entry.size - chunkAt * WORLD_CHUNK_BYTES, isStreamed(row) ? WORLD_CHUNK_BYTES : entry.size, from + TAR_OUTPUT_COALESCE_BYTES);
+                const held = group.share!.data!.get(row.blob_sha256!);
+                if (!held || held.byteLength < until) throw new Error(`Missing world blob ${row.blob_sha256}#${chunkAt}.`);
+                pushPart(held.subarray(from, until));
+                at += until - from;
+                if (pendingBytes >= TAR_OUTPUT_COALESCE_BYTES) yield flushParts()!;
+              }
+            }
+            const padding = (512 - (entry.size % 512)) % 512;
+            if (padding) pushPart(zeroPad.subarray(0, padding));
+          }
+          if (pendingBytes >= TAR_OUTPUT_COALESCE_BYTES) yield flushParts()!;
+        }
+      };
+
+      /**
+       * Waits between two entries. The clients give up on an export that sends nothing for 60 seconds, so while this
+       * waits it sends a comment, which every tar reader passes over.
+       */
+      const meanwhile = async function* <T>(work: Promise<T>): AsyncGenerator<Uint8Array, T> {
+        const settled = work.then((value) => ({ value }));
+        settled.catch(() => undefined);
+        let quietSince = store.now();
+        for (;;) {
+          // One clock at a time, shared by all of this export's waits: most are over in milliseconds.
+          clock ??= scheduler.wait(EXPORT_SIGN_OF_LIFE_MS / 2).then(() => {
+            clock = null;
+            return null;
+          });
+          const done = await Promise.race([settled, clock]);
+          if (done) return done.value;
+          if (store.now() - quietSince < EXPORT_SIGN_OF_LIFE_MS) continue;
+          quietSince = store.now();
+          const pre = flushParts();
+          if (pre) yield pre;
+          yield tarComment();
         }
       };
 
       const emitPage = async function* (
         rows: readonly TarEntryRow[],
       ): AsyncGenerator<Uint8Array> {
-        let groupRows: TarEntryRow[] = [];
-        const groupShaSet = new Set<string>();
-        let groupBytes = 0;
-        let packBytes = 0;
-        for (const row of rows) {
-          if (row.pack_offset !== null && packBytes + row.size > PACK_BYTES) {
-            yield* emitBoundedGroup(groupRows, [...groupShaSet]);
-            groupRows = [];
-            groupShaSet.clear();
-            groupBytes = packBytes = 0;
-          }
-          if (row.pack_offset !== null) packBytes += row.size;
-          const prefetchable =
-            row.kind === "file" &&
-            row.blob_sha256 !== null &&
-            row.size > 0 &&
-            row.size <= WORLD_CHUNK_BYTES &&
-            row.blob_storage !== "r2" &&
-            !isWorldDrivePath(row.path);
-          if (prefetchable && !groupShaSet.has(row.blob_sha256!)) {
-            if (
-              groupRows.length > 0 &&
-              (groupShaSet.size >= TAR_BLOB_PREFETCH_MAX_COUNT ||
-                groupBytes + row.size > TAR_BLOB_PREFETCH_MAX_BYTES)
-            ) {
-              yield* emitBoundedGroup(groupRows, [...groupShaSet]);
-              groupRows = [];
-              groupShaSet.clear();
-              groupBytes = packBytes = 0;
+        const ahead: Group[] = [];
+        let at = 0;
+        try {
+          for (;;) {
+            // Reads ahead while memory is free, so a single export stays as fast as with large groups. Never past a
+            // streamed file: an export that waits for memory must not hold any.
+            while (at < rows.length && ahead.length < EXPORT_GROUPS_AHEAD && !ahead.at(-1)?.streamed && (ahead.at(-1)?.share || !ahead.length)) {
+              const group = nextGroup(rows, at);
+              at += group.rows.length;
+              ahead.push(group);
+              const share = group.streamed || group.bytes === 0 ? null : memory.spare(group.bytes, lease);
+              if (!share) continue;
+              group.loading = load(group, share);
+              group.loading.catch(() => undefined);
             }
-            groupShaSet.add(row.blob_sha256!);
-            groupBytes += row.size;
+            const group = ahead[0];
+            if (!group) return;
+            if (!group.streamed && group.bytes > 0) {
+              if (!group.loading) group.loading = takeAndLoad(group);
+              yield* meanwhile(group.loading);
+              group.loading = undefined;
+            }
+            yield* emitGroup(group);
+            settleParts();
+            drop(group);
+            ahead.shift();
           }
-          groupRows.push(row);
-        }
-        if (groupRows.length > 0) {
-          yield* emitBoundedGroup(groupRows, [...groupShaSet]);
+        } finally {
+          for (const group of ahead) drop(group);
         }
       };
-
       for (const range of view ? store.viewTarRanges(view) : [{ from: "", to: null }]) {
         let cursor = range.from;
         let includeCursor = true;
@@ -4154,10 +4249,11 @@ export class WorldSqlStore implements WorldToolFileApi {
           // Acquire and publish the exact page pins in the same read turn as
           // the lookup. Between pages only a cursor and owned bytes survive;
           // the next lookup sees the current hot/cold root after any GC step.
-          const rows = await readPage(async () => {
+          const pageRows = store.tarPages.size > EXPORTS_WITH_FULL_PAGES ? 128 : 512;
+          const rows = yield* meanwhile(readPage(async () => {
             const page = snapshot
-              ? await store.snapshotRows<TarEntryRow>(snapshot, cursor, range.to, 512, includeCursor, true)
-              : store.tarPageRows(exportedManifestId, cursor, 512, range.to, includeCursor);
+              ? await store.snapshotRows<TarEntryRow>(snapshot, cursor, range.to, pageRows, includeCursor, true)
+              : store.tarPageRows(exportedManifestId, cursor, pageRows, range.to, includeCursor);
             lease.sqlite.clear();
             lease.objects.clear();
             for (const row of page) {
@@ -4165,7 +4261,7 @@ export class WorldSqlStore implements WorldToolFileApi {
               if (row.blob_r2_key) lease.objects.add(row.blob_r2_key);
             }
             return page;
-          });
+          }));
           if (rows.length === 0) break;
           cursor = rows.at(-1)!.path;
           includeCursor = false;
@@ -4224,6 +4320,8 @@ export class WorldSqlStore implements WorldToolFileApi {
         },
         async cancel() {
           delete lease.paused;
+          // Seen by an export that waits for memory: it leaves the line instead of loading files for nobody.
+          leftBehind = true;
           try {
             await iterator.return(undefined);
           } finally {

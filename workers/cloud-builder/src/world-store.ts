@@ -122,6 +122,7 @@ export class WorldStore extends DurableObject<Env> {
       ctx.id.toString(),
       (run) => ctx.storage.transactionSync(run),
     );
+    this.store.onExportsWaited = (report) => log("info", "world_exports_waited", report);
     void ctx.blockConcurrencyWhile(async () => {
       const closed = ctx.storage.kv.get<string>(WORLD_CLOSED);
       this.closing = !!closed;
