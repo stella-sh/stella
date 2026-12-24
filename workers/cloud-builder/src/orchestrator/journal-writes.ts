@@ -1284,6 +1284,8 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       );
       for (const { id, record } of entries) for (const ref of picturesNamedIn(record)) (gone.has(id) ? pictures : kept).add(ref);
       return gone;
+    }, (entries) => {
+      for (const { record } of entries) for (const ref of picturesNamedIn(record)) pictures.add(ref);
     }).finally(savePictures);
     for (const ref of kept) pictures.delete(ref);
     return scrub.entries + scrub.conversations + archived;

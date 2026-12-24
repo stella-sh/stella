@@ -555,10 +555,10 @@ export class ConversationArchive {
   }
 
   /** Each archived pi entry object, rewritten without the entries `drop` names (given that object's entries in order). */
-  async rewritePiEntries(drop: (entries: ArchivedPiEntry[]) => Set<number>): Promise<number> {
+  async rewritePiEntries(drop: (entries: ArchivedPiEntry[]) => Set<number>, discarding?: (entries: ArchivedPiEntry[]) => void): Promise<number> {
     return this.writePi(async () => {
       if (this.sealed || this.journal.isDeleted() || !this.piEntries) return 0;
-      const count = await this.piEntries.rewrite(drop);
+      const count = await this.piEntries.rewrite(drop, discarding);
       if (this.journal.purgePending()) await this.drainPurge();
       return count;
     });
