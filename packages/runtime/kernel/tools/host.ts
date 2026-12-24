@@ -90,7 +90,7 @@ import type { ToolDefinition } from "../extensions/types.js";
 import type { HookEmitter } from "../extensions/hook-emitter.js";
 import { runToolCallPipeline } from "./tool-call-pipeline.js";
 import { registerSleepHold } from "../shared/sleep-holds.js";
-import { countToolCall } from "../shared/update-drain.js";
+import { countNestedToolCall } from "../shared/update-drain.js";
 import { getToolArgumentPreparer } from "./argument-preparers.js";
 import { historyReadOptions, historyReadView } from "@stella/contracts/history-search";
 import { drawnPartsAsText } from "@stella/contracts/inline-views";
@@ -300,7 +300,7 @@ export const createToolHost = ({
       });
     }
     // Counted, never held: the call around it (a code cell) is already in, and holding this would hold that one.
-    const leave = countToolCall();
+    const leave = countNestedToolCall();
     return executeToolCall(toolName, toolArgs, context, signal, onUpdate).finally(leave);
   };
   const queryCodeHistory =

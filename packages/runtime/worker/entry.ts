@@ -258,10 +258,12 @@ const main = async () => {
     ];
     // Sleep must account for every child. Replacement is different: the new worker restores watches and helpers, and
     // runs carry on from the journal; only a tool call in flight is a step worth waiting for (update-boundary.ts).
+    let updateWanted = () => false;
     const updateBlockers = createUpdateBoundary({
       activity: runtimeServer.updateActivity,
       holds: () => sleepHoldsMod.sleepHoldBlockers("update"),
       drain: updateDrainMod.drainToolCalls,
+      wanted: () => updateWanted(),
       reopen: updateDrainMod.reopenToolCalls,
       running: updateDrainMod.toolCallsRunning,
       log: (event, data) => logger.process(event, data),
@@ -424,6 +426,7 @@ const main = async () => {
       onRelaunching: () => runtimeLifecycle.noteRelaunching(),
       onActivity: () => sleepController?.noteActivity(),
     });
+    updateWanted = () => clientServer.callsHoldUpdate;
     if (runtimeSleepEnvMod.runtimeSleepEnabled(process.env)) {
       const sleepLog = detachedLogger;
       sleepController = runtimeSleepMod.createRuntimeSleepController({
