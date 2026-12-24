@@ -3,6 +3,7 @@ import { performance } from "node:perf_hooks";
 import { createDesktopDatabase } from "../../../kernel/storage/database.js";
 import { getDesktopDatabasePath } from "@stella/node-shared/storage/database-init.js";
 import { DatabaseMaintenance } from "../../../kernel/storage/maintenance.js";
+import { compactCopyIn } from "../../compact-copy.js";
 import { ChatStore } from "../../../kernel/storage/chat-store.js";
 import { RuntimeStore } from "../../../kernel/storage/runtime-store.js";
 import { projectLocalChatUpdateEvent } from "@stella/node-shared/storage/session-store.js";
@@ -52,10 +53,8 @@ export const make = (args: {
   const chatStore = new ChatStore(db);
   const runtimeStore = chatStore as RuntimeStore;
   recordBootStep("chatStore", performance.now() - storesStartedAt);
-  const maintenance = new DatabaseMaintenance({
-    db,
-    databasePath: getDesktopDatabasePath(config.get().stellaDataDirPath),
-  });
+  const databasePath = getDesktopDatabasePath(config.get().stellaDataDirPath);
+  const maintenance = new DatabaseMaintenance({ db, databasePath, compactCopy: compactCopyIn(databasePath) });
 
   addFinalizer(() => {
     maintenance.stop();

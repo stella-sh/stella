@@ -1,3 +1,4 @@
+import { dropCompactCopy } from "./compact-copy.js";
 import { scrubOwed } from "./desktop-transaction.js";
 import type { SqliteDatabase } from "./shared.js";
 
@@ -5,6 +6,7 @@ export const REWRITE_AFTER_ERASE = "maintenance.rewrite_after_erase";
 
 /** Inside a write transaction: record the cleanup before VACUUM can take the last free space. */
 export const oweEraseRewrite = (db: SqliteDatabase): void => {
+  dropCompactCopy(db);
   db.prepare(
     `INSERT INTO meta (key, value, updated_at) VALUES (?, 'owed', ?)
      ON CONFLICT(key) DO UPDATE SET value = 'owed', updated_at = excluded.updated_at

@@ -5,7 +5,8 @@
  *   moves free pages to the end of the file, never defragmenting.
  * - VACUUM holds the write lock for its whole run and bun:sqlite is
  *   synchronous, so it blocks this event loop and fails other processes'
- *   writes past their busy_timeout. Large routine reclaims wait for detach;
+ *   writes past their busy_timeout. Large routine reclaims wait for detach,
+ *   or go through a compact copy while a window stays open (compact-copy.ts);
  *   erase debt must also be paid on computers whose window stays open.
  * - VACUUM is one write transaction: a SIGKILL before its WAL commit frame
  *   leaves the main file untouched, and its temp database is unlinked on open
@@ -16,6 +17,7 @@
  */
 
 import { REWRITE_AFTER_ERASE, finishEraseRewrite, isSqliteBusyError, oweEraseRewrite } from "@stella/node-shared/storage/erase-rewrite.js";
+import { compactCopyBehind, dropCompactCopy, FREELIST_RECLAIMED } from "@stella/node-shared/storage/compact-copy.js";
 import { isSqliteFull, scrubOwed } from "@stella/node-shared/storage/desktop-transaction.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -70,7 +72,7 @@ export const MAINTENANCE_DEFAULTS: Readonly<MaintenanceSettings> = {
 
 export const MAINTENANCE_META_KEYS = {
   analyzedSchemaVersion: "maintenance.analyze_schema_version",
-  freelistReclaimed: "maintenance.freelist_reclaim_v1",
+  freelistReclaimed: FREELIST_RECLAIMED,
   runEventSweepDrained: "maintenance.run_event_sweep_drained",
   rewriteAfterErase: REWRITE_AFTER_ERASE,
 } as const;
@@ -223,6 +225,7 @@ const wipeFreePages = (db: SqliteDatabase, pageSize: number): void => {
 
 /** Deleted rows stay readable in the pages they leave: takes them out of the file. Throws unless that reached the file itself. */
 export const wipeDeletedRows = (db: SqliteDatabase): void => {
+  inImmediateTransaction(db, () => dropCompactCopy(db));
   const pageSize = pragmaNumber(db, "page_size");
   const liveBytes = (pragmaNumber(db, "page_count") - pragmaNumber(db, "freelist_count")) * pageSize;
   // A rewrite also reaches what's left between live rows, but holds up every chat for as long as the file is large.
@@ -405,6 +408,8 @@ export const reclaimFreelist = (
   if (evaluation.ready !== true) return evaluation;
   const before = evaluation.health;
 
+  inImmediateTransaction(connection, () => dropCompactCopy(connection));
+
   // Hand off the low-space marker atomically *before* VACUUM. A second fallback
   // during or after this pass will set it again and cannot be cleared by this pass.
   if (scrubOwed(connection)) {
@@ -470,6 +475,9 @@ export const reclaimFreelist = (
   });
 };
 
+export type CompactCopyWork = "make" | "catch-up";
+export type CompactCopyRun = { done: Promise<boolean>; stop(): void };
+
 export type DatabaseMaintenanceOptions = {
   db: SqliteDatabase;
   databasePath: string;
@@ -478,6 +486,8 @@ export type DatabaseMaintenanceOptions = {
   diskSpace?: DiskSpaceProbe;
   tempDirectory?: string;
   vacuum?: (connection: SqliteDatabase) => void;
+  /** Writes a compact copy of the database, or brings one up to date, in a process of its own (compact-copy.ts). */
+  compactCopy?: (work: CompactCopyWork) => CompactCopyRun;
   sweepBatchSize?: number;
   now?: () => number;
 } & Partial<MaintenanceSettings>;
@@ -491,6 +501,9 @@ export const reclaimKillSwitchEngaged = (): boolean =>
   process.env.STELLA_DB_RECLAIM === "0";
 
 const MAX_DETACHED_RECLAIM_DEFERRALS = 3;
+/** Changes a compact copy may be behind before it is brought up to date, so taking it stays a matter of moments. */
+const COMPACT_COPY_BEHIND = 2_000;
+const COMPACT_COPY_RETRY_MS = 6 * 60 * 60_000;
 
 const elapsedMs = (startedAt: number) =>
   Math.round(performance.now() - startedAt);
@@ -514,6 +527,9 @@ export class DatabaseMaintenance {
   // Also cover a restart between an erase and its idle checkpoint.
   private walTruncateOwed = true;
   private releaseSleepHold: (() => void) | null = null;
+  private copying: CompactCopyRun | null = null;
+  private copyTriedAt: number | null = null;
+  private copyHasErased = false;
   private readonly loggedSkips = new Set<string>();
 
   constructor(private readonly options: DatabaseMaintenanceOptions) {
@@ -535,8 +551,10 @@ export class DatabaseMaintenance {
     this.releaseSleepHold = registerSleepHold({
       key: "storage-maintenance",
       blocker: (purpose) => {
-        if (purpose === "sleep") this.runOwedBeforeSleep();
-        return null;
+        if (purpose !== "sleep") return null;
+        if (this.copying) return "compact-copy";
+        this.runOwedBeforeSleep();
+        return this.copying ? "compact-copy" : null;
       },
     });
   }
@@ -582,7 +600,7 @@ export class DatabaseMaintenance {
   }
 
   holdsWorkerAlive(): boolean {
-    if (this.reclaimRunning) return true;
+    if (this.reclaimRunning || this.copying) return true;
     if (
       this.disposed ||
       !this.hooks ||
@@ -602,6 +620,7 @@ export class DatabaseMaintenance {
     this.cancelTicks = null;
     this.releaseSleepHold?.();
     this.releaseSleepHold = null;
+    this.copying?.stop();
     try {
       this.connection?.close();
     } catch {}
@@ -626,6 +645,7 @@ export class DatabaseMaintenance {
 
   runIdleTick(): void {
     if (this.disposed || !this.hooks) return;
+    this.tendCompactCopy();
     let idle = false;
     try {
       idle = this.hooks.isIdle();
@@ -715,7 +735,24 @@ export class DatabaseMaintenance {
    * back. Done on the next idle tick, never while a chat is working; tried again on later ones while something holds it.
    */
   truncateWalWhenIdle(): void {
-    if (!this.disposed) this.walTruncateOwed = true;
+    if (this.disposed) return;
+    this.walTruncateOwed = true;
+    this.dropCompactCopy();
+  }
+
+  /** Something is being erased, which a waiting copy still has. Tried again every tick while the database is busy. */
+  dropCompactCopy(): void {
+    if (this.disposed) return;
+    this.copyHasErased = true;
+    try {
+      const connection = this.maintenanceConnection();
+      inImmediateTransaction(connection, () => dropCompactCopy(connection));
+      this.copyHasErased = false;
+    } catch (error) {
+      if (!isSqliteBusyError(error)) {
+        this.logger?.warn("storage.maintenance.compact-copy-failed", { error: (error as Error)?.message ?? String(error) });
+      }
+    }
   }
 
   private checkpoint(connection: SqliteDatabase): void {
@@ -859,6 +896,7 @@ export class DatabaseMaintenance {
           liveBytes: evaluation.health.liveBytes,
           freelistBytes: evaluation.health.freelistBytes,
         });
+        this.makeCompactCopy(connection);
         return;
       }
       if (this.idleStreak < this.settings.reclaimAttachedIdleTicks) return;
@@ -881,6 +919,46 @@ export class DatabaseMaintenance {
     }
     if (outcome.status === "reclaimed" && outcome.finalCheckpointBusy) this.walTruncateOwed = true;
     this.handleOutcome(outcome, elapsedMs(startedAt), evaluation.owed);
+  }
+
+  /** Idle or not: a copy that falls far behind would make the next start wait, or be thrown away. */
+  private tendCompactCopy(): void {
+    if (this.copyHasErased) this.dropCompactCopy();
+    if (!this.options.compactCopy || this.copying) return;
+    try {
+      const behind = compactCopyBehind(this.maintenanceConnection(), this.options.databasePath);
+      if (behind !== undefined && behind > COMPACT_COPY_BEHIND) this.runCompactCopy("catch-up");
+    } catch (error) {
+      if (!isSqliteBusyError(error)) {
+        this.logger?.warn("storage.maintenance.compact-copy-failed", { error: (error as Error)?.message ?? String(error) });
+      }
+    }
+  }
+
+  /** The window stays open, so the file shrinks at the next start instead: from a copy written meanwhile. */
+  private makeCompactCopy(connection: SqliteDatabase): void {
+    if (!this.options.compactCopy || this.copying) return;
+    if (this.copyTriedAt !== null && savedAgeMs(this.copyTriedAt) < COMPACT_COPY_RETRY_MS) return;
+    if (compactCopyBehind(connection, this.options.databasePath) !== undefined) return;
+    this.copyTriedAt = Date.now();
+    this.runCompactCopy("make");
+  }
+
+  private runCompactCopy(work: CompactCopyWork): void {
+    const startedAt = performance.now();
+    this.copying = this.options.compactCopy!(work);
+    void this.copying.done
+      .then(
+        (good) => this.logger?.process("storage.maintenance.compact-copy", { work, good, ms: elapsedMs(startedAt) }),
+        (error: unknown) => {
+          if (!this.disposed) {
+            this.logger?.warn("storage.maintenance.compact-copy-failed", { work, error: (error as Error)?.message ?? String(error) });
+          }
+        },
+      )
+      .finally(() => {
+        this.copying = null;
+      });
   }
 
   private handleOutcome(outcome: ReclaimOutcome, ms: number, owed = false): void {

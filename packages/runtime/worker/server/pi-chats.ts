@@ -1022,6 +1022,7 @@ export const piChatsFor = (
         session.storage.chatStore.gotCloudJournalAppends(to, Array.from({ length: batches }, (_, index) => `import:${conversationId}:${index}`)),
       eraseRows: (conversationIds) => {
         const { chatStore } = session.storage;
+        session.storage.maintenance.dropCompactCopy();
         for (const id of conversationIds) {
           chatStore.deleteCloudJournalReceipts(id);
           if (!id.startsWith("local_")) continue;

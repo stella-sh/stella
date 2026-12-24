@@ -28,6 +28,8 @@ export type LifecycleStartOptions = {
   expectedProtocolVersion?: string;
   hostExecutablePath?: string;
   verifyIdentity?: { launchEnv: Record<string, string> };
+  /** Runs when no runtime is alive and one is about to be started. */
+  beforeSpawn?: () => Promise<void>;
 };
 
 export type LifecycleBudgets = {

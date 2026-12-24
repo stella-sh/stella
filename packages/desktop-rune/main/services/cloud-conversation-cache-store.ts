@@ -1,3 +1,4 @@
+import { dropCompactCopy } from "@stella/node-shared/storage/compact-copy.js";
 import { oweEraseRewrite } from "@stella/node-shared/storage/erase-rewrite.js";
 import { desktopTransaction } from "@stella/node-shared/storage/desktop-transaction.js";
 import { Buffer } from "node:buffer";
@@ -840,6 +841,7 @@ export class CloudConversationCacheStore {
     const purgedConversations = this.withImmediateTransaction(() => {
       const count = this.countMetaWhere("account_scope != ?", [accountScope]);
       this.deleteWhere("account_scope != ?", [accountScope]);
+      if (count > 0) dropCompactCopy(this.db);
       return count;
     });
     this.activeAccountScope = accountScope;
@@ -885,6 +887,7 @@ export class CloudConversationCacheStore {
       const params = [authority.accountScope, authority.ownerGeneration];
       const count = this.countMetaWhere(predicate, params);
       this.deleteWhere(predicate, params);
+      if (count > 0) dropCompactCopy(this.db);
       return count;
     });
     this.activeAccountScope = authority.accountScope;
@@ -1305,6 +1308,8 @@ export class CloudConversationCacheStore {
         return { status: "conflict", current } as const;
       }
 
+      // A new epoch: messages were taken out of the chat.
+      if (current && current.epoch !== input.epoch) dropCompactCopy(this.db);
       const revision = (current?.revision ?? 0) + 1;
       let retainedCount = 0;
       if (input.retainedRange) {
@@ -1446,6 +1451,7 @@ export class CloudConversationCacheStore {
         ],
       );
       this.deleteExact(authority);
+      if (present > 0) dropCompactCopy(this.db);
       return present;
     });
     return { purgedConversations };

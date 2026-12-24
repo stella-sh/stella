@@ -397,6 +397,7 @@ export const startOrAttachWorkerEffect = (
       return existing;
     }
 
+    if (options.beforeSpawn && !options.freshOnly) yield* Effect.promise(options.beforeSpawn);
     const spawned = yield* spawnAdoptedWorker(options, paths);
     const expectedIdentity = expectedIdentityFor(options, paths, undefined);
     let spawnedIdentity = null as LifecycleConnection["identity"];

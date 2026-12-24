@@ -5,6 +5,7 @@ import path from "node:path";
 import { nonInteractiveGitEnv } from "../app-source/git-env.js";
 import { forkEvery } from "../shared/effect-timers.js";
 import {
+  COMPACT_COPY_FORMAT,
   ENTRY_IMAGES_FORMAT,
   isStorageFormatsManifest,
   legacyStorageFormats,
@@ -166,6 +167,8 @@ export const narrowestReader = (readers: StorageFormatsManifest[]): StorageForma
   }
   // Unlike a kind an older version never loads, entries it can't read whole are ones it does load.
   if (readers.some((reader) => !reader.stores[ENTRY_IMAGES_FORMAT])) out.stores[ENTRY_IMAGES_FORMAT] = { writes: 0, reads: 0, newer: "refuses" };
+  // One that doesn't know of compact copies would leave erased words in one.
+  if (readers.some((reader) => !reader.stores[COMPACT_COPY_FORMAT])) out.stores[COMPACT_COPY_FORMAT] = { writes: 0, reads: 0, newer: "refuses" };
   return out;
 };
 

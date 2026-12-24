@@ -1,3 +1,4 @@
+import { dropCompactCopy } from "./compact-copy.js";
 import { desktopTransaction, desktopWriters } from "./desktop-transaction.js";
 import type { SqliteDatabase } from "./shared.js";
 import { sleepSync } from "../shared/sleep-sync.js";
@@ -370,6 +371,8 @@ export const migrateDesktopDatabase = (db: SqliteDatabase): void => {
 
   desktopTransaction(db, () => {
     const version = readUserVersion(db);
+    // Its triggers name the columns of today, and it would have the old tables.
+    dropCompactCopy(db);
     for (const migration of MIGRATIONS) {
       if (migration.version <= version) continue;
       migration.apply(db);

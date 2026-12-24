@@ -177,7 +177,7 @@ import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 import { reloadMainCatalogs, t } from "../i18n-service.js";
 import { readerOf } from "@stella/node-shared/storage-formats/probation";
-import { applyStepBack, describeStepBack, planStepBack } from "@stella/node-shared/storage-formats/step-back";
+import { applyStepBack, describeStepBack, needsStepBack, planStepBack } from "@stella/node-shared/storage-formats/step-back";
 import { ActivationFailed, activateLive, requireIdleRuntime, type ExtensionsReload, type LiveActivation } from "./live-activation.js";
 import { PlainUpdateRefused, ReleaseUpdater, type InstallLayout } from "./release-updater.js";
 
@@ -3755,7 +3755,7 @@ export class AppSourceService {
         "Your chats are stored in a newer format than that version of Stella reads, so it wasn't applied.",
       );
     }
-    if (plan.stores.length === 0 && plan.memory === "none") return;
+    if (!needsStepBack(plan)) return;
     const done = await applyStepBack(dataDir, plan);
     this.options.log("app-source.data-stepped-back", { to: to.slice(0, 12), source, steps: describeStepBack(plan), ...done });
   }

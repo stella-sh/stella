@@ -82,6 +82,8 @@ export type RemoteRuntimeHostOptions = {
   /** A host swapped in during an update: a worker on other runtime sources is the update's to bring over (hot swap or
    * restart), so attaching leaves it as it is instead of restarting it. */
   keepsChangedRuntime?: boolean;
+  /** Runs when no runtime is alive and one is about to be started. */
+  beforeRuntimeStarts?: () => Promise<void>;
 };
 
 export type RuntimeActivation =
@@ -959,6 +961,7 @@ export class RemoteRuntimeHost {
       expectedProtocolVersion: STELLA_RUNTIME_CLIENT_PROTOCOL_VERSION,
       ...(process.versions.electron ? { hostExecutablePath: process.execPath } : {}),
       verifyIdentity: { launchEnv: readRuntimeLaunchEnv(process.env) },
+      ...(this.options.beforeRuntimeStarts ? { beforeSpawn: this.options.beforeRuntimeStarts } : {}),
     });
     if ((this.stopped || epoch !== this.connectEpoch) && !(this.stopShutdownMode && this.stopping)) {
       attached.socket.destroy();

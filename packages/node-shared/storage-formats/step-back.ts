@@ -10,10 +10,14 @@ import {
   memoryLayoutOf,
 } from "../memory/memory-layout-2.js";
 import { holdsPackedEntries, readsEntryImages, unpackEntries } from "../storage/entry-images.js";
+import { compactCopyWaits, dropCompactCopy } from "../storage/compact-copy.js";
+import { getDesktopDatabasePath } from "../storage/database-init.js";
+import { SqliteConnection } from "../storage/shared.js";
 import {
   ENTRY_IMAGES_FORMAT,
   MEMORY_LAYOUT_FORMAT,
   PI_SQLITE_FORMAT,
+  readsCompactCopy,
   readsUpTo,
   RELABEL_COMPAT,
   TASK_RELABEL_COMPAT,
@@ -33,6 +37,7 @@ import {
  *   is written as main.md's compatibility copy (generateRulesCompat). main.md stays the source; once no version that
  *   may be returned to needs it, a newer build folds what an older one changed in rules.md back into main.md
  *   (foldRulesCompat) and removes it.
+ * - A compact copy of the app database that waits for the next start is thrown away for a target that doesn't know of it.
  *
  * Anything else the target can't read (a Pi schema newer than it reads, a document kind with no lossless step) can't
  * be stepped back: the move is refused instead (app-source). The conversation stores are `<data>/agent/*.sqlite`.
@@ -281,7 +286,9 @@ export const foldRulesCompat = async (dataDir: string): Promise<{ added: number;
   return { added: fold.added.length, removed: fold.removed.length };
 };
 
-export type StepBackPlan = { stores: StoreStepBack[]; memory: MemoryStepBack; refused: string[] };
+export type StepBackPlan = { stores: StoreStepBack[]; memory: MemoryStepBack; compactCopy: boolean; refused: string[] };
+
+export const needsStepBack = (plan: StepBackPlan): boolean => plan.stores.length > 0 || plan.memory !== "none" || plan.compactCopy;
 
 /** What a move to a tree reading `reader` needs done to the data first; `refused` non-empty = it can't be. */
 export const planStepBack = async (dataDir: string, reader: StorageFormatsManifest): Promise<StepBackPlan> => {
@@ -290,8 +297,19 @@ export const planStepBack = async (dataDir: string, reader: StorageFormatsManife
   return {
     stores: stores.filter(hasStoreSteps),
     memory: await planMemoryStepBack(dataDir, reader),
+    compactCopy: !readsCompactCopy(reader) && compactCopyWaits(getDesktopDatabasePath(dataDir)),
     refused,
   };
+};
+
+const giveUpCompactCopy = (file: string): void => {
+  const database = new Database(file, { readwrite: true, create: false });
+  try {
+    database.exec("PRAGMA busy_timeout = 10000");
+    database.transaction(() => dropCompactCopy(new SqliteConnection(database))).immediate();
+  } finally {
+    database.close();
+  }
 };
 
 /** Takes the steps of a plan with nothing refused; returns what changed. */
@@ -299,6 +317,7 @@ export const applyStepBack = async (dataDir: string, plan: StepBackPlan): Promis
   let revisions = 0;
   for (const store of plan.stores) revisions += await applyStoreStepBack(store);
   const memory = plan.memory === "compat" ? await writeRulesCompat(dataDir) : "none";
+  if (plan.compactCopy) giveUpCompactCopy(getDesktopDatabasePath(dataDir));
   return { stores: plan.stores.length, revisions, memory };
 };
 
@@ -313,4 +332,5 @@ export const describeStepBack = (plan: StepBackPlan): string =>
       (step) => `${step} in ${plan.stores.filter((store) => storeSteps(store).includes(step)).length} store(s)`,
     ),
     ...(plan.memory === "compat" ? ["memory: rules.md for layout 1"] : []),
+    ...(plan.compactCopy ? ["compact copy dropped"] : []),
   ].join(", ") || "nothing";

@@ -552,6 +552,11 @@ const run = process.argv.includes("--erase-rows")
       await (await import("./erase-rows.js")).runEraseRows();
       process.exit(0);
     }
+  : process.argv.includes("--compact-copy")
+  ? async () => {
+      (await import("./compact-copy.js")).runCompactCopy();
+      process.exit(0);
+    }
   : process.argv[2] === "--shell-keeper"
     ? async () => (await import("./shell-keeper.js")).runShellKeeper()
     : main;
