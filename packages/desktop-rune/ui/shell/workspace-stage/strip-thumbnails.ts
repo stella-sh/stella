@@ -2,6 +2,7 @@ import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promise
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { useEffect, useRef, useState } from "react";
+import { isDrivePlaceholder } from "@stella/node-shared/shared/drive-placeholder";
 import { useDriveFileVersion } from "@/features/cloud/drive-file-versions";
 import { driveFileLink } from "@/features/cloud/CloudFileSource";
 import { base64ToBytes } from "../../host/base64";
@@ -183,8 +184,8 @@ export const useDriveMirrorPath = (drivePath: string | null, sizeBytes: number):
     let live = true;
     const local = join(driveMirrorRoot(), ...drivePath.split("/"));
     void stat(local).then(
-      // A file kept online only stands there as a placeholder with no permissions: not a copy.
-      (info) => (info.isFile() && info.size === sizeBytes && (info.mode & 0o777) !== 0 ? local : null),
+      // A file kept online only stands there as a placeholder: not a copy.
+      async (info) => (info.isFile() && info.size === sizeBytes && !(await isDrivePlaceholder(local, info)) ? local : null),
       () => null,
     ).then((path) => {
       if (mirrorChecks.size >= DRIVE_MIRROR_KEPT) mirrorChecks.delete(mirrorChecks.keys().next().value!);

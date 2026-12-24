@@ -88,6 +88,7 @@ import type {
   RuntimeSleepTicket,
 } from "@stella/contracts/protocol/runtime-client";
 import { HeldPresenceSockets } from "./held-presence-sockets.js";
+import { isDrivePlaceholder } from "@stella/node-shared/shared/drive-placeholder.js";
 import { resolveJwtOwnerScope } from "@stella/node-shared/shared/jwt-owner-scope.js";
 import { serveLinkedFile } from "./device-request-server.js";
 import { tokenSubject } from "../kernel/runner/backend-session.js";
@@ -3043,8 +3044,7 @@ export class StellaRuntimeHost {
   /** Downloads Drive paths kept online only (waking the runtime), so a program opening them by path gets the file. */
   async driveEnsureLocal(paths: string[]) {
     type Result = import("../kernel/drive-sync/drive-sync.js").DriveLocalResult;
-    // Only placeholders (no permissions at all) and files not here yet need the runtime, so opening a file that is
-    // already here never wakes it.
+    // Only placeholders and files not here yet need the runtime, so opening a file that is already here never wakes it.
     const folder = path.join(this.options.initializeParams.stellaDataDirPath, "drive");
     const needed: string[] = [];
     const results: Result[] = [];
@@ -3053,7 +3053,7 @@ export class StellaRuntimeHost {
       const rel = path.relative(folder, resolved);
       const inside = rel && !rel.startsWith("..") && !path.isAbsolute(rel);
       const stat = inside ? await fs.lstat(path.join(folder, rel)).catch(() => null) : null;
-      if (inside && (!stat || (stat.isFile() && (stat.mode & 0o777) === 0))) needed.push(resolved);
+      if (inside && (!stat || (stat.isFile() && (await isDrivePlaceholder(resolved, stat))))) needed.push(resolved);
       else results.push({ path: given, state: inside ? "local" : "not-in-drive" });
     }
     if (needed.length === 0) return results;
