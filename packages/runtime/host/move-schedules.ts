@@ -19,10 +19,12 @@ export const moveSchedules = async (
   scheduler: LocalSchedulerService,
   cloud: CloudSchedules,
   copied: Record<string, string>,
+  account: string,
   refused: Set<string>,
   stillThere: () => boolean,
 ): Promise<void> => {
-  const jobIds = scheduler.followCopiedChats(copied).filter((id) => !refused.has(id));
+  if (!stillThere()) return;
+  const jobIds = scheduler.followCopiedChats(copied, account).filter((id) => !refused.has(id));
   if (jobIds.length === 0) return;
   // Before any is made: one made without it would keep this zone for good.
   await cloud.reportZone();

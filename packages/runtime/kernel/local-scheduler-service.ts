@@ -280,6 +280,8 @@ const renderLocalEvent = (on: ComputerEventSource, event: WatchEvent & { truncat
 const shownCronJob = (job: LocalCronJobRecord): LocalCronJobRecord => {
   const copy = cloneCronJob(job)
   delete copy.move
+  delete copy.account
+  delete copy.held
   if (copy.payload.kind === 'watch' && copy.payload.on) {
     copy.payload.on = publicEventSource(copy.payload.on)
   } else if (copy.schedule.kind === 'cron') {
@@ -1356,7 +1358,21 @@ export class LocalSchedulerService {
   }
 
   private dueAt(job: LocalCronJobRecord) {
+    if (job.held) return EVENT_IDLE_AT_MS
     return Math.max(cronDueAt(job), this.heldUntil.get(job.id) ?? 0)
+  }
+
+  /** Who is signed in now, or null for nobody. Not called while that isn't known, as at a start without a connection. */
+  setAccount(account: string | null) {
+    let changed = false
+    for (const job of this.state.cronJobs) {
+      const held = job.account !== undefined && job.account !== account
+      if (held === (job.held === true)) continue
+      if (held) job.held = true
+      else delete job.held
+      changed = true
+    }
+    if (changed) this.afterMutation()
   }
 
   /** The chats kept on this computer that a schedule reports to, or did before it was to move. */
@@ -1370,7 +1386,7 @@ export class LocalSchedulerService {
    * Reminders and tasks move there too; watches run on something on this computer and stay, as do paused ones, which
    * the account could only take running. One that belongs to a task of the old chat stays with it.
    */
-  followCopiedChats(copied: Record<string, string>): string[] {
+  followCopiedChats(copied: Record<string, string>, account: string): string[] {
     let changed = false
     for (const job of this.state.cronJobs) {
       const to = copied[job.conversationId]
@@ -1380,6 +1396,7 @@ export class LocalSchedulerService {
         job.move = { from: job.conversationId, to }
       }
       job.conversationId = to
+      job.account = account
       changed = true
     }
     if (changed) this.afterMutation()

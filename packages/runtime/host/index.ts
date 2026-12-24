@@ -752,6 +752,12 @@ export class StellaRuntimeHost {
       });
     });
   }
+  /** Signed in without a token yet, as without a connection, who it is isn't known, and nothing changes. */
+  private tellSchedulerAccount() {
+    const { hasConnectedAccount } = this.configCache;
+    const account = hasConnectedAccount ? tokenSubject(this.getConfiguredHostAuthToken()) : null;
+    if (account || hasConnectedAccount === false) this.schedulerService?.setAccount(account);
+  }
   private movingSchedules: Promise<void> = Promise.resolve();
   private readonly refusedSchedules = new Set<string>();
   /** Schedules made before signing in follow the chat they were made in, once all of it is in the account. */
@@ -764,7 +770,8 @@ export class StellaRuntimeHost {
           const scheduler = this.schedulerService;
           const key = this.hostAccountServicesKey;
           const there = () => this.hostAccountServicesKey === key && this.schedulerService === scheduler && this.configCache.cloudSyncEnabled === true;
-          if (!scheduler || !key || !there()) return;
+          const account = tokenSubject(this.getConfiguredHostAuthToken());
+          if (!scheduler || !key || !account || !there()) return;
           const conversationIds = scheduler.chatsWithSchedules();
           if (conversationIds.length === 0 || (justCopied && !conversationIds.includes(justCopied))) return;
           const copied = await this.requestWorker<Record<string, string>>(
@@ -775,7 +782,7 @@ export class StellaRuntimeHost {
           if (justCopied && !copied[justCopied]) continue;
           if (Object.keys(copied).length === 0) return;
           const { moveSchedules } = await import("./move-schedules.js");
-          return await moveSchedules(scheduler, await this.getCloudSchedulesAsync(), copied, this.refusedSchedules, there);
+          return await moveSchedules(scheduler, await this.getCloudSchedulesAsync(), copied, account, this.refusedSchedules, there);
         }
       })
       .catch((error) => console.warn("[schedules] couldn't move this computer's schedules to the account", error));
@@ -1488,6 +1495,7 @@ export class StellaRuntimeHost {
     if (signedIn && this.hostExecutionPlacementBridge?.isRegistered) {
       void this.claimDeviceIdentitySuccession();
     }
+    this.tellSchedulerAccount();
     if (key === this.hostAccountServicesKey) return;
     this.hostAccountServicesKey = key;
     this.resubscribeCloudSchedules();
@@ -3207,6 +3215,7 @@ export class StellaRuntimeHost {
         this.schedulerService = scheduler;
         this.schedulerSubscription = subscription;
         this.schedulerRetryAttempt = 0;
+        this.tellSchedulerAccount();
         this.resubscribeCloudSchedules();
         void this.forgetReminders(scheduler);
         return scheduler;
