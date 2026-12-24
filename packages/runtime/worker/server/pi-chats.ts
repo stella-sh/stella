@@ -492,7 +492,10 @@ const addPausedShells = (
   // Track and reap every process, but only wake for work handed off to the background. A foreground
   // call already gets Pi's interrupted result (or its yielded code cell's wake). Older ledgers don't
   // distinguish them; keep their notifications rather than strand a task waiting for a real exit.
-  const shells = running.filter((shell) => shell.background !== false);
+  // One in both lists ended by itself while they were taken: it keeps its result. A quit records them before it stops
+  // anything, so an exit that later joins a command recorded as running came from the quit.
+  const own = new Set(ended.map((item) => (item as { sessionId?: string }).sessionId));
+  const shells = running.filter((shell) => shell.background !== false && !own.has(shell.sessionId));
   if (shells.length === 0 && ended.length === 0) return;
   const paused = pausedShellsFile(session);
   let earlier: { stoppedAt?: number; shells?: unknown[]; ended?: unknown[] } | undefined;
@@ -645,8 +648,9 @@ export const quitPiChats = async (session: OpenSession, stop: () => Promise<unkn
   const chats = chatsBySession.get(session);
   chatsBySession.delete(session);
   loadedBySession.delete(session);
+  const runner = session.runnerCell.get();
+  const stopping = new Set<string>();
   try {
-    const runner = session.runnerCell.get();
     let transferred = false;
     runner?.shellKeepers.handoff((shells) => {
       const own = ownTaskShellsFile(session);
@@ -656,7 +660,10 @@ export const quitPiChats = async (session: OpenSession, stop: () => Promise<unkn
       transferred = true;
     });
     const shells = runner?.runningTaskShells() ?? [];
-    addPausedShells(session, Date.now(), shells, runner ? await endedUntold(runner) : []);
+    const ended = runner ? await endedUntold(runner) : [];
+    addPausedShells(session, Date.now(), shells, ended);
+    for (const shell of shells) stopping.add(shell.sessionId);
+    for (const exit of ended) stopping.delete(exit.sessionId);
     if (!transferred) rmSync(ownTaskShellsFile(session), { force: true });
   } catch (error) {
     console.warn("[pi-chat] remembering stopped background commands failed", error);
@@ -664,6 +671,14 @@ export const quitPiChats = async (session: OpenSession, stop: () => Promise<unkn
   const loaded = await chats?.catch(() => undefined);
   const closing = loaded?.close();
   await Promise.allSettled([loaded?.terminateCommands(), stop()]);
+  try {
+    // What the stopped ones had printed, for the tasks told of them.
+    if (runner && stopping.size > 0 && quittingSessions.has(session)) {
+      addPausedShells(session, Date.now(), [], (await endedUntold(runner)).filter((exit) => stopping.has(exit.sessionId)));
+    }
+  } catch (error) {
+    console.warn("[pi-chat] keeping the output of stopped background commands failed", error);
+  }
   await closing;
 };
 
@@ -1279,14 +1294,19 @@ const tellTasksOfStoppedShells = async (
   crashEndings.delete(session);
   const stillRunning = (await ending?.catch(() => new Set<string>())) ?? new Set<string>();
   const byAgent = new Map<string, NonNullable<typeof saved.shells>>();
-  const endedIds = new Set(saved.ended?.map((exit) => exit.sessionId));
-  for (const shell of saved.shells ?? []) {
-    if (!endedIds.has(shell.sessionId)) byAgent.set(shell.agentId, [...(byAgent.get(shell.agentId) ?? []), shell]);
-  }
+  for (const shell of saved.shells ?? []) byAgent.set(shell.agentId, [...(byAgent.get(shell.agentId) ?? []), shell]);
+  // A command still running when the quit began was cut off by it, whatever exit its stopping then gave: a code on
+  // Windows, none elsewhere, success for a code cell whose command was stopped. Only its output is told.
+  const stopped = new Set(saved.shells?.map((shell) => shell.sessionId));
+  const stoppedOutput = new Map<string, string>();
   const endedByAgent = new Map<string, EndedUntold[]>();
   // Recorded while the app was going (or gone), the output was redacted with the fingerprints known then: values saved
   // since are taken out now, before a task reads it.
   for (const exit of await redactSecureValues(saved.ended ?? [])) {
+    if (stopped.has(exit.sessionId)) {
+      stoppedOutput.set(exit.sessionId, exit.output.trim());
+      continue;
+    }
     endedByAgent.set(exit.agentId, [...(endedByAgent.get(exit.agentId) ?? []), exit]);
   }
   for (const agentId of endedByAgent.keys()) if (!byAgent.has(agentId)) byAgent.set(agentId, []);
@@ -1311,18 +1331,21 @@ const tellTasksOfStoppedShells = async (
         ? "[wake: Stella restarted on this computer (an update, restart, quit or crash), and that stopped background work you had started before it finished, so it will not report.]"
         : "[wake: Stella restarted on this computer (an update, restart, quit or crash) before you were told how background work you had started ended.]",
       ...(ended.length > 0 ? ["", "Finished before the restart:", ...ended.map(describeEnded)] : []),
-      ...(shells.length > 0 ? ["", "Stopped by the restart, so it did not finish:"] : []),
-      ...shells.map(
-        (shell) =>
+      ...(shells.length > 0 ? ["", "Cut off by Stella's restart before it finished:"] : []),
+      ...shells.map((shell) => {
+        const output = stoppedOutput.get(shell.sessionId);
+        return [
           `- \`${shell.command}\` (cwd: ${shell.cwd}, session ${shell.sessionId})${
             stillRunning.has(shell.sessionId)
               ? ": Stella could not end it, so it may still be running, but its output and exit can no longer reach you"
               : ""
           }`,
-      ),
+          ...(output ? ["", "Its output until then:", output, ""] : []),
+        ].join("\n");
+      }),
       "",
       shells.length > 0
-        ? "This is a status update, not a request to repeat work. Check what already happened, including any recovery since the restart. Retry only unfinished work that is safe to repeat. The old sessions, output and code cell variables are gone."
+        ? "This is a status update, not a request to repeat work. Check what it left and what already happened, including any recovery since the restart, then run it again if that is safe. The old sessions, code cell variables and any output not shown here are gone."
         : "Carry on from these results.",
     ].join("\n");
     await chats.deliverAgentMessage(agentId, text, `restart-shells:${saved.stoppedAt ?? 0}:${agentId}`).then(
