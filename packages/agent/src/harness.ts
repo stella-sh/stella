@@ -31,7 +31,7 @@ import { STELLA_CODING_EXTENSION, StellaCoding, StellaCodingFiles } from "./stel
 import type { StellaContextSources } from "./stella/context.ts";
 import { STELLA_AGENT_TOOLS, stellaToolExtensions, type StellaToolHost, type StellaToolSpec } from "./stella/host-tools.ts";
 import { stellaHandoffExtension, type ErasedSummaryHost } from "./stella/handoff.ts";
-import { createImageBudget } from "./stella/image-budget.ts";
+import { createImageBudget, releasableImages } from "./stella/image-budget.ts";
 import { stellaPromptExtension } from "./stella/prompt-extension.ts";
 import { simulateSafeguardBlocks } from "./stella/safeguard-simulation.ts";
 import { createStreamToolPrep } from "./stella/stream-tool-prep.ts";
@@ -249,6 +249,7 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
   registry.install(streamToolPrep.extension);
   const base = options.settings ?? stellaHarnessSettings();
   const settings: HarnessSettings = {
+    releasableImages,
     ...base,
     get extensions() {
       return (base.extensions ?? registry.snapshot().installed()).filter(

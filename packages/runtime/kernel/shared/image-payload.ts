@@ -284,7 +284,7 @@ const processable = (
   block: TextContent | ImageContent,
 ): TextContent | ImageContent => {
   if (block.type !== "image") return block;
-  if (isImageRef(block.data)) return block;
+  if (isImageRef(block.data) || "releasedLength" in block) return block;
   const cached = processableCache.get(block);
   if (cached && cached.data === block.data && cached.mimeType === block.mimeType) {
     return cached.result;

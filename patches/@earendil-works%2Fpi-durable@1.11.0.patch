@@ -1,5 +1,5 @@
 diff --git a/dist/env/node.d.ts b/dist/env/node.d.ts
-index b93f63e..3027db9 100644
+index b93f63ee6d0f7c02c3248b31dd2ba40e1e0baebd..3027db9bca712e668f4e7489d65c4901152227c9 100644
 --- a/dist/env/node.d.ts
 +++ b/dist/env/node.d.ts
 @@ -9,12 +9,20 @@ export declare class NodeExecutionEnv implements ExecutionEnv {
@@ -24,7 +24,7 @@ index b93f63e..3027db9 100644
      absolutePath(path: string, _context: Context): Promise<Result<string, FileError>>;
      joinPath(parts: string[], _context: Context): Promise<Result<string, FileError>>;
 diff --git a/dist/env/node.js b/dist/env/node.js
-index 118ab7a..ea34d39 100644
+index 118ab7a8ef5ad4604ca2b9306c78c93f8ecdaaf7..ea34d39b9d7d427afdcb1ec2749d0b8955286b9f 100644
 --- a/dist/env/node.js
 +++ b/dist/env/node.js
 @@ -599,11 +599,27 @@ export class NodeExecutionEnv {
@@ -78,20 +78,21 @@ index 118ab7a..ea34d39 100644
  //# sourceMappingURL=node.js.map
 \ No newline at end of file
 diff --git a/dist/harness/agent.js b/dist/harness/agent.js
-index 28ac58f..47654be 100644
+index 28ac58f89f0f1586ee404230d88315bdebb6b252..b9d748e45ce33c2c1bac472516e763b661ae04c8 100644
 --- a/dist/harness/agent.js
 +++ b/dist/harness/agent.js
-@@ -56,6 +56,8 @@ export function resolveSettings(settings) {
+@@ -56,6 +56,9 @@ export function resolveSettings(settings) {
          toolExecution: settings?.toolExecution ?? "parallel",
          steeringMode: settings?.steeringMode ?? "one-at-a-time",
          followUpMode: settings?.followUpMode ?? "one-at-a-time",
 +        ...(settings?.acquireContext ? { acquireContext: settings.acquireContext } : {}),
 +        ...(settings?.contextCacheLimit !== undefined ? { contextCacheLimit: settings.contextCacheLimit } : {}),
++        ...(settings?.releasableImages ? { releasableImages: settings.releasableImages } : {}),
          contextRetentionMs: settings?.contextRetentionMs ?? DEFAULT_CONTEXT_RETENTION_MS,
          documentRetentionMs: documentRetention(settings?.documentRetentionMs),
          afterFailedRun: settings?.afterFailedRun ?? "keep",
 diff --git a/dist/harness/compaction.js b/dist/harness/compaction.js
-index a3b43df..5a84ced 100644
+index a3b43dff65f73927f288e84478acc4f2d7d1fb7c..5a84ced10f15fe92f1b55a1570e31f0f9f8c1af8 100644
 --- a/dist/harness/compaction.js
 +++ b/dist/harness/compaction.js
 @@ -1,3 +1,4 @@
@@ -180,7 +181,7 @@ index a3b43df..5a84ced 100644
  function summaryPrompt(messages, instructions) {
      const focus = instructions === undefined ? "" : `\n\nAdditional focus: ${instructions}`;
 diff --git a/dist/harness/context.js b/dist/harness/context.js
-index b64a1ec..2c4c23d 100644
+index b64a1ec8e42ad346b29e92c5e90c1bae6e657230..fe9bd20bb169e23864b49fda6861e8d7c8dfa8d3 100644
 --- a/dist/harness/context.js
 +++ b/dist/harness/context.js
 @@ -64,9 +64,9 @@ export async function readContextFrom(session, storage, conversationId, context,
@@ -196,7 +197,50 @@ index b64a1ec..2c4c23d 100644
          },
          range,
      };
-@@ -150,18 +150,18 @@ function deriveRange(bounds, entries, current) {
+@@ -130,6 +130,42 @@ export function advanceRange(range, appended) {
+     const entries = [...range.entries, ...added].filter((entry) => entry.id >= start);
+     return deriveRange(bounds, entries, true);
+ }
++/** Whether an image block's bytes were dropped from a kept range; `releasedLength` is how long they were. */
++const isReleased = (block) => block.type === "image" && block.releasedLength !== undefined;
++/** Entries a kept range holds without all their image bytes: a reader of the entry itself gets it from Storage. */
++const releasedEntries = new WeakSet();
++/**
++ * `range` without the bytes of the images `pick` names, by the blocks of the range's messages: a kept range otherwise
++ * holds every image the conversation ever had for as long as it is active. The blocks stay, so everything that counts
++ * them sees the same transcript, and Storage keeps the bytes.
++ */
++export function releaseImages(range, pick) {
++    const blocks = new Set([...(pick(range.view.messages) ?? [])].filter((block) => block.type === "image" && !isReleased(block)));
++    if (blocks.size === 0)
++        return range;
++    const without = (messages) => messages.some((message) => Array.isArray(message.content) && message.content.some((block) => blocks.has(block)))
++        ? messages.map((message) => Array.isArray(message.content) && message.content.some((block) => blocks.has(block))
++            ? { ...message, content: message.content.map((block) => (blocks.has(block) ? { ...block, data: "", releasedLength: block.data.length } : block)) }
++            : message)
++        : messages;
++    const entries = range.entries.map((entry) => {
++        const model = entry.model && without(entry.model);
++        const edits = entry.edits?.some((edit) => edit.action === "replace" && without(edit.messages) !== edit.messages)
++            ? entry.edits.map((edit) => (edit.action === "replace" ? { ...edit, messages: without(edit.messages) } : edit))
++            : entry.edits;
++        if (model === entry.model && edits === entry.edits)
++            return entry;
++        const slim = freezeJson({ ...entry, ...(model === undefined ? {} : { model }), ...(edits === undefined ? {} : { edits }) });
++        releasedEntries.add(slim);
++        return slim;
++    });
++    return deriveRange(range.bounds, entries, range.current);
++}
++/** `rangeEntry()`, but only an entry the range holds whole. */
++export function wholeRangeEntry(range, id) {
++    const entry = rangeEntry(range, id);
++    return entry !== undefined && releasedEntries.has(entry) ? undefined : entry;
++}
+ /** Derive the context view from the entries scanned within `bounds`. */
+ function deriveRange(bounds, entries, current) {
+     const edits = new Map();
+@@ -150,18 +186,18 @@ function deriveRange(bounds, entries, current) {
   * the open messages are derived. An added edit can change an earlier entry, so it derives the whole range again.
   */
  function extendRange(previous, bounds, added, current) {
@@ -220,7 +264,7 @@ index b64a1ec..2c4c23d 100644
      };
      return { bounds, entries, view, edited: previous.edited, settled, open, baseline, current };
  }
-@@ -203,10 +203,19 @@ function leadWithSystem(messages, baseline) {
+@@ -203,10 +239,19 @@ function leadWithSystem(messages, baseline) {
      if (index <= 0)
          return messages;
      const system = messages[index];
@@ -243,7 +287,7 @@ index b64a1ec..2c4c23d 100644
  }
  /** One active entry's model messages after its edit and excluded stop reasons, before tool result ordering. */
  function contribute(entry, edit) {
-@@ -235,7 +244,7 @@ function settle(settled, open) {
+@@ -235,7 +280,7 @@ function settle(settled, open) {
      const last = open.findLastIndex((message) => message.role === "assistant");
      if (last <= 0)
          return { settled, open };
@@ -253,7 +297,7 @@ index b64a1ec..2c4c23d 100644
  /** The visible range of `bounds`: from the head marker's head, or transcript start, through the tail. */
  function rangeQuery(bounds) {
 diff --git a/dist/harness/generation.js b/dist/harness/generation.js
-index e00cad4..fe2476b 100644
+index e00cad40e24bde59cd9f48f983cf1744be0389b5..fe2476b69016cd6a69a6aac03809084c30d4c006 100644
 --- a/dist/harness/generation.js
 +++ b/dist/harness/generation.js
 @@ -1,3 +1,4 @@
@@ -611,7 +655,7 @@ index e00cad4..fe2476b 100644
  /** Hand run control from `from` to `to`; the run's inputs move with it. */
  export function handOver(live, from, to) {
 diff --git a/dist/harness/harness.js b/dist/harness/harness.js
-index dcfa9a3..f45ddaa 100644
+index dcfa9a3dd8e0619c84b4fcb14757da38c6e36f21..f45ddaa55621499ef651086478c230a2746ce5ed 100644
 --- a/dist/harness/harness.js
 +++ b/dist/harness/harness.js
 @@ -9,6 +9,7 @@ import { ROOT_CONVERSATION_ID } from "../types.js";
@@ -643,7 +687,7 @@ index dcfa9a3..f45ddaa 100644
              documents: this,
              entry: async (conversationId, id, callContext) => (await this.readOnLine((line) => line.entry(conversationId, id, callContext)))?.entry,
 diff --git a/dist/harness/inbox.js b/dist/harness/inbox.js
-index 5ceb382..c41815c 100644
+index 5ceb3824cdcdf6cc6f86ac1d2080894eb3317780..c41815c01dc2c1a3896d0aede239a0348dee0b73 100644
 --- a/dist/harness/inbox.js
 +++ b/dist/harness/inbox.js
 @@ -47,7 +47,16 @@ export async function applyBoundary(tx, boundary, at, now) {
@@ -679,7 +723,7 @@ index 5ceb382..c41815c 100644
      const message = { role: "user", content, timestamp: now };
 diff --git a/dist/harness/request-release.js b/dist/harness/request-release.js
 new file mode 100644
-index 0000000..e8bd6de
+index 0000000000000000000000000000000000000000..e8bd6de0857f642b81f83d0bee066eb3ba60febd
 --- /dev/null
 +++ b/dist/harness/request-release.js
 @@ -0,0 +1,39 @@
@@ -724,9 +768,18 @@ index 0000000..e8bd6de
 +//# sourceMappingURL=request-release.js.map
 \ No newline at end of file
 diff --git a/dist/harness/scheduler.js b/dist/harness/scheduler.js
-index 4abd643..64a08b4 100644
+index 4abd6434f53ee031c9a7ffb92727ed7d35e2d9c0..8d1e1edc2c5d9baf56d9d59c8f9b7f731fa41148 100644
 --- a/dist/harness/scheduler.js
 +++ b/dist/harness/scheduler.js
+@@ -6,7 +6,7 @@ import { errorMessage, ReadOnlySession } from "../errors.js";
+ import { ALL_KEYS, conversationKey, INTENT_KEY, ownedKey, ROOTS_KEY, taskKey } from "../session/keys.js";
+ import { checkSleep, readSignal, sleepDue, sleepWake } from "../signals.js";
+ import { agentHooks, DEFAULT_RESTART_LIMIT } from "./agent.js";
+-import { advanceRange, rangeEntry, readContextFrom } from "./context.js";
++import { advanceRange, readContextFrom, releaseImages, wholeRangeEntry } from "./context.js";
+ import { withdrawnInput } from "./inbox.js";
+ import { providerSessionsByRuntime } from "./provider.js";
+ import { DURABLE_TELEMETRY_SCHEMA } from "./telemetry.js";
 @@ -1851,13 +1851,22 @@ export class TaskScheduler {
                          }
                          continue;
@@ -842,7 +895,29 @@ index 4abd643..64a08b4 100644
              taskId: invocation.taskId,
              conversationId: invocation.conversationId,
              signal: invocation.controller.signal,
-@@ -2755,6 +2799,14 @@ export class TaskScheduler {
+@@ -2733,7 +2777,7 @@ export class TaskScheduler {
+                 return this.#read(invocation, async () => {
+                     // An entry of the conversation's kept context range is committed and visible: no Storage read.
+                     const kept = this.#contexts.get(invocation.conversationId);
+-                    const entry = (kept === undefined ? undefined : rangeEntry(kept.range, id)) ??
++                    const entry = (kept === undefined ? undefined : wholeRangeEntry(kept.range, id)) ??
+                         (await this.#session.readOnLine((storage) => storage.entry(invocation.conversationId, id, context)))
+                             ?.entry;
+                     return token === undefined || entry?.kind === token.kind ? entry : undefined;
+@@ -2745,16 +2789,26 @@ export class TaskScheduler {
+                 const { view } = read;
+                 // Checked again here, synchronously up to the install below: a commit published since the read returned
+                 // was not seen by `#advanceContexts`, so a range that missed it must not be advanced.
+-                const range = read.range?.current === true &&
++                let range = read.range?.current === true &&
+                     this.#session.knownLatestEntryId(conversationId) !== read.range.bounds.tail
+                     ? { ...read.range, current: false }
+                     : read.range;
++                const releasable = this.#settings().releasableImages;
++                if (range !== undefined && releasable !== undefined) range = releaseImages(range, releasable);
+                 // Keep it unless the invocation ended or a concurrent read already kept a newer range.
+                 const kept = this.#contexts.get(conversationId);
+                 if (range !== undefined &&
                      !this.#closing &&
                      !invocation.ended &&
                      (kept === undefined || kept.range.bounds.tail <= range.bounds.tail)) {
@@ -857,7 +932,7 @@ index 4abd643..64a08b4 100644
                      // A read of another, idle conversation starts or continues its retention period.
                      if (!this.#inactive(conversationId)) {
                          this.#contexts.set(conversationId, { range, idleSince: undefined });
-@@ -2838,7 +2890,9 @@ export class TaskScheduler {
+@@ -2838,7 +2892,9 @@ export class TaskScheduler {
                  const found = this.#liveRecord(invocation.taskId);
                  if (found === undefined)
                      throw new Error(`Task ${invocation.taskId} is terminal`);
@@ -869,7 +944,7 @@ index 4abd643..64a08b4 100644
                  if (invocation.mode === "run" && found.abortRequested) {
                      throw new Error(`Task ${invocation.taskId} has a durable abort mark`);
 diff --git a/dist/harness/submissions.js b/dist/harness/submissions.js
-index b9de656..768a802 100644
+index b9de656e15e2c02caee9d1cf64b5805e8ac68426..768a8029564a3a9bb9fbb92e63eb5e9c09048c7e 100644
 --- a/dist/harness/submissions.js
 +++ b/dist/harness/submissions.js
 @@ -3,6 +3,7 @@ import { copyJson } from "@earendil-works/chord/json";
@@ -954,7 +1029,7 @@ index b9de656..768a802 100644
  //# sourceMappingURL=submissions.js.map
 \ No newline at end of file
 diff --git a/dist/harness/tool.js b/dist/harness/tool.js
-index 3aef96f..27d5632 100644
+index 3aef96f719170347789ea7669b5792c84c24eaa5..27d5632a7d8c06d30ac9d34d696754409fae769d 100644
 --- a/dist/harness/tool.js
 +++ b/dist/harness/tool.js
 @@ -114,7 +114,11 @@ export const ToolTask = defineTask({
@@ -1109,9 +1184,18 @@ index 3aef96f..27d5632 100644
      return harnessError("invalid_arguments", message);
  }
 diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
-index 7bc6eb0..8d7849c 100644
+index 7bc6eb0cdfd10c612936495450a20a2c37b91c18..783083be33dec7a0f6be5fc99540cd01305bda02 100644
 --- a/dist/harness/types.d.ts
 +++ b/dist/harness/types.d.ts
+@@ -1,7 +1,7 @@
+ import type { Context } from "@earendil-works/chord/context";
+ import type { JsonValue } from "@earendil-works/chord/json";
+ import type { WatchHandle } from "@earendil-works/chord/watch";
+-import type { Api, AssistantMessage, CacheRetention, ClientIdentity, Message, Model, Models, ModelThinkingLevel, ThinkingBudgets, Tool, ToolCall, ToolResultMessage, Transport, Usage, UserMessage } from "@earendil-works/pi-ai";
++import type { Api, AssistantMessage, CacheRetention, ClientIdentity, ImageContent, Message, Model, Models, ModelThinkingLevel, ThinkingBudgets, Tool, ToolCall, ToolResultMessage, Transport, Usage, UserMessage } from "@earendil-works/pi-ai";
+ import type { Static } from "@earendil-works/pi-schema";
+ import type { TelemetryContext } from "@earendil-works/pi-telemetry";
+ import type { ExecutionEnv, ShellOutputSkip, ShellOutputWindow } from "../env/index.ts";
 @@ -237,8 +237,14 @@ type NoResultFields = {
  };
  /** Whether the tools of one round run at once or one after another in call order. */
@@ -1129,28 +1213,34 @@ index 7bc6eb0..8d7849c 100644
  /**
   * Operations available to one tool invocation. A plain object, so a wrapper can spread it. Every operation rejects after
   * the invocation ends.
-@@ -731,6 +737,10 @@ export type HarnessSettings = {
+@@ -731,6 +737,15 @@ export type HarnessSettings = {
       * always keep it; `0` drops it once the conversation is inactive.
       */
      readonly contextRetentionMs?: number;
 +    /** Hard limit including active ranges. Eviction never changes the durable transcript. */
 +    readonly contextCacheLimit?: number;
++    /**
++     * The image blocks of a context whose bytes no later request sends. A kept range drops them: the block stays, with
++     * empty `data` and its former length as `releasedLength`. `beforeRequest` must replace such blocks.
++     */
++    readonly releasableImages?: (messages: readonly Message[]) => Iterable<ImageContent> | undefined;
 +    /** Admit context-heavy phases before loading their transcripts, outside the session line. */
 +    readonly acquireContext?: (conversationId: ConversationId, signal: AbortSignal) => Promise<(() => void) | undefined>;
      /**
       * How long a loaded document that no watch observes stays in memory after its last read or write;
       * the next access loads it from Storage. Observed documents always stay. Default ten minutes; `0` drops one right
-@@ -772,6 +782,8 @@ export type Settings = {
+@@ -772,6 +787,9 @@ export type Settings = {
      readonly steeringMode: QueueMode;
      readonly followUpMode: QueueMode;
      readonly contextRetentionMs: number;
 +    readonly contextCacheLimit?: number;
++    readonly releasableImages?: HarnessSettings["releasableImages"];
 +    readonly acquireContext?: HarnessSettings["acquireContext"];
      readonly documentRetentionMs: number;
      readonly afterFailedRun: AfterFailedRun;
      readonly restartLimit: number;
 diff --git a/dist/session/cached-storage.js b/dist/session/cached-storage.js
-index 90d1335..57168b9 100644
+index 90d1335626a9581716a78b47f71e48221952de92..57168b91487e8bec23f9a5c2023b37214084fc1a 100644
 --- a/dist/session/cached-storage.js
 +++ b/dist/session/cached-storage.js
 @@ -69,6 +69,9 @@ export class CachedStorage {
@@ -1164,7 +1254,7 @@ index 90d1335..57168b9 100644
          const cached = this.#conversations.get(id);
          if (cached !== undefined)
 diff --git a/dist/session/keys.js b/dist/session/keys.js
-index 9e13d1e..a8c0db3 100644
+index 9e13d1e98f33502c6694821177978df58dd49400..a8c0db37e37e56e23d193f14d210e0cedf139ace 100644
 --- a/dist/session/keys.js
 +++ b/dist/session/keys.js
 @@ -96,6 +96,9 @@ export class GatedStorage {
@@ -1178,7 +1268,7 @@ index 9e13d1e..a8c0db3 100644
          return this.#after(conversationKey(id), () => this.#storage.conversation(id, context));
      }
 diff --git a/dist/session/session.js b/dist/session/session.js
-index 4fc2e71..5e1bdfe 100644
+index 4fc2e711f5a087eac1528b76d7460e4ef66973ee..5e1bdfee36dbfb9f5dacafa737f6c07dd0ec4126 100644
 --- a/dist/session/session.js
 +++ b/dist/session/session.js
 @@ -165,7 +165,7 @@ export class SessionImpl {
@@ -1301,7 +1391,7 @@ index 4fc2e71..5e1bdfe 100644
      if (problem !== undefined)
          throw new StorageRequestError(problem);
 diff --git a/dist/session/transaction.d.ts b/dist/session/transaction.d.ts
-index f66ca5b..c765f7d 100644
+index f66ca5b556d96bd2e54f12f3c4387eb03d969679..c765f7de8db5392dcf01da521b59e185364f323d 100644
 --- a/dist/session/transaction.d.ts
 +++ b/dist/session/transaction.d.ts
 @@ -128,6 +128,7 @@ export declare class Transaction implements Tx {
@@ -1313,7 +1403,7 @@ index f66ca5b..c765f7d 100644
      createTask<I, S extends {
          phase: string;
 diff --git a/dist/session/transaction.js b/dist/session/transaction.js
-index 2db1ea4..2b5f3cc 100644
+index 2db1ea405c1666cf2499ad139692887294e62034..2b5f3cc75b7428f68606d21bc2ce3556551e20e5 100644
 --- a/dist/session/transaction.js
 +++ b/dist/session/transaction.js
 @@ -166,7 +166,7 @@ export class Transaction {
@@ -1468,7 +1558,7 @@ index 2db1ea4..2b5f3cc 100644
                  }
              }
 diff --git a/dist/session/writer.js b/dist/session/writer.js
-index f61674d..e42d635 100644
+index f61674d87369d2c3b138a5c4c5d0e1c8bb72742f..e42d635f95ecc067d9be7e43e9e6c4436ccc5e48 100644
 --- a/dist/session/writer.js
 +++ b/dist/session/writer.js
 @@ -17,6 +17,7 @@ export class Writer {
@@ -1504,7 +1594,7 @@ index f61674d..e42d635 100644
      /**
       * Send and publish `parts`, then what was admitted meanwhile. Never rejects: a throw the writer did not expect fails
 diff --git a/dist/storage/sqlite/cloudflare.js b/dist/storage/sqlite/cloudflare.js
-index 5079cd6..3268357 100644
+index 5079cd6b69d651301c424143ef09776b9c8e69d7..32683576ea8f19c84298694a36494217a65a403b 100644
 --- a/dist/storage/sqlite/cloudflare.js
 +++ b/dist/storage/sqlite/cloudflare.js
 @@ -1,11 +1,51 @@
@@ -1563,7 +1653,7 @@ index 5079cd6..3268357 100644
  //# sourceMappingURL=cloudflare.js.map
 \ No newline at end of file
 diff --git a/dist/storage/sqlite/commit.js b/dist/storage/sqlite/commit.js
-index 94194e3..137d269 100644
+index 94194e3d8478bd5c4b4991259468cdfbaa0cdf58..137d269d179ba2199555ce629b786a3b2f134eae 100644
 --- a/dist/storage/sqlite/commit.js
 +++ b/dist/storage/sqlite/commit.js
 @@ -4,6 +4,15 @@
@@ -1637,7 +1727,7 @@ index 94194e3..137d269 100644
                  break;
              default:
 diff --git a/dist/storage/sqlite/statements.js b/dist/storage/sqlite/statements.js
-index e4c23f3..990242d 100644
+index e4c23f336722239dc321f0698b942da43dc895fc..990242dcd97e02bfd4537ba83316fbc31b694799 100644
 --- a/dist/storage/sqlite/statements.js
 +++ b/dist/storage/sqlite/statements.js
 @@ -23,6 +23,14 @@ const LARGE_ROW_CHARACTERS = 8 * 1024;
@@ -1684,7 +1774,7 @@ index e4c23f3..990242d 100644
  }
  // Durable Objects refuse a string over 2 MB, a bound parameter too; 512 Ki characters are at most 1.5 MB of UTF-8.
 diff --git a/dist/storage/sqlite/storage.js b/dist/storage/sqlite/storage.js
-index 047a2a4..813040a 100644
+index 047a2a4e88a1c9f9bc8b8b34fef411e8d36595a4..813040a0e086a71930f6702f2b7cc87daf58f400 100644
 --- a/dist/storage/sqlite/storage.js
 +++ b/dist/storage/sqlite/storage.js
 @@ -1,4 +1,4 @@
@@ -1767,7 +1857,7 @@ index 047a2a4..813040a 100644
  //# sourceMappingURL=storage.js.map
 \ No newline at end of file
 diff --git a/dist/tools/edit-diff.js b/dist/tools/edit-diff.js
-index b072c1c..49138ae 100644
+index b072c1c19ef4750b9e6a0048f0eae68fd8bc67b9..49138ae7d2915d95a0fa5a08865fb028ab1f93a9 100644
 --- a/dist/tools/edit-diff.js
 +++ b/dist/tools/edit-diff.js
 @@ -272,14 +272,60 @@ export function generateUnifiedPatch(path, oldContent, newContent, contextLines
@@ -1834,7 +1924,7 @@ index b072c1c..49138ae 100644
      let firstChangedLine;
      for (let i = 0; i < parts.length; i++) {
 diff --git a/dist/types.d.ts b/dist/types.d.ts
-index f054c27..36fe53b 100644
+index f054c27bf8bbea310cab2df27211981fbec41f66..36fe53bc8ab42f393157911eb230573c00bdb58f 100644
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
 @@ -970,6 +970,8 @@ export interface Tx {

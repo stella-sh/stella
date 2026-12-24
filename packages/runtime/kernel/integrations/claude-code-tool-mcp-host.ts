@@ -61,6 +61,17 @@ const HOST = "127.0.0.1";
 
 const MAX_TOOL_RESULT_CHARS = 80_000;
 const MAX_SETTLED_CALL_LEDGER_ENTRIES = 512;
+const MAX_LEDGER_PICTURE_CHARS = 1024 * 1024;
+
+const pictureCharsOf = (result: CallToolResult | undefined): number =>
+  (result?.content ?? []).reduce((sum, part) => sum + (part.type === "image" ? part.data.length : 0), 0);
+
+const withoutPictures = (result: CallToolResult): CallToolResult => ({
+  ...result,
+  content: result.content.map((part) =>
+    part.type === "image" ? { type: "text" as const, text: "[This picture was already sent. Open it again to see it.]" } : part,
+  ),
+});
 const MAX_HOOK_BODY_BYTES = 32 * 1024 * 1024;
 
 const formatElapsed = (ms: number): string => {
@@ -431,7 +442,7 @@ export const createClaudeCodeToolMcpHost = async (
     acknowledgements: Set<() => void | Promise<void>>;
     catalogListed: boolean;
   }>();
-  const settledCallLedgerKeys = new Set<string>();
+  const settledCallLedger = new Map<string, { pictureChars: number; result?: CallToolResult }>();
   const clientReadyWaiters = new Set<() => void>();
   let catalogListed = false;
   const announceClientReady = () => {
@@ -439,13 +450,28 @@ export const createClaudeCodeToolMcpHost = async (
     for (const resolve of clientReadyWaiters) resolve();
     clientReadyWaiters.clear();
   };
-  const trimCallLedger = () => {
-    if (settledCallLedgerKeys.size <= MAX_SETTLED_CALL_LEDGER_ENTRIES) return;
-    for (const key of callLedger.keys()) {
-      if (!settledCallLedgerKeys.has(key)) continue;
+  let ledgerPictureChars = 0;
+  /**
+   * A finished call stays here so that Claude asking for it again gets its answer and never runs it twice. That
+   * happens right after the call, so only the latest pictures are kept: a helper looks at hundreds.
+   */
+  const noteSettledCall = (ledgerKey: string, result?: CallToolResult) => {
+    if (!callLedger.has(ledgerKey)) return;
+    const pictureChars = pictureCharsOf(result);
+    settledCallLedger.set(ledgerKey, { pictureChars, ...(pictureChars > 0 ? { result } : {}) });
+    ledgerPictureChars += pictureChars;
+    for (const [key, settled] of settledCallLedger) {
+      if (ledgerPictureChars <= MAX_LEDGER_PICTURE_CHARS || key === ledgerKey) break;
+      if (!settled.result) continue;
+      callLedger.set(key, Promise.resolve(withoutPictures(settled.result)));
+      ledgerPictureChars -= settled.pictureChars;
+      settledCallLedger.set(key, { pictureChars: 0 });
+    }
+    for (const [key, settled] of settledCallLedger) {
+      if (settledCallLedger.size <= MAX_SETTLED_CALL_LEDGER_ENTRIES) break;
       callLedger.delete(key);
-      settledCallLedgerKeys.delete(key);
-      if (settledCallLedgerKeys.size <= MAX_SETTLED_CALL_LEDGER_ENTRIES) break;
+      settledCallLedger.delete(key);
+      ledgerPictureChars -= settled.pictureChars;
     }
   };
 
@@ -654,14 +680,8 @@ export const createClaudeCodeToolMcpHost = async (
     })();
     callLedger.set(ledgerKey, execution);
     void execution.then(
-      () => {
-        settledCallLedgerKeys.add(ledgerKey);
-        trimCallLedger();
-      },
-      () => {
-        settledCallLedgerKeys.add(ledgerKey);
-        trimCallLedger();
-      },
+      (result) => noteSettledCall(ledgerKey, result),
+      () => noteSettledCall(ledgerKey),
     );
     const result = await execution;
     registerDeliveryAcknowledgement();
@@ -1028,7 +1048,8 @@ export const createClaudeCodeToolMcpHost = async (
       new Error("Claude Code MCP host closed"),
     );
     callLedger.clear();
-    settledCallLedgerKeys.clear();
+    settledCallLedger.clear();
+    ledgerPictureChars = 0;
     await Promise.allSettled([
       resetPromise,
       closeHttpServer(httpServer, sockets),

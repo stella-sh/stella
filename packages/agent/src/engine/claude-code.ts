@@ -1400,13 +1400,18 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
               reconsiderGates(turn);
               return;
             }
-            turn.waiting.set(toolUseId, resolve);
-            reconsiderGates(turn);
-            const abandon = () => {
-              if (turn.waiting.get(toolUseId) === resolve) abandonWaiting(turn, toolUseId, `${flavor.label} canceled this call, so Stella stopped it.`);
+            // The signal outlives the call by hours, and a listener left on it would keep the result, pictures and all.
+            const settle = (outcome: ClaudeCodeToolOutcome) => {
+              signal?.removeEventListener("abort", abandon);
+              resolve(outcome);
             };
+            const abandon = () => {
+              if (turn.waiting.get(toolUseId) === settle) abandonWaiting(turn, toolUseId, `${flavor.label} canceled this call, so Stella stopped it.`);
+            };
+            turn.waiting.set(toolUseId, settle);
+            if (!signal?.aborted) signal?.addEventListener("abort", abandon, { once: true });
+            reconsiderGates(turn);
             if (signal?.aborted) abandon();
-            else signal?.addEventListener("abort", abandon, { once: true });
           }),
         onEvent: (event) => {
           if (turn.done) return;

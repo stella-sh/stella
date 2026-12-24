@@ -1,3 +1,4 @@
+import os from "node:os";
 import { crc32 } from "node:zlib";
 import {
   applyExifOrientation,
@@ -140,6 +141,28 @@ const upright = (image: Bun.Image, orientation: number): Bun.Image => {
   }
 };
 
+/**
+ * Bun.Image holds every pixel (33 MB for a 4K picture) on a pool thread, and each thread keeps what it once needed.
+ * A hundred agents looking at once would take every core and gigabytes, so the rest wait. A slot covers one decode,
+ * never a whole `use`: a `use` may open another picture.
+ */
+const DECODES_MAX = Math.max(2, Math.min(4, Math.floor(os.availableParallelism() / 4)));
+let decodes = 0;
+const waitingToDecode: (() => void)[] = [];
+
+const withDecodeSlot = async <T>(run: () => Promise<T>): Promise<T> => {
+  if (decodes < DECODES_MAX) decodes += 1;
+  else await new Promise<void>((resolve) => waitingToDecode.push(resolve));
+  try {
+    return await run();
+  } finally {
+    // A waiter takes this slot over, so the count only falls when nobody waits.
+    const next = waitingToDecode.shift();
+    if (next) next();
+    else decodes -= 1;
+  }
+};
+
 const openWithBun = async (input: Uint8Array): Promise<OpenPicture | null> => {
   if (typeof Bun === "undefined" || typeof Bun.Image !== "function") return null;
   const bytes = Buffer.from(input.buffer, input.byteOffset, input.byteLength);
@@ -166,12 +189,13 @@ const openWithBun = async (input: Uint8Array): Promise<OpenPicture | null> => {
     width,
     height,
     assertDecodes: async () => {
-      await decode().resize(1, 1, { filter: "nearest" }).png().bytes();
+      await withDecodeSlot(() => decode().resize(1, 1, { filter: "nearest" }).png().bytes());
     },
-    jpeg: (toWidth, toHeight, quality) => at(toWidth, toHeight).jpeg({ quality }).bytes(),
+    jpeg: (toWidth, toHeight, quality) =>
+      withDecodeSlot(() => at(toWidth, toHeight).jpeg({ quality }).bytes()),
     png: async (toWidth, toHeight, maxBytes) => {
       if (lossless?.width !== toWidth || lossless.height !== toHeight) {
-        const encodedPng = await at(toWidth, toHeight).png().bytes();
+        const encodedPng = await withDecodeSlot(() => at(toWidth, toHeight).png().bytes());
         lossless = { width: toWidth, height: toHeight, bytes: encodedPng };
       }
       return lossless.bytes.byteLength <= maxBytes ? lossless.bytes : null;

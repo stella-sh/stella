@@ -57,8 +57,11 @@ type Slot = { message: number; part: number; cost: number };
 
 type Batch = { message: number; at: number; slots: Slot[] };
 
+/** An image the harness no longer keeps the bytes of (`releasableImages`): it counts as before, and is never sent. */
+const releasedLength = (image: ImageContent): number | undefined => (image as { releasedLength?: number }).releasedLength;
+
 const imageCost = (image: ImageContent): number => {
-  const length = image.data.length;
+  const length = releasedLength(image) ?? image.data.length;
   return isImageRef(image.data) ? STORED_IMAGE_COST : length;
 };
 
@@ -66,6 +69,9 @@ const blocksOf = (message: Message): readonly Block[] | undefined =>
   (message.role === "user" || message.role === "toolResult") && typeof message.content !== "string"
     ? (message.content as readonly Block[])
     : undefined;
+
+const imageAt = (messages: readonly Message[], slot: Slot): ImageContent =>
+  blocksOf(messages[slot.message]!)![slot.part] as ImageContent;
 
 const textOf = (message: Message): string =>
   (blocksOf(message) ?? []).flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
@@ -169,8 +175,17 @@ const plan = (messages: readonly Message[], floorAt: number): { setAside: Set<Sl
     }
   }
   if (carried) trimOlder(Number.POSITIVE_INFINITY, IMAGE_BUDGET.lowBytes, IMAGE_BUDGET.lowCount);
-  return { setAside, kept };
+  const sent = kept.filter((slot) => releasedLength(imageAt(messages, slot)) === undefined);
+  if (sent.length < kept.length) for (const slot of kept) if (!sent.includes(slot)) setAside.add(slot);
+  return { setAside, kept: sent };
 };
+
+/**
+ * The images set aside for good: `plan()` goes through a transcript in order, so what it sets aside it sets aside in
+ * every longer one. Without this, a helper that keeps opening pictures keeps every one of them in memory.
+ */
+export const releasableImages = (messages: readonly Message[]): ImageContent[] =>
+  [...plan(messages, 0).setAside].map((slot) => imageAt(messages, slot)).filter((image) => releasedLength(image) === undefined && !isImageRef(image.data));
 
 export type ImageBudgetResult = { messages: readonly Message[]; kept: number; keptBytes: number; setAside: number };
 
