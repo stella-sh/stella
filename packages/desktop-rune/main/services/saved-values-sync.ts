@@ -89,6 +89,20 @@ const isStaleRecipients = (error: unknown): boolean =>
   (error as { code?: string }).code === "CONFLICT" &&
   (error as { reason?: string }).reason === SAVED_VALUES_STALE_RECIPIENTS;
 
+/** What proves an earlier list is the real one, should something sealed on it come back. */
+type EarlierList = SavedValuesRosterPin & { readonly until: number };
+
+const EARLIER_LIST_KEEP_MS = 180 * 24 * 60 * 60_000;
+const MAX_EARLIER_LISTS = 10;
+
+const earlierListsAt = (stored: SyncState["earlierLists"], now: number): SyncState["earlierLists"] => {
+  const kept = Object.entries(stored ?? {}).flatMap(([scope, lists]) => {
+    const current = Array.isArray(lists) ? lists.filter((list) => list?.until > now) : [];
+    return current.length > 0 ? [[scope, current] as const] : [];
+  });
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
+};
+
 type SyncState = {
   v: 1;
   enabled: boolean;
@@ -113,6 +127,8 @@ type SyncState = {
   hybridSignSeedProtected?: string;
   classicalTo?: Record<string, string[]>;
   pins?: Record<string, SavedValuesRosterPin>;
+  /** Per account, the lists this computer was on before the current one, as it last saw them. */
+  earlierLists?: Record<string, EarlierList[]>;
   founding?: string;
   /** The list (its founding entry's hash) the person asked to be let in to, until this computer is on it. */
   joining?: string;
@@ -213,6 +229,7 @@ export class SavedValuesSync {
 
   private setPin(state: SyncState, pin: SavedValuesRosterPin | null) {
     const pins = (state.pins ??= {});
+    if (state.ownerId) this.rememberList(state, this.scope(state.ownerId), pin);
     if (pin) {
       state.pin = pin;
       if (state.ownerId) pins[this.scope(state.ownerId)] = pin;
@@ -221,6 +238,16 @@ export class SavedValuesSync {
       if (state.ownerId) delete pins[this.scope(state.ownerId)];
     }
   }
+
+  private rememberList(state: SyncState, scope: string, next: SavedValuesRosterPin | null) {
+    const last = state.pins?.[scope];
+    const others = (state.earlierLists?.[scope] ?? []).filter(
+      (list) => list.genesis !== next?.genesis && list.genesis !== last?.genesis,
+    );
+    if (last && last.genesis !== next?.genesis) others.push({ ...last, until: serverNow() + EARLIER_LIST_KEEP_MS });
+    state.earlierLists = earlierListsAt({ ...state.earlierLists, [scope]: others.slice(-MAX_EARLIER_LISTS) }, serverNow());
+  }
+
   private lease: { baseUrl: string; value: BackendClientLease } | null = null;
   private stopWatch: (() => void) | null = null;
   private latest: SavedValuesState | null = null;
@@ -379,6 +406,7 @@ export class SavedValuesSync {
       ...(str(stored.hybridSignSeedProtected) ? { hybridSignSeedProtected: stored.hybridSignSeedProtected } : {}),
       ...(stored.classicalTo ? { classicalTo: { ...stored.classicalTo } } : {}),
       ...(stored.pins ? { pins: { ...stored.pins } } : {}),
+      ...(stored.earlierLists ? { earlierLists: earlierListsAt(stored.earlierLists, serverNow()) } : {}),
       ...(str(stored.founding) ? { founding: stored.founding } : {}),
       ...(str(stored.joining) ? { joining: stored.joining } : {}),
       ...(stored.hsigned ? { hsigned: { ...stored.hsigned } } : {}),
@@ -519,6 +547,7 @@ export class SavedValuesSync {
       state.signSecretProtected = protectValue(SIGN_SCOPE, bytes.toString("base64"));
       delete state.pin;
       delete state.pins;
+      delete state.earlierLists;
       delete state.ownJoin;
     }
     const fullSigning = signingKeyFromSecret(signSecret, seed.bytes);
