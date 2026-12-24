@@ -33,16 +33,16 @@ const saveCanvasLink = async (
   options: HtmlToolOptions,
   args: { canvas: string; html: string; title: string },
 ): Promise<SavedCanvasShare | null> => {
-  const auth = options.getCloudBackendAuth?.();
-  if (!auth) return null;
-  if (Buffer.byteLength(args.html, "utf8") > SHARE_MAX_HTML_BYTES) return null;
-  const signal = AbortSignal.timeout(SAVE_LINK_TIMEOUT_MS);
-  const client = new BackendClient({
-    baseUrl: auth.baseUrl,
-    getToken: async () => auth.authToken,
-    fetch: (input, init) => fetch(input, { ...init, signal }),
-  });
   try {
+    const auth = options.getCloudBackendAuth?.();
+    if (!auth) return null;
+    if (Buffer.byteLength(args.html, "utf8") > SHARE_MAX_HTML_BYTES) return null;
+    const signal = AbortSignal.timeout(SAVE_LINK_TIMEOUT_MS);
+    const client = new BackendClient({
+      baseUrl: auth.baseUrl,
+      getToken: async () => auth.authToken,
+      fetch: (input, init) => fetch(input, { ...init, signal }),
+    });
     return await client.call("shares.save", args);
   } catch {
     return null;
