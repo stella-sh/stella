@@ -199,6 +199,7 @@ CREATE TABLE IF NOT EXISTS claude_session_sync_sessions (
   journal_seq INTEGER,
   lease_epoch INTEGER,
   erased_epoch INTEGER,
+  fork_id TEXT,
   state TEXT NOT NULL DEFAULT 'active',
   dirty INTEGER NOT NULL DEFAULT 1,
   tag_dirty INTEGER NOT NULL DEFAULT 1,
@@ -327,6 +328,10 @@ const MIGRATIONS: Migration[] = [
   {
     version: 15,
     apply: (db) => addColumnTo(db, "claude_session_sync_sessions", "erased_epoch INTEGER"),
+  },
+  {
+    version: 16,
+    apply: (db) => addColumnTo(db, "claude_session_sync_sessions", "fork_id TEXT"),
   },
 ];
 

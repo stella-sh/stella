@@ -27,6 +27,11 @@ export type ClaudeSessionSyncTag = {
   leaseEpoch?: number;
   /** The erase its conversation had been cleaned for here when this session began. */
   erasedEpoch?: number;
+  /**
+   * Set on a second version of a session, kept beside the one named here because the two went different ways. It is never
+   * picked up again, so neither a newer run nor another computer holding the thread stands in its way.
+   */
+  supersededBy?: string;
 };
 
 export type ClaudeSessionFileHead = {
@@ -75,7 +80,8 @@ export type ClaudeSessionCalls = {
     result: null;
   };
   "claudeSessions.latest": {
-    args: { threadId: string; includeChunkUrls?: boolean };
+    /** The thread's newest session, or with `sessionId` that one, superseded or not (null when nothing of it is stored). */
+    args: { threadId: string; sessionId?: string; includeChunkUrls?: boolean };
     result: ClaudeSessionManifest | null;
   };
   "claudeSessions.readChunk": {
