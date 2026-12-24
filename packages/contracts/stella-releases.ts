@@ -218,7 +218,7 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-24",
-    at: "2026-12-24T09:24:00.891Z",
+    at: "2026-12-24T09:24:01.879Z",
     release: 138,
     title: "Signing out can remove your chat from this computer",
     summary: "Tick “Also remove your chat from this computer” when you sign out, and Stella deletes the chat stored here. Anything not yet saved to your account stays, and Stella tells you. Chats you keep only on this computer stay too. Schedules you made before signing in move to your account, and an account's schedules wait until it's signed in again. When Stella signs in to a website for you, it can now read the verification code in your email and enter it. Stella now brings its own search tool, so its agents can search your files quickly even if your computer has none. On a Mac, Stella can now open HEIC photos, the kind an iPhone takes.",
