@@ -10,6 +10,7 @@ export type BrainLeaseView = {
   claim(conversationId: string): PiBrainClaim;
   holds(conversationId: string): boolean | undefined;
   holder(conversationId: string): PiBrainHost | undefined;
+  /** Whether a newer run took the conversation over somewhere else. This computer's own newer run continues the older one. */
   superseded(conversationId: string, epoch: number): boolean;
   beganUnder(conversationId: string, epoch: number | null): boolean;
   onChange(listener: (conversationId: string, record: PiBrainRecord | null) => void): () => void;
@@ -51,7 +52,7 @@ export const createBrainLeaseView = (deviceId: string): BrainLeaseView => {
     },
     superseded(conversationId, epoch) {
       const record = records.get(conversationId);
-      return Boolean(record && record.epoch > epoch);
+      return Boolean(record && record.epoch > epoch && !samePiBrainHost(record, { host: "device", deviceId }));
     },
     beganUnder(conversationId, epoch) {
       const moved = turnEpochs.has(conversationId) && turnEpochs.get(conversationId) !== epoch;
