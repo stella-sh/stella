@@ -192,6 +192,11 @@ export const voiceSends = {
     leave(id);
   },
 
+  /** The bubbles of these chats go, and a transcript or a retry still under way finds nothing to arrive in. */
+  forgetIn(chat: (conversationId: string | null) => boolean) {
+    for (const [id, entry] of entries) if (chat(entry.conversationId)) voiceSends.remove(id);
+  },
+
   get(id: string): VoiceSend | undefined {
     return entries.get(id);
   },

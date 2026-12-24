@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   COMPANION_MARK_BOTTOM_INSET,
   COMPANION_MARK_SIDE_INSET,
   COMPANION_MARK_SIZE,
   COMPANION_MARK_TOP_INSET,
+  EMPTY_COMPANION_STATE,
   type CompanionEdgeH,
   type CompanionEdgeV,
   type CompanionLayout,
+  type CompanionState,
 } from "@stella/contracts/desktop/companion";
 import { useUiState } from "@/context/ui-state";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useComposerMessage, useComposerMessageStore } from "@/features/chat/hooks/use-composer-message-state";
 import { useDictation } from "@/features/dictation/hooks/use-dictation";
+import { useDraftOwnerLeft } from "@/global/auth/hooks/use-draft-owner-left";
 import { setReadAloudEnabled } from "@/features/voice/services/read-aloud/read-aloud-pref";
 import { useRealtimeVoiceOffered } from "@/shared/lib/realtime-voice-visibility";
 import { useT } from "@/shared/i18n";
@@ -94,7 +97,7 @@ export function CompanionPanelRoot() {
   const t = useT();
   const tokens = useTokens();
   const { api, snapshot } = useAuxWindow();
-  const state = useCompanionState();
+  const published = useCompanionState();
   const { layout, activity } = useCompanionWindow();
   const { state: uiState } = useUiState();
   const voiceActive = Boolean(uiState.isVoiceRtcActive);
@@ -111,6 +114,24 @@ export function CompanionPanelRoot() {
   const [attachments, setAttachments] = useState<ChatContext | null>(null);
   const attachmentsRef = useRef(attachments);
   attachmentsRef.current = attachments;
+
+  /** Replaced when the account changes: files still being copied for the last box are dropped, and what the last account's chat showed stays hidden until the main window sends anew. */
+  const [box, setBox] = useState<{ hiddenState: CompanionState | null }>({ hiddenState: null });
+  const boxRef = useRef(box);
+  const setOwnAttachments = useCallback<Dispatch<SetStateAction<ChatContext | null>>>(
+    (next) => {
+      if (boxRef.current === box) setAttachments(next);
+    },
+    [box],
+  );
+  useDraftOwnerLeft(() => {
+    boxRef.current = { hiddenState: published };
+    setBox(boxRef.current);
+    setMessage("");
+    setAttachments(null);
+  });
+  const state = published === box.hiddenState ? EMPTY_COMPANION_STATE : published;
+
   const holdOpenRef = useRef(false);
   const holdOpen = useCallback((hold: boolean) => {
     holdOpenRef.current = hold;
@@ -234,7 +255,7 @@ export function CompanionPanelRoot() {
         layout={STACK_SPRING.dur}
         raise={3}
       >
-        {edgeV === "top" && expanded ? <CompanionComposer message={message} setMessage={setMessage} attachments={attachments} setAttachments={setAttachments} dictation={dictation} isStreaming={state.isStreaming} focusRequestId={focusRequestId} onSend={sendCurrent} onEscape={collapse} onHoldOpen={holdOpen} /> : null}
+        {edgeV === "top" && expanded ? <CompanionComposer message={message} setMessage={setMessage} attachments={attachments} setAttachments={setOwnAttachments} dictation={dictation} isStreaming={state.isStreaming} focusRequestId={focusRequestId} onSend={sendCurrent} onEscape={collapse} onHoldOpen={holdOpen} /> : null}
         {bubbles.length > 0 ? (
           <col gap={6} opacity={bubblesVisible ? 1 : 0} y={bubblesVisible ? 0 : 6} motion={{ dur: 0.28, bounce: 0 }} onHover={setBubblesHovered}>
             {bubbles.map((bubble) => (
@@ -268,7 +289,7 @@ export function CompanionPanelRoot() {
             ))}
           </col>
         ) : null}
-        {edgeV === "bottom" && expanded ? <CompanionComposer message={message} setMessage={setMessage} attachments={attachments} setAttachments={setAttachments} dictation={dictation} isStreaming={state.isStreaming} focusRequestId={focusRequestId} onSend={sendCurrent} onEscape={collapse} onHoldOpen={holdOpen} /> : null}
+        {edgeV === "bottom" && expanded ? <CompanionComposer message={message} setMessage={setMessage} attachments={attachments} setAttachments={setOwnAttachments} dictation={dictation} isStreaming={state.isStreaming} focusRequestId={focusRequestId} onSend={sendCurrent} onEscape={collapse} onHoldOpen={holdOpen} /> : null}
       </col>
 
       <box

@@ -123,6 +123,8 @@ import { revealChatOverCatalogApp } from "./catalog/catalog-launch";
 const composerOwner = viewAtom("composer.owner", "");
 const isSignedOutScope = (scope: string | undefined) =>
   scope === "signed-out" || Boolean(scope?.startsWith("anonymous:"));
+/** The chat that isn't saved to an account: whoever is here opens the same one. */
+const isSharedChat = (id: string | null) => isPrivateConversationId(id) && !isRemoteConversation(id);
 const NO_NEWER_CLOUD_MESSAGES = () => false;
 const EMPTY_EVENTS: EventRecord[] = [];
 const NO_JOURNALED_TURNS: ReturnType<typeof journaledPiTurns> = new Map();
@@ -227,6 +229,7 @@ export function useFullShellChat({
     for (const [conversationId, memory] of keptDrafts ?? []) composerTabMemory.set(conversationId, memory);
     previousComposerConversationIdRef.current = null;
     if (keepDraft) return;
+    if (previousAccountScope !== accountScope) voiceSends.forgetIn(isSharedChat);
     setMessage("");
     setChatContext(null);
     setSelectedText(null);
@@ -998,14 +1001,20 @@ export function useFullShellChat({
   useEffect(() => {
     for (const entry of voiceEntries) {
       if (entry.status !== "ready" || entry.conversationId !== activeConversationId) continue;
+      // Forgotten since this was drawn: its account left.
+      if (!voiceSends.get(entry.id)) continue;
+      const sender = composerOwner.get().split("\0")[0]!;
       voiceSends.sending(entry.id);
       const id = entry.id;
       let settled = false;
       const putBack = () => {
         if (settled) return;
         settled = true;
+        const senderLeft = isAccountScope(sender) && composerOwner.get().split("\0")[0] !== sender;
+        if (senderLeft && isSharedChat(entry.conversationId)) return;
         const draft = composerDraftRef.current;
         const composerFree =
+          !senderLeft &&
           activeConversationIdRef.current === entry.conversationId &&
           !composerMessageStore.getSnapshot().trim() &&
           !draft.chatContext &&
