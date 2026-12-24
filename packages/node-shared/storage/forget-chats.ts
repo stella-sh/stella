@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { isSpentOneShot, type LocalCronJobRecord } from "@stella/contracts/scheduling";
 
 /**
  * "Also remove your chat from this computer": which chats still have to go. Written before the first file goes and read
@@ -9,6 +10,9 @@ export const forgetChatsFile = (dataDir: string) => path.join(dataDir, "agent", 
 
 /** The local chats that go with them, because the account has all of what they hold. Noted once that is proven, before their files go. */
 const forgetCopiesFile = (dataDir: string) => path.join(dataDir, "agent", "forget-copies.json");
+
+/** Chats that went, whose reminders already shown are still in local-scheduler.json: the scheduler takes those out. */
+const forgetRemindersFile = (dataDir: string) => path.join(dataDir, "agent", "forget-reminders.json");
 
 const isLocal = (conversationId: string) => conversationId.startsWith("local_");
 
@@ -30,6 +34,22 @@ export const readForgottenCopies = async (dataDir: string): Promise<string[]> =>
 
 export const writeForgottenChats = async (dataDir: string, ids: readonly string[]): Promise<void> => await writeIds(forgetChatsFile(dataDir), ids);
 export const writeForgottenCopies = async (dataDir: string, ids: readonly string[]): Promise<void> => await writeIds(forgetCopiesFile(dataDir), ids);
+
+export const readForgottenReminders = async (dataDir: string): Promise<string[]> => await readIds(forgetRemindersFile(dataDir));
+export const writeForgottenReminders = async (dataDir: string, ids: readonly string[]): Promise<void> => await writeIds(forgetRemindersFile(dataDir), ids);
+
+/** A schedule on this computer still reports to this chat. Also when that can't be read. */
+export const hasSchedule = async (dataDir: string, conversationId: string): Promise<boolean> => {
+  try {
+    const { cronJobs = [], heartbeats = [] } = JSON.parse(await readFile(path.join(dataDir, "local-scheduler.json"), "utf8")) as {
+      cronJobs?: LocalCronJobRecord[];
+      heartbeats?: { conversationId?: string }[];
+    };
+    return [...cronJobs.filter((job) => !isSpentOneShot(job)), ...heartbeats].some((entry) => entry.conversationId === conversationId);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ENOENT";
+  }
+};
 
 const writeIds = async (file: string, ids: readonly string[]): Promise<void> => {
   if (ids.length === 0) return await rm(file, { force: true });

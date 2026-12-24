@@ -2699,11 +2699,26 @@ export class StellaRuntimeHost {
     );
   }
   async forgottenChats(): Promise<{ left: string[]; unsent: Record<string, string> }> {
-    return await this.requestWorker<{ left: string[]; unsent: Record<string, string> }>(
+    const answer = await this.requestWorker<{ left: string[]; unsent: Record<string, string> }>(
       METHOD_NAMES.INTERNAL_WORKER_FORGOTTEN_CHATS,
       {},
       { ensureWorker: true, recordActivity: true },
     );
+    if (!this.options.disableLocalScheduler) await this.ensureSchedulerAsync().then((scheduler) => this.forgetReminders(scheduler)).catch(() => undefined);
+    return answer;
+  }
+  /** Of chats that were removed. Stopped before this, the scheduler's next start does it. */
+  private async forgetReminders(scheduler: LocalSchedulerService): Promise<void> {
+    try {
+      const { readForgottenReminders, writeForgottenReminders } = await import("@stella/node-shared/storage/forget-chats");
+      const dataDir = this.options.initializeParams.stellaDataDirPath;
+      const conversationIds = await readForgottenReminders(dataDir);
+      if (conversationIds.length === 0) return;
+      scheduler.forgetReminders(conversationIds);
+      await writeForgottenReminders(dataDir, []);
+    } catch (error) {
+      console.warn("[schedules] couldn't take out the reminders of removed chats", error);
+    }
   }
   async createBackgroundAgent(payload: unknown) {
     return await this.requestWorker(
@@ -3171,6 +3186,7 @@ export class StellaRuntimeHost {
         this.schedulerSubscription = subscription;
         this.schedulerRetryAttempt = 0;
         this.resubscribeCloudSchedules();
+        void this.forgetReminders(scheduler);
         return scheduler;
       } catch (error) {
         subscription?.();
