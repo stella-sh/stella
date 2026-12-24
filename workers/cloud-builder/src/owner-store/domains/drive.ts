@@ -1575,7 +1575,7 @@ type WriteCandidate = { path: string; sizeBytes: number };
 
 type WriteVerdict = {
   accepted: WriteCandidate[];
-  skipped: Array<{ path: string; reason: string; full?: true; tooLarge?: true }>;
+  skipped: Array<{ path: string; reason: string; full?: true; tooLarge?: true; replaces?: true }>;
 };
 
 const cachedGetFile = (
@@ -1629,6 +1629,7 @@ const partitionWrite = (
       skipped.push({
         path: file.path,
         tooLarge: true,
+        ...(cachedGetFile(ctx.db, space, file.path, fileCache) ? { replaces: true as const } : {}),
         reason: `${file.path} is larger than the ${formatMb(quota.maxFileBytes)} per-file limit on your plan.`,
       });
       continue;
@@ -1673,10 +1674,18 @@ const partitionWrite = (
 const quotaExceeded = (message: string) =>
   new RpcError("FORBIDDEN", message, { reason: "quota_exceeded" });
 
-/** A refused write: over the plan's per-file limit is its own reason (it never fits, unlike a full Drive). */
+const TOO_LARGE_REPLACING_RETRY_MS = 2 * 60 * 60_000;
+
+/**
+ * A refused write: over the plan's per-file limit is its own reason (it never fits, unlike a full Drive). When the
+ * Drive holds an older version at that path, desktops up to 138 forget "file_too_large" after every sync pass and copy
+ * the whole file again to ask once more, without end. They don't know the other reason, so they wait as long as it says.
+ */
 const writeRefused = (skip: WriteVerdict["skipped"][number] | undefined) =>
   skip?.tooLarge
-    ? new RpcError("FORBIDDEN", skip.reason, { reason: "file_too_large" })
+    ? new RpcError("FORBIDDEN", skip.reason, skip.replaces
+        ? { reason: "file_too_large_replacing", retryAfterMs: TOO_LARGE_REPLACING_RETRY_MS }
+        : { reason: "file_too_large" })
     : quotaExceeded(skip?.reason ?? "Drive quota exceeded.");
 
 const sendableWithoutSaving = (contentType: string, sizeBytes: number): boolean =>
