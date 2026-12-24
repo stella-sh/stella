@@ -829,7 +829,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     row: DispatchRow,
     cancelRequestId: string,
     reason: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const body = {
       turnId: row.cloud_turn_id,
       cancelRequestId,
@@ -854,9 +854,10 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
             "Cloud chat cancel timed out.",
           );
           await response.body?.cancel().catch(() => undefined);
+          return response.ok;
         }
       } else if (row.cloud_thread_id && row.cloud_turn_id) {
-        await cancelCloudAgentAttempt({
+        const stopped = await cancelCloudAgentAttempt({
           env: this.env as unknown as Cloudflare.Env,
           conversationId: row.conversation_id,
           threadId: row.cloud_thread_id,
@@ -867,6 +868,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
           cancelRequestId,
           reason,
         });
+        return stopped === "canceled";
       }
     } catch (error) {
       log("error", "dispatch_cloud_cancel_failed", {
@@ -874,6 +876,22 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
         message: error instanceof Error ? error.message : String(error),
       });
     }
+    return false;
+  }
+
+  /**
+   * Ends a stopped dispatch whose start never got an answer. The stop is kept where the work would run, so it can't
+   * begin any more; and if the start never arrived, no end would ever come from there.
+   */
+  protected async settleStoppedStart(row: DispatchRow, now: number): Promise<DispatchRow> {
+    const ended = await this.transitionDispatch(
+      row,
+      "canceled",
+      { payload_json: null, payload_expires_at: null, lease_expires_at: null },
+      now,
+    );
+    if (ended.applied) await this.releaseGate(ended.row);
+    return ended.row;
   }
 
   protected async handleExecutorFrame(

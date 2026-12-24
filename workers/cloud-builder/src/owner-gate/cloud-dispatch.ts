@@ -17,6 +17,7 @@ import {
 import {
   cancelCloudAgentAttempt,
   type PiAgentExecution,
+  reconcileBuildSessionDispatch,
   runsAsPiAgent,
 } from "../cloud-agent-dispatch.js";
 import type { ManagedModelAudience } from "@stella/contracts/gateway/capability";
@@ -27,7 +28,6 @@ import {
   type ExecutionCapability,
 } from "@stella/contracts/turn-plane/placement";
 import { sha256Hex } from "@stella/contracts/turn-plane/pairing-proof";
-import { newAgentThreadId } from "@stella/contracts/backend/agent-threads";
 import {
   OWNER_EVENT_VERSION,
   type OwnerEvent,
@@ -71,6 +71,10 @@ import {
 import { OwnerGateDispatch } from "./dispatch.js";
 
 type CloudChatHandoffModel = { execution: CloudExecutionSelection } | { note: string };
+
+/** The same thread each time a dispatch is started, so a start sent again finds the agent an earlier one may have made. */
+const dispatchThreadId = (dispatchId: string): string =>
+  `thr-${dispatchId.replace(/[^A-Za-z0-9]/g, "").slice(-24)}`;
 
 const promptAndContext = (
   payload: DispatchPayload,
@@ -217,10 +221,53 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
       log("error", "dispatch_cloud_start_unresolved", {
         dispatchId: row.dispatch_id,
         kind: row.kind,
+        attempt: attempting.cloud_attempts,
         message: error instanceof Error ? error.message : String(error),
       });
-      return this.dispatchRow(row.dispatch_id) ?? row;
+      return await this.retryUnansweredStart(attempting);
     }
+  }
+
+  /**
+   * The start got no answer: the conversation died, or only its answer was lost. It may have the message, so the next
+   * attempt carries the same ids and gets the first start back if there was one.
+   */
+  protected async retryUnansweredStart(row: DispatchRow): Promise<DispatchRow> {
+    const now = Date.now();
+    const current = this.dispatchRow(row.dispatch_id) ?? row;
+    if (current.cancel_request_id) return await this.stopUnansweredStart(current, now);
+    if (current.state !== "cloud_committed") return current;
+    const waiting = await this.transitionDispatch(
+      current,
+      "cloud_committed",
+      {
+        ...(current.cloud_attempts < DISPATCH_CLOUD_MAX_ATTEMPTS
+          ? { cloud_retry_at: now + DISPATCH_CLOUD_RETRY_DELAY_MS }
+          : {}),
+        lease_expires_at: now + DISPATCH_ACCEPTED_LEASE_MS,
+        // Named, a stop and the agent's own end both find it.
+        ...(current.kind === "agent"
+          ? { cloud_turn_id: current.dispatch_id, cloud_thread_id: dispatchThreadId(current.dispatch_id) }
+          : {}),
+      },
+      now,
+      { notifyExecutor: false },
+    );
+    if (waiting.applied) await this.scheduleAlarm(now);
+    return waiting.row;
+  }
+
+  /** The user stopped it while the start was on its way, and that start may have arrived after the stop. */
+  private async stopUnansweredStart(row: DispatchRow, now: number): Promise<DispatchRow> {
+    if (isTerminalDispatchState(row.state)) {
+      if (row.kind === "agent") {
+        await this.stopUnwantedCloudAgent(row, dispatchThreadId(row.dispatch_id), row.dispatch_id);
+      }
+      return row;
+    }
+    if (row.state !== "cancel_pending") return row;
+    const stopped = await this.cancelCloudDispatch(row, row.cancel_request_id!, row.cancel_reason ?? "");
+    return stopped ? await this.settleStoppedStart(row, now) : (this.dispatchRow(row.dispatch_id) ?? row);
   }
 
   protected async cloudRefusal(
@@ -316,7 +363,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
         ? {
             piAgent: {
               op: "start" as const,
-              threadId: `thr-${row.dispatch_id.replace(/[^A-Za-z0-9]/g, "").slice(-24)}`,
+              threadId: dispatchThreadId(row.dispatch_id),
               description: payload.scheduledAgent.description.slice(0, 1_000),
               ...(payload.scheduledAgent.model ? { model: payload.scheduledAgent.model } : {}),
             },
@@ -575,7 +622,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
     const sessions = this.env.BUILD_SESSIONS;
     if (!sessions) throw new Error("Build session namespace is not bound.");
     const snapshot = await this.snapshot({ now });
-    const threadId = newAgentThreadId();
+    const threadId = dispatchThreadId(row.dispatch_id);
     const lineage = readAgentLineage(payload.lineage) ?? { depth: 1 };
     const request: CloudAgentTurnStartRequest = {
       protocol: TURN_PLANE_PROTOCOL,
@@ -611,6 +658,17 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
         await this.recordPlacedAgent(started, request, now);
       }
       return started;
+    }
+    if (row.cloud_attempts > 1) {
+      // Its session ends a turn it already has when that turn is sent again, so ask before sending.
+      const earlier = await reconcileBuildSessionDispatch(sessions, threadId, {
+        ownerId: this.ownerId(),
+        ownerGeneration: row.owner_generation,
+        turnId: row.dispatch_id,
+        attemptGeneration: 1,
+      });
+      if (earlier === "unknown") throw new Error("The agent's session didn't say whether it already has this start.");
+      if (earlier !== "absent") return await this.containerAgentStarted(row, request, {}, now);
     }
     if (!snapshot.writable || snapshot.enforcement?.status === "suspended") {
       return await this.cloudRefusal(
@@ -663,6 +721,16 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
       });
     if (!response.ok) return await this.cloudRefusal(row, response, now);
     const started = (await response.json()) as CloudAgentTurnStartResponse;
+    return await this.containerAgentStarted(row, request, started, now);
+  }
+
+  private async containerAgentStarted(
+    row: DispatchRow,
+    request: CloudAgentTurnStartRequest,
+    started: Partial<CloudAgentTurnStartResponse>,
+    now: number,
+  ): Promise<DispatchRow> {
+    const { threadId } = request;
     const running = await this.markCloudRunning(
       row,
       {

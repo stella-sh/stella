@@ -3797,6 +3797,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     }
     const cloudNeverStarted =
       row.state === "cloud_committed" && !row.cloud_turn_id;
+    const startUnanswered =
+      row.placement === "cloud" &&
+      (row.state === "reconciliation_required" ||
+        (row.state === "cloud_committed" && (row.cloud_retry_at !== null || row.cloud_attempts > 1)));
     this.withdrawOffers(row.dispatch_id, null, "canceled", now);
     const transition = await this.transitionDispatch(
       row,
@@ -3825,7 +3829,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       now,
       { notifyExecutor: false },
     );
-    const next = transition.row;
+    let next = transition.row;
     if (transition.applied && (unaccepted || cloudNeverStarted)) {
       await this.releaseGate(next);
     } else if (!transition.applied) {
@@ -3844,7 +3848,8 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         });
       }
     } else if (next.placement === "cloud" && next.cloud_turn_id) {
-      await this.cancelCloudDispatch(next, cancelRequestId, reason);
+      const stopped = await this.cancelCloudDispatch(next, cancelRequestId, reason);
+      if (stopped && startUnanswered) next = await this.settleStoppedStart(next, now);
     }
     await this.scheduleAlarm(now);
     return {

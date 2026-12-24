@@ -395,7 +395,7 @@ type BuildSessionDispatchReconcileResult =
   | "absent"
   | "unknown";
 
-const reconcileBuildSessionDispatch = async (
+export const reconcileBuildSessionDispatch = async (
   buildSessions: Cloudflare.Env["BUILD_SESSIONS"],
   threadId: string,
   probe: {
