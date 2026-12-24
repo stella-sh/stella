@@ -682,7 +682,7 @@ if (mode === "build") {
     log(`${namespace} ${commit.slice(0, 12)} for ${platform}, backend ${backend}`);
     const bun = launcherBun(tree, work);
     const staged = path.join(work, "out");
-    if (has("intel")) await boundedBuild(bun, ["--revision"], 8_000);
+    if (has("intel")) await boundedBuild(bun, ["--revision"], 180_000);
     await boundedBuild(
       bun,
       [
@@ -693,7 +693,7 @@ if (mode === "build") {
         // engine source yet; anything published keeps the strict pin check.
         ...(has("unpinned") ? ["--unpinned"] : []),
       ],
-      process.platform === "win32" ? 300_000 : 180_000,
+      process.platform === "win32" ? 300_000 : 1_200_000,
     );
     const manifest = readJson(path.join(staged, commit, "app-bundle.json"));
     const entry = manifest.platforms?.[platform];
