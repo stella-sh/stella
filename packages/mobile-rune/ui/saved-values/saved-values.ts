@@ -52,7 +52,7 @@ import {
   type SavedValuesRoster,
 } from "@stella/contracts/saved-values-trust";
 import { serverNow, steadyNow } from "@stella/contracts/server-clock";
-import { backendClient } from "@/platform/backend/backend-client";
+import { AccountChangedError, backendClient } from "@/platform/backend/backend-client";
 import { useBackendView } from "@/platform/backend/use-backend-view";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { fromBase64Url as base64UrlToBytes, toBase64Url as bytesToBase64Url } from "@stella/contracts/saved-values-trust";
@@ -69,11 +69,12 @@ import {
   noteSavedValuesState,
   removeFromSavedValues,
   resetSavedValuesTrust,
+  savedValuesAccount,
   savedValuesMembership,
-  savedValuesSession,
   savedValuesState,
   savedValuesVersion,
   subscribeSavedValues,
+  type SavedValuesAccount,
 } from "./trust";
 import { useAppVisible } from "./visible";
 
@@ -98,12 +99,12 @@ const sealedRecords = new Map<string, SavedValueRecord>();
 export const useSavedValuesVersion = (): string =>
   useSyncExternalStore(subscribeSavedValues, savedValuesVersion);
 
-let publishing: Promise<unknown> | null = null;
+let publishing: { account: SavedValuesAccount; done: Promise<unknown> } | null = null;
 let lastPublishAttemptAt = 0;
 
-const publishDevice = async (): Promise<void> => {
+const publishDevice = async (account = savedValuesAccount()): Promise<void> => {
   const membership = await savedValuesMembership();
-  if (!membership) return;
+  if (!account || !membership) return;
   const { keys, state } = membership;
   const mine = state.devices.find((device) => device.deviceId === keys.deviceId);
   const current =
@@ -113,13 +114,13 @@ const publishDevice = async (): Promise<void> => {
     mine.hybridPublicKey === selfMember(keys).hybridSealKey &&
     serverNow() - mine.updatedAt < SAVED_VALUES_DEVICE_REFRESH_MS;
   if (current) return;
-  if (publishing) {
-    await publishing;
+  if (publishing?.account.current()) {
+    await publishing.done;
     return;
   }
   if (mine && steadyNow() - lastPublishAttemptAt < PUBLISH_RETRY_MS) return;
   lastPublishAttemptAt = steadyNow();
-  publishing = backendClient
+  const done = account
     .call("savedValues.putDevice", {
       deviceId: keys.deviceId,
       kind: "phone",
@@ -128,9 +129,10 @@ const publishDevice = async (): Promise<void> => {
       name: phoneName(),
     })
     .finally(() => {
-      publishing = null;
+      if (publishing?.done === done) publishing = null;
     });
-  await publishing;
+  publishing = { account, done };
+  await done;
 };
 
 /** The cloud took a save but holds no copy of it this phone could open. */
@@ -147,17 +149,17 @@ export const isStaleRecipients = (error: unknown): boolean => {
  * Runs `write` again when the devices changed under it. Each run opens and seals from the list this
  * phone has checked by then, and does nothing once the phone isn't on it any more. This phone's card
  * goes up first: without it (just let in, or just started over) the cloud keeps no seal for this phone.
+ * It all belongs to `account`: once that one is gone nothing more is opened, sealed or sent.
  */
-const resealing = async <T>(write: () => Promise<T>): Promise<T> => {
-  const mine = savedValuesSession();
+const resealing = async <T>(account: SavedValuesAccount, write: () => Promise<T>): Promise<T> => {
   for (let attempt = 1; ; attempt += 1) {
-    await publishDevice().catch(() => undefined);
+    await publishDevice(account).catch(() => undefined);
+    if (!account.current()) throw new AccountChangedError();
     try {
       return await write();
     } catch (error) {
       if (!isStaleRecipients(error) || attempt >= RESEAL_ATTEMPTS) throw error;
       await new Promise((resolve) => setTimeout(resolve, RESEAL_RETRY_MS * 2 ** (attempt - 1)));
-      if (mine !== savedValuesSession()) throw error;
     }
   }
 };
@@ -174,7 +176,7 @@ export const useSavedValuesSync = (): void => {
     if (!owner || !value) return;
     void noteSavedValuesState(owner, value)
       .then(upgradeToHybrid)
-      .then(publishDevice)
+      .then(() => publishDevice())
       .catch(() => undefined);
   }, [owner, value]);
   useEffect(() => {
@@ -357,13 +359,14 @@ const sealEnvelope = (
 };
 
 const putRecord = async (args: {
+  account: SavedValuesAccount;
   payload: SavedValuePayload;
   keys: SavedValuesDeviceKeys;
   roster: SavedValuesRoster;
   state: SavedValuesState;
   except?: string;
 }): Promise<boolean> => {
-  const { payload, keys, roster, state } = args;
+  const { account, payload, keys, roster, state } = args;
   const envelope = signedEnvelope({
     payload: JSON.stringify(payload),
     by: keys.deviceId,
@@ -381,7 +384,7 @@ const putRecord = async (args: {
     selfId: keys.deviceId,
     now: serverNow(),
   }).filter((member) => member.deviceId !== args.except);
-  const result = await backendClient.call("savedValues.put", {
+  const result = await account.call("savedValues.put", {
     id: payload.id,
     updatedAt: payload.updatedAt,
     updatedBy: keys.deviceId,
@@ -395,8 +398,9 @@ let upgrading = false;
 
 const upgradeToHybrid = async (): Promise<void> => {
   if (upgrading) return;
+  const account = savedValuesAccount();
   const membership = await savedValuesMembership();
-  if (!membership) return;
+  if (!account || !membership) return;
   const listed = membership.roster.members.get(membership.keys.deviceId);
   const me = { ...selfMember(membership.keys), name: listed?.name ?? phoneName() };
   if (!listed || !me.hybridSignKey || !me.hybridSealKey || !rosterLacksHybridKeys(membership.roster, me)) return;
@@ -410,6 +414,7 @@ const upgradeToHybrid = async (): Promise<void> => {
     for (const record of opened.records) {
       if (record.signedBy !== opened.keys.deviceId || openEnvelope(record.envelope, asHybrid) !== null) continue;
       const accepted = await putRecord({
+        account,
         payload: { ...record.payload, updatedAt: record.updatedAt + 1 },
         keys: opened.keys,
         roster: opened.roster,
@@ -417,7 +422,7 @@ const upgradeToHybrid = async (): Promise<void> => {
       });
       if (!accepted) return;
     }
-    await backendClient.call("savedValues.rosterAppend", {
+    await account.call("savedValues.rosterAppend", {
       entry: addToRoster({ roster: opened.roster, device: me, by: me.deviceId, key: signingFor(opened.keys), at: serverNow() }),
     });
   } finally {
@@ -428,16 +433,17 @@ const upgradeToHybrid = async (): Promise<void> => {
 let healing = false;
 
 const sealForNewDevices = async (): Promise<void> => {
-  if (healing) return;
+  const account = savedValuesAccount();
+  if (healing || !account) return;
   healing = true;
   try {
-    await resealing(sealForLackingDevices);
+    await resealing(account, () => sealForLackingDevices(account));
   } finally {
     healing = false;
   }
 };
 
-const sealForLackingDevices = async (): Promise<void> => {
+const sealForLackingDevices = async (account: SavedValuesAccount): Promise<void> => {
   const membership = await savedValuesMembership();
   if (!membership) return;
   const { keys, roster, state } = membership;
@@ -468,7 +474,7 @@ const sealForLackingDevices = async (): Promise<void> => {
     const members = lacking.get(record.payload.id);
     const held = sealedRecords.get(record.payload.id);
     if (!members || !held || held.updatedAt !== record.updatedAt) continue;
-    await backendClient.call("savedValues.put", {
+    await account.call("savedValues.put", {
       id: record.payload.id,
       updatedAt: record.updatedAt,
       updatedBy: held.updatedBy,
@@ -484,18 +490,21 @@ const sealForLackingDevices = async (): Promise<void> => {
 export const removeSavedValuesDevice = async (
   deviceId: string,
 ): Promise<void> => {
-  await resealing(() => takeOverSavedBy(deviceId));
-  await removeFromSavedValues(deviceId);
+  const account = savedValuesAccount();
+  if (!account) throw new NotKeptHere("Your saved logins can't be changed now. Try again.");
+  await resealing(account, () => takeOverSavedBy(deviceId, account));
+  await removeFromSavedValues(deviceId, account);
 };
 
 /** Signs what `deviceId` saved again as this phone, so the logins outlast that device's place on the list. */
-const takeOverSavedBy = async (deviceId: string): Promise<void> => {
+const takeOverSavedBy = async (deviceId: string, account: SavedValuesAccount): Promise<void> => {
   const opened = await openAll();
   if (!opened) return;
   for (const record of opened.records) {
     if (record.signedBy !== deviceId) continue;
     const held = opened.state.records.find((head) => head.id === record.payload.id);
     await putRecord({
+      account,
       payload: { ...record.payload, updatedAt: Math.max(record.updatedAt, held?.updatedAt ?? 0) + 1 },
       keys: opened.keys,
       roster: opened.roster,
@@ -633,6 +642,9 @@ const arrived = async (payload: SavedValuePayload): Promise<boolean> => {
   }
 };
 
+/** What became of values to remember: kept, not kept, or none among them that would be kept. */
+export type Remembered = { kind: "saved"; label: string } | { kind: "refused" } | { kind: "nothing" };
+
 type Typed = {
   /** The id a new record gets, so saving the same thing again never makes a second one. */
   recordId?: string;
@@ -640,15 +652,20 @@ type Typed = {
   typed: readonly { field: UserAskField; value: string }[];
 };
 
-export const rememberOnDevices = (args: Typed): Promise<{ label: string } | null> => {
+/** Keeps typed values in `account`, the one they were typed in. */
+export const rememberOnDevices = async (args: Typed, account = savedValuesAccount()): Promise<Remembered> => {
+  if (!args.detail.save || !keptOf(args.typed).some(({ field }) => field.sensitive)) return { kind: "nothing" };
+  if (!account) throw new NotKeptHere("Your saved logins can't be changed now. Try again.");
   const recordId = args.recordId ?? crypto.randomUUID();
-  return resealing(() => rememberTyped({ ...args, recordId }));
+  return await resealing(account, () => rememberTyped({ ...args, recordId }, account));
 };
 
-const rememberTyped = async (args: Typed): Promise<{ label: string } | null> => {
+const keptOf = (typed: Typed["typed"]) => typed.filter(({ field }) => userAskFieldIsRememberable(field));
+
+const rememberTyped = async (args: Typed, owner: SavedValuesAccount): Promise<Remembered> => {
   const { detail } = args;
-  const keep = args.typed.filter(({ field }) => userAskFieldIsRememberable(field));
-  if (!detail.save || !keep.some(({ field }) => field.sensitive)) return null;
+  const keep = keptOf(args.typed);
+  if (!detail.save) return { kind: "nothing" };
   const service =
     normalizeSavedValuePart(detail.save.service) ||
     normalizeSavedValuePart(detail.purpose);
@@ -656,7 +673,7 @@ const rememberTyped = async (args: Typed): Promise<{ label: string } | null> => 
     usableAccount(service, detail.save.account) ||
     usableAccount(service, accountFromAnswer(args.typed));
   const opened = await openAll();
-  if (!opened) return null;
+  if (!opened) return { kind: "refused" };
   const { keys, roster, state, records } = opened;
   const existing = existingRecordFor(
     candidatesFor(records, service, "", false),
@@ -710,11 +727,11 @@ const rememberTyped = async (args: Typed): Promise<{ label: string } | null> => 
     updatedAt,
     ...(previous?.policy ? { policy: previous.policy } : {}),
   };
-  const accepted = await putRecord({ payload, keys, roster, state }).catch(async (error: unknown) => {
-    if (isStaleRecipients(error) || !(await arrived(payload))) throw error;
+  const accepted = await putRecord({ account: owner, payload, keys, roster, state }).catch(async (error: unknown) => {
+    if (isStaleRecipients(error) || !(await arrived(payload)) || !owner.current()) throw error;
     return true;
   });
-  return accepted ? { label } : null;
+  return accepted ? { kind: "saved", label } : { kind: "refused" };
 };
 
 export type SavedLoginLookup = Readonly<{

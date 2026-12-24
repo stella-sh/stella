@@ -618,6 +618,10 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
       setError(null);
       // What this device keeps itself is kept before the answer goes, so the answer says what happened.
       const kept = here && wanted ? await here.save(fields) : null;
+      if (here && wanted && !kept) {
+        setBusy(false);
+        return;
+      }
       const remember = here ? (kept?.saved ?? false) : wanted;
       const sent = await sendUserAskAnswer({ askId: ask.askId, revision: ask.revision, kind: "fields", fields, ...(remember === undefined ? {} : { remember }), ...(note ? { note } : {}) });
       if (!sent.ok) {

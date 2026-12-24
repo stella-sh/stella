@@ -25,7 +25,8 @@ import {
   type SavedValuesRosterPin,
 } from "@stella/contracts/saved-values-trust";
 import { serverNow } from "@stella/contracts/server-clock";
-import { backendClient } from "@/platform/backend/backend-client";
+import type { BackendClient } from "@stella/contracts/backend/client";
+import { AccountChangedError, accountBoundClient, backendClient } from "@/platform/backend/backend-client";
 import {
   MAX_FOUNDED,
   earlierListsAfter,
@@ -146,8 +147,27 @@ export const useSavedValuesTrust = (): SavedValuesTrustView =>
 
 export const savedValuesState = (): SavedValuesState | null => state;
 
-/** Changes when the phone lets go of an account: work begun for one account must not end in another. */
-export const savedValuesSession = (): number => session;
+export type SavedValuesAccount = Readonly<{ current: () => boolean; call: BackendClient["call"] }>;
+
+/**
+ * The account this phone is on now. Work begun for an account ends with it: once someone signs out,
+ * a call made here isn't sent any more, whoever signs in next.
+ */
+export const savedValuesAccount = (): SavedValuesAccount | null => {
+  const mine = session;
+  const bound = ownerId ? accountBoundClient(ownerId) : null;
+  if (!bound) return null;
+  const client = bound.newClient();
+  const current = () => mine === session && bound.current();
+  return {
+    current,
+    call: (name, args, options) => (current() ? client.call(name, args, options) : Promise.reject(new AccountChangedError())),
+  };
+};
+
+/** Work that stopped because its account is gone: nobody there now has to hear about it. */
+export const isAccountChanged = (error: unknown): boolean =>
+  (error as { reason?: unknown } | null)?.reason === "account_changed";
 
 export const savedValuesVersion = (): string =>
   state
@@ -515,14 +535,17 @@ export const savedValuesMembership = async (): Promise<{
 
 const append = async (
   make: (list: SavedValuesRoster, keys: SavedValuesDeviceKeys) => ReturnType<typeof addToRoster> | null,
+  account = savedValuesAccount(),
 ): Promise<void> => {
+  if (!account) throw new Error("This phone isn’t on your devices’ list.");
   for (let attempt = 1; ; attempt += 1) {
     const membership = await savedValuesMembership();
+    if (!account.current()) throw new AccountChangedError();
     if (!membership) throw new Error("This phone isn’t on your devices’ list.");
     const entry = make(membership.roster, membership.keys);
     if (!entry) return;
     try {
-      await backendClient.call("savedValues.rosterAppend", { entry });
+      await account.call("savedValues.rosterAppend", { entry });
     } catch (error) {
       if (!isConflict(error) || attempt >= APPEND_ATTEMPTS) throw error;
       await new Promise((resolve) => setTimeout(resolve, APPEND_RETRY_MS));
@@ -598,17 +621,19 @@ const decide = async (
   await settle();
 };
 
-export const removeFromSavedValues = (target: string): Promise<void> =>
-  append((list, keys) =>
-    list.members.has(target)
-      ? removeFromRoster({
-          roster: list,
-          target,
-          by: keys.deviceId,
-          key: signingFor(keys),
-          at: serverNow(),
-        })
-      : null,
+export const removeFromSavedValues = (target: string, account?: SavedValuesAccount): Promise<void> =>
+  append(
+    (list, keys) =>
+      list.members.has(target)
+        ? removeFromRoster({
+            roster: list,
+            target,
+            by: keys.deviceId,
+            key: signingFor(keys),
+            at: serverNow(),
+          })
+        : null,
+    account,
   );
 
 const appIsOpen = () => document.visibilityState !== "hidden";

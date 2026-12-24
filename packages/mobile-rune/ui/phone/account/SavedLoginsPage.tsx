@@ -11,6 +11,7 @@ import {
   askSavedValuesAgain,
   confirmSavedValuesCode,
   declineSavedValuesJoin,
+  isAccountChanged,
   startSavedValuesOver,
   useSavedValuesTrust,
   type SavedValuesRequestView,
@@ -46,7 +47,7 @@ function useSavedLoginsAction() {
     tapLight();
     setBusy(true);
     void action()
-      .catch((error: unknown) => void phoneAlert(t("mobile.savedLogins.section"), isStaleRecipients(error) ? t("settings.secureValues.errors.devices") : errorText(error), t("common.gotIt")))
+      .catch((error: unknown) => isAccountChanged(error) ? undefined : void phoneAlert(t("mobile.savedLogins.section"), isStaleRecipients(error) ? t("settings.secureValues.errors.devices") : errorText(error), t("common.gotIt")))
       .finally(() => setBusy(false));
   };
   return { busy, run };

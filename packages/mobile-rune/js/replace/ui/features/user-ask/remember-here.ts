@@ -2,6 +2,8 @@
 // for is sealed to that task alone, so no other device can keep it: the phone it was typed on saves it,
 // as packages/mobile did. It saves first and answers after, so the task hears what really happened; a
 // slow save doesn't hold the answer up, and one that fails is said, with the values still at hand.
+// All of it is for the account that pressed the button: once that one is gone, nothing is saved,
+// answered or said.
 
 import { useMemo, useRef } from "react";
 import type { UserAsk, UserAskAnswerFieldValue, UserAskSecureInputDetail } from "@stella/contracts/user-ask";
@@ -9,7 +11,7 @@ import type { RememberHere } from "../../../../../../desktop-rune/ui/features/us
 import { useT } from "@/shared/i18n";
 import { phoneSheet } from "../../../../../ui/phone/ask";
 import { rememberOnDevices, rememberedByPhone } from "../../../../../ui/saved-values/saved-values";
-import { savedValuesMembership, savedValuesSession, useSavedValuesTrust } from "../../../../../ui/saved-values/trust";
+import { isAccountChanged, savedValuesAccount, savedValuesMembership, useSavedValuesTrust } from "../../../../../ui/saved-values/trust";
 
 export type { RememberHere };
 
@@ -23,17 +25,24 @@ export const useRememberHere = (ask: UserAsk, detail: UserAskSecureInputDetail):
   return useMemo(() => {
     if (!mine) return null;
     const save = async (fields: readonly UserAskAnswerFieldValue[]) => {
-      const session = savedValuesSession();
+      const account = savedValuesAccount();
+      const gone = () => account !== null && !account.current();
       const typed = detail.fields.flatMap((field) => {
         const entry = fields.find((candidate) => candidate.fieldId === field.id);
         return entry?.kind === "plain" ? [{ field, value: entry.value }] : [];
       });
       const id = (recordId.current ??= crypto.randomUUID());
-      const store = () => rememberOnDevices({ detail, typed, recordId: id }).then((kept) => kept !== null, () => false);
+      // What is there to say after it: nothing, or that it wasn't kept.
+      const store = (): Promise<"saved" | "failed" | "quiet"> =>
+        rememberOnDevices({ detail, typed, recordId: id }, account).then(
+          ({ kind }) => (kind === "saved" ? "saved" : kind === "nothing" ? "quiet" : "failed"),
+          (error: unknown) => (isAccountChanged(error) ? "quiet" : "failed"),
+        );
 
-      const tell = async (outcome: Promise<boolean>) => {
-        while (!(await outcome) && session === savedValuesSession()) {
+      const tell = async (outcome: ReturnType<typeof store>) => {
+        while ((await outcome) === "failed") {
           const again = (await savedValuesMembership()) !== null;
+          if (gone()) return;
           const choice = await phoneSheet({
             title: detail.save?.label || t("mobile.savedLogins.section"),
             message: t("shell.display.viewer.saveFailed"),
@@ -41,16 +50,17 @@ export const useRememberHere = (ask: UserAsk, detail: UserAskSecureInputDetail):
             cancel: again ? t("mobile.common.cancel") : t("common.gotIt"),
             alert: true,
           });
-          if (choice !== "again" || session !== savedValuesSession()) return;
+          if (choice !== "again" || gone()) return;
           outcome = store();
         }
       };
 
       const outcome = store();
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const saved = await Promise.race([outcome, new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), SAVE_LIMIT_MS)))]);
+      const first = await Promise.race([outcome, new Promise<"slow">((resolve) => (timer = setTimeout(() => resolve("slow"), SAVE_LIMIT_MS)))]);
       clearTimeout(timer);
-      return { saved, answered: () => void tell(outcome) };
+      if (gone()) return null;
+      return { saved: first === "saved", answered: () => void tell(outcome) };
     };
     return { offered, save };
   }, [mine, offered, detail, t]);
