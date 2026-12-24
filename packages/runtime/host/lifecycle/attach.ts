@@ -70,6 +70,7 @@ const SOCKET_READY_RAMP_MS = [5, 10, 20, 50] as const;
 const runtimeSourceChange = (
   options: LifecycleStartOptions,
   paths: RuntimePaths,
+  pid: number,
 ): Effect.Effect<RuntimeSourceChange | null> =>
   Effect.promise(async () => {
     let workerStamp = "";
@@ -79,6 +80,12 @@ const runtimeSourceChange = (
       return null;
     }
     if (!workerStamp) return null;
+    try {
+      const led = JSON.parse(await fsPromises.readFile(paths.leadStampFile, "utf-8")) as { pid?: unknown; stamp?: unknown };
+      if (led.pid === pid && typeof led.stamp === "string" && led.stamp) workerStamp = led.stamp;
+    } catch {
+      // No host is replacing this worker: it reports its own stamp.
+    }
     try {
       const root = stellaRootOfWorkerEntry(options.workerEntryPath);
       const checkoutStamp = root
@@ -90,6 +97,21 @@ const runtimeSourceChange = (
       return null;
     }
   });
+
+/**
+ * This host replaces the worker on older sources itself, letting its tasks go on between tries. The worker looks at its
+ * stamp shortly after a host attaches, and one that sees other sources asks itself to restart every second from then
+ * on, holding its tasks' new steps nearly all the time (workers up to release 142 do). So the checkout's stamp goes
+ * where it looks, before attaching, and the one it really runs beside it, for a host that attaches after this one.
+ */
+export const leadWorkerChange = async (paths: RuntimePaths, pid: number, change: RuntimeSourceChange): Promise<void> => {
+  try {
+    await fsPromises.writeFile(paths.leadStampFile, JSON.stringify({ pid, stamp: change.workerStamp }), "utf-8");
+    await fsPromises.writeFile(paths.buildStampFile, `${change.checkoutStamp}\n`, "utf-8");
+  } catch (error) {
+    getFileLogger()?.process("host.worker-lead-failed", { pid, error: error instanceof Error ? error.message.slice(0, 200) : String(error) });
+  }
+};
 
 const acquireIpcDirWake = (
   paths: RuntimePaths,
@@ -288,7 +310,7 @@ const discoverExistingWorker = (
       expectedIdentity,
     );
     if (ready.status === "ready") {
-      const sourceChanged = yield* runtimeSourceChange(options, paths);
+      const sourceChanged = yield* runtimeSourceChange(options, paths, existingPid);
       return {
         socket: ready.socket,
         pid: existingPid,
@@ -343,7 +365,7 @@ const discoverExistingWorker = (
       },
     ).pipe(Effect.catch(() => Effect.succeed(null)));
     if (retry) {
-      const sourceChanged = yield* runtimeSourceChange(options, paths);
+      const sourceChanged = yield* runtimeSourceChange(options, paths, existingPid);
       return {
         socket: retry,
         pid: existingPid,

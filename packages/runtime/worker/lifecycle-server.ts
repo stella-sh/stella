@@ -73,6 +73,8 @@ export class WorkerLifecycleServer {
     this.lockOwner = lock.owner;
 
     const hostExecutablePath = process.env.STELLA_HOST_EXECUTABLE_PATH;
+    // Written for an earlier worker, which may have had this one's pid: this one says itself what it runs.
+    await fsPromises.rm(this.paths.leadStampFile, { force: true }).catch(() => undefined);
     await Promise.all([
       fsPromises.writeFile(this.paths.pidFile, String(process.pid), "utf-8"),
       fsPromises.writeFile(
@@ -365,6 +367,7 @@ export const removeStaleRuntimeArtifacts = async (
     paths.lockFile,
     paths.hostExecutableFile,
     paths.buildStampFile,
+    paths.leadStampFile,
   ];
   if (runtimeIpcPathUsesFilesystem(paths.socketPath)) {
     maybeFilePaths.push(paths.socketPath);

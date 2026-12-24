@@ -48,6 +48,8 @@ export type RuntimePaths = {
   logFile: string;
   hostExecutableFile: string;
   buildStampFile: string;
+  /** The stamp a worker really runs while a newer host replaces it, with that worker's pid (`leadWorkerChange`). */
+  leadStampFile: string;
   pendingWorkerRestartFile: string;
   rootMarkerFile: string;
 };
@@ -189,6 +191,7 @@ export const resolveRuntimePaths = (
     logFile: path.join(logDir, "runtime.log"),
     hostExecutableFile: path.join(rootDir, "host-executable.txt"),
     buildStampFile: path.join(rootDir, "build-stamp.txt"),
+    leadStampFile: path.join(rootDir, "build-stamp-running.json"),
     pendingWorkerRestartFile: path.join(rootDir, "pending-worker-restart.json"),
     rootMarkerFile: path.join(rootDir, "root.txt"),
   };

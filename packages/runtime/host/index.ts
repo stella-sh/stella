@@ -265,6 +265,8 @@ const parseDisplayUpdateParams = (params: unknown) => {
   throw new Error("Invalid host display update payload.");
 };
 const NOW_RESTART_RETRY_MS = 1_000;
+/** After running calls refused a restart, the tasks go on this long before the next try: a try holds their new steps. */
+const RESTART_AGAIN_MS = 45_000;
 export const isWorkerReplyingForRestart = (
   health: WorkerHealthSnapshot | null | undefined,
 ) => health != null && health.piReplying === true;
@@ -317,6 +319,7 @@ export class StellaRuntimeHost {
   cloudSchedules: CloudSchedules | null = null;
   workerPhase: WorkerPhase = WORKER_CURRENT;
   staleWorkerQuiescencePollFiber: Fiber.Fiber<void, never> | null = null;
+  private restartTryAt = 0;
   reloadQueue: Promise<void> = Promise.resolve();
   configCache: RuntimeConfigureParams = {};
   deviceIdentity:
@@ -487,6 +490,7 @@ export class StellaRuntimeHost {
   async requestRuntimeRestart(options?: unknown) {
     const now = Boolean(options && typeof options === "object" && (options as { now?: unknown }).now === true);
     this.transitionWorker({ type: "requested", now });
+    this.restartTryAt = 0;
     getFileLogger()?.process("host.worker-restart-requested", { now });
     void this.flushWorkerRestart();
     return { ok: true, now };
@@ -608,8 +612,15 @@ export class StellaRuntimeHost {
     const worker = this.options.inprocWorker;
     if (worker) {
       if (this.hostExecutionPlacementBridge?.hasNonResumableWork()) return false;
+      if (performance.now() < this.restartTryAt) return false;
       // Holds new tool calls until this worker is replaced (restartProcess) or the restart is deferred (released below).
-      return (await worker.updateBlockers("retire")).length === 0;
+      for (const step of ["check", "retire"] as const) {
+        const blockers = await worker.updateBlockers(step);
+        if (blockers.length === 0) continue;
+        if (blockers.includes("tool-calls")) this.restartTryAt = performance.now() + RESTART_AGAIN_MS;
+        return false;
+      }
+      return true;
     }
     const health = await this.getWorkerHealth({ ensureWorker: false });
     return health != null && !(now ? isWorkerReplyingForRestart(health) : isWorkerBusyForRestart(health));

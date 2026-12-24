@@ -53,7 +53,7 @@ import {
   type HostTimerHandle,
 } from "./effect-runtime.js";
 import { startOrAttachWorker } from "./lifecycle.js";
-import { stopRunningWorkerEffect } from "./lifecycle/attach.js";
+import { leadWorkerChange, stopRunningWorkerEffect } from "./lifecycle/attach.js";
 import { WorkerStartFailedError } from "./lifecycle/errors.js";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger.js";
 import type { RuntimeConfigureParams } from "@stella/contracts/protocol";
@@ -150,6 +150,10 @@ const sameConfig = (a: RuntimeConfigureParams, b: RuntimeConfigureParams): boole
  * still restarts, after the reply it is giving). */
 const SOURCE_CHANGED_RESTART_WAIT_MS = 15_000;
 const SOURCE_CHANGED_CALL_TIMEOUT_MS = 5_000;
+/** How long the tasks go on after running calls refused a try: a try holds their new steps. */
+const BRING_OVER_AGAIN_MS = 45_000;
+/** The same after a refusal that held nothing (a reply being written, a sign-in). */
+const BRING_OVER_SOON_MS = 5_000;
 
 const NOT_ADMITTED_RETRIES = 3;
 const NOT_ADMITTED_WAIT_MS = 20_000;
@@ -221,6 +225,8 @@ export class RemoteRuntimeHost {
   private readonly events = new EventEmitter();
   private connection: Connection | null = null;
   private connecting: Promise<Connection> | null = null;
+  /** Set while a busy worker on older sources is asked to go and calls that can be asked again wait for its answer. */
+  private bringingOver: Promise<unknown> | null = null;
   private started = false;
   private stopped = false;
   private stopping = false;
@@ -672,6 +678,7 @@ export class RemoteRuntimeHost {
 
   async call(method: RuntimeHostCall, args: unknown[], notAdmittedRetries = 0): Promise<any> {
     while (this.activation) await this.activation;
+    while (this.bringingOver && isRepeatableCall(method, args)) await this.bringingOver;
     if (this.stopped) {
       throw createRuntimeUnavailableError("Stella's runtime has been stopped.");
     }
@@ -1021,7 +1028,9 @@ export class RemoteRuntimeHost {
       expectedRootHash: attached.paths.rootHash,
       ...(connection.serverId ? { expectedServerId: connection.serverId } : {}),
     };
+    const sourceChanged = stage || sourceRestarted || this.options.keepsChangedRuntime ? undefined : attached.sourceChanged;
     this.pendingAttachSocket = attached.socket;
+    if (sourceChanged) await leadWorkerChange(attached.paths, attached.pid, sourceChanged);
     const wakeResume = this.wakeResume;
     this.wakeResume = undefined;
     forgetCarriedValuesBefore(wakeResume?.carry, this.configSnapshot.enteredValuesForgottenAt);
@@ -1103,12 +1112,8 @@ export class RemoteRuntimeHost {
       );
     }
     if (stage) return connection;
-    if (
-      attached.sourceChanged &&
-      !sourceRestarted &&
-      !this.options.keepsChangedRuntime &&
-      (await this.restartChangedRuntime(connection, attached.sourceChanged))
-    ) {
+    const changed = sourceChanged ? await this.restartChangedRuntime(connection, sourceChanged) : null;
+    if (changed === "restarted") {
       this.wakeResume ??= wakeResume;
       connection.retired = true;
       handle.dispose();
@@ -1116,6 +1121,7 @@ export class RemoteRuntimeHost {
       return await this.connectOnce(true);
     }
     await this.adoptConnection(connection, attached.spawned);
+    if (changed) void this.bringOver(connection);
     return connection;
   }
 
@@ -1164,14 +1170,14 @@ export class RemoteRuntimeHost {
 
   /**
    * A reused worker runs other runtime sources than this checkout (`sourceChanged`): it restarts now, the way an
-   * applied update restarts it, so what this host serves is the checked-out code. A worker that is giving a reply
-   * restarts once that reply ends, and the host uses it until then; otherwise the host waits for it to go and starts
-   * a fresh one (true), so no call reaches the old code.
+   * applied update restarts it, so what this host serves is the checked-out code. The host waits for it to go and
+   * starts a fresh one ("restarted"), so no call reaches the old code. A worker with a reply or tasks running ("busy")
+   * or one that didn't go in time ("kept") is used until it can go (`bringOver`).
    */
   private async restartChangedRuntime(
     connection: Connection,
     change: { workerStamp: string; checkoutStamp: string },
-  ): Promise<boolean> {
+  ): Promise<"restarted" | "busy" | "kept"> {
     const request = (method: RuntimeHostCall, args: unknown[]) =>
       connection.peer.request<unknown>(
         RUNTIME_CLIENT_METHODS.CALL,
@@ -1187,6 +1193,7 @@ export class RemoteRuntimeHost {
       checkoutStamp: change.checkoutStamp,
       replying,
     });
+    if (replying) return "busy";
     try {
       await request("requestRuntimeRestart", [{ now: true }]);
     } catch (error) {
@@ -1194,9 +1201,8 @@ export class RemoteRuntimeHost {
         pid: connection.pid,
         error: error instanceof Error ? error.message.slice(0, 200) : String(error),
       });
-      return false;
+      return "kept";
     }
-    if (replying) return false;
     await waitForPeerClosed(connection.peer, SOURCE_CHANGED_RESTART_WAIT_MS);
     const restarted = connection.peer.isClosed();
     getFileLogger()?.process("host.runtime-source-restarted", {
@@ -1204,7 +1210,56 @@ export class RemoteRuntimeHost {
       restarted,
       ms: Math.round(performance.now() - startedAt),
     });
-    return restarted;
+    return restarted ? "restarted" : "kept";
+  }
+
+  /**
+   * Replaces a busy worker on older sources once its running steps end. The host asks, and lets the tasks go on between
+   * tries: told to restart, the worker would ask itself again every second and hold their new steps nearly all the time
+   * (`leadWorkerChange`). After a few refusals the worker's own check waits longer once (update-boundary.ts).
+   */
+  private async bringOver(connection: Connection): Promise<void> {
+    const startedAt = performance.now();
+    const current = () =>
+      connection === this.connection && !connection.retired && !connection.peer.isClosed() && !this.stopped && !this.stopping;
+    let holdCalls = false;
+    for (let tries = 1; current(); tries += 1) {
+      const answer: "goes" | string[] = await this.askToGo(connection, holdCalls).catch(() => ["unanswered"]);
+      if (answer === "goes") {
+        await waitForPeerClosed(connection.peer, SOURCE_CHANGED_RESTART_WAIT_MS);
+        const left = connection.peer.isClosed();
+        getFileLogger()?.process("host.runtime-brought-over", { pid: connection.pid, tries, left, ms: Math.round(performance.now() - startedAt) });
+        // It holds every new step until it goes: one that said yes and stays is ended.
+        if (!left && current()) await runHostEffect(stopRunningWorkerEffect(this.controlRoot)).catch(() => undefined);
+        return;
+      }
+      holdCalls = answer.includes("calls");
+      const held = holdCalls || answer.includes("tool-calls");
+      await runHostEffect(Effect.sleep(held ? BRING_OVER_AGAIN_MS : BRING_OVER_SOON_MS));
+    }
+  }
+
+  /** "goes", or what holds it; a refusal that names nothing is "unanswered". `holdCalls`: a worker before release 142 also refuses while any call from this host is open. */
+  private async askToGo(connection: Connection, holdCalls: boolean): Promise<"goes" | string[]> {
+    const free = () => !this.activation && !this.pendingSleep && connection === this.connection;
+    if (!free()) return ["host"];
+    const check = await this.update(connection, "check");
+    if (!check.ok && !check.blockers.includes("calls")) return check.blockers.length > 0 ? check.blockers : ["unanswered"];
+    if (!free()) return ["host"];
+    const answer = this.update(connection, "retire");
+    if (holdCalls) {
+      const held = answer.catch(() => undefined).finally(() => {
+        if (this.bringingOver === held) this.bringingOver = null;
+      });
+      this.bringingOver = held;
+    }
+    const result = await answer;
+    if (!result.ok) {
+      getFileLogger()?.process("host.runtime-update-busy", { blockers: result.blockers, ...(result.openCalls?.length ? { runtimeCalls: result.openCalls } : {}) });
+      return result.blockers.length > 0 ? result.blockers : ["unanswered"];
+    }
+    if (result.ticket?.resume) this.wakeResume = result.ticket.resume;
+    return "goes";
   }
 
   private noteChatWatch(request: unknown): void {
