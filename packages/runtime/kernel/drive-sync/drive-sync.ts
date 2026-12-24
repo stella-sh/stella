@@ -346,7 +346,7 @@ export const startDriveSync = (deps: {
   let pendingOwner: { key: string; since: number } | null = null;
   /** Files kept here because the Drive couldn't say whether they were deleted there; asked again after a restart. */
   const keptOnDoubt = new Set<string>();
-  /** Downloads putting their file into the folder right now; the folder isn't handed to another account meanwhile. */
+  /** Work putting a file into the folder right now (a download, giving space back); the folder isn't handed to another account meanwhile. */
   const placements = new Set<Promise<void>>();
   let handingOver = false;
   let watcher: FSWatcher | null = null;
@@ -1652,25 +1652,35 @@ export const startDriveSync = (deps: {
       log("evict-skipped", { path: rel, reason: "its bytes differ from the synced version" });
       return 0;
     }
-    const claim = await claimAside(owner, rel);
-    if (!claim) return 0;
-    let placed: LocalEntry | null;
+    // From here to the end like a download putting its file away: not while, or after, the folder goes to another account.
+    let endPlacement = () => {};
+    const placement = new Promise<void>((resolve) => (endPlacement = resolve));
+    placements.add(placement);
     try {
-      if (!sameLocal(claim.stat, base)) {
-        await putBack(owner, claim);
-        return 0;
+      if (handingOver || !(await sameRoot()) || meta("folder_owner") !== owner) return 0;
+      const claim = await claimAside(owner, rel);
+      if (!claim) return 0;
+      let placed: LocalEntry | null;
+      try {
+        if (!sameLocal(claim.stat, base)) {
+          await putBack(owner, claim);
+          return 0;
+        }
+        placed = await placePlaceholder(rel, base.size, base.remoteUpdatedAt);
+      } catch (error) {
+        await putBack(owner, claim).catch(() => undefined);
+        throw error;
       }
-      placed = await placePlaceholder(rel, base.size, base.remoteUpdatedAt);
-    } catch (error) {
-      await putBack(owner, claim).catch(() => undefined);
-      throw error;
+      // The taken bytes are the Drive's current version, proven above, so they can go whether or not the placeholder
+      // got the name (a file saved there meanwhile is a new local version, which the next pass sends up).
+      await discardClaim(claim);
+      if (placed) putBase(owner, rel, { ...base, localMtimeMs: placed.mtimeMs, localIno: placed.ino }, { online: true });
+      counts.freed += 1;
+      return base.size;
+    } finally {
+      placements.delete(placement);
+      endPlacement();
     }
-    // The taken bytes are the Drive's current version, proven above, so they can go whether or not the placeholder
-    // got the name (a file saved there meanwhile is a new local version, which the next pass sends up).
-    await discardClaim(claim);
-    if (placed) putBase(owner, rel, { ...base, localMtimeMs: placed.mtimeMs, localIno: placed.ino }, { online: true });
-    counts.freed += 1;
-    return base.size;
   };
 
   /**
