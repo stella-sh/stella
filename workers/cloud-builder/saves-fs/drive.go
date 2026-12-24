@@ -35,6 +35,7 @@ const (
 	rpcTimeout       = 60 * time.Second
 	locateBatch      = 64
 	subtreePages     = 6
+	tooLargeFor      = 10 * time.Minute
 	cacheMaxBytes    = int64(2) << 30
 	downloadsAtOnce  = 8
 	downloadTimeout  = 30 * time.Minute
@@ -103,6 +104,7 @@ type driveFS struct {
 	mu        sync.Mutex
 	j         journal
 	lists     map[string]*driveListing
+	tooLarge  map[string]time.Time
 	urls      map[string]located
 	cache     map[string]*cached
 	opens     map[uint64]int
@@ -552,6 +554,12 @@ func addEntry(l *driveListing, e remoteEntry) {
 }
 
 func (d *driveFS) readAhead(dir string) *driveListing {
+	d.mu.Lock()
+	found, large := d.tooLarge[dir]
+	d.mu.Unlock()
+	if large && time.Since(found) < tooLargeFor {
+		return nil
+	}
 	files := []flatFile{}
 	after, done := "", false
 	for page := 0; page < subtreePages; page++ {
@@ -611,6 +619,15 @@ func (d *driveFS) readAhead(dir string) *driveListing {
 	for folder, l := range built {
 		if folder != dir && (done || !strings.HasPrefix(after, folder+"/")) {
 			d.lists[folder] = l
+		}
+	}
+	if !done {
+		// This folder has more files than a read-ahead covers, and so has every folder above it.
+		for folder := dir; ; folder, _ = parentOf(folder) {
+			d.tooLarge[folder] = now
+			if folder == "" {
+				break
+			}
 		}
 	}
 	d.mu.Unlock()
@@ -1926,6 +1943,7 @@ func runDrive(args []string) {
 		uid:       uint32(*owner),
 		gid:       uint32(*group),
 		lists:     map[string]*driveListing{},
+		tooLarge:  map[string]time.Time{},
 		urls:      map[string]located{},
 		cache:     map[string]*cached{},
 		opens:     map[uint64]int{},
