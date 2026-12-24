@@ -7,7 +7,7 @@ import { getAuthSessionSnapshot, subscribeAuthSession } from "@/global/auth/serv
  * Tells when what is being written no longer belongs to who is here: the main message box's rule (use-full-shell-chat).
  * It stays with its account, and what was begun while signed out goes along at sign-in.
  */
-export function useDraftOwnerLeft(onLeft: () => void): void {
+export function useDraftOwnerLeft(onLeft: (left: string) => void): void {
   const onLeftRef = useRef(onLeft);
   onLeftRef.current = onLeft;
   const ownerRef = useRef<string | null>(null);
@@ -19,7 +19,7 @@ export function useDraftOwnerLeft(onLeft: () => void): void {
       const before = ownerRef.current;
       ownerRef.current = owner;
       if (before === null || before === owner || (isAccountScope(owner) && !isAccountScope(before))) return;
-      onLeftRef.current();
+      onLeftRef.current(before);
     };
     follow();
     return subscribeAuthSession(follow);

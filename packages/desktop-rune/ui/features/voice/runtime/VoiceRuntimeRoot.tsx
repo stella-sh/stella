@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useUiState } from "@/context/ui-state";
+import { isAccountScope } from "@/features/cloud/cloud-conversation-cache";
+import { useDraftOwnerLeft } from "@/global/auth/hooks/use-draft-owner-left";
 import { type VoiceSessionState } from "@/features/voice/services/realtime-voice";
 import { VoiceSessionManager } from "@/features/voice/hooks/use-realtime-voice";
 import { playVoiceCue } from "@/features/voice/services/voice-cues";
@@ -70,6 +72,8 @@ export function VoiceRuntimeRoot() {
   const outputAnalyserRef = useRef<AnalyserNode | null>(null);
   const conversationIdRef = useRef<string>(state.conversationId ?? "voice-rtc");
   const inputActiveRef = useRef<boolean>(state.isVoiceRtcActive);
+  const endingRef = useRef(false);
+  const [accountChanges, setAccountChanges] = useState(0);
   const managerRef = useRef<VoiceSessionManager | null>(null);
   const warmMicLeaseRef = useRef<SharedMicrophoneLease | null>(null);
   const publishedStateRef = useRef<RuntimeVoiceState>(DEFAULT_RUNTIME_STATE);
@@ -263,13 +267,24 @@ export function VoiceRuntimeRoot() {
     window.desktop?.voice.pushRuntimeState(DEFAULT_RUNTIME_STATE);
   };
 
+  // Its account left: the call ends here and now, before another chat opens, and nothing of it is written any more.
+  useDraftOwnerLeft((left) => {
+    if (!isAccountScope(left)) return;
+    endingRef.current = inputActiveRef.current;
+    conversationIdRef.current = "";
+    stopRuntimeSession();
+    setAccountChanges((changes) => changes + 1);
+    if (endingRef.current) void window.desktop?.ui.setState({ isVoiceRtcActive: false }).catch(() => undefined);
+  });
+
   useEffect(() => {
+    if (!state.isVoiceRtcActive) endingRef.current = false;
     if (!sessionShouldRun) {
       stopRuntimeSession();
       return;
     }
 
-    if (!resolvedConversationId || managerRef.current) {
+    if (!resolvedConversationId || managerRef.current || endingRef.current) {
       return;
     }
 
@@ -334,7 +349,7 @@ export function VoiceRuntimeRoot() {
     managerRouteRevisionRef.current = voiceRouteRevision;
     manager.start();
     syncLevelSampling();
-  }, [resolvedConversationId, sessionShouldRun]);
+  }, [accountChanges, resolvedConversationId, sessionShouldRun, state.isVoiceRtcActive]);
 
   useEffect(() => {
     if (voiceRouteRevision <= managerRouteRevisionRef.current) return;
