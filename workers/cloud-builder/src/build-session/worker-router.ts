@@ -1476,7 +1476,14 @@ app.get(LINKED_FILE_ROUTE, async (c) => {
   });
 });
 
+/**
+ * Off: apps take this 404 as a server without direct uploads and use drive.prepareUpload until they restart.
+ * Before turning it on, test a direct upload on an account whose Drive has moved out of its own database.
+ */
+const DIRECT_PUT_OFF: boolean = true;
+
 app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
+  if (DIRECT_PUT_OFF) return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
   const verified = await requireSignedCaller(c.req.raw, c.env);
   if (!verified.ok) {
     return Response.json(
