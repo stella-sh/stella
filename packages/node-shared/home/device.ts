@@ -14,7 +14,7 @@ import * as Exit from "effect/Exit";
 import {
   deleteProtectedValue,
 } from "../shared/protected-storage.js";
-import { protectDeviceValue, readDeviceValue } from "./device-storage.js";
+import { earlierKeyringIdentity, protectDeviceValue, readDeviceValue, sealedWithOwnKey } from "./device-storage.js";
 import {
   createPrivateFileExclusive,
   ensurePrivateDir,
@@ -214,12 +214,17 @@ const generateDeviceKeyPair = (): Pick<
   };
 };
 
-const toStoredDeviceRecord = async (identity: DeviceIdentity): Promise<DeviceRecord> => ({
+// Without a keyring, Stella's own key seals a computer's first identity, or replaces one it already sealed.
+const mayUseOwnKey = (statePath: string, reason: DeviceIdentityRegenerationReason, previous?: string) => async () =>
+  previous ? sealedWithOwnKey(previous) : reason === "no-record" && !(await earlierKeyringIdentity(statePath));
+
+const toStoredDeviceRecord = async (identity: DeviceIdentity, withoutKeyring: () => Promise<boolean>): Promise<DeviceRecord> => ({
   deviceId: identity.deviceId,
   publicKey: identity.publicKey,
   privateKeyProtected: await protectDeviceValue(
     DEVICE_PRIVATE_KEY_SCOPE,
     identity.privateKey,
+    withoutKeyring,
   ),
   ...(identity.supersededDeviceId
     ? { supersededDeviceId: identity.supersededDeviceId }
@@ -228,6 +233,7 @@ const toStoredDeviceRecord = async (identity: DeviceIdentity): Promise<DeviceRec
 
 const createAndStoreDeviceIdentityEffect = (
   recordPath: string,
+  reason: DeviceIdentityRegenerationReason,
   previousPrivateKeyProtected?: string,
   supersededDeviceId?: string,
 ): Effect.Effect<DeviceIdentity, unknown> =>
@@ -239,7 +245,7 @@ const createAndStoreDeviceIdentityEffect = (
         ...(supersededDeviceId ? { supersededDeviceId } : {}),
       }),
     );
-    const record = yield* tryIO(() => toStoredDeviceRecord(payload));
+    const record = yield* tryIO(() => toStoredDeviceRecord(payload, mayUseOwnKey(path.dirname(recordPath), reason, previousPrivateKeyProtected)));
     yield* tryIO(() => ensurePrivateDir(path.dirname(recordPath)));
     yield* tryIO(() =>
       writePrivateFile(recordPath, JSON.stringify(record, null, 2)),
@@ -325,12 +331,13 @@ const readDevicePqSeed = async (
   return { kind: "lost" };
 };
 
-const newDevicePqRecord = async (deviceId: string): Promise<DevicePqRecord> => ({
+const newDevicePqRecord = async (statePath: string, deviceId: string): Promise<DevicePqRecord> => ({
   deviceId,
   alg: "mldsa44",
   seedProtected: await protectDeviceValue(
     DEVICE_PQ_SEED_SCOPE,
     Buffer.from(crypto.getRandomValues(new Uint8Array(DEVICE_PQ_SEED_BYTES))).toString("base64"),
+    async () => sealedWithOwnKey((await Effect.runPromise(readPersistedDeviceRecord(getDeviceRecordPath(statePath)))).parsed?.privateKeyProtected),
   ),
 });
 
@@ -359,7 +366,7 @@ const getOrCreateDevicePqSeed = async (
       await sleep(DEVICE_PQ_READ_RETRY_MS);
       continue;
     }
-    const record = await newDevicePqRecord(deviceId);
+    const record = await newDevicePqRecord(statePath, deviceId);
     if (!(await createPrivateFileExclusive(recordPath, JSON.stringify(record, null, 2)))) {
       deleteProtectedValue(DEVICE_PQ_SEED_SCOPE, record.seedProtected);
       continue;
@@ -434,6 +441,7 @@ export const getOrCreateDeviceIdentityEffect = (
     );
     const created = yield* createAndStoreDeviceIdentityEffect(
       recordPath,
+      reason,
       previousPrivateKeyProtected,
       supersededDeviceId,
     );
@@ -461,13 +469,14 @@ export const resetDeviceIdentityEffect = (
 ): Effect.Effect<DeviceIdentity, unknown> =>
   Effect.gen(function* () {
     const recordPath = getDeviceRecordPath(statePath);
-    const { parsed } = yield* readPersistedDeviceRecord(recordPath).pipe(
-      Effect.catch(() => Effect.succeed({ parsed: undefined })),
+    const { parsed, reason } = yield* readPersistedDeviceRecord(recordPath).pipe(
+      Effect.catch(() => Effect.succeed({ parsed: undefined, reason: "malformed-record" as const })),
     );
     const supersededDeviceId =
       options.preservePairings && parsed?.deviceId ? parsed.deviceId : undefined;
     const identity = yield* createAndStoreDeviceIdentityEffect(
       recordPath,
+      reason,
       parsed?.privateKeyProtected,
       supersededDeviceId,
     );

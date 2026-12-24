@@ -1,31 +1,46 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { constants, promises as fs } from "node:fs";
 import path from "node:path";
+import { UI_STATE_FILE_NAME } from "@stella/contracts/ui-state";
 import { Bus, sessionBusAddress } from "../shared/dbus.js";
 import { createPrivateFileExclusive } from "../shared/private-fs.js";
 import { linuxDeviceKeyDirectory, protectValue, readProtectedValue, type ProtectedValueRead } from "../shared/protected-storage.js";
 
-// A minimal Wayland session may have no Secret Service at all. A locked, failed or dismissed
-// keyring is different: don't create a less protected identity alongside it.
-const noSecretService = async () => {
+const SECRETS = "org.freedesktop.secrets";
+const SECRETS_PATH = "/org/freedesktop/secrets";
+const SECRET_SERVICE = "org.freedesktop.Secret.Service";
+
+// A minimal Wayland session may have no Secret Service at all ("no-service"), and a desktop that signs in
+// automatically may run one in which no keyring was ever set up ("no-keyring": it says so itself, and lists nothing
+// but its in-memory session collection). A locked, failed or dismissed keyring is different: don't create a less
+// protected identity alongside it.
+const missingKeyring = async (): Promise<"no-service" | "no-keyring" | null> => {
   const address = sessionBusAddress();
-  if (!address) return true;
+  if (!address) return "no-service";
   let bus: Bus;
   try {
     bus = await Bus.connect(address);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    return code === "ENOENT" || code === "ECONNREFUSED";
+    return code === "ENOENT" || code === "ECONNREFUSED" ? "no-service" : null;
   }
   try {
     const dbus = "org.freedesktop.DBus";
+    let offered = false;
     for (const method of ["ListNames", "ListActivatableNames"]) {
       const [names] = await bus.call(dbus, "/org/freedesktop/DBus", dbus, method);
-      if (!Array.isArray(names) || names.includes("org.freedesktop.secrets")) return false;
+      if (!Array.isArray(names)) return null;
+      offered ||= names.includes(SECRETS);
     }
-    return true;
+    if (!offered) return "no-service";
+    const [main] = await bus.call(SECRETS, SECRETS_PATH, SECRET_SERVICE, "ReadAlias", "s", ["default"]);
+    const [all] = await bus.call(SECRETS, SECRETS_PATH, "org.freedesktop.DBus.Properties", "Get", "ss", [SECRET_SERVICE, "Collections"]);
+    const keyrings = (all as { value?: unknown } | undefined)?.value;
+    return main === "/" && Array.isArray(keyrings) && keyrings.every((keyring) => keyring === `${SECRETS_PATH}/collection/session`)
+      ? "no-keyring"
+      : null;
   } catch {
-    return false;
+    return null;
   } finally {
     bus.close();
   }
@@ -55,12 +70,53 @@ const deviceKey = async (userData: string, create: boolean) => {
 
 const localPrefix = (scope: string) => `stella-protected:${scope}:linux-local-v1:`;
 
-export const protectDeviceValue = async (scope: string, value: string) => {
+export const sealedWithOwnKey = (value: unknown) =>
+  typeof value === "string" && /^stella-protected:.*:linux-local-v1:/.test(value);
+
+const readOr = async <A>(read: Promise<A>, missing: A): Promise<A> => {
+  try {
+    return await read;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return missing;
+    throw error;
+  }
+};
+
+/**
+ * Whether this computer may have had an identity in a keyring: something of Stella's is still sealed with one, a device
+ * file isn't sealed with Stella's own key, or the interface kept a device id. What can't be read counts as one.
+ */
+export const earlierKeyringIdentity = async (statePath: string): Promise<boolean> => {
+  const userData = linuxDeviceKeyDirectory(true);
+  if (!userData) return true;
+  try {
+    const ownKey = await readOr(fs.stat(path.join(userData, "device-keystore", "wrapping-key")).then(() => true), false);
+    const servers = path.join(userData, "servers");
+    const dirs = [statePath, path.join(statePath, "connectors"), userData, ...(await readOr(fs.readdir(servers), [])).map((id) => path.join(servers, id))];
+    for (const dir of dirs) {
+      for (const entry of await readOr(fs.readdir(dir, { withFileTypes: true }), [])) {
+        if (entry.isDirectory() || !entry.name.endsWith(".json")) continue;
+        const text = await readOr(fs.readFile(path.join(dir, entry.name), "utf8"), "");
+        if (/stella-protected:[^"]*:v1:/.test(text)) return true;
+        if (dir !== statePath) continue;
+        if (entry.name.startsWith("device") && !text.includes(":linux-local-v1:")) return true;
+        if (entry.name === UI_STATE_FILE_NAME && !ownKey && text.includes('"Stella.deviceId"')) return true;
+      }
+    }
+    return false;
+  } catch {
+    return true;
+  }
+};
+
+/** `withoutKeyring` says whether Stella's own key may seal this value when the desktop has a Secret Service but no keyring. */
+export const protectDeviceValue = async (scope: string, value: string, withoutKeyring: () => Promise<boolean>) => {
   try {
     return protectValue(scope, value);
   } catch (error) {
     const dir = linuxDeviceKeyDirectory(true);
-    if (!dir || !(await noSecretService())) throw error;
+    const missing = dir ? await missingKeyring() : null;
+    if (!dir || !missing || (missing === "no-keyring" && !(await withoutKeyring()))) throw error;
     const prefix = localPrefix(scope);
     const nonce = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", await deviceKey(dir, true), nonce);
