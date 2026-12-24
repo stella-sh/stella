@@ -155,7 +155,9 @@ export class ChromiumPage extends EventEmitter {
       adopted = true;
       try {
         const resolvedUa = typeof options.userAgent === "function" ? options.userAgent() : options.userAgent;
-        await page.init(resolvedUa);
+        // A window that turns out to be a download is gone again within moments, and Chrome then leaves commands unanswered.
+        const gone = new Promise<never>((_, reject) => page.once("closed", () => reject(new Error("The page closed while it was being opened"))));
+        await Promise.race([page.init(resolvedUa), gone]);
         if (options.url && options.url !== "about:blank") await page.navigate(options.url);
         return page;
       } catch (error) {
