@@ -33,10 +33,13 @@ export const createUpdateBoundary = (options: {
   wanted: () => boolean;
   reopen: () => void;
   running: () => number;
+  /** Whether a call that was already running at that moment (performance.now) still is. */
+  runsSince: (at: number) => boolean;
   log: (event: string, data: Record<string, unknown>) => void;
 }) => {
   let refusals = 0;
   let longWaitFrom = 0;
+  let gaveUpAt = 0;
   const waitLong = async (): Promise<string[]> => {
     const startedAt = performance.now();
     const running = options.running();
@@ -53,6 +56,7 @@ export const createUpdateBoundary = (options: {
     options.log("worker.update-long-wait", { running, left: options.running(), drained, ms: Math.round(performance.now() - startedAt) });
     // The gate stays shut for the "retire" that follows; should none come, it opens by itself.
     if (drained) return [];
+    gaveUpAt = startedAt;
     longWaitFrom = performance.now() + LONG_WAIT_AGAIN_MS;
     return ["tool-calls"];
   };
@@ -62,6 +66,8 @@ export const createUpdateBoundary = (options: {
     const protectedWork = holds.filter((hold) => PROTECTED.has(hold));
     if (protectedWork.length > 0) return protectedWork;
     if (step === "check") {
+      // The call a long wait gave up on still runs: a try would only make everyone stand still for nothing.
+      if (gaveUpAt > 0 && performance.now() < longWaitFrom && options.runsSince(gaveUpAt)) return ["tool-calls"];
       const long = refusals >= REFUSALS_BEFORE_LONG_WAIT && options.running() > 0 && performance.now() >= longWaitFrom;
       return long ? await waitLong() : [];
     }
