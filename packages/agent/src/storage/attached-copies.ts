@@ -38,8 +38,9 @@ const sidesOf = async (picture: Uint8Array): Promise<[number, number] | undefine
   }
 };
 
-/** Beside a chat's copies: the note, and a download that never finished. */
-const isNotACopy = (name: string) => name === COPIES_NOTE || /^\.[0-9a-f-]{36}\.part$/.test(name);
+/** Beside copies: the note, a download that never finished, and what the system leaves in a folder somebody looked into. */
+const NOT_COPIES = new Set([COPIES_NOTE, ".DS_Store", "Thumbs.db", "desktop.ini"]);
+const isNotACopy = (name: string) => NOT_COPIES.has(name) || /^\.[0-9a-f-]{36}\.part$/.test(name);
 const isThere = async (dataDir: string, copy: string) => (await lstat(path.join(attachedCopiesDir(dataDir), copy)).catch(() => undefined)) !== undefined;
 /**
  * What the account stores in one piece (MAX_ROW_BYTES in workers/cloud-builder/src/conversation-types.ts is 1 MiB). Of a
@@ -52,7 +53,7 @@ const fileOf = async (dataDir: string, copy: string): Promise<string | undefined
   const at = path.join(attachedCopiesDir(dataDir), copy);
   const info = await lstat(at).catch(() => undefined);
   if (!copy.startsWith("attached/")) return info?.isFile() ? at : undefined;
-  const names = info?.isDirectory() ? await readdir(at) : [];
+  const names = info?.isDirectory() ? (await readdir(at)).filter((name) => !isNotACopy(name)) : [];
   const file = path.join(at, names[0] ?? "");
   return names.length === 1 && (await lstat(file)).isFile() ? file : undefined;
 };
@@ -397,7 +398,7 @@ export const clearCopies = async (
       await noteStays(dataDir, id, stays);
       continue;
     }
-    // Only the note is left, and downloads that never finished.
+    // Only what isn't a copy is left.
     await removeCopy(root, chatCopiesName(id));
   }
   // Tried again at the next start.
