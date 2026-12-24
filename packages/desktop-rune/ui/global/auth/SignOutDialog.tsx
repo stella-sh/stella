@@ -1,10 +1,11 @@
-import { Button, Checkbox, showToast, Dialog, DialogBody, DialogHeader, DialogTitle } from "../../kit";
+import { Button, Checkbox, dismissToast, showToast, Dialog, DialogBody, DialogHeader, DialogTitle } from "../../kit";
 import { useLocalMode } from "../local-mode/local-mode.styles";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useT } from "@/shared/i18n";
 import { secureSignOut } from "@/global/auth/services/auth";
 import { hasUnsentMessages, lastAccountScope, wipeAccountsFromThisComputer } from "@/features/cloud/paused-account";
 import { accountHintChanged } from "@/global/auth/hooks/use-account-hint";
+import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { SIGN_IN_TOAST_ACTION } from "@/shared/lib/auth-cta";
 
 let open = false;
@@ -42,12 +43,22 @@ export const signOutOfThisComputer = async (removeFromComputer: boolean): Promis
   return { removed };
 };
 
+let someStayed = "";
+/** It says "You're signed out", so the next sign-in closes it. */
+export const showSomeStayed = (title: string) => {
+  someStayed = showToast({ title, variant: "error", duration: 0 });
+};
+
 export function SignOutDialog() {
   const s = useLocalMode();
   const t = useT();
   const isOpen = useSyncExternalStore(subscribe, () => open, () => false);
   const [remove, setRemove] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { hasConnectedAccount } = useAuthSessionState();
+  useEffect(() => {
+    if (hasConnectedAccount) dismissToast(someStayed);
+  }, [hasConnectedAccount]);
   if (!isOpen) return null;
   const close = () => {
     if (busy) return;
@@ -58,7 +69,7 @@ export function SignOutDialog() {
     setBusy(true);
     try {
       const { removed } = await signOutOfThisComputer(remove);
-      if (!removed) showToast({ title: t("global.signOut.someStayed"), variant: "error", duration: 0 });
+      if (!removed) showSomeStayed(t("global.signOut.someStayed"));
       setOpen(false);
       setRemove(false);
     } catch (error) {

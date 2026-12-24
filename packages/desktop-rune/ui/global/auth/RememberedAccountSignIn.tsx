@@ -7,6 +7,7 @@ import { useT, useTPlural } from "@/shared/i18n";
 import { uiState } from "@/platform/ui-state";
 import { removeWaitingMessage, waitingMessages, wipeAccountsFromThisComputer } from "@/features/cloud/paused-account";
 import { accountHintChanged } from "@/global/auth/hooks/use-account-hint";
+import { showSomeStayed } from "@/global/auth/SignOutDialog";
 
 function SwitchAccountDialog({
   account,
@@ -69,7 +70,7 @@ export function RememberedAccountSignIn({
       await wipeAccountsFromThisComputer(null, { keepUnsent: true });
       uiState.flush();
       const chats = await window.desktop?.system.removeAccountChats(hint.userId);
-      if (chats?.removed === false) showToast({ title: t("global.signOut.someStayed"), variant: "error", duration: 0 });
+      if (chats?.removed === false) showSomeStayed(t("global.signOut.someStayed"));
       setConfirmSwitch(false);
       onSignIn();
       accountHintChanged();
