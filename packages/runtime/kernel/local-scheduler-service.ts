@@ -1637,7 +1637,10 @@ export class LocalSchedulerService {
 
   private keepLastGood(value: unknown) {
     try {
-      const body = JSON.stringify(value)
+      // Not what a held watch saw: it goes once it was told, and this copy is only made again at the next start.
+      const body = JSON.stringify(value, function (this: object, key, kept: unknown) {
+        return key === 'missed' && 'nextRunAtMs' in this ? undefined : kept
+      })
       const current = fs.existsSync(this.lastGoodPath) ? fs.readFileSync(this.lastGoodPath, 'utf-8') : null
       if (current !== body) writePrivateFileSync(this.lastGoodPath, body)
     } catch (error) {
