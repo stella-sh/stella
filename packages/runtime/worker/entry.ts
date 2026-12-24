@@ -266,6 +266,7 @@ const main = async () => {
       wanted: () => updateWanted(),
       reopen: updateDrainMod.reopenToolCalls,
       running: updateDrainMod.toolCallsRunning,
+      runsSince: updateDrainMod.toolCallRunsSince,
       log: (event, data) => logger.process(event, data),
     });
     /**

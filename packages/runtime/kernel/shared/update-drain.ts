@@ -28,6 +28,8 @@ const GATE_FAILSAFE_MS = 60_000;
 const NESTED_CALL_COUNTS_MS = 30 * 60_000;
 
 let running = 0;
+/** When each running call started. */
+const startTimes = new Set<{ at: number }>();
 let gate: Gate | null = null;
 const settled = new Set<() => void>();
 
@@ -41,10 +43,13 @@ const ended = () => {
 
 const count = (): (() => void) => {
   running += 1;
+  const started = { at: performance.now() };
+  startTimes.add(started);
   let done = false;
   return () => {
     if (done) return;
     done = true;
+    startTimes.delete(started);
     ended();
   };
 };
@@ -78,6 +83,12 @@ export const enterToolCall = async (): Promise<(() => void) | null> => {
 };
 
 export const toolCallsRunning = (): number => running;
+
+/** Whether a call that was already running at `at` still is. */
+export const toolCallRunsSince = (at: number): boolean => {
+  for (const started of startTimes) if (started.at <= at) return true;
+  return false;
+};
 
 /**
  * Closes the gate and waits up to `ms` for every running call to end. True: none runs and the gate stays closed until
