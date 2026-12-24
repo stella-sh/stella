@@ -419,6 +419,8 @@ export type RuntimeLocalAgentRequest = {
   remoteThreadId?: string;
   lineage?: AgentLineage;
   requestedModel?: string;
+  /** The model the run before this one asked for ("" for none), when this computer still knows. */
+  earlierModel?: string;
   attachments?: RuntimeAttachmentRef[];
   inputId?: string;
   ownPlan?: true;

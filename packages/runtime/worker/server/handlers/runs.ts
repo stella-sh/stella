@@ -190,6 +190,7 @@ export const runsHandlers: WorkerRpcHandlers = {
       description: payload.description,
       prompt: withAttachedFiles(payload.prompt, attachments),
       ...(pickedModel ? { model: pickedModel } : {}),
+      ...(payload.earlierModel !== undefined ? { earlierModel: payload.earlierModel } : {}),
     });
     if (result.status === "ok" && result.finalText) {
       await session.runner

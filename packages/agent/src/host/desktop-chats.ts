@@ -4560,7 +4560,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       }
       let runsOn: RunsOn | undefined;
       const kept = model
-        ? await (await open(conversationId)).keptModel({ agentKey: run.agentKey, ...(run.threadId ? { threadId: run.threadId } : {}), cloudModel: model, prompt: run.prompt }, context)
+        ? await (await open(conversationId)).keptModel({ agentKey: run.agentKey, ...(run.threadId ? { threadId: run.threadId } : {}), cloudModel: model, prompt: run.prompt, ...(run.earlierModel !== undefined ? { earlierModel: run.earlierModel } : {}) }, context)
         : undefined;
       if (kept) runsOn = kept;
       else if (model) {

@@ -1129,7 +1129,7 @@ export class StellaRuntimeHost {
           ...(machine ? { machine } : {}),
         };
       },
-      runExecution: async ({ dispatch, payload, ownerGeneration, returnable }) => {
+      runExecution: async ({ dispatch, payload, ownerGeneration, returnable, earlierModel }) => {
         const prompt =
           typeof payload.prompt === "string" ? payload.prompt.trim() : "";
         const contextOnly =
@@ -1194,6 +1194,7 @@ export class StellaRuntimeHost {
               prompt,
               agentType: "general",
               ...(requestedModel ? { requestedModel } : {}),
+              ...(earlierModel !== undefined ? { earlierModel } : {}),
               ...(lineage ? { lineage } : {}),
               ...(remoteThreadId
                 ? {
