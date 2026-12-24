@@ -445,7 +445,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     <row w="full" h="full" grow={1} minW={0} minH={0} align="stretch" inputScope={`conversation:${conversationId ?? ""}`}>
       <row grow={1} minW={0} minH={0} align="stretch">
         <col grow={1} minW={0} minH={0} {...dropHandlers}>
-          <col absolute={PAUSED_BANNER_ABS} raise={2}>
+          <col absolute={PAUSED_BANNER_ABS} align="center" raise={2}>
             <SessionPausedBanner />
           </col>
           <box grow={1} minH={0} w="full" clip={0} onLayout={onTimelineLayout}>
