@@ -63,6 +63,7 @@ import type {
   RuntimeSleepResume,
   RuntimeSleepTicket,
 } from "@stella/contracts/protocol/runtime-client";
+import { forgetCarriedValuesBefore } from "../kernel/shared/entered-values.js";
 import { runtimeSleepEnabled } from "../kernel/shared/runtime-sleep-env.js";
 import { runtimeSleepRecord, type CarriedPresenceSocket, type RuntimeSleepRecord, type RuntimeTarget } from "./presence-keeper.js";
 import { registerHibernateHold, takeHibernateCarry } from "@stella/node-shared/shared/hibernate-holds.js";
@@ -1018,6 +1019,7 @@ export class RemoteRuntimeHost {
     this.pendingAttachSocket = attached.socket;
     const wakeResume = this.wakeResume;
     this.wakeResume = undefined;
+    forgetCarriedValuesBefore(wakeResume?.carry, this.configSnapshot.enteredValuesForgottenAt);
     try {
       const result = await handle.peer.request<FencedRuntimeAttachResult>(
         stage ? RUNTIME_STAGE : RUNTIME_CLIENT_METHODS.ATTACH,

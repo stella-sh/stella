@@ -243,6 +243,9 @@ export class RuntimeHostAdapter {
     setHasConnectedAccount(value) {
         this.queueRuntimeConfigPatch({ hasConnectedAccount: value });
     }
+    forgetEnteredValues() {
+        this.queueRuntimeConfigPatch({ enteredValuesForgottenAt: Date.now() });
+    }
     setCloudSyncEnabled(enabled) {
         this.queueRuntimeConfigPatch({ cloudSyncEnabled: Boolean(enabled) });
     }

@@ -54,6 +54,7 @@ import {
   registerSleepHold,
   takeSleepCarry,
 } from "../shared/sleep-holds.js";
+import { enteredValues, rememberEnteredValue } from "../shared/entered-values.js";
 import {
   agentBrowserOwnerId,
   getStellaBrowserSessionId,
@@ -1270,6 +1271,8 @@ const createNodeReplTransport = (
   });
 };
 
+const SCRIPT_ACTIONS: ReadonlySet<string> = new Set(["evaluate", "evaluate_detached"]);
+
 class NodeReplKernel {
   private readonly worker: NodeReplTransport;
   private skyInstance?: SkyClient;
@@ -1338,9 +1341,11 @@ class NodeReplKernel {
   readonly browserText = new BrowserText();
 
   private get browserSecrets(): BrowserSecretVault {
-    return (this.browserSecretsInstance ??= browserSecretVault(
+    const vault = (this.browserSecretsInstance ??= browserSecretVault(
       this.browserSessionId,
     ));
+    for (const value of enteredValues()) rememberFilledSecret(vault, value);
+    return vault;
   }
 
   constructor(
@@ -1591,7 +1596,7 @@ class NodeReplKernel {
       tabId = chosen.tabId as number;
     }
     const mode = target.mode ?? "fill";
-    rememberFilledSecret(this.browserSecrets, target.value);
+    rememberEnteredValue(target.value);
     const seed = Math.floor(Math.random() * 2 ** 31);
     const hash = secureFillHash(target.value, seed);
     const inspect = async (
@@ -2525,6 +2530,10 @@ class NodeReplKernel {
     const run = new BrowserSecretMaskRun(this.browserSecrets, {
       ...(inserted ? { reverse: inserted } : {}),
     });
+    const scriptRun = new BrowserSecretMaskRun(this.browserSecrets, {
+      ...(inserted ? { reverse: inserted } : {}),
+      scriptResult: true,
+    });
     const receipt = this.recordValue(value);
     const result = this.recordValue(receipt?.result);
     let masked: unknown = value;
@@ -2535,6 +2544,7 @@ class NodeReplKernel {
       tabId = typeof params?.tabId === "number" ? params.tabId : undefined;
       let data = protectActionData(run, action, params, result.data);
       if (action === "har_stop") data = await this.maskHarFile(run, data);
+      if (SCRIPT_ACTIONS.has(action)) data = scriptRun.deep(data);
       masked = {
         ...receipt,
         ...(params ? { params: withoutTypedText(action, params) } : {}),
@@ -2557,6 +2567,7 @@ class NodeReplKernel {
         if (typeof params?.tabId === "number") tabId ??= params.tabId;
         let stepData = protectActionData(run, action, params, stepResult.data);
         if (action === "har_stop") stepData = await this.maskHarFile(run, stepData);
+        if (SCRIPT_ACTIONS.has(action)) stepData = scriptRun.deep(stepData);
         maskedResults.push({ ...stepResult, data: stepData });
       }
       masked = {

@@ -685,6 +685,9 @@ export class AuthService {
       signedOut: false,
     };
     const current = this.readAccountHint();
+    if (current && !current.signedOut && current.userId !== userId) {
+      this.options.runnerTarget.getRunner()?.forgetEnteredValues();
+    }
     if (
       current &&
       current.userId === next.userId &&
@@ -1101,6 +1104,7 @@ export class AuthService {
     this.setIdentityIntent("anonymous");
     this.clearStoredCredentials();
     this.stopAuthRefreshLoop();
+    this.options.runnerTarget.getRunner()?.forgetEnteredValues();
     const hint = this.readAccountHint();
     try {
       this.writeAccountHint(
@@ -1301,6 +1305,7 @@ export class AuthService {
     this.setIdentityIntent("anonymous");
     this.clearStoredCredentials();
     this.stopAuthRefreshLoop();
+    this.options.runnerTarget.getRunner()?.forgetEnteredValues();
     this.writeAccountHint(null);
     this.lastSessionSnapshot = resolveMissingCredentialSnapshot({
       identityIntent: "anonymous",

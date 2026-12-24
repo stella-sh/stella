@@ -6,6 +6,7 @@ import type {
 export type PiRunnerAuthHandle = {
   setAuthToken: (value: string | null) => void;
   setHasConnectedAccount: (value: boolean) => void;
+  forgetEnteredValues: () => void;
   setBackendUrl: (value: string | null) => void;
 };
 

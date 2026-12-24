@@ -26,6 +26,7 @@ import {
   type BackendClientLease,
 } from "@stella/contracts/backend/shared-client";
 import { resolveRuntimeWorkerEntry } from "../kernel/shared/runtime-paths.js";
+import { forgetEnteredValuesBefore } from "../kernel/shared/entered-values.js";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger.js";
 import type { LocalSchedulerService } from "../kernel/local-scheduler-service.js";
 import { executionPlacementMissing, isExecutionPlacementEligible } from "./execution-placement-eligibility.js";
@@ -1644,6 +1645,7 @@ export class StellaRuntimeHost {
   private async configureNow(params: RuntimeConfigureParams) {
     const before = this.configCache;
     this.configCache = { ...this.configCache, ...params };
+    if (params.enteredValuesForgottenAt) forgetEnteredValuesBefore(params.enteredValuesForgottenAt);
     const after = this.configCache;
     const signedInBefore = Boolean(before.authToken?.trim());
     const signedInAfter = Boolean(after.authToken?.trim());
