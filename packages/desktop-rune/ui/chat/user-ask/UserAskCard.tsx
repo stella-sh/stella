@@ -6,6 +6,7 @@ import { useT } from "@/shared/i18n";
 import { settingsPlace } from "@/global/settings/settings-place";
 import { declineUserAsk, recordUserAskAnswer, sendUserAskAnswer, useUserAskRemainingMs } from "@/features/user-ask/user-ask-store";
 import { formatRemaining } from "@/features/user-ask/format-remaining";
+import { useRememberHere } from "@/features/user-ask/remember-here";
 import { APP_TRACKING, Button, Form, NativeCheckbox, Select, T, TextField } from "../../kit/compat";
 import { Icon, Icons } from "../../kit";
 import { derive, fontSize, mix, mixOklch, radius, useTokens } from "../../theme";
@@ -371,6 +372,7 @@ function UserAskSecureInputBody({
   header,
   detail,
   relayed,
+  canRemember,
   busy,
   narrow,
   onAnswerFields,
@@ -379,6 +381,7 @@ function UserAskSecureInputBody({
   header: ReactNode;
   detail: UserAskSecureInputDetail;
   relayed: boolean;
+  canRemember: boolean;
   busy: boolean;
   narrow: boolean;
   onAnswerFields: (fields: readonly UserAskAnswerFieldValue[], remember: boolean | undefined, note: string) => void;
@@ -388,7 +391,7 @@ function UserAskSecureInputBody({
   const tokens = useTokens();
   const look = useUserAskLook();
   const [values, setValues] = useState<Record<string, string>>({});
-  const offersRemember = userAskOffersRemember(detail);
+  const offersRemember = canRemember && userAskOffersRemember(detail);
   const [remember, setRemember] = useState(true);
   const [note, setNote] = useState("");
   const [missing, setMissing] = useState<string | null>(null);
@@ -606,12 +609,16 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [narrow, setNarrow] = useState(false);
+  const here = useRememberHere(ask, detail);
 
   const send = useCallback(
-    async (fields: readonly UserAskAnswerFieldValue[], remember: boolean | undefined, note: string) => {
+    async (fields: readonly UserAskAnswerFieldValue[], wanted: boolean | undefined, note: string) => {
       if (busy) return;
       setBusy(true);
       setError(null);
+      // What this device keeps itself is kept before the answer goes, so the answer says what happened.
+      const kept = here && wanted ? await here.save(fields) : null;
+      const remember = here ? (kept?.saved ?? false) : wanted;
       const sent = await sendUserAskAnswer({ askId: ask.askId, revision: ask.revision, kind: "fields", fields, ...(remember === undefined ? {} : { remember }), ...(note ? { note } : {}) });
       if (!sent.ok) {
         setError(sent.reason ?? t("userAsk.errors.answer"));
@@ -619,8 +626,9 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
         return;
       }
       recordUserAskAnswer(ask.conversationId, userAskSecureRecord(ask, "provided", note));
+      kept?.answered();
     },
-    [ask, busy, t],
+    [ask, busy, here, t],
   );
 
   const decline = useCallback(
@@ -641,7 +649,7 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
   const phone = onPhone();
   const header = <UserAskHeader ask={ask} title={detail.purpose} detail={detail.detail} narrow={narrow} />;
   const body = (
-    <UserAskSecureInputBody header={header} detail={detail} relayed={ask.relayed === true} busy={busy} narrow={narrow} onAnswerFields={(fields, remember, note) => void send(fields, remember, note)} onDecline={(note) => void decline(note)} />
+    <UserAskSecureInputBody header={header} detail={detail} relayed={ask.relayed === true} canRemember={here?.offered ?? true} busy={busy} narrow={narrow} onAnswerFields={(fields, remember, note) => void send(fields, remember, note)} onDecline={(note) => void decline(note)} />
   );
   // On a phone a failed send floats over the card's top edge with × instead of adding a line under
   // the buttons, which pushed the card up past the top bar.

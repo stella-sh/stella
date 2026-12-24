@@ -71,6 +71,7 @@ import {
   resetSavedValuesTrust,
   savedValuesMembership,
   savedValuesSession,
+  savedValuesState,
   savedValuesVersion,
   subscribeSavedValues,
 } from "./trust";
@@ -82,6 +83,8 @@ const GET_BATCH = 100;
 const HEAL_DELAY_MS = 6_000;
 const RESEAL_ATTEMPTS = 4;
 const RESEAL_RETRY_MS = 1_000;
+const ARRIVED_WAIT_MS = 2_000;
+const ARRIVED_LOOK_MS = 200;
 
 const openSeal = (
   seal: SavedValueSeal,
@@ -620,6 +623,16 @@ const existingRecordFor = (
   return null;
 };
 
+/** A save whose answer got lost did go through if the account's records show it. */
+const arrived = async (payload: SavedValuePayload): Promise<boolean> => {
+  for (let waited = 0; ; waited += ARRIVED_LOOK_MS) {
+    const head = savedValuesState()?.records.find((record) => record.id === payload.id);
+    if (head && !head.deleted && head.updatedAt === payload.updatedAt) return head.recipients.includes(phoneDeviceId());
+    if (waited >= ARRIVED_WAIT_MS) return false;
+    await new Promise((resolve) => setTimeout(resolve, ARRIVED_LOOK_MS));
+  }
+};
+
 type Typed = {
   /** The id a new record gets, so saving the same thing again never makes a second one. */
   recordId?: string;
@@ -697,7 +710,11 @@ const rememberTyped = async (args: Typed): Promise<{ label: string } | null> => 
     updatedAt,
     ...(previous?.policy ? { policy: previous.policy } : {}),
   };
-  return (await putRecord({ payload, keys, roster, state })) ? { label } : null;
+  const accepted = await putRecord({ payload, keys, roster, state }).catch(async (error: unknown) => {
+    if (isStaleRecipients(error) || !(await arrived(payload))) throw error;
+    return true;
+  });
+  return accepted ? { label } : null;
 };
 
 export type SavedLoginLookup = Readonly<{
