@@ -460,8 +460,9 @@ export class ChatLog {
   }
 
   /** A local chat nothing opens any more: not the open, signed-out or private one, nor an earlier private one. `to`, where it was copied, is on its server. */
-  isLeftOver(id: string, to: string): boolean {
-    const [server, toServer] = [this.serverOf(id), this.serverOf(to)];
+  isLeftOver(id: string, to?: string): boolean {
+    if (isOtherComputersChat(id) || !this.getSetting(DEFAULT_CONVERSATION_SETTING_KEY)?.startsWith("local_")) return false;
+    const [server, toServer] = [this.serverOf(id), to ? this.serverOf(to) : null];
     if (server && toServer && server !== toServer) return false;
     const held = this.cached
       .prepare("SELECT 1 FROM settings WHERE key NOT LIKE 'chat-server:%' AND instr(value, ?) > 0 LIMIT 1")
