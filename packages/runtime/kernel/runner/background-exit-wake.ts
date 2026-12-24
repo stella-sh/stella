@@ -320,7 +320,10 @@ export const createBackgroundExitWake = (deps: BackgroundExitWakeDeps) => {
         text,
       });
       if (!isCurrent()) {
-        if (!delivered) release();
+        // Another message can start the agent while its wake is on the way, which takes this entry out. A delivered
+        // result is told all the same: left claimed, the next quit would record it as untold and tell it again.
+        if (delivered) for (const exit of exits) deps.ackShellExit(exit.sessionId);
+        else release();
         return;
       }
       if (!delivered) {
