@@ -32,6 +32,14 @@ export const noteAttachedCopies = async (dataDir: string, conversationId: string
   await appendFile(path.join(folder, COPIES_NOTE), lines.join(""), { mode: 0o600 });
 };
 
+/** What a note says of one attachment, if it says it right: its copies become paths to delete. */
+export const attachedCopyOf = (value: unknown): AttachedCopy | undefined => {
+  const { copies, from } = (value ?? {}) as { copies?: unknown; from?: unknown };
+  // Named the way `copiesIn` reads them, or it isn't one.
+  const named = Array.isArray(copies) ? copies.filter((copy): copy is string => typeof copy === "string" && copiesIn(`chat-attachments/${copy}`)[0] === copy) : [];
+  return named.length > 0 ? { copies: named, ...(typeof from === "string" ? { from } : {}) } : undefined;
+};
+
 export const readAttachedCopies = async (dataDir: string, folder: string): Promise<AttachedCopy[]> => {
   const text = await readFile(path.join(attachedCopiesDir(dataDir), folder, COPIES_NOTE), "utf8").catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return "";
@@ -39,10 +47,7 @@ export const readAttachedCopies = async (dataDir: string, folder: string): Promi
   });
   return text.split("\n").flatMap((line) => {
     try {
-      const { copies, from } = JSON.parse(line) as { copies?: unknown; from?: unknown };
-      // Named the way `copiesIn` reads them, or it isn't one: these become paths to delete.
-      const named = Array.isArray(copies) ? copies.filter((copy): copy is string => typeof copy === "string" && copiesIn(`chat-attachments/${copy}`)[0] === copy) : [];
-      return named.length > 0 ? [{ copies: named, ...(typeof from === "string" ? { from } : {}) }] : [];
+      return attachedCopyOf(JSON.parse(line)) ?? [];
     } catch {
       return [];
     }
