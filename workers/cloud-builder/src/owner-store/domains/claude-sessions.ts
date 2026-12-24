@@ -374,7 +374,19 @@ const assertTag = (tag: ClaudeSessionSyncTag): void => {
 };
 
 const assertLease = (db: OwnerDb, tag: ClaudeSessionSyncTag): void => {
-  if (tag.leaseEpoch === undefined || tag.supersededBy !== undefined) return;
+  if (tag.supersededBy !== undefined) {
+    // Only a session that began as a second version: one stored on its own may be the one in use, and stays that.
+    if (
+      db.one("SELECT 1 FROM claude_sessions WHERE thread_id = ? AND session_id = ?", tag.threadId, tag.sessionId) &&
+      !db.one("SELECT 1 FROM claude_session_supersessions WHERE thread_id = ? AND session_id = ?", tag.threadId, tag.sessionId)
+    ) {
+      throw new RpcError("CONFLICT", "This session is stored on its own, not as a second version.", {
+        reason: CLAUDE_SESSION_CONFLICT_REASON,
+      });
+    }
+    return;
+  }
+  if (tag.leaseEpoch === undefined) return;
   const row = db.one<{ epoch: number | null }>(
     "SELECT MAX(lease_epoch) AS epoch FROM claude_sessions WHERE thread_id = ?",
     tag.threadId,
