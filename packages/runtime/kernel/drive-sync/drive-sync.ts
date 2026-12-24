@@ -2353,13 +2353,22 @@ export const startDriveSync = (deps: {
       counts.moved += 1;
     };
 
-    // Moved here.
+    // Moved here. An identity several missing files or several new names have in common (Windows file numbers are noted
+    // rounded) names none of them for certain, whether or not each could be moved right now: those are left to the pass.
     const goneHere = new Map<string, string>();
     const sharedIno = new Set<string>();
+    const goneIno = new Set<string>();
     for (const [rel, base] of bases) {
-      if (local.has(rel) || !usable(rel) || snapshot.get(rel)?.updatedAt !== base.remoteUpdatedAt) continue;
-      if (goneHere.has(base.localIno)) sharedIno.add(base.localIno);
-      goneHere.set(base.localIno, rel);
+      if (local.has(rel)) continue;
+      if (goneIno.has(base.localIno)) sharedIno.add(base.localIno);
+      goneIno.add(base.localIno);
+      if (usable(rel) && snapshot.get(rel)?.updatedAt === base.remoteUpdatedAt) goneHere.set(base.localIno, rel);
+    }
+    const newIno = new Set<string>();
+    for (const [rel, entry] of goneHere.size > 0 ? local : []) {
+      if (bases.has(rel) || !goneHere.has(entry.ino)) continue;
+      if (newIno.has(entry.ino)) sharedIno.add(entry.ino);
+      newIno.add(entry.ino);
     }
     const outgoing: Array<{ from: string; to: string; base: BaseRow; entry: LocalEntry }> = [];
     if (goneHere.size > 0) {
@@ -2568,8 +2577,10 @@ export const startDriveSync = (deps: {
     // A placeholder this computer made, showing up at another name, was moved or renamed here: its bytes come down
     // from where it was into its new name, which then goes up as a new file, and only after that does the old name's
     // delete go to the Drive. A placeholder nothing here made (copied in some other way) is never sent up.
-    const onlineByIno = new Map<string, string>();
-    for (const [rel, base] of bases) if (base.online) onlineByIno.set(base.localIno, rel);
+    // Several can have one identity in common (Windows file numbers are noted rounded): then size and time, which a
+    // move keeps, and last the file's name tell which was moved where, and one that still can't be told stays as it is.
+    const onlineByIno = new Map<string, string[]>();
+    for (const [rel, base] of bases) if (base.online) onlineByIno.set(base.localIno, [...(onlineByIno.get(base.localIno) ?? []), rel]);
     const movedPlaceholders: Array<{ rel: string; src: string; entry: RemoteEntry; local: LocalEntry }> = [];
     const movedFrom = new Set<string>();
     for (const [src, dst] of heldMoves) {
@@ -2579,9 +2590,42 @@ export const startDriveSync = (deps: {
       } else movedFrom.add(src);
     }
     for (const [src] of movedTo) if (!bases.has(src)) movedTo.delete(src);
+    const arrivedByIno = new Map<string, string[]>();
+    for (const [rel, entry] of local) {
+      if (!entry.placeholder || bases.get(rel)?.online || !onlineByIno.has(entry.ino)) continue;
+      arrivedByIno.set(entry.ino, [...(arrivedByIno.get(entry.ino) ?? []), rel]);
+    }
+    const sourceOf = new Map<string, string>();
+    for (const [ino, arrived] of arrivedByIno) {
+      const sources = onlineByIno.get(ino)!;
+      if (sources.length === 1 && arrived.length === 1) {
+        sourceOf.set(arrived[0]!, sources[0]!);
+        continue;
+      }
+      // One whose move is already under way isn't in question any more.
+      const gone = sources.filter((src) => !local.has(src) && !heldMoves.has(src) && !movedTo.has(src));
+      const picked = new Map<string, string>();
+      for (const rel of arrived) {
+        const entry = local.get(rel)!;
+        const alike = gone.filter((src) => {
+          const base = bases.get(src)!;
+          return base.localMtimeMs === entry.mtimeMs && (base.size === entry.size || (!WINDOWS && entry.size === 0));
+        });
+        const named = alike.length > 1 ? alike.filter((src) => path.posix.basename(src) === path.posix.basename(rel)) : alike;
+        if (named.length === 1) picked.set(rel, named[0]!);
+      }
+      const taken = [...picked.values()];
+      for (const [rel, src] of picked) if (taken.filter((other) => other === src).length === 1) sourceOf.set(rel, src);
+      if (gone.length === 0 || arrived.every((rel) => sourceOf.has(rel))) continue;
+      for (const src of gone) movedFrom.add(src);
+      if (!collisionsLogged.has(`identity:${ino}`)) {
+        collisionsLogged.add(`identity:${ino}`);
+        log("moved-placeholders-unclear", { paths: arrived.filter((rel) => !sourceOf.has(rel)).slice(0, 5), from: gone.slice(0, 5) });
+      }
+    }
     for (const [rel, entry] of local) {
       if (!entry.placeholder || bases.get(rel)?.online || inFlight.has(rel)) continue;
-      const src = onlineByIno.get(entry.ino);
+      const src = sourceOf.get(rel);
       const listed = src !== undefined ? snapshot.get(src) : undefined;
       if (src !== undefined && src !== rel && listed && !local.has(src)) {
         movedPlaceholders.push({ rel, src, entry: listed, local: entry });
