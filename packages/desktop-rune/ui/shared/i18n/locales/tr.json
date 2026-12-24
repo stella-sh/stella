@@ -4326,7 +4326,7 @@
     },
     "secureValues": {
       "title": "Kayıtlı gizli değerler",
-      "description": "Özel isteklerden hatırlanmasını seçtiğin değerler; sen silene kadar cihazlarının güvenli depolamasında saklanır. Stella bunları hiç okumadan kullanır.",
+      "description": "Özel isteklerden hatırlanmasını seçtiğin değerler; sen silene kadar cihazlarının güvenli depolamasında saklanır.",
       "empty": "Bu bilgisayarda kayıtlı gizli değer yok.",
       "saved": "Kaydedildi: {saved}",
       "delete": "Sil",

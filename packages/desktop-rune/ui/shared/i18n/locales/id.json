@@ -4303,7 +4303,7 @@
     },
     "secureValues": {
       "title": "Nilai pribadi tersimpan",
-      "description": "Nilai dari permintaan pribadi yang Anda pilih untuk diingat, disimpan di penyimpanan aman perangkat Anda sampai Anda menghapusnya. Stella menggunakannya tanpa pernah membacanya.",
+      "description": "Nilai dari permintaan pribadi yang Anda pilih untuk diingat, disimpan di penyimpanan aman perangkat Anda sampai Anda menghapusnya.",
       "empty": "Tidak ada nilai pribadi yang tersimpan di komputer ini.",
       "saved": "Disimpan {saved}",
       "delete": "Hapus",

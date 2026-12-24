@@ -4326,7 +4326,7 @@
     },
     "secureValues": {
       "title": "Tallennetut yksityiset arvot",
-      "description": "Yksityisistä pyynnöistä muistettavaksi valitsemasi arvot, tallessa laitteidesi suojatussa tallennustilassa, kunnes poistat ne. Stella käyttää niitä lukematta niitä koskaan.",
+      "description": "Yksityisistä pyynnöistä muistettavaksi valitsemasi arvot, tallessa laitteidesi suojatussa tallennustilassa, kunnes poistat ne.",
       "empty": "Tällä tietokoneella ei ole tallennettuja yksityisiä arvoja.",
       "saved": "Tallennettu {saved}",
       "delete": "Poista",

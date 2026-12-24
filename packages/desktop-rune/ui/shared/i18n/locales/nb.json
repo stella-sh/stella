@@ -4326,7 +4326,7 @@
     },
     "secureValues": {
       "title": "Lagrede private verdier",
-      "description": "Verdier fra private forespørsler som du valgte å huske, lagret i enhetenes sikre lagring til du sletter dem. Stella bruker dem uten noen gang å lese dem.",
+      "description": "Verdier fra private forespørsler som du valgte å huske, lagret i enhetenes sikre lagring til du sletter dem.",
       "empty": "Ingen private verdier er lagret på denne datamaskinen.",
       "saved": "Lagret {saved}",
       "delete": "Slett",
