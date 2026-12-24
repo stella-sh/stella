@@ -107,6 +107,10 @@ const REMOTE_DEBOUNCE_MS = 60;
 const LOCAL_POLL_MS = 60_000;
 const REMOTE_POLL_MS = 5 * 60_000;
 const OWNER_SETTLE_MS = 5_000;
+/** A delete can be stamped slightly before the upload it follows; one that close proves neither order. */
+const DELETE_STAMP_SLACK_MS = 60_000;
+/** How far back the Drive is asked for deletes: it keeps them for 30 days. */
+const DELETE_RECORDS_MS = 29 * 24 * 60 * 60_000;
 const LOCK_RETRY_MS = 30_000;
 const DISK_RESERVE_BYTES = 2 * 1024 * 1024 * 1024;
 // On-demand files. A file the Drive holds stays only online on this computer (a placeholder in the folder) unless
@@ -340,6 +344,8 @@ export const startDriveSync = (deps: {
   let directPutSupported = true;
   let session: { key: string; baseUrl: string; client: BackendClient; unwatch: Array<() => void> } | null = null;
   let pendingOwner: { key: string; since: number } | null = null;
+  /** Files kept here because the Drive couldn't say whether they were deleted there; asked again after a restart. */
+  const keptOnDoubt = new Set<string>();
   let watcher: FSWatcher | null = null;
   const timers = new Set<() => void>();
   const retryAt = new Map<string, { at: number; failures: number }>();
@@ -984,6 +990,19 @@ export const startDriveSync = (deps: {
         changesSupported = false;
       }
       return await listRemote(client);
+    }
+  };
+
+  /** Every path deleted from the Drive since then (with when), or null when the server can't say for that long back. */
+  const deletedSince = async (client: BackendClient, since: number): Promise<Map<string, number> | null> => {
+    if (!changesSupported) return null;
+    const deleted = new Map<string, number>();
+    for (let cursor = since; ; ) {
+      const page = await client.call("drive.changes", { sinceUpdatedAt: cursor, limit: 500 });
+      if (page.resetRequired) return null;
+      for (const del of page.deletions) deleted.set(del.path, Math.max(del.deletedAt, deleted.get(del.path) ?? 0));
+      if (!page.hasMore) return deleted;
+      cursor = page.cursor;
     }
   };
 
@@ -2531,7 +2550,7 @@ export const startDriveSync = (deps: {
         log("placeholder-unknown", { path: rel });
       }
     }
-    const localRemovals: Array<{ rel: string; base: BaseEntry }> = [];
+    let localRemovals: Array<{ rel: string; base: BaseRow }> = [];
     const remoteDeletions: string[] = [];
     // Gone from the Drive and not seen here: the base is the only record that this file was ever synced, so it
     // goes only once the file is genuinely missing. Kept while the scan merely couldn't see it, the next scan
@@ -2611,6 +2630,42 @@ export const startDriveSync = (deps: {
     remoteDeletions.splice(0, remoteDeletions.length, ...remoteDeletions.filter((_, index) => gaps[index] !== null));
     if (held.length !== heldDeletions) log("deletions-held", { count: held.length, sample: held.slice(0, 5) });
     heldDeletions = held.length;
+
+    // Noted as sent from here, yet no listing ever showed it: it may never have reached this Drive (it could go to
+    // another account's when the account changed during an upload). The Drive keeps a record of each delete for a while:
+    // with one, the file goes here too; without one, it is sent again; when that can't be told, it stays here. Erasing
+    // the whole Drive leaves no such record, so sending again also takes a file in the Drive older than this one.
+    const neverListed = localRemovals.filter(({ rel, base }) => base.origin === "here" && !versionOf(base) && !keptOnDoubt.has(`${owner}\0${rel}\0${base.remoteUpdatedAt}`));
+    localRemovals = localRemovals.filter(({ base }) => base.origin !== "here" || versionOf(base) !== null);
+    if (neverListed.length > 0) {
+      const rels = neverListed.map(({ rel }) => rel);
+      // One sent longer ago than that can't be told, and doesn't keep the others from being asked for.
+      const askable = (base: BaseRow) => base.remoteUpdatedAt - DELETE_STAMP_SLACK_MS > now - DELETE_RECORDS_MS;
+      const since = neverListed.reduce((min, { base }) => (askable(base) ? Math.min(min, base.remoteUpdatedAt) : min), Infinity) - DELETE_STAMP_SLACK_MS;
+      try {
+        const deleted = Number.isFinite(since) ? await deletedSince(client, since) : null;
+        // Listed anew, after the deletes were asked for; the pass keeps its own listing and cursor.
+        const cursor = remoteCursor;
+        const listed = deleted ? await listRemote(client).finally(() => (remoteCursor = cursor)) : null;
+        let oldest = Infinity;
+        for (const entry of listed?.values() ?? []) oldest = Math.min(oldest, entry.updatedAt);
+        const kept: string[] = [];
+        for (const { rel, base } of neverListed) {
+          const known = deleted !== null && askable(base);
+          const at = deleted?.get(rel) ?? -Infinity;
+          const entry = local.get(rel);
+          if (known && at >= base.remoteUpdatedAt) localRemovals.push({ rel, base });
+          else if (known && at < base.remoteUpdatedAt - DELETE_STAMP_SLACK_MS && entry && oldest < base.remoteUpdatedAt) uploads.push({ rel, local: entry, base: null, replace: false });
+          else {
+            keptOnDoubt.add(`${owner}\0${rel}\0${base.remoteUpdatedAt}`);
+            kept.push(rel);
+          }
+        }
+        log("never-listed", { files: rels.length, kept: kept.length, sample: rels.slice(0, 5) });
+      } catch (error) {
+        failed(rels, error);
+      }
+    }
 
     downloads.sort((a, b) => a.entry.size - b.entry.size);
     const jobs: Array<() => Promise<void>> = [];
