@@ -218,7 +218,7 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-24",
-    at: "2026-12-24T00:56:40.158Z",
+    at: "2026-12-24T02:46:59.328Z",
     release: 133,
     title: "Stella closes right away on Windows",
     summary: "On Windows, closing Stella or restarting it for an update no longer leaves a frozen window for up to 20 seconds. A chat you kept off the cloud stays on your computer when you sign out and in again.",
