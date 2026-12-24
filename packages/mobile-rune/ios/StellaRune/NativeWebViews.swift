@@ -116,6 +116,8 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
     var featherBg: UIColor?
     var feather: CAGradientLayer?
     var appliedInitialOffset = false
+    /// When iOS ended this page's process lately: a page that keeps dying isn't reloaded forever.
+    var ended: [Date] = []
     /// Rects Rune paints over the page, in the view's points, with their corner radii
     /// (top-left, top-right, bottom-right, bottom-left).
     var cuts: [(CGRect, [CGFloat])] = []
@@ -402,6 +404,19 @@ final class NativeWebViews: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     guard let view = webView as? PageView else { return }
     ViewMedia.shared.reset(page: view.n)
+    // WebKit leaves the view blank for good once its process is gone (memory, a WebKit crash): show the page again.
+    guard let page = pages[view.n] else { return }
+    page.ended = page.ended.filter { $0.timeIntervalSinceNow > -60 } + [Date()]
+    guard page.ended.count <= 3 else { return }
+    if let html = page.html {
+      view.loadHTMLString(html, baseURL: nil)
+    } else if let s = page.url, let url = view.url ?? URL(string: s) {
+      if url.isFileURL {
+        view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+      } else {
+        view.load(URLRequest(url: url))
+      }
+    }
   }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

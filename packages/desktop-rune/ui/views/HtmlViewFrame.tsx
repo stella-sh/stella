@@ -225,6 +225,8 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
     return () => clearTimeout(timer);
   }, [nativeStill, html, revision]);
 
+  /** The document the WebView last finished loading. */
+  const loadedHtml = useRef<string | null>(null);
   const post = useCallback(
     (message: HtmlViewHostMessage) => {
       refreshStill();
@@ -438,8 +440,17 @@ export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme:
         {...(radius ? { radius } : {})}
         label={title ?? translateNow("shell.display.viewKit.view")}
         onLoad={(e: { phase: string }) => {
-          if (e.phase === "started") { audio.reset(); media.reset(); }
+          if (e.phase === "started") { audio.reset(); media.reset(); nonce.current = null; }
           if (e.phase !== "finished") return;
+          const held = known.current;
+          if (loadedHtml.current === html && held) {
+            // The same document again (the phone reloads a page whose process iOS ended): it starts with the
+            // values it was built with, so it's handed what it saved and was sent since.
+            for (const [key, value] of Object.entries(held.storage)) post({ type: "stella:view-storage", key, value });
+            post({ type: "stella:view-data", data: held.data });
+            post({ type: "stella:view-theme", theme: held.theme });
+          }
+          loadedHtml.current = html;
           if (liveGame) post({ type: "stella:view-active", active });
           onLoaded?.();
           onShownRef.current?.();

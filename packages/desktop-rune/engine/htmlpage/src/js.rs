@@ -161,6 +161,7 @@ fn drop_children(d: &mut BaseDocument, id: NodeId) -> Vec<f64> {
     let mut gone = Vec::new();
     subtree(d, id, &mut gone);
     d.mutate().remove_and_drop_all_children(id);
+    crate::canvas::forget(&gone);
     gone
 }
 
