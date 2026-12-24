@@ -546,6 +546,20 @@ export const startDriveSync = (deps: {
     const row = db!.statements.prepare(`SELECT ${BASE_COLUMNS} FROM base WHERE owner = ? AND path = ?`).get(owner, rel) as BaseSqlRow | undefined;
     return row ? rowOf(row) : null;
   };
+  const lists = new Map<string, { from: SqliteConnection; at: string; paths: string[] }>();
+  /** Every command and tool call asks for these lists, and a Drive can hold tens of thousands of files: read again only once the records changed. */
+  const listed = (owner: string, which: "online" | "kept", read: () => string[]): string[] => {
+    const from = db!;
+    const { mine } = from.statements.prepare("SELECT total_changes() AS mine").get() as { mine: number };
+    const { data_version: others } = from.statements.prepare("PRAGMA data_version").get() as { data_version: number };
+    const at = `${mine}:${others}`;
+    const key = `${which}:${owner}`;
+    const known = lists.get(key);
+    if (known?.from === from && known.at === at) return known.paths;
+    const paths = read();
+    lists.set(key, { from, at, paths });
+    return paths;
+  };
   const allBases = (owner: string): Map<string, BaseRow> => {
     const rows = db!.statements.prepare(`SELECT ${BASE_COLUMNS} FROM base WHERE owner = ?`).all(owner) as BaseSqlRow[];
     return new Map(rows.map((row) => [row.path, rowOf(row)]));
@@ -1751,14 +1765,14 @@ export const startDriveSync = (deps: {
     onlineOnlyPaths: () => {
       const owner = currentOwner();
       if (!db || !owner) return [];
-      return (db.statements.prepare("SELECT path FROM base WHERE owner = ? AND online = 1").all(owner) as Array<{ path: string }>).map((row) => row.path);
+      return listed(owner, "online", () =>
+        (db!.statements.prepare("SELECT path FROM base WHERE owner = ? AND online = 1").all(owner) as Array<{ path: string }>).map((row) => row.path));
     },
     keptPaths: () => {
       const owner = currentOwner();
       if (!db || !owner) return [];
-      return (
-        db.statements.prepare("SELECT path FROM base WHERE owner = ? AND online = 0 AND size > ?").all(owner, KEEP_SMALL_BYTES) as Array<{ path: string }>
-      ).map((row) => row.path);
+      return listed(owner, "kept", () =>
+        (db!.statements.prepare("SELECT path FROM base WHERE owner = ? AND online = 0 AND size > ?").all(owner, KEEP_SMALL_BYTES) as Array<{ path: string }>).map((row) => row.path));
     },
     markUsed: (paths) => {
       const owner = currentOwner();
