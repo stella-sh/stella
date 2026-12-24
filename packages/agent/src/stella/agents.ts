@@ -3162,16 +3162,15 @@ export function stellaAgents(host: StellaAgentsHost) {
       if (seen.has(conversationId)) return;
       seen.add(conversationId);
       const state = await reader.snapshot(StellaAgentsDoc, conversationId, context);
-      const calls = Object.values(state?.calls ?? {});
       for (const [threadId, record] of Object.entries(state?.agents ?? {})) {
-        const given = calls.filter((call) => call.threadId === threadId);
+        const given = agentCallReporters(state?.calls, threadId);
         found.push({
           threadId,
           record,
           parentConversationId: conversationId,
           ...(parentThreadId ? { parentThreadId } : {}),
           given: given.length,
-          reports: given.some((call) => call.reporter >= 0),
+          reports: given.some((reporter) => reporter >= 0),
         });
         if ((!record.remote || options.here) && record.conversationId >= 0 && depth < MAX_AGENT_DEPTH) {
           await visit(record.conversationId as ConversationId, threadId, depth + 1);
