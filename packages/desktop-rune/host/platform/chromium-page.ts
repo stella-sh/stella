@@ -33,6 +33,9 @@ type ElectronInput = {
 };
 
 const TITLE_POLL_MS = 4000;
+/** A new window has no address yet when Chrome tells of it. Without one by then, it is closed. */
+const UNNAMED_WINDOW_MS = 30_000;
+const OPENED_URL_MS = 2_000;
 
 export type SchemeServer = { schemes: readonly string[]; fetch(request: Request): Promise<Response | null> };
 
@@ -116,6 +119,8 @@ export class ChromiumPage extends EventEmitter {
   private deviceScaleFactor = 1;
   private viewport = { width: 1280, height: 720 };
   private appliedUserAgent = "";
+  private openedUrl: { url: string; at: number } | null = null;
+  private readonly unnamedWindows = new Map<string, ReturnType<typeof setTimeout>>();
   private titlePoll: ReturnType<typeof setInterval> | null = null;
   private schemes: SchemeServer | null = null;
 
@@ -256,6 +261,13 @@ export class ChromiumPage extends EventEmitter {
       case "Page.frameStoppedLoading":
         if (p.frameId === this.mainFrameId) this.emit("loadStop");
         break;
+      case "Page.windowOpen": {
+        // Usually just before the window itself.
+        const [waiting] = this.unnamedWindows.keys();
+        if (waiting) this.nameWindow(waiting, p.url);
+        else this.openedUrl = { url: p.url, at: Date.now() };
+        break;
+      }
       case "Inspector.targetCrashed":
         this.emit("crashed");
         break;
@@ -302,18 +314,54 @@ export class ChromiumPage extends EventEmitter {
     if (m.sessionId) return;
     if (m.method === "Target.targetInfoChanged" && p.targetInfo?.targetId === this.targetId) {
       this.refreshTitle();
+    } else if (m.method === "Target.targetInfoChanged" && p.targetInfo?.url) {
+      this.nameWindow(p.targetInfo.targetId, p.targetInfo.url);
     } else if (m.method === "Target.targetDestroyed" && p.targetId === this.targetId) {
       this.markClosed();
+    } else if (m.method === "Target.targetDestroyed") {
+      this.forgetWindow(p.targetId);
     } else if (m.method === "Target.detachedFromTarget" && p.sessionId === this.sessionId) {
       this.markClosed();
     } else if (m.method === "Target.targetCreated" && p.targetInfo?.openerId === this.targetId && p.targetInfo.type === "page") {
-      this.emit("popup", p.targetInfo.targetId, p.targetInfo.url ?? "");
+      const { targetId, url } = p.targetInfo as { targetId: string; url: string };
+      const opened = this.openedUrl && Date.now() - this.openedUrl.at < OPENED_URL_MS ? this.openedUrl.url : "";
+      this.openedUrl = null;
+      this.unnamedWindows.set(targetId, setTimeout(() => this.closeWindow(targetId), UNNAMED_WINDOW_MS));
+      if (url || opened) this.nameWindow(targetId, url || opened);
+      // The new window hides this page, which would then take seconds to answer a click.
+      void this.focus();
     }
+  }
+
+  private nameWindow(targetId: string, url: string) {
+    if (this.forgetWindow(targetId)) this.emit("popup", targetId, this.hostUrl(url));
+  }
+
+  private forgetWindow(targetId: string) {
+    clearTimeout(this.unnamedWindows.get(targetId));
+    return this.unnamedWindows.delete(targetId);
+  }
+
+  private closeWindow(targetId: string) {
+    this.forgetWindow(targetId);
+    void this.proc.send("Target.closeTarget", { targetId }).catch(() => {});
+  }
+
+  /** A window that Chrome opened has events behind it that nobody heard. */
+  async catchUp() {
+    const { frameTree } = await this.send<{ frameTree: { frame: { url: string; urlFragment?: string } } }>("Page.getFrameTree");
+    const url = frameTree.frame.url + (frameTree.frame.urlFragment ?? "");
+    if (!url || url === "about:blank" || url === ":") return;
+    this.emit("navigated", this.hostUrl(url), false, 200);
+    if ((await this.evaluate("document.readyState", false)) !== "complete") return;
+    this.emit("domReady");
+    this.emit("loaded");
   }
 
   private markClosed() {
     if (this.closed) return;
     this.closed = true;
+    for (const targetId of [...this.unnamedWindows.keys()]) this.closeWindow(targetId);
     if (this.titlePoll) { clearInterval(this.titlePoll); this.titlePoll = null; }
     this.offSession();
     this.proc.off("event", this.onBrowserEvent);

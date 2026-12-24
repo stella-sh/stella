@@ -10,7 +10,6 @@ import {
 } from "../../host/platform/index.ts";
 import {
   buildInAppBrowserUserAgent,
-  isAuthPopupUrl,
 } from "./in-app-browser-auth-policy.js";
 import type {
   InAppBrowserDebuggerEvent,
@@ -481,7 +480,6 @@ export class InAppBrowserService {
       url?: string;
       ownerId?: string;
       activate?: boolean;
-      openerTabId?: string;
     } = {},
   ): Promise<BrowserViewState> {
     await this.ensureSessionInitialized();
@@ -513,9 +511,6 @@ export class InAppBrowserService {
     });
     if (agentOwned) {
       await this.debuggerProxy.prepareTab(tab).catch(() => {});
-      if (options.openerTabId) {
-        this.debuggerProxy.announceOpenedTab(tab, options.openerTabId);
-      }
     }
     try {
       const url = normalizeWebUrl(options.url);
@@ -527,6 +522,41 @@ export class InAppBrowserService {
     }
     this.syncState();
     return this.snapshot(ownerId);
+  }
+
+  /** A window a page opened. It stays the one Chrome made, so the page and it keep hold of each other and nothing is asked for twice. */
+  private async keepOpenedWindow(opener: ManagedTab, targetId: string) {
+    const agentOwned = opener.ownerId !== MANUAL_OWNER_ID;
+    const offscreen = this.rendersOffscreen(opener.ownerId)
+      ? this.offscreenTabs?.webPreferences()
+      : undefined;
+    const view = new WebContentsView({
+      webPreferences: { ...offscreen, session: opener.view.webContents.session },
+      adoptTarget: targetId,
+    });
+    const contents = view.webContents;
+    const tab = this.addTab({
+      id: (this.options.createId ?? randomUUID)(),
+      view,
+      ownerId: opener.ownerId,
+      offscreen: offscreen !== undefined,
+    });
+    // Its opener can send it on without the page itself asking.
+    contents.on("did-navigate", (_event, url) => {
+      if (!isAllowedNavigationUrl(url) && !url.startsWith("chrome-error:")) contents.close();
+    });
+    try {
+      await contents.chromiumPage();
+    } catch {
+      // Gone again already, as a window is that turned out to be a download.
+      contents.close();
+      return;
+    }
+    if (agentOwned && this.tabs.has(tab.id)) {
+      await this.debuggerProxy.prepareTab(tab).catch(() => {});
+      this.debuggerProxy.announceOpenedTab(tab, opener.id);
+    }
+    this.syncState();
   }
 
   private addTab(options: {
@@ -1048,29 +1078,12 @@ export class InAppBrowserService {
         : isAllowedNavigationUrl(event.url);
       if (!allowed) event.preventDefault();
     });
-    contents.setWindowOpenHandler(({ url }) => {
-      // Real auth / reauth popups (Google "confirm it's you", passkey, OAuth
-      // consent) run as window.open and MUST open as a genuine child window that
-      // keeps its opener, so the challenge can postMessage / redirect back to the
-      // page that spawned it. Scope this to the auth-origin allowlist only.
-      if (isAuthPopupUrl(url)) {
-        return {
-          action: "allow",
-          overrideBrowserWindowOptions: {
-            webPreferences: { session: this.browserSession ?? undefined },
-          },
-        };
-      }
-      if (isAllowedNavigationUrl(url)) {
-        void this.createTab({
-          url,
-          ownerId: tab.ownerId,
-          openerTabId: tab.id,
-        }).catch((error) => {
-          this.setError(errorMessage(error), tab.ownerId);
-        });
-      }
-      return { action: "deny" };
+    contents.setWindowOpenHandler(({ url, targetId }) => {
+      if (!targetId || !isAllowedNavigationUrl(url)) return { action: "deny" };
+      void this.keepOpenedWindow(tab, targetId).catch((error) => {
+        this.setError(errorMessage(error), tab.ownerId);
+      });
+      return { action: "kept" };
     });
     this.debuggerProxy.forwardEvents(tab);
   }
