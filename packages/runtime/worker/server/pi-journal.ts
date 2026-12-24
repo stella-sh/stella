@@ -1,8 +1,5 @@
-import {
-  ATTACHED_FILES_ONLY_PROMPT,
-  withAttachmentPreamble,
-  withAttachmentsOnlyDisplay,
-} from "@stella/contracts/chat-attachments";
+import { ATTACHED_FILES_ONLY_PROMPT, withAttachmentsOnlyDisplay } from "@stella/contracts/chat-attachments";
+import { refusedAttachmentLimit, withinAttachmentLimit } from "@stella/contracts/turn-plane/turn-attachments";
 import { PASTED_TEXT_ONLY_PROMPT } from "@stella/contracts/pasted-text";
 import { putSignedUpload } from "@stella/contracts/request-deadline";
 import { noteServerDate } from "@stella/contracts/server-clock";
@@ -368,36 +365,45 @@ export const cloudJournalFor = (
         uploads.catch(() => relayUploads.delete(clientMsgId));
       }
       const uploaded = await uploads;
-      const attachments = uploaded.slice(0, TURN_ATTACHMENTS_MAX).map((upload) => upload.path);
-      const listed = message.prompt ? uploaded.slice(TURN_ATTACHMENTS_MAX) : uploaded;
-      const prompt = listed.length
-        ? withAttachmentPreamble(message.prompt, listed.map((upload) => upload.path))
-        : message.prompt;
       const relayed = relayContext(message.context);
-      const attachmentsOnly = !prompt && !relayed?.text;
-      const context = attachmentsOnly ? withAttachmentsOnlyDisplay(relayed) : relayed;
-      const body: CloudTurnStartRequest = {
-        protocol: TURN_PLANE_PROTOCOL,
-        clientMsgId,
-        prompt: prompt || (attachmentsOnly ? ATTACHED_FILES_ONLY_PROMPT : PASTED_TEXT_ONLY_PROMPT),
-        ...(attachments.length ? { attachments } : {}),
-        ...(context ? { context } : {}),
-        lane: "chat",
-        source: "desktop",
+      const post = (limit: number) => {
+        const { prompt, attachments } = withinAttachmentLimit({ prompt: message.prompt, attachments: uploaded.map((upload) => upload.path) }, limit);
+        const attachmentsOnly = !prompt && !relayed?.text;
+        const context = attachmentsOnly ? withAttachmentsOnlyDisplay(relayed) : relayed;
+        const body: CloudTurnStartRequest = {
+          protocol: TURN_PLANE_PROTOCOL,
+          clientMsgId,
+          prompt: prompt || (attachmentsOnly ? ATTACHED_FILES_ONLY_PROMPT : PASTED_TEXT_ONLY_PROMPT),
+          ...(attachments.length ? { attachments } : {}),
+          ...(context ? { context } : {}),
+          lane: "chat",
+          source: "desktop",
+        };
+        return fetch(`${auth.baseUrl.replace(/\/+$/, "")}${turnStartPath(conversationId)}`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${auth.authToken}`, "content-type": "application/json" },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+        });
       };
-      const response = await fetch(`${auth.baseUrl.replace(/\/+$/, "")}${turnStartPath(conversationId)}`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${auth.authToken}`, "content-type": "application/json" },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
-      });
-      if (!response.ok) {
+      const answerOf = async (response: Response) => {
         throwIfGone(response, "Where Stella runs did not take this message");
         const detail = await response.text().catch(() => "");
         let said: { message?: unknown; retryable?: unknown } | undefined;
         try {
           said = (JSON.parse(detail) as { error?: { message?: unknown; retryable?: unknown } }).error;
         } catch {}
+        return { detail, said };
+      };
+      let response = await post(TURN_ATTACHMENTS_MAX);
+      let answer = response.ok ? undefined : await answerOf(response);
+      const limit = refusedAttachmentLimit(answer?.said?.message);
+      if (limit !== null && uploaded.length > limit) {
+        response = await post(limit);
+        answer = response.ok ? undefined : await answerOf(response);
+      }
+      if (answer) {
+        const { detail, said } = answer;
         const reason = typeof said?.message === "string" && said.message ? said.message : detail.slice(0, 300);
         throw Object.assign(new Error(`Where Stella runs did not take this message (${response.status}): ${reason}`), {
           status: response.status,

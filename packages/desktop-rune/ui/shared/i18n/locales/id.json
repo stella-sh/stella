@@ -98,6 +98,8 @@
       "composer": {
         "add": "Tambah",
         "dictationError": "Dikte: {error}",
+        "tooManyFiles": "Kamu bisa melampirkan hingga {count} file dalam satu pesan.",
+        "driveFullPictures": "Drive-mu penuh, jadi Stella mungkin tidak bisa membuka semua gambar di sini.",
         "stop": "Berhenti",
         "send": "Kirim",
         "dictate": "Mulai dikte",

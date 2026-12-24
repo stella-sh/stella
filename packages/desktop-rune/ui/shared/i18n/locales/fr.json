@@ -106,6 +106,8 @@
       "composer": {
         "add": "Ajouter",
         "dictationError": "Dictée : {error}",
+        "tooManyFiles": "Tu peux joindre jusqu’à {count} fichiers à un message.",
+        "driveFullPictures": "Ton Drive est plein : Stella ne pourra peut-être pas ouvrir toutes ces images.",
         "stop": "Arrêter",
         "send": "Envoyer",
         "dictate": "Démarrer la dictée",

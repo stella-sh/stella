@@ -9,6 +9,7 @@ import {
 } from "react";
 import { deriveComposerState, hasAttachedComposerChips } from "@/features/chat/composer-context";
 import { canSubmitDraft } from "@/features/chat/chat-column-types";
+import { tooManyFiles, useDraftFiles } from "@/features/chat/draft-files";
 import { newestSequence, placeInConversation } from "@/features/chat/lib/message-order";
 import { useOpeningHistory } from "@/features/cloud/use-opening-history";
 import { useConversationDisplayMessages } from "@/features/chat/hooks/use-conversation-display-messages";
@@ -892,7 +893,10 @@ export function useFullShellChat({
     return () => cancelAnimationFrame(frame);
   }, [activeConversationId, isPlacingInitialScroll, list.ref, releaseFollow, welcomeOnly]);
   const awaitingConversation = !signedOutWebsite && (activeConversationId === null || cloudSelectionUnconfirmed);
+  const filesOver = tooManyFiles(useDraftFiles(chatContext));
   const handleSend = useCallback(async () => {
+    // Everything stays in the composer, which says why.
+    if (filesOver) return;
     if (awaitingConversation) {
       // Stella is still starting: the words stay in the composer and go out once the chat is open.
       pendingAutoSendRef.current = { text: composerMessageStore.getSnapshot(), whileBusy: true };
@@ -962,6 +966,7 @@ export function useFullShellChat({
     awaitingConversation,
     chatContext,
     composerMessageStore,
+    filesOver,
     scrollToBottom,
     selectedText,
     sendMessage,
@@ -972,7 +977,7 @@ export function useFullShellChat({
   const voiceSendsHere = sendMessage === sendWhenSignedIn && sendMessage !== keepDraft;
   const handleSendVoice = useCallback((spoken: SpokenEstimate): VoiceSendTarget | null => {
     const conversationId = activeConversationId;
-    if (!voiceSendsHere || !conversationId || hasUnsentBrowserAttachments()) return null;
+    if (!voiceSendsHere || !conversationId || filesOver || hasUnsentBrowserAttachments()) return null;
     const { target } = voiceSends.begin(
       conversationId,
       { text: composerMessageStore.getSnapshot(), selectedText, chatContext },
@@ -988,6 +993,7 @@ export function useFullShellChat({
     activeConversationId,
     chatContext,
     composerMessageStore,
+    filesOver,
     scrollToBottom,
     selectedText,
     sendPreview,
@@ -1062,8 +1068,8 @@ export function useFullShellChat({
       conversationId: activeConversationId,
       requireConversationId: !signedOutWebsite && !awaitingConversation,
     }).canSubmit;
-  const canSubmitWithText = submitWith(true);
-  const canSubmitWithoutText = submitWith(hasUnsentAttachments);
+  const canSubmitWithText = !filesOver && submitWith(true);
+  const canSubmitWithoutText = !filesOver && submitWith(hasUnsentAttachments);
   const submittable = useMemo(
     () => ({ withText: canSubmitWithText, withoutText: canSubmitWithoutText }),
     [canSubmitWithText, canSubmitWithoutText],

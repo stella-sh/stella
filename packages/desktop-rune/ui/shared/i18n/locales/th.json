@@ -98,6 +98,8 @@
       "composer": {
         "add": "เพิ่ม",
         "dictationError": "การบอกตามคำพูด: {error}",
+        "tooManyFiles": "แนบไฟล์ได้สูงสุด {count} ไฟล์ต่อหนึ่งข้อความ",
+        "driveFullPictures": "Drive ของคุณเต็ม Stella อาจเปิดรูปภาพที่นี่ได้ไม่ครบทุกรูป",
         "stop": "หยุด",
         "send": "ส่ง",
         "dictate": "เริ่มการบอกตามคำพูด",

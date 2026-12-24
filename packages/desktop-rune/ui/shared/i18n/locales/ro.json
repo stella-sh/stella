@@ -106,6 +106,8 @@
       "composer": {
         "add": "Adaugă",
         "dictationError": "Dictare: {error}",
+        "tooManyFiles": "Poți atașa cel mult {count} de fișiere la un mesaj.",
+        "driveFullPictures": "Drive-ul tău este plin, așa că Stella s-ar putea să nu poată deschide toate imaginile.",
         "stop": "Oprește",
         "send": "Trimite",
         "dictate": "Pornește dictarea",

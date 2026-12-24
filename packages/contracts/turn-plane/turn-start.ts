@@ -26,7 +26,8 @@ export type CloudTurnSource =
 export const CLIENT_MSG_ID_PATTERN = /^[A-Za-z0-9._:-]{8,64}$/;
 export const CONVERSATION_ID_PATTERN = /^[A-Za-z0-9._-]{8,128}$/;
 export const TURN_PROMPT_MAX_CHARS = 8_000;
-export const TURN_ATTACHMENTS_MAX = 4;
+/** Files on one message, wherever it is answered. How many pictures the model sees at once is the image budget's. */
+export const TURN_ATTACHMENTS_MAX = 32;
 export const TURN_TITLE_MAX_CHARS = 120;
 export const TURN_CONTEXT_TEXT_MAX_CHARS = 400_000;
 export const TURN_CONTEXT_DISPLAY_MAX_CHARS = 64_000;

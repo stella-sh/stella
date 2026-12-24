@@ -4,6 +4,7 @@ import { serverNow } from "@stella/contracts/server-clock";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import {
   parseCloudTurnContext,
+  TURN_ATTACHMENTS_MAX,
   type CloudTurnContext,
 } from "@stella/contracts/turn-plane/turn-start";
 import { isAccountProviderId } from "@stella/contracts/backend/providers";
@@ -34,6 +35,7 @@ export type CloudConversationOutboxAuthority = {
 export type PendingCloudTurnSubmission = {
   requestedConversationId: string | null;
   prompt: string;
+  /** Drive paths of all its files, pictures or not. */
   imagePaths: readonly string[];
   context?: CloudTurnContext;
   attachments: readonly CloudAttachment[];
@@ -220,16 +222,16 @@ const isSubmission = (value: unknown): value is PendingCloudTurnSubmission => {
     ) &&
     isBoundedString(candidate.prompt, MAX_PROMPT_CHARS, true) &&
     Array.isArray(candidate.imagePaths) &&
-    candidate.imagePaths.length <= 4 &&
+    candidate.imagePaths.length <= TURN_ATTACHMENTS_MAX &&
     candidate.imagePaths.every((path) => isBoundedString(path, 512)) &&
     Array.isArray(candidate.attachments) &&
-    candidate.attachments.length <= 32 &&
+    candidate.attachments.length <= TURN_ATTACHMENTS_MAX &&
     candidate.attachments.every(isAttachment) &&
     (candidate.context === undefined ||
       parseCloudTurnContext(candidate.context) !== null) &&
     (candidate.uploadIds === undefined ||
       (Array.isArray(candidate.uploadIds) &&
-        candidate.uploadIds.length <= 32 &&
+        candidate.uploadIds.length <= TURN_ATTACHMENTS_MAX &&
         candidate.uploadIds.every((id) => isBoundedString(id, 128)))) &&
     isNullableBoundedString(candidate.locale, 64) &&
     (candidate.execution === null || isExecution(candidate.execution)) &&

@@ -110,6 +110,8 @@
       "composer": {
         "add": "Přidat",
         "dictationError": "Diktování: {error}",
+        "tooManyFiles": "K jedné zprávě můžeš připojit nejvýše {count} souborů.",
+        "driveFullPictures": "Tvůj Drive je plný, takže Stella možná nebude moct otevřít všechny obrázky.",
         "stop": "Zastavit",
         "send": "Odeslat",
         "dictate": "Spustit diktování",

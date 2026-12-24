@@ -34,6 +34,7 @@ import { ChatWidthContext } from "../shell/workspace-stage/page-state";
 import { useSidePaneSnap } from "../shell/workspace-stage/side-split";
 import { ScreenshotPreviewOverlay, useScreenshotPreview } from "./ScreenshotPreview";
 import { BrowserAttachmentTray } from "./BrowserAttachmentTray";
+import { ComposerFilesLine } from "./ComposerFilesLine";
 import { panelSurface } from "./surfaces";
 import { attachPathsToContext } from "./attach-paths";
 import { rune } from "./engine";
@@ -724,6 +725,7 @@ function ComposerImpl({
   return (
     <col w="full" shrink={false} align="center" justify="end" {...column} onSize={useBesideW ? undefined : onColumnSize}>
       <ComposerLeadRow replyPeek={replyPeek} maxW={shellMaxW} />
+      <ComposerFilesLine chatContext={chatContext} conversationId={conversationId} />
       <row w="full" maxW={shellMaxW} align="end" gap={10}>
         <Surface slot="composer" as="col"
           id={COMPOSER_GLASS_ID}

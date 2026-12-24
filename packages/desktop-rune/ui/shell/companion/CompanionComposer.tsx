@@ -5,7 +5,9 @@ import { useDictationInput, type useDictation } from "@/features/dictation/hooks
 import { useT } from "@/shared/i18n";
 import { ComposerAddMenu } from "../../chat/ComposerAddMenu";
 import { ComposerAttachmentTilesSection } from "../../chat/ComposerContextSections";
+import { TooManyFilesText } from "../../chat/ComposerFilesLine";
 import { ComposerSubmitButton } from "../../chat/ComposerPrimitives";
+import { tooManyFiles } from "@/features/chat/draft-files";
 import { ComposerShell } from "../../chat/ComposerShell";
 import { DictationCancelButton, DictationRecordingBar } from "../../chat/DictationRecordingBar";
 
@@ -32,7 +34,8 @@ export function CompanionComposer({ message, setMessage, attachments, setAttachm
   const attached = hasAttachments(attachments);
   const hasText = message.trim().length > 0;
   const dictationInFlight = dictation.isRecording || dictation.isTranscribing;
-  const canSubmit = hasText || attached || dictationInFlight;
+  const filesOver = tooManyFiles({ count: (attachments?.files?.length ?? 0) + (attachments?.regionScreenshots?.length ?? 0) });
+  const canSubmit = !filesOver && (hasText || attached || dictationInFlight);
   const value = joinTranscriptOntoBase(message, dictation.partial);
   const onInput = useDictationInput(message, value, setMessage);
   const recording = dictation.isRecordingVisible;
@@ -48,7 +51,7 @@ export function CompanionComposer({ message, setMessage, attachments, setAttachm
       dictation.commitAndSend();
       return;
     }
-    if (!hasText && !attached) return;
+    if (filesOver || (!hasText && !attached)) return;
     onSend();
   };
 
@@ -70,9 +73,10 @@ export function CompanionComposer({ message, setMessage, attachments, setAttachm
         }}
         header={
           attached ? (
-            <row w="full" pt={8} px={8}>
+            <col w="full" pt={8} px={8} gap={6}>
+              {filesOver ? <TooManyFilesText /> : null}
               <ComposerAttachmentTilesSection variant="full" chatContext={attachments} setChatContext={setAttachments} />
-            </row>
+            </col>
           ) : undefined
         }
         toolbar={

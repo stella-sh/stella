@@ -102,6 +102,8 @@
       "composer": {
         "add": "Legg til",
         "dictationError": "Diktering: {error}",
+        "tooManyFiles": "Du kan legge ved opptil {count} filer i én melding.",
+        "driveFullPictures": "Drive-en din er full, så Stella kan kanskje ikke åpne alle bildene her.",
         "stop": "Stopp",
         "send": "Send",
         "dictate": "Start diktering",

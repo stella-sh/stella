@@ -98,6 +98,8 @@
       "composer": {
         "add": "新增",
         "dictationError": "聽寫：{error}",
+        "tooManyFiles": "一則訊息最多可附加 {count} 個檔案。",
+        "driveFullPictures": "你的 Drive 已滿，Stella 可能無法開啟這裡的每張圖片。",
         "stop": "停止",
         "send": "傳送",
         "dictate": "開始聽寫",

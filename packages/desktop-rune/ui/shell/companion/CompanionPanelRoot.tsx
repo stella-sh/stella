@@ -25,6 +25,7 @@ import { useWindowKeys } from "../window-keys";
 import { useAuxWindow } from "../aux-window";
 import { useDictationToggleBridge } from "@/shell/root-chrome/use-dictation-toggle-bridge";
 import { CompanionComposer } from "./CompanionComposer";
+import { tooManyFiles } from "@/features/chat/draft-files";
 import { useCompanionState, useCompanionWindow, useMarkPress, useReadAloudEnabled } from "./use-companion";
 
 const ARC_RADIUS = 58;
@@ -145,6 +146,7 @@ export function CompanionPanelRoot() {
     const pastedTexts = context?.pastedTexts ?? [];
     const attached = files.length + regionScreenshots.length + pastedTexts.length > 0;
     if (!text && !attached) return;
+    if (tooManyFiles({ count: files.length + regionScreenshots.length })) return;
     api?.companion.send({ text, ...(attached ? { attachments: { files, regionScreenshots, pastedTexts } } : {}) });
     setMessage("");
     setAttachments(null);

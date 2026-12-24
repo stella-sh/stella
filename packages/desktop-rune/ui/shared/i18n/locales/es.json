@@ -106,6 +106,8 @@
       "composer": {
         "add": "Añadir",
         "dictationError": "Dictado: {error}",
+        "tooManyFiles": "Puedes adjuntar hasta {count} archivos a un mensaje.",
+        "driveFullPictures": "Tu Drive está lleno, así que puede que Stella no pueda abrir todas las imágenes.",
         "stop": "Parar",
         "send": "Enviar",
         "dictate": "Empezar a dictar",

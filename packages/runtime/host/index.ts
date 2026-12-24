@@ -15,6 +15,8 @@ import { machineLoadChanged, type MachineLoad } from "@stella/contracts/machine-
 import { AGENT_STOP_WIRE_REASON } from "@stella/contracts/agent-status";
 import { readAgentLineage } from "@stella/contracts/agent-depth";
 import { DISPATCH_PAYLOAD_MAX_BYTES } from "@stella/contracts/turn-plane/placement";
+import { refusedAttachmentLimit, withinAttachmentLimit } from "@stella/contracts/turn-plane/turn-attachments";
+import { TURN_ATTACHMENTS_MAX } from "@stella/contracts/turn-plane/turn-start";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -248,6 +250,7 @@ const loadSqliteDatabaseCtorSync = (): new (path: string) => SqliteDatabase => {
 };
 const DESTINATION_HANDOFF_DELAY_MS = 500;
 const PLACED_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
+const PLACED_UPLOADS_AT_ONCE = 4;
 const LOCAL_SCHEDULER_DEFER_MS = 400;
 const LOCAL_SCHEDULER_RETRY_BASE_MS = 1_000;
 const LOCAL_SCHEDULER_RETRY_MAX_MS = 60_000;
@@ -1780,10 +1783,11 @@ export class StellaRuntimeHost {
     payload: PlacedChatPayload,
     idempotencyKey: string,
   ) {
-    const attachments = Array.isArray(payload.attachments)
-      ? payload.attachments.slice(0, 4)
-      : [];
+    const attachments = Array.isArray(payload.attachments) ? payload.attachments : [];
     if (attachments.length === 0) return [];
+    if (attachments.length > TURN_ATTACHMENTS_MAX) {
+      throw new Error(`You can attach up to ${TURN_ATTACHMENTS_MAX} files to one message.`);
+    }
     const drive = this.ensureHostBackendClient();
     if (!drive) {
       throw new Error("Cross-device execution is not ready on this computer.");
@@ -1796,8 +1800,9 @@ export class StellaRuntimeHost {
       .update(idempotencyKey)
       .digest("hex")
       .slice(0, 24);
-    const uploaded: string[] = [];
-    for (let index = 0; index < attachments.length; index += 1) {
+    const uploaded = new Array<string>(attachments.length);
+    let next = 0;
+    const upload = async (index: number) => {
       const attachment = await this.readPlacedAttachment(attachments[index]!);
       const rawExtension = path.extname(attachment.name).toLowerCase();
       const extension = /^\.[a-z0-9]{1,10}$/.test(rawExtension)
@@ -1833,8 +1838,12 @@ export class StellaRuntimeHost {
         },
         "replace",
       );
-      uploaded.push(record.path);
-    }
+      uploaded[index] = record.path;
+    };
+    const worker = async () => {
+      while (next < attachments.length) await upload(next++);
+    };
+    await Promise.all(Array.from({ length: Math.min(PLACED_UPLOADS_AT_ONCE, attachments.length) }, worker));
     return uploaded;
   }
   async startPlacedChat(
@@ -2054,7 +2063,7 @@ export class StellaRuntimeHost {
     const payloadBytes = Buffer.byteLength(canonicalDispatchPayloadJson(dispatchPayload), "utf8");
     if (payloadBytes > DISPATCH_PAYLOAD_MAX_BYTES) {
       throw new PlacedChatTooLargeError(
-        `This message is too large to send to where Stella runs (${Math.ceil(payloadBytes / 1024)} KB; the limit is ${DISPATCH_PAYLOAD_MAX_BYTES / 1024} KB). Attach the long text as a file instead.`,
+        `This message is too large to send (${Math.ceil(payloadBytes / 1024).toLocaleString("en-US")} KB; the limit is ${(DISPATCH_PAYLOAD_MAX_BYTES / 1024).toLocaleString("en-US")} KB). Attach the long text as a file instead.`,
       );
     }
     getFileLogger()?.process("chat.dispatch-prepared", {
@@ -2067,13 +2076,13 @@ export class StellaRuntimeHost {
       preparationMs: Math.round(performance.now() - preparationAt),
       payloadBytes,
     });
-    const dispatch = await bridge.submitDesktopExecution({
+    const submit = (request: DispatchPayload) => bridge.submitDesktopExecution({
       idempotencyKey,
       requestedTargetMode: target.mode,
       ...(target.mode === "device"
         ? { requestedExecutorDeviceId: target.deviceId }
         : {}),
-      payload: dispatchPayload,
+      payload: request,
       kind: "chat",
       subject: "portable",
       conversationId: payload.conversationId,
@@ -2081,6 +2090,11 @@ export class StellaRuntimeHost {
         "chat",
         ...(attachments.length ? ["attachments" as const] : []),
       ],
+    });
+    const dispatch = await submit(dispatchPayload).catch((error: unknown) => {
+      const limit = refusedAttachmentLimit(error);
+      if (limit === null || attachments.length <= limit) throw error;
+      return submit({ ...dispatchPayload, ...withinAttachmentLimit({ prompt, attachments }, limit) });
     });
     if (!dispatch?.dispatchId)
       throw new Error("Execution placement returned an invalid dispatch.");

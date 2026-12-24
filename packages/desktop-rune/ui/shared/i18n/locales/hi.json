@@ -102,6 +102,8 @@
       "composer": {
         "add": "जोड़ें",
         "dictationError": "श्रुतलेखन: {error}",
+        "tooManyFiles": "आप एक मैसेज में {count} तक फ़ाइलें अटैच कर सकते हैं।",
+        "driveFullPictures": "आपका Drive भर गया है, इसलिए हो सकता है कि Stella यहाँ की हर तस्वीर न खोल पाए।",
         "stop": "रोकें",
         "send": "भेजें",
         "dictate": "श्रुतलेखन शुरू करें",

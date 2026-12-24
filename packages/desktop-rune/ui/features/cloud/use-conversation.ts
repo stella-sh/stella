@@ -4,6 +4,7 @@ import { submitFromHere } from "@/features/anonymous-counts/answered-sends";
 import { useChatStorageMode } from "@/features/chat/services/chat-storage-preference";
 
 import type { CloudTurnContext } from "@stella/contracts/turn-plane/turn-start";
+import { refusedAttachmentLimit, withinAttachmentLimit } from "@stella/contracts/turn-plane/turn-attachments";
 import {
   useCallback,
   useEffect,
@@ -301,15 +302,7 @@ const reportRenderedAcceptanceAuthority = (
     .catch(() => {});
 };
 
-const imagePathsOf = (attachments: readonly CloudAttachment[]): string[] =>
-  attachments
-    .filter(
-      (entry) =>
-        entry.contentType?.toLowerCase().startsWith("image/") ||
-        /\.(png|jpe?g|gif|webp)$/i.test(entry.path),
-    )
-    .slice(0, 4)
-    .map((entry) => entry.path);
+const pathsOf = (attachments: readonly CloudAttachment[]): string[] => attachments.map((entry) => entry.path);
 
 const admissionTails = new Map<string, Promise<void>>();
 
@@ -456,10 +449,6 @@ const askWhetherSendsLanded = (
 export const useConversation = (
   conversationId: string | null,
   cloudSelectionUnconfirmed: boolean,
-  decoratePrompt: (
-    prompt: string,
-    attachments: readonly CloudAttachment[],
-  ) => string = (prompt) => prompt,
   onSent: (submittedAttachments: readonly CloudAttachment[]) => void = () => {},
 ): CloudConversationView => {
   const config = useCloudRealtimeConfig();
@@ -624,8 +613,7 @@ export const useConversation = (
           const attachments = [...submission.attachments, ...uploaded];
           submission = {
             ...submission,
-            prompt: decoratePrompt(submission.prompt, attachments),
-            imagePaths: imagePathsOf(attachments),
+            imagePaths: pathsOf(attachments),
             attachments,
           };
         }
@@ -689,20 +677,23 @@ export const useConversation = (
               renderedAcceptanceBarrier,
             );
           }
-          const mutationOutcome = await (async () => {
-            try {
-              return {
-                accepted: true as const,
-                result: await submitDispatch({
-                  httpOrigin: placementOrigin,
-                  request: submitArgs,
-                  getToken: (options) => getAuthToken(options ?? {}),
-                }),
-              };
-            } catch (error) {
-              return { accepted: false as const, error };
-            }
-          })();
+          const submit = async (request: typeof submitArgs) =>
+            ({
+              accepted: true as const,
+              result: await submitDispatch({
+                httpOrigin: placementOrigin,
+                request,
+                getToken: (options) => getAuthToken(options ?? {}),
+              }),
+            });
+          const refused = (error: unknown) => ({ accepted: false as const, error });
+          const mutationOutcome = await submit(submitArgs).catch((error: unknown) => {
+            const limit = refusedAttachmentLimit(error);
+            const attachments = submitArgs.payload.attachments ?? [];
+            if (limit === null || attachments.length <= limit) return refused(error);
+            const within = withinAttachmentLimit({ prompt: submitArgs.payload.prompt, attachments }, limit);
+            return submit({ ...submitArgs, payload: { ...submitArgs.payload, ...within } }).catch(refused);
+          });
           const renderedAcceptanceOutcome =
             import.meta.env.DEV && typeof window !== "undefined"
               ? window.__STELLA_RENDERED_ACCEPTANCE_AFTER_BROWSER_DISPATCH__
@@ -854,7 +845,7 @@ export const useConversation = (
         pendingPrompts.releaseDispatch(sendAuthority, clientMsgId);
       }
     },
-    [config.httpOrigin, decoratePrompt, onSent],
+    [config.httpOrigin, onSent],
   );
 
   useEffect(() => {
@@ -960,8 +951,8 @@ export const useConversation = (
         conversationId ?? (webShell ? null : newCloudConversationId());
       const submission: PendingCloudTurnSubmission = {
         requestedConversationId,
-        prompt: uploadIds.length ? text : decoratePrompt(text, attachments),
-        imagePaths: imagePathsOf(attachments),
+        prompt: text,
+        imagePaths: pathsOf(attachments),
         attachments,
         ...(uploadIds.length ? { uploadIds } : {}),
         ...(context ? { context } : {}),
@@ -989,7 +980,6 @@ export const useConversation = (
       cloudSelection,
       cloudSelectionUnconfirmed,
       conversationId,
-      decoratePrompt,
       dispatch,
       locale,
       remote,

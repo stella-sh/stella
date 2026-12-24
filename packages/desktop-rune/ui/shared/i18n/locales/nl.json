@@ -102,6 +102,8 @@
       "composer": {
         "add": "Toevoegen",
         "dictationError": "Dictee: {error}",
+        "tooManyFiles": "Je kunt maximaal {count} bestanden aan één bericht toevoegen.",
+        "driveFullPictures": "Je Drive is vol, dus Stella kan misschien niet elke afbeelding hier openen.",
         "stop": "Stoppen",
         "send": "Versturen",
         "dictate": "Dictee starten",

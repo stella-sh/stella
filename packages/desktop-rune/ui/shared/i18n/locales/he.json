@@ -106,6 +106,8 @@
       "composer": {
         "add": "הוסף",
         "dictationError": "הכתבה: {error}",
+        "tooManyFiles": "אפשר לצרף עד {count} קבצים להודעה אחת.",
+        "driveFullPictures": "ה-Drive שלך מלא, ולכן ייתכן ש-Stella לא תוכל לפתוח את כל התמונות כאן.",
         "stop": "עצור",
         "send": "שליחה",
         "dictate": "התחל הכתבה",
