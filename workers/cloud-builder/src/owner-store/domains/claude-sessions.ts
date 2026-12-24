@@ -226,6 +226,7 @@ const tagShapeOf = () => ({
   journalSeq: optional(number({ int: true, min: -1 })),
   leaseEpoch: optional(number({ int: true, min: 0 })),
   erasedEpoch: optional(number({ int: true, min: 0 })),
+  supersededBy: optional(string({ min: 1, max: 128 })),
 });
 const tagShape = tagShapeOf();
 
@@ -367,10 +368,13 @@ const assertTag = (tag: ClaudeSessionSyncTag): void => {
   if (!isClaudeSessionId(tag.sessionId)) {
     throw new RpcError("BAD_REQUEST", "sessionId must be well-formed.");
   }
+  if (tag.supersededBy !== undefined && (!isClaudeSessionId(tag.supersededBy) || tag.supersededBy === tag.sessionId)) {
+    throw new RpcError("BAD_REQUEST", "supersededBy must name another session.");
+  }
 };
 
 const assertLease = (db: OwnerDb, tag: ClaudeSessionSyncTag): void => {
-  if (tag.leaseEpoch === undefined) return;
+  if (tag.leaseEpoch === undefined || tag.supersededBy !== undefined) return;
   const row = db.one<{ epoch: number | null }>(
     "SELECT MAX(lease_epoch) AS epoch FROM claude_sessions WHERE thread_id = ?",
     tag.threadId,
@@ -382,8 +386,21 @@ const assertLease = (db: OwnerDb, tag: ClaudeSessionSyncTag): void => {
   }
 };
 
+const supersede = (ctx: OwnerContext, threadId: string, sessionId: string, by: string): void => {
+  ctx.db.run(
+    `INSERT INTO claude_session_supersessions (thread_id, session_id, superseded_by, created_at)
+     VALUES (?, ?, ?, ?) ON CONFLICT (thread_id, session_id) DO NOTHING`,
+    threadId,
+    sessionId,
+    by,
+    ctx.now,
+  );
+};
+
 const upsertSession = (ctx: OwnerContext, tag: ClaudeSessionSyncTag): void => {
   const { db, now } = ctx;
+  // In the same transaction as its first row, so a kept second version is never the thread's newest session.
+  if (tag.supersededBy !== undefined) supersede(ctx, tag.threadId, tag.sessionId, tag.supersededBy);
   const current = db.one<SessionRow>(
     `SELECT thread_id, session_id, conversation_id, device_id, cli_version, engine,
             origin_cwd, journal_cursor, journal_seq, lease_epoch, updated_at
@@ -633,7 +650,7 @@ export const sessionErased = () =>
 
 const commitStagedChunk = (ctx: OwnerContext, args: StagedClaudeSessionChunk): CommitResult => {
   assertAppendShape(args);
-  if (!ctx.historyPrefix) assertHistoryWrite(ctx, args.threadId, args.conversationId, args.deviceId);
+  if (!ctx.historyPrefix) assertHistoryWrite(ctx, args.threadId, args.conversationId, args.deviceId, args.supersededBy !== undefined);
   if (!ctx.historyPrefix && ctx.db.one('SELECT 1 FROM history_deletions WHERE thread_id = ?', args.threadId)) {
     throw sessionErased();
   }
@@ -768,7 +785,7 @@ const tagSession = (
   args: ClaudeSessionSyncTag,
 ): null => {
   assertTag(args);
-  if (!ctx.historyPrefix) assertHistoryWrite(ctx, args.threadId, args.conversationId, args.deviceId);
+  if (!ctx.historyPrefix) assertHistoryWrite(ctx, args.threadId, args.conversationId, args.deviceId, args.supersededBy !== undefined);
   assertLease(ctx.db, args);
   upsertSession(ctx, args);
   return null;
@@ -789,14 +806,7 @@ const supersedeSessions = (
   if ((superseded?.count ?? 0) > 0) return null;
   for (const older of new Set(args.supersedes)) {
     if (older === args.sessionId || !isClaudeSessionId(older)) continue;
-    ctx.db.run(
-      `INSERT INTO claude_session_supersessions (thread_id, session_id, superseded_by, created_at)
-       VALUES (?, ?, ?, ?) ON CONFLICT (thread_id, session_id) DO NOTHING`,
-      args.threadId,
-      older,
-      args.sessionId,
-      ctx.now,
-    );
+    supersede(ctx, args.threadId, older, args.sessionId);
   }
   return null;
 };
@@ -814,13 +824,13 @@ export const sessionIds = (ctx: OwnerContext, args: { threadId: string }): strin
 
 export const latestSession = async (
   ctx: OwnerContext,
-  args: { threadId: string; includeChunkUrls?: boolean },
+  args: { threadId: string; sessionId?: string; includeChunkUrls?: boolean },
 ): Promise<ClaudeSessionManifest | null> => {
   const session = ctx.db.one<SessionRow>(
     `SELECT thread_id, session_id, conversation_id, device_id, cli_version, engine,
             origin_cwd, journal_cursor, journal_seq, lease_epoch, updated_at
        FROM claude_sessions
-      WHERE thread_id = ?
+      WHERE thread_id = ?${args.sessionId === undefined ? "" : " AND session_id = ?"}
         AND EXISTS (
           SELECT 1 FROM claude_session_files f
            WHERE f.thread_id = claude_sessions.thread_id
@@ -832,7 +842,7 @@ export const latestSession = async (
              AND s.session_id = claude_sessions.session_id
         ) DESC, updated_at DESC, session_id DESC
       LIMIT 1`,
-    args.threadId,
+    ...(args.sessionId === undefined ? [args.threadId] : [args.threadId, args.sessionId]),
   );
   if (!session) return null;
   const files = ctx.db.all<FileRow>(
@@ -1009,7 +1019,7 @@ export const claudeSessionsDomain = {
     },
     "claudeSessions.latest": {
       scope: "owner",
-      parse: object({ threadId: threadIdArg, includeChunkUrls: optional(boolean()) }),
+      parse: object({ threadId: threadIdArg, sessionId: optional(sessionIdArg), includeChunkUrls: optional(boolean()) }),
       handler: latestSession,
     },
     "claudeSessions.readChunk": {

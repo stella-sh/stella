@@ -65,8 +65,8 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
     }
     if (!readOwnerState(db).writable) throw accountResettingError();
     if (typeof conversationId === "string") {
-      const device = (args as { deviceId?: unknown }).deviceId;
-      assertHistoryWrite(ctx, threadId, conversationId, typeof device === "string" ? device : undefined);
+      const { deviceId: device, supersededBy } = args as { deviceId?: unknown; supersededBy?: unknown };
+      assertHistoryWrite(ctx, threadId, conversationId, typeof device === "string" ? device : undefined, syncing && supersededBy !== undefined);
     }
   }
   if (name === "agentLogs.append" && (typeof holder !== "string" || !holder.startsWith("device:"))) {

@@ -66,6 +66,8 @@ export const assertHistoryWrite = (
   thread: string,
   conversation: string,
   device?: string,
+  /** A second version of a session kept beside the first: nothing continues it, so another computer holding the thread doesn't matter. */
+  superseded = false,
 ): void => {
   const home = historyHome(ctx.db, thread);
   if (home.disputed || (home.conversation && home.conversation !== conversation) ||
@@ -74,7 +76,7 @@ export const assertHistoryWrite = (
       (!home.conversation && ctx.db.one("SELECT 1 FROM claude_sessions WHERE thread_id=? AND conversation_id<>? LIMIT 1", thread, conversation))) {
     return historyDisagreement(ctx, "This history belongs to another conversation.");
   }
-  if (device && home.holder && home.holder !== agentLogDeviceHolder(device)) {
+  if (device && !superseded && home.holder && home.holder !== agentLogDeviceHolder(device)) {
     historyDisagreement(ctx, "Another host owns this session.");
   }
 };
