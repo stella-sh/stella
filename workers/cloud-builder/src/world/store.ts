@@ -103,6 +103,7 @@ type TarEntryRow = EntryRow & {
   blob_r2_key: string | null;
   pack_offset: number | null;
 };
+type TarPackLookupRow = { path: string; kind: EntryRow["kind"]; mode: number; mtime: number; key: string | null };
 type ForkRow = {
   fork_id: string;
   kind: string;
@@ -361,6 +362,13 @@ const TAR_BLOB_PREFETCH_MAX_BYTES = 2 * 1024 * 1024;
 const EXPORT_GROUPS_AHEAD = 4;
 /** Past this many exports at once each looks up fewer files at a time: the rows of a page take memory too. */
 const EXPORTS_WITH_FULL_PAGES = 16;
+/** Paths looked through at a time for the packs an export needs. */
+const PACK_LOOKUP_ROWS = 4_096;
+/** With fewer packed files than this, path order takes few reads as it is. */
+const PACK_ORDER_MIN_FILES = 256;
+/** Packs an export takes together: enough of them that it can keep all connections to storage busy. */
+const PACKS_AT_ONCE_BYTES = 8 * 1024 * 1024;
+const PACKS_AT_ONCE = 16;
 const EXPORT_SIGN_OF_LIFE_MS = 10_000;
 const EXPORT_SIGN_OF_LIFE_BYTES = 32 * 1024;
 /**
@@ -534,6 +542,8 @@ export class WorldSqlStore implements WorldToolFileApi {
   private exportsOpened = 0;
   /** Told, at most once a minute, that exports had to wait for memory. */
   onExportsWaited: (report: ExportWaitReport) => void = () => undefined;
+  /** The pack an export last began to read from storage: one that starts now joins there. */
+  private exportsAtPack = "";
   private readonly exportMemory = new ExportMemory(
     () => this.now(),
     () => this.tarPages.size,
@@ -2739,6 +2749,40 @@ export class WorldSqlStore implements WorldToolFileApi {
       .toArray();
   }
 
+  /** The folders of these paths, and the packs that hold their files, for one step along them. */
+  private tarPackLookup(manifestId: string, cursor: string, before: string | null, includeCursor: boolean): TarPackLookupRow[] {
+    return this.sql.exec<TarPackLookupRow>(
+      `SELECT ${DIRENT_PATH_EXPR} AS path, n.kind, n.mode, n.mtime, CASE WHEN b.pack_offset IS NULL THEN NULL ELSE b.r2_key END AS key
+         FROM world_dirents d
+         JOIN world_nodes n ON n.node_id = d.node_id
+         LEFT JOIN world_blobs b ON b.sha256 = n.blob_sha256
+        WHERE d.manifest_id = ? AND (${DIRENT_PATH_EXPR}) ${includeCursor ? ">=" : ">"} ?${before === null ? "" : ` AND (${DIRENT_PATH_EXPR}) < ?`}
+        ORDER BY ${DIRENT_PATH_EXPR}
+        LIMIT ?`,
+      manifestId, cursor, ...(before === null ? [] : [before]), PACK_LOOKUP_ROWS,
+    ).toArray();
+  }
+
+  /**
+   * The files of these paths that lie in one pack, in the order they lie there. The plus signs keep SQLite from the
+   * index on paths: it would go through all of them for every file, instead of straight from the file to its path.
+   */
+  private tarPackRows(manifestId: string, key: string, ranges: readonly { from: string; to: string | null }[]): TarEntryRow[] {
+    return this.sql.exec<TarEntryRow>(
+      `SELECT ${DIRENT_PATH_EXPR} AS path,
+              n.node_id, n.kind, n.mode, n.mtime, n.size, n.blob_sha256, n.target,
+              b.storage AS blob_storage, b.r2_key AS blob_r2_key, b.pack_offset
+         FROM json_each((SELECT members FROM world_packs WHERE key = ?)) m
+         CROSS JOIN world_blobs b ON b.sha256 = m.value
+         CROSS JOIN world_nodes n ON n.blob_sha256 = b.sha256
+         CROSS JOIN world_dirents d ON d.node_id = n.node_id
+        WHERE b.r2_key = ? AND b.pack_offset IS NOT NULL AND n.kind = 'file' AND +d.manifest_id = ?
+          AND (${ranges.map(({ to }) => `(+(${DIRENT_PATH_EXPR}) >= ?${to === null ? "" : ` AND +(${DIRENT_PATH_EXPR}) < ?`})`).join(" OR ")})
+        ORDER BY b.pack_offset, path`,
+      key, key, manifestId, ...ranges.flatMap(({ from, to }) => to === null ? [from] : [from, to]),
+    ).toArray();
+  }
+
   private readCleanParent(forkId: string): string | null {
     if (this.cleanParentCache.has(forkId)) {
       return this.cleanParentCache.get(forkId) ?? null;
@@ -4033,10 +4077,30 @@ export class WorldSqlStore implements WorldToolFileApi {
         return merged;
       };
 
+      const pushEntry = (entry: WorldEntry): void => {
+        const pax = paxPayload(entry);
+        if (pax) {
+          pushPart(
+            tarHeader(entry, {
+              archivePath: "PaxHeaders/stella",
+              linkTarget: "",
+              size: pax.byteLength,
+              typeFlag: 0x78,
+            }),
+          );
+          pushPart(pax);
+          const paxPadding = (512 - (pax.byteLength % 512)) % 512;
+          if (paxPadding) pushPart(zeroPad.subarray(0, paxPadding));
+        }
+        pushPart(tarHeader(entry));
+      };
+
       // What a page is sent in: files loaded together, or one file that is streamed in pieces.
       type Group = ExportNeed & { rows: TarEntryRow[]; packed: PackedRequest[]; sqlite: string[]; streamed: boolean; share?: ExportShare; loading?: Promise<void> };
       const memory = store.exportMemory;
       let clock: Promise<null> | null = null;
+      // Whole pieces are read then, gaps included: the files in them are nearly all wanted, and one read costs the same.
+      let inPackOrder = false;
       const gone = (): boolean => leftBehind || !store.tarPages.has(lease);
 
       const isDeferred = (row: TarEntryRow): boolean =>
@@ -4064,7 +4128,7 @@ export class WorldSqlStore implements WorldToolFileApi {
           }
         }
         return {
-          rows, packed: packedRequests(packed.values(), undefined, EXPORT_PIECE_BYTES), sqlite: [...sqlite.keys()], streamed,
+          rows, packed: packedRequests(packed.values(), inPackOrder ? EXPORT_PIECE_BYTES : undefined, EXPORT_PIECE_BYTES), sqlite: [...sqlite.keys()], streamed,
           own: [...sqlite.values()].reduce((sum, size) => sum + size, 0),
         };
       };
@@ -4094,6 +4158,10 @@ export class WorldSqlStore implements WorldToolFileApi {
         let sqlite = 0;
         let sqliteBytes = 0;
         let end = at;
+        // In pack order what counts is how much of the packs is read, not the files alone.
+        let pack: string | null = null;
+        let packStart = 0;
+        let packsBefore = 0;
         for (; end < rows.length; end += 1) {
           const row = rows[end]!;
           if (isStreamed(row)) {
@@ -4102,10 +4170,16 @@ export class WorldSqlStore implements WorldToolFileApi {
           }
           if (!hasContent(row) || seen.has(row.blob_sha256!)) continue;
           const inDatabase = row.pack_offset === null;
-          if (seen.size > 0 && bytes + row.size > limit) break;
+          if (inPackOrder && row.blob_r2_key !== pack) {
+            packsBefore = bytes;
+            pack = row.blob_r2_key;
+            packStart = row.pack_offset!;
+          }
+          const upTo = inPackOrder ? packsBefore + row.pack_offset! + row.size - packStart : bytes + row.size;
+          if (seen.size > 0 && upTo > limit) break;
           if (inDatabase && sqlite > 0 && (sqlite >= TAR_BLOB_PREFETCH_MAX_COUNT || sqliteBytes + row.size > TAR_BLOB_PREFETCH_MAX_BYTES)) break;
           seen.add(row.blob_sha256!);
-          bytes += row.size;
+          bytes = upTo;
           if (inDatabase) {
             sqlite += 1;
             sqliteBytes += row.size;
@@ -4148,21 +4222,7 @@ export class WorldSqlStore implements WorldToolFileApi {
             deferred.push({ path: entry.path, sha256: row.blob_sha256!, size: entry.size, mode: entry.mode, mtime: entry.mtime });
             continue;
           }
-          const pax = paxPayload(entry);
-          if (pax) {
-            pushPart(
-              tarHeader(entry, {
-                archivePath: "PaxHeaders/stella",
-                linkTarget: "",
-                size: pax.byteLength,
-                typeFlag: 0x78,
-              }),
-            );
-            pushPart(pax);
-            const paxPadding = (512 - (pax.byteLength % 512)) % 512;
-            if (paxPadding) pushPart(zeroPad.subarray(0, paxPadding));
-          }
-          pushPart(tarHeader(entry));
+          pushEntry(entry);
           if (hasContent(row)) {
             if (isStreamed(row) && row.blob_storage === "r2") {
               const pre = flushParts();
@@ -4276,7 +4336,83 @@ export class WorldSqlStore implements WorldToolFileApi {
           for (const group of ahead) drop(group);
         }
       };
-      for (const range of view ? store.viewTarRanges(view) : [{ from: "", to: null }]) {
+      const ranges = view ? store.viewTarRanges(view) : [{ from: "", to: null }];
+      const inView = (rows: TarEntryRow[]): TarEntryRow[] =>
+        view ? rows.flatMap((row) => {
+          const path = localViewPath(view, row.path);
+          return path === null ? [] : [{ ...row, path }];
+        }) : rows;
+
+      /**
+       * First the packed files, pack by pack in the order they lie there: neighbours in a folder are often saved into
+       * different packs, and in path order nearly every one took a read of its own. Every pack is read once, in large
+       * pieces, and an export that starts later joins the others where they are, so that all of them share the reads.
+       * What this leaves out (a pack rewritten meanwhile has a new name, which is never used twice) comes in path order.
+       *
+       * Their folders go ahead of them: the clients that merge an export put its entries in place one after the other.
+       * They come once more in path order, which sets the times that writing into them moved. A folder its owner can't
+       * write to would refuse files that come later, so everything in one waits for path order, where it follows it.
+       */
+      const sentPacks = new Set<string>();
+      const closedFolders: string[] = [];
+      const inClosedFolder = (path: string): boolean => closedFolders.some((folder) => path.startsWith(folder));
+      const sent = (row: TarEntryRow): boolean =>
+        row.pack_offset !== null && sentPacks.has(row.blob_r2_key!) && !inClosedFolder(row.path);
+      if (!snapshot) {
+        const packs = new Set<string>();
+        let packedFiles = 0;
+        for (const range of ranges) {
+          for (let cursor = range.from, first = true; ; first = false) {
+            const step = yield* meanwhile(readPage(async () => store.tarPackLookup(exportedManifestId, cursor, range.to, first)));
+            for (const { path, kind, mode, mtime, key } of step) {
+              if (key !== null) {
+                packs.add(key);
+                packedFiles += 1;
+              }
+              const local = view ? localViewPath(view, path) : path;
+              if (kind !== "dir" || local === null || isWorldDrivePath(local) || inClosedFolder(path)) continue;
+              if ((mode & 0o700) !== 0o700) {
+                closedFolders.push(`${path}/`);
+                continue;
+              }
+              pushEntry({ path: local, kind, mode, mtime, size: 0 });
+              if (pendingBytes >= TAR_OUTPUT_COALESCE_BYTES) yield flushParts()!;
+            }
+            if (step.length < PACK_LOOKUP_ROWS) break;
+            cursor = step.at(-1)!.path;
+          }
+        }
+        if (packedFiles >= PACK_ORDER_MIN_FILES) {
+          const left = [...packs].sort();
+          inPackOrder = true;
+          while (left.length > 0) {
+            const rows = yield* meanwhile(readPage(async () => {
+              lease.sqlite.clear();
+              lease.objects.clear();
+              const loaded = memory.packs();
+              const page: TarEntryRow[] = [];
+              for (let bytes = 0; left.length > 0 && bytes < PACKS_AT_ONCE_BYTES && lease.objects.size < PACKS_AT_ONCE; ) {
+                let at = left.findIndex((key) => loaded.has(key));
+                if (at < 0) {
+                  at = Math.max(0, left.findIndex((key) => key > store.exportsAtPack));
+                  store.exportsAtPack = left[at]!;
+                }
+                const [key] = left.splice(at, 1);
+                lease.objects.add(key!);
+                const wanted = store.tarPackRows(exportedManifestId, key!, ranges).filter((row) => !inClosedFolder(row.path));
+                if (wanted.length > 0) bytes += wanted.at(-1)!.pack_offset! + wanted.at(-1)!.size - wanted[0]!.pack_offset!;
+                for (const row of wanted) page.push(row);
+              }
+              return page;
+            }));
+            const seen = inView(rows);
+            if (seen.length > 0) yield* emitPage(seen);
+            for (const key of lease.objects) sentPacks.add(key);
+          }
+          inPackOrder = false;
+        }
+      }
+      for (const range of ranges) {
         let cursor = range.from;
         let includeCursor = true;
         for (;;) {
@@ -4301,14 +4437,7 @@ export class WorldSqlStore implements WorldToolFileApi {
           if (rows.length === pageRows) rows.length = wholePieces(rows, 0, rows.length);
           cursor = rows.at(-1)!.path;
           includeCursor = false;
-          if (!view) {
-            yield* emitPage(rows);
-            continue;
-          }
-          const seen = rows.flatMap((row) => {
-            const path = localViewPath(view, row.path);
-            return path === null ? [] : [{ ...row, path }];
-          });
+          const seen = inView(sentPacks.size === 0 ? rows : rows.filter((row) => !sent(row)));
           if (seen.length > 0) yield* emitPage(seen);
         }
       }

@@ -43,7 +43,7 @@ export type ExportWaitReport = {
   givenBack: number;
 };
 
-type Piece = { id: string; bytes: number; data: Promise<Uint8Array>; loading: boolean; holders: number };
+type Piece = { id: string; key: string; bytes: number; data: Promise<Uint8Array>; loading: boolean; holders: number };
 
 const pieceId = ({ key, offset, length }: PackedRequest): string => `${key}:${offset}:${length}`;
 
@@ -154,6 +154,13 @@ export class ExportMemory {
     }
   }
 
+  /** The packs of which a piece is in memory or on its way. */
+  packs(): Set<string> {
+    const keys = new Set<string>();
+    for (const { key } of this.pieces.values()) keys.add(key);
+    return keys;
+  }
+
   /** Pieces stay for the exports that come behind, and go with the last of them. */
   exportEnded(): void {
     if (this.exports() === 0) this.makeRoom(Infinity);
@@ -222,7 +229,7 @@ export class ExportMemory {
   }
 
   private load(id: string, request: PackedRequest): Piece {
-    const piece: Piece = { id, bytes: request.length, data: this.readInTurn(request), loading: true, holders: 1 };
+    const piece: Piece = { id, key: request.key, bytes: request.length, data: this.readInTurn(request), loading: true, holders: 1 };
     this.pieces.set(id, piece);
     this.held += piece.bytes;
     piece.data.then(
