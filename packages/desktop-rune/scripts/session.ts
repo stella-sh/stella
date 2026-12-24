@@ -52,8 +52,9 @@
 // `build` is your cargo build of packages/desktop-rune/engine (needed when the change touches engine/).
 // BIN=<path> still names a binary directly.
 // --keep-data restarts a run stopped with `stop --keep-data` on its own data, user-data and home. A plain `stop`
-// deletes the run folder; `start` also deletes other runs whose processes are gone and that sat untouched for 2 hours
-// (24 hours after `stop --keep-data`), so runs an agent never stopped can't pile up.
+// deletes the run folder; `start` also deletes other runs a Stella task started (marked so in their folder) whose
+// processes are gone and that sat untouched for 2 hours (24 hours after `stop --keep-data`), so runs an agent never
+// stopped can't pile up. Any other old folder stays and is listed as `leftRuns`: it may be someone's own copy.
 // --claude-login fixture uses a synthetic login and ANTHROPIC_BASE_URL (a loopback proof server), never a borrowed token;
 // --claude-plan gives that login a plan and seat tier as Claude Code records them (pro, max, team:team_standard, ...).
 // --claude-login host lends the run this computer's Claude Code login (access token only, in the run's own
@@ -133,7 +134,7 @@ import { TASK_ENDED_MARK, TASK_PROCESS_LEDGER_ENV, TASK_PROCESS_OWNER_ENV, taskP
 import { carrying, descendants, holdingFilesUnder, installedStellaPaths, mentions, type Proc, processTable, protectedFrom, same } from "./process-table";
 import { maxAutomationSocketPathBytes } from "@stella/node-shared/computer-use/automation-socket-paths";
 import { createSecureCliBridgeEndpoint, resolveRuntimePaths, runtimeIpcPathUsesFilesystem } from "@stella/node-shared/worker/runtime-paths";
-import { defaultRunName, forceRemove, markRunDir, runDirFor, runsRoot, sweepDeadRuns } from "./run-dirs";
+import { defaultRunName, forceRemove, markedTest, markRunDir, runDirFor, runsRoot, sweepDeadRuns } from "./run-dirs";
 import { noteSinkSurvivors, openRunSink, releaseRunSink } from "./run-sink";
 import { callerSids, endJob, grant as winGrant, type LaunchSpec, type ProbeResult, readTestAccount, revoke as winRevoke, TEST_ACCOUNT_RECORD, type TestAccount } from "./win-jail";
 
@@ -1168,9 +1169,11 @@ async function startRun() {
   const previous: Run | null = existsSync(POINTER) ? readRun() : existsSync(lastRun) ? JSON.parse(readFileSync(lastRun, "utf8")) : null;
   const keepData = has("--keep-data") && existsSync(path.join(RUN_DIR, "data"));
   if (keepData && (accountMode === "lent" || standInMode) && previous?.account?.mode !== "lent" && previous?.account?.mode !== "stand-in") fail(`--keep-data: run ${runName}'s data isn't a copy's that was never signed in (it may hold a signed-in session); start it without --keep-data, or use another --name.`);
+  const byTest = !!startingTask() && process.env.STELLA_VERIFY_OWNER_PID?.trim() !== "none";
+  if (byTest && !keepData && existsSync(path.join(RUN_DIR, "data")) && !markedTest(RUN_DIR)) fail(`${RUN_DIR} isn't marked as a test's copy, so a test start doesn't replace it: it may be someone's own. Use another --name.`);
   if (!keepData) removeRunDir();
-  try { markRunDir(RUN_DIR); } catch (error) { fail((error as Error).message); }
-  const sweptRuns = sweepDeadRuns(RUN_DIR);
+  try { markRunDir(RUN_DIR, { test: byTest, existing: keepData }); } catch (error) { fail((error as Error).message); }
+  const { swept: sweptRuns, left: leftRuns } = sweepDeadRuns(RUN_DIR);
   const runMark = `${RUN_DIR}#${randomUUID()}`;
   const dataDir = path.join(RUN_DIR, "data");
   const userDataDir = path.join(RUN_DIR, "user-data");
@@ -1603,7 +1606,7 @@ async function startRun() {
     ...(WIN && jailPrefix.length ? [`The copy runs as ${jail.account!.user} on a desktop of its own: it can't open your files, registry, processes or windows.`] : []),
     ...(!MAC && !WIN && has("--real-desktop") ? ["--real-desktop gives the copy your session bus and runtime folder (systemd, keyring, portals): programs it asks them to start run outside the home jail."] : []),
   ];
-  console.log(JSON.stringify({ ...run, ready, log: path.join(RUN_DIR, "host.log"), ...(sweptRuns.length ? { sweptRuns } : {}), ...(warnings.length ? { warnings } : {}) }, null, 1));
+  console.log(JSON.stringify({ ...run, ready, log: path.join(RUN_DIR, "host.log"), ...(sweptRuns.length ? { sweptRuns } : {}), ...(leftRuns.length ? { leftRuns } : {}), ...(warnings.length ? { warnings } : {}) }, null, 1));
   if (!ready) {
     console.error(`session: run ${runName} is not ready${spawnError ? ` (${spawnError})` : ""}. Last log lines:\n${logTail()}`);
     process.exitCode = 1;

@@ -7,7 +7,7 @@
  *   bun scripts/live-control-copy.ts shortcuts  Windows: put "Stella Live" and "Close Stella Live" on the desktop
  */
 import { spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -17,7 +17,10 @@ const FOLDER = path.join(homedir(), ".stella-live");
 const LOG = path.join(FOLDER, "log.txt");
 mkdirSync(FOLDER, { recursive: true });
 
-const env: Record<string, string | undefined> = { ...process.env, STELLA_RUNE_RUN: RUN, STELLA_VERIFY_OWNER_PID: "none" };
+/** Where the copy lives: outside the folder test copies share, which their starts clean up. On a Mac, stella-live.sh makes it. */
+const HOME_OF_COPY = process.platform === "win32" ? path.join(process.env.ProgramData || "C:\\ProgramData", "stella-live") : process.platform === "darwin" && existsSync("/Users/Shared/live") ? "/Users/Shared/live" : undefined;
+
+const env: Record<string, string | undefined> = { ...process.env, STELLA_RUNE_RUN: RUN, STELLA_VERIFY_OWNER_PID: "none", STELLA_RUNE_RUNS_DIR: process.env.STELLA_RUNE_RUNS_DIR?.trim() || HOME_OF_COPY };
 for (const name of ["STELLA_TASK_PROCESS_LEDGER", "STELLA_TASK_PROCESS_OWNER", "RUNE_LIVE_CONTROL_ONLY", "RUNE_TEST_MIC_TAPE"]) delete env[name];
 
 const session = (...args: string[]) => {
