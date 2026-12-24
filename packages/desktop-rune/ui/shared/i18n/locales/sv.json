@@ -5558,7 +5558,7 @@
       "choosePlaceholder": "Välj",
       "optional": "valfritt",
       "privateBadge": "Privat",
-      "privateNote": "Privata värden stannar på den här enheten. Stella ser inte vad du skriver här. Om sidan visar det efteråt kan det hända att Stella ser det där.",
+      "privateNote": "Stella ser inte vad du skriver här. Om sidan visar det efteråt kan det hända att Stella ser det där.",
       "relayedPrivateNote": "Privata värden krypteras på den här enheten så att bara datorn som frågade kan läsa dem. Stella ser inte vad du skriver här. Om sidan visar det efteråt kan det hända att Stella ser det där.",
       "required": "Fyll i {label} först.",
       "sharedBadge": "Delas med Stella",

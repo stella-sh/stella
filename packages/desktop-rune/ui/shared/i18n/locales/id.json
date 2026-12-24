@@ -5511,7 +5511,7 @@
       "choosePlaceholder": "Pilih",
       "optional": "opsional",
       "privateBadge": "Pribadi",
-      "privateNote": "Nilai pribadi tetap berada di perangkat ini. Stella tidak melihat apa yang Anda ketik di sini. Jika halaman menampilkannya setelah itu, Stella mungkin melihatnya di sana.",
+      "privateNote": "Stella tidak melihat apa yang Anda ketik di sini. Jika halaman menampilkannya setelah itu, Stella mungkin melihatnya di sana.",
       "relayedPrivateNote": "Nilai pribadi dienkripsi di perangkat ini sehingga hanya komputer yang memintanya yang dapat membacanya. Stella tidak melihat apa yang Anda ketik di sini. Jika halaman menampilkannya setelah itu, Stella mungkin melihatnya di sana.",
       "required": "Isi {label} terlebih dahulu.",
       "sharedBadge": "Dibagikan ke Stella",

@@ -5511,7 +5511,7 @@
       "choosePlaceholder": "선택",
       "optional": "선택 사항",
       "privateBadge": "비공개",
-      "privateNote": "비공개 값은 이 기기에만 남습니다. Stella는 여기에 입력하는 내용을 보지 않습니다. 이후 페이지에 그 내용이 표시되면 Stella가 거기서 볼 수도 있습니다.",
+      "privateNote": "Stella는 여기에 입력하는 내용을 보지 않습니다. 이후 페이지에 그 내용이 표시되면 Stella가 거기서 볼 수도 있습니다.",
       "relayedPrivateNote": "비공개 값은 이 기기에서 암호화되어, 요청한 컴퓨터만 읽을 수 있습니다. Stella는 여기에 입력하는 내용을 보지 않습니다. 이후 페이지에 그 내용이 표시되면 Stella가 거기서 볼 수도 있습니다.",
       "required": "먼저 {label}을(를) 입력하세요.",
       "sharedBadge": "Stella와 공유됨",

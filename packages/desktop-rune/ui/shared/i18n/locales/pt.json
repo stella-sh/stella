@@ -5583,7 +5583,7 @@
       "choosePlaceholder": "Escolher",
       "optional": "opcional",
       "privateBadge": "Privado",
-      "privateNote": "Os valores privados ficam neste dispositivo. A Stella não vê o que você digita aqui. Se a página mostrar isso depois, a Stella talvez veja lá.",
+      "privateNote": "A Stella não vê o que você digita aqui. Se a página mostrar isso depois, a Stella talvez veja lá.",
       "relayedPrivateNote": "Os valores privados são criptografados neste dispositivo para que só o computador que pediu possa lê-los. A Stella não vê o que você digita aqui. Se a página mostrar isso depois, a Stella talvez veja lá.",
       "required": "Preencha {label} primeiro.",
       "sharedBadge": "Compartilhado com a Stella",
