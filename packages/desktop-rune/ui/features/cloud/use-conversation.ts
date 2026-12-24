@@ -692,8 +692,9 @@ export const useConversation = (
             const limit = refusedAttachmentLimit(error);
             const attachments = submitArgs.payload.attachments ?? [];
             if (limit === null || attachments.length <= limit) return refused(error);
-            const within = withinAttachmentLimit({ prompt: submitArgs.payload.prompt, attachments }, limit);
-            return submit({ ...submitArgs, payload: { ...submitArgs.payload, ...within } }).catch(refused);
+            const { payload } = submitArgs;
+            const within = withinAttachmentLimit({ prompt: payload.prompt, attachments, context: payload.context }, limit);
+            return submit({ ...submitArgs, payload: { ...payload, ...within } }).catch(refused);
           });
           const renderedAcceptanceOutcome =
             import.meta.env.DEV && typeof window !== "undefined"

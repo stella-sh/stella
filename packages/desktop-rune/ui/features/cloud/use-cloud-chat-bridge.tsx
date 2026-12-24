@@ -22,6 +22,7 @@ import type { EventRecord, MessageRecord } from "@stella/contracts/local-chat";
 import type { Attachment, TaskItem } from "@/features/chat/lib/event-transforms";
 import type { SendMessageArgs } from "@/features/chat/streaming/chat-types";
 import {
+  LONG_TYPED_TEXT_PROMPT,
   normalizePastedText,
   PASTED_TEXT_ONLY_PROMPT,
   QUOTED_TEXT_ONLY_PROMPT,
@@ -191,7 +192,7 @@ export const cloudSendFromSendArgs = (
 ): { prompt: string; context?: CloudTurnContext } => {
   const typed = args.text.trim();
   const typedTooLong = typed.length > TURN_PROMPT_MAX_CHARS;
-  const text = typedTooLong ? "" : typed;
+  const text = typedTooLong ? LONG_TYPED_TEXT_PROMPT : typed;
   const pasted = [
     ...(args.chatContext?.pastedTexts ?? [])
       .map(normalizePastedText)
