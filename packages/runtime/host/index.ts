@@ -14,6 +14,7 @@ import { availableParallelism, homedir, hostname, loadavg } from "node:os";
 import { machineLoadChanged, type MachineLoad } from "@stella/contracts/machine-load";
 import { AGENT_STOP_WIRE_REASON } from "@stella/contracts/agent-status";
 import { readAgentLineage } from "@stella/contracts/agent-depth";
+import { chatAttachmentFileName } from "@stella/contracts/chat-attachments";
 import { DISPATCH_PAYLOAD_MAX_BYTES } from "@stella/contracts/turn-plane/placement";
 import { refusedAttachmentLimit, withinAttachmentLimit } from "@stella/contracts/turn-plane/turn-attachments";
 import { TURN_ATTACHMENTS_MAX } from "@stella/contracts/turn-plane/turn-start";
@@ -1813,7 +1814,9 @@ export class StellaRuntimeHost {
               bytes: attachment.bytes.subarray(0, 16),
             }),
           );
-      const drivePath = `execution-attachments/${scope}/${String(index + 1).padStart(2, "0")}${extension}`;
+      // The file keeps its own name: the AI and the chat show it from the path. The numbered folder keeps two alike apart.
+      const fileName = chatAttachmentFileName(rawExtension === extension ? attachment.name : `${attachment.name}${extension}`);
+      const drivePath = `execution-attachments/${scope}/${String(index + 1).padStart(2, "0")}/${fileName}`;
       const record = await uploadDriveFile(
         drive,
         {

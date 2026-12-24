@@ -22,7 +22,7 @@ export const unsavedAttachmentPath = (uploadId: string, name: string): string =>
 export const isUnsavedAttachmentPath = (path: string): boolean =>
   path.startsWith(`${UNSAVED_ATTACHMENT_ROOT}/`);
 
-const chatAttachmentFileName = (
+export const chatAttachmentFileName = (
   name: string,
   fallback = "attachment",
 ): string => {
