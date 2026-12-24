@@ -5567,7 +5567,7 @@
       "choosePlaceholder": "Vælg",
       "optional": "valgfrit",
       "privateBadge": "Privat",
-      "privateNote": "Private værdier bliver på denne enhed. Stella ser ikke, hvad du skriver her. Hvis siden viser det bagefter, ser Stella det måske der.",
+      "privateNote": "Stella ser ikke, hvad du skriver her. Hvis siden viser det bagefter, ser Stella det måske der.",
       "relayedPrivateNote": "Private værdier krypteres på denne enhed, så kun den computer, der bad om dem, kan læse dem. Stella ser ikke, hvad du skriver her. Hvis siden viser det bagefter, ser Stella det måske der.",
       "required": "Udfyld {label} først.",
       "sharedBadge": "Delt med Stella",

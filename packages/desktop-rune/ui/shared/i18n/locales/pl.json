@@ -5661,7 +5661,7 @@
       "choosePlaceholder": "Wybierz",
       "optional": "opcjonalne",
       "privateBadge": "Prywatne",
-      "privateNote": "Wartości prywatne zostają na tym urządzeniu. Stella nie widzi tego, co tu wpisujesz. Jeśli strona później to pokaże, Stella może to tam zobaczyć.",
+      "privateNote": "Stella nie widzi tego, co tu wpisujesz. Jeśli strona później to pokaże, Stella może to tam zobaczyć.",
       "relayedPrivateNote": "Wartości prywatne są szyfrowane na tym urządzeniu, więc odczytać je może tylko komputer, który o nie poprosił. Stella nie widzi tego, co tu wpisujesz. Jeśli strona później to pokaże, Stella może to tam zobaczyć.",
       "required": "Najpierw wypełnij pole {label}.",
       "sharedBadge": "Udostępnione Stelli",

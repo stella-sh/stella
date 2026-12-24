@@ -5661,7 +5661,7 @@
       "choosePlaceholder": "Vyberte",
       "optional": "nepovinné",
       "privateBadge": "Soukromé",
-      "privateNote": "Soukromé hodnoty zůstávají na tomto zařízení. Stella nevidí, co sem píšete. Pokud to pak stránka zobrazí, Stella to tam může uvidět.",
+      "privateNote": "Stella nevidí, co sem píšete. Pokud to pak stránka zobrazí, Stella to tam může uvidět.",
       "relayedPrivateNote": "Soukromé hodnoty se na tomto zařízení šifrují, takže je přečte jen počítač, který o ně požádal. Stella nevidí, co sem píšete. Pokud to pak stránka zobrazí, Stella to tam může uvidět.",
       "required": "Nejdřív vyplňte pole {label}.",
       "sharedBadge": "Sdíleno se Stellou",

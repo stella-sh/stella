@@ -5567,7 +5567,7 @@
       "choosePlaceholder": "Válassz",
       "optional": "nem kötelező",
       "privateBadge": "Privát",
-      "privateNote": "A privát értékek ezen az eszközön maradnak. A Stella nem látja, mit írsz be ide. Ha az oldal később megjeleníti, a Stella ott esetleg láthatja.",
+      "privateNote": "A Stella nem látja, mit írsz be ide. Ha az oldal később megjeleníti, a Stella ott esetleg láthatja.",
       "relayedPrivateNote": "A privát értékeket ez az eszköz titkosítja, így csak az a számítógép tudja elolvasni őket, amelyik kérte. A Stella nem látja, mit írsz be ide. Ha az oldal később megjeleníti, a Stella ott esetleg láthatja.",
       "required": "Előbb töltsd ki ezt: {label}.",
       "sharedBadge": "Megosztva a Stellával",

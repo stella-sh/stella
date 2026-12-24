@@ -5614,7 +5614,7 @@
       "choosePlaceholder": "Alege",
       "optional": "opțional",
       "privateBadge": "Privat",
-      "privateNote": "Valorile private rămân pe acest dispozitiv. Stella nu vede ce scrii aici. Dacă pagina afișează apoi textul, este posibil ca Stella să îl vadă acolo.",
+      "privateNote": "Stella nu vede ce scrii aici. Dacă pagina afișează apoi textul, este posibil ca Stella să îl vadă acolo.",
       "relayedPrivateNote": "Valorile private sunt criptate pe acest dispozitiv, astfel încât doar computerul care le-a cerut să le poată citi. Stella nu vede ce scrii aici. Dacă pagina afișează apoi textul, este posibil ca Stella să îl vadă acolo.",
       "required": "Completează mai întâi {label}.",
       "sharedBadge": "Partajat cu Stella",

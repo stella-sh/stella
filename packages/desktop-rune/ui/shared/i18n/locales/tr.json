@@ -5567,7 +5567,7 @@
       "choosePlaceholder": "Seçin",
       "optional": "isteğe bağlı",
       "privateBadge": "Gizli",
-      "privateNote": "Gizli değerler bu cihazda kalır. Stella burada yazdıklarını görmez. Sayfa bunu sonradan gösterirse Stella orada görebilir.",
+      "privateNote": "Stella burada yazdıklarını görmez. Sayfa bunu sonradan gösterirse Stella orada görebilir.",
       "relayedPrivateNote": "Gizli değerler bu cihazda şifrelenir, böylece yalnızca isteyen bilgisayar okuyabilir. Stella burada yazdıklarını görmez. Sayfa bunu sonradan gösterirse Stella orada görebilir.",
       "required": "Önce {label} alanını doldurun.",
       "sharedBadge": "Stella ile paylaşılır",

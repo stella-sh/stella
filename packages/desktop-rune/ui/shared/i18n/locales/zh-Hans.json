@@ -5520,7 +5520,7 @@
       "choosePlaceholder": "请选择",
       "optional": "可选",
       "privateBadge": "私密",
-      "privateNote": "私密值只保存在此设备上。Stella 看不到你在这里输入的内容。如果之后页面显示了该内容，Stella 可能会在页面上看到。",
+      "privateNote": "Stella 看不到你在这里输入的内容。如果之后页面显示了该内容，Stella 可能会在页面上看到。",
       "relayedPrivateNote": "私密值会在此设备上加密，只有发出请求的那台电脑才能读取。Stella 看不到你在这里输入的内容。如果之后页面显示了该内容，Stella 可能会在页面上看到。",
       "required": "请先填写「{label}」。",
       "sharedBadge": "与 Stella 共享",
