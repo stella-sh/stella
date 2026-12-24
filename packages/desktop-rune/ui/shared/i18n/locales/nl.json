@@ -5462,9 +5462,9 @@
     "secureInput": {
       "choosePlaceholder": "Kies",
       "optional": "optioneel",
-      "privateBadge": "Privé — Stella ziet het nooit",
-      "privateNote": "Privéwaarden blijven op dit apparaat. Stella gebruikt ze zonder ze ooit te lezen.",
-      "relayedPrivateNote": "Privéwaarden worden op dit apparaat versleuteld, zodat alleen de computer die erom vroeg ze kan lezen. Stella gebruikt ze zonder ze ooit te lezen.",
+      "privateBadge": "Privé",
+      "privateNote": "Stella ziet niet wat je hier typt. Als de pagina het daarna toont, ziet Stella het daar mogelijk wel.",
+      "relayedPrivateNote": "Privéwaarden worden op dit apparaat versleuteld, zodat alleen de computer die erom vroeg ze kan lezen. Stella ziet niet wat je hier typt. Als de pagina het daarna toont, ziet Stella het daar mogelijk wel.",
       "required": "Vul eerst {label} in.",
       "sharedBadge": "Gedeeld met Stella",
       "sharedNote": "Gedeelde waarden worden als platte tekst naar Stella gestuurd.",

@@ -5418,9 +5418,9 @@
     "secureInput": {
       "choosePlaceholder": "Chọn",
       "optional": "không bắt buộc",
-      "privateBadge": "Riêng tư — Stella không bao giờ thấy",
-      "privateNote": "Giá trị riêng tư được giữ trên thiết bị này. Stella dùng chúng mà không bao giờ đọc.",
-      "relayedPrivateNote": "Giá trị riêng tư được mã hóa trên thiết bị này để chỉ máy tính đã yêu cầu mới đọc được. Stella dùng chúng mà không bao giờ đọc.",
+      "privateBadge": "Riêng tư",
+      "privateNote": "Stella không thấy những gì bạn nhập ở đây. Nếu sau đó trang hiển thị nội dung ấy, Stella có thể thấy ở đó.",
+      "relayedPrivateNote": "Giá trị riêng tư được mã hóa trên thiết bị này để chỉ máy tính đã yêu cầu mới đọc được. Stella không thấy những gì bạn nhập ở đây. Nếu sau đó trang hiển thị nội dung ấy, Stella có thể thấy ở đó.",
       "required": "Hãy điền {label} trước.",
       "sharedBadge": "Chia sẻ với Stella",
       "sharedNote": "Giá trị được chia sẻ sẽ gửi tới Stella dưới dạng văn bản thuần.",
