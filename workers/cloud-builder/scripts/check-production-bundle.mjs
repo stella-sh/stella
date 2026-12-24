@@ -54,7 +54,7 @@ const run = async (command, args) => {
     );
   }
   if (exitCode !== 0) {
-    throw new Error(`Wrangler production bundle dry-run exited ${exitCode}.`);
+    throw Object.assign(new Error(`Wrangler production bundle dry-run exited ${exitCode}.`), { output: combinedOutput });
   }
   return combinedOutput;
 };
@@ -125,13 +125,25 @@ try {
     );
   }
   // A bundle can build and still crash as it loads, for example on an import cycle. This loads it once, locally.
-  await run(wrangler, [
-    "check",
-    "startup",
-    "--args=--containers-rollout=none --config=wrangler.jsonc --env=production",
-    "--outfile",
-    path.join(outputDirectory, "startup.cpuprofile"),
-  ]);
+  // Wrangler gives its local runtime a fixed 10 s to start and load it, which a busy computer can miss: only that
+  // timeout is tried again. A crash fails at once, and a bundle that hangs times out every time.
+  const loadOnce = () =>
+    run(wrangler, [
+      "check",
+      "startup",
+      "--args=--containers-rollout=none --config=wrangler.jsonc --env=production",
+      "--outfile",
+      path.join(outputDirectory, "startup.cpuprofile"),
+    ]);
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await loadOnce();
+      break;
+    } catch (error) {
+      if (attempt === 3 || !/Worker startup profiling timed out/u.test(error.output ?? "")) throw error;
+      console.warn(`The Worker's startup check ran out of Wrangler's 10 s; trying again (${attempt + 1} of 3).`);
+    }
+  }
 
   process.stdout.write(
     `${JSON.stringify({
