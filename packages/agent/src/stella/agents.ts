@@ -2684,7 +2684,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       return;
     }
     const from = senderOf(self, stellaThread ?? STELLA_MESSAGE_TARGET);
-    const target = root === undefined ? undefined : (await agentTree(harness, root, context)).find((agent) => agent.threadId === lead);
+    const target = root === undefined ? undefined : await agentInTree(harness, root, lead, context);
     if (target && !target.record.origin && target.reports && !runsElsewhere(target.record) && target.record.conversationId >= 0) {
       await harness.commit(async (tx) => {
         const state = await tx.doc(StellaAgentsDoc, target.parentConversationId);
@@ -3155,6 +3155,24 @@ export function stellaAgents(host: StellaAgentsHost) {
     return { self, root, top, ...(parentThreadId ? { parentThreadId } : {}) };
   };
 
+  const treeEntry = (
+    state: Pick<StellaAgents, "calls"> | undefined,
+    threadId: string,
+    record: AgentRecord,
+    parentConversationId: ConversationId,
+    parentThreadId: string | undefined,
+  ): TreeAgent => {
+    const given = agentCallReporters(state?.calls, threadId);
+    return {
+      threadId,
+      record,
+      parentConversationId,
+      ...(parentThreadId ? { parentThreadId } : {}),
+      given: given.length,
+      reports: given.some((reporter) => reporter >= 0),
+    };
+  };
+
   const agentTree = async (
     reader: Pick<ToolExecutionApi, "snapshot">,
     root: ConversationId,
@@ -3168,15 +3186,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       seen.add(conversationId);
       const state = await reader.snapshot(StellaAgentsDoc, conversationId, context);
       for (const [threadId, record] of Object.entries(state?.agents ?? {})) {
-        const given = agentCallReporters(state?.calls, threadId);
-        found.push({
-          threadId,
-          record,
-          parentConversationId: conversationId,
-          ...(parentThreadId ? { parentThreadId } : {}),
-          given: given.length,
-          reports: given.some((reporter) => reporter >= 0),
-        });
+        found.push(treeEntry(state, threadId, record, conversationId, parentThreadId));
         if ((!record.remote || options.here) && record.conversationId >= 0 && depth < MAX_AGENT_DEPTH) {
           await visit(record.conversationId as ConversationId, threadId, depth + 1);
         }
@@ -3184,6 +3194,40 @@ export function stellaAgents(host: StellaAgentsHost) {
     };
     await visit(root, undefined, 1);
     return found;
+  };
+
+  /**
+   * One agent of the tree. Listing them all to pick one costs memory for every agent the conversation ever had, and
+   * stopping many at once held that list once per stop.
+   */
+  const agentInTree = async (
+    reader: Pick<ToolExecutionApi, "snapshot">,
+    root: ConversationId,
+    threadId: string,
+    context: Context,
+    options: { here?: boolean } = {},
+  ): Promise<TreeAgent | undefined> => {
+    const seen = new Set<number>();
+    let level: Array<{ conversationId: ConversationId; parentThreadId?: string }> = [{ conversationId: root }];
+    for (let depth = 1; level.length > 0; depth += 1) {
+      const below: typeof level = [];
+      for (const { conversationId, parentThreadId } of level) {
+        if (seen.has(conversationId)) continue;
+        seen.add(conversationId);
+        const state = await reader.snapshot(StellaAgentsDoc, conversationId, context);
+        if (!state) continue;
+        if (Object.hasOwn(state.agents, threadId)) {
+          return treeEntry(state, threadId, state.agents[threadId]!, conversationId, parentThreadId);
+        }
+        if (depth >= MAX_AGENT_DEPTH) continue;
+        for (const [parent, record] of Object.entries(state.agents)) {
+          if ((record.remote && !options.here) || record.conversationId < 0) continue;
+          below.push({ conversationId: record.conversationId as ConversationId, parentThreadId: parent });
+        }
+      }
+      level = below;
+    }
+    return undefined;
   };
 
   const directoryRow = async (
@@ -3452,7 +3496,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       throw new Error("That thread_id is you. Message another agent or session.");
     }
     const from = senderOf(self, conversation ?? STELLA_MESSAGE_TARGET);
-    const target = root === undefined ? undefined : (await agentTree(api, root, context)).find((agent) => agent.threadId === threadId);
+    const target = root === undefined ? undefined : await agentInTree(api, root, threadId, context);
     if (target && !target.record.origin && (target.reports || target.record.remote || target.record.away)) {
       const text = formatAgentMessage(from, message);
       const key = `note:${api.taskId}`;
@@ -3808,7 +3852,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       const stella = self.agentType === "orchestrator" || self.parentConversationId === undefined;
       if (!stella && threadId === self.threadId) throw new Error("That thread_id is you. To stop, end your turn.");
       const scope = stella ? root : (api.conversationId as ConversationId);
-      const target = scope === undefined ? undefined : (await agentTree(api, scope, context)).find((agent) => agent.threadId === threadId);
+      const target = scope === undefined ? undefined : await agentInTree(api, scope, threadId, context);
       if (target) {
         const { record } = target;
         if (!record.remote && !record.away && record.waiting === undefined && !wasStopped(record)) {
@@ -4015,7 +4059,7 @@ export function stellaAgents(host: StellaAgentsHost) {
   };
 
   const treeAgent = async (harness: Harness, threadId: string, context: Context): Promise<TreeAgent | undefined> =>
-    (await agentTree(harness, (await harness.root(context)).id, context, { here: true })).find((agent) => agent.threadId === threadId);
+    await agentInTree(harness, (await harness.root(context)).id, threadId, context, { here: true });
 
   const hostedOrTreeAgent = async (
     harness: Harness,
