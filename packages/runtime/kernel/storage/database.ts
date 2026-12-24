@@ -59,8 +59,8 @@ export const createDesktopDatabase = (
   const db = openDatabase(databasePath);
   const openMs = performance.now() - startedAt;
   const init = initializeDesktopDatabase(db);
-  // Not every SQLite this runs on clears deleted rows inside pages still in use; `wipeDeletedRows` clears the free ones.
-  db.exec("PRAGMA secure_delete = FAST;");
+  // What a row held goes with it. FAST leaves it readable in pages still in use.
+  db.exec("PRAGMA secure_delete = ON;");
   checkpointConnectionOffThread(db, databasePath);
   options?.onTiming?.({ ...init, openMs });
   return db;

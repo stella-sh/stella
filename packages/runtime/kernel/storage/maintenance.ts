@@ -69,6 +69,7 @@ export const MAINTENANCE_META_KEYS = {
   analyzedSchemaVersion: "maintenance.analyze_schema_version",
   freelistReclaimed: "maintenance.freelist_reclaim_v1",
   runEventSweepDrained: "maintenance.run_event_sweep_drained",
+  rewriteAfterErase: "maintenance.rewrite_after_erase",
 } as const;
 
 export type MaintenanceLogger = {
@@ -236,7 +237,11 @@ export const wipeDeletedRows = (db: SqliteDatabase): void => {
   // A rewrite also reaches what's left between live rows, but holds up every chat for as long as the file is large.
   if (liveBytes <= MAINTENANCE_DEFAULTS.reclaimAttachedMaxLiveBytes) db.exec("VACUUM;");
   else wipeFreePages(db, pageSize);
-  if (checkpointWal(db, "TRUNCATE").busy) throw new Error("The app database is in use, so what was deleted is still readable in it.");
+  // While another connection writes the log back, SQLite answers "busy" at once, whatever the timeout.
+  for (let left = 40; checkpointWal(db, "TRUNCATE").busy; left -= 1) {
+    if (left === 0) throw new Error("The app database is in use, so what was deleted is still readable in it.");
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
 };
 
 const readMeta = (db: SqliteDatabase, key: string): string | null => {
@@ -379,15 +384,18 @@ export const evaluateReclaim = (
   policy: ReclaimPolicy,
 ): { ready: true; health: DatabaseHealth } | (ReclaimOutcome & { ready?: false }) => {
   const lastAt = lastReclaimAt(readMeta(connection, MAINTENANCE_META_KEYS.freelistReclaimed));
-  if (lastAt !== null && savedAgeMs(lastAt) < policy.cooldownMs) {
+  // Up to 142 deleted rows stayed readable between live ones, where only a rewrite reaches them: one is owed.
+  const owed = readMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase) !== "done";
+  if (!owed && lastAt !== null && savedAgeMs(lastAt) < policy.cooldownMs) {
     return { status: "skipped", reason: "recently-done", detail: { lastAt } };
   }
   const health = readDatabaseHealth(connection, databasePath);
   const totalBytes = health.pageCount * health.pageSize;
   const ratio = totalBytes > 0 ? health.freelistBytes / totalBytes : 0;
   if (
-    health.freelistBytes < policy.minFreelistBytes ||
-    ratio < policy.minFreelistRatio
+    !owed &&
+    (health.freelistBytes < policy.minFreelistBytes ||
+      ratio < policy.minFreelistRatio)
   ) {
     return {
       status: "skipped",
@@ -444,6 +452,7 @@ export const reclaimFreelist = (
           freelistBytesBefore: before.freelistBytes,
         }),
       );
+      writeMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase, "done");
     } catch (error) {
       if (isSqliteBusyError(error)) {
         return { status: "deferred", reason: "busy", step: "record" };
