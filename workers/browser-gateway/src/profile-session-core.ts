@@ -315,7 +315,15 @@ const UNRECEIPTED_ACTIONS: ReadonlySet<string> = new Set([
   "browser.requests",
   "browser.response_body",
   "browser.text",
+  "browser.observe",
+  "browser.tabs",
 ]);
+
+/** What a page showed is not kept: a repeated command is not run again and answers without the page. */
+const withoutObservation = (response: unknown): unknown => {
+  const { data, ...rest } = response as { data?: { observation?: SafeObservation } };
+  return data?.observation ? { ...rest, data: { ...data, observation: null } } : response;
+};
 
 const MAX_SAVED_SECRET_CHARS = 512 * 1024;
 // sha256 of "browser-account-secure-values"; a thread's key hashes "browser-secrets\0<thread>".
@@ -1154,7 +1162,9 @@ export class BrowserProfileSessionCore {
     allowedOrigins: readonly string[],
   ): SafeObservation {
     if (!observation.url) return observation;
-    const origin = new URL(observation.url).origin;
+    const { origin, protocol } = new URL(observation.url);
+    // The browser's own error page and the like: no site to check.
+    if (protocol !== "https:" && protocol !== "about:") return observation;
     if (!allowedOrigins.includes(origin)) {
       throw new GatewayError("navigation_denied", 403);
     }
@@ -1781,7 +1791,7 @@ export class BrowserProfileSessionCore {
       this.store.putReceipt({
         requestId: envelope.command.requestId,
         requestDigest,
-        response,
+        response: withoutObservation(response),
         createdAt: now,
       });
     }

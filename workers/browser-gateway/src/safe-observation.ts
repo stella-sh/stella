@@ -1,18 +1,5 @@
-export const sanitizePageUrl = (raw: string): string => {
-  try {
-    const url = new URL(raw);
-    if (url.protocol !== "https:" && url.protocol !== "about:") return "";
-    url.username = "";
-    url.password = "";
-    url.search = "";
-    url.hash = "";
-    return url.toString();
-  } catch {
-    return "";
-  }
-};
-
-export const redactVisibleText = (value: string): string =>
+/** For log lines only: what a page shows reaches the agent as it is. */
+export const redactForLog = (value: string): string =>
   value
     .replace(
       /[A-Z0-9._%+-]+(@[A-Z0-9.-]+\.[A-Z]{2,})?/giu,
@@ -34,24 +21,3 @@ export const redactVisibleText = (value: string): string =>
     .slice(0, 12_000);
 
 export const UNRENDERED_OBSERVATION_SELECTOR = "script,style,template,noscript";
-
-export const SENSITIVE_OBSERVATION_SELECTOR = [
-  "input",
-  "textarea",
-  "select",
-  "option",
-  "[contenteditable]",
-  '[id*="user" i]',
-  '[class*="user" i]',
-  '[id*="email" i]',
-  '[class*="email" i]',
-  '[id*="account" i]',
-  '[class*="account" i]',
-  '[id*="profile" i]',
-  '[class*="profile" i]',
-  '[aria-label*="user" i]',
-  '[aria-label*="email" i]',
-  '[aria-label*="account" i]',
-  '[data-testid*="user" i]',
-  '[data-testid*="account" i]',
-].join(",");

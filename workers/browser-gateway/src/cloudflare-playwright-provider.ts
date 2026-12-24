@@ -13,10 +13,8 @@ import { GatewayError } from "./errors.js";
 import { browserNetworkPolicy } from "./network-policy.js";
 import type { LiveViewViewport } from "./protocol.js";
 import {
-  SENSITIVE_OBSERVATION_SELECTOR,
   UNRENDERED_OBSERVATION_SELECTOR,
-  redactVisibleText,
-  sanitizePageUrl,
+  redactForLog,
 } from "./safe-observation.js";
 import {
   ELEMENT_REF_ATTRIBUTE,
@@ -64,13 +62,14 @@ const boundedString = (value: unknown, maximum: number): string => {
   return value;
 };
 
-const safeTitle = (value: string): string =>
-  redactVisibleText(value).slice(0, 512);
+const boundedTitle = (value: string): string => value.slice(0, 512);
 
 const SENSITIVE_CONTROL_PATTERN =
   "(?:password|email|tel|username|one-time-code|otp|token|secret|passkey|cc-)";
 
 const MAX_OBSERVED_ELEMENTS = 150;
+const MAX_OBSERVED_TEXT = 12_000;
+const MAX_LINK_CHARS = 4_096;
 const SCREENSHOT_MAX_BYTES = 6 * 1024 * 1024;
 const NETWORK_LOG_SIZE = 500;
 const NETWORK_BODY_RETAINED = 100;
@@ -108,7 +107,7 @@ const logStorageFailure = (
       service: "browser-gateway",
       event,
       stage,
-      reason: redactVisibleText(reason.replace(/[a-z][a-z+.-]*:\/\/\S+/giu, "<url>")).slice(0, 200),
+      reason: redactForLog(reason.replace(/[a-z][a-z+.-]*:\/\/\S+/giu, "<url>")).slice(0, 200),
     }),
   );
 };
@@ -227,17 +226,15 @@ const contextWithStorage = async (
 };
 
 const safeElement = (raw: RawElement): SafeElement => {
-  const name = redactVisibleText(raw.name ?? "").slice(0, 120);
-  const nameIsPublic = name === raw.name;
-  const selector =
-    raw.id && !raw.id.includes("@")
-      ? `#${raw.id}`
-      : raw.testId
-        ? `[data-testid="${raw.testId}"]`
-        : nameIsPublic && name
-          ? exactRoleSelector(raw.role, name)
-          : undefined;
-  const href = raw.href ? sanitizePageUrl(raw.href) : "";
+  const name = raw.name ?? "";
+  const selector = raw.id
+    ? `#${raw.id}`
+    : raw.testId
+      ? `[data-testid="${raw.testId}"]`
+      : name
+        ? exactRoleSelector(raw.role, name)
+        : undefined;
+  const href = raw.href && raw.href.length <= MAX_LINK_CHARS ? raw.href : "";
   return {
     ref: raw.ref,
     role: raw.role,
@@ -539,7 +536,7 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
               left.remove();
             }
             return clone.innerText || clone.textContent || "";
-          }, `${UNRENDERED_OBSERVATION_SELECTOR},${SENSITIVE_OBSERVATION_SELECTOR}`)
+          }, UNRENDERED_OBSERVATION_SELECTOR)
           .catch(() => ""),
         page
           .locator("body")
@@ -551,10 +548,9 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
           .catch((): RawElement[] => []),
       ]);
       return {
-        url: sanitizePageUrl(page.url()),
-        title: safeTitle(title),
-        // innerText excludes form control values.
-        text: redactVisibleText(text),
+        url: page.url(),
+        title: boundedTitle(title),
+        text: text.slice(0, MAX_OBSERVED_TEXT),
         elements: rawElements.map(safeElement),
         ...(this.blockedOrigins.size ? { blockedOrigins: [...this.blockedOrigins] } : {}),
       };
@@ -820,8 +816,8 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
     return Promise.all(
       pages.map(async (page, index) => ({
         tabId: String(index),
-        url: sanitizePageUrl(page.url()),
-        title: safeTitle(await page.title().catch(() => "")),
+        url: page.url(),
+        title: boundedTitle(await page.title().catch(() => "")),
         active: page === this.page,
       })),
     );
