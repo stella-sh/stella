@@ -218,6 +218,124 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-24",
+    at: "2026-12-24T15:01:56.000Z",
+    release: 140,
+    title: "Signing in to Claude again keeps your files",
+    summary: "If you signed in to Claude again with an account already on this computer, or signed out of it, Stella deleted files Claude Code kept for that sign-in, such as its project notes and saved file versions. Your chats stayed. Now those files stay too, and the next sign-in with the same account takes them over. If a file in your Stella Drive grew past your plan's size limit, Stella kept copying it in full at every sync, which kept the disk busy. Now it checks the limit first, tells you once, and waits until the file gets smaller or your plan changes. Your files and their saved versions weren't affected.",
+    tags: ["Fixes"],
+    translations: {
+      ar: {
+        title: "إعادة تسجيل الدخول إلى Claude تحافظ على ملفاتك",
+        summary: "إذا سجّلت الدخول إلى Claude مرة أخرى بحساب موجود بالفعل على هذا الكمبيوتر، أو سجّلت الخروج منه، كانت Stella تحذف ملفات احتفظ بها Claude Code لذلك التسجيل، مثل ملاحظات المشاريع وإصدارات الملفات المحفوظة. بقيت محادثاتك كما هي. الآن تبقى هذه الملفات أيضًا، ويتسلّمها تسجيل الدخول التالي بالحساب نفسه. إذا تجاوز ملف في Stella Drive لديك حد الحجم في خطتك، كانت Stella تنسخه بالكامل عند كل مزامنة، ما أبقى القرص مشغولًا. الآن تتحقق من الحد أولًا، وتخبرك مرة واحدة، ثم تنتظر حتى يصغر الملف أو تتغيّر خطتك. لم تتأثر ملفاتك ولا إصداراتها المحفوظة.",
+      },
+      cs: {
+        title: "Nové přihlášení ke Claude zachová vaše soubory",
+        summary: "Když jste se ke Claude znovu přihlásili účtem, který už v tomto počítači byl, nebo jste se z něj odhlásili, Stella smazala soubory, které si Claude Code k tomuto přihlášení uchovával, například poznámky k projektům a uložené verze souborů. Vaše chaty zůstaly. Teď zůstanou i tyto soubory a převezme je další přihlášení stejným účtem. Když některý soubor ve vašem Stella Drive přerostl limit velikosti vašeho tarifu, Stella ho při každé synchronizaci znovu celý kopírovala, a disk tak byl pořád vytížený. Teď nejdřív zkontroluje limit, jednou vám to řekne a počká, až se soubor zmenší nebo se váš tarif změní. Vašich souborů ani jejich uložených verzí se to nedotklo.",
+      },
+      da: {
+        title: "Dine filer bevares, når du logger ind på Claude igen",
+        summary: "Hvis du loggede ind på Claude igen med en konto, der allerede var på denne computer, eller loggede ud af den, slettede Stella filer, som Claude Code gemte til det login, f.eks. projektnoter og gemte filversioner. Dine chats blev. Nu bliver de filer også, og næste login med samme konto overtager dem. Hvis en fil i dit Stella Drive voksede ud over størrelsesgrænsen i dit abonnement, blev Stella ved med at kopiere hele filen ved hver synkronisering, og det holdt disken i gang. Nu tjekker hun grænsen først, siger det til dig én gang og venter, til filen bliver mindre eller dit abonnement ændrer sig. Dine filer og deres gemte versioner blev ikke påvirket.",
+      },
+      de: {
+        title: "Wenn du dich erneut bei Claude anmeldest, bleiben deine Dateien erhalten",
+        summary: "Wenn du dich mit einem Konto, das auf diesem Computer schon vorhanden war, erneut bei Claude angemeldet oder dich davon abgemeldet hast, löschte Stella Dateien, die Claude Code für diese Anmeldung aufbewahrte, zum Beispiel Projektnotizen und gespeicherte Dateiversionen. Deine Chats blieben. Jetzt bleiben auch diese Dateien, und die nächste Anmeldung mit demselben Konto übernimmt sie. Wenn eine Datei in deinem Stella Drive über das Größenlimit deines Abos hinauswuchs, kopierte Stella sie bei jeder Synchronisierung wieder vollständig, und die Festplatte war ständig beschäftigt. Jetzt prüft sie zuerst das Limit, sagt dir einmal Bescheid und wartet, bis die Datei kleiner wird oder sich dein Abo ändert. Deine Dateien und ihre gespeicherten Versionen waren nicht betroffen.",
+      },
+      el: {
+        title: "Τα αρχεία σας διατηρούνται όταν συνδέεστε ξανά στο Claude",
+        summary: "Αν συνδεόσασταν ξανά στο Claude με λογαριασμό που υπήρχε ήδη σε αυτόν τον υπολογιστή ή αποσυνδεόσασταν από αυτόν, η Stella διέγραφε αρχεία που κρατούσε το Claude Code για εκείνη τη σύνδεση, όπως σημειώσεις έργων και αποθηκευμένες εκδόσεις αρχείων. Οι συνομιλίες σας παρέμειναν. Τώρα παραμένουν και αυτά τα αρχεία, και τα αναλαμβάνει η επόμενη σύνδεση με τον ίδιο λογαριασμό. Αν ένα αρχείο στο Stella Drive σας ξεπερνούσε το όριο μεγέθους του προγράμματός σας, η Stella το αντέγραφε ολόκληρο σε κάθε συγχρονισμό και ο δίσκος ήταν συνεχώς απασχολημένος. Τώρα ελέγχει πρώτα το όριο, σας ενημερώνει μία φορά και περιμένει μέχρι να μικρύνει το αρχείο ή να αλλάξει το πρόγραμμά σας. Τα αρχεία σας και οι αποθηκευμένες εκδόσεις τους δεν επηρεάστηκαν.",
+      },
+      es: {
+        title: "Volver a iniciar sesión en Claude conserva tus archivos",
+        summary: "Si volvías a iniciar sesión en Claude con una cuenta que ya estaba en este ordenador, o cerrabas su sesión, Stella eliminaba archivos que Claude Code guardaba para ese inicio de sesión, como las notas de proyecto y las versiones guardadas de archivos. Tus chats se conservaron. Ahora esos archivos también se conservan, y el siguiente inicio de sesión con la misma cuenta los recupera. Si un archivo de tu Stella Drive superaba el límite de tamaño de tu plan, Stella lo copiaba entero en cada sincronización y mantenía el disco ocupado. Ahora comprueba primero el límite, te avisa una vez y espera a que el archivo sea más pequeño o cambie tu plan. Tus archivos y sus versiones guardadas no se vieron afectados.",
+      },
+      fi: {
+        title: "Tiedostosi säilyvät, kun kirjaudut Claudeen uudelleen",
+        summary: "Jos kirjauduit Claudeen uudelleen tilillä, joka oli jo tällä tietokoneella, tai kirjauduit siitä ulos, Stella poisti tiedostoja, joita Claude Code säilytti kyseistä kirjautumista varten, kuten projektimuistiinpanoja ja tallennettuja tiedostoversioita. Keskustelusi säilyivät. Nyt myös nämä tiedostot säilyvät, ja seuraava kirjautuminen samalla tilillä ottaa ne käyttöön. Jos Stella Drivessasi oleva tiedosto kasvoi yli tilauksesi kokorajan, Stella kopioi sen kokonaan jokaisen synkronoinnin yhteydessä, ja levy pysyi jatkuvasti kiireisenä. Nyt se tarkistaa ensin rajan, kertoo asiasta sinulle kerran ja odottaa, kunnes tiedosto pienenee tai tilauksesi muuttuu. Tämä ei vaikuttanut tiedostoihisi eikä niiden tallennettuihin versioihin.",
+      },
+      fr: {
+        title: "Se reconnecter à Claude conserve vos fichiers",
+        summary: "Si vous vous reconnectiez à Claude avec un compte déjà présent sur cet ordinateur, ou si vous vous en déconnectiez, Stella supprimait des fichiers que Claude Code conservait pour cette connexion, comme ses notes de projet et les versions de fichiers enregistrées. Vos discussions ont été conservées. Désormais, ces fichiers sont conservés eux aussi, et la prochaine connexion avec le même compte les reprend. Si un fichier de votre Stella Drive dépassait la limite de taille de votre forfait, Stella le recopiait en entier à chaque synchronisation, ce qui sollicitait le disque en permanence. Désormais, elle vérifie d’abord la limite, vous prévient une fois et attend que le fichier devienne plus petit ou que votre forfait change. Vos fichiers et leurs versions enregistrées n’ont pas été touchés.",
+      },
+      he: {
+        title: "כניסה חוזרת ל-Claude שומרת על הקבצים שלך",
+        summary: "אם נכנסת שוב ל-Claude עם חשבון שכבר היה במחשב הזה, או התנתקת ממנו, Stella מחקה קבצים ש-Claude Code שמר עבור אותה כניסה, כמו הערות פרויקט וגרסאות קבצים שמורות. הצ'אטים שלך נשארו. עכשיו גם הקבצים האלה נשארים, והכניסה הבאה עם אותו חשבון מקבלת אותם. אם קובץ ב-Stella Drive שלך חרג ממגבלת הגודל של התוכנית שלך, Stella העתיקה אותו במלואו בכל סנכרון, והדיסק נשאר עסוק. עכשיו היא קודם בודקת את המגבלה, מודיעה לך פעם אחת ומחכה עד שהקובץ יקטן או שהתוכנית שלך תשתנה. הקבצים שלך והגרסאות השמורות שלהם לא נפגעו.",
+      },
+      hi: {
+        title: "Claude में दोबारा साइन इन करने पर आपकी फ़ाइलें बनी रहती हैं",
+        summary: "अगर आप इस कंप्यूटर पर पहले से मौजूद खाते से Claude में दोबारा साइन इन करते थे या उससे साइन आउट करते थे, तो Stella वे फ़ाइलें हटा देती थी जो Claude Code उस साइन-इन के लिए रखता था, जैसे प्रोजेक्ट नोट और सहेजे गए फ़ाइल वर्शन। आपकी चैट बनी रहीं। अब वे फ़ाइलें भी बनी रहती हैं और उसी खाते से अगला साइन-इन उन्हें अपना लेता है। अगर आपकी Stella Drive की कोई फ़ाइल आपके प्लान की साइज़ सीमा से बड़ी हो जाती थी, तो Stella हर सिंक पर उसे पूरा कॉपी करती रहती थी, जिससे डिस्क व्यस्त रहती थी। अब वह पहले सीमा जाँचती है, आपको एक बार बताती है और फ़ाइल छोटी होने या आपका प्लान बदलने तक इंतज़ार करती है। आपकी फ़ाइलों और उनके सहेजे गए वर्शन पर कोई असर नहीं पड़ा।",
+      },
+      hu: {
+        title: "Ha újra bejelentkezel a Claude-ba, megmaradnak a fájljaid",
+        summary: "Ha újra bejelentkeztél a Claude-ba egy olyan fiókkal, amely már megvolt ezen a számítógépen, vagy kijelentkeztél belőle, a Stella törölt olyan fájlokat, amelyeket a Claude Code ahhoz a bejelentkezéshez őrzött, például projektjegyzeteket és mentett fájlverziókat. A csevegéseid megmaradtak. Most már ezek a fájlok is megmaradnak, és az ugyanazzal a fiókkal történő következő bejelentkezés átveszi őket. Ha egy fájl a Stella Drive-odban túlnőtt az előfizetésed méretkorlátján, a Stella minden szinkronizáláskor újra lemásolta az egészet, és ez folyamatosan lefoglalta a lemezt. Most már először ellenőrzi a korlátot, egyszer szól neked, és megvárja, amíg a fájl kisebb lesz, vagy az előfizetésed megváltozik. A fájljaidat és a mentett verzióikat ez nem érintette.",
+      },
+      id: {
+        title: "Masuk lagi ke Claude kini mempertahankan file kamu",
+        summary: "Jika kamu masuk lagi ke Claude dengan akun yang sudah ada di komputer ini, atau keluar dari akun itu, Stella menghapus file yang disimpan Claude Code untuk proses masuk tersebut, seperti catatan proyek dan versi file yang tersimpan. Chat kamu tetap ada. Kini file itu juga tetap ada, dan proses masuk berikutnya dengan akun yang sama akan mengambil alihnya. Jika sebuah file di Stella Drive milikmu melebihi batas ukuran paketmu, Stella terus menyalinnya secara utuh di setiap sinkronisasi, sehingga disk terus sibuk. Kini Stella memeriksa batasnya terlebih dahulu, memberi tahu kamu satu kali, lalu menunggu sampai file mengecil atau paketmu berubah. File kamu dan versi tersimpannya tidak terpengaruh.",
+      },
+      it: {
+        title: "Accedere di nuovo a Claude conserva i tuoi file",
+        summary: "Se accedevi di nuovo a Claude con un account già presente su questo computer, o ne uscivi, Stella eliminava i file che Claude Code conservava per quell'accesso, come le note di progetto e le versioni salvate dei file. Le tue chat sono rimaste. Ora restano anche quei file, e il prossimo accesso con lo stesso account li riprende. Se un file nel tuo Stella Drive superava il limite di dimensione del tuo piano, Stella lo copiava per intero a ogni sincronizzazione, tenendo occupato il disco. Ora controlla prima il limite, te lo dice una volta e aspetta che il file diventi più piccolo o che cambi il tuo piano. I tuoi file e le loro versioni salvate non ne hanno risentito.",
+      },
+      ja: {
+        title: "Claude に再度サインインしてもファイルが残るようになりました",
+        summary: "このコンピューターにすでにあるアカウントで Claude に再度サインインしたり、そのアカウントからサインアウトしたりすると、プロジェクトのメモや保存済みのファイルのバージョンなど、Claude Code がそのサインイン用に保管していたファイルを Stella が削除していました。チャットは残っていました。今後はこれらのファイルも残り、同じアカウントでの次のサインインに引き継がれます。Stella Drive のファイルがプランのサイズ上限を超えると、Stella が同期のたびにファイル全体をコピーし続け、ディスクに負荷がかかっていました。今後は先に上限を確認して一度だけお知らせし、ファイルが小さくなるかプランが変わるまで待ちます。ファイルと保存済みのバージョンに影響はありませんでした。",
+      },
+      ko: {
+        title: "Claude에 다시 로그인해도 파일이 그대로 남아요",
+        summary: "이 컴퓨터에 이미 있는 계정으로 Claude에 다시 로그인하거나 그 계정에서 로그아웃하면, 프로젝트 메모나 저장된 파일 버전처럼 Claude Code가 그 로그인용으로 보관하던 파일을 Stella가 삭제했어요. 채팅은 그대로 남아 있었어요. 이제 그 파일도 남고, 같은 계정으로 다음에 로그인하면 이어받아요. Stella Drive의 파일이 요금제의 크기 한도를 넘으면 Stella가 동기화할 때마다 파일 전체를 계속 복사해서 디스크가 쉴 틈이 없었어요. 이제 한도를 먼저 확인하고 한 번 알려 준 뒤, 파일이 작아지거나 요금제가 바뀔 때까지 기다려요. 파일과 저장된 버전에는 영향이 없었어요.",
+      },
+      nb: {
+        title: "Filene dine beholdes når du logger på Claude igjen",
+        summary: "Hvis du logget på Claude igjen med en konto som allerede var på denne datamaskinen, eller logget av den, slettet Stella filer som Claude Code oppbevarte for den påloggingen, for eksempel prosjektnotater og lagrede filversjoner. Chattene dine ble værende. Nå blir også de filene værende, og neste pålogging med samme konto overtar dem. Hvis en fil i din Stella Drive vokste forbi størrelsesgrensen i abonnementet ditt, kopierte Stella hele filen på nytt ved hver synkronisering, og det holdt disken opptatt. Nå sjekker hun grensen først, sier fra til deg én gang og venter til filen blir mindre eller abonnementet ditt endres. Filene dine og de lagrede versjonene av dem ble ikke berørt.",
+      },
+      nl: {
+        title: "Opnieuw inloggen bij Claude behoudt je bestanden",
+        summary: "Als je opnieuw bij Claude inlogde met een account dat al op deze computer stond, of ervan uitlogde, verwijderde Stella bestanden die Claude Code voor die aanmelding bewaarde, zoals projectnotities en opgeslagen bestandsversies. Je chats bleven staan. Nu blijven die bestanden ook, en de volgende aanmelding met hetzelfde account neemt ze over. Als een bestand in je Stella Drive groter werd dan de limiet van je abonnement, bleef Stella het bij elke synchronisatie helemaal kopiëren, waardoor de schijf bezig bleef. Nu controleert ze eerst de limiet, laat ze het je één keer weten en wacht ze tot het bestand kleiner wordt of je abonnement verandert. Er is niets veranderd aan je bestanden en de opgeslagen versies ervan.",
+      },
+      pl: {
+        title: "Ponowne logowanie do Claude zachowuje Twoje pliki",
+        summary: "Jeśli ponownie logowano się do Claude na konto obecne już na tym komputerze albo się z niego wylogowywano, Stella usuwała pliki, które Claude Code przechowywał dla tego logowania, takie jak notatki projektów i zapisane wersje plików. Twoje czaty pozostały. Teraz te pliki też pozostają, a przejmuje je następne logowanie na to samo konto. Jeśli plik w Twoim Stella Drive przekroczył limit rozmiaru w Twoim planie, Stella przy każdej synchronizacji kopiowała go w całości, przez co dysk był ciągle zajęty. Teraz najpierw sprawdza limit, informuje Cię o tym raz i czeka, aż plik się zmniejszy lub zmieni się Twój plan. Nie miało to wpływu na Twoje pliki ani ich zapisane wersje.",
+      },
+      pt: {
+        title: "Entrar de novo no Claude mantém seus arquivos",
+        summary: "Se você entrasse de novo no Claude com uma conta que já estava neste computador, ou saísse dela, a Stella apagava arquivos que o Claude Code guardava para aquele login, como notas de projeto e versões salvas de arquivos. Suas conversas continuaram. Agora esses arquivos também ficam, e o próximo login com a mesma conta os assume. Se um arquivo no seu Stella Drive passasse do limite de tamanho do seu plano, a Stella o copiava por inteiro a cada sincronização, o que mantinha o disco ocupado. Agora ela verifica o limite primeiro, avisa você uma vez e espera até que o arquivo fique menor ou o seu plano mude. Seus arquivos e as versões salvas deles não foram afetados.",
+      },
+      ro: {
+        title: "Când te conectezi din nou la Claude, fișierele tale se păstrează",
+        summary: "Dacă te conectai din nou la Claude cu un cont deja existent pe acest computer sau te deconectai de la el, Stella ștergea fișiere pe care Claude Code le păstra pentru acea conectare, precum notițele de proiect și versiunile salvate ale fișierelor. Conversațiile tale au rămas. Acum rămân și aceste fișiere, iar următoarea conectare cu același cont le preia. Dacă un fișier din Stella Drive depășea limita de dimensiune a abonamentului tău, Stella îl copia în întregime la fiecare sincronizare, ceea ce ținea discul ocupat. Acum verifică mai întâi limita, îți spune o singură dată și așteaptă până când fișierul se micșorează sau se schimbă abonamentul tău. Fișierele tale și versiunile lor salvate nu au fost afectate.",
+      },
+      ru: {
+        title: "Повторный вход в Claude сохраняет ваши файлы",
+        summary: "Если вы снова входили в Claude с аккаунтом, который уже был на этом компьютере, или выходили из него, Stella удаляла файлы, которые Claude Code хранил для этого входа, например заметки проектов и сохранённые версии файлов. Ваши чаты остались. Теперь эти файлы тоже остаются, и их подхватывает следующий вход с тем же аккаунтом. Если файл в вашем Stella Drive превышал лимит размера вашего тарифа, Stella копировала его целиком при каждой синхронизации, и диск был постоянно занят. Теперь она сначала проверяет лимит, один раз сообщает вам об этом и ждёт, пока файл не станет меньше или не изменится ваш тариф. Ваши файлы и их сохранённые версии не пострадали.",
+      },
+      sv: {
+        title: "Dina filer finns kvar när du loggar in på Claude igen",
+        summary: "Om du loggade in på Claude igen med ett konto som redan fanns på den här datorn, eller loggade ut från det, tog Stella bort filer som Claude Code sparade för den inloggningen, till exempel projektanteckningar och sparade filversioner. Dina chattar fanns kvar. Nu finns även de filerna kvar, och nästa inloggning med samma konto tar över dem. Om en fil i din Stella Drive växte förbi storleksgränsen i ditt abonnemang fortsatte Stella att kopiera hela filen vid varje synkronisering, vilket höll disken upptagen. Nu kontrollerar hon gränsen först, talar om det för dig en gång och väntar tills filen blir mindre eller ditt abonnemang ändras. Dina filer och deras sparade versioner påverkades inte.",
+      },
+      th: {
+        title: "ลงชื่อเข้าใช้ Claude อีกครั้งแล้วไฟล์ของคุณยังอยู่",
+        summary: "ก่อนหน้านี้ หากคุณลงชื่อเข้าใช้ Claude อีกครั้งด้วยบัญชีที่มีอยู่แล้วในคอมพิวเตอร์เครื่องนี้ หรือออกจากระบบบัญชีนั้น Stella จะลบไฟล์ที่ Claude Code เก็บไว้สำหรับการลงชื่อเข้าใช้นั้น เช่น บันทึกโปรเจกต์และเวอร์ชันของไฟล์ที่บันทึกไว้ แชทของคุณยังคงอยู่ ตอนนี้ไฟล์เหล่านั้นก็ยังคงอยู่เช่นกัน และการลงชื่อเข้าใช้ครั้งถัดไปด้วยบัญชีเดียวกันจะรับช่วงต่อ หากไฟล์ใน Stella Drive ของคุณมีขนาดเกินขีดจำกัดของแพ็กเกจ Stella จะคัดลอกไฟล์นั้นทั้งไฟล์ทุกครั้งที่ซิงค์ ทำให้ดิสก์ทำงานตลอดเวลา ตอนนี้ Stella จะตรวจสอบขีดจำกัดก่อน แจ้งให้คุณทราบหนึ่งครั้ง แล้วรอจนกว่าไฟล์จะเล็กลงหรือแพ็กเกจของคุณจะเปลี่ยน ไฟล์ของคุณและเวอร์ชันที่บันทึกไว้ไม่ได้รับผลกระทบ",
+      },
+      tr: {
+        title: "Claude’a yeniden giriş yapınca dosyaların korunuyor",
+        summary: "Bu bilgisayarda zaten bulunan bir hesapla Claude’a yeniden giriş yaptığında ya da o hesaptan çıktığında Stella, Claude Code’un o giriş için sakladığı proje notları ve kayıtlı dosya sürümleri gibi dosyaları siliyordu. Sohbetlerin yerinde kaldı. Artık bu dosyalar da kalıyor ve aynı hesapla bir sonraki giriş onları devralıyor. Stella Drive’ındaki bir dosya planının boyut sınırını aştığında Stella onu her eşitlemede baştan sona kopyalıyor, bu da diski sürekli meşgul ediyordu. Artık önce sınırı kontrol ediyor, sana bir kez haber veriyor ve dosya küçülene ya da planın değişene kadar bekliyor. Dosyaların ve kayıtlı sürümleri bundan etkilenmedi.",
+      },
+      vi: {
+        title: "Đăng nhập lại vào Claude vẫn giữ các tệp của bạn",
+        summary: "Nếu bạn đăng nhập lại vào Claude bằng một tài khoản đã có trên máy tính này, hoặc đăng xuất khỏi tài khoản đó, Stella đã xóa các tệp mà Claude Code giữ cho lần đăng nhập ấy, chẳng hạn như ghi chú dự án và các phiên bản tệp đã lưu. Các cuộc trò chuyện của bạn vẫn còn. Giờ đây những tệp đó cũng được giữ lại, và lần đăng nhập tiếp theo bằng cùng tài khoản sẽ tiếp nhận chúng. Nếu một tệp trong Stella Drive của bạn vượt quá giới hạn kích thước của gói, Stella cứ sao chép toàn bộ tệp đó mỗi lần đồng bộ, khiến ổ đĩa luôn bận. Giờ Stella kiểm tra giới hạn trước, cho bạn biết một lần và chờ đến khi tệp nhỏ lại hoặc gói của bạn thay đổi. Các tệp của bạn và những phiên bản đã lưu của chúng không bị ảnh hưởng.",
+      },
+      "zh-Hans": {
+        title: "重新登录 Claude 会保留你的文件",
+        summary: "以前，如果你用这台电脑上已有的账号重新登录 Claude，或退出该账号，Stella 会删除 Claude Code 为该登录保存的文件，例如项目笔记和已保存的文件版本。你的聊天没有受到影响。现在这些文件也会保留，并由同一账号的下一次登录接管。以前，如果你的 Stella Drive 中有文件超出了套餐的大小上限，Stella 每次同步都会把它完整复制一遍，让磁盘一直忙个不停。现在它会先检查上限，只告诉你一次，然后等到文件变小或你的套餐有变化。你的文件及其已保存的版本没有受到影响。",
+      },
+      "zh-Hant": {
+        title: "重新登入 Claude 會保留你的檔案",
+        summary: "以前，如果你用這部電腦上已有的帳號重新登入 Claude，或登出該帳號，Stella 會刪除 Claude Code 為該登入保存的檔案，例如專案筆記和已儲存的檔案版本。你的聊天沒有受到影響。現在這些檔案也會保留，並由同一帳號的下一次登入接手。以前，如果你的 Stella Drive 中有檔案超出了方案的大小上限，Stella 每次同步都會把它完整複製一遍，讓磁碟一直忙個不停。現在它會先檢查上限，只告訴你一次，然後等到檔案變小或你的方案有變化。你的檔案及其已儲存的版本沒有受到影響。",
+      },
+    },
+  },
+  {
+    date: "2026-12-24",
     at: "2026-12-24T12:44:30.906Z",
     release: 138,
     title: "Signing out can remove your chat from this computer",
