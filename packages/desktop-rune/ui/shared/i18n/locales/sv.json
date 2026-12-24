@@ -2657,7 +2657,8 @@
       "body": "Din chatt finns kvar i ditt konto. Stella döljer den på den här datorn tills du loggar in igen.",
       "failed": "Det gick inte att logga ut. Försök igen.",
       "remove": "Ta även bort chatten från den här datorn",
-      "removeNote": "För en delad eller lånad dator. Den laddas ned igen när du loggar in.",
+      "removeNote": "För en delad eller lånad dator. Den laddas ned igen när du loggar in. Chattar som bara finns på den här datorn blir kvar här.",
+      "someStayed": "Du är utloggad, men en del av din chatt finns kvar på den här datorn. Antingen är inte allt sparat i ditt konto, eller så gick det inte att ta bort.",
       "title": "Logga ut från den här datorn?"
     },
     "signedOut": {
@@ -2674,7 +2675,6 @@
       },
       "confirm": "Ta bort och fortsätt",
       "failed": "Det gick inte att ta bort det förra kontots chatt. Försök igen.",
-      "removed": "Det förra kontots chatt har tagits bort från den här datorn.",
       "title": "Byta till ett annat konto?"
     },
     "deviceWorkOffer": {

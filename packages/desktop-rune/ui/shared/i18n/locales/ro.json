@@ -2678,7 +2678,8 @@
       "body": "Conversația rămâne în contul tău. Stella o ascunde pe acest computer până te conectezi din nou.",
       "failed": "Nu te-ai putut deconecta. Încearcă din nou.",
       "remove": "Elimină și conversația de pe acest computer",
-      "removeNote": "Pentru un computer comun sau împrumutat. La conectare va fi descărcată din nou.",
+      "removeNote": "Pentru un computer comun sau împrumutat. La conectare va fi descărcată din nou. Conversațiile păstrate doar pe acest computer rămân aici.",
+      "someStayed": "Te-ai deconectat, dar o parte din conversația ta este încă pe acest computer. Nu este salvată în întregime în contul tău sau nu a putut fi eliminată.",
       "title": "Te deconectezi de pe acest computer?"
     },
     "signedOut": {
@@ -2695,7 +2696,6 @@
       },
       "confirm": "Elimină și continuă",
       "failed": "Nu s-a putut elimina conversația contului anterior. Încearcă din nou.",
-      "removed": "Conversația contului anterior a fost eliminată de pe acest computer.",
       "title": "Treci la alt cont?"
     },
     "deviceWorkOffer": {

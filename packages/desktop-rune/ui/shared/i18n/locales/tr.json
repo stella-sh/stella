@@ -2657,7 +2657,8 @@
       "body": "Sohbetin hesabında kalır. Stella, tekrar oturum açana kadar onu bu bilgisayarda gizler.",
       "failed": "Oturum kapatılamadı. Tekrar dene.",
       "remove": "Sohbeti bu bilgisayardan da kaldır",
-      "removeNote": "Ortak veya ödünç alınmış bir bilgisayar için. Tekrar oturum açınca yeniden indirilir.",
+      "removeNote": "Ortak veya ödünç alınmış bir bilgisayar için. Tekrar oturum açınca yeniden indirilir. Yalnızca bu bilgisayarda tutulan sohbetler burada kalır.",
+      "someStayed": "Oturumun kapatıldı, ancak sohbetinin bir kısmı hâlâ bu bilgisayarda. Tamamı hesabına kaydedilmemiş ya da kaldırılamamış.",
       "title": "Bu bilgisayarda oturum kapatılsın mı?"
     },
     "signedOut": {
@@ -2674,7 +2675,6 @@
       },
       "confirm": "Kaldır ve devam et",
       "failed": "Önceki hesabın sohbeti kaldırılamadı. Tekrar dene.",
-      "removed": "Önceki hesabın sohbeti bu bilgisayardan kaldırıldı.",
       "title": "Başka bir hesaba geçilsin mi?"
     },
     "deviceWorkOffer": {

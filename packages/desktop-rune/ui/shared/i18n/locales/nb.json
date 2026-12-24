@@ -2657,7 +2657,8 @@
       "body": "Chatten din blir værende i kontoen din. Stella skjuler den på denne datamaskinen til du logger inn igjen.",
       "failed": "Kunne ikke logge ut. Prøv igjen.",
       "remove": "Fjern også chatten fra denne datamaskinen",
-      "removeNote": "For en delt eller lånt datamaskin. Den lastes ned igjen når du logger inn.",
+      "removeNote": "For en delt eller lånt datamaskin. Den lastes ned igjen når du logger inn. Chatter som bare er lagret på denne datamaskinen, blir værende her.",
+      "someStayed": "Du er logget ut, men noe av chatten din er fortsatt på denne datamaskinen. Enten er ikke alt lagret i kontoen din, eller så kunne det ikke fjernes.",
       "title": "Logge ut av denne datamaskinen?"
     },
     "signedOut": {
@@ -2674,7 +2675,6 @@
       },
       "confirm": "Fjern og fortsett",
       "failed": "Kunne ikke fjerne chatten til forrige konto. Prøv igjen.",
-      "removed": "Chatten til forrige konto er fjernet fra denne datamaskinen.",
       "title": "Bytte til en annen konto?"
     },
     "deviceWorkOffer": {

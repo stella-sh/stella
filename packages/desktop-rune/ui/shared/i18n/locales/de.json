@@ -2657,7 +2657,8 @@
       "body": "Dein Chat bleibt in deinem Konto. Stella blendet ihn auf diesem Computer aus, bis du dich wieder anmeldest.",
       "failed": "Abmelden fehlgeschlagen. Versuch es noch einmal.",
       "remove": "Chat auch von diesem Computer entfernen",
-      "removeNote": "Für einen geteilten oder geliehenen Computer. Bei der nächsten Anmeldung wird er wieder geladen.",
+      "removeNote": "Für einen geteilten oder geliehenen Computer. Bei der nächsten Anmeldung wird er wieder geladen. Chats, die nur auf diesem Computer gespeichert sind, bleiben hier.",
+      "someStayed": "Du bist abgemeldet, aber ein Teil deines Chats ist noch auf diesem Computer. Er ist nicht vollständig in deinem Konto gespeichert oder konnte nicht entfernt werden.",
       "title": "Auf diesem Computer abmelden?"
     },
     "signedOut": {
@@ -2674,7 +2675,6 @@
       },
       "confirm": "Entfernen und fortfahren",
       "failed": "Der Chat des vorherigen Kontos konnte nicht entfernt werden. Versuch es noch einmal.",
-      "removed": "Der Chat des vorherigen Kontos wurde von diesem Computer entfernt.",
       "title": "Zu einem anderen Konto wechseln?"
     },
     "deviceWorkOffer": {

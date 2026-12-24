@@ -2657,7 +2657,8 @@
       "body": "Je chat blijft in je account. Stella verbergt hem op deze computer tot je je weer aanmeldt.",
       "failed": "Afmelden is mislukt. Probeer het opnieuw.",
       "remove": "Je chat ook van deze computer verwijderen",
-      "removeNote": "Voor een gedeelde of geleende computer. Bij opnieuw aanmelden wordt hij weer gedownload.",
+      "removeNote": "Voor een gedeelde of geleende computer. Bij opnieuw aanmelden wordt hij weer gedownload. Chats die alleen op deze computer staan, blijven hier.",
+      "someStayed": "Je bent afgemeld, maar een deel van je chat staat nog op deze computer. Niet alles is in je account opgeslagen of het kon niet worden verwijderd.",
       "title": "Afmelden op deze computer?"
     },
     "signedOut": {
@@ -2674,7 +2675,6 @@
       },
       "confirm": "Verwijderen en doorgaan",
       "failed": "De chat van het vorige account kon niet worden verwijderd. Probeer het opnieuw.",
-      "removed": "De chat van het vorige account is van deze computer verwijderd.",
       "title": "Overstappen naar een ander account?"
     },
     "deviceWorkOffer": {

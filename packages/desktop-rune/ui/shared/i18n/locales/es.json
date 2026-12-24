@@ -2667,7 +2667,8 @@
       "body": "Tu chat se queda en tu cuenta. Stella lo oculta en este ordenador hasta que vuelvas a iniciar sesión.",
       "failed": "No se pudo cerrar sesión. Inténtalo de nuevo.",
       "remove": "Eliminar también tu chat de este ordenador",
-      "removeNote": "Para un ordenador compartido o prestado. Se volverá a descargar cuando inicies sesión.",
+      "removeNote": "Para un ordenador compartido o prestado. Se volverá a descargar cuando inicies sesión. Los chats guardados solo en este ordenador se quedan aquí.",
+      "someStayed": "Has cerrado sesión, pero parte de tu chat sigue en este ordenador. No está todo guardado en tu cuenta o no se pudo eliminar.",
       "title": "¿Cerrar sesión en este ordenador?"
     },
     "signedOut": {
@@ -2684,7 +2685,6 @@
       },
       "confirm": "Eliminar y continuar",
       "failed": "No se pudo eliminar el chat de la cuenta anterior. Inténtalo de nuevo.",
-      "removed": "Se eliminó de este ordenador el chat de la cuenta anterior.",
       "title": "¿Cambiar a otra cuenta?"
     },
     "deviceWorkOffer": {

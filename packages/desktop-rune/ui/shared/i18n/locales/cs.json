@@ -2699,7 +2699,8 @@
       "body": "Váš chat zůstane ve vašem účtu. Stella ho na tomto počítači skryje, dokud se znovu nepřihlásíte.",
       "failed": "Odhlášení se nezdařilo. Zkuste to znovu.",
       "remove": "Odebrat chat i z tohoto počítače",
-      "removeNote": "Pro sdílený nebo zapůjčený počítač. Po přihlášení se znovu stáhne.",
+      "removeNote": "Pro sdílený nebo zapůjčený počítač. Po přihlášení se znovu stáhne. Chaty uložené jen v tomto počítači tu zůstanou.",
+      "someStayed": "Jste odhlášeni, ale část vašeho chatu je stále v tomto počítači. Buď není celý uložený ve vašem účtu, nebo ho nebylo možné odebrat.",
       "title": "Odhlásit se z tohoto počítače?"
     },
     "signedOut": {
@@ -2716,7 +2717,6 @@
       },
       "confirm": "Odebrat a pokračovat",
       "failed": "Chat předchozího účtu se nepodařilo odebrat. Zkuste to znovu.",
-      "removed": "Chat předchozího účtu byl z tohoto počítače odebrán.",
       "title": "Přepnout na jiný účet?"
     },
     "deviceWorkOffer": {

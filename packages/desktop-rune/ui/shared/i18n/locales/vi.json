@@ -2636,7 +2636,8 @@
       "body": "Cuộc trò chuyện vẫn ở trong tài khoản của bạn. Stella ẩn nó trên máy tính này cho đến khi bạn đăng nhập lại.",
       "failed": "Không thể đăng xuất. Hãy thử lại.",
       "remove": "Xóa cả cuộc trò chuyện khỏi máy tính này",
-      "removeNote": "Dành cho máy dùng chung hoặc mượn. Khi đăng nhập lại, nó sẽ được tải xuống lại.",
+      "removeNote": "Dành cho máy dùng chung hoặc mượn. Khi đăng nhập lại, nó sẽ được tải xuống lại. Những cuộc trò chuyện chỉ lưu trên máy tính này vẫn ở lại đây.",
+      "someStayed": "Bạn đã đăng xuất, nhưng một phần cuộc trò chuyện của bạn vẫn còn trên máy tính này. Nó chưa được lưu hết vào tài khoản của bạn hoặc không thể xóa được.",
       "title": "Đăng xuất khỏi máy tính này?"
     },
     "signedOut": {
@@ -2653,7 +2654,6 @@
       },
       "confirm": "Xóa và tiếp tục",
       "failed": "Không thể xóa cuộc trò chuyện của tài khoản trước. Hãy thử lại.",
-      "removed": "Đã xóa cuộc trò chuyện của tài khoản trước khỏi máy tính này.",
       "title": "Chuyển sang tài khoản khác?"
     },
     "deviceWorkOffer": {
