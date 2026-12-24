@@ -456,6 +456,7 @@ export const startDriveSync = (deps: {
   };
   let remoteTimer: (() => void) | null = null;
   let settleTimer: (() => void) | null = null;
+  let relistTimer: (() => void) | null = null;
   let heldDeletions = 0;
   let replaceUnguardedUntil = 0;
   const collisionsLogged = new Set<string>();
@@ -2725,9 +2726,15 @@ export const startDriveSync = (deps: {
     if (db && !stopped && auth.owner !== "local") {
       const due = await tooLarge.reconcile(client, auth, owner, local, (rel, l) => snapshot.has(rel) && sameLocal(l, baseOf(owner, rel))).catch((error: unknown) => {
         log("too-large-failed", { error: describe(error) });
-        return false;
+        return { retry: false, againInMs: undefined };
       });
-      if (due) again = true;
+      if (due.retry) again = true;
+      if (due.againInMs !== undefined && !relistTimer) {
+        relistTimer = later(due.againInMs, () => {
+          relistTimer = null;
+          schedule();
+        });
+      }
     }
     if (onDemand) kickEviction(owner);
     if (Object.values(counts).some((count) => count > 0)) {
@@ -2836,7 +2843,7 @@ export const startDriveSync = (deps: {
   const releaseSleepHold = registerSleepHold({
     key: SLEEP_CARRY_KEY,
     blocker: () =>
-      !stopped && (running || evicting || inFlight.size > 0 || localTimer || remoteTimer || settleTimer) ? "drive" : null,
+      !stopped && (running || evicting || inFlight.size > 0 || localTimer || remoteTimer || settleTimer || relistTimer) ? "drive" : null,
     wakeAt: () => {
       if (stopped) return null;
       let first: number | null = null;
