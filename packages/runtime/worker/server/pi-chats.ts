@@ -41,7 +41,7 @@ import type { AgentRecord } from "@stella/agent/host/desktop-chats";
 import type { LocalCronJobRecord } from "@stella/contracts/scheduling";
 import { forkDelayed, sleepMs } from "../effect-runtime.js";
 import { isTeammateWaker, scheduleWaker, UNLISTED_SCHEDULES_WAKER } from "@stella/contracts/agent-waiting";
-import { forgetChatsFile } from "@stella/node-shared/storage/forget-chats.js";
+import { forgetAttachedFile, forgetChatsFile } from "@stella/node-shared/storage/forget-chats.js";
 import { pidIsAlive, readProcessCommand, readProcessIdentity } from "@stella/node-shared/shared/process-identity.js";
 import { terminateProcessTree } from "@stella/node-shared/shared/process-tree.js";
 import { prepareStoredLocalChatPayload } from "../../kernel/storage/local-chat-payload.js";
@@ -1151,7 +1151,8 @@ export const resumePiChats = async (
   session: OpenSession,
   hostBus: HostBus.Interface,
 ): Promise<void> => {
-  if (existsSync(forgetChatsFile(session.config.get().stellaDataDirPath))) await piForgottenChats(session, hostBus);
+  const { stellaDataDirPath } = session.config.get();
+  if ([forgetChatsFile, forgetAttachedFile].some((file) => existsSync(file(stellaDataDirPath)))) await piForgottenChats(session, hostBus);
   const stoppedClaudeCode = takeStoppedClaudeCodeBackground(session.config.get().stellaDataDirPath);
   const stoppedShells = existsSync(pausedShellsFile(session));
   const file = path.join(session.config.get().stellaDataDirPath, "agent", "active.json");
@@ -1793,7 +1794,7 @@ export const piEraseAgentThreads = async (
 export const piForgottenChats = async (
   session: OpenSession,
   hostBus: HostBus.Interface,
-): Promise<{ left: string[]; unsent: Record<string, string> }> => await (await piChatsFor(session, hostBus)).forgottenChats();
+): Promise<{ left: string[]; unsent: Record<string, string>; attached: Record<string, number> }> => await (await piChatsFor(session, hostBus)).forgottenChats();
 
 export const piAgentHistory = async (
   session: OpenSession,

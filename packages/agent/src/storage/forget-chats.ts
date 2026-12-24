@@ -5,9 +5,11 @@ import { AssistantEntry, ROOT_CONVERSATION_ID, ToolResultEntry, UserEntry } from
 import { PI_BRAIN_ELSEWHERE_CODE } from "@stella/contracts/turn-plane/pi-brain";
 import {
   hasSchedule,
+  readForgottenAttached,
   readForgottenChats,
   readForgottenCopies,
   readForgottenReminders,
+  writeForgottenAttached,
   writeForgottenChats,
   writeForgottenCopies,
   writeForgottenReminders,
@@ -15,6 +17,7 @@ import {
 import type { AgentLogState } from "../stella/agent-log-sync.ts";
 import { mirrorTurnsOf, type JournalSyncState } from "../stella/journal-sync.ts";
 import { latestStates, localChatCopy, openChatFile, type LocalChatCopy } from "./account-copy.ts";
+import { clearCopies, copiesOfChat } from "./attached-copies.ts";
 import { takeWriterLock } from "./writer-lock.ts";
 
 /** Copies made since then without a note of it, up to release 131, were of the one local chat there was. Before, there could be several. */
@@ -78,9 +81,10 @@ const holdsUnsent = (file: string): UnsentReason | undefined => {
 
 /**
  * `left`: couldn't be removed, and is tried again at the next start. `unsent`: stays, because the account doesn't have all
- * of it ("copy": a local chat that was copied there, and nothing proves that all of it arrived, or a schedule still reports to it). `copies`: local chats that went with the account's chat they are in.
+ * of it ("copy": a local chat that was copied there, and nothing proves that all of it arrived, or a schedule still reports to it). `copies`: local chats that went with the account's chat they are in. `attached`: how many
+ * attachments of a chat that went are still here, because a copy of Stella's may be the only one.
  */
-export type ForgottenChats = { gone: string[]; left: string[]; unsent: Record<string, UnsentReason>; copies: string[] };
+export type ForgottenChats = { gone: string[]; left: string[]; unsent: Record<string, UnsentReason>; copies: string[]; attached: Record<string, number> };
 
 /** Removes the chats `forgetChatsOf` noted. Runs before anything here opens a chat. */
 export async function sweepForgottenChats(options: {
@@ -98,10 +102,11 @@ export async function sweepForgottenChats(options: {
   eraseRows(conversationIds: readonly string[]): void;
   report(error: unknown): void;
 }): Promise<ForgottenChats> {
-  const result: ForgottenChats = { gone: [], left: [], unsent: {}, copies: [] };
+  const result: ForgottenChats = { gone: [], left: [], unsent: {}, copies: [], attached: {} };
   const directory = path.join(options.dataDir, "agent");
   const ids = await readForgottenChats(options.dataDir);
-  if (ids.length === 0 && (await readForgottenCopies(options.dataDir)).length === 0) return result;
+  const attached = await readForgottenAttached(options.dataDir);
+  if (ids.length === 0 && (await readForgottenCopies(options.dataDir)).length === 0 && Object.keys(attached).length === 0) return result;
   const lockedUntil = performance.now() + LOCK_WAIT_MS;
   /** False: `allowed` said no once nothing else could write in it, and it stays. */
   const removeFiles = async (id: string, allowed: () => boolean): Promise<boolean> => {
@@ -110,6 +115,18 @@ export async function sweepForgottenChats(options: {
     const unlock = await takeWriterLock(file, Math.max(0, lockedUntil - performance.now()));
     try {
       if (!allowed()) return false;
+      try {
+        // Without the file it was noted before that went.
+        const copies = existsSync(file) || !attached[id] ? await copiesOfChat(options.dataDir, id, file) : [];
+        if (copies.length > 0) {
+          attached[id] = copies;
+          await writeForgottenAttached(options.dataDir, attached);
+        }
+      } catch (error) {
+        // The chat goes all the same, and its copies stay.
+        options.report(error);
+        result.attached[id] = 1;
+      }
       for (const target of await filesOf(directory, name)) await rm(target, { recursive: true, force: true });
     } finally {
       unlock();
@@ -160,6 +177,18 @@ export async function sweepForgottenChats(options: {
       }
     }
   };
+  /** Last, when nothing of those chats names their copies any more. What fails stays noted for the next start. */
+  const forgetAttached = async (): Promise<void> => {
+    if (Object.keys(attached).length === 0) return;
+    try {
+      const stayed = await clearCopies(options.dataDir, attached, (id) => !existsSync(path.join(directory, options.fileName(id))));
+      Object.assign(result.attached, stayed);
+      await writeForgottenAttached(options.dataDir, {});
+    } catch (error) {
+      options.report(error);
+      for (const [id, copies] of Object.entries(attached)) result.attached[id] = copies.length;
+    }
+  };
   for (const id of ids) {
     try {
       const removed = await removeFiles(id, () => {
@@ -183,18 +212,20 @@ export async function sweepForgottenChats(options: {
         await writeForgottenReminders(options.dataDir, [...new Set([...(await readForgottenReminders(options.dataDir)), ...result.gone, ...result.copies])]);
         options.eraseRows([...result.gone, ...result.copies]);
         await writeForgottenCopies(options.dataDir, (await readForgottenCopies(options.dataDir)).filter((id) => !result.copies.includes(id)));
+        await forgetAttached();
       } catch (error) {
         // Their text is still in there: they stay noted, and the next start tries again.
         options.report(error);
         result.left.push(...result.gone.splice(0));
       }
     }
+    else await forgetAttached();
     // Read again: an account may have been noted, or have signed in again, meanwhile.
     const done = new Set([...result.gone, ...Object.keys(result.unsent)]);
     await writeForgottenChats(options.dataDir, (await readForgottenChats(options.dataDir)).filter((id) => !done.has(id)));
   } catch (error) {
     options.report(error);
   }
-  console.info("[pi-chat] removed chats of a signed-out account", { gone: result.gone.length, copies: result.copies.length, left: result.left.length, unsent: Object.values(result.unsent) });
+  console.info("[pi-chat] removed chats of a signed-out account", { gone: result.gone.length, copies: result.copies.length, left: result.left.length, unsent: Object.values(result.unsent), attached: Object.values(result.attached) });
   return result;
 }

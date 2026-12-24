@@ -5,6 +5,7 @@ import path from "node:path";
 import { ANTHROPIC_DIRECT_MAX_IMAGE_BASE64_BYTES } from "../kernel/shared/image-caps.js";
 import { parseBase64DataUrl } from "../kernel/shared/image-payload.js";
 import type { RuntimeAttachmentRef } from "@stella/contracts/protocol";
+import { chatCopiesDir } from "@stella/node-shared/storage/attached-copies.js";
 
 export const INLINE_IMAGE_ATTACHMENT_BUDGET_BYTES = 10 * 1024 * 1024;
 
@@ -50,12 +51,7 @@ export const spillImageAttachmentsToDisk = async (args: {
   conversationId: string;
   attachments: RuntimeAttachmentRef[];
 }): Promise<SpilledImageAttachment[]> => {
-  const dir = path.join(
-    args.stellaDataDirPath,
-    "cache",
-    "chat-attachments",
-    args.conversationId.replace(/[^a-zA-Z0-9_-]/g, "-"),
-  );
+  const dir = chatCopiesDir(args.stellaDataDirPath, args.conversationId);
   await fs.mkdir(dir, { recursive: true });
   const stamp = `${Date.now()}-${randomUUID()}`;
   const jobs: Array<{

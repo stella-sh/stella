@@ -646,7 +646,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     report: options.report,
   }).catch((error: unknown) => {
     options.report(error);
-    return { gone: [], left: [], unsent: {}, copies: [] };
+    return { gone: [], left: [], unsent: {}, copies: [], attached: {} };
   });
   let active: Promise<Set<string>> | undefined;
   let activeNow: ReadonlySet<string> = new Set();
@@ -4878,9 +4878,9 @@ export function desktopChats(options: DesktopChatsOptions) {
       return false;
     },
     /** What the removal this runtime started with didn't take away. */
-    async forgottenChats(): Promise<{ left: string[]; unsent: Record<string, UnsentReason> }> {
-      const { left, unsent } = await swept;
-      return { left: [...left], unsent };
+    async forgottenChats(): Promise<{ left: string[]; unsent: Record<string, UnsentReason>; attached: Record<string, number> }> {
+      const { left, unsent, attached } = await swept;
+      return { left: [...left], unsent, attached };
     },
     async resumeActive(): Promise<ResumedChat[]> {
       const resumed: ResumedChat[] = [];

@@ -16,6 +16,7 @@ import {
   unreadablePictureReason,
 } from "../../kernel/shared/image-payload.js";
 import type { RuntimeAttachmentRef } from "@stella/contracts/protocol";
+import { chatCopiesDir } from "@stella/node-shared/storage/attached-copies.js";
 import type { DroppedAttachment } from "./dropped-attachments.js";
 import { createRuntimeLogger } from "../../kernel/debug.js";
 
@@ -500,12 +501,7 @@ export const materializeFileAttachments = async (args: {
   let dirReady: string | null = null;
   const ensureDir = async (): Promise<string> => {
     if (dirReady) return dirReady;
-    const dir = path.join(
-      args.stellaDataDirPath,
-      "cache",
-      "chat-attachments",
-      args.conversationId.replace(/[^a-zA-Z0-9_-]/g, "-"),
-    );
+    const dir = chatCopiesDir(args.stellaDataDirPath, args.conversationId);
     await fsPromises.mkdir(dir, { recursive: true, mode: 0o700 });
     dirReady = dir;
     return dir;
