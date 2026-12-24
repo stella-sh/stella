@@ -5608,9 +5608,9 @@
     "secureInput": {
       "choosePlaceholder": "Choisir",
       "optional": "facultatif",
-      "privateBadge": "Privé — Stella ne le voit jamais",
-      "privateNote": "Les valeurs privées restent sur cet appareil. Stella les utilise sans jamais les lire.",
-      "relayedPrivateNote": "Les valeurs privées sont chiffrées sur cet appareil afin que seul l'ordinateur qui les a demandées puisse les lire. Stella les utilise sans jamais les lire.",
+      "privateBadge": "Privé",
+      "privateNote": "Les valeurs privées restent sur cet appareil. Stella ne voit pas ce que vous saisissez ici. Si la page l'affiche ensuite, il se peut que Stella le voie à cet endroit.",
+      "relayedPrivateNote": "Les valeurs privées sont chiffrées sur cet appareil afin que seul l'ordinateur qui les a demandées puisse les lire. Stella ne voit pas ce que vous saisissez ici. Si la page l'affiche ensuite, il se peut que Stella le voie à cet endroit.",
       "required": "Renseignez d'abord {label}.",
       "sharedBadge": "Partagé avec Stella",
       "sharedNote": "Les valeurs partagées sont envoyées à Stella en texte clair.",

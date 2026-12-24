@@ -5568,9 +5568,9 @@
     "secureInput": {
       "choosePlaceholder": "Válassz",
       "optional": "nem kötelező",
-      "privateBadge": "Privát — a Stella soha nem látja",
-      "privateNote": "A privát értékek ezen az eszközön maradnak. A Stella úgy használja őket, hogy soha nem olvassa el.",
-      "relayedPrivateNote": "A privát értékeket ez az eszköz titkosítja, így csak az a számítógép tudja elolvasni őket, amelyik kérte. A Stella úgy használja őket, hogy soha nem olvassa el.",
+      "privateBadge": "Privát",
+      "privateNote": "A privát értékek ezen az eszközön maradnak. A Stella nem látja, mit írsz be ide. Ha az oldal később megjeleníti, a Stella ott esetleg láthatja.",
+      "relayedPrivateNote": "A privát értékeket ez az eszköz titkosítja, így csak az a számítógép tudja elolvasni őket, amelyik kérte. A Stella nem látja, mit írsz be ide. Ha az oldal később megjeleníti, a Stella ott esetleg láthatja.",
       "required": "Előbb töltsd ki ezt: {label}.",
       "sharedBadge": "Megosztva a Stellával",
       "sharedNote": "A megosztott értékek egyszerű szövegként jutnak el a Stellához.",
