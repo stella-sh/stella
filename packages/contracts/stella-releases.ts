@@ -218,6 +218,124 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-24",
+    at: "2026-12-24T17:22:49.962Z",
+    release: 141,
+    title: "Drive files stay with the right account",
+    summary: "If you switch accounts while files are still syncing, they now wait and go to the Drive of the account they belong to.",
+    tags: ["Fixes"],
+    translations: {
+      ar: {
+        title: "تبقى ملفات Drive مع الحساب الصحيح",
+        summary: "إذا بدّلت الحساب بينما لا تزال الملفات قيد المزامنة، فإنها تنتظر الآن وتذهب إلى Drive الخاص بالحساب الذي تنتمي إليه.",
+      },
+      cs: {
+        title: "Soubory v Drive zůstávají u správného účtu",
+        summary: "Když přepnete účet, zatímco se soubory ještě synchronizují, teď počkají a uloží se do Drive toho účtu, ke kterému patří.",
+      },
+      da: {
+        title: "Drive-filer bliver hos den rigtige konto",
+        summary: "Hvis du skifter konto, mens filer stadig synkroniseres, venter de nu og havner i Drive hos den konto, de hører til.",
+      },
+      de: {
+        title: "Drive-Dateien bleiben beim richtigen Konto",
+        summary: "Wenn du das Konto wechselst, während Dateien noch synchronisiert werden, warten sie jetzt und landen im Drive des Kontos, zu dem sie gehören.",
+      },
+      el: {
+        title: "Τα αρχεία του Drive μένουν στον σωστό λογαριασμό",
+        summary: "Αν αλλάξετε λογαριασμό ενώ συγχρονίζονται ακόμη αρχεία, τώρα περιμένουν και πηγαίνουν στο Drive του λογαριασμού στον οποίο ανήκουν.",
+      },
+      es: {
+        title: "Los archivos de Drive se quedan en la cuenta correcta",
+        summary: "Si cambias de cuenta mientras aún se sincronizan archivos, ahora esperan y van al Drive de la cuenta a la que pertenecen.",
+      },
+      fi: {
+        title: "Driven tiedostot pysyvät oikealla tilillä",
+        summary: "Jos vaihdat tiliä, kun tiedostoja vielä synkronoidaan, ne odottavat nyt ja menevät sen tilin Driveen, jolle ne kuuluvat.",
+      },
+      fr: {
+        title: "Les fichiers de Drive restent dans le bon compte",
+        summary: "Si vous changez de compte pendant que des fichiers se synchronisent encore, ils attendent désormais et vont dans le Drive du compte auquel ils appartiennent.",
+      },
+      he: {
+        title: "הקבצים ב-Drive נשארים בחשבון הנכון",
+        summary: "אם מחליפים חשבון בזמן שקבצים עדיין מסתנכרנים, הם ממתינים עכשיו ומגיעים ל-Drive של החשבון שאליו הם שייכים.",
+      },
+      hi: {
+        title: "Drive की फ़ाइलें सही खाते में रहती हैं",
+        summary: "अगर आप फ़ाइलें सिंक होते समय खाता बदलते हैं, तो वे अब इंतज़ार करती हैं और उसी खाते की Drive में जाती हैं जिसकी वे हैं।",
+      },
+      hu: {
+        title: "A Drive-fájlok a megfelelő fióknál maradnak",
+        summary: "Ha fiókot váltasz, miközben a fájlok még szinkronizálódnak, most megvárják, és annak a fióknak a Drive-jába kerülnek, amelyhez tartoznak.",
+      },
+      id: {
+        title: "File Drive tetap di akun yang benar",
+        summary: "Jika Anda berganti akun saat file masih disinkronkan, file itu kini menunggu dan masuk ke Drive akun pemiliknya.",
+      },
+      it: {
+        title: "I file di Drive restano nell'account giusto",
+        summary: "Se cambi account mentre i file si stanno ancora sincronizzando, ora aspettano e vanno nel Drive dell'account a cui appartengono.",
+      },
+      ja: {
+        title: "Driveのファイルは正しいアカウントに残ります",
+        summary: "ファイルの同期中にアカウントを切り替えると、ファイルは待機し、元のアカウントのDriveに保存されるようになりました。",
+      },
+      ko: {
+        title: "Drive 파일이 올바른 계정에 유지됩니다",
+        summary: "파일이 아직 동기화되는 중에 계정을 전환하면 이제 파일이 기다렸다가 원래 속한 계정의 Drive로 들어갑니다.",
+      },
+      nb: {
+        title: "Drive-filer blir hos riktig konto",
+        summary: "Hvis du bytter konto mens filer fortsatt synkroniseres, venter de nå og havner i Drive hos kontoen de tilhører.",
+      },
+      nl: {
+        title: "Drive-bestanden blijven bij het juiste account",
+        summary: "Als je van account wisselt terwijl er nog bestanden worden gesynchroniseerd, wachten ze nu en komen ze in de Drive van het account waar ze bij horen.",
+      },
+      pl: {
+        title: "Pliki z Drive zostają na właściwym koncie",
+        summary: "Jeśli zmienisz konto, gdy pliki jeszcze się synchronizują, teraz poczekają i trafią do Drive konta, do którego należą.",
+      },
+      pt: {
+        title: "Os arquivos do Drive ficam na conta certa",
+        summary: "Se você trocar de conta enquanto arquivos ainda estão sincronizando, agora eles esperam e vão para o Drive da conta a que pertencem.",
+      },
+      ro: {
+        title: "Fișierele din Drive rămân în contul potrivit",
+        summary: "Dacă schimbi contul în timp ce fișierele încă se sincronizează, acum ele așteaptă și ajung în Drive-ul contului căruia îi aparțin.",
+      },
+      ru: {
+        title: "Файлы Drive остаются в нужном аккаунте",
+        summary: "Если сменить аккаунт, пока файлы ещё синхронизируются, теперь они ждут и попадают в Drive того аккаунта, которому принадлежат.",
+      },
+      sv: {
+        title: "Drive-filer stannar hos rätt konto",
+        summary: "Om du byter konto medan filer fortfarande synkroniseras väntar de nu och hamnar i Drive för det konto de tillhör.",
+      },
+      th: {
+        title: "ไฟล์ใน Drive อยู่กับบัญชีที่ถูกต้อง",
+        summary: "หากคุณสลับบัญชีขณะที่ไฟล์ยังซิงค์อยู่ ตอนนี้ไฟล์จะรอและไปอยู่ใน Drive ของบัญชีที่เป็นเจ้าของ",
+      },
+      tr: {
+        title: "Drive dosyaları doğru hesapta kalır",
+        summary: "Dosyalar hâlâ eşitlenirken hesap değiştirirseniz artık bekler ve ait oldukları hesabın Drive'ına giderler.",
+      },
+      vi: {
+        title: "Tệp trong Drive ở đúng tài khoản",
+        summary: "Nếu bạn chuyển tài khoản khi tệp vẫn đang đồng bộ, giờ đây chúng sẽ chờ và vào Drive của tài khoản sở hữu chúng.",
+      },
+      "zh-Hans": {
+        title: "Drive 文件留在正确的账户中",
+        summary: "如果在文件仍在同步时切换账户，文件现在会等待，并存入其所属账户的 Drive。",
+      },
+      "zh-Hant": {
+        title: "Drive 檔案留在正確的帳號中",
+        summary: "如果在檔案仍在同步時切換帳號，檔案現在會等待，並存入其所屬帳號的 Drive。",
+      },
+    },
+  },
+  {
+    date: "2026-12-24",
     at: "2026-12-24T13:53:54.319Z",
     release: 140,
     title: "Signing in to Claude again keeps your files",
