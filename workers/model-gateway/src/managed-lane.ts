@@ -1,3 +1,4 @@
+import { isUncappedAccount } from "@stella/contracts/uncapped-accounts";
 import {
   GATEWAY_CALL_ALIVE_HEADER,
   GATEWAY_MODEL_REVISION_HEADER,
@@ -1936,11 +1937,13 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
   const ownerGate =
     args.ownerAccounting ??
     env.OWNER_RELAY_GATE.get(env.OWNER_RELAY_GATE.idFromName(claims.sub));
+  const uncapped = isUncappedAccount(env, claims.sub);
   const accounting = probe
     ? null
     : relayAccounting(env, claims, ownerGate, {
         audience: claims.audience,
         throttled: enforcement.throttled,
+        uncapped,
       });
   let ownerAdmissionHeld = false;
   if (accounting?.authority !== "owner") {
@@ -1949,6 +1952,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         audience: claims.audience,
         requestId,
         throttled: enforcement.throttled,
+        uncapped,
       }),
     );
     if (!ownerAdmission.ok) {

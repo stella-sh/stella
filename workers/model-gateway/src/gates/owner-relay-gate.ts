@@ -758,6 +758,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
     audience: ManagedModelAudience;
     requestId: string;
     throttled: boolean;
+    uncapped?: boolean;
   }): Promise<GateAdmission> {
     const now = Date.now();
     const check = this.checkRelayAdmission(args, now);
@@ -774,6 +775,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
       audience: ManagedModelAudience;
       requestId: string;
       throttled: boolean;
+      uncapped?: boolean;
     },
     now: number,
   ): RelayAdmissionCheck {
@@ -807,6 +809,8 @@ export class OwnerRelayGate extends DurableObject<Env> {
       )
       .toArray()[0];
     if (existingExternal) return { kind: "held" };
+
+    if (args.uncapped && !args.throttled) return { kind: "free" };
 
     const policy = GATEWAY_OWNER_RELAY_LIMITS[limitsAudienceFor(args.audience)];
     const inFlightLimit = scaledLimit(policy.inFlight, args.throttled);
@@ -879,6 +883,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
     audience: ManagedModelAudience;
     requestId: string;
     throttled: boolean;
+    uncapped?: boolean;
     generation: string;
     reservation: LedgerReserveArgs;
   }): Promise<OwnerReservation> {

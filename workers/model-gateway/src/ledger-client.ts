@@ -77,7 +77,7 @@ export const relayAccounting = (
   env: Env,
   claims: GatewayCapabilityClaims,
   ownerGate: OwnerRelayAccounting,
-  admission: { audience: GatewayCapabilityClaims["audience"]; throttled: boolean },
+  admission: { audience: GatewayCapabilityClaims["audience"]; throttled: boolean; uncapped: boolean },
 ): RelayAccounting => {
   if (claims.ledgerScope === "owner-relay-v2") {
     return {
@@ -87,6 +87,7 @@ export const relayAccounting = (
           audience: admission.audience,
           requestId: args.requestId,
           throttled: admission.throttled,
+          uncapped: admission.uncapped,
           generation: claims.gen,
           reservation: args,
         });
