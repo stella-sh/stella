@@ -1427,11 +1427,16 @@ export function stellaAgents(host: StellaAgentsHost) {
                 }
                 return { status: "running", checkpoint: { phase: "report", status: "canceled", stopped: true } };
               }
-              const dropOutdated = await outdatedFailures(
-                tx,
-                (self.parentConversationId as ConversationId | undefined) ?? runtime.conversationId,
-                threadId,
-              );
+              // After a restart it runs again, and the commit that first gave it this input already dropped them. Looking
+              // again reads every agent the conversation ever had, for each one that is running.
+              const given = await tx.submissionByRequest(agentConversationId, `agent-msg:${reporter.id}`);
+              const dropOutdated = given
+                ? undefined
+                : await outdatedFailures(
+                    tx,
+                    (self.parentConversationId as ConversationId | undefined) ?? runtime.conversationId,
+                    threadId,
+                  );
               admitted = await agent.admit(tx, {
                 type: "input",
                 content: [...(moveFailed ? [moveFailed] : []), ...carried, message].join("\n\n"),
@@ -1439,7 +1444,7 @@ export function stellaAgents(host: StellaAgentsHost) {
                 requestId: `agent-msg:${reporter.id}`,
               });
               await answerQueued(tx, agent, agentConversationId);
-              dropOutdated();
+              dropOutdated?.();
               // From here it only waits, for hours at times. Waiting again after a restart is progress: without a new state
               // the fifth restart would end the task (`settings.restartLimit`), and the agent's result would go unreported.
               const { checkpoint } = reporter.state;
