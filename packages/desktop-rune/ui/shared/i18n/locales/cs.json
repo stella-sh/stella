@@ -414,6 +414,7 @@
         "remove": "Odebrat",
         "notSentReason": "Neodesláno.",
         "runtimeNotResponding": "Běhové prostředí Stelly na tomto počítači neodpovídá.",
+        "networkUnavailable": "Stella není z této sítě dostupná.",
         "unconfirmed": "Stella nemohla potvrdit, že byla tato zpráva doručena."
       },
       "evidence": {
@@ -6739,7 +6740,7 @@
       "capabilityUnavailable": "Teď není online žádný počítač, který má vše, co je k tomu potřeba.",
       "signInRequired": "Chcete-li používat úlohy v cloudu, přihlaste se ke Stelle.",
       "subscriptionRequired": "Ke spouštění v cloudu je potřeba předplatné Stelly.",
-      "ownerSuspended": "Tento účet teď nemůže cloud Stelly používat.",
+      "ownerSuspended": "Tento účet je pozastaven za porušení podmínek Stelly.",
       "internal": "Odeslání se nezdařilo. Zkuste to znovu.",
       "retryAfter": "{message} Zkuste to znovu za {seconds} s.",
       "timedOut": "Vypršel časový limit požadavku na odeslání do cloudu. Zkuste to znovu.",

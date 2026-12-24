@@ -398,6 +398,7 @@
         "remove": "Ta bort",
         "notSentReason": "Inte skickat.",
         "runtimeNotResponding": "Stellas körmiljö på den här datorn svarar inte.",
+        "networkUnavailable": "Stella är inte tillgänglig från det här nätverket.",
         "unconfirmed": "Stella kunde inte bekräfta att det här meddelandet levererades."
       },
       "evidence": {
@@ -6565,7 +6566,7 @@
       "capabilityUnavailable": "Ingen dator med det som krävs är online just nu.",
       "signInRequired": "Logga in på Stella för att använda molnuppgifter.",
       "subscriptionRequired": "För att köra i molnet krävs en Stella-prenumeration.",
-      "ownerSuspended": "Det här kontot kan inte använda Stellas moln just nu.",
+      "ownerSuspended": "Det här kontot är avstängt för brott mot Stellas villkor.",
       "internal": "Det skickades inte. Försök igen.",
       "retryAfter": "{message} Försök igen om {seconds} s.",
       "timedOut": "Begäran om att köra i molnet tog för lång tid. Försök igen.",

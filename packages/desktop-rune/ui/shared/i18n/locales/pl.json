@@ -414,6 +414,7 @@
         "remove": "Usuń",
         "notSentReason": "Nie wysłano.",
         "runtimeNotResponding": "Środowisko uruchomieniowe Stelli na tym komputerze nie odpowiada.",
+        "networkUnavailable": "Stella nie jest dostępna z tej sieci.",
         "unconfirmed": "Stella nie mogła potwierdzić, że ta wiadomość została dostarczona."
       },
       "evidence": {
@@ -6739,7 +6740,7 @@
       "capabilityUnavailable": "Żaden komputer mający to, co jest do tego potrzebne, nie jest teraz online.",
       "signInRequired": "Zaloguj się do Stelli, aby korzystać z zadań w chmurze.",
       "subscriptionRequired": "Uruchamianie w chmurze wymaga subskrypcji Stelli.",
-      "ownerSuspended": "To konto nie może teraz korzystać z chmury Stelli.",
+      "ownerSuspended": "To konto jest zawieszone za naruszenie Warunków Stelli.",
       "internal": "Nie udało się wysłać. Spróbuj ponownie.",
       "retryAfter": "{message} Spróbuj ponownie za {seconds} s.",
       "timedOut": "Upłynął limit czasu żądania wysłania do chmury. Spróbuj ponownie.",

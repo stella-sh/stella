@@ -390,6 +390,7 @@
         "remove": "削除",
         "notSentReason": "送信されませんでした。",
         "runtimeNotResponding": "このコンピュータの Stella ランタイムが応答していません。",
+        "networkUnavailable": "このネットワークからは Stella を利用できません。",
         "unconfirmed": "Stella はこのメッセージが届いたことを確認できませんでした。"
       },
       "evidence": {
@@ -6478,7 +6479,7 @@
       "capabilityUnavailable": "必要な機能を備えたコンピュータが、現在オンラインにありません。",
       "signInRequired": "クラウドタスクを使うには Stella にサインインしてください。",
       "subscriptionRequired": "クラウドで実行するには Stella のサブスクリプションが必要です。",
-      "ownerSuspended": "このアカウントは現在 Stella のクラウドを利用できません。",
+      "ownerSuspended": "このアカウントは Stella の利用規約に違反したため停止されています。",
       "internal": "送信できませんでした。もう一度お試しください。",
       "retryAfter": "{message} {seconds} 秒後にもう一度お試しください。",
       "timedOut": "クラウドへの送信リクエストがタイムアウトしました。もう一度お試しください。",

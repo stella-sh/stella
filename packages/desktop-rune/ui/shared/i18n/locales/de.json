@@ -398,6 +398,7 @@
         "remove": "Entfernen",
         "notSentReason": "Nicht gesendet.",
         "runtimeNotResponding": "Stellas Laufzeit auf diesem Computer reagiert nicht.",
+        "networkUnavailable": "Stella ist in diesem Netzwerk nicht verfügbar.",
         "unconfirmed": "Stella konnte nicht bestätigen, dass diese Nachricht zugestellt wurde."
       },
       "evidence": {
@@ -6565,7 +6566,7 @@
       "capabilityUnavailable": "Gerade ist kein Computer online, der das Nötige dafür hat.",
       "signInRequired": "Melde dich bei Stella an, um Cloud-Aufgaben zu nutzen.",
       "subscriptionRequired": "Für die Ausführung in der Cloud ist ein Stella-Abo nötig.",
-      "ownerSuspended": "Dieses Konto kann Stellas Cloud gerade nicht nutzen.",
+      "ownerSuspended": "Dieses Konto ist wegen eines Verstoßes gegen Stellas Nutzungsbedingungen gesperrt.",
       "internal": "Das wurde nicht gesendet. Versuch es noch einmal.",
       "retryAfter": "{message} Versuch es in {seconds} s noch einmal.",
       "timedOut": "Zeitüberschreitung bei der Anfrage an die Cloud. Versuch es noch einmal.",
