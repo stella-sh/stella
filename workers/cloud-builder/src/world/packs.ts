@@ -41,8 +41,9 @@ export type PackedRequest = { key: string; items: Range[]; offset: number; lengt
 
 /** The GETs a group of files takes: one per run of nearby files in a pack, not
  * one per file. Don't read a whole pack to serve two distant one-byte files.
- * Each loads `length` bytes, the gaps between its files included. */
-export const packedRequests = (blobs: Iterable<BlobRow>, maxGap = 16_384): PackedRequest[] => {
+ * Each loads `length` bytes, the gaps between its files included. A request
+ * ends where a new `piece` of the pack begins. */
+export const packedRequests = (blobs: Iterable<BlobRow>, maxGap = 16_384, piece = Infinity): PackedRequest[] => {
   const groups = new Map<string, Range[]>();
   for (const row of blobs) {
     if (row.pack_offset === null || row.size === 0) continue;
@@ -56,7 +57,10 @@ export const packedRequests = (blobs: Iterable<BlobRow>, maxGap = 16_384): Packe
     items.sort((a, b) => a.offset - b.offset);
     for (const item of items) {
       const last = requests.at(-1);
-      if (last?.key === key && item.offset - last.offset - last.length <= maxGap) {
+      if (
+        last?.key === key && item.offset - last.offset - last.length <= maxGap &&
+        Math.floor(item.offset / piece) === Math.floor(last.offset / piece)
+      ) {
         last.items.push(item);
         last.length = item.offset + item.size - last.offset;
       } else {
@@ -67,27 +71,36 @@ export const packedRequests = (blobs: Iterable<BlobRow>, maxGap = 16_384): Packe
   return requests;
 };
 
+export const readPackedRequest = async (
+  bucket: Pick<R2Bucket, "get">,
+  { key, offset, length }: PackedRequest,
+  givenUp: () => boolean = () => false,
+): Promise<Uint8Array> => {
+  const object = await bucket.get(key, { range: { offset, length } });
+  if (!object) throw new Error("Missing world pack.");
+  if (givenUp()) {
+    // Nobody waits for it any more: don't load it.
+    await object.body.cancel().catch(() => undefined);
+    throw new Error("Workspace storage answered too late.");
+  }
+  const data = new Uint8Array(await object.arrayBuffer());
+  if (data.length !== length) throw new Error("Truncated world pack.");
+  return data;
+};
+
 export const readPacked = async (
   bucket: Pick<R2Bucket, "get">,
   blobs: Iterable<BlobRow>,
   into: Map<string, Uint8Array>,
   maxGap = 16_384,
-): Promise<void> => await readPackedRequests(bucket, packedRequests(blobs, maxGap), into);
-
-export const readPackedRequests = async (
-  bucket: Pick<R2Bucket, "get">,
-  requests: readonly PackedRequest[],
-  into: Map<string, Uint8Array>,
 ): Promise<void> => {
+  const requests = packedRequests(blobs, maxGap);
   // Limit parallelism and retained memory even for badly fragmented pages.
   for (let i = 0; i < requests.length; i += 4) {
-    const results = await Promise.allSettled(requests.slice(i, i + 4).map(async ({ key, items, offset, length }) => {
-      const object = await bucket.get(key, { range: { offset, length } });
-      if (!object) throw new Error("Missing world pack.");
-      const data = new Uint8Array(await object.arrayBuffer());
-      if (data.length !== length) throw new Error("Truncated world pack.");
-      for (const item of items) {
-        const start = item.offset - offset;
+    const results = await Promise.allSettled(requests.slice(i, i + 4).map(async (request) => {
+      const data = await readPackedRequest(bucket, request);
+      for (const item of request.items) {
+        const start = item.offset - request.offset;
         into.set(item.sha256, data.subarray(start, start + item.size));
       }
     }));

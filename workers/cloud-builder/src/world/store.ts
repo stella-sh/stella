@@ -39,7 +39,7 @@ import {
   PACK_BYTES,
   type PackedRequest,
   packedRequests,
-  readPackedRequests,
+  readPackedRequest,
   PACK_DEAD_INDEX,
   PACK_MIN_FILES,
   PACK_REWRITE_META,
@@ -62,9 +62,11 @@ import {
   type WorldView,
 } from "./view.js";
 
-import { ExportMemory, type ExportShare, type ExportWaitReport } from "./export-memory.js";
+import { EXPORT_PIECE_BYTES, ExportMemory, type ExportNeed, type ExportShare, type ExportWaitReport } from "./export-memory.js";
 
 type TarPage = {
+  /** How many exports had been opened before this one. */
+  order: number;
   manifest: string;
   sqlite: Set<string>;
   objects: Set<string>;
@@ -529,9 +531,15 @@ export class WorldSqlStore implements WorldToolFileApi {
   private verifiedDirs: Set<string> | null = null;
   private readonly streamingExports = new Set<symbol>();
   private readonly tarPages = new Set<TarPage>();
+  private exportsOpened = 0;
   /** Told, at most once a minute, that exports had to wait for memory. */
   onExportsWaited: (report: ExportWaitReport) => void = () => undefined;
-  private readonly exportMemory = new ExportMemory(() => this.now(), () => this.tarPages.size, (report) => this.onExportsWaited(report));
+  private readonly exportMemory = new ExportMemory(
+    () => this.now(),
+    () => this.tarPages.size,
+    (request, givenUp) => readPackedRequest(this.bucket, request, givenUp),
+    (report) => this.onExportsWaited(report),
+  );
   private r2ScopeCache: string | null = null;
   private durableGcDirtyCache: boolean | null = null;
   private earliestPinExpiryCache: number | null | undefined = undefined;
@@ -3995,9 +4003,12 @@ export class WorldSqlStore implements WorldToolFileApi {
      * retirement, and published object keys are never reused.
      */
     if (options.deferR2) this.startDeferredWindow();
-    const lease: TarPage = { manifest: exportedManifestId, sqlite: new Set(), objects: new Set() };
+    const lease: TarPage = { order: store.exportsOpened++, manifest: exportedManifestId, sqlite: new Set(), objects: new Set() };
     store.tarPages.add(lease);
-    const finishExport = (): void => { store.tarPages.delete(lease); };
+    const finishExport = (): void => {
+      store.tarPages.delete(lease);
+      store.exportMemory.exportEnded();
+    };
     let leftBehind = false;
     const zeroPad = new Uint8Array(512);
     const deferred: Array<{ path: string; sha256: string; size: number; mode: number; mtime: number }> = [];
@@ -4023,7 +4034,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       };
 
       // What a page is sent in: files loaded together, or one file that is streamed in pieces.
-      type Group = { rows: TarEntryRow[]; packed: PackedRequest[]; sqlite: string[]; streamed: boolean; bytes: number; share?: ExportShare; loading?: Promise<void> };
+      type Group = ExportNeed & { rows: TarEntryRow[]; packed: PackedRequest[]; sqlite: string[]; streamed: boolean; share?: ExportShare; loading?: Promise<void> };
       const memory = store.exportMemory;
       let clock: Promise<null> | null = null;
       const gone = (): boolean => leftBehind || !store.tarPages.has(lease);
@@ -4052,11 +4063,27 @@ export class WorldSqlStore implements WorldToolFileApi {
             });
           }
         }
-        const requests = packedRequests(packed.values());
         return {
-          rows, packed: requests, sqlite: [...sqlite.keys()], streamed,
-          bytes: requests.reduce((sum, request) => sum + request.length, 0) + [...sqlite.values()].reduce((sum, size) => sum + size, 0),
+          rows, packed: packedRequests(packed.values(), undefined, EXPORT_PIECE_BYTES), sqlite: [...sqlite.keys()], streamed,
+          own: [...sqlite.values()].reduce((sum, size) => sum + size, 0),
         };
+      };
+      const isEmpty = (group: Group): boolean => group.packed.length === 0 && group.own === 0;
+
+      /**
+       * Where to end `rows` so that the last piece of a pack isn't needed in part now and in part later: exports only
+       * share pieces they ask for whole. Rows that don't come in that order stay as they are.
+       */
+      const wholePieces = (rows: readonly TarEntryRow[], from: number, end: number): number => {
+        let last: string | null = null;
+        for (let at = Math.min(end, rows.length - 1); at >= from + (end - from) / 4; at -= 1) {
+          const row = rows[at]!;
+          if (!hasContent(row) || row.pack_offset === null) continue;
+          const piece = `${row.blob_r2_key}:${Math.floor(row.pack_offset / EXPORT_PIECE_BYTES)}`;
+          if (last !== null && piece !== last) return at + 1;
+          last = piece;
+        }
+        return end;
       };
 
       /** The page's next group from `at` on. */
@@ -4084,17 +4111,22 @@ export class WorldSqlStore implements WorldToolFileApi {
             sqliteBytes += row.size;
           }
         }
-        return planGroup(rows.slice(at, end));
+        return planGroup(rows.slice(at, end < rows.length && !isStreamed(rows[end - 1]!) ? wholePieces(rows, at, end) : end));
       };
 
       const load = async (group: Group, share: ExportShare): Promise<void> => {
         group.share = share;
         const data = store.fetchSingleChunkBlobsByShas(group.sqlite);
-        await readPackedRequests(store.bucket, group.packed, data);
+        const pieces = await Promise.all(share.pieces.map((piece) => piece.data));
+        group.packed.forEach(({ items, offset }, index) => {
+          for (const item of items) {
+            data.set(item.sha256, pieces[index]!.subarray(item.offset - offset, item.offset - offset + item.size));
+          }
+        });
         if (!share.released) share.data = data;
       };
       const takeAndLoad = async (group: Group, urgent = false): Promise<void> =>
-        await load(group, await memory.take(group.bytes, lease, gone, urgent));
+        await load(group, await memory.take(group, lease, gone, urgent));
       const drop = (group: Group): void => {
         // One still loading gives its share back once its reads are over, not while they fill memory.
         if (group.loading) void group.loading.catch(() => undefined).then(() => group.share?.release());
@@ -4158,21 +4190,23 @@ export class WorldSqlStore implements WorldToolFileApi {
                 if (!group.share || group.share.released) {
                   // In the middle of a file, or given back while its reader was slow: ahead of those who start one.
                   if (isStreamed(row)) {
-                    group.share = await memory.take(Math.min(WORLD_CHUNK_BYTES, entry.size - chunkAt * WORLD_CHUNK_BYTES), lease, gone, true);
+                    group.share = await memory.take(
+                      { packed: [], own: Math.min(WORLD_CHUNK_BYTES, entry.size - chunkAt * WORLD_CHUNK_BYTES) }, lease, gone, true,
+                    );
                     group.share.data = new Map([[row.blob_sha256!, store.blobChunk(row.blob_sha256!, chunkAt)]]);
                   } else {
                     const rest = planGroup(group.rows.slice(index));
                     group.packed = rest.packed;
                     group.sqlite = rest.sqlite;
-                    group.bytes = rest.bytes;
+                    group.own = rest.own;
                     await takeAndLoad(group, true);
                   }
                 }
                 const from = at - chunkAt * WORLD_CHUNK_BYTES;
                 const until = Math.min(entry.size - chunkAt * WORLD_CHUNK_BYTES, isStreamed(row) ? WORLD_CHUNK_BYTES : entry.size, from + TAR_OUTPUT_COALESCE_BYTES);
-                const held = group.share!.data!.get(row.blob_sha256!);
-                if (!held || held.byteLength < until) throw new Error(`Missing world blob ${row.blob_sha256}#${chunkAt}.`);
-                pushPart(held.subarray(from, until));
+                // No variable for the file: it would keep the whole piece in memory while a slow reader pauses.
+                if ((group.share!.data!.get(row.blob_sha256!)?.byteLength ?? 0) < until) throw new Error(`Missing world blob ${row.blob_sha256}#${chunkAt}.`);
+                pushPart(group.share!.data!.get(row.blob_sha256!)!.subarray(from, until));
                 at += until - from;
                 if (pendingBytes >= TAR_OUTPUT_COALESCE_BYTES) yield flushParts()!;
               }
@@ -4221,14 +4255,14 @@ export class WorldSqlStore implements WorldToolFileApi {
               const group = nextGroup(rows, at);
               at += group.rows.length;
               ahead.push(group);
-              const share = group.streamed || group.bytes === 0 ? null : memory.spare(group.bytes, lease);
+              const share = group.streamed || isEmpty(group) ? null : memory.spare(group, lease);
               if (!share) continue;
               group.loading = load(group, share);
               group.loading.catch(() => undefined);
             }
             const group = ahead[0];
             if (!group) return;
-            if (!group.streamed && group.bytes > 0) {
+            if (!group.streamed && !isEmpty(group)) {
               if (!group.loading) group.loading = takeAndLoad(group);
               yield* meanwhile(group.loading);
               group.loading = undefined;
@@ -4263,6 +4297,8 @@ export class WorldSqlStore implements WorldToolFileApi {
             return page;
           }));
           if (rows.length === 0) break;
+          // A full page goes on in the next one.
+          if (rows.length === pageRows) rows.length = wholePieces(rows, 0, rows.length);
           cursor = rows.at(-1)!.path;
           includeCursor = false;
           if (!view) {
@@ -4338,6 +4374,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       if (lease.paused && lease.paused.since < oldest) {
         lease.paused.expire();
         this.tarPages.delete(lease);
+        this.exportMemory.exportEnded();
       }
     }
   }
