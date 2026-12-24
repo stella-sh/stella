@@ -705,6 +705,15 @@ export function desktopChats(options: DesktopChatsOptions) {
     const saidAt = known?.not?.[account];
     return saidAt !== undefined && Date.now() - saidAt < NOT_OWNER_RECHECK_MS;
   };
+  /** This chat is kept in the account that is signed in now. False when nobody can tell yet. */
+  const inAccountNow = async (conversationId: string): Promise<boolean> => {
+    const account = options.account?.() ?? null;
+    if (!account || conversationId.startsWith("local_")) return false;
+    return (await ownerIndex())[conversationId]?.owner === account;
+  };
+  /** Which chats Stella in `from` finds and writes to: its own, and the others of the account signed in now. One kept only on this computer stands alone. */
+  const reaches = async (from: string, to: string): Promise<boolean> =>
+    from === to || ((await inAccountNow(from)) && (await inAccountNow(to)));
   /** A window may still follow a chat that was removed. Only its account, signed in again, opens it, and then it stays. */
   const reopenForgotten = async (conversationId: string): Promise<void> => {
     const { gone, left } = await swept;
@@ -1903,21 +1912,35 @@ export function desktopChats(options: DesktopChatsOptions) {
   };
 
   const directoryFor = (conversationId: string): AgentDirectoryHost => {
-    const cloud = conversationId.startsWith("local_") ? undefined : options.agentThreads;
+    const threads = conversationId.startsWith("local_") ? undefined : options.agentThreads;
+    /** The cloud answers for the account signed in now, whoever asks. Another account's chat gets nothing from it. */
+    const cloudNow = async () => ((await otherAccountsChat(conversationId)) ? undefined : threads);
+    const cloudOrRefuse = async () => {
+      const cloud = await cloudNow();
+      if (!cloud) throw new Error("This chat belongs to another account, so it can reach only its own agents.");
+      return cloud;
+    };
     const outsideMoveId = (key: string) =>
       `pi-move:${createHash("sha256").update(`${options.deviceId ?? ""}\0${conversationId}\0${key}`).digest("hex").slice(0, 48)}`;
-    const localSessions = (): AgentDirectorySessionRow[] =>
-      (options.localSessions?.() ?? []).map((row) => ({
-        ...row,
-        active: activeNow.has(row.conversationId),
-        where: row.conversationId.startsWith("local_") ? "this computer" : "cloud",
-      }));
+    const localSessions = async (): Promise<AgentDirectorySessionRow[]> => {
+      const rows: AgentDirectorySessionRow[] = [];
+      for (const row of options.localSessions?.() ?? []) {
+        if (!(await reaches(conversationId, row.conversationId))) continue;
+        rows.push({
+          ...row,
+          active: activeNow.has(row.conversationId),
+          where: row.conversationId.startsWith("local_") ? "this computer" : "cloud",
+        });
+      }
+      return rows;
+    };
     const localAgentsElsewhere = async (threadIds: readonly string[] | undefined, listContext: Parameters<OpenStellaHarness["agentRecords"]>[0]): Promise<AgentDirectoryAgentRow[]> => {
       if (!threadIds?.length) return [];
       const index = await threadIndex();
       const homes = new Set(threadIds.map((threadId) => index[threadId]).filter((home): home is string => home !== undefined && home !== conversationId));
       const rows: AgentDirectoryAgentRow[] = [];
       for (const home of homes) {
+        if (!(await reaches(conversationId, home))) continue;
         const records = await (await ready(home)).agentRecords(listContext).catch(() => []);
         for (const record of records) {
           if (!threadIds.includes(record.threadId) || index[record.threadId] !== home) continue;
@@ -1939,7 +1962,8 @@ export function desktopChats(options: DesktopChatsOptions) {
       usageLimitPaused: (threadId) => usageLimitPaused(conversationId, threadId),
       claudeSignInHeld: (threadId) => claudeSignInHeld(conversationId, threadId),
       list: async (listContext, listOptions) => {
-        const local = localSessions();
+        const local = await localSessions();
+        const cloud = await cloudNow();
         if (!cloud) return { agents: await localAgentsElsewhere(listOptions?.threadIds, listContext), sessions: local };
         try {
           const threadIds = listOptions?.threadIds?.length ? listOptions.threadIds : undefined;
@@ -1975,15 +1999,15 @@ export function desktopChats(options: DesktopChatsOptions) {
           };
         }
       },
-      ...(cloud?.history ? { history: async ({ threadId, query }) => await cloud.history!({ threadId, query }) } : {}),
-      ...(cloud?.sessionHistory
-        ? { sessionHistory: async ({ conversationId: session, query }) => await cloud.sessionHistory!(session, query) }
+      ...(threads?.history ? { history: async ({ threadId, query }) => await (await cloudOrRefuse()).history!({ threadId, query }) } : {}),
+      ...(threads?.sessionHistory
+        ? { sessionHistory: async ({ conversationId: session, query }) => await (await cloudOrRefuse()).sessionHistory!(session, query) }
         : {}),
       message: async ({ key, to, text, from, remoteStella, model }) => {
         const id = createHash("sha256").update(`${options.deviceId ?? ""}\0${conversationId}\0${key}`).digest("hex").slice(0, 48);
         const framed = formatAgentMessage(from, text);
         if (!remoteStella && !model && to !== conversationId) {
-          if (chats.has(to) || localSessions().some((row) => row.conversationId === to)) {
+          if ((await reaches(conversationId, to)) && (chats.has(to) || (await localSessions()).some((row) => row.conversationId === to))) {
             if (await noteOnBrain(to, `agent-note:${id}`, framed)) return { outcome: "queued", threadId: to };
             const chat = await ready(to);
             await followPickedModel(chat);
@@ -1995,7 +2019,7 @@ export function desktopChats(options: DesktopChatsOptions) {
             return { outcome: "queued", threadId: to };
           }
           const home = (await threadIndex())[to];
-          if (home && home !== conversationId) {
+          if (home && home !== conversationId && (await reaches(conversationId, home))) {
             const chat = await ready(home);
             const record = await chat.agentStanding(to, context);
             if (record) {
@@ -2004,6 +2028,7 @@ export function desktopChats(options: DesktopChatsOptions) {
             }
           }
         }
+        const cloud = await cloudNow();
         if (!cloud) return undefined;
         return await within(
           cloud.message({ messageId: `pi-msg:${id}`, to, text, from, ...(model ? { model } : {}) }),
@@ -2013,9 +2038,11 @@ export function desktopChats(options: DesktopChatsOptions) {
       },
       stop: async ({ key, threadId, requesterThreadId, elsewhere }) => {
         if (!requesterThreadId && !elsewhere) {
-          const here = await stopLocalAgent(threadId);
+          const home = await chatOfTask(threadId);
+          const here = home && (await reaches(conversationId, home)) ? await stopLocalAgent(threadId) : "not_found";
           if (here !== "not_found") return localStopReceipt(threadId, here);
         }
+        const cloud = await cloudNow();
         if (!cloud) {
           throw new Error(
             requesterThreadId
@@ -2030,21 +2057,21 @@ export function desktopChats(options: DesktopChatsOptions) {
           "Stella's cloud did not answer, so the stop may not have reached the agent. Read history.threads() for it.",
         );
       },
-      ...(cloud?.settleMove
+      ...(threads?.settleMove
         ? {
             settleMove: async ({ key, threadId }) =>
               await within(
-                cloud.settleMove!({ moveId: outsideMoveId(key), threadId }),
+                (await cloudOrRefuse()).settleMove!({ moveId: outsideMoveId(key), threadId }),
                 AGENT_MOVE_TIMEOUT_MS,
                 "Stella's cloud did not answer, so the move is still unsettled.",
               ),
           }
         : {}),
-      ...(cloud?.move
+      ...(threads?.move
         ? {
             move: async ({ key, threadId, to, message, requesterThreadId, model }) => {
               return await within(
-                cloud.move!({
+                (await cloudOrRefuse()).move!({
                   conversationId,
                   threadId,
                   moveId: outsideMoveId(key),
