@@ -255,10 +255,10 @@ Give Stella an MCP server's address (or the command that starts it) and she adds
 Before a payment or email, Stella shows you a card to approve it or take over yourself. For other actions you can choose Just this once or Always. Review or remove those permissions in Settings › Allowed without asking. Payments and emails still ask every time. Answer the card on one device and the others show it as answered.
 
 ## Secure input
-When a task needs a password, card number, one-time code or address, Stella shows a secure card on whichever device you're on, phone included. Sensitive values go straight into the page field or command that needs them; the model never sees them.
+When a task needs a password, card number, one-time code or address, Stella shows a secure card on whichever device you're on, phone included. Sensitive values go straight into the page field or command that needs them, not through the model. If a page shows a value afterwards, Stella may see it there.
 
 ## Saved logins
-- Choose to remember a login or card from a secure card and Stella uses it next time without asking, and without ever reading it. They live in your devices' secure storage; manage them in Settings › Saved private values.
+- Choose to remember a login or card from a secure card and Stella uses it next time without asking. They live in your devices' secure storage; manage them in Settings › Saved private values.
 - Turn on Sync to your other devices to have them on all your computers and your phone. Sync is end-to-end encrypted: only your own devices can open them, not Stella's servers.
 - A new device joins with a 6-digit code shown on both screens. Allow on any of your trusted devices answers for all of them.
 - Tasks in the cloud can use saved logins too.
