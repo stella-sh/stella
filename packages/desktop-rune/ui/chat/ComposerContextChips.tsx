@@ -7,6 +7,7 @@ import { showInViewer } from "@/features/workspace-display/open-payload";
 import { EMAIL_CHIP_REMOVED_EVENT, EMAIL_SELECTION_SURFACE, VIEWER_SELECTION_SURFACE } from "@/features/workspace-display/file-viewer-store";
 import { getDesktopApi } from "@/platform/desktop/api";
 import { viewAtom } from "@/platform/view-state/view-state";
+import { showOpenPathError } from "@/features/chat/lib/open-local-path";
 import { describePastedText, PASTED_TEXT_PREVIEW_MAX_CHARS, toPastedTextDescriptor } from "@/features/chat/lib/paste-context";
 import {
   clearComposerActivityContext,
@@ -380,18 +381,23 @@ export function fileAttachmentTypeLabelKey(mimeType?: string): string {
 
 type FileAttachmentChipProps = { name: string; size?: number; mimeType?: string; path?: string; removeLabel?: string; onRemove?: () => void };
 
+const openOrExplain = async (path: string) => {
+  const result = await getDesktopApi()?.system?.openPath?.(path).catch(() => null);
+  if (result?.error) showOpenPathError(result.error);
+};
+
 export function FileAttachmentChip({ name, mimeType, path, removeLabel, onRemove }: FileAttachmentChipProps) {
   const t = useT();
   const tokens = useTokens();
   const look = tileLook(tokens);
   const category = resolveFileCategory(mimeType ?? "", name);
-  const open = path ? () => void getDesktopApi()?.system?.openPath?.(path) : undefined;
+  const open = path ? () => void openOrExplain(path) : undefined;
   return (
     <ChipShell
       removeLabel={removeLabel}
       onRemove={onRemove}
       onContextMenu={contextMenu(async () => [
-        ...(path ? await fileMenu(path, { open: () => void getDesktopApi()?.system?.openPath?.(path), addToChat: null })() : []),
+        ...(path ? await fileMenu(path, { open: () => void openOrExplain(path), addToChat: null })() : []),
         ...(onRemove ? [[{ label: translateNow("contextMenu.remove"), run: onRemove }]] : []),
       ])}
     >
