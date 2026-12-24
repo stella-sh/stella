@@ -64,8 +64,22 @@ const unquote = (text: string) => {
 };
 const literal = (text: string) => unquote(text).replace(/\\n/gu, '\n').replace(/\\t/gu, '\t');
 
+/** What only wraps such a call. */
+const WRAPS = /^\s*<\/?(?:tool_use|function_calls|tool_call|invoke)\b[^>]*>\s*$/iu;
+/** The same command written as tags, which the model falls into now and then: one tool call on one line. */
+const untagged = (line: string): string => {
+  const call = /<invoke name="(\w+)"\s*>([\s\S]*?)<\/invoke>/iu.exec(line);
+  if (!call) return line;
+  const given = [...call[2]!.matchAll(/<parameter name="(\w+)"\s*>([\s\S]*?)<\/parameter>/giu)].map((one) => ({ name: one[1]!.toLowerCase(), value: one[2]!.trim() }));
+  if (!given.length) return `${call[1]} ${call[2]!.replace(/<[^>]*>/gu, ' ').trim()}`;
+  const numbers = given.filter(({ name, value }) => /^(?:x|y)\d?$/u.test(name) && /^\d+(?:\.\d+)?$/u.test(value)).map(({ value }) => value);
+  const places = numbers.length % 2 ? [] : numbers.flatMap((x, i) => (i % 2 ? [] : [`@${x},${numbers[i + 1]}`]));
+  const rest = given.filter(({ name }) => !places.length || !/^(?:x|y)\d?$/u.test(name)).map(({ value }) => value);
+  return [call[1], ...places, rest.join(call[1]!.toLowerCase() === 'menu' ? ' > ' : ' ')].join(' ').trim();
+};
+
 export function parseCommand(line: string): Command | null {
-  const text = line.trim().replace(/^[-*]\s+/u, '');
+  const text = untagged(line).trim().replace(/^[-*]\s+/u, '');
   if (!text || text.startsWith('```')) return null;
   // The picture itself, without the word for it.
   if (/^<svg\b/iu.test(text)) return parseCommand(`picture ${text}`);
@@ -173,11 +187,18 @@ export async function* readCommands(stream: AsyncIterable<string>): AsyncGenerat
         end = buffer.indexOf('\n');
         if (end < 0) break;
       }
+      if (/^\s*<invoke\b/iu.test(buffer)) {
+        const over = buffer.search(/<\/invoke>/iu);
+        if (over < 0) break;
+        buffer = buffer.slice(0, over).replace(/\s*\n\s*/gu, ' ') + buffer.slice(over);
+        end = buffer.indexOf('\n');
+        if (end < 0) break;
+      }
       const line = buffer.slice(0, end);
       buffer = buffer.slice(end + 1);
       end = buffer.indexOf('\n');
       shown = '';
-      const command = parseCommand(line) ?? (/\w/u.test(line) ? ({ verb: 'unclear' } as const) : null);
+      const command = parseCommand(line) ?? (/\w/u.test(line) && !WRAPS.test(line) ? ({ verb: 'unclear' } as const) : null);
       if (command) yield { line: line.trim(), command, partial: false };
     }
     if (/^\s*(?:say|ask)\s+\S+\s/iu.test(buffer) && buffer.length - shown.length > 6) {
@@ -186,6 +207,6 @@ export async function* readCommands(stream: AsyncIterable<string>): AsyncGenerat
       if (command) yield { line: buffer.trim(), command, partial: true };
     }
   }
-  const command = parseCommand(buffer) ?? (/\w/u.test(buffer) ? ({ verb: 'unclear' } as const) : null);
+  const command = parseCommand(buffer) ?? (/\w/u.test(buffer) && !WRAPS.test(buffer) ? ({ verb: 'unclear' } as const) : null);
   if (command) yield { line: buffer.trim(), command, partial: false };
 }

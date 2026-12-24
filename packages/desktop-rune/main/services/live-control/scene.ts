@@ -173,15 +173,15 @@ export function readScene(snapshot: SnapshotDocument): Scene {
 }
 
 /** Adds what is in an open pop-up or menu to what the window says: numbered on from its controls, so they press the same. */
-export function addPopup(scene: Scene, parts: Array<{ role: string; label: string; frame: LiveRect }>): void {
+export function addPopup(scene: Scene, parts: Array<{ role: string; label: string; frame: LiveRect }>, heading = 'OPEN ON TOP OF IT (a pop-up or menu)'): void {
   const lines = parts.flatMap(({ role, label, frame }) => {
     const name = clean(label, 80);
     if (!name || scene.controls.length >= MAX_CONTROLS + 90) return [];
-    scene.controls.push({ ref: '', role, label: name, frame, editable: /TextField|SearchField/u.test(role), focused: false, secret: false, actions: [] });
+    scene.controls.push({ ref: '', role, label: name, frame, editable: /TextField|TextArea|SearchField/u.test(role), focused: false, secret: false, actions: [] });
     return [`${scene.controls.length} ${ROLES[role] ?? role.replace(/^AX/u, '').toLowerCase()} "${name}"`];
   });
   if (!lines.length) return;
-  scene.text += `\nOPEN ON TOP OF IT (a pop-up or menu)\n${lines.join('\n')}`;
+  scene.text += `\n${heading}\n${lines.join('\n')}`;
   scene.stamp = Bun.hash(scene.text).toString(36);
 }
 

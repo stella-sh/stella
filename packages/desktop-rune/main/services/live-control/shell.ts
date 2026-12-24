@@ -5,7 +5,7 @@ const MOST = 2_400;
 // Where passwords, keys and sessions live. Not even on a yes: a web page could have asked for it.
 const SECRETS = /\.ssh\b|\.gnupg|\.aws\b|\.netrc|\.env\b|\bsecurity\s+(?:find|dump|export|unlock)|keychain|cookies|login data|credential|stella-live|\.config\/gh|id_(?:rsa|ed25519)|\.pem\b|password/iu;
 // Only these run at once: they look, count or add something new, and can't take away, overwrite or reach the outside.
-const PLAIN = new Set('ls cat head tail wc sort uniq cut tr grep rg egrep fgrep find mdfind mdls stat file du df pwd echo printf date cal bc expr seq basename dirname realpath which sw_vers uptime ps sleep true test [ diff cmp comm column nl rev fold shasum md5 mkdir touch say open mv cp ditto jq sips'.split(' '));
+const PLAIN = new Set('ls cat head tail wc sort uniq cut tr grep rg egrep fgrep find mdfind mdls stat file du df pwd echo printf date cal bc expr seq basename dirname realpath which sw_vers uptime ps pgrep sleep true test [ diff cmp comm column nl rev fold shasum md5 mkdir touch say open mv cp ditto jq sips'.split(' '));
 const CODE = /^(?:python3?|node|bun|ruby|perl)$/u;
 /** Sums and text in a line of code, and nothing that reaches a file, a program or the network. */
 const SUMS = /^(?:(?:python3?)\s+-c|(?:node|bun)\s+-e)\s/u;
@@ -20,7 +20,9 @@ const DELICATE = /(?:^|[\s/=>:])\.[\w*?[{]|\bLibrary\b|~\/?\w*[*?[{]|>>|\b[ef]?g
 export const weigh = (command: string): 'never' | 'ask' | 'go' => {
   // As the shell reads it: quotes and backslashes hide nothing.
   const bare = command.replace(/['"\\]/gu, '');
-  if (SECRETS.test(command) || SECRETS.test(bare)) return 'never';
+  // A web address may have such a word in it; what it names is out there, not on this Mac.
+  const [here, hereBare] = [command, bare].map((text) => text.replace(/https?:\/\/[\w.\-/%?=&#~+]+/gu, ' '));
+  if (SECRETS.test(here!) || SECRETS.test(hereBare!)) return 'never';
   const script = command.replace(/\\n/gu, '\n').trim();
   if (SUMS.test(script)) return REACHES.test(script) || /[`]|\$\(|["']\s*[|;&<>]/u.test(script) ? 'ask' : 'go';
   if ([script, bare].some((text) => TAKES.test(text) || DELICATE.test(text))) return 'ask';

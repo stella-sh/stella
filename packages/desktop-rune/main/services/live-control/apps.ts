@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { CString, dlopen, FFIType as F, ptr, type Pointer } from 'bun:ffi';
 
 const cocoa = () => {
@@ -69,13 +70,46 @@ export function lendClipboard(svg: string): (() => void) | string {
   };
 }
 
-/** Brings one running app forward. By name, another copy of it could come instead. */
-export function bringUp(pid: number): void {
-  const { send, named } = cocoa();
-  const app = send(named('NSRunningApplication'), 'runningApplicationWithProcessIdentifier:', BigInt(pid));
-  // 3 is all its windows, over whatever app is active.
-  if (app) send(app, 'activateWithOptions:', 3n);
+/** A process's program file and what it was started with, from the system itself: a fenced copy may not run ps. */
+function startedAs(pid: number): string[] {
+  const { sysctl } = dlopen('/usr/lib/libSystem.B.dylib', { sysctl: { args: [F.ptr, F.u32, F.ptr, F.ptr, F.ptr, F.u64], returns: F.i32 } }).symbols;
+  const KERN_PROCARGS2 = 49;
+  const args = Buffer.alloc(1 << 20);
+  const size = new BigUint64Array([BigInt(args.length)]);
+  if (sysctl(ptr(new Int32Array([1, KERN_PROCARGS2, pid])), 3, ptr(args), ptr(size), null, 0) !== 0) return [];
+  // How many there are, the program file, then each of them; the environment follows and is left out.
+  const [file = '', ...given] = args.toString('utf8', 4, Number(size[0])).split(/\0+/u);
+  return [file, ...given.slice(0, args.readInt32LE(0))];
 }
+
+export type Program = { file: string; app: string; bundleId: string; /** The system still counts it among the running apps. */ known: boolean };
+const programs = new Map<number, { program: Program | null; at: number }>();
+/** The system can forget an app while it runs, and find it again. */
+const STILL_MS = 3_000;
+/** What a process is, from the process itself: the system's list of running apps can miss one that has been open for weeks. */
+export function programOf(pid: number): Program | null {
+  const kept = programs.get(pid);
+  if (kept && performance.now() - kept.at < STILL_MS) return kept.program;
+  // As it was started: Chrome runs from a private copy of itself in a temporary folder.
+  const file = kept?.program?.file ?? startedAs(pid)[0] ?? '';
+  const app = /^.*?\.app(?=\/)/u.exec(file)?.[0] ?? '';
+  let program: Program | null = null;
+  if (app) {
+    const { send, named, word } = cocoa();
+    const bundle = send(named('NSBundle'), 'bundleWithPath:', word(app));
+    const id = bundle && send(bundle, 'bundleIdentifier');
+    const said = id && send(id, 'UTF8String');
+    // A fenced copy can't read an app kept in the person's own folder, their Stella among them. It is on their screen all the same.
+    const called = path.basename(app, '.app');
+    const bundleId = said ? new CString(Number(said) as Pointer).toString() : /^stella$/iu.test(called) ? 'com.stella.app' : `unread.${called}`;
+    program = { file, app, bundleId, known: send(named('NSRunningApplication'), 'runningApplicationWithProcessIdentifier:', BigInt(pid)) !== 0n };
+  }
+  if (programs.size > 400) programs.clear();
+  programs.set(pid, { program, at: performance.now() });
+  return program;
+}
+/** A browser a script runs with no window for anyone to see. */
+export const unseen = (pid: number): boolean => startedAs(pid).some((part) => /^--headless(?:=|$)/u.test(part));
 
 /** The app web pages open in, as a path. */
 export function defaultBrowser(): string | null {

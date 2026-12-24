@@ -21,13 +21,13 @@ export type Hands = {
 };
 
 /** The person's real pointer and keyboard, on whatever is in front. Each action keeps the signal it began with: a stop ends it partway. */
-export function realHands(signal: () => AbortSignal): Hands {
+export function realHands(signal: () => AbortSignal, receiver: () => Promise<number | null>): Hands {
   const press = async (at: Place, side: 'left' | 'right', count: number, stop: AbortSignal) => {
     await personDone(stop);
     await clickAt(at, side, count, stop);
   };
-  const key = (chord: string) => {
-    if (!pressKey(chord)) throw new Error(`there is no key "${chord}"`);
+  const key = (chord: string, to: number | null) => {
+    if (!pressKey(chord, to)) throw new Error(`there is no key "${chord}"`);
   };
   return {
     click: (_scene, at, _control, side, count) => press(at, side, count, signal()),
@@ -38,12 +38,13 @@ export function realHands(signal: () => AbortSignal): Hands {
         await press(at, 'left', 1, stop);
         await delay(60, undefined, { signal: stop });
       }
-      key('cmd+a');
+      const to = await receiver();
+      key('cmd+a', to);
       await delay(20, undefined, { signal: stop });
-      await typeText(text, stop);
+      await typeText(text, stop, to);
     },
-    type: (_scene, text, stop) => typeText(text, stop),
-    key: async (_scene, chord) => key(chord),
+    type: async (_scene, text, stop) => typeText(text, stop, await receiver()),
+    key: async (_scene, chord) => key(chord, await receiver()),
     async scroll(_scene, at, _control, direction, pages) {
       await personDone(signal());
       scrollAt(at, direction, pages);

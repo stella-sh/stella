@@ -17,6 +17,7 @@ const load = () => {
     CGEventSetIntegerValueField: { args: [F.u64, F.u32, F.i64], returns: F.void },
     CGEventSetFlags: { args: [F.u64, F.u64], returns: F.void },
     CGEventPost: { args: [F.u32, F.u64], returns: F.void },
+    CGEventPostToPid: { args: [F.i32, F.u64], returns: F.void },
     CGEventSourceKeyState: { args: [F.i32, F.u16], returns: F.bool },
     CGEventSourceButtonState: { args: [F.i32, F.u32], returns: F.bool },
   });
@@ -30,9 +31,11 @@ const lib = () => (native ??= load());
 
 export type Place = { x: number; y: number };
 
-const post = (event: bigint) => {
+/** `to`: straight to one app, when the system would hand the keys to another than the one in front. */
+const post = (event: bigint, to: number | null = null) => {
   if (!event) throw new Error('No event');
-  lib().CGEventPost(0, event);
+  if (to === null) lib().CGEventPost(0, event);
+  else lib().CGEventPostToPid(to, event);
   lib().CFRelease(event);
 };
 
@@ -61,19 +64,23 @@ const MODIFIERS = [
 /** Until when an Escape seen on the keyboard may be one Stella pressed. */
 let ownEscape = 0;
 
+/** Chords that are the Mac's own and no app's: desktops, the app switcher, Spotlight, screenshots. */
+const SYSTEM_CHORD = /^(?:ctrl|control)\+(?:arrow_?)?(?:up|down|left|right)$|^(?:cmd|command)\+(?:shift\+)?(?:tab|space)$|^(?:cmd|command)\+shift\+[345]$|^f\d+$/u;
 /** Presses a key or a chord. False when there is no such key. */
-export function pressKey(chord: string): boolean {
+export function pressKey(chord: string, app: number | null = null): boolean {
+  const to = SYSTEM_CHORD.test(chord.toLowerCase().replace(/\s/gu, '')) ? null : app;
   const parts = chord.toLowerCase().split('+').map((part) => part.trim());
   const key = parts.pop() || '=';
   const code = CODES[key.replace(/_/gu, '')];
   if (code === undefined || parts.some((part) => FLAGS[part] === undefined)) return false;
   if (code === ESCAPE) ownEscape = performance.now() + 200;
   const cg = lib();
-  const flags = parts.reduce((all, part) => all | FLAGS[part]!, key === 'plus' ? FLAGS.shift! : 0n);
+  // The arrows and the keys beside and above them say so themselves on a real keyboard: without it, moving between desktops ignores them.
+  const flags = parts.reduce((all, part) => all | FLAGS[part]!, (key === 'plus' ? FLAGS.shift! : 0n) | (code >= 123 && code <= 126 ? 0xa00000n : /^(?:f\d+|home|end|page_?up|page_?down|forward_?delete)$/u.test(key) ? 0x800000n : 0n));
   const send = (which: number, down: boolean, held: bigint) => {
     const event = cg.CGEventCreateKeyboardEvent(cg.source, which, down);
     if (event) cg.CGEventSetFlags(event, held);
-    post(event);
+    post(event, to);
   };
   // As on a real keyboard, the modifiers go down first and come up last: some apps only listen for that.
   const holding = MODIFIERS.filter(({ flag }) => flags & flag);
@@ -85,7 +92,7 @@ export function pressKey(chord: string): boolean {
 }
 
 /** Text, a character at a time: the pace a page or a text view still takes in full. */
-export async function typeText(text: string, signal: AbortSignal): Promise<void> {
+export async function typeText(text: string, signal: AbortSignal, to: number | null = null): Promise<void> {
   const cg = lib();
   for (const character of text) {
     signal.throwIfAborted();
@@ -95,7 +102,7 @@ export async function typeText(text: string, signal: AbortSignal): Promise<void>
       const event = cg.CGEventCreateKeyboardEvent(cg.source, code, down);
       if (event && !code) cg.CGEventKeyboardSetUnicodeString(event, BigInt(units.length), ptr(units));
       if (event) cg.CGEventSetFlags(event, 0n);
-      post(event);
+      post(event, to);
     }
     await delay(PACE_MS);
   }

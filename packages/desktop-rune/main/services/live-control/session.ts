@@ -7,11 +7,13 @@ import { createBrain, type Answer, type Complete } from './brain.js';
 import type { Command, Point, Target } from './commands.js';
 import { FireworksError } from './fireworks.js';
 import { realHands, windowHands, type Hands } from './hands.js';
+import { clickAt, personDone } from './keys.js';
+import { screen } from '../../../host/platform/index.ts';
 import { LiveHelperError, openHelper, type LiveHelper } from './helper.js';
 import type { LiveTrace } from './trace.js';
 import { WIPE, agrees, asksToClear, gaveWord, keepsSecrets, kindOf, needsWord, offLimits, repeats } from './risk.js';
 import { addPopup, readScene, type Control, type Scene } from './scene.js';
-import { bringUp, defaultBrowser, lendClipboard, quitApp } from './apps.js';
+import { defaultBrowser, lendClipboard, programOf, quitApp, unseen } from './apps.js';
 import { run, weigh as weighScript } from './shell.js';
 import { openSight, samePlace, sameShot, type ScreenWindow, type Shot, type Sight, type Under } from './sight.js';
 
@@ -235,19 +237,119 @@ export function createLiveSession(options: LiveSessionOptions) {
     return openHelper(name);
   };
   const reader = () => (eyes = opened(eyes, 'eyes'));
-  const body = (): Hands => (hands ??= MAC ? realHands(untilStop) : windowHands(() => {
+  const body = (): Hands => (hands ??= MAC ? realHands(untilStop, receiver) : windowHands(() => {
     // One action can take several requests, and a stop can fall between two of them.
     goOn();
     return (worker = opened(worker, 'hands'));
   }));
 
-  /** A still of the display a window is on. An answer without one beats no answer, so nothing here ever fails. */
-  async function photograph(window: ListedWindow, all: ListedWindow[]): Promise<Shot | null> {
-    if (MAC) {
-      if (!sight?.alive()) sight = openSight();
-      shownOnly = options.only ? all.filter((w) => allowed(w.appName)).map((w) => w.pid) : null;
-      return sight.shoot(middle(window.frame), shownOnly).catch(() => null);
+  const eye = (): Sight => {
+    if (!sight?.alive()) sight = openSight();
+    return sight;
+  };
+  /**
+   * The app windows on screen, front to back, as they are drawn. On the Mac that is what the screen itself says: the
+   * system's list of running apps can have lost one that is in plain sight, and an app missing here is one she can't
+   * see, that seems to be behind the next, and that opens again each time she is asked for it.
+   */
+  async function windowsOpen(everywhere = false): Promise<ListedWindow[]> {
+    if (!MAC) return (await reader().windows()).windows;
+    let front = 0;
+    return (await eye().windows(everywhere)).flatMap((w) => {
+      const program = w.layer === 0 && w.frame.width > 60 && w.frame.height > 40 ? programOf(w.pid) : null;
+      if (!program && !(own(w.pid) && w.layer === 0)) return [];
+      front ||= w.windowId;
+      return [{ appName: own(w.pid) ? 'Stella' : w.owner, bundleId: program?.bundleId, pid: w.pid, windowId: w.windowId, title: w.title, frame: w.frame, isActive: w.windowId === front }];
+    });
+  }
+  /** Until its window is the one in front. */
+  async function comesUp(pid: number, ms: number): Promise<ListedWindow | null> {
+    const until = performance.now() + ms;
+    while (performance.now() < until) {
+      const front = (await windowsOpen())[0];
+      if (front?.pid === pid) return front;
+      await delay(60, undefined, { signal: life.signal });
     }
+    return null;
+  }
+
+  /** An empty place in the top edge of a window, where a press only brings it forward. */
+  async function bareTop({ windowId, frame }: ListedWindow, tried: Set<string>): Promise<{ x: number; y: number } | null> {
+    if (!frame) return null;
+    const now = (await eye().windows()).filter((w) => w.layer === 0 || w.frame.height < 900);
+    let tries = 0;
+    for (const y of [8, 16, 24]) {
+      for (let x = frame.width - 60; x > 90 && tries < 14; x -= Math.max(48, frame.width / 12)) {
+        const at = { x: frame.x + x, y: frame.y + y };
+        const { bounds } = screen.getDisplayNearestPoint(at);
+        const shows = at.x > bounds.x + 4 && at.x < bounds.x + bounds.width - 4 && at.y > bounds.y + 4 && at.y < bounds.y + bounds.height - 4;
+        if (!shows || tried.has(`${x},${y}`) || windowUnder(null, at, now)?.windowId !== windowId) continue;
+        tried.add(`${x},${y}`);
+        tries++;
+        if (!(await eye().under(at)).some((part) => part.away === 0)) return at;
+      }
+    }
+    return null;
+  }
+  /**
+   * Brings a window of a running app to the front. An app the system has lost track of can't be made the active one by
+   * anything but a press on it, and its window only rises to just behind the front one: what covers it is put away for
+   * that moment and comes back behind it.
+   */
+  async function bring(pid: number, windowId: number | null): Promise<ListedWindow | null> {
+    await eye().raise(pid, windowId);
+    let up = await comesUp(pid, 400);
+    const its = async () => {
+      const theirs = (await windowsOpen()).filter((w) => w.pid === pid);
+      return theirs.find((w) => w.windowId === windowId) ?? theirs[0] ?? null;
+    };
+    let window = up ?? (await its());
+    if (!up && window) {
+      await eye().raise(pid, window.windowId ?? null);
+      up = await comesUp(pid, 500);
+    }
+    if (up || !window || own(pid)) return up;
+    const covers: number[] = [];
+    const tried = new Set<string>();
+    try {
+      for (let turn = 0; turn < 4 && window; turn++) {
+        const at = await bareTop(window, tried);
+        if (at) {
+          await personDone(life.signal);
+          acting();
+          await clickAt(at, 'left', 1, life.signal);
+          if (await comesUp(pid, 500)) break;
+        }
+        const front = (await windowsOpen())[0];
+        if (!front || front.pid === pid || own(front.pid)) break;
+        covers.push(front.pid);
+        await eye().hide(front.pid, true);
+        await delay(200, undefined, { signal: life.signal });
+        await eye().raise(pid, window.windowId ?? null);
+        window = await its();
+      }
+    } finally {
+      for (const one of covers.reverse()) await eye().hide(one, false);
+    }
+    return comesUp(pid, 400);
+  }
+  /** The app keys must be handed to by name, when the one in front isn't the one the system gives them to. */
+  async function receiver(): Promise<number | null> {
+    const now = await eye().windows();
+    if (now.some((w) => w.owner === 'Spotlight' && w.frame.width > 300)) return null;
+    const front = now.find((w) => w.layer === 0 && w.frame.width > 60 && w.frame.height > 40);
+    if (!front || own(front.pid)) return null;
+    return (await eye().keyboard(front.windowId)) === false ? front.pid : null;
+  }
+
+  /** A still of the display a window is on. An answer without one beats no answer, so nothing here ever fails. */
+  async function photograph(window: ListedWindow | null, all: ListedWindow[]): Promise<Shot | null> {
+    if (MAC) {
+      eye();
+      shownOnly = options.only ? all.filter((w) => allowed(w.appName)).map((w) => w.pid) : null;
+      return eye().shoot(window && middle(window.frame), shownOnly).catch(() => null);
+    }
+    if (!window) return null;
     lens = opened(lens, 'lens');
     const started = performance.now();
     const data = await lens.picture!(window.pid).catch(() => undefined);
@@ -258,26 +360,32 @@ export function createLiveSession(options: LiveSessionOptions) {
   let menusOf = { pid: 0, names: [] as string[] };
   /** The screen as it is now: a picture of all of it, and what the app in front says about its own controls. */
   async function look(): Promise<Seen> {
+    pressedIn = null;
     const eyes = reader();
-    const { windows } = await eyes.windows();
+    const windows = await windowsOpen();
     // Stella has windows that lie over everything and can hold the keyboard: the one to work is named, not guessed from that. On Windows they aren't listed.
     const stellas = (w: ListedWindow) => MAC && (own(w.pid) || /^com\.stella\./iu.test(w.bundleId ?? ''));
-    const drawn = windows.some(stellas) ? ((await sight?.windows()) ?? []) : [];
-    const hers = new Set(drawn.filter(floats).map((w) => w.windowId));
-    const topmost = drawn.find((w) => w.layer === 0)?.windowId;
-    const open = windows.filter((w) => (own(w.pid) ? !hers.has(w.windowId) : w.bundleId) && allowed(w.appName) && w.frame.width > 60 && w.frame.height > 40);
+    const open = windows.filter((w) => (own(w.pid) || w.bundleId) && allowed(w.appName) && w.frame.width > 60 && w.frame.height > 40);
     barred = new Set(windows.filter((w) => w.bundleId && offLimits(w.bundleId, w.appName)).map((w) => w.pid));
-    // Her field can have the keyboard while another app is the one in front.
-    const front = open.find((w) => w.isActive && (!MAC || !own(w.pid) || w.windowId === topmost));
+    const front = open.find((w) => w.isActive);
     // What was in front before may still be for a moment after opening another app; later than that, they went back to it.
     if (target && front && front.pid !== target.pid && (front.pid !== target.since || performance.now() - target.at > 2_600)) target = null;
     const window = (target && open.find((w) => w.pid === target!.pid)) ?? front ?? open.find((w) => !offLimits(w.bundleId ?? '', w.appName));
-    if (!window) return { scene: nothing('No app window is open.'), shot: null, at: performance.now() };
+    if (!window) return { scene: nothing('No app window is on this desktop. The picture is still the whole screen: the Dock and the menu bar can be pressed in it, and open <app> brings one that is on another desktop.'), shot: await photograph(null, open), at: performance.now() };
     const taken = photograph(window, open);
     if (offLimits(window.bundleId ?? '', window.appName)) return { scene: nothing(`${window.appName} is in front. It keeps passwords or decides who gets in, so you can't work it: tell them so.${MAC ? ` If they want it closed, quit ${window.appName} does that.` : ''}`), shot: await taken, at: performance.now() };
     if (MAC && window.pid !== menusOf.pid) menusOf = { pid: window.pid, names: ((await sight?.menu(window.pid, [], false).catch(() => null))?.choices ?? []).slice(0, 14) };
     const others = [...new Set(open.filter((w) => w.pid !== window.pid && !offLimits(w.bundleId ?? '', w.appName)).map((w) => w.appName))].slice(0, 12);
-    const scene = readScene(await eyes.snapshot(window.pid, stellas(window) ? (drawn.find((w) => w.pid === window.pid && w.layer === 0)?.windowId ?? window.windowId) : undefined));
+    // The helper finds apps in the system's list. One missing there would only cost its whole wait.
+    const lost = MAC && !own(window.pid) && programOf(window.pid)?.known === false;
+    const scene = await (lost ? Promise.reject(new Error('not in the list of running apps')) : eyes.snapshot(window.pid, stellas(window) ? window.windowId : undefined).then(readScene)).catch(async (error: unknown) => {
+      if (!MAC) throw error;
+      // The app is there for them to see, so it is there for her: read from its window itself.
+      const plainly = nothing(`APP ${window.appName} · window "${window.title ?? ''}"`);
+      Object.assign(plainly, { app: window.appName, title: window.title ?? '', snapshot: { pid: window.pid, windowId: window.windowId, windowFrame: window.frame, nodes: [], warnings: [] } as unknown as SnapshotDocument });
+      addPopup(plainly, await eye().controls(window.pid, window.windowId), 'CONTROLS');
+      return plainly;
+    });
     const shot = await taken;
     // Pop-ups, menus and sheets are windows of their own, in front of the one that was read.
     const popups = scene.snapshot.surfaces ? [] : (shot?.windows ?? []).filter((w) => w.pid === window.pid && w.windowId !== scene.snapshot.windowId && w.frame.width > 60 && w.frame.height > 40 && (w.layer > 0 || inFront(shot!, w, scene.snapshot.windowId)));
@@ -380,7 +488,7 @@ export function createLiveSession(options: LiveSessionOptions) {
   };
   /** The window a press would really land in. */
   const windowUnder = (shot: Shot | null, at: { x: number; y: number }, windows = shot?.windows) =>
-    windows?.find(({ layer, pid, frame: f }) => layer >= 0 && layer < 1_000 && !floats({ pid, layer }) && !(layer > 0 && f.width >= shot!.area.width && f.height >= shot!.area.height * 0.9) && at.x >= f.x && at.x < f.x + f.width && at.y >= f.y && at.y < f.y + f.height) ?? null;
+    windows?.find(({ layer, pid, frame: f }) => layer >= 0 && layer < 1_000 && !floats({ pid, layer }) && !(layer > 0 && !!shot && f.width >= shot.area.width && f.height >= shot.area.height * 0.9) && at.x >= f.x && at.x < f.x + f.width && at.y >= f.y && at.y < f.y + f.height) ?? null;
   /**
    * Why these places are not in the app being worked on, going by what is on screen this instant. The first press into
    * another app brings that one forward, and every key after it would go there.
@@ -400,11 +508,15 @@ export function createLiveSession(options: LiveSessionOptions) {
     }
     return null;
   }
+  /** The other app her last press landed in, until she looks again. */
+  let pressedIn: { pid: number; secret: boolean } | null = null;
   /** Why keys would not reach the app being worked on. */
   async function keysAstray({ scene }: Seen): Promise<string | null> {
     if (!MAC) return null;
-    const front = (await sight?.windows())?.find((w) => w.layer === 0);
+    const front = (await sight?.windows())?.find((w) => w.layer === 0 && w.frame.width > 60 && w.frame.height > 40);
     if (front && (barred.has(front.pid) || keepsSecrets(front.owner))) return closed(front.owner);
+    // She has just pressed in another app's window: that is where they go now.
+    if (pressedIn && front?.pid === pressedIn.pid) return pressedIn.secret ? 'not done: that field is private; the person fills it in themselves' : null;
     if (!scene.snapshot.pid) return options.only ? 'no app is in front' : null;
     return front?.pid === scene.snapshot.pid ? null : `not done: ${front?.owner ?? 'another app'} is in front, so the keys would go there. "open ${scene.app}" brings it forward`;
   }
@@ -412,13 +524,11 @@ export function createLiveSession(options: LiveSessionOptions) {
   async function forward(view: Seen): Promise<string | null> {
     const astray = await keysAstray(view);
     if (!astray || !MAC || !view.scene.snapshot.pid || !view.scene.app) return astray;
+    // They went to another app since she looked: what is in front of them is what she works on, never the one before.
+    if (pressedIn || target?.pid !== view.scene.snapshot.pid) return GONE;
     acting();
-    if (own(view.scene.snapshot.pid)) {
-      bringUp(view.scene.snapshot.pid);
-      options.toStella?.();
-    }
-    const child = own(view.scene.snapshot.pid) ? { exited: Promise.resolve(0) } : Bun.spawn(['/usr/bin/open', '-a', view.scene.app], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
-    if ((await child.exited) !== 0) return astray;
+    await bring(view.scene.snapshot.pid, view.scene.snapshot.windowId ?? null);
+    if (own(view.scene.snapshot.pid)) options.toStella?.();
     const until = performance.now() + 1_500;
     while (performance.now() < until) {
       await delay(60, undefined, { signal: life.signal });
@@ -550,11 +660,13 @@ export function createLiveSession(options: LiveSessionOptions) {
         if (!to) return isSeen(command.at) ? 'no picture to press in' : 'no such control';
         const known0 = controlAt(scene, command.at);
         const over = windowUnder(shot, to);
-        if (!direct(scene, known0, command) && over && (barred.has(over.pid) || keepsSecrets(over.owner))) return closed(over.owner);
         let known = controlAt(scene, command.at);
         let there: Under | null = null;
         const parts = isSeen(command.at) ? (MAC ? ((await sight?.under(to)) ?? []) : near(scene, to)) : [];
         there = parts.find((part) => part.away === 0) ?? null;
+        // The Dock lies over every window, and what is behind it isn't pressed.
+        const dock = !!there?.pid && !!over && there.pid !== over.pid && programOf(there.pid)?.bundleId === 'com.apple.dock';
+        if (!dock && !direct(scene, known0, command) && over && (barred.has(over.pid) || keepsSecrets(over.owner))) return closed(over.owner);
         const called = isSeen(command.at) ? command.at.seen : '';
         if (called && (over?.pid === scene.snapshot.pid || !MAC) && !parts.some((part) => part.label && akin(part.label, called))) {
           // Named as the app itself names it, but aimed beside it: the app knows where it is.
@@ -581,7 +693,7 @@ export function createLiveSession(options: LiveSessionOptions) {
           } else if (there?.label && !akin(there.label, seen) && /Button|MenuItem|Link|CheckBox|Tab$/u.test(there.role)) {
             const name = there.label.slice(0, 80);
             const beside = [...new Set(parts.filter((part) => part.away > 0 && part.label).map((part) => scene.controls.findIndex((c) => c.label === part.label)))].filter((n) => n >= 0).slice(0, 3);
-            return `not pressed: that is "${name}", not ${seen}. ${beside.length ? `Beside it: ${beside.map((n) => `${n + 1} "${scene.controls[n]!.label.slice(0, 40)}"`).join(', ')}. ` : ''}${elsewhere(scene)} (Only if "${name}" is what you meant all along: click it by that name.)`;
+            return `not pressed: the app calls what is there "${name}". If that is it, press it by that name: click @${Math.round(command.at.x)},${Math.round(command.at.y)} ${name}. ${beside.length ? `Beside it: ${beside.map((n) => `${n + 1} "${scene.controls[n]!.label.slice(0, 40)}"`).join(', ')}. ` : ''}${elsewhere(scene)}`;
           }
         }
         // Something painted has no label of its own, so what it was called stands in for one.
@@ -608,11 +720,12 @@ export function createLiveSession(options: LiveSessionOptions) {
         ]);
         if (!same) return GONE;
         // Something she names in another window is a choice; a number or a bare place there is a slip.
-        const astray = await landing(view, [to], isSeen(command.at) && !!command.at.seen && !options.only);
+        const astray = dock ? null : await landing(view, [to], isSeen(command.at) && !!command.at.seen && !options.only);
         if (astray) return astray;
         acting();
         await body().click(scene, to, known, command.verb === 'right' ? 'right' : 'left', command.verb === 'double' ? 2 : 1);
         nowIn(scene, control?.editable ? control : null);
+        if (MAC && !dock && over?.layer === 0 && over.pid !== scene.snapshot.pid) pressedIn = { pid: over.pid, secret: there?.role === 'AXSecureTextField' };
         return null;
       }
       case 'type': {
@@ -833,10 +946,23 @@ export function createLiveSession(options: LiveSessionOptions) {
   /** Numbers she has seen, and what they stood for: they change as menus and panels come and go. */
   const stoodFor = new Map<number, string>();
 
+  /** An app that is running, by name: on this desktop first, else on another one or put away. */
+  async function running(name: string): Promise<ListedWindow | null> {
+    const among = (windows: ListedWindow[]) => {
+      // Their own Stella before the one she lives in.
+      const theirs = windows.filter((w) => allowed(w.appName)).sort((a, b) => Number(own(a.pid)) - Number(own(b.pid)));
+      return theirs.find((w) => plain(w.appName) === plain(name)) ?? theirs.find((w) => plain(name).length > 2 && plain(w.appName).includes(plain(name))) ?? null;
+    };
+    const here = among(await windowsOpen());
+    if (here || !MAC) return here;
+    const checked = new Map<number, boolean>();
+    const theirs = (pid: number) => checked.get(pid) ?? (checked.set(pid, !unseen(pid)), checked.get(pid)!);
+    return among((await windowsOpen(true)).filter((w) => w.frame.height > 60 && plain(w.appName).includes(plain(name)) && theirs(w.pid)));
+  }
+
   async function quit(name: string): Promise<string | null> {
     if (!MAC) return 'an app can only be closed with its own close button here';
-    const windows = (await reader().windows()).windows.filter((w) => allowed(w.appName));
-    const found = windows.find((w) => plain(w.appName) === plain(name)) ?? windows.find((w) => plain(w.appName).includes(plain(name)));
+    const found = await running(name);
     if (!found) return `${name} is not open`;
     acting();
     // Its own Quit item first: that works wherever its menus do. Asking it as the system does is not allowed everywhere.
@@ -846,7 +972,7 @@ export function createLiveSession(options: LiveSessionOptions) {
     const until = performance.now() + 2_000;
     while (performance.now() < until) {
       await delay(100, undefined, { signal: life.signal });
-      if (!(await reader().windows()).windows.some((w) => w.pid === found.pid)) return null;
+      if (MAC ? !(await eye().windows(true)).some((w) => w.pid === found.pid) : !(await windowsOpen()).some((w) => w.pid === found.pid)) return null;
     }
     return `${found.appName} is still open: it may be asking whether to save`;
   }
@@ -855,9 +981,9 @@ export function createLiveSession(options: LiveSessionOptions) {
     let name = asked;
     const url = /^https:\/\/\S{3,400}$/u.test(name) ? name : null;
     if (!url && /[/\\]|^-/u.test(name)) return 'only an app name or an https address can be opened';
-    const { windows } = await reader().windows();
+    const windows = await windowsOpen();
     // "The browser" is the one they have open.
-    if (ANY_BROWSER.test(name)) name = windows.find((w) => allowed(w.appName) && BROWSERS.test(w.appName))?.appName ?? (MAC ? '' : 'Microsoft Edge');
+    if (ANY_BROWSER.test(name)) name = windows.find((w) => allowed(w.appName) && BROWSERS.test(w.appName))?.appName ?? (MAC ? ((await windowsOpen(true)).find((w) => allowed(w.appName) && BROWSERS.test(w.appName) && w.frame.height > 60 && !unseen(w.pid))?.appName ?? '') : 'Microsoft Edge');
     const app = name || (defaultBrowser() ?? 'Safari');
     name ||= path.basename(app, '.app');
     if (url ? options.only : !allowed(name)) return `${name} isn't on this computer`;
@@ -871,14 +997,29 @@ export function createLiveSession(options: LiveSessionOptions) {
       return null;
     }
     acting();
-    const child = Bun.spawn(url ? ['/usr/bin/open', url] : ['/usr/bin/open', '-a', app], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
-    if ((await child.exited) !== 0) return `there is no app called ${name}`;
+    const there = await running(url ? path.basename(defaultBrowser() ?? 'Safari', '.app') : name);
+    if (there && !url) {
+      const came = await bring(there.pid, there.windowId ?? null);
+      options.trace?.({ what: 'brought', app: there.appName, pid: there.pid, window: there.windowId, up: came?.windowId ?? null, front: (await windowsOpen()).slice(0, 3).map((w) => [w.appName, w.windowId]) });
+      if (own(there.pid)) options.toStella?.();
+      if (came) {
+        target = { pid: there.pid, since: before, at: performance.now() };
+        return null;
+      }
+    }
+    // It is there, with a window: starting it again would only open another.
+    if (there && !url && !programOf(there.pid)?.known) return `${there.appName} is open, but its window did not come to the front. Press on it where it shows`;
+    // One the system has lost track of would be started a second time. Its own program passes this on to the one that is there.
+    const lost = there && !own(there.pid) ? programOf(there.pid) : null;
+    const again = lost && !lost.known && BROWSERS.test(there!.appName) && !/^Safari/u.test(there!.appName) ? [lost.file, url!] : null;
+    const child = Bun.spawn(again ?? (url ? ['/usr/bin/open', url] : ['/usr/bin/open', '-a', app]), { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
+    if ((await child.exited) !== 0) return there ? `${name} is open, but the Mac did not bring it forward` : `the Mac did not open ${name}: there is no app by that name, or it is open already with no window`;
     const until = performance.now() + 2_600;
     while (performance.now() < until) {
       await delay(80, undefined, { signal: life.signal });
-      const now = (await reader().windows()).windows;
+      const now = await windowsOpen();
+      if (url && there && now[0]?.pid !== there.pid) await bring(there.pid, now.find((w) => w.pid === there.pid)?.windowId ?? null);
       const opened = url ? now.find((w) => w.isActive) : (now.find((w) => plain(w.appName) === plain(name)) ?? now.find((w) => w.isActive && w.pid !== before));
-
       if (opened && (opened.pid !== before || url)) {
         target = { pid: opened.pid, since: before, at: performance.now() };
         break;

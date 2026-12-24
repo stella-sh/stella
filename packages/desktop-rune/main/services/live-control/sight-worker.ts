@@ -27,6 +27,7 @@ const { symbols: cg } = dlopen('/System/Library/Frameworks/CoreGraphics.framewor
 });
 const { symbols: cf } = dlopen('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation', {
   CFRelease: { args: [F.u64], returns: F.void },
+  CFRetain: { args: [F.u64], returns: F.u64 },
   CFBooleanGetValue: { args: [F.u64], returns: F.bool },
   CFStringCreateWithCString: { args: [F.u64, F.ptr, F.u32], returns: F.u64 },
   CFStringGetCString: { args: [F.u64, F.ptr, F.i64, F.u32], returns: F.bool },
@@ -59,7 +60,31 @@ const { symbols: ax } = dlopen('/System/Library/Frameworks/ApplicationServices.f
   AXUIElementCopyAttributeValue: { args: [F.u64, F.u64, F.ptr], returns: F.i32 },
   AXValueGetValue: { args: [F.u64, F.u32, F.ptr], returns: F.bool },
   AXUIElementCopyActionNames: { args: [F.u64, F.ptr], returns: F.i32 },
+  AXUIElementSetAttributeValue: { args: [F.u64, F.u64, F.u64], returns: F.i32 },
+  AXUIElementGetPid: { args: [F.u64, F.ptr], returns: F.i32 },
+  _AXUIElementGetWindow: { args: [F.u64, F.ptr], returns: F.i32 },
 });
+const { symbols: objc } = dlopen('/usr/lib/libobjc.A.dylib', {
+  objc_getClass: { args: [F.cstring], returns: F.u64 },
+  sel_registerName: { args: [F.cstring], returns: F.u64 },
+  objc_msgSend: { args: [F.u64, F.u64, F.bool], returns: F.u64 },
+});
+/** Who has the keyboard is asked of the screen itself: the system's list of running apps can have lost one that is in front. */
+const { symbols: sky } = dlopen('/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight', {
+  SLSMainConnectionID: { args: [], returns: F.i32 },
+  SLSGetWindowOwner: { args: [F.i32, F.u32, F.ptr], returns: F.i32 },
+  SLSGetConnectionPSN: { args: [F.i32, F.ptr], returns: F.i32 },
+  _SLPSGetFrontProcess: { args: [F.ptr], returns: F.i32 },
+});
+/** Whether keys go to the app this window belongs to. Null when that can't be told. */
+function keyboard(windowId: number): boolean | null {
+  const [owner, its, front] = [new Int32Array(1), new Uint32Array(2), new Uint32Array(2)];
+  if (sky.SLSGetWindowOwner(sky.SLSMainConnectionID(), windowId, ptr(owner)) || sky.SLSGetConnectionPSN(owner[0]!, ptr(its)) || sky._SLPSGetFrontProcess(ptr(front))) return null;
+  return its[0] === front[0] && its[1] === front[1];
+}
+const plainText = (value: string) => Buffer.from(`${value}\0`);
+/** Core Foundation's own true and false, which a number wraps. */
+const yesNo = (value: boolean) => BigInt(objc.objc_msgSend(objc.objc_getClass(plainText('NSNumber')), objc.sel_registerName(plainText('numberWithBool:')), value));
 
 const UTF8 = 0x08000100;
 const LONG_EDGE = 1710;
@@ -94,8 +119,9 @@ const own = (pid: number) => pid === process.pid || pid === process.ppid;
 /** Her orb, words and field, which lie over everything. Stella's main window is an app window like any other. */
 const floats = (w: ScreenWindow) => own(w.pid) && w.layer !== 0;
 /** Every window on screen, frontmost first: pop-ups, menus and sheets are windows of their own. */
-function windows(): ScreenWindow[] {
-  const list = cg.CGWindowListCopyWindowInfo(1, 0);
+function windows(everywhere = false): ScreenWindow[] {
+  // 1 is what is on screen now; 0 also has other desktops and what was put away.
+  const list = cg.CGWindowListCopyWindowInfo(everywhere ? 0 : 1, 0);
   if (!list) return [];
   const found: ScreenWindow[] = [];
   for (let i = 0n; i < cf.CFArrayGetCount(list); i++) {
@@ -109,6 +135,7 @@ function windows(): ScreenWindow[] {
       windowId: number(get('kCGWindowNumber')),
       layer: number(get('kCGWindowLayer')),
       owner: text(get('kCGWindowOwnerName')),
+      title: text(get('kCGWindowName')),
       frame: { x: rect[0]!, y: rect[1]!, width: rect[2]!, height: rect[3]! },
     });
   }
@@ -241,6 +268,53 @@ const frameOf = (element: bigint): LiveRect | null => {
   return got ? { x: rect[0]!, y: rect[1]!, width: rect[2]!, height: rect[3]! } : null;
 };
 
+const pidOf = (element: bigint): number => {
+  const out = new Int32Array(1);
+  return ax.AXUIElementGetPid(element, ptr(out)) === 0 ? out[0]! : 0;
+};
+/** Two windows of one app are told apart by the number the screen gives each. */
+const windowOf = (pid: number, windowId: number | null): bigint => {
+  const app = ax.AXUIElementCreateApplication(pid);
+  ax.AXUIElementSetMessagingTimeout(app, ANSWER_S * 2);
+  const list = attribute(app, 'AXWindows');
+  let found = 0n;
+  if (list && cf.CFGetTypeID(list) === cf.CFArrayGetTypeID()) {
+    const id = new Uint32Array(1);
+    for (let i = 0n; !found && i < cf.CFArrayGetCount(list); i++) {
+      const window = cf.CFArrayGetValueAtIndex(list, i);
+      if (windowId === null || (ax._AXUIElementGetWindow(window, ptr(id)) === 0 && id[0] === windowId)) found = cf.CFRetain(window);
+    }
+  }
+  if (list) cf.CFRelease(list);
+  cf.CFRelease(app);
+  return found;
+};
+
+/** Brings a running app forward, by its process: the system can lose track of an app that is still there, and would start it a second time. */
+function raise(pid: number, windowId: number | null): boolean {
+  const window = windowOf(pid, windowId);
+  if (window) {
+    ax.AXUIElementSetAttributeValue(window, name('AXMinimized'), yesNo(false));
+    ax.AXUIElementSetAttributeValue(window, name('AXMain'), yesNo(true));
+    ax.AXUIElementPerformAction(window, name('AXRaise'));
+    cf.CFRelease(window);
+  }
+  const app = ax.AXUIElementCreateApplication(pid);
+  ax.AXUIElementSetMessagingTimeout(app, ANSWER_S * 2);
+  const took = ax.AXUIElementSetAttributeValue(app, name('AXFrontmost'), yesNo(true)) === 0;
+  cf.CFRelease(app);
+  return took;
+}
+
+/** Puts an app's windows away, or back where they were. */
+function hide(pid: number, away: boolean): boolean {
+  const app = ax.AXUIElementCreateApplication(pid);
+  ax.AXUIElementSetMessagingTimeout(app, ANSWER_S * 2);
+  const took = ax.AXUIElementSetAttributeValue(app, name('AXHidden'), yesNo(away)) === 0;
+  cf.CFRelease(app);
+  return took;
+}
+
 /** The nearest part around a point that can be pressed, as its app describes it. */
 function partAt(x: number, y: number): Under | null {
   const system = ax.AXUIElementCreateSystemWide();
@@ -254,7 +328,8 @@ function partAt(x: number, y: number): Under | null {
     ax.AXUIElementSetMessagingTimeout(element, ANSWER_S);
     const frame = presses(element) ? frameOf(element) : null;
     if (frame) {
-      part = { role: said(element, 'AXRole'), label: said(element, 'AXTitle') || said(element, 'AXDescription') || said(element, 'AXHelp'), frame, away: 0 };
+      const secure = said(element, 'AXSubrole') === 'AXSecureTextField';
+      part = { pid: pidOf(element), role: secure ? 'AXSecureTextField' : said(element, 'AXRole'), label: said(element, 'AXTitle') || said(element, 'AXDescription') || said(element, 'AXHelp'), frame, away: 0 };
       break;
     }
     const parent = attribute(element, 'AXParent');
@@ -296,12 +371,19 @@ function inside(x: number, y: number): Under[] {
     cf.CFRelease(root);
     root = parent;
   }
-  if (!root) return [];
+  return root ? within(root, until) : [];
+}
+/** The same for one whole window, for an app whose controls can't be read the usual way. */
+function controls(pid: number, windowId: number): Under[] {
+  const root = windowOf(pid, windowId);
+  return root ? within(root, performance.now() + INSIDE_MS * 3) : [];
+}
+function within(root: bigint, until: number): Under[] {
   const parts: Under[] = [];
   const walk = (element: bigint, depth: number) => {
     if (depth > 12 || parts.length >= MOST_INSIDE || performance.now() > until) return;
     const role = said(element, 'AXRole');
-    if (depth && (presses(element) || /^AX(?:TextField|SearchField|Row)$/u.test(role))) {
+    if (depth && (presses(element) || /^AX(?:TextField|TextArea|SearchField|Row)$/u.test(role))) {
       const frame = frameOf(element);
       const label = labelOf(element);
       if (frame && frame.width > 2 && frame.height > 2) parts.push({ role, label, frame, away: 0 });
@@ -404,7 +486,15 @@ self.onmessage = ({ data }: MessageEvent<SightAsk>) => {
       case 'patch':
         return patch(data.area, data.across, data.down, data.only);
       case 'windows':
-        return windows();
+        return windows(data.everywhere);
+      case 'raise':
+        return raise(data.pid, data.windowId);
+      case 'hide':
+        return hide(data.pid, data.away);
+      case 'keyboard':
+        return keyboard(data.windowId);
+      case 'controls':
+        return controls(data.pid, data.windowId);
       case 'menu':
         return menu(data.pid, data.path, data.press);
       case 'inside':

@@ -3,7 +3,7 @@ import type { LiveRect } from '@stella/contracts/desktop/live-control';
 import { screen } from '../../../host/platform/index.ts';
 
 type Place = { x: number; y: number };
-export type ScreenWindow = { pid: number; windowId: number; layer: number; owner: string; frame: LiveRect };
+export type ScreenWindow = { pid: number; windowId: number; layer: number; owner: string; title: string; frame: LiveRect };
 /** One still of a whole display. `tiles` is how bright each small square of it is, for telling two apart. */
 export type Shot = {
   picture: string;
@@ -20,14 +20,14 @@ export type Shot = {
   windows: ScreenWindow[];
 };
 /** Something that can be pressed at or near a place, as its app describes it, and how far off it was found. */
-export type Under = { role: string; label: string; frame: LiveRect; away: number };
+export type Under = { role: string; label: string; frame: LiveRect; away: number; pid?: number };
 
 /** The menu item that was pressed or found, or what there is to choose from where the names stopped matching. */
 export type MenuPress = { item: string | null; choices: string[] };
 
-type Ask = { op: 'shoot'; area: LiveRect; at: Place; only: number[] | null } | { op: 'patch'; area: LiveRect; across: number; down: number; only: number[] | null } | { op: 'windows' } | { op: 'menu'; pid: number; path: string[]; press: boolean } | { op: 'under' | 'inside'; at: Place };
+type Ask = { op: 'shoot'; area: LiveRect; at: Place; only: number[] | null } | { op: 'patch'; area: LiveRect; across: number; down: number; only: number[] | null } | { op: 'windows'; everywhere: boolean } | { op: 'raise'; pid: number; windowId: number | null } | { op: 'hide'; pid: number; away: boolean } | { op: 'keyboard'; windowId: number } | { op: 'controls'; pid: number; windowId: number } | { op: 'menu'; pid: number; path: string[]; press: boolean } | { op: 'under' | 'inside'; at: Place };
 export type SightAsk = Ask & { id: number };
-export type SightReply = { id: number; result: MenuPress | Shot | ScreenWindow[] | Under[] | Uint8Array | null; error?: string };
+export type SightReply = { id: number; result: MenuPress | Shot | ScreenWindow[] | Under[] | Uint8Array | boolean | null; error?: string };
 
 const ANSWER_MS = 2_500;
 
@@ -68,8 +68,11 @@ export function openSight() {
   };
   return {
     alive: () => !gone,
-    /** The display a place is on. `only` (test copies) leaves every app but these out of the picture. */
-    shoot: (at: Place, only: number[] | null = null) => ask<Shot>({ op: 'shoot', at, only, area: screen.getDisplayNearestPoint(at).bounds }),
+    /** The display a place is on, or the one the pointer is on. `only` (test copies) leaves every app but these out of the picture. */
+    shoot: (at: Place | null, only: number[] | null = null) => {
+      const { bounds } = screen.getDisplayNearestPoint(at ?? screen.getCursorScreenPoint());
+      return ask<Shot>({ op: 'shoot', at: at ?? { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }, only, area: bounds });
+    },
     /**
      * Whether a place still looks the way it did in a still: null when that can't be told. Buttons slide away and
      * pop-ups open between the look and the press.
@@ -89,7 +92,13 @@ export function openSight() {
       for (let y = 0; y < rows; y++) for (let x = 0; x < across; x++) if (Math.abs(now[y * across + x]! - shot.tiles[(top + y) * shot.across + left + x]!) > MOVED) changed++;
       return changed <= Math.max(1, across * rows * 0.2);
     },
-    windows: async () => (await ask<ScreenWindow[]>({ op: 'windows' })) ?? [],
+    /** `everywhere`: those on other desktops and put away too. */
+    windows: async (everywhere = false) => (await ask<ScreenWindow[]>({ op: 'windows', everywhere })) ?? [],
+    raise: async (pid: number, windowId: number | null) => (await ask<boolean>({ op: 'raise', pid, windowId })) ?? false,
+    hide: (pid: number, away: boolean) => ask<boolean>({ op: 'hide', pid, away }),
+    /** Whether keys go to the app this window belongs to; null when that can't be told. */
+    keyboard: (windowId: number) => ask<boolean>({ op: 'keyboard', windowId }),
+    controls: async (pid: number, windowId: number) => (await ask<Under[]>({ op: 'controls', pid, windowId })) ?? [],
     under: async (at: Place) => (await ask<Under[]>({ op: 'under', at })) ?? [],
     /** An item in an app's menu bar, by its names from the bar down; "Quit" is found by its key in any language. No names: the bar itself. */
     menu: (pid: number, path: string[], press = false) => ask<MenuPress>({ op: 'menu', pid, path, press }),
