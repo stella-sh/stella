@@ -1344,7 +1344,8 @@ class NodeReplKernel {
     const vault = (this.browserSecretsInstance ??= browserSecretVault(
       this.browserSessionId,
     ));
-    for (const value of enteredValues()) rememberFilledSecret(vault, value);
+    vault.forgetExpired();
+    for (const [value, until] of enteredValues()) rememberFilledSecret(vault, value, until);
     return vault;
   }
 
@@ -1596,6 +1597,7 @@ class NodeReplKernel {
       tabId = chosen.tabId as number;
     }
     const mode = target.mode ?? "fill";
+    rememberFilledSecret(this.browserSecrets, target.value);
     rememberEnteredValue(target.value);
     const seed = Math.floor(Math.random() * 2 ** 31);
     const hash = secureFillHash(target.value, seed);
