@@ -15,6 +15,8 @@ import type {
 export const SAVED_VALUES_HYBRID_CAPABILITY = 1 as const;
 /** The cloud checks a write's `basis` (savedValueSealBasis) against the devices it holds now. */
 export const SAVED_VALUES_FENCE_CAPABILITY = 1 as const;
+/** A Start over puts the sealed copies it takes off the list aside, and a device let in again gets its own back. */
+export const SAVED_VALUES_KEPT_CAPABILITY = 1 as const;
 /** The reason on the CONFLICT a write gets when it was sealed for devices that have since changed. */
 export const SAVED_VALUES_STALE_RECIPIENTS = "stale_recipients" as const;
 
@@ -25,6 +27,7 @@ export type SavedValuesState = {
   joins: SavedValuesJoin[];
   hybrid?: typeof SAVED_VALUES_HYBRID_CAPABILITY;
   fence?: typeof SAVED_VALUES_FENCE_CAPABILITY;
+  kept?: typeof SAVED_VALUES_KEPT_CAPABILITY;
 };
 
 export type SavedValueCalls = {

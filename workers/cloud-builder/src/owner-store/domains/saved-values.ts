@@ -1,6 +1,7 @@
 import {
   SAVED_VALUES_FENCE_CAPABILITY,
   SAVED_VALUES_HYBRID_CAPABILITY,
+  SAVED_VALUES_KEPT_CAPABILITY,
   SAVED_VALUES_STALE_RECIPIENTS,
   type SavedValueCalls,
   type SavedValuesState,
@@ -37,6 +38,14 @@ import { array, json, literal, number, object, optional, string } from "../args.
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
+import {
+  SAVED_VALUES_KEPT_JOB,
+  SAVED_VALUES_KEPT_MIGRATION,
+  expireKept,
+  keepCopies,
+  purgeKept,
+  returnKeptCopies,
+} from "./saved-values-kept.js";
 
 export const SAVED_VALUES_MIGRATION = {
   id: "saved-values.1-init",
@@ -328,6 +337,7 @@ const readState = (db: OwnerDbReader, nowOf: () => number): SavedValuesState => 
   return {
     hybrid: SAVED_VALUES_HYBRID_CAPABILITY,
     fence: SAVED_VALUES_FENCE_CAPABILITY,
+    kept: SAVED_VALUES_KEPT_CAPABILITY,
     roster: readRoster(db),
     joins: readJoins(db, nowOf),
     devices: db
@@ -415,7 +425,8 @@ const dropSealsFor = (ctx: OwnerContext, deviceId: string, only: "all" | "hybrid
  * After the list starts over with one device, stored records keep only that device's seals, and
  * only those its card says were made to the keys the new list names (a seal of a kind whose key
  * changed is dropped). Every other device is off the list until it is added again, when a device
- * that can open the record seals it to it afresh. Copies already handed out aren't taken back.
+ * that can open the record seals it to it afresh, or its own kept copy goes back (saved-values-kept.ts,
+ * which put them aside before this). Copies already handed out aren't taken back.
  */
 const keepSealsOnlyFor = (ctx: OwnerContext, device: SavedValuesMember) => {
   const card = ctx.db.one<{ public_key: string; hybrid_public_key: string | null }>(
@@ -445,6 +456,20 @@ const keepSealsOnlyFor = (ctx: OwnerContext, device: SavedValuesMember) => {
       JSON.stringify(keep),
       row.id,
     );
+  }
+};
+
+const log = (event: string, data: Record<string, unknown>): void => console.log(JSON.stringify({ event, ...data }));
+
+const atomically = <T>(ctx: OwnerContext, fn: () => T): T => (ctx.db.transaction ? ctx.db.transaction(fn) : fn());
+
+/** On its own: the change to the list or card stands even if this can't be done now, and the copies stay kept. */
+const giveBack = (ctx: OwnerContext) => {
+  try {
+    const returned = atomically(ctx, () => returnKeptCopies(ctx));
+    if (returned > 0) log("saved_values_copies_returned", { copies: returned });
+  } catch (error) {
+    log("saved_values_copies_return_failed", { message: error instanceof Error ? error.message : String(error) });
   }
 };
 
@@ -490,6 +515,7 @@ const putDevice = (
     name,
     ctx.now,
   );
+  if (known?.public_key !== args.publicKey || (known.hybrid_public_key ?? null) !== hybridPublicKey) giveBack(ctx);
   return {
     deviceId: args.deviceId,
     kind: args.kind,
@@ -687,6 +713,7 @@ const rosterAppend = (ctx: OwnerContext, raw: unknown): { seq: number } => {
     entry.op === "add" ? readListedKeys(ctx.db)?.get(entry.device.deviceId) : undefined;
   writeEntry(ctx, entry);
   afterEntry(ctx, entry, before);
+  if (entry.op === "add") giveBack(ctx);
   return { seq: entry.seq };
 };
 
@@ -697,10 +724,17 @@ const rosterReset = (ctx: OwnerContext, raw: unknown): { seq: number } => {
   if (entry.op !== "found" || !checkRoster([entry]).ok) {
     throw new RpcError("BAD_REQUEST", "A new list starts with one device, signed by itself.");
   }
-  ctx.db.run("DELETE FROM saved_value_roster");
-  ctx.db.run("DELETE FROM saved_value_joins");
-  writeEntry(ctx, entry);
-  keepSealsOnlyFor(ctx, entry.device);
+  // All of it or none: the old list goes only once its copies are put aside.
+  const kept = atomically(ctx, () => {
+    const copies = keepCopies(ctx, entry.device);
+    ctx.db.run("DELETE FROM saved_value_roster");
+    ctx.db.run("DELETE FROM saved_value_joins");
+    writeEntry(ctx, entry);
+    keepSealsOnlyFor(ctx, entry.device);
+    return copies;
+  });
+  log("saved_values_started_over", { kept });
+  giveBack(ctx);
   return { seq: 0 };
 };
 
@@ -865,7 +899,7 @@ const release = async (ctx: OwnerContext, raw: unknown): Promise<SavedValueRelea
 
 export const savedValuesDomain = {
   name: "savedValues",
-  migrations: [SAVED_VALUES_MIGRATION, SAVED_VALUES_HYBRID_MIGRATION, SAVED_VALUES_KEY_HISTORY_MIGRATION],
+  migrations: [SAVED_VALUES_MIGRATION, SAVED_VALUES_HYBRID_MIGRATION, SAVED_VALUES_KEY_HISTORY_MIGRATION, SAVED_VALUES_KEPT_MIGRATION],
   views: {
     "savedValues.state": {
       parse: object({}),
@@ -966,6 +1000,9 @@ export const savedValuesDomain = {
       },
     },
   },
+  jobs: {
+    [SAVED_VALUES_KEPT_JOB]: { run: expireKept },
+  },
   internal: {
     "savedValues.release": (ctx, args) =>
       Effect.runPromise(
@@ -985,6 +1022,7 @@ export const savedValuesDomain = {
     ctx.db.run("DELETE FROM saved_value_roster");
     ctx.db.run("DELETE FROM saved_value_joins");
     ctx.db.run("DELETE FROM saved_value_key_history");
+    purgeKept(ctx);
     ctx.db.memory?.delete(RECORD_COUNT_CACHE_KEY);
     return { pending: false };
   },
