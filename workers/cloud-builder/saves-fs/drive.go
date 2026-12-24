@@ -36,6 +36,9 @@ const (
 	locateBatch      = 64
 	subtreePages     = 6
 	tooLargeFor      = 10 * time.Minute
+	walkWithin       = 2 * time.Second
+	walkBelow        = 1_000
+	walkPage         = 2_500
 	cacheMaxBytes    = int64(2) << 30
 	downloadsAtOnce  = 8
 	downloadTimeout  = 30 * time.Minute
@@ -104,12 +107,16 @@ type driveFS struct {
 	mu        sync.Mutex
 	j         journal
 	lists     map[string]*driveListing
+	epoch     int
 	tooLarge  map[string]time.Time
+	small     int
+	smallAt   time.Time
 	urls      map[string]located
 	cache     map[string]*cached
 	opens     map[uint64]int
 	pathLocks map[string]*sync.Mutex
 	read      map[string]int64
+	walkMu    sync.Mutex
 	running   int
 	room      *sync.Cond
 
@@ -369,6 +376,7 @@ func (d *driveFS) serveConn(conn net.Conn) {
 					}
 					d.mu.Lock()
 					d.lists = map[string]*driveListing{}
+					d.epoch++
 					d.urls = map[string]located{}
 					kept := map[string]int64{}
 					for rel, base := range d.j.Bases {
@@ -457,6 +465,7 @@ func (d *driveFS) control(op string, args json.RawMessage) (any, error) {
 		}
 		d.retireRemovedDirsLocked()
 		d.lists = map[string]*driveListing{}
+		d.epoch++
 		d.saveStateLocked()
 		d.mu.Unlock()
 		return map[string]any{"evicted": evicted}, nil
@@ -553,17 +562,57 @@ func addEntry(l *driveListing, e remoteEntry) {
 	l.order = append(l.order, e)
 }
 
-func (d *driveFS) readAhead(dir string) *driveListing {
+// walkStart says where a walk's page for dir begins: at the folders right before it that aren't listed yet, as many as
+// a page holds. Programs with several threads walk backwards too.
+func (d *driveFS) walkStart(dir string) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	parent, name := parentOf(dir)
+	list := d.lists[parent]
+	if list == nil || !list.mu.TryLock() {
+		return dir
+	}
+	order := list.order
+	list.mu.Unlock()
+	at := len(order) - 1
+	for at >= 0 && order[at].Name != name {
+		at--
+	}
+	start := dir
+	for room := walkPage - 2*d.small; at > 0 && room >= 0; room -= d.small {
+		at--
+		before := joinRel(parent, order[at].Name)
+		if l := d.lists[before]; order[at].Kind != "dir" {
+			break
+		} else if l != nil && l.mu.TryLock() {
+			listed := l.entries != nil && time.Since(l.fetched) < listFresh
+			l.mu.Unlock()
+			if listed {
+				break
+			}
+		}
+		start = before
+	}
+	return start
+}
+
+// readAhead lists dir from everything below it. In a walk it reads the whole Drive around dir instead, until dir is
+// complete: folder by folder, a walk through a Drive too large to read ahead would cost a request for every folder.
+func (d *driveFS) readAhead(dir string, walk bool) *driveListing {
 	d.mu.Lock()
 	found, large := d.tooLarge[dir]
+	epoch := d.epoch
 	d.mu.Unlock()
 	if large && time.Since(found) < tooLargeFor {
 		return nil
 	}
 	files := []flatFile{}
-	after, done := "", false
+	base, after, done, whole := dir, "", false, false
+	if walk {
+		base, after = "", d.walkStart(dir)
+	}
 	for page := 0; page < subtreePages; page++ {
-		body := map[string]any{"path": dir, "flat": true}
+		body := map[string]any{"path": base, "flat": true}
 		if after != "" {
 			body["after"] = after
 		}
@@ -576,10 +625,15 @@ func (d *driveFS) readAhead(dir string) *driveListing {
 		}
 		files = append(files, answer.Files...)
 		if answer.Next == "" {
-			done = true
+			done, whole = true, true
 			break
 		}
 		after = answer.Next
+		// "a-b/x" sorts before "a/x": only a page that ends past dir holds all of it.
+		if walk && after > dir+"/" && !strings.HasPrefix(after, dir+"/") {
+			whole = true
+			break
+		}
 	}
 	now := time.Now()
 	built := map[string]*driveListing{}
@@ -592,7 +646,11 @@ func (d *driveFS) readAhead(dir string) *driveListing {
 		return l
 	}
 	listing(dir)
+	own := 0
 	for _, f := range files {
+		if !walk || strings.HasPrefix(f.Path, dir+"/") {
+			own++
+		}
 		segments := strings.Split(f.Path, "/")
 		valid := true
 		for _, segment := range segments {
@@ -600,10 +658,10 @@ func (d *driveFS) readAhead(dir string) *driveListing {
 				valid = false
 			}
 		}
-		if !valid || (dir == "" && segments[0] == reservedRootName) {
+		if !valid || (base == "" && segments[0] == reservedRootName) {
 			continue
 		}
-		folder := dir
+		folder := base
 		for i, name := range segments {
 			l := listing(folder)
 			hidden := strings.HasPrefix(name, ".") && !hiddenRel(folder)
@@ -615,13 +673,25 @@ func (d *driveFS) readAhead(dir string) *driveListing {
 			folder = joinRel(folder, name)
 		}
 	}
+	if walk && own == 0 {
+		// The server passes over some folders when it lists the whole Drive, so this doesn't prove dir empty.
+		whole = false
+	}
 	d.mu.Lock()
 	for folder, l := range built {
-		if folder != dir && (done || !strings.HasPrefix(after, folder+"/")) {
+		if d.epoch != epoch {
+			// The lists were thrown away meanwhile, for example after a save: these pages may be older than that.
+			break
+		}
+		// The folders above dir were read from their middle on, and the one the last page ended in up to its middle.
+		if folder != "" && folder != dir && !strings.HasPrefix(dir, folder+"/") && (done || !strings.HasPrefix(after, folder+"/")) {
 			d.lists[folder] = l
 		}
 	}
-	if !done {
+	if whole && dir != "" && own > 0 && own < walkBelow {
+		d.small, d.smallAt = own, now
+	}
+	if !whole && !walk {
 		// This folder has more files than a read-ahead covers, and so has every folder above it.
 		for folder := dir; ; folder, _ = parentOf(folder) {
 			d.tooLarge[folder] = now
@@ -631,7 +701,7 @@ func (d *driveFS) readAhead(dir string) *driveListing {
 		}
 	}
 	d.mu.Unlock()
-	if !done {
+	if !whole {
 		return nil
 	}
 	return built[dir]
@@ -650,7 +720,26 @@ func (d *driveFS) listRemote(dir string) (*driveListing, syscall.Errno) {
 	if entry.entries != nil && time.Since(entry.fetched) < listFresh {
 		return entry, 0
 	}
-	if whole := d.readAhead(dir); whole != nil {
+	d.mu.Lock()
+	// A small folder of a too large Drive was fetched just before: someone is walking through.
+	walk := dir != "" && time.Since(d.smallAt) < walkWithin && time.Since(d.tooLarge[""]) < tooLargeFor
+	d.mu.Unlock()
+	if walk {
+		// One walk page at a time: the one another reader just got may hold this folder too.
+		d.walkMu.Lock()
+		d.mu.Lock()
+		filled := d.lists[dir] != entry
+		d.mu.Unlock()
+		if filled {
+			d.walkMu.Unlock()
+			return d.listRemote(dir)
+		}
+	}
+	whole := d.readAhead(dir, walk)
+	if walk {
+		d.walkMu.Unlock()
+	}
+	if whole != nil {
 		entry.entries, entry.order, entry.fetched = whole.entries, whole.order, whole.fetched
 		return entry, 0
 	}
