@@ -430,6 +430,7 @@
         "remove": "إزالة",
         "notSentReason": "لم تُرسل.",
         "runtimeNotResponding": "بيئة تشغيل Stella على هذا الكمبيوتر لا تستجيب.",
+        "networkUnavailable": "خدمة Stella غير متاحة من هذه الشبكة.",
         "unconfirmed": "تعذّر على Stella التأكد من تسليم هذه الرسالة."
       },
       "evidence": {
@@ -6912,7 +6913,7 @@
       "capabilityUnavailable": "لا يوجد الآن كمبيوتر متصل يتوفر فيه ما يحتاجه هذا.",
       "signInRequired": "سجّل الدخول إلى Stella لاستخدام المهام السحابية.",
       "subscriptionRequired": "التشغيل في السحابة يحتاج إلى اشتراك في Stella.",
-      "ownerSuspended": "لا يمكن لهذا الحساب استخدام سحابة Stella الآن.",
+      "ownerSuspended": "تم تعليق هذا الحساب لانتهاكه شروط Stella.",
       "internal": "لم يتم الإرسال. حاول مرة أخرى.",
       "retryAfter": "{message} حاول مرة أخرى بعد {seconds} ث.",
       "timedOut": "انتهت مهلة طلب التشغيل في السحابة. حاول مرة أخرى.",

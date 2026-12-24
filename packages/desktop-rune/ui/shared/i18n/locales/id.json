@@ -390,6 +390,7 @@
         "remove": "Hapus",
         "notSentReason": "Tidak terkirim.",
         "runtimeNotResponding": "Runtime Stella di komputer ini tidak merespons.",
+        "networkUnavailable": "Stella tidak tersedia dari jaringan ini.",
         "unconfirmed": "Stella tidak dapat memastikan pesan ini tersampaikan."
       },
       "evidence": {
@@ -6477,7 +6478,7 @@
       "capabilityUnavailable": "Saat ini tidak ada komputer online yang memiliki apa yang dibutuhkan untuk ini.",
       "signInRequired": "Masuk ke Stella untuk menggunakan tugas cloud.",
       "subscriptionRequired": "Menjalankan di cloud memerlukan langganan Stella.",
-      "ownerSuspended": "Akun ini sedang tidak dapat menggunakan cloud Stella.",
+      "ownerSuspended": "Akun ini ditangguhkan karena melanggar Ketentuan Stella.",
       "internal": "Tidak terkirim. Coba lagi.",
       "retryAfter": "{message} Coba lagi dalam {seconds} dtk.",
       "timedOut": "Permintaan pengiriman ke cloud kehabisan waktu. Coba lagi.",

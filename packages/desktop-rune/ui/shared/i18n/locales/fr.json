@@ -406,6 +406,7 @@
         "remove": "Retirer",
         "notSentReason": "Non envoyé.",
         "runtimeNotResponding": "L’environnement d’exécution de Stella sur cet ordinateur ne répond pas.",
+        "networkUnavailable": "Stella n’est pas disponible depuis ce réseau.",
         "unconfirmed": "Stella n’a pas pu confirmer que ce message a bien été remis."
       },
       "evidence": {
@@ -6646,7 +6647,7 @@
       "capabilityUnavailable": "Aucun ordinateur disposant de ce qu'il faut n'est en ligne pour le moment.",
       "signInRequired": "Connectez-vous à Stella pour utiliser les tâches cloud.",
       "subscriptionRequired": "L'exécution dans le cloud nécessite un abonnement Stella.",
-      "ownerSuspended": "Ce compte ne peut pas utiliser le cloud de Stella pour le moment.",
+      "ownerSuspended": "Ce compte est suspendu pour non-respect des Conditions de Stella.",
       "internal": "L'envoi n'a pas abouti. Réessayez.",
       "retryAfter": "{message} Réessayez dans {seconds} s.",
       "timedOut": "La demande d'envoi vers le cloud a expiré. Réessayez.",

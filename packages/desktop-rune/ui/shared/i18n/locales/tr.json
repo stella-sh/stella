@@ -398,6 +398,7 @@
         "remove": "Kaldır",
         "notSentReason": "Gönderilmedi.",
         "runtimeNotResponding": "Stella'nın bu bilgisayardaki çalışma ortamı yanıt vermiyor.",
+        "networkUnavailable": "Stella bu ağdan kullanılamıyor.",
         "unconfirmed": "Stella bu mesajın iletildiğini doğrulayamadı."
       },
       "evidence": {
@@ -6564,7 +6565,7 @@
       "capabilityUnavailable": "Şu anda bunun için gerekenlere sahip çevrimiçi bir bilgisayar yok.",
       "signInRequired": "Bulut görevlerini kullanmak için Stella'ya giriş yapın.",
       "subscriptionRequired": "Bulutta çalıştırmak için Stella aboneliği gerekir.",
-      "ownerSuspended": "Bu hesap şu anda Stella'nın bulutunu kullanamıyor.",
+      "ownerSuspended": "Bu hesap, Stella'nın şartlarını ihlal ettiği için askıya alındı.",
       "internal": "Gönderilemedi. Tekrar deneyin.",
       "retryAfter": "{message} {seconds} sn sonra tekrar deneyin.",
       "timedOut": "Buluta gönderme isteği zaman aşımına uğradı. Tekrar deneyin.",

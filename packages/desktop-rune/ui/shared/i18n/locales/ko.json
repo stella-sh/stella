@@ -390,6 +390,7 @@
         "remove": "제거",
         "notSentReason": "전송되지 않았습니다.",
         "runtimeNotResponding": "이 컴퓨터의 Stella 런타임이 응답하지 않습니다.",
+        "networkUnavailable": "이 네트워크에서는 Stella를 사용할 수 없습니다.",
         "unconfirmed": "Stella가 이 메시지가 전달되었는지 확인하지 못했습니다."
       },
       "evidence": {
@@ -6477,7 +6478,7 @@
       "capabilityUnavailable": "필요한 기능을 갖춘 컴퓨터가 지금 온라인 상태가 아닙니다.",
       "signInRequired": "클라우드 작업을 사용하려면 Stella에 로그인하세요.",
       "subscriptionRequired": "클라우드에서 실행하려면 Stella 구독이 필요합니다.",
-      "ownerSuspended": "이 계정은 지금 Stella 클라우드를 사용할 수 없습니다.",
+      "ownerSuspended": "이 계정은 Stella 약관 위반으로 정지되었습니다.",
       "internal": "보내지 못했습니다. 다시 시도하세요.",
       "retryAfter": "{message} {seconds}초 후에 다시 시도하세요.",
       "timedOut": "클라우드 전송 요청 시간이 초과되었습니다. 다시 시도하세요.",

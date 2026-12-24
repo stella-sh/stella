@@ -406,6 +406,7 @@
         "remove": "הסרה",
         "notSentReason": "לא נשלחה.",
         "runtimeNotResponding": "סביבת ההרצה של Stella במחשב הזה לא מגיבה.",
+        "networkUnavailable": "Stella לא זמינה מהרשת הזו.",
         "unconfirmed": "Stella לא הצליחה לוודא שההודעה הזו נמסרה."
       },
       "evidence": {
@@ -6651,7 +6652,7 @@
       "capabilityUnavailable": "אין כרגע מחשב מקוון שיש בו מה שנדרש לכך.",
       "signInRequired": "התחברו ל-Stella כדי להשתמש במשימות ענן.",
       "subscriptionRequired": "הרצה בענן דורשת מנוי Stella.",
-      "ownerSuspended": "החשבון הזה לא יכול להשתמש בענן של Stella כרגע.",
+      "ownerSuspended": "החשבון הזה הושעה בשל הפרת התנאים של Stella.",
       "internal": "השליחה לא הצליחה. נסו שוב.",
       "retryAfter": "{message} נסו שוב בעוד {seconds} שניות.",
       "timedOut": "תם הזמן שהוקצב לבקשת ההרצה בענן. נסו שוב.",

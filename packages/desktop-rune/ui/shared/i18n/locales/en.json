@@ -398,6 +398,7 @@
         "remove": "Remove",
         "notSentReason": "Not sent.",
         "runtimeNotResponding": "Stella's runtime on this computer isn't responding.",
+        "networkUnavailable": "Stella isn't available from this network.",
         "unconfirmed": "Stella couldn't confirm this message was delivered."
       },
       "evidence": {
@@ -6665,7 +6666,7 @@
       "capabilityUnavailable": "No computer with what this needs is online right now.",
       "signInRequired": "Sign in to Stella to use cloud tasks.",
       "subscriptionRequired": "Running in the cloud needs a Stella subscription.",
-      "ownerSuspended": "This account can't use Stella's cloud right now.",
+      "ownerSuspended": "This account is suspended for violating Stella's Terms.",
       "internal": "That didn't send. Try again.",
       "retryAfter": "{message} Try again in {seconds}s.",
       "timedOut": "The cloud placement request timed out. Try again.",

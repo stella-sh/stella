@@ -398,6 +398,7 @@
         "remove": "Poista",
         "notSentReason": "Ei lähetetty.",
         "runtimeNotResponding": "Stellan ajoympäristö tällä tietokoneella ei vastaa.",
+        "networkUnavailable": "Stella ei ole käytettävissä tästä verkosta.",
         "unconfirmed": "Stella ei voinut vahvistaa, että tämä viesti toimitettiin."
       },
       "evidence": {
@@ -6564,7 +6565,7 @@
       "capabilityUnavailable": "Verkossa ei ole juuri nyt tietokonetta, jolla on tähän tarvittava.",
       "signInRequired": "Kirjaudu Stellaan käyttääksesi pilvitehtäviä.",
       "subscriptionRequired": "Pilvessä suorittaminen vaatii Stella-tilauksen.",
-      "ownerSuspended": "Tämä tili ei voi juuri nyt käyttää Stellan pilveä.",
+      "ownerSuspended": "Tämä tili on jäädytetty Stellan käyttöehtojen rikkomisen vuoksi.",
       "internal": "Lähetys ei onnistunut. Yritä uudelleen.",
       "retryAfter": "{message} Yritä uudelleen {seconds} s kuluttua.",
       "timedOut": "Pilvipyyntö aikakatkaistiin. Yritä uudelleen.",
