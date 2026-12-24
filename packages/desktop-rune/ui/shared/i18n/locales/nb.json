@@ -448,6 +448,7 @@
         "remove": "Fjern",
         "notSentReason": "Ikke sendt.",
         "runtimeNotResponding": "Stellas kjøremiljø på denne datamaskinen svarer ikke.",
+        "networkUnavailable": "Stella er ikke tilgjengelig fra dette nettverket.",
         "unconfirmed": "Stella kunne ikke bekrefte at denne meldingen ble levert."
       },
       "evidence": {
@@ -6799,7 +6800,7 @@
       "capabilityUnavailable": "Ingen datamaskin med det dette trenger, er tilkoblet akkurat nå.",
       "signInRequired": "Logg inn på Stella for å bruke skyoppgaver.",
       "subscriptionRequired": "Kjøring i skyen krever et Stella-abonnement.",
-      "ownerSuspended": "Denne kontoen kan ikke bruke Stellas sky akkurat nå.",
+      "ownerSuspended": "Denne kontoen er suspendert for brudd på Stellas vilkår.",
       "internal": "Det ble ikke sendt. Prøv igjen.",
       "retryAfter": "{message} Prøv igjen om {seconds} s.",
       "timedOut": "Forespørselen om å kjøre i skyen fikk tidsavbrudd. Prøv igjen.",

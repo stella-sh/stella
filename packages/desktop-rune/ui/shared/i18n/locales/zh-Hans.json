@@ -438,6 +438,7 @@
         "remove": "移除",
         "notSentReason": "未发送。",
         "runtimeNotResponding": "这台电脑上的 Stella 运行时没有响应。",
+        "networkUnavailable": "无法从此网络使用 Stella。",
         "unconfirmed": "Stella 无法确认这条消息是否已送达。"
       },
       "evidence": {
@@ -6707,7 +6708,7 @@
       "capabilityUnavailable": "目前没有具备所需条件的电脑在线。",
       "signInRequired": "登录 Stella 以使用云端任务。",
       "subscriptionRequired": "在云端运行需要 Stella 订阅。",
-      "ownerSuspended": "此账户目前无法使用 Stella 的云端。",
+      "ownerSuspended": "此账户因违反 Stella 的条款已被停用。",
       "internal": "发送未成功，请重试。",
       "retryAfter": "{message}请在 {seconds} 秒后重试。",
       "timedOut": "发往云端的请求已超时。请重试。",

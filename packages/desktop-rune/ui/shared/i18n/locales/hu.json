@@ -448,6 +448,7 @@
         "remove": "Eltávolítás",
         "notSentReason": "Nincs elküldve.",
         "runtimeNotResponding": "A Stella futtatókörnyezete ezen a számítógépen nem válaszol.",
+        "networkUnavailable": "A Stella nem érhető el erről a hálózatról.",
         "unconfirmed": "A Stella nem tudta megerősíteni, hogy ez az üzenet kézbesítve lett."
       },
       "evidence": {
@@ -6799,7 +6800,7 @@
       "capabilityUnavailable": "Most nincs online olyan számítógép, amelyen megvan, ami ehhez kell.",
       "signInRequired": "Jelentkezz be a Stellába a felhőfeladatok használatához.",
       "subscriptionRequired": "A felhőben futtatáshoz Stella-előfizetés kell.",
-      "ownerSuspended": "Ez a fiók most nem használhatja a Stella felhőjét.",
+      "ownerSuspended": "Ez a fiók fel van függesztve a Stella feltételeinek megsértése miatt.",
       "internal": "Nem sikerült elküldeni. Próbáld újra.",
       "retryAfter": "{message} Próbáld újra {seconds} mp múlva.",
       "timedOut": "A felhőbe küldés kérése túllépte az időkorlátot. Próbáld újra.",
