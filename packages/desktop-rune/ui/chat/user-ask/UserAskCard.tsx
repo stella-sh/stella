@@ -271,7 +271,7 @@ const PHONE_FIELD_FRAME = { pl: 13, pr: 13 } as const;
 const PHONE_INPUT = { px: 0 } as const;
 const PHONE_CODE_INPUT = { ...CODE_INPUT, px: 0 } as const;
 
-function UserAskFieldRow({ field, value, busy, relayed, narrow, onValueChange }: { field: UserAskField; value: string; busy: boolean; relayed: boolean; narrow: boolean; onValueChange: (next: string) => void }) {
+function UserAskFieldRow({ field, value, busy, relayed, narrow, onStart, onValueChange }: { field: UserAskField; value: string; busy: boolean; relayed: boolean; narrow: boolean; onStart: () => void; onValueChange: (next: string) => void }) {
   const t = useT();
   const phone = onPhone();
   const [trackView, inView] = useWhollyInView();
@@ -301,7 +301,7 @@ function UserAskFieldRow({ field, value, busy, relayed, narrow, onValueChange }:
       ) : (
         <box w="full" maxW={field.type === "code" && !narrow ? 176 : undefined} onLayout={phone ? trackView : undefined}>
           {phone && !inView && !focused && !wantFocus ? (
-            <FieldLookalike text={value} placeholder={field.placeholder} masked={input.type === "password"} mono={field.type === "code"} radius={radius.md} border onPress={busy ? () => {} : () => setWantFocus(true)} />
+            <FieldLookalike text={value} placeholder={field.placeholder} masked={input.type === "password"} mono={field.type === "code"} radius={radius.md} border onPress={busy ? () => {} : () => { onStart(); setWantFocus(true); }} />
           ) : (
           <TextField
             label={label}
@@ -324,7 +324,10 @@ function UserAskFieldRow({ field, value, busy, relayed, narrow, onValueChange }:
             wrapperStyle={phone ? PHONE_FIELD_FRAME : undefined}
             inputStyle={field.type === "code" ? (phone ? PHONE_CODE_INPUT : CODE_INPUT) : phone ? PHONE_INPUT : undefined}
             autoFocus={wantFocus || undefined}
-            onFocus={() => setFocused(true)}
+            onFocus={() => {
+              onStart();
+              setFocused(true);
+            }}
             onBlur={() => {
               setFocused(false);
               setWantFocus(false);
@@ -393,12 +396,16 @@ function UserAskSecureInputBody({
   const tokens = useTokens();
   const look = useUserAskLook();
   const [values, setValues] = useState<Record<string, string>>({});
-  // What this device keeps for the card is used unless the person types, or started to before it was found.
+  // What this device keeps for the card is used unless the person types. A field entered before it
+  // was found counts as typing, so the card doesn't change under them.
   const [typing, setTyping] = useState(false);
   const using = typing ? null : saved;
   const asked = using ? detail.fields.filter((field) => using.fills[field.id] === undefined) : detail.fields;
-  const type = (id: string, next: string) => {
+  const startTyping = () => {
     if (!using) setTyping(true);
+  };
+  const type = (id: string, next: string) => {
+    startTyping();
     setValues((current) => ({ ...current, [id]: next }));
   };
   const offersRemember = !using && canRemember && userAskOffersRemember(detail);
@@ -467,6 +474,7 @@ function UserAskSecureInputBody({
                   relayed={relayed}
                   narrow
                   value={values[field.id] ?? ""}
+                  onStart={startTyping}
                   onValueChange={(next) => type(field.id, next)}
                 />
               ))}
@@ -481,6 +489,7 @@ function UserAskSecureInputBody({
                   relayed={relayed}
                   narrow={false}
                   value={values[field.id] ?? ""}
+                  onStart={startTyping}
                   onValueChange={(next) => type(field.id, next)}
                 />
               ))}
@@ -509,7 +518,7 @@ function UserAskSecureInputBody({
             </row>
           ) : null}
           {missing ? <UserAskError size={12}>{missing}</UserAskError> : null}
-          <UserAskNoteRow note={note} busy={busy} narrow={narrow} onChange={setNote} onEnter={using ? () => {} : submit} />
+          <UserAskNoteRow note={note} busy={busy} narrow={narrow} onStart={startTyping} onChange={setNote} onEnter={using ? () => {} : submit} />
         </col>
       </col>
       <row w="full" align="center" justify="end" gap={6} wrap shrink={false} pl={narrow ? 0 : 44}>
@@ -603,7 +612,7 @@ function UserAskSaved({ saved, fields, partly }: { saved: SavedHere; fields: rea
 }
 
 /** The note under the fields; its text lines up with theirs, close under them on a narrow card. */
-function UserAskNoteRow({ note, busy, narrow, onChange, onEnter }: { note: string; busy: boolean; narrow: boolean; onChange: (next: string) => void; onEnter: () => void }) {
+function UserAskNoteRow({ note, busy, narrow, onStart, onChange, onEnter }: { note: string; busy: boolean; narrow: boolean; onStart: () => void; onChange: (next: string) => void; onEnter: () => void }) {
   const t = useT();
   const tokens = useTokens();
   const [focused, setFocused] = useState(false);
@@ -628,6 +637,7 @@ function UserAskNoteRow({ note, busy, narrow, onChange, onEnter }: { note: strin
           onChange={onChange}
           onEnter={onEnter}
           onFocus={(next) => {
+            if (next) onStart();
             setFocused(next);
             if (!next) setWantFocus(false);
           }}
