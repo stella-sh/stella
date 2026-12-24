@@ -1,4 +1,4 @@
-import type { ScheduleEventSource } from './schedule-triggers.js'
+import type { ScheduleEventSource, WatchEvent } from './schedule-triggers.js'
 
 export type LocalCronSchedule =
   | {
@@ -118,6 +118,8 @@ export type LocalCronJobRecord = {
   /** The account it reports to since its chat went there. `held`: someone else is signed in, or nobody, and it waits. */
   account?: string
   held?: true
+  /** What its event source reported while it was held, for a restart in between. */
+  missed?: (WatchEvent & { truncated?: true })[]
   createdAt: number
   updatedAt: number
 }

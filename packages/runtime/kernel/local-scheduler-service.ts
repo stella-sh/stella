@@ -282,6 +282,7 @@ const shownCronJob = (job: LocalCronJobRecord): LocalCronJobRecord => {
   delete copy.move
   delete copy.account
   delete copy.held
+  delete copy.missed
   if (copy.payload.kind === 'watch' && copy.payload.on) {
     copy.payload.on = publicEventSource(copy.payload.on)
   } else if (copy.schedule.kind === 'cron') {
@@ -1303,6 +1304,7 @@ export class LocalSchedulerService {
     }
     if (onEvents && JSON.stringify(eventSourceOf(job)) !== JSON.stringify(heldSource)) {
       job.eventCursor = undefined
+      job.missed = undefined
     }
     job.updatedAt = now
     if (
@@ -1897,12 +1899,13 @@ export class LocalSchedulerService {
       const source: LocalEventSource = {
         key: JSON.stringify(on),
         running: { stop: async () => undefined },
-        queue: [],
-        seq: 0,
+        queue: (job.missed ?? []).map((event, index) => ({ seq: index + 1, event })),
+        seq: job.missed?.length ?? 0,
         cursors: [],
         wakes: [],
       }
       this.eventSources.set(jobId, source)
+      if (job.missed && isEventIdle(job.nextRunAtMs)) job.nextRunAtMs = Date.now()
       const mine = () => this.eventSources.get(jobId) === source
       try {
         source.running = startEventSource(
@@ -1939,6 +1942,11 @@ export class LocalSchedulerService {
     source.seq += 1
     source.queue.push({ seq: source.seq, event: fitEvent(event) })
     if (source.queue.length > EVENT_QUEUE_MAX) source.queue.splice(0, source.queue.length - EVENT_QUEUE_MAX)
+    // One that resumes from its cursor gets them again by itself.
+    if (job.held && source.cursors.length === 0 && job.eventCursor === undefined) {
+      job.missed = source.queue.slice(-EVENTS_PER_RUN).map((item) => item.event)
+      this.saveSoon()
+    }
     if (job.runningAtMs !== undefined || job.occurrence || !isEventIdle(job.nextRunAtMs)) return
     job.nextRunAtMs = Date.now()
     this.scheduleNextTick(0)
@@ -1951,6 +1959,10 @@ export class LocalSchedulerService {
     const job = this.state.cronJobs.find((entry) => entry.id === jobId)
     if (cursor === undefined || !job || job.eventCursor === cursor) return
     job.eventCursor = cursor
+    this.saveSoon()
+  }
+
+  private saveSoon() {
     if (this.cursorSaveFiber || !this.serviceScope) return
     this.cursorSaveFiber = schedulerRuntime.runSync(
       Effect.forkIn(
@@ -3544,6 +3556,7 @@ export class LocalSchedulerService {
       }
     }
 
+    active.missed = undefined
     const checkedAt = Date.now()
     active.lastRunAtMs = checkedAt
     active.lastDurationMs = checkedAt - startedAt
