@@ -91,6 +91,20 @@ const closeSocket = (socket: WebSocket, code: number, reason: string): void => {
   }
 };
 
+const providerErrorIn = (data: ArrayBuffer | string): string | null => {
+  if (typeof data !== "string") return null;
+  try {
+    const frame = JSON.parse(data) as { type?: unknown; message?: unknown };
+    return frame.type === "error" ? (typeof frame.message === "string" ? frame.message : "") : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Meta refusing dictation (a blocked key or team, too) shows here: the app is only told that the line dropped. */
+const logProviderError = (message: string | null, fields: Record<string, number | string | boolean>): void =>
+  log("error", "dictation_provider_error", { reason: "provider_error", message: (message ?? "").slice(0, 200), ...fields });
+
 type MuseRelayArgs = {
   request: Request;
   env: MuseRelayEnv;
@@ -255,6 +269,10 @@ const startProvider = async (
   const { response: upstreamResponse, socket: upstream } = await upstreamReady;
   timing.lap("upstreamUpgradeMs");
   if (!upstream || upstreamClosed) {
+    logProviderError(early.map(({ data }) => providerErrorIn(data)).find((message) => message !== null) ?? null, {
+      stage: "start",
+      status: upstreamResponse?.status ?? 0,
+    });
     if (upstream) closeSocket(upstream, 1011, "Muse transcription failed");
     else await upstreamResponse?.body?.cancel().catch(() => undefined);
     args.waitUntil(reportUsage(0, 0, PROVIDER_UNAVAILABLE));
@@ -438,6 +456,19 @@ const bridge = (
       log("info", "dictation_socket_timing", timing.fields);
     }
     if (settled || closing) return;
+    // An app takes an `error` message for a refusal of this person (a used-up limit) and stops there. After a
+    // dropped line it transcribes the recording by itself, so Meta's own errors end the line instead.
+    const providerError = providerErrorIn(data);
+    if (providerError !== null) {
+      sawUpstreamError = true;
+      logProviderError(providerError, { stage: inputEnded ? "finishing" : "listening", audioSeconds: Math.round(audioBytes / PCM_BYTES_PER_SECOND) });
+      closeBoth(
+        1011,
+        "Muse transcription failed",
+        sawFinalTranscript ? { outcome: "succeeded", endedBy: "provider", reason: "completed" } : providerFailed("provider_error"),
+      );
+      return;
+    }
     let isFinal = false;
     if (typeof data === "string") {
       try {
@@ -445,7 +476,6 @@ const bridge = (
           type?: unknown;
           final?: unknown;
         };
-        if (frame.type === "error") sawUpstreamError = true;
         isFinal = frame.type === "transcript" && frame.final === true;
       } catch {
       }
@@ -560,13 +590,7 @@ const handleDeferredStart = (
     if (!start.ok) {
       if (phase === "closed") return;
       phase = "closed";
-      trySend(
-        gateway,
-        JSON.stringify({
-          type: "error",
-          message: start.usageMessage ?? start.message,
-        }),
-      );
+      if (start.usageMessage) trySend(gateway, JSON.stringify({ type: "error", message: start.usageMessage }));
       closeSocket(
         gateway,
         start.usageMessage ? 1008 : 1011,
