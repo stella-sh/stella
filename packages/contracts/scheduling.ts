@@ -113,6 +113,8 @@ export type LocalCronJobRecord = {
   eventCursor?: string
   secret?: string
   sampleFound?: string
+  /** On its way to the account that got its chat. `asked`: sent, with no answer known yet. `changed`: edited here since. */
+  move?: { from: string; to: string; asked?: { atMs: number; args: Record<string, unknown>; changed?: true } }
   createdAt: number
   updatedAt: number
 }

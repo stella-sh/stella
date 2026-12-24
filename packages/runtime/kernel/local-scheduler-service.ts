@@ -96,6 +96,11 @@ const OCCURRENCE_RETRY_MAX_MS = 15 * 60_000
 const retryDelayMs = (attempts: number) =>
   Math.min(OCCURRENCE_RETRY_MAX_MS, OCCURRENCE_RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1))
 
+/** One due sooner than this isn't moved to the account: it runs here first. */
+const MOVE_CLEAR_MS = 2 * 60_000
+/** How long one that may be in the account already waits for the account's answer before it runs here. */
+const MOVE_ANSWER_MS = 30_000
+
 const occurrenceRequestId = (jobId: string, key: number) => `schedule:${jobId}:${key}`
 
 const WATCH_CHECKPOINTS_DIRNAME = 'local-scheduler-watch-checkpoints'
@@ -274,6 +279,7 @@ const renderLocalEvent = (on: ComputerEventSource, event: WatchEvent & { truncat
 
 const shownCronJob = (job: LocalCronJobRecord): LocalCronJobRecord => {
   const copy = cloneCronJob(job)
+  delete copy.move
   if (copy.payload.kind === 'watch' && copy.payload.on) {
     copy.payload.on = publicEventSource(copy.payload.on)
   } else if (copy.schedule.kind === 'cron') {
@@ -1071,6 +1077,7 @@ export class LocalSchedulerService {
     } catch (error) {
       console.warn('[local-scheduler] could not sweep watch checkpoints', error)
     }
+    for (const job of this.state.cronJobs) if (job.move?.asked) this.waitForAccount(job)
     this.reportDamage()
     this.collectOrphanScripts()
     this.syncEventSources()
@@ -1255,6 +1262,7 @@ export class LocalSchedulerService {
     const resumed = patch.enabled === true && !job.enabled
     const payloadChanged = patch.payload !== undefined && JSON.stringify(nextPayload) !== JSON.stringify(job.payload)
     if (!inFlight) this.settleWatchCheckpointQuietly(job)
+    if (job.move?.asked) job.move.asked.changed = true
     job.name = patch.name !== undefined ? ensureName(patch.name) : job.name
     job.conversationId =
       patch.conversationId !== undefined
@@ -1339,6 +1347,85 @@ export class LocalSchedulerService {
     this.state.cronJobs = this.state.cronJobs.filter((job) => !(isSpentOneShot(job) && conversationIds.includes(job.conversationId)))
     this.afterMutation()
     this.keepLastGood(this.state)
+  }
+
+  private readonly heldUntil = new Map<string, number>()
+
+  private waitForAccount(job: LocalCronJobRecord) {
+    this.heldUntil.set(job.id, Date.now() + MOVE_ANSWER_MS)
+  }
+
+  private dueAt(job: LocalCronJobRecord) {
+    return Math.max(cronDueAt(job), this.heldUntil.get(job.id) ?? 0)
+  }
+
+  /** The chats kept on this computer that a schedule reports to, or did before it was to move. */
+  chatsWithSchedules(): string[] {
+    const jobs = this.state.cronJobs.filter((job) => !isSpentOneShot(job))
+    return [...new Set(jobs.map((job) => job.move?.from ?? job.conversationId).filter((id) => id.startsWith('local_')))]
+  }
+
+  /**
+   * The chats in `copied` went to the account, and what their schedules find goes to the account's chat from here on.
+   * Reminders and tasks move there too; watches run on something on this computer and stay, as do paused ones, which
+   * the account could only take running. One that belongs to a task of the old chat stays with it.
+   */
+  followCopiedChats(copied: Record<string, string>): string[] {
+    let changed = false
+    for (const job of this.state.cronJobs) {
+      const to = copied[job.conversationId]
+      const { payload } = job
+      if (!to || isSpentOneShot(job) || ((payload.kind === 'task' || payload.kind === 'watch') && payload.threadId)) continue
+      if (job.enabled && job.deliver !== false && (payload.kind === 'notify' || payload.kind === 'task')) {
+        job.move = { from: job.conversationId, to }
+      }
+      job.conversationId = to
+      changed = true
+    }
+    if (changed) this.afterMutation()
+    return this.state.cronJobs
+      .filter((job) => job.move && job.enabled && copied[job.move.from] === job.move.to)
+      .map((job) => job.id)
+  }
+
+  /** What to ask the account for, noted before it is sent. Null while it's running or about to. */
+  startMove(jobId: string, argsOf: (job: LocalCronJobRecord) => Record<string, unknown>) {
+    const job = this.state.cronJobs.find((entry) => entry.id === jobId)
+    if (!job?.move || job.runningAtMs !== undefined) return null
+    const earlier = job.move.asked
+    if (!earlier && (job.occurrence || job.nextRunAtMs < Date.now() + MOVE_CLEAR_MS)) return null
+    this.waitForAccount(job)
+    const asked = earlier ?? { atMs: Date.now(), args: argsOf(job) }
+    job.move.asked = asked
+    this.persistState()
+    return { asked, again: earlier !== undefined, updatedAt: job.updatedAt }
+  }
+
+  /**
+   * `made`: the account has it, since before this was asked or only now. The one here goes; a run missed before the
+   * account had it still happens here, once. False when it was changed or removed here meanwhile: then the account's goes.
+   */
+  endMove(jobId: string, answer: { made: 'before' | 'now'; again: boolean; updatedAt: number } | 'refused' | 'unknown'): boolean {
+    this.heldUntil.delete(jobId)
+    const job = this.state.cronJobs.find((entry) => entry.id === jobId)
+    if (answer === 'unknown' || answer === 'refused') {
+      if (answer === 'refused' && job?.move) delete job.move.asked
+      this.afterMutation()
+      return true
+    }
+    if (!job?.move || job.move.asked?.changed || job.updatedAt !== answer.updatedAt) {
+      if (job?.move) delete job.move.asked
+      this.afterMutation()
+      return false
+    }
+    if (answer.again && answer.made === 'now' && job.schedule.kind !== 'at' && cronDueAt(job) <= Date.now()) {
+      job.schedule = { kind: 'at', atMs: job.nextRunAtMs }
+      job.deleteAfterRun = true
+      delete job.move
+      this.afterMutation()
+      return true
+    }
+    return this.removeCronJob(jobId)
   }
 
   runCronJob(jobId: string) {
@@ -2000,7 +2087,7 @@ export class LocalSchedulerService {
       if (!job.enabled || job.runningAtMs !== undefined || job.payload.kind !== 'notify') {
         continue
       }
-      const dueAt = cronDueAt(job)
+      const dueAt = this.dueAt(job)
       if (nextDueAt === null || dueAt < nextDueAt) {
         nextDueAt = dueAt
       }
@@ -2014,7 +2101,7 @@ export class LocalSchedulerService {
       if (!job.enabled || job.runningAtMs !== undefined || this.cronRequiresRunner(job)) {
         continue
       }
-      const dueAt = cronDueAt(job)
+      const dueAt = this.dueAt(job)
       if (isEventIdle(dueAt)) continue
       if (nextDueAt === null || dueAt < nextDueAt) {
         nextDueAt = dueAt
@@ -2070,7 +2157,7 @@ export class LocalSchedulerService {
       if (!job.enabled || job.runningAtMs !== undefined) {
         continue
       }
-      const dueAt = cronDueAt(job)
+      const dueAt = this.dueAt(job)
       if (isEventIdle(dueAt)) continue
       if (nextDueAt === null || dueAt < nextDueAt) {
         nextDueAt = dueAt
@@ -2181,7 +2268,7 @@ export class LocalSchedulerService {
     let bestCronDue = Infinity
     for (const job of this.state.cronJobs) {
       if (!job.enabled || job.runningAtMs !== undefined) continue
-      const dueAt = cronDueAt(job)
+      const dueAt = this.dueAt(job)
       if (dueAt > now) continue
       if (!allowRunnerItems && this.cronRequiresRunner(job)) continue
       if (dueAt < bestCronDue) {
@@ -2234,14 +2321,14 @@ export class LocalSchedulerService {
         job.enabled &&
         job.runningAtMs === undefined &&
         job.payload.kind === 'notify' &&
-        cronDueAt(job) <= now
+        this.dueAt(job) <= now
       ) {
         due.push(job)
       }
     }
     if (due.length === 0) return false
     if (due.length > 1) {
-      due.sort((a, b) => cronDueAt(a) - cronDueAt(b))
+      due.sort((a, b) => this.dueAt(a) - this.dueAt(b))
     }
     let sourcesChanged = false
     let mutated = false
@@ -2320,7 +2407,7 @@ export class LocalSchedulerService {
         job.payload.scriptPath &&
         !eventSourceOf(job) &&
         !job.pendingEscalation &&
-        cronDueAt(job) <= now
+        this.dueAt(job) <= now
       ) {
         const canonical = path.resolve(job.payload.scriptPath)
         if (seenScripts.has(canonical)) continue
@@ -2329,7 +2416,7 @@ export class LocalSchedulerService {
       }
     }
     if (batch.length > 1) {
-      batch.sort((a, b) => cronDueAt(a) - cronDueAt(b))
+      batch.sort((a, b) => this.dueAt(a) - this.dueAt(b))
     }
     return batch
   }
