@@ -261,6 +261,8 @@ const fillCloudBrowserField = async (args: {
   let cleared = 0;
   if (mode === "move" || mode === "clear") cleared = (await inspect("all"))?.cleared ?? 0;
   if (mode === "clear") return { tabId, cleared };
+  // The gateway reads the value's hash from this check, so it hides the value from every agent before it is typed.
+  if (mode === "fill") await inspect();
   try {
     await args.browser.call("fill", [args.target.selector, args.value], signal);
   } catch (error) {
