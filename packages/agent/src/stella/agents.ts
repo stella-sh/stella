@@ -17,6 +17,7 @@ import {
   type AgentDirectorySessionRow,
   type AgentMessageSender,
 } from "@stella/contracts/agent-directory";
+import { steadyNow } from "@stella/contracts/server-clock";
 import {
   AGENT_REQUEST_ID_USED,
   agentMoveText,
@@ -1141,6 +1142,7 @@ type DirectoryLedger = {
 };
 
 const DIRECTORY_THREAD_IDS_MAX = 200;
+const TURN_END_LIST_SHARED_MS = 2_000;
 const SENT_TRACKED_MAX = 32;
 const PEERS_TRACKED_MAX = 16;
 
@@ -1493,7 +1495,7 @@ export function stellaAgents(host: StellaAgentsHost) {
           }
           const standingAtEnd =
             answered !== undefined
-              ? await waitStanding(taskStore(runtime), agentConversationId, context, { atEnd: true }).catch((error: unknown) => {
+              ? await waitStanding(taskStore(runtime), agentConversationId, context, { atEnd: true, turn: answered }).catch((error: unknown) => {
                   console.warn("[stella-agents] checking what can wake a task failed", { threadId, error });
                   return undefined;
                 })
@@ -2990,15 +2992,37 @@ export function stellaAgents(host: StellaAgentsHost) {
     return host.remote?.(placement);
   };
 
+  // Every message a turn took ends with it, each with its own check of what can still wake the task. They all ask the
+  // cloud for the same list in the same moment, dozens of times for a busy lead, so one answer serves the turn's end.
+  // Only the cloud's list is shared: what this computer knows changes as each of them settles.
+  const turnEndLists = new Map<string, { at: number; answer: ReturnType<AgentDirectoryHost["list"]> }>();
+  const listForTurnEnd =
+    (agentConversationId: ConversationId, turn: EntryId): AgentDirectoryHost["list"] =>
+    (context, options) => {
+      const now = steadyNow();
+      for (const [key, { at }] of turnEndLists) if (now - at > TURN_END_LIST_SHARED_MS) turnEndLists.delete(key);
+      const key = JSON.stringify([agentConversationId, turn, options?.threadIds ?? []]);
+      const shared = turnEndLists.get(key);
+      if (shared) return shared.answer;
+      const answer = host.directory!.list(context, options);
+      turnEndLists.set(key, { at: now, answer });
+      const forget = () => {
+        if (turnEndLists.get(key)?.answer === answer) turnEndLists.delete(key);
+      };
+      answer.then((listed) => listed.unavailable && forget(), forget);
+      return answer;
+    };
+
   const helpersElsewhere = async (
     state: Readonly<StellaAgents> | undefined,
     helpers: ReadonlyArray<[string, AgentRecord]>,
     context: Context,
+    list: AgentDirectoryHost["list"] | undefined = host.directory?.list.bind(host.directory),
   ): Promise<Array<{ threadId: string; record: AgentRecord; atWork: boolean; waitingFor?: string; wakers?: string[]; updatedAt?: number }>> => {
     if (helpers.length === 0) return [];
-    const listed = await host.directory
-      ?.list(context, { threadIds: helpers.map(([threadId]) => threadId).slice(0, DIRECTORY_THREAD_IDS_MAX) })
-      .catch(() => undefined);
+    const listed = await list?.(context, { threadIds: helpers.map(([threadId]) => threadId).slice(0, DIRECTORY_THREAD_IDS_MAX) }).catch(
+      () => undefined,
+    );
     const rows = listed && !listed.unavailable ? new Map(listed.agents.map((row) => [row.threadId, row])) : undefined;
     return helpers.map(([threadId, record]) => {
       const row = rows?.get(threadId);
@@ -4838,19 +4862,20 @@ export function stellaAgents(host: StellaAgentsHost) {
     store: Pick<ToolExecutionApi, "snapshot"> & { commit<T>(change: (tx: Tx) => Promise<T>, context: Context): Promise<T> },
     agentConversationId: ConversationId,
     context: Context,
-    opts: { atEnd?: boolean } = {},
+    opts: { atEnd?: boolean; turn?: EntryId } = {},
   ): Promise<{ wakers: string[]; elsewhereWaitingOnYou: ElsewhereWaitingOnYou[] } | undefined> => {
     if (!host.wakeSources) return undefined;
     const role = await roleOf(store, agentConversationId, context);
     if (role.agentType === "orchestrator" || !role.threadId) return undefined;
     const found: string[] = [];
     const elsewhereWaitingOnYou: ElsewhereWaitingOnYou[] = [];
+    const list = opts.turn !== undefined && host.directory ? listForTurnEnd(agentConversationId, opts.turn) : host.directory?.list.bind(host.directory);
     const read = busyReader(store, context);
     const helpers = await store.snapshot(StellaAgentsDoc, agentConversationId, context);
     const carrying = new Set((await read.reporters(agentConversationId)).map((reporter) => reporter.input.threadId));
     const named = (agent: AgentRecord) => `your helper "${agent.description.replace(/\s+/g, " ").trim().slice(0, 80)}"`;
     const working = Object.entries(helpers?.agents ?? {}).filter(([, agent]) => !wasStopped(agent));
-    for (const helper of await helpersElsewhere(helpers, working.filter(([, agent]) => runsElsewhere(agent)), context)) {
+    for (const helper of await helpersElsewhere(helpers, working.filter(([, agent]) => runsElsewhere(agent)), context, list)) {
       if (helper.atWork) found.push(`${named(helper.record)} at work elsewhere`);
       else if (helper.waitingFor) {
         const wait = helperWait({ waitingFor: helper.waitingFor, ...(helper.wakers ? { wakers: helper.wakers } : {}) });
@@ -4889,8 +4914,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         : [];
     const peersHere = peers.length > 0 ? await localPeers(store, read, agentConversationId, peers, context) : new Map<string, string>();
     for (const waker of peersHere.values()) found.push(waker);
-    if (host.directory && found.length === 0) {
-      const directory = host.directory;
+    if (list && found.length === 0) {
       const helperIds = working.map(([threadId]) => threadId);
       const settledHere = new Set(
         Object.entries(helpers?.agents ?? {})
@@ -4900,8 +4924,8 @@ export function stellaAgents(host: StellaAgentsHost) {
       const teammates = peers.filter((threadId) => !peersHere.has(threadId));
       const ids = [...new Set([...helperIds.filter((threadId) => !settledHere.has(threadId)), ...teammates])].slice(0, DIRECTORY_THREAD_IDS_MAX);
       const lists = await Promise.all([
-        ids.length > 0 ? directory.list(context, { threadIds: ids }).catch(() => undefined) : undefined,
-        directory.list(context).catch(() => undefined),
+        ids.length > 0 ? list(context, { threadIds: ids }).catch(() => undefined) : undefined,
+        list(context).catch(() => undefined),
       ]);
       const rows = new Map<string, AgentDirectoryAgentRow>();
       for (const listed of lists) for (const row of listed && !listed.unavailable ? listed.agents : []) rows.set(row.threadId, row);

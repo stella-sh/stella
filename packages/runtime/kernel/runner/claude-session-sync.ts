@@ -9,6 +9,7 @@ const gunzipAsync = promisify(zlib.gunzip);
 const CHUNK_DOWNLOAD_CONCURRENCY = 16;
 import { BackendRequestError } from "@stella/contracts/backend/client";
 import { backoff } from "@stella/contracts/backoff";
+import { steadyNow } from "@stella/contracts/server-clock";
 import { deliveryVerdict } from "@stella/contracts/delivery-verdict";
 import {
   CLAUDE_SESSION_CHAIN_GENESIS,
@@ -58,6 +59,7 @@ const FINAL_RECHECK_MS = 1_500;
 const NO_AUTH_RETRY_MS = 5_000;
 const BASE_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 5 * 60_000;
+const SERVER_REST_MAX_MS = 30_000;
 const MAX_ATTEMPTS_BEFORE_PARK = 40;
 const REPLACE_MODE_MAX_BYTES = 32 * 1024 * 1024;
 const RESUME_RESTORE_TIMEOUT_MS = 20_000;
@@ -790,9 +792,17 @@ export const createClaudeSessionSync = (options: {
     }
   };
 
+  // A server that can't take one session now can't take the next either. Dozens are often due together, and trying each
+  // in turn kept a busy account refused; the whole queue waits instead. A session that alone keeps failing holds up
+  // the others for one short wait at a time, since any success clears it.
+  let refusals = 0;
+  let restUntil = 0;
+
   const pass = async (scope: string): Promise<number | null> => {
     writeCheckpoints();
     while (!outbox.stopped) {
+      const rest = restUntil - steadyNow();
+      if (rest > 0) return rest;
       const backend = options.getBackend(scope);
       if (!backend || ownerScope() !== scope) return 0;
       const due = firstDue(repo.listPending(scope, 64), MAX_RETRY_MS);
@@ -814,6 +824,7 @@ export const createClaudeSessionSync = (options: {
       try {
         await syncSession(row, backend);
         if (outbox.stopped) return null;
+        refusals = 0;
         repo.markSynced(row, Date.now());
       } catch (error) {
         if (outbox.stopped) return null;
@@ -856,6 +867,10 @@ export const createClaudeSessionSync = (options: {
           attempts: row.attempts + 1,
           error: message,
         });
+        if (error instanceof BackendRequestError && error.retryable) {
+          refusals += 1;
+          restUntil = steadyNow() + backoff(refusals, BASE_RETRY_MS, SERVER_REST_MAX_MS);
+        }
       }
     }
     return null;
@@ -1312,6 +1327,7 @@ export const createClaudeSessionSync = (options: {
           repo.resumeScope(scope, Date.now());
         } catch {}
       }
+      restUntil = 0;
       outbox.resume();
     },
     wake: () => outbox.schedule(0),
