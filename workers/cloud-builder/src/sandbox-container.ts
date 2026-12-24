@@ -621,6 +621,12 @@ const errorText = (error: unknown): string =>
 
 const seconds = (from: number, to: number): number => Math.round((to - from) / 100) / 10;
 
+/**
+ * SandboxCode's 410 as curl reports it from the container. Right after a deploy the container already reaches the newer
+ * version, while `#codeSuperseded`, asked from an object still on the older one, may be answered by that older one.
+ */
+const CODE_GONE = /requested URL returned error: 410\b/u;
+
 type DependencyBaseline = Pick<StoredDependencyBackup, "mark" | "fingerprint">;
 
 class WorkSlot {
@@ -1021,7 +1027,7 @@ export class Sandbox extends DurableObject<Env> {
     this.#bootPhase = "configure";
     if ("error" in installed) {
       await this.#container.destroy().catch(() => undefined);
-      if (boot.workload === "world" && (await this.#codeSuperseded())) {
+      if (boot.workload === "world" && (CODE_GONE.test(errorText(installed.error)) || (await this.#codeSuperseded()))) {
         console.log(
           JSON.stringify({
             level: "warn",
