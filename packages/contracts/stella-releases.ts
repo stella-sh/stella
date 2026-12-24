@@ -217,6 +217,124 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-24",
+    at: "2026-12-24T00:56:40.158Z",
+    release: 133,
+    title: "Stella closes right away on Windows",
+    summary: "On Windows, closing Stella or restarting it for an update no longer leaves a frozen window for up to 20 seconds. A chat you kept off the cloud stays on your computer when you sign out and in again.",
+    tags: ["Fixes"],
+    translations: {
+      ar: {
+        title: "إغلاق فوري لـ Stella على Windows",
+        summary: "على Windows، لم يعد إغلاق Stella أو إعادة تشغيلها من أجل تحديث يترك نافذة مجمّدة لمدة تصل إلى 20 ثانية. المحادثة التي لم تحفظها في السحابة تبقى على الكمبيوتر لديك عندما تسجّل الخروج ثم الدخول مرة أخرى.",
+      },
+      cs: {
+        title: "Stella se ve Windows zavře hned",
+        summary: "Když ve Windows zavřete Stellu nebo ji restartujete kvůli aktualizaci, už nezůstane až 20 sekund viset zamrzlé okno. Chat, který neukládáte do cloudu, zůstane ve vašem počítači, i když se odhlásíte a znovu přihlásíte.",
+      },
+      da: {
+        title: "Stella lukker med det samme på Windows",
+        summary: "Når du lukker Stella på Windows eller genstarter hende for at opdatere, efterlader det ikke længere et frosset vindue i op til 20 sekunder. En chat, du ikke har gemt i skyen, bliver på din computer, når du logger ud og ind igen.",
+      },
+      de: {
+        title: "Stella schließt sich unter Windows sofort",
+        summary: "Wenn du Stella unter Windows schließt oder für ein Update neu startest, bleibt kein eingefrorenes Fenster mehr bis zu 20 Sekunden lang stehen. Ein Chat, den du nicht in der Cloud gespeichert hast, bleibt auf deinem Computer, wenn du dich ab- und wieder anmeldest.",
+      },
+      el: {
+        title: "Η Stella κλείνει αμέσως στα Windows",
+        summary: "Στα Windows, όταν κλείνετε τη Stella ή την επανεκκινείτε για ενημέρωση, δεν μένει πλέον ένα παγωμένο παράθυρο για έως και 20 δευτερόλεπτα. Μια συνομιλία που δεν αποθηκεύσατε στο cloud μένει στον υπολογιστή σας όταν αποσυνδέεστε και συνδέεστε ξανά.",
+      },
+      es: {
+        title: "Stella se cierra al instante en Windows",
+        summary: "En Windows, cerrar Stella o reiniciarla para una actualización ya no deja una ventana congelada durante hasta 20 segundos. Un chat que no guardaste en la nube se queda en tu ordenador cuando cierras sesión y vuelves a iniciarla.",
+      },
+      fi: {
+        title: "Stella sulkeutuu heti Windowsissa",
+        summary: "Kun suljet Stellan Windowsissa tai käynnistät sen uudelleen päivitystä varten, ruudulle ei enää jää jähmettynyttä ikkunaa jopa 20 sekunniksi. Keskustelu, jota et ole tallentanut pilveen, pysyy tietokoneellasi, kun kirjaudut ulos ja takaisin sisään.",
+      },
+      fr: {
+        title: "Stella se ferme aussitôt sous Windows",
+        summary: "Sous Windows, fermer Stella ou la redémarrer pour une mise à jour ne laisse plus de fenêtre figée pendant jusqu’à 20 secondes. Une conversation que vous n’avez pas enregistrée dans le cloud reste sur votre ordinateur quand vous vous déconnectez puis vous reconnectez.",
+      },
+      he: {
+        title: "Stella נסגרת מיד ב-Windows",
+        summary: "ב-Windows, סגירה של Stella או הפעלה מחדש שלה לצורך עדכון כבר לא משאירה חלון תקוע למשך עד 20 שניות. צ'אט שלא שמרת בענן נשאר במחשב שלך גם אחרי התנתקות והתחברות מחדש.",
+      },
+      hi: {
+        title: "Windows पर Stella तुरंत बंद होती है",
+        summary: "Windows पर Stella को बंद करने या अपडेट के लिए फिर से शुरू करने पर अब 20 सेकंड तक अटकी हुई विंडो नहीं रहती। जो चैट आपने क्लाउड में सेव नहीं की, वह साइन आउट करके फिर से साइन इन करने पर भी आपके कंप्यूटर पर रहती है।",
+      },
+      hu: {
+        title: "A Stella azonnal bezárul Windowson",
+        summary: "Windowson a Stella bezárása vagy frissítés miatti újraindítása után már nem marad ott akár 20 másodpercig egy lefagyott ablak. Az a csevegés, amelyet nem mentettél a felhőbe, a gépeden marad, amikor kijelentkezel, majd újra bejelentkezel.",
+      },
+      id: {
+        title: "Stella langsung tertutup di Windows",
+        summary: "Di Windows, menutup Stella atau memulai ulang untuk pembaruan tidak lagi meninggalkan jendela yang macet hingga 20 detik. Chat yang tidak Anda simpan di cloud tetap ada di komputer Anda saat Anda keluar lalu masuk lagi.",
+      },
+      it: {
+        title: "Stella si chiude subito su Windows",
+        summary: "Su Windows, quando chiudi Stella o la riavvii per un aggiornamento, non resta più una finestra bloccata fino a 20 secondi. Una chat che non hai salvato nel cloud resta sul tuo computer quando esci e accedi di nuovo.",
+      },
+      ja: {
+        title: "Windows で Stella がすぐに閉じます",
+        summary: "Windows で Stella を閉じたり、アップデートのために再起動したりしたときに、固まったウィンドウが最大 20 秒間残ることがなくなりました。クラウドに保存していないチャットは、サインアウトしてもう一度サインインしても、お使いのコンピュータに残ります。",
+      },
+      ko: {
+        title: "Windows에서 바로 닫히는 Stella",
+        summary: "Windows에서 Stella를 닫거나 업데이트를 위해 다시 시작할 때 멈춘 창이 최대 20초 동안 남아 있던 문제가 사라졌습니다. 클라우드에 저장하지 않은 채팅은 로그아웃했다가 다시 로그인해도 컴퓨터에 그대로 남습니다.",
+      },
+      nb: {
+        title: "Stella lukkes med en gang på Windows",
+        summary: "Når du lukker Stella på Windows eller starter henne på nytt for en oppdatering, blir det ikke lenger stående et frosset vindu i opptil 20 sekunder. En chat du ikke har lagret i skyen, blir på datamaskinen din når du logger ut og inn igjen.",
+      },
+      nl: {
+        title: "Stella sluit meteen op Windows",
+        summary: "Als je Stella op Windows sluit of opnieuw start voor een update, blijft er geen vastgelopen venster meer tot 20 seconden lang staan. Een chat die je niet in de cloud hebt bewaard, blijft op je computer als je uitlogt en weer inlogt.",
+      },
+      pl: {
+        title: "Stella zamyka się od razu w systemie Windows",
+        summary: "W systemie Windows po zamknięciu Stelli lub ponownym uruchomieniu jej w celu aktualizacji nie zostaje już zawieszone okno, które mogło być widoczne nawet przez 20 sekund. Czat, którego nie zapisujesz w chmurze, zostaje na Twoim komputerze, gdy się wylogujesz i zalogujesz ponownie.",
+      },
+      pt: {
+        title: "A Stella fecha na hora no Windows",
+        summary: "No Windows, fechar a Stella ou reiniciá-la para uma atualização não deixa mais uma janela travada por até 20 segundos. Uma conversa que você não salvou na nuvem fica no seu computador quando você sai e entra de novo.",
+      },
+      ro: {
+        title: "Stella se închide imediat pe Windows",
+        summary: "Pe Windows, când închizi Stella sau o repornești pentru o actualizare, nu mai rămâne o fereastră blocată timp de până la 20 de secunde. O conversație pe care nu ai salvat-o în cloud rămâne pe computerul tău când te deconectezi și te conectezi din nou.",
+      },
+      ru: {
+        title: "Stella в Windows теперь закрывается сразу",
+        summary: "Если в Windows закрыть Stella или перезапустить её для обновления, больше не будет зависшего окна, которое оставалось на экране до 20 секунд. Чат, который вы не сохраняли в облаке, остаётся на вашем компьютере, когда вы выходите из аккаунта и входите снова.",
+      },
+      sv: {
+        title: "Stella stängs direkt på Windows",
+        summary: "När du stänger Stella på Windows eller startar om henne för en uppdatering blir det inte längre kvar ett fruset fönster i upp till 20 sekunder. En chatt som du inte har sparat i molnet stannar på din dator när du loggar ut och in igen.",
+      },
+      th: {
+        title: "Stella ปิดทันทีบน Windows",
+        summary: "บน Windows การปิด Stella หรือรีสตาร์ทเพื่ออัปเดตจะไม่ทิ้งหน้าต่างค้างไว้นานสูงสุด 20 วินาทีอีกต่อไป แชทที่คุณไม่ได้บันทึกไว้บนคลาวด์จะยังอยู่ในคอมพิวเตอร์ของคุณเมื่อออกจากระบบแล้วเข้าสู่ระบบอีกครั้ง",
+      },
+      tr: {
+        title: "Stella, Windows’ta hemen kapanıyor",
+        summary: "Windows’ta Stella’yı kapattığınızda veya güncelleme için yeniden başlattığınızda artık 20 saniyeye kadar donmuş bir pencere kalmıyor. Bulutta saklamadığınız bir sohbet, oturumu kapatıp yeniden açtığınızda bilgisayarınızda kalır.",
+      },
+      vi: {
+        title: "Stella đóng ngay trên Windows",
+        summary: "Trên Windows, khi bạn đóng Stella hoặc khởi động lại để cập nhật, không còn cửa sổ bị treo tới 20 giây nữa. Cuộc trò chuyện bạn không lưu trên đám mây vẫn ở lại máy tính của bạn khi bạn đăng xuất rồi đăng nhập lại.",
+      },
+      "zh-Hans": {
+        title: "Stella 在 Windows 上立即关闭",
+        summary: "在 Windows 上，关闭 Stella 或为更新而重启时，窗口不会再卡住长达 20 秒。没有保存到云端的聊天，在你退出登录并重新登录后仍会留在你的电脑上。",
+      },
+      "zh-Hant": {
+        title: "Stella 在 Windows 上立即關閉",
+        summary: "在 Windows 上，關閉 Stella 或為更新而重新啟動時，視窗不會再卡住長達 20 秒。沒有儲存到雲端的聊天，在你登出並重新登入後仍會留在你的電腦上。",
+      },
+    },
+  },
+  {
     date: "2026-12-23",
     at: "2026-12-23T21:53:02.272Z",
     release: 132,
