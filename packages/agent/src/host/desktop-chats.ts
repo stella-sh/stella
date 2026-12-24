@@ -363,6 +363,8 @@ export type DesktopChatsOptions = {
     of(conversationId: string): string | undefined;
     note(conversationId: string, account: string | undefined): void;
     forget(conversationIds: readonly string[]): void;
+    /** The same calls, each made for this chat's work. */
+    bind<T extends object>(conversationId: string, calls: T): T;
   };
   /** What the app database still holds of this chat that the account doesn't have. */
   waitsForAccount?(conversationId: string): "outbox" | "dead" | undefined;
@@ -1961,7 +1963,8 @@ export function desktopChats(options: DesktopChatsOptions) {
   };
 
   const directoryFor = (conversationId: string): AgentDirectoryHost => {
-    const threads = conversationId.startsWith("local_") ? undefined : options.agentThreads;
+    const calls = conversationId.startsWith("local_") ? undefined : options.agentThreads;
+    const threads = calls && (options.workAccounts?.bind(conversationId, calls) ?? calls);
     /** The cloud answers for the account signed in now, whoever asks. Only a chat known to be that account's gets anything from it. */
     const cloudNow = async () => {
       const account = options.account?.() ?? null;

@@ -12,6 +12,7 @@ import {
   resolveAgentModelRoute,
 } from "./runner/context.js";
 import type { WebSearchResult } from "@stella/contracts/backend/search";
+import { isOtherAccounts, OtherAccountError } from "./shared/work-accounts.js";
 import { forkDelayedCall, raceWithTimeoutError } from "./runner/cloud-effect-runtime.js";
 import { scheduleRemotePromptRevalidation } from "./prompts/remote-prompts.js";
 import { createRunnerPiTools } from "./runner/pi-tools.js";
@@ -640,19 +641,20 @@ export const createStellaHostRunner = (
       directory: async (conversationId, threadIds) =>
         await withinAgentControlTimeout(
           context.backend
-            .require()
+            .forWork()
             .call("agentThreads.directory", { conversationId, ...(threadIds?.length ? { threadIds } : {}) }),
           "Stella's cloud did not list your agents and sessions within 20s.",
         ),
       history: async (args) =>
         await withinAgentControlTimeout(
-          context.backend.require().call("agentLogs.history", args),
+          context.backend.forWork().call("agentLogs.history", args),
           "Stella's cloud did not answer within 20s with that thread's history.",
         ),
       sessionHistory: async (conversationId, query) => {
         const baseUrl = context.state.backendUrl?.trim();
         const authToken = (context.state.authToken ?? "").trim();
         if (!baseUrl || !authToken) throw new Error("Sign in to Stella to read another chat's history.");
+        if (isOtherAccounts(authToken)) throw new OtherAccountError();
         const response = await fetch(
           `${baseUrl.replace(/\/+$/, "")}/conversations/${encodeURIComponent(conversationId)}/history/query`,
           {

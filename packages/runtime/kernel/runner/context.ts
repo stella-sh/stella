@@ -97,10 +97,17 @@ export const createRunnerContext = ({
   openWorkAccounts(stellaDataDir);
   const context = {} as RunnerContext;
   /** What a tool asks of the app itself, which uses the sign-in of now: another account's work doesn't get to it. */
-  const ownWork = <F extends (...args: never[]) => Promise<unknown>>(call: F): F =>
+  const ownWork = <F extends (...args: never[]) => Promise<unknown>>(call: F, answered = false): F =>
     (async (...args: unknown[]) => {
-      if (isOtherAccounts(context.state?.authToken ?? envAuthToken)) throw new OtherAccountError();
-      return await (call as unknown as (...args: unknown[]) => Promise<unknown>)(...args);
+      const check = () => {
+        if (isOtherAccounts(context.state?.authToken ?? envAuthToken)) throw new OtherAccountError();
+      };
+      check();
+      const result = await (call as unknown as (...args: unknown[]) => Promise<unknown>)(...args);
+      // What a person answered counts only from the account the work belongs to.
+      const { outcome } = (result ?? {}) as { outcome?: unknown };
+      if (answered && (outcome === "answered" || outcome === "declined")) check();
+      return result;
     }) as unknown as F;
   const hookEmitter = new HookEmitter();
   const backend = createBackendSession(
@@ -409,8 +416,8 @@ export const createRunnerContext = ({
     cliBridgeSocketPath,
     ...(requestMedia ? { requestMedia } : {}),
     ...(requestXApi ? { requestXApi } : {}),
-    askUser: askUser && ownWork(askUser),
-    requestSecureInput: requestSecureInput && ownWork(requestSecureInput),
+    askUser: askUser && ownWork(askUser, true),
+    requestSecureInput: requestSecureInput && ownWork(requestSecureInput, true),
     useSecureValue: useSecureValue && ownWork(useSecureValue),
     revealSecureValueForFill: revealSecureValueForFill && ownWork(revealSecureValueForFill),
     ...(requestBrowserExtensionConnect

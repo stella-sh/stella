@@ -790,17 +790,16 @@ export const createToolHost = ({
     onUpdate?: ToolHandlerExtras["onUpdate"],
     onHeld?: ToolHandlerExtras["onHeld"],
   ): Promise<ToolResult> =>
-    inWorkOf(context.conversationId, async (work) => {
-      const run = async (): Promise<ToolResult> => {
-        // The Drive folder holds the files of whoever is signed in.
-        if (namesDrive(toolArgs, stellaDataDir && path.join(stellaDataDir, "drive"), context.agentWorkingDirectory)) refuseOtherAccounts();
-        return await runTool(toolName, toolArgs, context, signal, onUpdate, onHeld);
-      };
-      const result = await run().catch((error: unknown) => {
-        if (work?.refused) return null;
-        throw error;
-      });
-      return work?.refused || !result ? { error: OTHER_ACCOUNT_MESSAGE } : result;
+    inWorkOf(context.conversationId, async () => {
+      try {
+        // The Drive folder holds the files of whoever is signed in. A GPU rental reads any refusal as a lost request.
+        if (toolName === "gpu" || namesDrive(toolArgs, stellaDataDir && path.join(stellaDataDir, "drive"), context.agentWorkingDirectory)) refuseOtherAccounts();
+      } catch (error) {
+        return { error: (error as Error).message };
+      }
+      const result = await runTool(toolName, toolArgs, context, signal, onUpdate, onHeld);
+      // A tool that could do without the sign-in keeps its result.
+      return result.error?.includes(OTHER_ACCOUNT_MESSAGE) ? { error: OTHER_ACCOUNT_MESSAGE } : result;
     });
 
   const runTool = async (
@@ -1112,7 +1111,7 @@ export const createToolHost = ({
       releaseShellExit(shellState, sessionId);
     },
     traceTask: (args: { conversationId: string; agentId: string } & TraceUpdate): void => {
-      void taskActivity.trace(args).catch(() => undefined);
+      void inWorkOf(args.conversationId, () => taskActivity.trace(args)).catch(() => undefined);
     },
     prepareCodeRuntime: (context: ToolContext): void => {
       void getNodeReplRegistry()

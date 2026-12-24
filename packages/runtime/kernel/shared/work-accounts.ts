@@ -17,15 +17,13 @@ export class OtherAccountError extends Error {
 }
 
 /** One tool call, or one request a chat's work makes. */
-export type Work = { readonly conversationId: string; refused?: boolean };
+export type Work = { readonly conversationId: string };
 
 const current = new AsyncLocalStorage<Work | undefined>();
 
 /** Runs something for a chat: a sign-in handed out meanwhile is only the one of the account the chat's work belongs to. */
-export const inWorkOf = <T>(conversationId: string | undefined, run: (work: Work | undefined) => T): T => {
-  const work = conversationId ? { conversationId } : undefined;
-  return current.run(work, () => run(work));
-};
+export const inWorkOf = <T>(conversationId: string | undefined, run: () => T): T =>
+  current.run(conversationId ? { conversationId } : undefined, run);
 
 /** The same functions, each run for that chat. */
 export const workOf = <T extends object>(conversationId: string | undefined, target: T, before?: () => unknown): T =>
@@ -106,13 +104,10 @@ export const currentWorkAccount = (): string | undefined => {
 };
 
 /** Whether this token is another account's than the running work's. Read from the very token that is about to be used. */
-export const isOtherAccounts = (token: string | null | undefined): boolean => {
-  const account = currentWorkAccount();
+export const isOtherAccounts = (token: string | null | undefined, account = currentWorkAccount()): boolean => {
   if (account === undefined) return false;
   const signedIn = accountOfToken(token);
-  if (signedIn === null || signedIn === account) return false;
-  current.getStore()!.refused = true;
-  return true;
+  return signedIn !== null && signedIn !== account;
 };
 
 /** Every sign-in handed to a tool goes through here. */

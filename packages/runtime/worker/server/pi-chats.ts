@@ -1023,6 +1023,7 @@ export const piChatsFor = (
         of: workAccountOf,
         note: noteWorkAccount,
         forget: forgetWorkAccounts,
+        bind: workOf,
       },
       waitsForAccount: (conversationId) => {
         const { dead } = session.storage.db

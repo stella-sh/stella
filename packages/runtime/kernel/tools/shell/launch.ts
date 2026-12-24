@@ -632,9 +632,8 @@ export const resolveToolProcessIdentity = (
   return { ...identity, home };
 };
 
-/** For a shell that is only being set up, another account's sign-in is left out; the commands say so once they are used. */
-const shellSignIn = (state: ShellState, context: ToolContext | undefined, command: string | undefined) => {
-  if (command !== undefined) return state.getCloudBackendAuth?.();
+/** Another account's sign-in is left out of a shell; Stella's commands say so once they are used. */
+const shellSignIn = (state: ShellState, context: ToolContext | undefined) => {
   try {
     return inWorkOf(context?.conversationId, () => state.getCloudBackendAuth?.());
   } catch (error) {
@@ -702,7 +701,7 @@ const resolveStellaShellEnvOverrides = (
   }
 
   if (command === undefined || shouldUseStellaMedia(command)) {
-    const backendAuth = shellSignIn(state, context, command);
+    const backendAuth = shellSignIn(state, context);
     if (backendAuth) {
       envOverrides.STELLA_MEDIA_BASE_URL = backendAuth.baseUrl;
       envOverrides.STELLA_MEDIA_AUTH_TOKEN = backendAuth.authToken;
@@ -713,7 +712,7 @@ const resolveStellaShellEnvOverrides = (
   }
 
   if (command === undefined || shouldUseStellaXApi(command)) {
-    const backendAuth = shellSignIn(state, context, command);
+    const backendAuth = shellSignIn(state, context);
     if (backendAuth) {
       envOverrides.STELLA_X_API_BASE_URL = backendAuth.baseUrl;
       envOverrides.STELLA_X_API_AUTH_TOKEN = backendAuth.authToken;

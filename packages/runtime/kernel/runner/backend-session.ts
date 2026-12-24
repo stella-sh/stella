@@ -169,7 +169,7 @@ export const createBackendSession = (
       baseUrl: url,
       getToken: async (options) => {
         const token = options?.force ? await forceToken().catch(() => cachedToken()) : cachedToken();
-        if (isOtherAccounts(token)) {
+        if (isOtherAccounts(token, account)) {
           throw new BackendRequestError({
             code: "UNAUTHENTICATED",
             message: OTHER_ACCOUNT_MESSAGE,
