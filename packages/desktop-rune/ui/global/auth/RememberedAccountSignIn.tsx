@@ -69,7 +69,7 @@ export function RememberedAccountSignIn({
       await wipeAccountsFromThisComputer(null, { keepUnsent: true });
       uiState.flush();
       const chats = await window.desktop?.system.removeAccountChats(hint.userId);
-      if (chats?.removed === false) showToast({ title: t("global.signOut.someStayed"), variant: "error" });
+      if (chats?.removed === false) showToast({ title: t("global.signOut.someStayed"), variant: "error", duration: 0 });
       setConfirmSwitch(false);
       onSignIn();
       accountHintChanged();
