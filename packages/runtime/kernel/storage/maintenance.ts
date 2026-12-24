@@ -209,6 +209,36 @@ export const checkpointWal = (
   };
 };
 
+const WIPE_ROW_BYTES = 16 * MiB;
+
+/** Fills the free pages with zeros and frees them again. Takes as long as there are free pages, however large the rest is. */
+const wipeFreePages = (db: SqliteDatabase, pageSize: number): void => {
+  const secureDelete = pragmaNumber(db, "secure_delete");
+  db.exec("PRAGMA secure_delete = ON;");
+  try {
+    inImmediateTransaction(db, () => {
+      db.exec("CREATE TABLE wiped_pages (zeros BLOB);");
+      const fill = db.prepare("INSERT INTO wiped_pages (zeros) VALUES (zeroblob(?))");
+      for (let free = pragmaNumber(db, "freelist_count"); free > 0; free = pragmaNumber(db, "freelist_count")) {
+        fill.run(Math.min(free * pageSize, WIPE_ROW_BYTES));
+      }
+      db.exec("DROP TABLE wiped_pages;");
+    });
+  } finally {
+    db.exec(`PRAGMA secure_delete = ${secureDelete === 2 ? "FAST" : secureDelete};`);
+  }
+};
+
+/** Deleted rows stay readable in the pages they leave: takes them out of the file. Throws unless that reached the file itself. */
+export const wipeDeletedRows = (db: SqliteDatabase): void => {
+  const pageSize = pragmaNumber(db, "page_size");
+  const liveBytes = (pragmaNumber(db, "page_count") - pragmaNumber(db, "freelist_count")) * pageSize;
+  // A rewrite also reaches what's left between live rows, but holds up every chat for as long as the file is large.
+  if (liveBytes <= MAINTENANCE_DEFAULTS.reclaimAttachedMaxLiveBytes) db.exec("VACUUM;");
+  else wipeFreePages(db, pageSize);
+  if (checkpointWal(db, "TRUNCATE").busy) throw new Error("The app database is in use, so what was deleted is still readable in it.");
+};
+
 const readMeta = (db: SqliteDatabase, key: string): string | null => {
   const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as {
     value?: unknown;
