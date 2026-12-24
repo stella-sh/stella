@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { existsSync, promises as fs, realpathSync } from "node:fs";
+import nodePath from "node:path";
 import type { FileHandle } from "node:fs/promises";
 import zlib from "node:zlib";
 import { promisify } from "node:util";
@@ -32,6 +33,7 @@ import { ACCOUNT_FENCE_REASON } from "./backend-session.js";
 import {
   claudeCliCanResume,
   claudeCliVersion,
+  claudeConfigRoot,
   claudeSessionFileAbsolutePath,
   claudeSessionProjectDir,
   claudeSessionReplyHashes,
@@ -73,7 +75,19 @@ const CHECK_FIRST_MS = 10_000;
 const CHECK_STEP_MS = 60_000;
 const CHECK_STEP_SESSIONS = 40;
 const CHECK_STEP_QUEUED = 4;
+/** With more than this waiting, the daily check only looks after files and comes back for the rest in an hour. */
+const CHECK_BUSY_PENDING = 20;
+const CHECK_AGAIN_MS = 60 * 60_000;
+/**
+ * Claude Code deletes a session once its files haven't changed for cleanupPeriodDays (30 unless the person set it), sent
+ * or not. As that day comes near, the daily check gives a session that isn't completely in the cloud yet a new date.
+ */
+const CLEANUP_DEFAULT_DAYS = 30;
+/** How long before that. It cleans up as it starts, so a computer left off for a while must not come back too late. */
+const KEEP_BEFORE_DAYS = 10;
+const DAY_MS = 24 * 60 * 60_000;
 const SETTLED_MS = 10 * 60_000;
+const LEFT_SOME = 1;
 const GONE_FROM_CLOUD = "The cloud no longer has this session.";
 
 export type ClaudeSessionSyncBackend = {
@@ -289,20 +303,22 @@ class ClaudeSessionSyncRepo {
   }
 
   /**
-   * Sessions to compare with their files, in the order they were first synced: those that count as sent, and those given
-   * up on before a copy could be reconciled with the cloud's. Not the ones used just now, whose end is still being written.
+   * Sessions to compare with their files, in the order they were first synced. Not the ones sent just now, whose end may
+   * still be written, nor those whose chat was erased. `settled` ones count as sent, or were given up on before a copy
+   * could be reconciled with the cloud's; the others still wait to be sent.
    */
-  listSettled(ownerScope: string, after: number, usedBefore: number, limit: number): Array<SessionRow & { at: number }> {
+  listForCheck(ownerScope: string, after: number, usedBefore: number, limit: number): Array<SessionRow & { at: number; settled: number }> {
     return (
       this.statement(
-          `SELECT rowid AS at, ${SESSION_COLUMNS} FROM claude_session_sync_sessions
-            WHERE owner_scope = ? AND rowid > ? AND updated_at < ?
-              AND ((state = 'active' AND dirty = 0 AND tag_dirty = 0)
-                OR (state = 'diverged' AND last_error IS NOT 'erased' AND last_error IS NOT ?))
+          `SELECT rowid AS at, (state = 'diverged' OR (state = 'active' AND dirty = 0 AND tag_dirty = 0)) AS settled, ${SESSION_COLUMNS}
+             FROM claude_session_sync_sessions
+            WHERE owner_scope = ? AND rowid > ?
+              AND (updated_at < ? OR dirty > 0 OR tag_dirty > 0)
+              AND last_error IS NOT 'erased' AND last_error IS NOT ?
             ORDER BY rowid
             LIMIT ?`,
         )
-        .all(ownerScope, after, usedBefore, GONE_FROM_CLOUD, limit) as Array<SessionRow & { at: number }>
+        .all(ownerScope, after, usedBefore, GONE_FROM_CLOUD, limit) as Array<SessionRow & { at: number; settled: number }>
     ).map((row) => ({ ...row, engine: asEngine(row.engine) }));
   }
 
@@ -907,20 +923,25 @@ export const createClaudeSessionSync = (options: {
     }
   };
 
-  /** Whether a file here holds bytes that weren't sent. Sizes only: nothing is read. */
-  const unsent = async (row: SessionRow): Promise<boolean> => {
-    if (!isClaudeSessionId(row.sessionId)) return false;
+  /** The files here that hold bytes that weren't sent. Sizes only: nothing is read. */
+  const unsent = async (row: SessionRow): Promise<string[]> => {
+    if (!isClaudeSessionId(row.sessionId)) return [];
+    const missing: string[] = [];
     const projectDir = claudeSessionProjectDir(row.configDir, await resolveClaudeWorkingFolder(row.cwd));
     const files = await listClaudeSessionFiles(projectDir, row.sessionId);
-    if (!files.includes(`${row.sessionId}.jsonl`)) return false;
+    if (!files.includes(`${row.sessionId}.jsonl`)) return [];
     for (const path of files) {
       const size = await fs.stat(claudeSessionFileAbsolutePath(projectDir, path)).then((stat) => stat.size, () => 0);
       const append = claudeSessionFileMode(path) === "append";
       if (size === 0 || (!append && size > REPLACE_MODE_MAX_BYTES)) continue;
       // Only what is missing there. A file that got shorter has nothing the cloud lacks.
-      if ((repo.getFile(row.threadId, row.forkId ?? row.sessionId, path)?.ackedLength ?? 0) < size) return true;
+      if ((repo.getFile(row.threadId, row.forkId ?? row.sessionId, path)?.ackedLength ?? 0) < size) {
+        missing.push(claudeSessionFileAbsolutePath(projectDir, path));
+      }
     }
-    return false;
+    // Without its main file a session isn't sent at all.
+    const main = claudeSessionFileAbsolutePath(projectDir, `${row.sessionId}.jsonl`);
+    return missing.length === 0 || missing.includes(main) ? missing : [main, ...missing];
   };
 
   /**
@@ -1150,11 +1171,26 @@ export const createClaudeSessionSync = (options: {
   const checkFailed = (error: unknown): void => logger.warn("claude-session-sync.check-failed", { error: errorMessage(error) });
 
   const queueUnsent = async (row: SessionRow): Promise<boolean> => {
-    if (!(await unsent(row)) || outbox.stopped) return false;
+    if ((await unsent(row)).length === 0 || outbox.stopped) return false;
+    requeue(row);
+    return true;
+  };
+  const requeue = (row: SessionRow): void => {
     repo.requeue(row, Date.now());
     logger.info("claude-session-sync.unsent-found", { threadId: row.threadId, sessionId: row.sessionId });
     outbox.schedule(0);
-    return true;
+  };
+  // Only as the day comes near: a file's date also orders the person's own list of sessions in Claude Code.
+  const keepFromCleanup = async (configDir: string | null, files: string[], now: number): Promise<void> => {
+    const settings = await fs.readFile(nodePath.join(claudeConfigRoot(configDir), "settings.json"), "utf8")
+      .then((text) => JSON.parse(text) as { cleanupPeriodDays?: unknown } | null, () => null).catch(() => null);
+    const days = typeof settings?.cleanupPeriodDays === "number" && settings.cleanupPeriodDays > 0 ? settings.cleanupPeriodDays : CLEANUP_DEFAULT_DAYS;
+    const after = (days - Math.min(KEEP_BEFORE_DAYS, days / 2)) * DAY_MS;
+    for (const file of files) {
+      const stat = await fs.stat(file).catch(() => null);
+      // Not quite now: a file changed in the last minutes counts as still being written.
+      if (stat && now - stat.mtimeMs > after) await fs.utimes(file, stat.atime, new Date(now - 2 * SETTLED_MS)).catch(() => undefined);
+    }
   };
 
   /** The daily check, a step a minute. Its place is kept, so it goes on where it was after a sleep or a restart. */
@@ -1170,21 +1206,33 @@ export const createClaudeSessionSync = (options: {
   const checkStep = async (): Promise<void> => {
     const scope = ownerScope();
     const now = Date.now();
-    // Not while anything waits: what is already due goes first.
-    if (outbox.stopped || !scope || !options.getBackend(scope) || pendingCount() > 0) return;
+    if (outbox.stopped || !scope || !options.getBackend(scope)) return;
     const { after, dueAt } = repo.checkState(scope);
+    // While a round is under way, dueAt says whether it had to leave sessions for the next one.
     if (after === 0 && now < dueAt && dueAt - now <= CHECK_EVERY_MS) return;
-    const rows = repo.listSettled(scope, after, now - SETTLED_MS, CHECK_STEP_SESSIONS);
+    const busy = pendingCount() > CHECK_BUSY_PENDING;
+    const rows = repo.listForCheck(scope, after, now - SETTLED_MS, CHECK_STEP_SESSIONS);
+    let left = after > 0 && dueAt === LEFT_SOME;
     let queued = 0;
     let at = 0;
     for (const row of rows) {
       if (outbox.stopped || ownerScope() !== scope) return;
       at = row.at;
-      if (await queueUnsent(row)) queued += 1;
+      const missing = await unsent(row);
+      if (missing.length === 0) continue;
+      await keepFromCleanup(row.configDir, missing, now);
+      if (!row.settled) continue;
+      if (busy) {
+        left = true;
+        continue;
+      }
+      requeue(row);
+      queued += 1;
       if (queued >= CHECK_STEP_QUEUED) break;
     }
     const done = rows.length < CHECK_STEP_SESSIONS && at === (rows.at(-1)?.at ?? 0);
-    repo.setCheckState(scope, done ? 0 : at, done ? now + CHECK_EVERY_MS : 0, now);
+    if (done) repo.setCheckState(scope, 0, now + (left ? CHECK_AGAIN_MS : CHECK_EVERY_MS), now);
+    else repo.setCheckState(scope, at, left ? LEFT_SOME : 0, now);
   };
 
   const fetchChunkBytes = async (
