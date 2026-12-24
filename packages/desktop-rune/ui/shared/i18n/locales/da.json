@@ -2655,7 +2655,8 @@
       "body": "Din chat bliver i din konto. Stella skjuler den på denne computer, indtil du logger ind igen.",
       "failed": "Kunne ikke logge ud. Prøv igen.",
       "remove": "Fjern også din chat fra denne computer",
-      "removeNote": "Til en delt eller lånt computer. Den hentes igen, når du logger ind.",
+      "removeNote": "Til en delt eller lånt computer. Den hentes igen, når du logger ind. Chats, der kun er gemt på denne computer, bliver her.",
+      "someStayed": "Du er logget ud, men noget af din chat er stadig på denne computer. Enten er det hele ikke gemt i din konto, eller også kunne det ikke fjernes.",
       "title": "Log ud af denne computer?"
     },
     "signedOut": {
@@ -2672,7 +2673,6 @@
       },
       "confirm": "Fjern og fortsæt",
       "failed": "Kunne ikke fjerne den forrige kontos chat. Prøv igen.",
-      "removed": "Den forrige kontos chat er fjernet fra denne computer.",
       "title": "Skift til en anden konto?"
     },
     "deviceWorkOffer": {

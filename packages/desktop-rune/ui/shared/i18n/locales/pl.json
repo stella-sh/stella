@@ -2697,7 +2697,8 @@
       "body": "Twój czat zostaje na koncie. Stella ukrywa go na tym komputerze, dopóki się nie zalogujesz ponownie.",
       "failed": "Nie udało się wylogować. Spróbuj ponownie.",
       "remove": "Usuń też czat z tego komputera",
-      "removeNote": "Dla wspólnego lub pożyczonego komputera. Po zalogowaniu zostanie pobrany ponownie.",
+      "removeNote": "Dla wspólnego lub pożyczonego komputera. Po zalogowaniu zostanie pobrany ponownie. Czaty zapisane tylko na tym komputerze pozostaną tutaj.",
+      "someStayed": "Wylogowano Cię, ale część czatu nadal jest na tym komputerze. Nie wszystko jest zapisane na Twoim koncie albo nie udało się tego usunąć.",
       "title": "Wylogować się z tego komputera?"
     },
     "signedOut": {
@@ -2714,7 +2715,6 @@
       },
       "confirm": "Usuń i kontynuuj",
       "failed": "Nie udało się usunąć czatu poprzedniego konta. Spróbuj ponownie.",
-      "removed": "Czat poprzedniego konta został usunięty z tego komputera.",
       "title": "Przełączyć na inne konto?"
     },
     "deviceWorkOffer": {

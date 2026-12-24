@@ -2669,7 +2669,8 @@
       "body": "Votre conversation reste dans votre compte. Stella la masque sur cet ordinateur jusqu'à votre prochaine connexion.",
       "failed": "Impossible de se déconnecter. Réessayez.",
       "remove": "Supprimer aussi la conversation de cet ordinateur",
-      "removeNote": "Pour un ordinateur partagé ou emprunté. Elle sera retéléchargée à la prochaine connexion.",
+      "removeNote": "Pour un ordinateur partagé ou emprunté. Elle sera retéléchargée à la prochaine connexion. Les conversations enregistrées uniquement sur cet ordinateur y restent.",
+      "someStayed": "Vous êtes déconnecté, mais une partie de votre conversation est encore sur cet ordinateur. Elle n'est pas entièrement enregistrée dans votre compte, ou n'a pas pu être supprimée.",
       "title": "Se déconnecter de cet ordinateur ?"
     },
     "signedOut": {
@@ -2686,7 +2687,6 @@
       },
       "confirm": "Supprimer et continuer",
       "failed": "Impossible de supprimer la conversation du compte précédent. Réessayez.",
-      "removed": "La conversation du compte précédent a été supprimée de cet ordinateur.",
       "title": "Passer à un autre compte ?"
     },
     "deviceWorkOffer": {

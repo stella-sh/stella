@@ -2673,7 +2673,6 @@
       },
       "confirm": "Remove and continue",
       "failed": "Couldn't remove the previous account's chat. Try again.",
-      "removed": "The previous account's chat was removed from this computer.",
       "title": "Switch to another account?"
     },
     "deviceWorkOffer": {

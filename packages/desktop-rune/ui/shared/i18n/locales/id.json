@@ -2634,7 +2634,8 @@
       "body": "Obrolanmu tetap ada di akunmu. Stella menyembunyikannya di komputer ini sampai kamu masuk lagi.",
       "failed": "Tidak bisa keluar. Coba lagi.",
       "remove": "Hapus juga obrolan dari komputer ini",
-      "removeNote": "Untuk komputer bersama atau pinjaman. Saat masuk lagi, obrolan diunduh ulang.",
+      "removeNote": "Untuk komputer bersama atau pinjaman. Saat masuk lagi, obrolan diunduh ulang. Obrolan yang hanya disimpan di komputer ini tetap di sini.",
+      "someStayed": "Kamu sudah keluar, tetapi sebagian obrolanmu masih ada di komputer ini. Obrolan itu belum semuanya tersimpan di akunmu, atau tidak bisa dihapus.",
       "title": "Keluar dari komputer ini?"
     },
     "signedOut": {
@@ -2651,7 +2652,6 @@
       },
       "confirm": "Hapus dan lanjutkan",
       "failed": "Tidak bisa menghapus obrolan akun sebelumnya. Coba lagi.",
-      "removed": "Obrolan akun sebelumnya sudah dihapus dari komputer ini.",
       "title": "Beralih ke akun lain?"
     },
     "deviceWorkOffer": {

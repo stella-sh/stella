@@ -2655,7 +2655,8 @@
       "body": "Keskustelusi pysyy tililläsi. Stella piilottaa sen tällä tietokoneella, kunnes kirjaudut takaisin.",
       "failed": "Uloskirjautuminen epäonnistui. Yritä uudelleen.",
       "remove": "Poista keskustelu myös tältä tietokoneelta",
-      "removeNote": "Jaetulle tai lainatulle tietokoneelle. Se ladataan uudelleen, kun kirjaudut sisään.",
+      "removeNote": "Jaetulle tai lainatulle tietokoneelle. Se ladataan uudelleen, kun kirjaudut sisään. Vain tälle tietokoneelle tallennetut keskustelut jäävät tänne.",
+      "someStayed": "Olet kirjautunut ulos, mutta osa keskustelustasi on yhä tällä tietokoneella. Sitä ei ole tallennettu kokonaan tilillesi tai sitä ei voitu poistaa.",
       "title": "Kirjaudutaanko ulos tältä tietokoneelta?"
     },
     "signedOut": {
@@ -2672,7 +2673,6 @@
       },
       "confirm": "Poista ja jatka",
       "failed": "Edellisen tilin keskustelua ei voitu poistaa. Yritä uudelleen.",
-      "removed": "Edellisen tilin keskustelu poistettiin tältä tietokoneelta.",
       "title": "Vaihdetaanko toiseen tiliin?"
     },
     "deviceWorkOffer": {

@@ -2655,7 +2655,8 @@
       "body": "A csevegésed a fiókodban marad. A Stella elrejti ezen a számítógépen, amíg újra be nem jelentkezel.",
       "failed": "Nem sikerült kijelentkezni. Próbáld újra.",
       "remove": "A csevegés eltávolítása erről a számítógépről is",
-      "removeNote": "Közös vagy kölcsönkapott számítógéphez. Bejelentkezéskor újra letöltődik.",
+      "removeNote": "Közös vagy kölcsönkapott számítógéphez. Bejelentkezéskor újra letöltődik. A csak ezen a számítógépen tárolt csevegések itt maradnak.",
+      "someStayed": "Kijelentkeztél, de a csevegésed egy része még ezen a számítógépen van. Nincs teljesen elmentve a fiókodba, vagy nem sikerült eltávolítani.",
       "title": "Kijelentkezel erről a számítógépről?"
     },
     "signedOut": {
@@ -2672,7 +2673,6 @@
       },
       "confirm": "Eltávolítás és folytatás",
       "failed": "Nem sikerült eltávolítani az előző fiók csevegését. Próbáld újra.",
-      "removed": "Az előző fiók csevegése eltávolításra került erről a számítógépről.",
       "title": "Átváltasz egy másik fiókra?"
     },
     "deviceWorkOffer": {

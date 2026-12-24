@@ -2665,7 +2665,8 @@
       "body": "La tua chat resta nel tuo account. Stella la nasconde su questo computer finché non accedi di nuovo.",
       "failed": "Impossibile uscire. Riprova.",
       "remove": "Rimuovi anche la chat da questo computer",
-      "removeNote": "Per un computer condiviso o in prestito. Accedendo di nuovo verrà riscaricata.",
+      "removeNote": "Per un computer condiviso o in prestito. Accedendo di nuovo verrà riscaricata. Le chat salvate solo su questo computer restano qui.",
+      "someStayed": "Sei uscito, ma parte della tua chat è ancora su questo computer. Non è tutta salvata nel tuo account oppure non è stato possibile rimuoverla.",
       "title": "Uscire da questo computer?"
     },
     "signedOut": {
@@ -2682,7 +2683,6 @@
       },
       "confirm": "Rimuovi e continua",
       "failed": "Impossibile rimuovere la chat dell'account precedente. Riprova.",
-      "removed": "La chat dell'account precedente è stata rimossa da questo computer.",
       "title": "Passare a un altro account?"
     },
     "deviceWorkOffer": {
