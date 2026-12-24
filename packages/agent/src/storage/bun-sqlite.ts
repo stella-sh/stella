@@ -11,6 +11,7 @@
  * in-memory databases and for when a thread can't start.
  */
 import { Database, type SQLQueryBindings, type Statement } from "bun:sqlite";
+import { statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { Worker } from "node:worker_threads";
@@ -48,15 +49,25 @@ import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "@earendil-work
 import { CURRENT_SQLITE_SCHEMA_VERSION, SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { checkpointWalOffThread, type WalCheckpoints } from "@stella/node-shared/storage/wal-checkpoints.js";
 import { stepBackPiSchema } from "./pi-snapshot.ts";
-import { guardStorage, probationForOpen, restoreReadableStore, snapshotBeforeRaise, stepBackOnClose, storeCaps } from "./format-guard.ts";
-import { checkoutHead } from "@stella/node-shared/storage-formats/probation";
+import { checkedOutReadsEntryImages, guardStorage, probationForOpen, restoreReadableStore, runningCommit, snapshotBeforeRaise, stepBackOnClose, storeCaps } from "./format-guard.ts";
 import { takeWriterLock } from "./writer-lock.ts";
+import { ENTRY_IMAGES_SOURCE, entryImagesOver, readsEntryImages, type EntryImages } from "@stella/node-shared/storage/entry-images.js";
+import { compactInBackground, removeLeftover, takeCompacted } from "./store-compact.ts";
 
 const WAL_AUTO_CHECKPOINT_PAGES = 1_000;
 const JOURNAL_SIZE_LIMIT_BYTES = 64 * 1024 * 1024;
 const PAGE_CACHE_KIB = -8_192;
 const BUSY_TIMEOUT_MS = 5_000;
 const MAX_POOL_WORKERS = 4;
+/** Older entries are packed in short transactions with a rest several times as long, so a commit never waits long. */
+const PACK_FIRST_MS = 30_000;
+const PACK_ROUND_MS = 25;
+const PACK_REST_FACTOR = 5;
+const PACK_REST_MIN_MS = 100;
+/** Past this the log waits for its checkpoints (a slow disk, a long reader) before more is packed. */
+const PACK_WAL_BYTES = 64 * 1024 * 1024;
+const PACK_WAL_REST_MS = 5_000;
+const PACK_WAL_REST_MAX_MS = 10 * 60_000;
 const IDLE_WORKER_TTL_MS = 15_000;
 const ignore = () => {};
 
@@ -110,6 +121,7 @@ abstract class BunSqliteExecutor implements SqliteExecutor {
   constructor(
     protected readonly database: Database,
     protected readonly statements: Map<string, Statement>,
+    protected readonly images?: EntryImages,
   ) {}
 
   protected abstract runOperation<T>(operation: () => T): Promise<Awaited<T>>;
@@ -122,7 +134,7 @@ abstract class BunSqliteExecutor implements SqliteExecutor {
 
   run(sql: string, ...params: SqliteValue[]): Promise<void> {
     return this.runOperation(() => {
-      this.statement(sql).run(...bindings(params));
+      this.statement(sql).run(...bindings(this.images?.params(sql, params) ?? params));
     });
   }
 
@@ -131,11 +143,17 @@ abstract class BunSqliteExecutor implements SqliteExecutor {
   }
 
   get<T extends object>(sql: string, ...params: SqliteValue[]): Promise<T | undefined> {
-    return this.runOperation(() => (this.statement(sql).get(...bindings(params)) ?? undefined) as T | undefined);
+    return this.runOperation(() => {
+      const query = () => (this.statement(sql).get(...bindings(params)) ?? undefined) as T | undefined;
+      return this.images ? this.images.read(sql, query) : query();
+    });
   }
 
   all<T extends object>(sql: string, ...params: SqliteValue[]): Promise<T[]> {
-    return this.runOperation(() => this.statement(sql).all(...bindings(params)) as T[]);
+    return this.runOperation(() => {
+      const query = () => this.statement(sql).all(...bindings(params)) as T[];
+      return this.images ? this.images.read(sql, query) : query();
+    });
   }
 
   private statement(sql: string): Statement {
@@ -161,8 +179,9 @@ class BunSqliteTransaction extends BunSqliteExecutor {
     database: Database,
     statements: Map<string, Statement>,
     private readonly scope: { active: boolean },
+    images?: EntryImages,
   ) {
-    super(database, statements);
+    super(database, statements, images);
   }
 
   protected async runOperation<T>(operation: () => T): Promise<Awaited<T>> {
@@ -175,8 +194,8 @@ export class BunSqliteDatabase extends BunSqliteExecutor implements SqliteDataba
   private readonly access = new SerialQueue();
   private closed = false;
 
-  constructor(database: Database) {
-    super(database, new Map());
+  constructor(database: Database, images?: EntryImages) {
+    super(database, new Map(), images);
   }
 
   protected runOperation<T>(operation: () => T): Promise<Awaited<T>> {
@@ -188,7 +207,7 @@ export class BunSqliteDatabase extends BunSqliteExecutor implements SqliteDataba
       this.database.run("BEGIN IMMEDIATE");
       const scope = { active: true };
       try {
-        const result = await callback(new BunSqliteTransaction(this.database, this.statements, scope));
+        const result = await callback(new BunSqliteTransaction(this.database, this.statements, scope, this.images));
         scope.active = false;
         this.database.run("COMMIT");
         return result;
@@ -242,6 +261,7 @@ type ThreadOp =
   | "storage.findDocument"
   | "storage.document"
   | "storage.scanDocuments"
+  | "storage.packOlder"
   | "storage.close";
 
 type ThreadRequest = {
@@ -273,7 +293,7 @@ const resolveSqliteStorageUrl = (): string | undefined => {
   }
 };
 
-const THREAD_SOURCE = `
+const THREAD_SOURCE = `${ENTRY_IMAGES_SOURCE}
 const { parentPort, workerData } = require("node:worker_threads");
 const { Database } = require("bun:sqlite");
 const { busyTimeoutMs, autoCheckpointPages, journalSizeLimitBytes, pageCacheKiB, cacheSize, sqliteStorageUrl } = workerData;
@@ -381,6 +401,11 @@ class WorkerSerialQueue {
     return settled;
   }
 }
+const imagesOf = (entry) => entryImages.over({
+  run: (sql, params) => { statement(entry, sql).run(...params); },
+  get: (sql, params) => statement(entry, sql).get(...params) ?? undefined,
+  all: (sql, params) => statement(entry, sql).all(...params),
+});
 const makeInWorkerDb = (entry, dbId) => {
   const access = new WorkerSerialQueue();
   const makeTx = (scope) => ({
@@ -392,7 +417,7 @@ const makeInWorkerDb = (entry, dbId) => {
     },
     run: (sql, ...params) => {
       if (!scope.active) return Promise.reject(new Error("SQLite transaction handle is no longer active"));
-      statement(entry, sql).run(...params);
+      statement(entry, sql).run(...entry.images.params(sql, params));
       return Promise.resolve();
     },
     runCounted: (sql, ...params) => {
@@ -401,19 +426,19 @@ const makeInWorkerDb = (entry, dbId) => {
     },
     get: (sql, ...params) => {
       if (!scope.active) return Promise.reject(new Error("SQLite transaction handle is no longer active"));
-      return Promise.resolve(statement(entry, sql).get(...params) ?? undefined);
+      return Promise.resolve(entry.images.read(sql, () => statement(entry, sql).get(...params) ?? undefined));
     },
     all: (sql, ...params) => {
       if (!scope.active) return Promise.reject(new Error("SQLite transaction handle is no longer active"));
-      return Promise.resolve(statement(entry, sql).all(...params));
+      return Promise.resolve(entry.images.read(sql, () => statement(entry, sql).all(...params)));
     },
   });
   return {
     exec: (sql) => access.run(() => { entry.db.run(sql); }),
-    run: (sql, ...params) => access.run(() => { statement(entry, sql).run(...params); }),
+    run: (sql, ...params) => access.run(() => { statement(entry, sql).run(...entry.images.params(sql, params)); }),
     runCounted: (sql, ...params) => access.run(() => Number(statement(entry, sql).run(...params).changes)),
-    get: (sql, ...params) => access.run(() => statement(entry, sql).get(...params) ?? undefined),
-    all: (sql, ...params) => access.run(() => statement(entry, sql).all(...params)),
+    get: (sql, ...params) => access.run(() => entry.images.read(sql, () => statement(entry, sql).get(...params) ?? undefined)),
+    all: (sql, ...params) => access.run(() => entry.images.read(sql, () => statement(entry, sql).all(...params))),
     transaction: (callback) => access.runAsync(async () => {
       entry.db.run("BEGIN IMMEDIATE");
       const scope = { active: true };
@@ -471,10 +496,13 @@ const answerStorage = async (request) => {
     closeEntry(request.dbId);
     const { SqliteStorage, CURRENT_SQLITE_SCHEMA_VERSION } = await loadSqliteStorage();
     const db = openDatabase(request.path, request.autoCheckpointPages);
-    const entry = { db, statements: new Map(), closed: false, storage: undefined };
+    const entry = { db, statements: new Map(), closed: false, storage: undefined, images: undefined, facade: undefined };
+    entry.images = imagesOf(entry);
+    entry.facade = makeInWorkerDb(entry, request.dbId);
     databases.set(request.dbId, entry);
     try {
-      const storage = await SqliteStorage.open(makeInWorkerDb(entry, request.dbId));
+      const storage = await SqliteStorage.open(entry.facade);
+      if (p && p.packImages) await entry.facade.transaction(async () => entry.images.start());
       const userVersion = db.query("PRAGMA user_version").get()?.user_version;
       if (userVersion !== CURRENT_SQLITE_SCHEMA_VERSION) {
         db.run("PRAGMA user_version = " + CURRENT_SQLITE_SCHEMA_VERSION);
@@ -500,6 +528,17 @@ const answerStorage = async (request) => {
   if (!entry || !entry.storage) throw new Error("SqliteStorage is closed");
   const storage = entry.storage;
   switch (request.op) {
+    case "storage.packOlder":
+      return entry.facade.transaction(async () => {
+        // A packed entry leaves its old pages empty until the file is compacted: an erase later on couldn't find it there.
+        const before = Object.values(entry.db.query("PRAGMA secure_delete").get())[0];
+        entry.db.run("PRAGMA secure_delete = ON");
+        try {
+          return entry.images.packOlder(p.budgetMs);
+        } finally {
+          entry.db.run("PRAGMA secure_delete = " + (before === 2 ? "FAST" : before));
+        }
+      });
     case "storage.commit": {
       if (typeof p.candidateNextId === "number" && p.candidateNextId > storage.nextId) {
         storage.nextId = p.candidateNextId;
@@ -1018,9 +1057,9 @@ export class BunSqliteThreadDatabase implements SqliteDatabase {
   }
 }
 
-async function openInThread(path: string): Promise<BunSqliteDatabase> {
+async function openInThread(path: string, images = false): Promise<BunSqliteDatabase> {
   const database = new Database(path, { create: true, strict: true });
-  const adapter = new BunSqliteDatabase(database);
+  const adapter = new BunSqliteDatabase(database, images ? entryImagesOver(database) : undefined);
   try {
     await adapter.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
     await adapter.exec("PRAGMA journal_mode = WAL");
@@ -1066,10 +1105,11 @@ class BunSqliteThreadStorage implements Storage {
   private constructor(
     private readonly path: string,
     private readonly releaseLock: () => void,
+    private readonly packImages: boolean,
   ) {}
 
-  static async open(path: string, releaseLock: () => void): Promise<BunSqliteThreadStorage> {
-    const storage = new BunSqliteThreadStorage(path, releaseLock);
+  static async open(path: string, releaseLock: () => void, packImages: boolean): Promise<BunSqliteThreadStorage> {
+    const storage = new BunSqliteThreadStorage(path, releaseLock, packImages);
     await storage.initialize();
     return storage;
   }
@@ -1097,8 +1137,10 @@ class BunSqliteThreadStorage implements Storage {
       const opened = await thread.request<{ nextId: number }>(this.dbId, "storage.open", {
         path: this.path,
         autoCheckpointPages: initialAutoCheckpoint,
+        payload: { packImages: this.packImages },
       });
       this.nextId = opened.nextId;
+      if (this.packImages) this.packLater(PACK_FIRST_MS);
     } catch (error) {
       this.thread = undefined;
       checkpoints.release();
@@ -1107,6 +1149,35 @@ class BunSqliteThreadStorage implements Storage {
       throw error;
     }
   }
+
+  /** Packs older entries round by round, then has the file rebuilt without the room they left. */
+  private packLater(delayMs: number): void {
+    this.packTimer = setTimeout(() => {
+      // The log keeps its size once written back, and grows only while the next write can't start it over.
+      const wal = statSync(`${this.path}-wal`, { throwIfNoEntry: false })?.size ?? 0;
+      const grew = wal > PACK_WAL_BYTES && wal > this.packWal;
+      this.packWal = wal;
+      this.packWaits = grew ? this.packWaits + 1 : 0;
+      if (grew) return this.packLater(Math.min(PACK_WAL_REST_MS * 2 ** (this.packWaits - 1), PACK_WAL_REST_MAX_MS));
+      const startedAt = performance.now();
+      this.access
+        .runExclusive(() => this.liveThread().request<boolean>(this.dbId, "storage.packOlder", { payload: { budgetMs: PACK_ROUND_MS } }))
+        .then((done) => {
+          if (this.closed) return;
+          if (!done) this.packLater(Math.max(PACK_REST_MIN_MS, (performance.now() - startedAt) * PACK_REST_FACTOR));
+          else this.compacting = compactInBackground(this.path);
+        })
+        .catch((error) => {
+          if (!this.closed) console.warn(`[storage] ${this.path}: packing older images stopped until the next start: ${String(error)}`);
+        });
+    }, delayMs);
+    this.packTimer.unref();
+  }
+
+  private packTimer: ReturnType<typeof setTimeout> | undefined;
+  private packWal = 0;
+  private packWaits = 0;
+  private compacting: { stop(): void } | undefined;
 
   private assertOpen(): void {
     if (this.closed) throw new Error("SqliteStorage is closed");
@@ -1236,6 +1307,8 @@ class BunSqliteThreadStorage implements Storage {
   close(_context: Context): Promise<void> {
     if (this.closing === undefined) {
       this.closed = true;
+      clearTimeout(this.packTimer);
+      this.compacting?.stop();
       this.closing = this.closeStorage();
     }
     return this.closing;
@@ -1279,14 +1352,19 @@ export async function openBunSqliteStorage(path: string): Promise<Storage> {
   try {
     if ((await stepBackPiSchema(path)) === "stepped-back") console.warn(`[pi] ${path}: stepped back from a newer pi-durable's storage`);
     await restoreReadableStore(path).catch((error) => console.warn(`[storage-formats] ${path}: restore check failed: ${String(error)}`));
-    const caps = storeCaps(await probationForOpen());
+    const probation = await probationForOpen();
+    const caps = storeCaps(probation);
     await snapshotBeforeRaise(path, caps.documents).catch((error) => console.warn(`[storage-formats] ${path}: snapshot failed: ${String(error)}`));
-    const openedAt = await checkoutHead().catch(() => null);
+    await takeCompacted(path).catch((error) => console.warn(`[storage] ${path}: the compacted copy was not taken: ${String(error)}`));
+    const running = await runningCommit();
+    const packImages = readsEntryImages(probation.reader) && (await checkedOutReadsEntryImages());
     try {
-      return stepBackOnClose(guardStorage(await BunSqliteThreadStorage.open(path, release), caps.documents, caps.tasks), path, openedAt);
+      const opened = await BunSqliteThreadStorage.open(path, release, packImages);
+      removeLeftover(path);
+      return stepBackOnClose(guardStorage(opened, caps.documents, caps.tasks), path, running);
     } catch (error) {
       console.error(`[bun-sqlite] ${path}: the storage thread failed to open (${error instanceof Error ? error.message : String(error)}); SQLite now runs on the calling thread`);
-      const database = await openInThread(path);
+      const database = await openInThread(path, true);
       const close = database.close.bind(database);
       database.close = () => close().finally(release);
       const storage = await SqliteStorage.open(database);
@@ -1294,7 +1372,7 @@ export async function openBunSqliteStorage(path: string): Promise<Storage> {
       if (row?.user_version !== CURRENT_SQLITE_SCHEMA_VERSION) {
         await database.exec(`PRAGMA user_version = ${CURRENT_SQLITE_SCHEMA_VERSION}`);
       }
-      return stepBackOnClose(guardStorage(storage, caps.documents, caps.tasks), path, openedAt);
+      return stepBackOnClose(guardStorage(storage, caps.documents, caps.tasks), path, running);
     }
   } catch (error) {
     release();

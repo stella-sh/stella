@@ -50,6 +50,8 @@ export const TASK_RELABEL_COMPAT: Readonly<Record<string, { oldest: number }>> =
 };
 /** A history search index (`PRAGMA user_version`); rebuilt from the conversation when it doesn't match. */
 export const HISTORY_INDEX_FORMAT = "history.index";
+/** Entries of a conversation store whose images are kept apart (storage/entry-images.ts). */
+export const ENTRY_IMAGES_FORMAT = "agent.images";
 /** ~/.stella/stella.sqlite (`PRAGMA user_version`); older builds read a newer one as it is. */
 export const DESKTOP_DB_FORMAT = "desktop.db";
 

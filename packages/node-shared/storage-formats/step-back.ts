@@ -9,7 +9,9 @@ import {
   MEMORY_LAYOUT_BACKUP_DIR,
   memoryLayoutOf,
 } from "../memory/memory-layout-2.js";
+import { holdsPackedEntries, readsEntryImages, unpackEntries } from "../storage/entry-images.js";
 import {
+  ENTRY_IMAGES_FORMAT,
   MEMORY_LAYOUT_FORMAT,
   PI_SQLITE_FORMAT,
   readsUpTo,
@@ -25,6 +27,8 @@ import {
  * - A Pi document kind whose newer versions only add what older readers ignore (RELABEL_COMPAT, today pi.live 4→3):
  *   its revisions are relabelled with the version the target reads. A newer build reads the older label as it is.
  * - The same for a Pi task kind (TASK_RELABEL_COMPAT, today pi.tool 5→4): its task records are relabelled.
+ * - Entries whose images are kept apart (storage/entry-images.ts) for a target that reads only plain ones: every entry
+ *   is written back as Pi wrote it.
  * - Memory layout 2 for a target that reads layout 1: rules.md, which layout-1 versions read for the standing rules,
  *   is written as main.md's compatibility copy (generateRulesCompat). main.md stays the source; once no version that
  *   may be returned to needs it, a newer build folds what an older one changed in rules.md back into main.md
@@ -45,11 +49,26 @@ const plainKind = (kind: string): string => {
   }
 };
 
+/**
+ * A store nothing has open has no `-shm` beside it, and macOS's SQLite can't open a WAL database read-only without one
+ * (SQLITE_CANTOPEN at the first query).
+ */
+const openToRead = (file: string): Database => {
+  const database = new Database(file, { readonly: true, create: false });
+  try {
+    database.query("SELECT 1 FROM sqlite_master LIMIT 1").get();
+    return database;
+  } catch {
+    database.close();
+    return new Database(file, { readwrite: true, create: false });
+  }
+};
+
 /** The store's Pi schema and, per document kind, the newest version a live document of that kind is stored at. */
 export const readStoreFormats = (file: string): StoreFormats | undefined => {
   let database: Database;
   try {
-    database = new Database(file, { readonly: true, create: false });
+    database = openToRead(file);
   } catch {
     return undefined;
   }
@@ -89,7 +108,7 @@ export const readStoreTaskVersions = (file: string): Record<string, number> => {
   if (kinds.length === 0) return {};
   let database: Database;
   try {
-    database = new Database(file, { readonly: true, create: false });
+    database = openToRead(file);
   } catch {
     return {};
   }
@@ -113,17 +132,43 @@ export const readStoreTaskVersions = (file: string): Record<string, number> => {
   }
 };
 
+const NO_DATABASE = new Set(["SQLITE_NOTADB", "SQLITE_CORRUPT"]);
+
+const holdsPacked = (file: string): boolean => {
+  const database = openToRead(file);
+  try {
+    return holdsPackedEntries(database);
+  } finally {
+    database.close();
+  }
+};
+
+/** Whether anything in the store has to change for the target. */
+export const hasStoreSteps = (store: StoreStepBack): boolean => store.relabel.length > 0 || store.relabelTasks.length > 0 || store.unpackImages;
+
 export type StoreStepBack = {
   file: string;
   relabel: { kind: string; from: number; to: number }[];
   /** Task kinds whose records are relabelled (TASK_RELABEL_COMPAT). */
   relabelTasks: { kind: string; from: number; to: number }[];
+  /** Entries with their images kept apart, for a target that reads only plain ones. */
+  unpackImages: boolean;
   refused: string[];
 };
 
 /** What `reader` can't read in one store, and the relabels that make it readable (or why it can't be). */
 export const planStoreStepBack = (file: string, reader: StorageFormatsManifest): StoreStepBack => {
-  const out: StoreStepBack = { file, relabel: [], relabelTasks: [], refused: [] };
+  const out: StoreStepBack = { file, relabel: [], relabelTasks: [], unpackImages: false, refused: [] };
+  if (!readsEntryImages(reader)) {
+    try {
+      out.unpackImages = holdsPacked(file);
+    } catch (error) {
+      // A file that is no database is none for the older version either. One that only can't be looked at now may hold
+      // packed entries, which that version would show as they are.
+      if (!NO_DATABASE.has((error as { code?: string }).code ?? "")) out.refused.push(`${ENTRY_IMAGES_FORMAT} (${String(error)})`);
+      return out;
+    }
+  }
   const formats = readStoreFormats(file);
   if (!formats) return out;
   for (const [kind, version] of Object.entries(readStoreTaskVersions(file))) {
@@ -150,12 +195,17 @@ export const planStoreStepBack = (file: string, reader: StorageFormatsManifest):
  * Relabels every revision (live or not: an old reader may load any) of the planned document kinds and every record of
  * the planned task kinds' live tasks in one transaction; a writer holding the store just waits its turn. Returns how many changed.
  */
-export const applyStoreStepBack = (plan: StoreStepBack): number => {
-  if (plan.relabel.length === 0 && plan.relabelTasks.length === 0) return 0;
+export const applyStoreStepBack = async (plan: StoreStepBack): Promise<number> => {
+  if (!hasStoreSteps(plan)) return 0;
   const database = new Database(plan.file, { readwrite: true, create: false });
   try {
     database.exec("PRAGMA busy_timeout = 10000");
     let changed = 0;
+    if (plan.unpackImages) {
+      // A compact copy waiting for the next start (store-compact.ts) is packed, and the older version wouldn't clear it away.
+      for (const copy of ["compact", "compacting", "compact-taking"]) await rm(`${plan.file}.${copy}`, { force: true });
+      await unpackEntries(database);
+    }
     database.transaction(() => {
       for (const step of plan.relabel) {
         changed += database
@@ -238,7 +288,7 @@ export const planStepBack = async (dataDir: string, reader: StorageFormatsManife
   const stores = (await conversationStores(dataDir)).map((file) => planStoreStepBack(file, reader));
   const refused = [...new Set(stores.flatMap((store) => store.refused.map((why) => `${why} (${path.basename(store.file)})`)))];
   return {
-    stores: stores.filter((store) => store.relabel.length > 0 || store.relabelTasks.length > 0),
+    stores: stores.filter(hasStoreSteps),
     memory: await planMemoryStepBack(dataDir, reader),
     refused,
   };
@@ -247,12 +297,15 @@ export const planStepBack = async (dataDir: string, reader: StorageFormatsManife
 /** Takes the steps of a plan with nothing refused; returns what changed. */
 export const applyStepBack = async (dataDir: string, plan: StepBackPlan): Promise<{ stores: number; revisions: number; memory: "written" | "kept" | "none" }> => {
   let revisions = 0;
-  for (const store of plan.stores) revisions += applyStoreStepBack(store);
+  for (const store of plan.stores) revisions += await applyStoreStepBack(store);
   const memory = plan.memory === "compat" ? await writeRulesCompat(dataDir) : "none";
   return { stores: plan.stores.length, revisions, memory };
 };
 
-const storeSteps = (store: StoreStepBack) => [...store.relabel, ...store.relabelTasks].map((s) => `${s.kind}@${s.from}→${s.to}`);
+const storeSteps = (store: StoreStepBack) => [
+  ...[...store.relabel, ...store.relabelTasks].map((s) => `${s.kind}@${s.from}→${s.to}`),
+  ...(store.unpackImages ? ["images back into entries"] : []),
+];
 
 export const describeStepBack = (plan: StepBackPlan): string =>
   [

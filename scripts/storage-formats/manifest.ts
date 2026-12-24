@@ -97,6 +97,7 @@ const build = async () => {
   return {
     format: 1,
     stores: {
+      "agent.images": { writes: 1, reads: 1, newer: "refuses" },
       "desktop.db": { writes: Number(SCHEMA_VERSION), reads: Number(SCHEMA_VERSION), newer: "tolerates" },
       "history.index": { writes: Number(historyFormat), reads: Number(historyFormat), newer: "rebuilds" },
       "memory.layout": { writes: Number(MEMORY_LAYOUT_VERSION), reads: Number(MEMORY_LAYOUT_VERSION), newer: "refuses" },

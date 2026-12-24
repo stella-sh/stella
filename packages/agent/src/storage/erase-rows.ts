@@ -6,6 +6,7 @@ import { ErasedRuns, erasedReportText, isWrittenByAgent, namesErased, personText
 import { MEMORY_MERGE_THREAD_PREFIX, reportedThreadOf } from "@stella/contracts/memory-merge-traces";
 import { erasedThreads, type ErasedHere } from "../stella/erased-threads.ts";
 import { journalSeqOf } from "../stella/journal-sync.ts";
+import { dropCompacted } from "./store-compact.ts";
 import { materialize, parse, reportTurnEntries, STELLA_AGENT_DOC, STELLA_AGENTS_DOC, type Revision } from "./agent-thread-scrub.ts";
 
 /**
@@ -114,6 +115,14 @@ export class EraseJob {
 
   /** Changes rows for about `budgetMs`. Run while nothing has the store open. */
   apply(db: Database, budgetMs: number): EraseRound {
+    try {
+      return this.changeRows(db, budgetMs);
+    } finally {
+      dropCompacted(db.filename);
+    }
+  }
+
+  private changeRows(db: Database, budgetMs: number): EraseRound {
     const started = performance.now();
     db.run("PRAGMA busy_timeout = 5000");
     db.run("PRAGMA secure_delete = ON");

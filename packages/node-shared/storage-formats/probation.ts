@@ -5,6 +5,7 @@ import path from "node:path";
 import { nonInteractiveGitEnv } from "../app-source/git-env.js";
 import { forkEvery } from "../shared/effect-timers.js";
 import {
+  ENTRY_IMAGES_FORMAT,
   isStorageFormatsManifest,
   legacyStorageFormats,
   readsUpTo,
@@ -163,6 +164,8 @@ export const narrowestReader = (readers: StorageFormatsManifest[]): StorageForma
       }
     }
   }
+  // Unlike a kind an older version never loads, entries it can't read whole are ones it does load.
+  if (readers.some((reader) => !reader.stores[ENTRY_IMAGES_FORMAT])) out.stores[ENTRY_IMAGES_FORMAT] = { writes: 0, reads: 0, newer: "refuses" };
   return out;
 };
 

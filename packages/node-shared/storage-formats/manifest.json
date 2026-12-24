@@ -1,14 +1,19 @@
 {
   "format": 1,
   "stores": {
+    "agent.images": {
+      "writes": 1,
+      "reads": 1,
+      "newer": "refuses"
+    },
     "desktop.db": {
       "writes": 16,
       "reads": 16,
       "newer": "tolerates"
     },
     "history.index": {
-      "writes": 1,
-      "reads": 1,
+      "writes": 2,
+      "reads": 2,
       "newer": "rebuilds"
     },
     "memory.layout": {
