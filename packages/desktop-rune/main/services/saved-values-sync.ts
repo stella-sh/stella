@@ -100,6 +100,8 @@ type SyncState = {
   removed: Record<string, number>;
   owners: Record<string, string>;
   cardAt?: number;
+  /** When this computer offered to use the account's saved values here. */
+  offeredAt?: number;
   signSecretProtected?: string;
   pin?: SavedValuesRosterPin;
   joinPaused?: "declined" | "removed" | "skipped";
@@ -363,6 +365,7 @@ export class SavedValuesSync {
       removed: { ...(stored.removed ?? {}) },
       owners: { ...(raw?.owners ?? {}) },
       ...(typeof stored.cardAt === "number" ? { cardAt: stored.cardAt } : {}),
+      ...(typeof stored.offeredAt === "number" ? { offeredAt: stored.offeredAt } : {}),
       ...(str(stored.signSecretProtected) ? { signSecretProtected: stored.signSecretProtected } : {}),
       ...(stored.pin ? { pin: stored.pin } : {}),
       ...(stored.joinPaused ? { joinPaused: stored.joinPaused } : {}),
@@ -712,11 +715,18 @@ export class SavedValuesSync {
     return { count: records, devices: waiting?.approvers ?? [], state };
   }
 
-  /** A lookup here came up empty while the value may be among those: worth offering to let this computer in. */
+  /**
+   * A lookup here came up empty while the value may be among those: worth offering to let this computer in, once per
+   * account. After that the row in Settings is enough.
+   */
   noteMissed(service: string): void {
-    if (this.status.missed || !this.canUnlock()) return;
+    const state = this.loadState();
+    if (!state || state.offeredAt || !this.status.waiting?.idle || !this.canUnlock()) return;
+    state.offeredAt = Date.now();
+    this.saveState();
     this.setStatus({ missed: { service, at: Date.now() } });
   }
+
   async unlockFor(service: string, signal?: AbortSignal): Promise<"unlocked" | "declined" | "unavailable" | "canceled"> {
     if (signal?.aborted) return "canceled";
     if (this.status.standing === "member") return "unlocked";
@@ -1010,6 +1020,7 @@ export class SavedValuesSync {
     state.ownerId = ownerId;
     state.synced = {};
     state.cardAt = undefined;
+    delete state.offeredAt;
     const kept = state.pins?.[this.scope(ownerId)];
     if (kept) state.pin = kept;
     else delete state.pin;

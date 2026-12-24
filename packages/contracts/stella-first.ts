@@ -81,8 +81,14 @@ const describeElsewhere = (elsewhere: SavedValuesElsewhere): string => {
   if (elsewhere.state === "not_let_in" || elsewhere.state === "asked") {
     return `${lead} They are asked to allow this computer first (that gives it all of them), and get the card only if it still isn't found.`;
   }
-  return elsewhere.state === "problem" ? lead : `${lead} They chose not to use them here (Settings > Saved private values changes that).`;
+  const why =
+    elsewhere.state === "not_now" ? "They chose not to use them here"
+    : elsewhere.state === "declined" ? "Letting this computer in was declined on another device"
+    : elsewhere.state === "removed" ? "This computer was taken off their devices"
+    : "This computer can't check their list of devices";
+  return `${lead} ${why}; Settings > Saved private values changes that.`;
 };
+
 /** The note Stella gets before a task's card reaches the user. */
 export const stellaFirstNote = (
   tool: string,

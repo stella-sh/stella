@@ -23,7 +23,8 @@ export function SavedValuesNotifications() {
   const names = waiting?.approvers?.join(" / ") || t("global.savedValuesDevices.otherDevice");
   const items = useMemo((): NotificationInput[] => {
     const firsts = new Map<string, NotificationInput>();
-    for (const entry of [...(releases ?? [])].sort((a, b) => a.at - b.at)) {      if (entry.refused) continue;
+    for (const entry of [...(releases ?? [])].sort((a, b) => a.at - b.at)) {
+      if (entry.refused) continue;
       const id = `saved-values:use:${entry.label}:${day(entry.at)}`;
       if (firsts.has(id)) continue;
       firsts.set(id, {
@@ -48,6 +49,7 @@ export function SavedValuesNotifications() {
       });
     }
     return [...firsts.values()];
-  }, [releases, offered, names, act, t]);  useNotificationSource("saved-values", items);
+  }, [releases, offered, names, act, t]);
+  useNotificationSource("saved-values", items);
   return null;
 }

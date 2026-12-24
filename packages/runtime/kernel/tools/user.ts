@@ -451,11 +451,15 @@ const elsewhereNote = (service: string, found: SecureInputNotSaved, elsewhere: S
       ? `Call again without saved_only to ask them: they allow this computer once on ${names}, and the lookup runs again with everything they saved.`
       : elsewhere.state === "asked"
         ? `They have been asked to allow this computer on ${names} and haven't yet. Call again without saved_only to wait for it.`
-        : elsewhere.state === "problem"
-          ? "This computer can't check their list of devices; they can fix that in Settings > Saved private values. Call again without saved_only to ask them for this one value."
-          : `${elsewhere.state === "removed" ? "This computer was taken off their devices" : "They chose not to use them here"}; they can change that in Settings > Saved private values. Call again without saved_only to ask them for this one value.`;
+        : `${
+            elsewhere.state === "not_now" ? "They chose not to use them here"
+            : elsewhere.state === "declined" ? "Letting this computer in was declined on another device"
+            : elsewhere.state === "removed" ? "This computer was taken off their devices"
+            : "This computer can't check their list of devices"
+          }; they can change that in Settings > Saved private values. Call again without saved_only to ask them for this one value.`;
   return `${here}, so Stella can't tell whether it is one of them. Don't say it isn't saved. ${next}`;
 };
+
 const notSavedResult = (service: string, found: SecureInputNotSaved | null): ToolResult => {
   const savedHere = found?.savedHere ?? [];
   if (found?.reason) {
