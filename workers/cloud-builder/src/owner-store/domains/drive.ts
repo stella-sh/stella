@@ -3650,8 +3650,9 @@ export type DriveTreeEntry = {
 };
 
 const TREE_PAGE_ROWS = 128;
+const TREE_PAGE_GROWTH = 8;
 const TREE_MAX_ENTRIES = 1_000;
-const TREE_MAX_QUERIES = 64;
+const TREE_MAX_QUERIES = 256;
 
 const turnTree = (
   db: OwnerDbReader,
@@ -3672,6 +3673,8 @@ const turnTree = (
   const insideHidden = folder !== "" && isHiddenDrivePath(folder);
   const now = Date.now();
   const entries: DriveTreeEntry[] = [];
+  // A folder needs only its first file: everything under it is skipped. So read one row, and more only while files follow.
+  let pageRows = 1;
   for (let query = 0; query < TREE_MAX_QUERIES; query += 1) {
     const range = driveListRangeSql(driveListRange(base, after));
     const rows = db.all<{ path: string; size_bytes: number; updated_at: number; unlisted: number }>(
@@ -3679,7 +3682,7 @@ const turnTree = (
          FROM drive_files WHERE space = ? AND ${range.sql} ORDER BY path LIMIT ?`,
       space,
       ...range.values,
-      TREE_PAGE_ROWS,
+      pageRows,
     );
     let jumped = false;
     for (const row of rows) {
@@ -3706,7 +3709,8 @@ const turnTree = (
       if (entries.length >= limit) return { entries, next: after };
       if (jumped) break;
     }
-    if (!jumped && rows.length < TREE_PAGE_ROWS) return { entries };
+    if (!jumped && rows.length < pageRows) return { entries };
+    pageRows = jumped ? 1 : Math.min(TREE_PAGE_ROWS, pageRows * TREE_PAGE_GROWTH);
   }
   return after ? { entries, next: after } : { entries };
 };
@@ -3715,6 +3719,7 @@ const LOCATE_MAX_PATHS = 200;
 
 const SUBTREE_PAGE_ROWS = 500;
 const SUBTREE_MAX_FILES = 2_500;
+const SUBTREE_MAX_QUERIES = 64;
 
 const turnSubtree = (
   db: OwnerDbReader,
@@ -3729,7 +3734,7 @@ const turnSubtree = (
       : undefined;
   const now = Date.now();
   const files: Array<{ path: string; sizeBytes: number; updatedAt: number; unlisted?: true }> = [];
-  for (let query = 0; query < TREE_MAX_QUERIES; query += 1) {
+  for (let query = 0; query < SUBTREE_MAX_QUERIES; query += 1) {
     const range = driveListRangeSql(driveListRange(base, after));
     const rows = db.all<{ path: string; size_bytes: number; updated_at: number; unlisted: number }>(
       `SELECT path, size_bytes, updated_at, EXISTS (SELECT 1 FROM drive_unlisted u WHERE u.space = drive_files.space AND u.path = drive_files.path) AS unlisted
