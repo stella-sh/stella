@@ -9,6 +9,7 @@ import {
   isClaudeSessionFilePath,
 } from "@stella/contracts/backend/claude-sessions";
 import { isStandInActive } from "@stella/contracts/stand-in";
+import { STEP_CUTS, type StepCutCause } from "@stella/contracts/step-cuts";
 import { selectClaudeCli, type ClaudeCliLaunch } from "./claude-cli-launch.js";
 import { claudeCliCommand } from "./stand-in/claude-cli-launch.js";
 
@@ -492,6 +493,73 @@ export const stripClaudeThinkingBlocks = (
     text: relinked.join("\n") + (trailingNewline && relinked.length > 0 ? "\n" : ""),
     removedBlocks,
   };
+};
+
+const CLI_REFUSAL = /^The user doesn't want to (?:proceed with this tool use|take this action right now)\b/u;
+const CLI_INTERRUPT = /^\[Request interrupted by user(?: for tool use)?\]$/u;
+
+const blockText = (content: unknown): string =>
+  typeof content === "string"
+    ? content
+    : Array.isArray(content)
+      ? content.map((part) => (part && typeof part === "object" && typeof (part as SessionLine).text === "string" ? String((part as SessionLine).text) : "")).join("\n")
+      : "";
+
+/**
+ * Claude Code writes every cut of a running step down as the user turning the tool use down, whoever made it, and
+ * reads that back to the model for the rest of the session. This puts what really happened in its place: `cause` for
+ * the newest step, "not recorded" for older ones nobody corrected at the time.
+ */
+export const correctClaudeStepCuts = (jsonl: string, cause: StepCutCause = "unknown"): { text: string; corrected: number } => {
+  const lines = jsonl.split("\n");
+  const entries = lines.map((line) => (line.trim() ? parseLine(line) : null));
+  const replies = entries.map((entry) => {
+    const message = entry?.type === "assistant" && entry.isSidechain !== true ? messageOf(entry) : null;
+    return message && message.model !== "<synthetic>" ? message.id : undefined;
+  });
+  const newestReply = replies.findLast((id) => id !== undefined);
+  const newestStep = replies.indexOf(newestReply);
+  let corrected = 0;
+  const text = lines
+    .map((line, index) => {
+      const entry = entries[index];
+      const message = entry?.type === "user" ? messageOf(entry) : null;
+      if (!entry || !message || !Array.isArray(message.content)) return line;
+      const words = STEP_CUTS[index > newestStep ? cause : "unknown"];
+      let changed = false;
+      const content = message.content.map((raw) => {
+        const block = raw as SessionLine | null;
+        const said = block?.type === "tool_result" && block.is_error === true ? blockText(block.content).trim() : "";
+        if (said && (CLI_REFUSAL.test(said) || CLI_INTERRUPT.test(said))) {
+          changed = true;
+          return { ...block, content: words.call };
+        }
+        if (block?.type === "text" && typeof block.text === "string" && CLI_INTERRUPT.test(block.text.trim())) {
+          changed = true;
+          return { ...block, text: words.step };
+        }
+        return raw;
+      });
+      if (!changed) return line;
+      corrected += 1;
+      const { toolDenialKind: _denied, ...kept } = entry;
+      return JSON.stringify({ ...kept, ...(typeof entry.toolUseResult === "string" ? { toolUseResult: words.call } : {}), message: { ...message, content } });
+    })
+    .join("\n");
+  return { text, corrected };
+};
+
+export const correctClaudeStepCutsInFile = async (file: string, cause?: StepCutCause): Promise<number> => {
+  let original: string;
+  try {
+    original = await fs.readFile(file, "utf8");
+  } catch {
+    return 0;
+  }
+  if (!original.includes("The user doesn't want to") && !original.includes("[Request interrupted by user")) return 0;
+  const { text, corrected } = correctClaudeStepCuts(original, cause);
+  if (corrected > 0) await writeFileAtomically(file, text);
+  return corrected;
 };
 
 export const writeFileAtomically = async (

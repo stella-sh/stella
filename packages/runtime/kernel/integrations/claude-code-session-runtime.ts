@@ -81,6 +81,7 @@ import {
   claudeFableUsesCredits,
   isClaudeBestModel,
 } from "@stella/contracts/claude-plan";
+import type { StepCutCause } from "@stella/contracts/step-cuts";
 import { isStandInActive, STAND_IN_LOG_PREFIX } from "@stella/contracts/stand-in";
 import { prepareClaudeHostLogin, CLAUDE_HOST_LOGIN_FD, type ClaudeHostLogin } from "./claude-code-host-login.js";
 import { claudeCliCommand } from "./stand-in/claude-cli-launch.js";
@@ -90,6 +91,7 @@ import {
   claudeCliTakesSystemPromptFile,
   claudeCliResumesAtMessage,
   claudeSessionProjectDir,
+  correctClaudeStepCutsInFile,
   resolveClaudeWorkingFolder,
   stripClaudeThinkingFromSessionFile,
 } from "./claude-code-session-files.js";
@@ -215,6 +217,8 @@ export type ClaudeCodeTurnRequest = {
   }) => (() => void) | undefined;
   onIntermediateResult?: (result: ClaudeCodeStepResult) => void;
   toolSetAfterStep?: () => ClaudeCodeToolSetChange | undefined;
+  /** Why the session's last step was cut off, for the log it resumes from. */
+  cut?: StepCutCause;
   onBackgroundWake?: (wake: ClaudeCodeBackgroundWake) => void;
   onBackgroundTasks?: (tasks: ClaudeCodeBackgroundTaskInfo[]) => void;
   backgroundWake?: boolean;
@@ -245,8 +249,12 @@ export type ClaudeCodeToolSetChange = {
   nativeTools: readonly string[];
   systemPrompt?: string;
   prompt: string;
+  modelId?: string;
+  fastMode?: boolean;
+  effortLevel?: string;
 };
 const MAX_TOOL_SET_CHANGES_PER_TURN = 4;
+const STEP_CUT_EXIT_WAIT_MS = 5_000;
 
 export { CLAUDE_CODE_AGENT_AUTO_COMPACT_WINDOW } from "@stella/contracts/context-handoff";
 import { contextGaugeLine } from "@stella/contracts/context-handoff";
@@ -460,6 +468,9 @@ type ClaudeCodeSession = {
   thinkingStripped?: boolean;
   quietResumeAt?: string;
   resumeAtNextSpawn?: string;
+  /** Why the step before the next launch was cut off, as far as Stella knows. */
+  cut?: StepCutCause;
+  lastChild?: ChildProcess;
 };
 type ClaudeCodeError = Error & { code?: string; status?: number };
 const CLAUDE_CODE_MODEL_PREFIX = "claude-code/";
@@ -2556,6 +2567,7 @@ class ClaudeCodeSessionRuntime {
     session.allowEmptyNativeFinal = false;
     session.consumedSteeringTexts = [];
     session.toolSetChanges = 0;
+    session.cut = request.cut ?? session.cut;
     if (session.process) {
       session.process.compacting = false;
       session.process.stalledCompactions = 0;
@@ -2680,6 +2692,9 @@ class ClaudeCodeSessionRuntime {
           ...(change.systemPrompt !== undefined
             ? { systemPrompt: change.systemPrompt }
             : {}),
+          ...(change.modelId !== undefined ? { modelId: change.modelId } : {}),
+          ...(change.fastMode !== undefined ? { fastMode: change.fastMode } : {}),
+          ...("effortLevel" in change ? { effortLevel: change.effortLevel } : {}),
         };
         response = await this.executeStepWithRecovery(
           session,
@@ -2739,6 +2754,7 @@ class ClaudeCodeSessionRuntime {
         if (request.abortSignal?.aborted) {
           throw error;
         }
+        session.cut ??= "engine-restart";
         if (claudeCodeQuitting()) {
           await waitUntil(undefined, request.abortSignal, claudeCodeResumed());
         }
@@ -3483,6 +3499,27 @@ class ClaudeCodeSessionRuntime {
     writeSessionSettings(session);
     return session.mcpHost;
   }
+  /** Claude Code writes a cut step down as it exits, so the log is only right once the last process is gone. */
+  async correctStepCuts(session: ClaudeCodeSession, request: ClaudeCodeTurnRequest, configDir: string | null) {
+    const last = session.lastChild;
+    if (last && !processIsDead(last)) {
+      let settle = () => {};
+      const ended = new Promise<void>((resolve) => {
+        settle = resolve;
+      });
+      last.once("exit", settle);
+      await waitUntil(steadyNow() + STEP_CUT_EXIT_WAIT_MS, request.abortSignal, ended).finally(() => last.off("exit", settle));
+    }
+    const folder = await resolveClaudeWorkingFolder(request.cwd ?? process.cwd());
+    const file = path.join(claudeSessionProjectDir(configDir, folder), `${session.sessionId}.jsonl`);
+    const cause = session.cut;
+    const corrected = await correctClaudeStepCutsInFile(file, cause).catch((error: unknown) => {
+      console.warn("[claude-code] a cut step's cause could not be written into its session", { detail: normalizeErrorMessage(error).slice(0, 400) });
+      return 0;
+    });
+    session.cut = undefined;
+    if (corrected > 0) console.info("[claude-code] corrected how a cut step reads in its session", { cause: cause ?? "unknown", entries: corrected });
+  }
   async ensureStreamingProcess(
     session: ClaudeCodeSession,
     request: ClaudeCodeTurnRequest,
@@ -3614,6 +3651,7 @@ class ClaudeCodeSessionRuntime {
         ? session.resumeAtNextSpawn
         : undefined;
     session.resumeAtNextSpawn = undefined;
+    if (useResume && !request.forkSession) await this.correctStepCuts(session, request, claudeConfigDir);
     let child: ClaudeCodeChild;
     try {
       const command = claudeCliCommand(
@@ -3650,6 +3688,7 @@ class ClaudeCodeSessionRuntime {
       failure.code = "CLAUDE_CODE_SPAWN_FAILED";
       throw failure;
     }
+    session.lastChild = child;
     hostLogin?.handOver(child.stdio[CLAUDE_HOST_LOGIN_FD] as Writable | null | undefined);
     // Claude Code reads its prompt file once, at launch: the file goes as soon
     // as it prints, or when it ends without printing (a relaunch writes it again).
@@ -4509,6 +4548,7 @@ class ClaudeCodeSessionRuntime {
     processState.pending.splice(index, 1);
     this.detachAbortListener(pending);
     processState.closed = true;
+    session.cut = "between-steps";
     if (session.process === processState) {
       this.resetStreamingProcess(pending.request.sessionKey, session);
     } else {

@@ -5,6 +5,8 @@
 import type { Context } from "@earendil-works/chord/context";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { AssistantEntry, LiveDoc, type Conversation, type EntryId, type Harness, type Tx } from "@earendil-works/pi-durable";
+import type { StepCutCause } from "@stella/contracts/step-cuts";
+import { noteStepCut } from "./agent-doc.ts";
 import { JournalSyncDoc, startsJournalTurn } from "./journal-sync.ts";
 
 export async function afterStop(harness: Harness, root: Conversation, context: Context): Promise<void> {
@@ -26,11 +28,13 @@ const stoppedReply = (model: { provider?: string; modelId?: string } | undefined
   timestamp: Date.now(),
 });
 
-export async function stopStella(harness: Harness, root: Conversation, context: Context): Promise<void> {
+export async function stopStella(harness: Harness, root: Conversation, context: Context, cause: StepCutCause = "user-stop"): Promise<void> {
   const { model } = await root.agent(context);
   await harness.commit(async (tx) => {
     const live = await tx.doc(LiveDoc, root.id);
-    if (!live.run || live.generation?.message) return undefined;
+    if (!live.run) return undefined;
+    await noteStepCut(tx, root.id, cause);
+    if (live.generation?.message) return undefined;
     await tx.appendEntry(root.id, { kind: AssistantEntry.kind, model: [stoppedReply(model)] });
     return undefined;
   }, context);
@@ -80,6 +84,7 @@ export async function stopPromptTurn(
       const live = await tx.doc(LiveDoc, root.id);
       if (!live.run || !(await turnIsNewest(tx, root, prompt))) return undefined;
       if (marker && !live.generation?.message) await tx.appendEntry(root.id, { kind: AssistantEntry.kind, model: [stoppedReply(model)] });
+      await noteStepCut(tx, root.id, "user-stop");
       interruptTurn = interrupt?.();
       return live.run.taskId;
     }, context);

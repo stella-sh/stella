@@ -60,7 +60,9 @@ import { ANTIGRAVITY_NATIVE_TOOLS, resolveAntigravityToolSet } from "@stella/run
 import { resolveClaudeCodeToolSet } from "@stella/runtime/kernel/integrations/claude-code-native-tools";
 import type { ClaudeCodeCompaction } from "@stella/runtime/kernel/integrations/claude-code-compaction";
 import { fitCodeDescriptionForClaudeCode } from "@stella/runtime/kernel/tools/code-catalog";
-import { StellaAgentDoc } from "../stella/agent-doc.ts";
+import { STEP_CUTS, type StepCutCause } from "@stella/contracts/step-cuts";
+import { StellaAgentDoc, type StellaAgentRole } from "../stella/agent-doc.ts";
+import { asksForSwitch } from "../stella/execution.ts";
 import { residentContextAsOf, residentContextKind, withResidentContext } from "../stella/resident-context.ts";
 import { claudeCodeTranscript, type ClaudeCodeTranscriptMeta } from "@stella/runtime/kernel/integrations/claude-code-transcript";
 import { isImageRef } from "@stella/runtime/kernel/shared/image-ref";
@@ -191,6 +193,8 @@ export type ClaudeCodeBackgroundWake = {
   tasks: { summary: string; status?: string; outputFile?: string }[];
 };
 
+export type ClaudeCodeRuns = { model: string; fastMode: boolean; thinkingLevel: ModelThinkingLevel };
+
 export type ClaudeCodeTurnSpec = {
   session: ClaudeCodeSessionRef;
   resumeSessionId?: string;
@@ -217,7 +221,9 @@ export type ClaudeCodeTurnSpec = {
     inject(input: { text: string; images: ImageContent[]; onConsumed?: () => void; onDropped?: () => void }): boolean;
     endStep(): boolean;
   }): void;
-  toolSetAfterStep(): { tools: ClaudeCodeToolSpec[]; nativeTools: readonly string[]; prompt: string } | undefined;
+  toolSetAfterStep(): { tools: ClaudeCodeToolSpec[]; nativeTools: readonly string[]; prompt: string; runs: ClaudeCodeRuns } | undefined;
+  /** Why the session's last step was cut off; undefined when nothing cut it. */
+  cut?: StepCutCause;
   onBackgroundWake(wake: ClaudeCodeBackgroundWake): void;
   onBackgroundTasks?(tasks: readonly { id: string; description: string }[]): void;
   backgroundWake: boolean;
@@ -230,6 +236,8 @@ export type ClaudeCodeTurnSpec = {
 export type ClaudeCodeTransport = {
   runTurn(spec: ClaudeCodeTurnSpec): Promise<{ text: string; sessionId: string }>;
   forks?: boolean;
+  /** `toolSetAfterStep` can also change what the turn runs on. */
+  runsAfterStep?: boolean;
   prepareFork?(session: ClaudeCodeSessionRef, sessionId: string): Promise<boolean>;
   preflight?(session: ClaudeCodeSessionRef): Promise<void>;
   resume?(session: ClaudeCodeSessionRef, args: { held?: string; lastReply?: string }): Promise<{ sessionId?: string; restored?: boolean }>;
@@ -243,6 +251,10 @@ export type ClaudeCodeTransport = {
 export type ClaudeCodeSessionRecord = {
   cliSessionId?: string;
   open?: true;
+  /** When the newest turn began: a cut noted since is that turn's. */
+  openedAt?: number;
+  /** The newest turn was cut off before it ended, and no turn has said so yet. */
+  cut?: { cause?: StepCutCause };
   seen: string[];
   undelivered?: string[];
   context?: string;
@@ -257,6 +269,7 @@ type Binding = {
   session: ClaudeCodeSessionRef;
   builtinsOff: boolean;
   piConversationId: ConversationId;
+  cut?: StellaAgentRole["cut"];
 };
 
 type QueueItem = { kind: "event"; event: Record<string, any> } | { kind: "end" };
@@ -305,7 +318,8 @@ type Turn = {
   inject?: (input: { text: string; images: ImageContent[]; onConsumed?: () => void; onDropped?: () => void }) => boolean;
   endStep?: () => boolean;
   toolSet: { tools: ClaudeCodeToolSpec[]; nativeTools: readonly string[] };
-  nextToolSet?: { tools: ClaudeCodeToolSpec[]; nativeTools: readonly string[] };
+  nextToolSet?: { tools: ClaudeCodeToolSpec[]; nativeTools: readonly string[]; runs: ClaudeCodeRuns };
+  runs: ClaudeCodeRuns;
   carried?: Message[];
   relaunched?: true;
   holds?: string;
@@ -475,12 +489,17 @@ const toolSetKey = (set: { tools: readonly ClaudeCodeToolSpec[]; nativeTools: re
   JSON.stringify([set.nativeTools, set.tools.map((tool) => tool.name)]);
 
 const TOOLS_MOVED_PROMPT = "Your tools changed; use the tools you have now and carry on with the task.";
+const RUNS_MOVED_PROMPT = "Your model or reasoning setting changed between two steps. The user did not stop you or turn anything down; carry on with the task.";
 
-const movedPrompt = (carried: readonly Message[] | undefined): string => {
+const sameRuns = (left: ClaudeCodeRuns, right: ClaudeCodeRuns): boolean =>
+  left.model === right.model && left.fastMode === right.fastMode && left.thinkingLevel === right.thinkingLevel;
+
+const movedPrompt = (carried: readonly Message[] | undefined, toolsMoved: boolean): string => {
+  const why = toolsMoved ? TOOLS_MOVED_PROMPT : RUNS_MOVED_PROMPT;
   const results = carried ? renderBounded(carried, REBUILD_MAX_CHARS) : "";
   return results
-    ? `${TOOLS_MOVED_PROMPT}\n\n<tool_results>\nWhat the calls you just made returned. They finished before the change; do not repeat them:\n\n${results}\n</tool_results>`
-    : TOOLS_MOVED_PROMPT;
+    ? `${why}\n\n<tool_results>\nWhat the calls you just made returned. They finished before the change; do not repeat them:\n\n${results}\n</tool_results>`
+    : why;
 };
 
 const renderMessage = (message: Message): string | undefined => {
@@ -624,10 +643,12 @@ const RESUMED_AFTER_RESTART =
 const RESUMED_NOTHING_SINCE =
   "Stella stopped while you were in the middle of this step (an update, a restart or a crash on this computer) and has picked your task back up. Nobody stopped you or turned anything down: notes in your history that the user rejected a tool use, interrupted the request, or that no response was requested come from that restart, not from the user. If a command was cut off, run it again when that is safe, otherwise first check what it already did.";
 
+const cutPrompt = (cut: StepCutCause | undefined): string => (cut ? STEP_CUTS[cut].prompt : "");
+
 const deltaPrompt = (
   delta: readonly Message[],
   context?: string,
-  cutOff = false,
+  cut?: StepCutCause,
 ): { text: string; images: ImageContent[] } => {
   const { start, users } = trailingUsers(delta);
   const before = delta.slice(0, start);
@@ -635,7 +656,8 @@ const deltaPrompt = (
   const rest = before.filter(notResident);
   const request = userPrompt(users);
   const interrupted = rest.some((message) => message.role === "toolResult");
-  const restarted = rest.some(cutByRestart) || (cutOff && users.length === 0);
+  const restarted = cut === "restart" || (cut === undefined && rest.some(cutByRestart));
+  const said = cutPrompt(cut);
   const update = rest.length > 0 ? renderBounded(rest, REBUILD_MAX_CHARS) : "";
   const text = [
     resident,
@@ -643,12 +665,14 @@ const deltaPrompt = (
       ? `<conversation_updates>\n${
           restarted
             ? RESUMED_AFTER_RESTART
+            : said
+              ? `${said} What happened since; calls with results finished, so don't repeat those:`
             : interrupted
-              ? "Your previous step was interrupted. What happened since, including the results of the tool calls you made; do not repeat them:"
+              ? "Your previous step ended. What happened since, including the results of the tool calls you made; do not repeat them:"
               : "What happened in this conversation since you last saw it:"
         }\n\n${update}\n</conversation_updates>`
       : "",
-    !update && restarted ? RESUMED_NOTHING_SINCE : "",
+    update || cut === "user-stop" ? "" : restarted ? (users.length === 0 ? RESUMED_NOTHING_SINCE : "") : said,
     request.text || (users.length === 0 ? "Continue the task from here." : ""),
   ]
     .filter(Boolean)
@@ -812,6 +836,7 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
         },
         builtinsOff: options.builtins === "never",
         piConversationId: api.conversationId,
+        ...(role?.cut ? { cut: role.cut } : {}),
       },
     };
   };
@@ -1014,8 +1039,13 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
     push(turn, { kind: "end" });
   };
 
-  const abortTurn = (turn: Turn | undefined, reason: string) => {
+  const abortTurn = (turn: Turn | undefined, reason: string, cause?: StepCutCause) => {
     if (!turn || turn.done) return;
+    const record = turn.session.record;
+    if (record && !turn.abort.signal.aborted && !turn.session.closing) {
+      record.cut = cause ? { cause } : {};
+      void saveRecord(turn.session);
+    }
     turn.abort.abort(new Error(reason));
   };
 
@@ -1124,7 +1154,17 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
     await options.transport.preflight?.(binding.session);
     session.record ??= (await options.sessions.read(session.piSessionId).catch(() => undefined)) ?? { seen: [] };
     const record = session.record;
-    const cutOff = record.open === true && !relaunched;
+    const noted = binding.cut && record.openedAt !== undefined && binding.cut.at >= record.openedAt ? binding.cut.cause : undefined;
+    const asked = trailingUsers(request.messages).users.some((message) => asksForSwitch(textOf(message.content)));
+    const cut: StepCutCause | undefined = relaunched
+      ? undefined
+      : record.cut
+        ? (record.cut.cause ?? noted ?? (asked ? "model-switch" : "unknown"))
+        : record.open === true
+          ? noted === "user-stop" || noted === "stopped" || noted === "starter-stop"
+            ? noted
+            : "restart"
+          : undefined;
     const conversation = request.messages.filter((message) => message.role !== "system");
     const held = session.cliSessionId ?? record.cliSessionId;
     let lastReplyAt = -1;
@@ -1241,19 +1281,20 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
       return sessionId;
     };
     const hydrated = !steering && !delta ? await hydrate() : undefined;
-    const asked = steering
+    const cutNote = cut === "user-stop" || cut === "between-steps" ? "" : cutPrompt(cut);
+    const afterCut = (prompt: { text: string; images: ImageContent[] }) =>
+      cutNote ? { ...prompt, text: `${cutNote}\n\n${prompt.text}` } : prompt;
+    const asks = steering
       ? request.prompt!
       : delta
-        ? deltaPrompt(delta, missed, cutOff)
-        : hydrated
-          ? hydratedPrompt(conversation.slice(promptAt))
-          : rebuild;
+        ? deltaPrompt(delta, missed, cut)
+        : afterCut(hydrated ? hydratedPrompt(conversation.slice(promptAt)) : rebuild);
     if (hydrated) carried.length = 0;
     const before = userPrompt(carried);
     const joined =
       carried.length > 0
-        ? { text: [before.text, asked.text].filter(Boolean).join("\n\n"), images: [...before.images, ...asked.images] }
-        : asked;
+        ? { text: [before.text, asks.text].filter(Boolean).join("\n\n"), images: [...before.images, ...asks.images] }
+        : asks;
     const opening = [...carried, ...(steering ? (request.steered ?? []) : trailingUsers(delta ?? conversation).users)];
     const prompt = { ...joined, text: commandSafe(joined.text, opening) };
     const abort = new AbortController();
@@ -1279,6 +1320,7 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
       refused: new Map(),
       gates: new Set(),
       toolSet: { tools: request.tools, nativeTools: request.nativeTools },
+      runs: runsOf(request),
       ...(relaunched ? { relaunched: true as const } : {}),
     };
     const holds = boundaryNew && (deferBoundary || steering) ? priorBoundary : boundary;
@@ -1286,12 +1328,14 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
     if (holds !== boundary) turn.stale = true;
     session.turn = turn;
     session.lastSignAt = performance.now();
-    if (!record.open) {
+    if (!relaunched) {
       record.open = true;
+      record.openedAt = Date.now();
       void saveRecord(session);
     }
     const answered = () => {
       if (!turn.prompted) return;
+      if (!abort.signal.aborted) delete record.cut;
       noteSeen(session, turn.prompted);
       turn.prompted = undefined;
       if (turn.context !== undefined) session.record!.context = turn.context;
@@ -1328,6 +1372,7 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
         tools: fitted.tools,
         nativeTools: request.nativeTools,
         signal: abort.signal,
+        ...(cut ? { cut } : {}),
         backgroundWake,
         quiet: !conversation.slice(lastReplyAt + 1).some(userWrote),
         onBackgroundTasks: (tasks) => {
@@ -1416,8 +1461,10 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
           const carried = turn.carried;
           turn.nextToolSet = undefined;
           turn.carried = undefined;
+          const toolsMoved = toolSetKey(turn.toolSet) !== toolSetKey(next);
           turn.toolSet = next;
-          return { ...next, prompt: movedPrompt(carried) };
+          turn.runs = next.runs;
+          return { ...next, prompt: movedPrompt(carried, toolsMoved) };
         },
       })
       .then(
@@ -1716,6 +1763,16 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
     }
   };
 
+  const runsOf = (request: Pick<TurnRequest, "model" | "fastMode" | "thinkingLevel">): ClaudeCodeRuns => ({
+    model: request.model.id,
+    fastMode: request.fastMode,
+    thinkingLevel: request.thinkingLevel,
+  });
+
+  /** Something of the CLI's own still runs beside the calls that just ended, and would end with its process. */
+  const busyBeside = (session: Session, turn: Turn): boolean =>
+    (session.background?.length ?? 0) > 0 || [...calls.values()].some((record) => record.turn === turn && record.native && !record.settled);
+
   const takesHandoff = (session: Session, turn: Turn, conversation: readonly Message[]): boolean => {
     if (turn.done || (session.background?.length ?? 0) > 0) return false;
     if (turn.queue.some((item) => item.kind === "end" || startsTool(item.event))) return false;
@@ -1802,18 +1859,23 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
         const newest = boundaryAt >= 0 ? messageKey(conversation[boundaryAt]!) : undefined;
         if (newest !== undefined && newest !== turn.holds) turn.stale = true;
       }
-      const moved = !replaced && !turn.done && toolSetKey(turn.toolSet) !== toolSetKey(toolSet);
+      const runs = runsOf({ model: modelInfo, fastMode, thinkingLevel: thinkingLevelOf(streamOptions) });
+      const toolsMoved = !replaced && !turn.done && toolSetKey(turn.toolSet) !== toolSetKey(toolSet);
+      const runsMoved =
+        !replaced && !turn.done && options.transport.runsAfterStep === true && !sameRuns(turn.runs, runs) && (toolsMoved || !busyBeside(session, turn));
+      const moved = toolsMoved || runsMoved;
       if (moved) {
-        turn.nextToolSet = toolSet;
+        turn.nextToolSet = { ...toolSet, runs: runsMoved ? runs : turn.runs };
         turn.carried = results;
       }
       const restarted = moved && turn.endStep?.() === true;
       if (!restarted) turn.carried = undefined;
-      const stranded = moved && !restarted && dropsBuiltins(turn.toolSet, toolSet);
+      if (!toolsMoved && !restarted) turn.nextToolSet = undefined;
+      const stranded = toolsMoved && !restarted && dropsBuiltins(turn.toolSet, toolSet);
       if (replaced || stranded) {
         holdUndelivered(session, turn.unsent);
         turn.unsent = [];
-        abortTurn(turn, "Superseded.");
+        abortTurn(turn, "Superseded.", ours ? "between-steps" : undefined);
         superseded = turn;
         turn = undefined;
       } else {
