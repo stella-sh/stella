@@ -476,6 +476,18 @@ export const createStellaHostRunner = (
     backgroundExits: {
       arm: (args) => context.state.backgroundExitWake?.arm(args) ?? [],
       disarm: (owner) => context.state.backgroundExitWake?.disarm(owner),
+      stop: async (sessionIds) => {
+        await Promise.all(sessionIds.map((sessionId) => context.toolHost.stopTaskShell(sessionId)));
+      },
+      settle: (sessionIds) => {
+        // One a wake claimed and never acknowledged is listed too. One still running isn't: its exit is still to be told.
+        const ended = new Set(context.toolHost.listUntoldTaskExits().map((exit) => exit.sessionId));
+        for (const sessionId of sessionIds) {
+          if (!ended.has(sessionId)) continue;
+          context.toolHost.claimShellExit(sessionId);
+          context.toolHost.ackShellExit(sessionId);
+        }
+      },
       untold: (agentId) => context.toolHost.listUntoldTaskShells(agentId),
       takeEnded: async (agentId) =>
         await takeEndedCommands(context.toolHost, agentId, (sessionId, contents) =>

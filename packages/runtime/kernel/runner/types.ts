@@ -293,7 +293,11 @@ export type RunnerPublicApi = {
       sessionIds: string[];
       interrupted?: boolean;
     }) => string[];
-    disarm: (owner: { conversationId: string; agentId: string }) => void;
+    disarm: (owner: { conversationId: string; agentId: string } | string) => void;
+    /** Ends background work still running, code cells too. */
+    stop: (sessionIds: string[]) => Promise<void>;
+    /** Exits told another way (the quit's record): no wake and no later quit reports them any more. */
+    settle: (sessionIds: string[]) => void;
     untold: (agentId: string) => import("../tools/shell.js").UntoldTaskShell[];
     takeEnded: (agentId: string) => Promise<string | undefined>;
     endAgentSessions: (agentId: string) => Promise<number>;

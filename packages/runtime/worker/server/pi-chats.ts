@@ -3,6 +3,7 @@ import { parseHandoffTokens } from "@stella/contracts/context-handoff";
 import { REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
 import { AGENT_REPORT_MAX_CHARS, agentReportBody } from "@stella/contracts/backend/agent-reports";
 import { AGENT_STOPPED_REASON, isAgentStopReason } from "@stella/contracts/agent-status";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { STELLA_UPDATES_FILE } from "@stella/contracts/stella-updates";
 import os from "node:os";
@@ -637,6 +638,27 @@ export const trackTaskShells = async (
   changed();
 };
 
+const CELL_END_MS = 300;
+/**
+ * Stopping the commands doesn't stop a code cell. One that waited for such a command ends by itself within moments, with
+ * its output; any other would run on in a worker whose quit is abandoned, and report after its task read it was cut off.
+ */
+const endRecordedCells = async (
+  runner: Pick<RunnerPublicApi, "runningTaskShells" | "backgroundExits">,
+  recorded: ReadonlySet<string>,
+): Promise<void> => {
+  const running = () => runner.runningTaskShells().map((shell) => shell.sessionId).filter((id) => recorded.has(id));
+  const ended = async () => {
+    const until = steadyNow() + CELL_END_MS;
+    while (running().length > 0 && steadyNow() < until) await sleepMs(15);
+  };
+  await ended();
+  const left = running();
+  if (left.length === 0) return;
+  await runner.backgroundExits.stop(left);
+  await ended();
+};
+
 export const quitPiChats = async (session: OpenSession, stop: () => Promise<unknown> | undefined): Promise<void> => {
   stopStellaUpdateWatch(session);
   stopDiskWatch(session);
@@ -650,6 +672,7 @@ export const quitPiChats = async (session: OpenSession, stop: () => Promise<unkn
   loadedBySession.delete(session);
   const runner = session.runnerCell.get();
   const stopping = new Set<string>();
+  const recorded = new Set<string>();
   try {
     let transferred = false;
     runner?.shellKeepers.handoff((shells) => {
@@ -662,8 +685,16 @@ export const quitPiChats = async (session: OpenSession, stop: () => Promise<unkn
     const shells = runner?.runningTaskShells() ?? [];
     const ended = runner ? await endedUntold(runner) : [];
     addPausedShells(session, Date.now(), shells, ended);
-    for (const shell of shells) stopping.add(shell.sessionId);
+    // A foreground call isn't in the record: its own result tells of it.
+    const listed = shells.filter((shell) => shell.background !== false);
+    for (const shell of listed) stopping.add(shell.sessionId);
     for (const exit of ended) stopping.delete(exit.sessionId);
+    // The record tells their tasks from here on. Were this quit abandoned, this worker would otherwise also wake them
+    // with the exit its own stopping gave.
+    for (const item of [...listed, ...ended]) {
+      recorded.add(item.sessionId);
+      runner?.backgroundExits.disarm(item.agentId);
+    }
     if (!transferred) rmSync(ownTaskShellsFile(session), { force: true });
   } catch (error) {
     console.warn("[pi-chat] remembering stopped background commands failed", error);
@@ -671,6 +702,7 @@ export const quitPiChats = async (session: OpenSession, stop: () => Promise<unkn
   const loaded = await chats?.catch(() => undefined);
   const closing = loaded?.close();
   await Promise.allSettled([loaded?.terminateCommands(), stop()]);
+  if (runner) await endRecordedCells(runner, stopping).catch((error: unknown) => console.warn("[pi-chat] stopping code cells failed", error));
   try {
     // What the stopped ones had printed, for the tasks told of them.
     if (runner && stopping.size > 0 && quittingSessions.has(session)) {
@@ -679,6 +711,7 @@ export const quitPiChats = async (session: OpenSession, stop: () => Promise<unkn
   } catch (error) {
     console.warn("[pi-chat] keeping the output of stopped background commands failed", error);
   }
+  runner?.backgroundExits.settle([...recorded]);
   await closing;
 };
 
@@ -1272,6 +1305,15 @@ const signedIn = async (session: OpenSession, maxMs: number): Promise<void> => {
   }
 };
 
+const recordedIds = (file: string): Set<string> => {
+  try {
+    const now = JSON.parse(readFileSync(file, "utf8")) as { shells?: Array<{ sessionId: string }>; ended?: Array<{ sessionId: string }> };
+    return new Set([...(now.shells ?? []), ...(now.ended ?? [])].map((item) => item.sessionId));
+  } catch {
+    return new Set();
+  }
+};
+
 const tellTasksOfStoppedShells = async (
   session: OpenSession,
   chats: Awaited<ReturnType<typeof piChatsFor>>,
@@ -1315,15 +1357,37 @@ const tellTasksOfStoppedShells = async (
       `- \`${exit.command}\` (cwd: ${exit.cwd}) ${exit.exitCode === 0 ? "succeeded" : exit.exitCode === null ? "ended without an exit code" : `failed with exit code ${exit.exitCode}`} before the restart.`,
       ...(exit.output.trim() ? ["", exit.output.trim(), ""] : []),
     ].join("\n");
-  const told = new Set<string>();
-  for (const [agentId, shells] of byAgent) {
-    const ended = endedByAgent.get(agentId) ?? [];
+  /** Out of the record as soon as each task is told: a quit in the middle of this keeps only what is still to tell. */
+  const forget = (told: ReadonlySet<string>) => {
+    try {
+      const now = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as typeof saved) : {};
+      const left = {
+        stoppedAt: now.stoppedAt ?? saved.stoppedAt,
+        shells: (now.shells ?? []).filter((shell) => !told.has(shell.sessionId)),
+        ended: (now.ended ?? []).filter((exit) => !told.has(exit.sessionId)),
+      };
+      if (left.shells.length === 0 && left.ended.length === 0) rmSync(file, { force: true });
+      else {
+        const tmp = `${file}.${process.pid}.tmp`;
+        writeFileSync(tmp, JSON.stringify(left));
+        renameSync(tmp, file);
+      }
+    } catch (error) {
+      console.warn("[pi-chat] updating the stopped commands record failed", error);
+    }
+  };
+  for (const [agentId, all] of byAgent) {
+    // An app that came back twice can have two of these under way: what the other told is out of the record.
+    const waiting = recordedIds(file);
+    const shells = all.filter((shell) => waiting.has(shell.sessionId));
+    const ended = (endedByAgent.get(agentId) ?? []).filter((exit) => waiting.has(exit.sessionId));
+    if (shells.length === 0 && ended.length === 0) continue;
+    const ids = new Set([...shells, ...ended].map((item) => item.sessionId));
     const status = await chats.agentStatus(agentId).catch(() => null);
     if (status === null) continue;
     if (endedForWakes(status)) {
       console.info("[pi-chat] not telling an ended task of its background work the restart stopped", { agentId });
-      for (const shell of shells) told.add(shell.sessionId);
-      for (const exit of ended) told.add(exit.sessionId);
+      forget(ids);
       continue;
     }
     const text = [
@@ -1348,32 +1412,18 @@ const tellTasksOfStoppedShells = async (
         ? "This is a status update, not a request to repeat work. Check what it left and what already happened, including any recovery since the restart, then run it again if that is safe. The old sessions, code cell variables and any output not shown here are gone."
         : "Carry on from these results.",
     ].join("\n");
-    await chats.deliverAgentMessage(agentId, text, `restart-shells:${saved.stoppedAt ?? 0}:${agentId}`).then(
+    // Named after what it tells: a record that outlives one quit keeps its time, and a second notice under the first
+    // one's id would be dropped as already delivered.
+    const notice = createHash("sha256").update([...ids].sort().join("\0")).digest("hex").slice(0, 16);
+    await chats.deliverAgentMessage(agentId, text, `restart-shells:${saved.stoppedAt ?? 0}:${agentId}:${notice}`).then(
       (delivered) => {
         if (delivered === "not_found") return;
-        for (const shell of shells) told.add(shell.sessionId);
-        for (const exit of ended) told.add(exit.sessionId);
+        forget(ids);
       },
       (error: unknown) => {
         console.warn("[pi-chat] telling a task of its stopped commands failed", error);
       },
     );
-  }
-  try {
-    const now = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as typeof saved) : {};
-    const left = {
-      stoppedAt: now.stoppedAt ?? saved.stoppedAt,
-      shells: (now.shells ?? []).filter((shell) => !told.has(shell.sessionId)),
-      ended: (now.ended ?? []).filter((exit) => !told.has(exit.sessionId)),
-    };
-    if (left.shells.length === 0 && left.ended.length === 0) rmSync(file, { force: true });
-    else {
-      const tmp = `${file}.${process.pid}.tmp`;
-      writeFileSync(tmp, JSON.stringify(left));
-      renameSync(tmp, file);
-    }
-  } catch (error) {
-    console.warn("[pi-chat] updating the stopped commands record failed", error);
   }
 };
 const WAKE_SOURCE_LIST_MS = 15_000;
