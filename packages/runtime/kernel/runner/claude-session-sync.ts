@@ -51,6 +51,7 @@ import type {
 } from "../integrations/claude-code-session-sync-sink.js";
 import type { SqliteConnection, SqliteStatement } from "@stella/node-shared/storage/shared.js";
 import { forkDelayedCall, raceWithTimeoutError } from "./cloud-effect-runtime.js";
+import { registerSleepHold } from "../shared/sleep-holds.js";
 import { createOutboxDrain, firstDue } from "./cloud-outbox.js";
 import { resolveJwtOwnerScope } from "@stella/node-shared/shared/jwt-owner-scope.js";
 
@@ -64,6 +65,8 @@ const BASE_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 5 * 60_000;
 const SERVER_REST_MAX_MS = 30_000;
 const MAX_ATTEMPTS_BEFORE_PARK = 40;
+/** A sleeping runtime is woken for a session's next try only this many failures in a row; after that it goes with the next wake. */
+const RETRY_WAKE_MAX_FAILURES = 5;
 const REPLACE_MODE_MAX_BYTES = 32 * 1024 * 1024;
 const RESUME_RESTORE_TIMEOUT_MS = 20_000;
 /** How long one session is sent for while others are due. A big one goes on after them, from where it stopped. */
@@ -1129,8 +1132,38 @@ export const createClaudeSessionSync = (options: {
   // the others for one short wait at a time, since any success clears it.
   let refusals = 0;
   let restUntil = 0;
+  let sending = false;
+  let releaseSleepHold: (() => void) | null = null;
+  // An idle runtime goes to sleep within a minute, which would leave the rest of a big session for some later wake. An
+  // update doesn't wait: the new runtime goes on from the last piece that arrived.
+  const holdSleep = (): void => {
+    releaseSleepHold ??= registerSleepHold({
+      key: "claude-session-sync",
+      blocker: (purpose) => (purpose === "sleep" && sending ? "session-copies" : null),
+      wakeAt: () => {
+        const scope = ownerScope();
+        if (outbox.stopped || !scope) return null;
+        try {
+          const due = firstDue(repo.listPending(scope, 64).filter((row) => row.attempts <= RETRY_WAKE_MAX_FAILURES), MAX_RETRY_MS);
+          if (!due) return null;
+          return Date.now() + Math.max("waitMs" in due ? due.waitMs : 0, restUntil - steadyNow(), 0);
+        } catch {
+          return null;
+        }
+      },
+    });
+  };
 
   const pass = async (scope: string): Promise<number | null> => {
+    sending = true;
+    try {
+      return await sendDue(scope);
+    } finally {
+      sending = false;
+    }
+  };
+
+  const sendDue = async (scope: string): Promise<number | null> => {
     writeCheckpoints();
     while (!outbox.stopped) {
       const rest = restUntil - steadyNow();
@@ -1784,6 +1817,7 @@ export const createClaudeSessionSync = (options: {
         } catch {}
       }
       restUntil = 0;
+      holdSleep();
       outbox.resume();
       scheduleCheck(CHECK_FIRST_MS);
     },
@@ -1791,6 +1825,8 @@ export const createClaudeSessionSync = (options: {
     stop: () => {
       writeCheckpoints();
       outbox.stop();
+      releaseSleepHold?.();
+      releaseSleepHold = null;
       cancelCheck?.();
       for (const cancel of closed.values()) cancel();
       closed.clear();
