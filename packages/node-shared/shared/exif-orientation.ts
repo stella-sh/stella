@@ -101,10 +101,11 @@ const findWebpTiffOffset = (bytes: Uint8Array): number => {
       bytes[offset + 3],
     );
     const chunkSize =
-      bytes[offset + 4] |
-      (bytes[offset + 5] << 8) |
-      (bytes[offset + 6] << 16) |
-      (bytes[offset + 7] << 24);
+      (bytes[offset + 4] |
+        (bytes[offset + 5] << 8) |
+        (bytes[offset + 6] << 16) |
+        (bytes[offset + 7] << 24)) >>>
+      0;
     const dataStart = offset + 8;
 
     if (chunkId === "EXIF") {
