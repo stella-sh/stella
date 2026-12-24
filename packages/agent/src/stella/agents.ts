@@ -1051,7 +1051,10 @@ const localView = async (
   };
 };
 
-type TranscriptSummary = { latest: AssistantMessage | undefined; prose: string[]; stoppedShort: boolean };
+type TranscriptSummary = { latest: AssistantMessage | undefined; prose: string[]; stoppedShort: boolean; changedAt: number | undefined };
+
+const timestampOf = (entry: { model?: readonly unknown[] } | undefined): number | undefined =>
+  (entry?.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
 
 const transcriptSummary = (harness: Harness, conversationId: ConversationId, context: Context): Promise<TranscriptSummary> =>
   keptPerTranscript(harness, conversationId, "agent-list", async () => {
@@ -1064,6 +1067,7 @@ const transcriptSummary = (harness: Harness, conversationId: ConversationId, con
       latest: answers[0],
       prose: answers.map(textOf).filter((text) => text.trim()).reverse().slice(-5),
       stoppedShort: stoppedShort(recent),
+      changedAt: timestampOf(recent[0]) ?? answers[0]?.timestamp,
     };
   });
 
@@ -1086,6 +1090,26 @@ const listedView = async (
       waitingFor: record.waiting?.waitingFor,
       outcome: transcript.latest?.stopReason === "error" ? "failed" : "completed",
     }),
+  };
+};
+
+/** One line of the thread list. How an agent ended takes its last entries to tell; a working one needs only its newest. */
+const threadRowView = async (
+  harness: Harness,
+  record: AgentRecord,
+  context: Context,
+): Promise<{ live: LiveState | undefined; changedAt: number | undefined; standing: AgentStanding }> => {
+  const conversationId = record.conversationId as ConversationId;
+  const live = await harness.snapshot(LiveDoc, conversationId, context);
+  if (live?.run === undefined) {
+    const { transcript, standing } = await listedView(harness, record, context);
+    return { live, changedAt: transcript.changedAt, standing };
+  }
+  const newest = await harness.commit(async (tx) => (await tx.scanEntries({ conversationId, order: "descending" }, 1)).items[0], context);
+  return {
+    live,
+    changedAt: timestampOf(newest),
+    standing: standingOf({ running: true, stopped: false, waitingFor: record.waiting?.waitingFor, outcome: "completed" }),
   };
 };
 
@@ -3118,6 +3142,7 @@ export function stellaAgents(host: StellaAgentsHost) {
   };
 
   const directoryRow = async (
+    harness: Harness,
     api: ThreadStore,
     agent: TreeAgent,
     conversationId: string,
@@ -3167,8 +3192,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       };
     }
     const located = { ...row, where: describePlacement(host.rootPlacement) };
-    const { live, recent, latest, standing } = await localView(api, record, context);
-    const at = (recent[0]?.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
+    const { live, changedAt, standing } = await threadRowView(harness, record, context);
     const shown = deviceAgentStatus(standing);
     const runningTools = live?.tools?.filter((tool) => tool.status === "running").map((tool) => tool.name) ?? [];
     return {
@@ -3179,7 +3203,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         ? { waitingFor: shown.waitingFor, ...(record.waiting?.wakers ? { wakers: record.waiting.wakers } : {}) }
         : {}),
       ...(live?.run !== undefined ? await longCallOf(api, live, context).then((longCall) => (longCall ? { longCall } : {})) : {}),
-      updatedAt: at ?? latest?.timestamp ?? Date.now(),
+      updatedAt: changedAt ?? Date.now(),
       ...(live?.run !== undefined && host.directory?.usageLimitPaused?.(agent.threadId)
         ? { pausedBy: "usage-limit" as const }
         : live?.run !== undefined && host.directory?.claudeSignInHeld?.(agent.threadId)
@@ -3249,7 +3273,7 @@ export function stellaAgents(host: StellaAgentsHost) {
     }, context);
   };
 
-  const threadsListing = async (api: ThreadStore, context: Context): Promise<ThreadListing> => {
+  const threadsListing = async (harness: Harness, api: ThreadStore, context: Context): Promise<ThreadListing> => {
     const { self, root, parentThreadId } = await chainOf(api, context);
     const conversationId = (await host.directory?.conversationId(context).catch(() => undefined)) ?? STELLA_MESSAGE_TARGET;
     const tree = root === undefined ? [] : await agentTree(api, root, context);
@@ -3259,7 +3283,7 @@ export function stellaAgents(host: StellaAgentsHost) {
     const rows: ListedAgentRow[] = [];
     const seen = new Map<string, Promise<DeviceStanding | undefined>>();
     for (const agent of tree) {
-      rows.push(await directoryRow(api, agent, conversationId, context, ledger, seen));
+      rows.push(await directoryRow(harness, api, agent, conversationId, context, ledger, seen));
     }
     const known = new Set(rows.map((row) => row.threadId));
     return buildThreadListing({
@@ -3298,7 +3322,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       commit: (change, ctx) => harness.commit(change, ctx),
     };
     if (args.op === "threads") {
-      const listing = await threadsListing(api, context);
+      const listing = await threadsListing(harness, api, context);
       return agentsOnly ? { ...listing, threads: listing.threads.filter((row) => row.relation !== "another session") } : listing;
     }
     const { thread, ...query } = args;
