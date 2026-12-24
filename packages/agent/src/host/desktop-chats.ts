@@ -727,8 +727,14 @@ export function desktopChats(options: DesktopChatsOptions) {
     return inAccount;
   };
   /** Which chats Stella in `from` finds and writes to: its own, and the others of the account signed in now. One kept only on this computer stands alone. */
-  const reaches = async (from: string, to: string): Promise<boolean> =>
-    from === to || ((await inAccountNow(from)) && (await inAccountNow(to)));
+  const reaches = async (from: string, to: string): Promise<boolean> => {
+    if (from === to) return true;
+    if (from.startsWith("local_") || to.startsWith("local_")) return false;
+    const index = await ownerIndex();
+    const owner = index[from]?.owner;
+    // Started without a connection, nobody is known to be signed in yet: then the chats of one account still find each other.
+    return owner !== undefined && owner === index[to]?.owner && owner === (options.account?.() ?? owner);
+  };
   /** A window may still follow a chat that was removed. Only its account, signed in again, opens it, and then it stays. */
   const reopenForgotten = async (conversationId: string): Promise<void> => {
     const { gone, left } = await swept;
