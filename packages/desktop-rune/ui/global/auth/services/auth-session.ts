@@ -176,11 +176,12 @@ const scheduleBrowserRetry = (version: number): void => {
   if (
     window.desktop ||
     getStellaInteriorBridge() ||
-    browserRetryTimer ||
     !readBrowserSessionToken()
   ) {
     return;
   }
+  // A newer check takes over the waiting one, which would find its version outdated.
+  if (browserRetryTimer) clearTimeout(browserRetryTimer);
   const ceiling = Math.min(
     60_000,
     2_000 * 2 ** Math.min(browserRetryAttempt, 5),
