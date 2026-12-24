@@ -410,6 +410,20 @@ export class SessionStore {
     });
   }
 
+  /** Each of these appends to `conversationId` was taken in, and none waits or was given up: they leave the outbox only once the server confirms. */
+  gotCloudJournalAppends(conversationId: string, appendIds: readonly string[]): boolean {
+    const { taken } = this.cached
+      .prepare(
+        `SELECT COUNT(DISTINCT json_extract(key, '$[2]')) AS taken FROM (
+           SELECT CASE WHEN json_valid(substr(id, instr(id, '['))) THEN substr(id, instr(id, '[')) END AS key
+             FROM cloud_journal_admission_receipts
+            WHERE id NOT IN (SELECT id FROM cloud_journal_outbox)
+         ) WHERE json_extract(key, '$[1]') = ? AND json_extract(key, '$[2]') IN (SELECT value FROM json_each(?))`,
+      )
+      .get(conversationId, JSON.stringify(appendIds)) as { taken: number };
+    return appendIds.length > 0 && taken === appendIds.length;
+  }
+
   /** Each holds what was sent, for as long as it could be sent again. */
   deleteCloudJournalReceipts(conversationId: string): void {
     this.cached

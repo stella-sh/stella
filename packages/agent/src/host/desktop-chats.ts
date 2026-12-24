@@ -357,7 +357,9 @@ export type DesktopChatsOptions = {
   /** What the app database still holds of this chat that the account doesn't have. */
   waitsForAccount?(conversationId: string): "outbox" | "dead" | undefined;
   /** Nothing opens this local chat any more, and `to`, where it was copied, isn't on another server. */
-  isCopyLeftOver?(conversationId: string, to: string): boolean;
+  isCopyLeftOver?(conversationId: string, to?: string): boolean;
+  /** The server confirmed each of these batches of a local chat copied to `to`. */
+  gotBatches?(conversationId: string, to: string, batches: number): boolean;
   /** What the app database and the local journals still hold of removed chats, sent rows included, stays readable until this. */
   eraseRows?(conversationIds: readonly string[]): void;
   /** An erase took messages out of this chat. `cleaning`: this computer's copy is being cleaned for it now. */
@@ -631,6 +633,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       await withoutChats(ownersFile, plainRecord, (index) => Object.fromEntries(Object.entries(index).filter(([id]) => !gone.has(id))));
     },
     isCopyLeftOver: (conversationId, to) => options.isCopyLeftOver?.(conversationId, to) === true,
+    gotBatches: (conversationId, to, batches) => options.gotBatches?.(conversationId, to, batches) === true,
     eraseRows: (conversationIds) => options.eraseRows?.(conversationIds),
     report: options.report,
   }).catch((error: unknown) => {
@@ -3389,9 +3392,14 @@ export function desktopChats(options: DesktopChatsOptions) {
       const sent = copy.to === conversationId ? copy.ends : [];
       copy.to = conversationId;
       copy.ends = [...sent, ...batchEnds(records, sent.at(-1) ?? 0)];
+      if (copy.handedOver?.to !== conversationId || copy.handedOver.messages !== copy.ends.at(-1)) delete copy.handedOver;
       return copy.ends.slice();
     }, context);
     await appendHistory(journal, `import:${fromConversationId}`, records, ends);
+    await chat.harness.commit(async (tx) => {
+      const copy = await tx.doc(AccountCopyDoc, chat.root.id);
+      if (copy.to === conversationId && copy.ends.length === ends.length) copy.handedOver = { to: conversationId, messages: ends.at(-1) ?? 0 };
+    }, context);
     return records.length;
   };
 

@@ -1004,6 +1004,8 @@ export const piChatsFor = (
         return dead === null ? undefined : dead ? "dead" : "outbox";
       },
       isCopyLeftOver: (conversationId, to) => session.storage.chatStore.chat.isLeftOver(conversationId, to),
+      gotBatches: (conversationId, to, batches) =>
+        session.storage.chatStore.gotCloudJournalAppends(to, Array.from({ length: batches }, (_, index) => `import:${conversationId}:${index}`)),
       eraseRows: (conversationIds) => {
         const { chatStore } = session.storage;
         for (const id of conversationIds) {

@@ -5,8 +5,11 @@ import { piJournalUserMessage, piProviderAttachmentPaths, piUserView, type PiUse
 import { isWelcomeAssistantMessage } from "@stella/contracts/welcome-message";
 import { materialize, type Revision } from "./agent-thread-scrub.ts";
 
-/** Which chat of the account a local chat was copied to, and how many of its messages after each batch. */
-export type AccountCopy = { to?: string; ends: number[] };
+/**
+ * Which chat of the account a local chat was copied to, and how many of its messages after each batch. The batches are
+ * noted before any is handed over; `handedOver` says how many messages were, to which chat, once every batch was.
+ */
+export type AccountCopy = { to?: string; ends: number[]; handedOver?: { to: string; messages: number } };
 
 const RECORD_MAX_BYTES = 1024 * 1024;
 
@@ -67,31 +70,42 @@ export const latestStates = <T>(db: Database, kind: string): Array<{ owner: numb
     }));
 
 /**
- * The account's chat this local one was copied to. `whole`: that chat has all of it. Not when anything was written in it
- * since, a message or one of its files didn't go along, or an agent worked in it. Nothing may have the file open.
+ * What a local chat's file says about its copy in the account. `whole`: `to` was to get all of it. Not when anything was
+ * written in it since, a message or one of its files didn't go along, or an agent worked in it. `handedOver`: and every
+ * batch was. Nothing may have the file open.
  */
-export const accountCopyOf = (file: string): { to: string; whole: boolean } | undefined => {
+export type LocalChatCopy = { to?: string; whole: boolean; handedOver: boolean; batches: number; messages: number; lastAt: number };
+
+export const localChatCopy = (file: string): LocalChatCopy => {
   const db = new Database(file, { readonly: true, create: false });
   try {
     const copy = latestStates<AccountCopy>(db, "stella.account-copy").find(({ owner }) => owner === ROOT_CONVERSATION_ID)?.state;
-    if (!copy?.to) return undefined;
-    const { to } = copy;
-    const elsewhere = db
+    let whole = !db
       .query(
         `SELECT 1 FROM entries WHERE conversation_id <> ? AND json_extract(record, '$.kind') IN ('${UserEntry.kind}', '${AssistantEntry.kind}', '${ToolResultEntry.kind}')
          UNION ALL SELECT 1 FROM submissions WHERE status = 'queued' LIMIT 1`,
       )
       .get(ROOT_CONVERSATION_ID);
-    if (elsewhere) return { to, whole: false };
     let messages = 0;
+    let lastAt = 0;
     for (const { record } of db
       .query<{ record: string }, [number]>("SELECT record FROM entries WHERE conversation_id = ? ORDER BY id")
       .iterate(ROOT_CONVERSATION_ID)) {
-      const { message, whole } = copiedMessage(JSON.parse(record) as Entry);
-      if (!whole) return { to, whole: false };
-      if (message) messages += 1;
+      const entry = JSON.parse(record) as Entry;
+      const copied = copiedMessage(entry);
+      if (!copied.whole) whole = false;
+      if (!copied.message) continue;
+      messages += 1;
+      lastAt = Math.max(lastAt, (entry.model?.[0] as { timestamp?: number }).timestamp ?? 0);
     }
-    return { to, whole: messages > 0 && messages === copy.ends.at(-1) };
+    return {
+      ...(copy?.to ? { to: copy.to } : {}),
+      whole: whole && messages > 0 && messages === copy?.ends.at(-1),
+      handedOver: copy?.to !== undefined && copy.handedOver?.to === copy.to && copy.handedOver.messages === messages,
+      batches: copy?.ends.length ?? 0,
+      messages,
+      lastAt,
+    };
   } finally {
     db.close();
   }

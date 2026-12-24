@@ -7,9 +7,11 @@ import { PI_BRAIN_ELSEWHERE_CODE } from "@stella/contracts/turn-plane/pi-brain";
 import { readForgottenChats, readForgottenCopies, writeForgottenChats, writeForgottenCopies } from "@stella/node-shared/storage/forget-chats";
 import type { AgentLogState } from "../stella/agent-log-sync.ts";
 import { mirrorTurnsOf, type JournalSyncState } from "../stella/journal-sync.ts";
-import { accountCopyOf, latestStates } from "./account-copy.ts";
+import { latestStates, localChatCopy, type LocalChatCopy } from "./account-copy.ts";
 import { takeWriterLock } from "./writer-lock.ts";
 
+/** Copies made since then without a note of it, up to release 131, were of the one local chat there was. Before, there could be several. */
+const ONE_LOCAL_CHAT_SINCE = Date.UTC(2026, 10, 26);
 /** For all of them together: every chat waits for this. */
 const LOCK_WAIT_MS = 2_000;
 /** The account has these turns although this computer lost them: another one took them on. */
@@ -69,7 +71,7 @@ const holdsUnsent = (file: string): UnsentReason | undefined => {
 
 /**
  * `left`: couldn't be removed, and is tried again at the next start. `unsent`: stays, because the account doesn't have all
- * of it ("copy": a local chat that was copied there). `copies`: local chats that went with the account's chat they are in.
+ * of it ("copy": a local chat that was copied there, and nothing proves that all of it arrived). `copies`: local chats that went with the account's chat they are in.
  */
 export type ForgottenChats = { gone: string[]; left: string[]; unsent: Record<string, UnsentReason>; copies: string[] };
 
@@ -82,7 +84,9 @@ export async function sweepForgottenChats(options: {
   /** Takes the removed chats out of the lists kept beside the files. */
   dropped(conversationIds: readonly string[]): Promise<void>;
   /** Nothing opens this local chat any more, and `to`, where it was copied, is on the same server. */
-  isCopyLeftOver(conversationId: string, to: string): boolean;
+  isCopyLeftOver(conversationId: string, to?: string): boolean;
+  /** The server confirmed each of these batches of a local chat copied to `to`. */
+  gotBatches(conversationId: string, to: string, batches: number): boolean;
   /** What the app database and the journals of local chats hold of them goes too, out of the files as well. */
   eraseRows(conversationIds: readonly string[]): void;
   report(error: unknown): void;
@@ -112,15 +116,19 @@ export async function sweepForgottenChats(options: {
    */
   const removeCopies = async (): Promise<void> => {
     const noted = await readForgottenCopies(options.dataDir);
+    // `to` is gone, so nothing handed over still waits for the server. Copies from release 132 don't say that all of it was.
+    const arrived = (id: string, copy: LocalChatCopy) =>
+      copy.to !== undefined && copy.whole && (copy.handedOver || options.gotBatches(id, copy.to, copy.batches));
     // Without its file it was proven before that went, and only what lies beside it is left.
     const going = new Map<string, string | undefined>(noted.filter((id) => !existsSync(path.join(directory, options.fileName(id)))).map((id) => [id, undefined]));
     for (const name of result.gone.length > 0 ? await readdir(directory) : []) {
       if (!name.startsWith("local_") || !name.endsWith(".sqlite")) continue;
       const id = name.slice(0, -".sqlite".length);
       try {
-        const copy = accountCopyOf(path.join(directory, name));
-        if (!copy || !result.gone.includes(copy.to) || !options.isCopyLeftOver(id, copy.to)) continue;
-        if (copy.whole) going.set(id, copy.to);
+        const copy = localChatCopy(path.join(directory, name));
+        const mayBeCopy = copy.to ? result.gone.includes(copy.to) : copy.messages > 0 && copy.lastAt >= ONE_LOCAL_CHAT_SINCE;
+        if (!mayBeCopy || !options.isCopyLeftOver(id, copy.to)) continue;
+        if (arrived(id, copy)) going.set(id, copy.to);
         else result.unsent[id] = "copy";
       } catch (error) {
         options.report(error);
@@ -129,7 +137,7 @@ export async function sweepForgottenChats(options: {
     if (going.size > 0 || noted.length > 0) await writeForgottenCopies(options.dataDir, [...going.keys()]);
     for (const [id, to] of going) {
       try {
-        if (!(await removeFiles(id, () => to === undefined || accountCopyOf(path.join(directory, options.fileName(id)))?.whole === true))) {
+        if (!(await removeFiles(id, () => to === undefined || arrived(id, localChatCopy(path.join(directory, options.fileName(id))))))) {
           going.delete(id);
           await writeForgottenCopies(options.dataDir, [...going.keys()]);
           result.unsent[id] = "copy";
