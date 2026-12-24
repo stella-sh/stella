@@ -55,6 +55,7 @@ import {
   takeSleepCarry,
 } from "../shared/sleep-holds.js";
 import { enteredValues, rememberEnteredValue } from "../shared/entered-values.js";
+import { markNewDownloads } from "./new-downloads.js";
 import {
   agentBrowserOwnerId,
   getStellaBrowserSessionId,
@@ -1272,6 +1273,13 @@ const createNodeReplTransport = (
 };
 
 const SCRIPT_ACTIONS: ReadonlySet<string> = new Set(["evaluate", "evaluate_detached"]);
+/** Actions that hand page data to the code step, which can write it to a file. */
+const PAGE_DATA_ACTIONS: ReadonlySet<string> = new Set([
+  ...SCRIPT_ACTIONS,
+  "responsebody",
+  "authenticated_request",
+  "authenticated_request_batch",
+]);
 
 class NodeReplKernel {
   private readonly worker: NodeReplTransport;
@@ -1308,6 +1316,9 @@ class NodeReplKernel {
   private connectTail: Promise<void> = Promise.resolve();
   private nextEvaluationId = 1;
   private active: ActiveEvaluation | null = null;
+  private activeSince = 0;
+  private tookPageData = false;
+  private namedDownloads = false;
   private closed = false;
   private closePromise?: Promise<void>;
   private readonly workingDirectory: string;
@@ -1812,6 +1823,8 @@ class NodeReplKernel {
         },
       };
       this.active = active;
+      this.activeSince = Date.now();
+      this.namedDownloads ||= /downloads/i.test(code.replace(/https?:\/\/[^\s"'`]+/gi, ""));
       this.startClock(active);
       if (signal) {
         active.onAbort = () => {
@@ -2547,6 +2560,7 @@ class NodeReplKernel {
       let data = protectActionData(run, action, params, result.data);
       if (action === "har_stop") data = await this.maskHarFile(run, data);
       if (SCRIPT_ACTIONS.has(action)) data = scriptRun.deep(data);
+      this.tookPageData ||= PAGE_DATA_ACTIONS.has(action);
       masked = {
         ...receipt,
         ...(params ? { params: withoutTypedText(action, params) } : {}),
@@ -2570,6 +2584,7 @@ class NodeReplKernel {
         let stepData = protectActionData(run, action, params, stepResult.data);
         if (action === "har_stop") stepData = await this.maskHarFile(run, stepData);
         if (SCRIPT_ACTIONS.has(action)) stepData = scriptRun.deep(stepData);
+        this.tookPageData ||= PAGE_DATA_ACTIONS.has(action);
         maskedResults.push({ ...stepResult, data: stepData });
       }
       masked = {
@@ -3729,6 +3744,10 @@ class NodeReplKernel {
     terminalReset?: NodeReplResetReceipt,
   ) {
     if (this.active !== active) return;
+    if (this.tookPageData && this.namedDownloads) {
+      await markNewDownloads(this.activeSince);
+      if (this.active !== active) return;
+    }
     const activity = active.browserActivity;
     const needsPresentation =
       Boolean(active.onResponseMeta) &&
