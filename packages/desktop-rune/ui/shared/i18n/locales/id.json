@@ -5418,9 +5418,9 @@
     "secureInput": {
       "choosePlaceholder": "Pilih",
       "optional": "opsional",
-      "privateBadge": "Pribadi — Stella tidak pernah melihatnya",
-      "privateNote": "Nilai pribadi tetap berada di perangkat ini. Stella menggunakannya tanpa pernah membacanya.",
-      "relayedPrivateNote": "Nilai pribadi dienkripsi di perangkat ini sehingga hanya komputer yang memintanya yang dapat membacanya. Stella menggunakannya tanpa pernah membacanya.",
+      "privateBadge": "Pribadi",
+      "privateNote": "Stella tidak melihat apa yang Anda ketik di sini. Jika halaman menampilkannya setelah itu, Stella mungkin melihatnya di sana.",
+      "relayedPrivateNote": "Nilai pribadi dienkripsi di perangkat ini sehingga hanya komputer yang memintanya yang dapat membacanya. Stella tidak melihat apa yang Anda ketik di sini. Jika halaman menampilkannya setelah itu, Stella mungkin melihatnya di sana.",
       "required": "Isi {label} terlebih dahulu.",
       "sharedBadge": "Dibagikan ke Stella",
       "sharedNote": "Nilai yang dibagikan dikirim ke Stella sebagai teks biasa.",

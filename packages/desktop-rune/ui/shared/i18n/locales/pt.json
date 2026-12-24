@@ -5485,9 +5485,9 @@
     "secureInput": {
       "choosePlaceholder": "Escolher",
       "optional": "opcional",
-      "privateBadge": "Privado — a Stella nunca vê",
-      "privateNote": "Os valores privados ficam neste dispositivo. A Stella os usa sem nunca lê-los.",
-      "relayedPrivateNote": "Os valores privados são criptografados neste dispositivo para que só o computador que pediu possa lê-los. A Stella os usa sem nunca lê-los.",
+      "privateBadge": "Privado",
+      "privateNote": "A Stella não vê o que você digita aqui. Se a página mostrar isso depois, a Stella talvez veja lá.",
+      "relayedPrivateNote": "Os valores privados são criptografados neste dispositivo para que só o computador que pediu possa lê-los. A Stella não vê o que você digita aqui. Se a página mostrar isso depois, a Stella talvez veja lá.",
       "required": "Preencha {label} primeiro.",
       "sharedBadge": "Compartilhado com a Stella",
       "sharedNote": "Os valores compartilhados são enviados à Stella como texto simples.",

@@ -5462,9 +5462,9 @@
     "secureInput": {
       "choosePlaceholder": "Velg",
       "optional": "valgfritt",
-      "privateBadge": "Privat — Stella ser den aldri",
-      "privateNote": "Private verdier blir på denne enheten. Stella bruker dem uten noen gang å lese dem.",
-      "relayedPrivateNote": "Private verdier krypteres på denne enheten, slik at bare datamaskinen som ba om dem, kan lese dem. Stella bruker dem uten noen gang å lese dem.",
+      "privateBadge": "Privat",
+      "privateNote": "Stella ser ikke det du skriver her. Hvis siden viser det etterpå, kan det hende at Stella ser det der.",
+      "relayedPrivateNote": "Private verdier krypteres på denne enheten, slik at bare datamaskinen som ba om dem, kan lese dem. Stella ser ikke det du skriver her. Hvis siden viser det etterpå, kan det hende at Stella ser det der.",
       "required": "Fyll ut {label} først.",
       "sharedBadge": "Delt med Stella",
       "sharedNote": "Delte verdier sendes til Stella i klartekst.",
