@@ -1077,6 +1077,10 @@ export class LocalSchedulerService {
     if (this.clearRecoveredRunningFlags()) {
       this.persistState()
     }
+    // Until `setAccount` says who is signed in. One noted before, and not held, is known to be theirs.
+    const noted = this.noteAccounts()
+    for (const entry of noted) entry.held = true
+    if (noted.length > 0) this.persistState()
     try {
       this.sweepWatchCheckpoints()
     } catch (error) {
@@ -1268,6 +1272,7 @@ export class LocalSchedulerService {
     const payloadChanged = patch.payload !== undefined && JSON.stringify(nextPayload) !== JSON.stringify(job.payload)
     if (!inFlight) this.settleWatchCheckpointQuietly(job)
     if (job.move?.asked) job.move.asked.changed = true
+    if (patch.conversationId !== undefined && patch.conversationId.trim() !== job.conversationId) delete job.account
     job.name = patch.name !== undefined ? ensureName(patch.name) : job.name
     job.conversationId =
       patch.conversationId !== undefined
@@ -1368,12 +1373,12 @@ export class LocalSchedulerService {
 
   /** Who is signed in now, or null for nobody. Not called while that isn't known, as at a start without a connection. */
   setAccount(account: string | null) {
-    let changed = false
-    for (const job of this.state.cronJobs) {
-      const held = job.account !== undefined && job.account !== account
-      if (held === (job.held === true)) continue
-      if (held) job.held = true
-      else delete job.held
+    let changed = this.noteAccounts().length > 0
+    for (const entry of [...this.state.cronJobs, ...this.state.heartbeats]) {
+      const held = entry.account !== undefined && entry.account !== account
+      if (held === (entry.held === true)) continue
+      if (held) entry.held = true
+      else delete entry.held
       changed = true
     }
     if (changed) this.afterMutation()
@@ -1381,6 +1386,28 @@ export class LocalSchedulerService {
       const untold = job.held ? undefined : this.eventSources.get(job.id)?.untold
       if (untold !== undefined) this.noteSourceHealth(job.id, untold)
     }
+  }
+
+  /**
+   * Notes whose chat each schedule reports to, from what the account said about the chat, and returns those it is new
+   * for. Noted here too, as that can be forgotten. A chat only on this computer, or never answered for, is nobody's.
+   */
+  private noteAccounts() {
+    const unknown = [...this.state.cronJobs, ...this.state.heartbeats].filter(
+      (entry) => entry.account === undefined && !entry.conversationId.startsWith('local_'),
+    )
+    if (unknown.length === 0) return []
+    let owners: Record<string, { owner?: unknown } | null> | null = null
+    try {
+      owners = JSON.parse(fs.readFileSync(path.join(path.dirname(this.statePath), 'agent', 'owners.json'), 'utf-8'))
+    } catch {
+    }
+    return unknown.filter((entry) => {
+      const owner = owners?.[entry.conversationId]?.owner
+      if (typeof owner !== 'string' || !owner) return false
+      entry.account = owner
+      return true
+    })
   }
 
   /** The chats kept on this computer that a schedule reports to, or did before it was to move. */
@@ -2034,6 +2061,7 @@ export class LocalSchedulerService {
   }
 
   private afterMutation(overrideDelayMs?: number) {
+    this.noteAccounts()
     this.persistState()
     this.emitChange({ syncSources: true })
     this.scheduleNextTick(overrideDelayMs)
@@ -2221,6 +2249,7 @@ export class LocalSchedulerService {
   }
 
   private heartbeatDueAt(config: LocalHeartbeatConfigRecord) {
+    if (config.held) return EVENT_IDLE_AT_MS
     return config.retry?.retryAtMs ?? config.nextRunAtMs
   }
 

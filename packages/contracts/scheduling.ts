@@ -115,7 +115,7 @@ export type LocalCronJobRecord = {
   sampleFound?: string
   /** On its way to the account that got its chat. `asked`: sent, with no answer known yet. `changed`: edited here since. */
   move?: { from: string; to: string; asked?: { atMs: number; args: Record<string, unknown>; changed?: true } }
-  /** The account it reports to since its chat went there. `held`: someone else is signed in, or nobody, and it waits. */
+  /** The account its chat is in, once that is known. `held`: someone else is signed in, or nobody, and it waits. */
   account?: string
   held?: true
   /** What its event source reported while it was held, for a restart in between. */
@@ -153,6 +153,9 @@ export type LocalHeartbeatConfigRecord = {
   lastError?: string
   lastSentText?: string
   lastSentAtMs?: number
+  /** As for a schedule. */
+  account?: string
+  held?: true
   createdAt: number
   updatedAt: number
 }
