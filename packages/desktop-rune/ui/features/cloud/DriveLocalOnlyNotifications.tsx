@@ -19,7 +19,7 @@ export function DriveLocalOnlyNotifications() {
     held
       .filter((file) => file.here)
       .map((file) => ({
-        id: `drive-local-only:${file.path}:${file.sizeBytes}:${file.modifiedAt}`,
+        id: `drive-local-only:${file.path}`,
         kind: "problem" as const,
         title: t("cloudDrive.localOnly.noticeTitle"),
         detail: file.limitBytes

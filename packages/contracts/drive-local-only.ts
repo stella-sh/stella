@@ -90,6 +90,6 @@ export const formatDriveFileLimit = (bytes: number): string =>
 export const isDriveFileTooLargeError = (error: unknown): boolean => {
   if (!error || typeof error !== "object") return false;
   const { reason, message } = error as { reason?: unknown; message?: unknown };
-  if (reason === "file_too_large") return true;
+  if (reason === "file_too_large" || reason === "file_too_large_replacing") return true;
   return reason === "quota_exceeded" && typeof message === "string" && /per-file limit/i.test(message);
 };

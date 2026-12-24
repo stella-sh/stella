@@ -8,6 +8,7 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 
 import { BackendClient, BackendRequestError } from "@stella/contracts/backend/client";
+import { PLAN_CATALOG } from "@stella/contracts/billing-plans";
 import {
   DRIVE_DIRECT_PUT_MAX_BYTES,
   DRIVE_DIRECT_PUT_PATH,
@@ -112,6 +113,8 @@ const DISK_RESERVE_BYTES = 2 * 1024 * 1024 * 1024;
 // it is small, pinned, made here, or needed here lately; its bytes come down when something needs them. Transfers
 // follow the same rule: the computer they are for downloads them when its task names them.
 const KEEP_SMALL_BYTES = 256 * 1024;
+// From the smallest per-file limit of any plan up, the Drive is asked whether it takes a file before the file is read.
+const ASK_FIRST_BYTES = Math.min(...Object.values(PLAN_CATALOG).map((plan) => plan.limits.driveFileBytes));
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KEEP_USED_MS = 14 * DAY_MS;
 const KEEP_MADE_HERE_MS = 60 * DAY_MS;
@@ -1863,7 +1866,12 @@ export const startDriveSync = (deps: {
   ): Promise<"done" | "unsettled" | "conflict"> => {
     const source = localPath(rel);
     const staging = path.join(tmpDir, `${randomUUID()}.stage`);
+    const prepare = (sizeBytes: number) =>
+      client.call("drive.prepareUpload", { path: rel, sizeBytes, contentType: contentTypeFor(rel), ...(replace ? {} : { ifAbsent: true }) });
     try {
+      // The Drive is asked before a large file is read and copied: one it won't take (over the plan's limit, a full
+      // Drive) costs a small request each time it is tried, not a copy of the whole file.
+      const early = local.size >= ASK_FIRST_BYTES && !(replace && base && base.size === local.size) ? await prepare(local.size) : null;
       const hash = createHash("sha256");
       let size = 0;
       await pipeline(
@@ -1888,7 +1896,7 @@ export const startDriveSync = (deps: {
       const contentType = contentTypeFor(rel);
       let record: DriveFinalizeResult | null = null;
       const auth = deps.getAuth();
-      if (directPutSupported && auth && size <= DRIVE_DIRECT_PUT_MAX_BYTES) {
+      if (!early && directPutSupported && auth && size <= DRIVE_DIRECT_PUT_MAX_BYTES) {
         const directBody = size === 0 ? new Uint8Array(0) : await openAsBlob(staging, { type: contentType });
         const meta = {
           path: rel,
@@ -1935,12 +1943,7 @@ export const startDriveSync = (deps: {
         }
       }
       if (!record) {
-        const prepared = await client.call("drive.prepareUpload", {
-          path: rel,
-          sizeBytes: size,
-          contentType,
-          ...(replace ? {} : { ifAbsent: true }),
-        });
+        const prepared = early ?? (await prepare(size));
         const body = size === 0 ? new Uint8Array(0) : await openAsBlob(staging, { type: prepared.contentType });
         const response = await putSignedUpload({ url: prepared.uploadUrl, contentType: prepared.contentType, body, label: `Uploading ${rel}` });
         if (!response.ok) throw new Error(`upload failed (${response.status})`);
@@ -2720,7 +2723,7 @@ export const startDriveSync = (deps: {
     await runAll(jobs);
     if (db && !stopped) recordVersions(owner, snapshot, allBases(owner));
     if (db && !stopped && auth.owner !== "local") {
-      const due = await tooLarge.reconcile(client, auth, owner, local, snapshot).catch((error: unknown) => {
+      const due = await tooLarge.reconcile(client, auth, owner, local, (rel, l) => snapshot.has(rel) && sameLocal(l, baseOf(owner, rel))).catch((error: unknown) => {
         log("too-large-failed", { error: describe(error) });
         return false;
       });

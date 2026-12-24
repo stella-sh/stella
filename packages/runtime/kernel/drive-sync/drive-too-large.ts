@@ -101,10 +101,18 @@ export const createTooLarge = (deps: {
   return {
     ensureTable,
 
-    /** The file is over the limit as it is now: not sent up again until it (or the plan) changes. */
+    /**
+     * The file is over the limit as it is now, or grew since it was refused: not sent up again until it gets smaller, the
+     * plan changes, or a day has passed (asked again then, which costs one small request: see upload).
+     */
     held: (owner: string, rel: string, local: TooLargeLocal): boolean => {
       const row = rowOf(owner, rel);
-      return Boolean(row && same(row, local));
+      if (!row || Date.now() - row.noted_at > DAY_MS) return false;
+      if (same(row, local)) return true;
+      if (local.placeholder || local.size < row.size) return false;
+      deps.db()?.statements.prepare("UPDATE too_large SET size = ?, mtime_ms = ?, ino = ?, linked_path = NULL WHERE owner = ? AND path = ?")
+        .run(local.size, local.mtimeMs, local.ino, owner, rel);
+      return true;
     },
 
     /** The Drive refused this file as over the plan's per-file limit. */
@@ -114,34 +122,38 @@ export const createTooLarge = (deps: {
       deps.db()?.statements.prepare(
         `INSERT INTO too_large (owner, path, size, mtime_ms, ino, limit_bytes, noted_at, linked_path) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
          ON CONFLICT (owner, path) DO UPDATE SET size = excluded.size, mtime_ms = excluded.mtime_ms, ino = excluded.ino,
-           limit_bytes = excluded.limit_bytes, noted_at = excluded.noted_at, linked_path = NULL`,
+           limit_bytes = excluded.limit_bytes, noted_at = excluded.noted_at,
+           linked_path = CASE WHEN size = excluded.size AND mtime_ms = excluded.mtime_ms AND ino = excluded.ino THEN linked_path ELSE NULL END`,
       ).run(owner, rel, local.size, local.mtimeMs, local.ino, limit, Date.now());
       if (first) deps.log("too-large", { path: rel, sizeBytes: local.size, ...(limit ? { limitBytes: limit } : {}) });
     },
 
     /**
-     * After a pass: forgets files that changed, went or are in the Drive now (or that a bigger plan now takes), registers
-     * new ones for streaming from here, and writes this computer's record when what it lists changed. Returns whether a
-     * file is due to be sent up again.
+     * After a pass: forgets files that got smaller, went or are in the Drive as they are now (or that a bigger plan now
+     * takes), registers new ones for streaming from here, and writes this computer's record when what it lists changed.
+     * Returns whether a file is due to be sent up again.
      */
     reconcile: async (
       client: BackendClient,
       auth: { baseUrl: string; authToken: string },
       owner: string,
       local: ReadonlyMap<string, TooLargeLocal>,
-      inDrive: ReadonlySet<string> | ReadonlyMap<string, unknown>,
+      /** Whether the file as it is here is the version in the Drive. An older version there doesn't settle it. */
+      synced: (rel: string, local: TooLargeLocal) => boolean,
     ): Promise<boolean> => {
       let retry = false;
       const current = rows(owner);
       const limit = current.length > 0 ? await limitOf(client) : null;
       for (const row of current) {
         const now = local.get(row.path);
-        // A file a bigger plan now takes, or (plan not known) one refused a day ago, is tried again: if it is still too
-        // large it comes straight back.
-        const plan = limit !== null ? row.size <= limit : Date.now() - row.noted_at > DAY_MS;
-        if (!now || !same(row, now) || inDrive.has(row.path) || plan) {
+        // A file a changed plan now takes is tried again: refused under this same limit, it isn't, or it would go round
+        // on every pass.
+        const plan = limit !== null && limit !== row.limit_bytes && row.size <= limit;
+        // One that grew is as refused as before (held takes its new size once it settles).
+        const changed = now && !same(row, now) && (now.placeholder || now.size < row.size);
+        if (!now || changed || synced(row.path, now) || plan) {
           drop(owner, row.path);
-          if (now && (plan || !same(row, now))) retry = true;
+          if (now && (plan || changed)) retry = true;
         }
       }
       const kept = rows(owner);
