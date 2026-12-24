@@ -259,6 +259,10 @@ class ClaudeSessionSyncRepo {
            journal_cursor = COALESCE(excluded.journal_cursor, claude_session_sync_sessions.journal_cursor),
            journal_seq = COALESCE(excluded.journal_seq, claude_session_sync_sessions.journal_seq),
            lease_epoch = COALESCE(excluded.lease_epoch, claude_session_sync_sessions.lease_epoch),
+           -- A newer run here continues this version, so it is the session again and no longer a copy kept beside it.
+           fork_id = CASE
+             WHEN excluded.lease_epoch > claude_session_sync_sessions.lease_epoch THEN NULL
+             ELSE claude_session_sync_sessions.fork_id END,
            dirty = claude_session_sync_sessions.dirty + 1,
            next_attempt_at = CASE
              WHEN claude_session_sync_sessions.attempts = 0
