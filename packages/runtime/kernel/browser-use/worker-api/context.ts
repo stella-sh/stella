@@ -13,7 +13,7 @@ import { isPlainObject } from "./validation.js";
 
 /** In the user's own browser Chrome saves downloads itself. */
 export const USER_BROWSER_DOWNLOADS =
-  "In the user's own browser, Chrome saves the file itself: to the user's Downloads folder, or the one they chose. It may ask them where, or hold the file back. Click as usual, then look there for the new file; a name ending in .crdownload isn't finished. If Chrome holds it back, leave it and tell the user: don't release it for them, and don't get the same file another way (curl, fetch, a script).";
+  "In the user's own browser, Chrome saves the file itself: to the user's Downloads folder, or the one they chose. It may ask them where, or hold the file back. Click as usual, then look there for the new file; a name ending in .crdownload isn't finished. If after about ten seconds there is no new file, not even a .crdownload, Chrome is probably asking the user where to save it: tell them it's waiting for their answer and stop, don't click again; once they have saved it, look there again. If Chrome holds it back, it isn't downloaded: say that Chrome is holding it back and that the user decides, leave it, and don't release it for them. In both cases, don't get the same file another way (curl, fetch, a script in the page).";
 
 export const delay = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
