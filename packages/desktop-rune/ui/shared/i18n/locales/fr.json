@@ -5611,6 +5611,7 @@
       "rememberOn": "Enregistré sous « {label} ». Stella le réutilise sans vous le redemander ; supprimez-le quand vous voulez dans {place}.",
       "rememberOff": "Utilisé pour cette tâche uniquement, puis oublié.",
       "replacing": "La valeur enregistrée pour « {label} » n’a pas fonctionné. Saisissez la bonne ; elle remplacera celle enregistrée.",
+      "savedFailed": "La valeur enregistrée pour « {label} » n’a pas fonctionné. Saisissez la bonne.",
       "usingSaved": "Le reste vient de votre valeur enregistrée « {label} ». Seul ce qui suit est nécessaire.",
       "note": "Ajouter une note (facultatif)",
       "provided": "Fourni",

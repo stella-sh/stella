@@ -5571,6 +5571,7 @@
       "rememberOn": "Mentve „{label}” néven. Stella újra felhasználja anélkül, hogy újra megkérdezne; bármikor törölheted itt: {place}.",
       "rememberOff": "Csak ehhez a feladathoz használjuk, utána elfelejtjük.",
       "replacing": "A(z) „{label}” mentett értéke nem működött. Add meg a helyeset; ez lecseréli a mentettet.",
+      "savedFailed": "A(z) „{label}” mentett értéke nem működött. Add meg a helyeset.",
       "usingSaved": "A többi a mentett „{label}” értékből jön. Csak az alábbiak kellenek.",
       "note": "Megjegyzés hozzáadása (nem kötelező)",
       "provided": "Megadva",

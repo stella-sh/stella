@@ -5571,6 +5571,7 @@
       "rememberOn": "“{label}” olarak kaydedildi. Stella size tekrar sormadan yeniden kullanır; istediğiniz zaman {place} bölümünden silebilirsiniz.",
       "rememberOff": "Yalnızca bu görev için kullanılır, sonra unutulur.",
       "replacing": "“{label}” için kayıtlı değer çalışmadı. Doğrusunu girin; kayıtlı olanın yerini alır.",
+      "savedFailed": "“{label}” için kayıtlı değer çalışmadı. Doğrusunu girin.",
       "usingSaved": "Gerisi kayıtlı “{label}” değerinden geliyor. Yalnızca aşağıdakiler gerekli.",
       "note": "Not ekle (isteğe bağlı)",
       "provided": "Verildi",

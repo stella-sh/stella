@@ -5593,6 +5593,7 @@
       "rememberOn": "Salvato come «{label}». Stella lo riutilizza senza chiedertelo di nuovo; puoi eliminarlo quando vuoi in {place}.",
       "rememberOff": "Usato solo per questa attività, poi dimenticato.",
       "replacing": "Il valore salvato per «{label}» non ha funzionato. Inserisci quello giusto; sostituirà quello salvato.",
+      "savedFailed": "Il valore salvato per «{label}» non ha funzionato. Inserisci quello giusto.",
       "usingSaved": "Il resto viene dal tuo valore salvato “{label}”. Serve solo quanto segue.",
       "note": "Aggiungi una nota (facoltativa)",
       "provided": "Fornito",

@@ -5524,6 +5524,7 @@
       "rememberOn": "Disimpan sebagai “{label}”. Stella akan memakainya lagi tanpa bertanya kepada Anda; hapus kapan saja di {place}.",
       "rememberOff": "Hanya dipakai untuk tugas ini, lalu dilupakan.",
       "replacing": "Nilai tersimpan untuk “{label}” tidak berhasil. Masukkan yang benar; nilai itu akan menggantikan yang tersimpan.",
+      "savedFailed": "Nilai tersimpan untuk “{label}” tidak berhasil. Masukkan yang benar.",
       "usingSaved": "Sisanya diambil dari “{label}” yang Anda simpan. Hanya yang di bawah ini yang diperlukan.",
       "note": "Tambahkan catatan (opsional)",
       "provided": "Diberikan",

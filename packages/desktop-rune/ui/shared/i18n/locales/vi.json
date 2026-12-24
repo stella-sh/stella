@@ -5524,6 +5524,7 @@
       "rememberOn": "Đã lưu thành “{label}”. Stella sẽ dùng lại mà không hỏi lại bạn; bạn có thể xóa bất cứ lúc nào trong {place}.",
       "rememberOff": "Chỉ dùng cho tác vụ này, sau đó quên đi.",
       "replacing": "Giá trị đã lưu cho “{label}” không dùng được. Hãy nhập giá trị đúng; nó sẽ thay thế giá trị đã lưu.",
+      "savedFailed": "Giá trị đã lưu cho “{label}” không dùng được. Hãy nhập giá trị đúng.",
       "usingSaved": "Phần còn lại lấy từ “{label}” bạn đã lưu. Chỉ cần điền phần bên dưới.",
       "note": "Thêm ghi chú (không bắt buộc)",
       "provided": "Đã cung cấp",

@@ -5618,6 +5618,7 @@
       "rememberOn": "Salvat ca „{label}”. Stella îl refolosește fără să te mai întrebe; îl poți șterge oricând din {place}.",
       "rememberOff": "Folosit doar pentru această sarcină, apoi uitat.",
       "replacing": "Valoarea salvată pentru „{label}” nu a funcționat. Introdu-o pe cea corectă; o va înlocui pe cea salvată.",
+      "savedFailed": "Valoarea salvată pentru „{label}” nu a funcționat. Introdu-o pe cea corectă.",
       "usingSaved": "Restul vine din valoarea salvată „{label}”. E nevoie doar de ce e mai jos.",
       "note": "Adaugă o notă (opțional)",
       "provided": "Furnizat",

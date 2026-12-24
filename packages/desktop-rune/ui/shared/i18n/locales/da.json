@@ -5571,6 +5571,7 @@
       "rememberOn": "Gemt som “{label}”. Stella genbruger den uden at spørge dig igen; du kan slette den når som helst under {place}.",
       "rememberOff": "Bruges kun til denne opgave og glemmes derefter.",
       "replacing": "Den gemte værdi for “{label}” virkede ikke. Indtast den rigtige; den erstatter den gemte.",
+      "savedFailed": "Den gemte værdi for “{label}” virkede ikke. Indtast den rigtige.",
       "usingSaved": "Resten kommer fra din gemte “{label}”. Kun det nedenfor mangler.",
       "note": "Tilføj en note (valgfrit)",
       "provided": "Givet",

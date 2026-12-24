@@ -5571,6 +5571,7 @@
       "rememberOn": "Lagret som «{label}». Stella bruker den igjen uten å spørre deg på nytt; du kan slette den når som helst i {place}.",
       "rememberOff": "Brukes bare til denne oppgaven, og glemmes så.",
       "replacing": "Den lagrede verdien for «{label}» fungerte ikke. Skriv inn den riktige; den erstatter den lagrede.",
+      "savedFailed": "Den lagrede verdien for «{label}» fungerte ikke. Skriv inn den riktige.",
       "usingSaved": "Resten kommer fra din lagrede «{label}». Bare det nedenfor trengs.",
       "note": "Legg til et notat (valgfritt)",
       "provided": "Gitt",

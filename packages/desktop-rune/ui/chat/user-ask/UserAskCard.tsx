@@ -298,6 +298,7 @@ function UserAskSecureInputBody({
   detail,
   relayed,
   canRemember,
+  replaces,
   busy,
   armed,
   narrow,
@@ -307,6 +308,7 @@ function UserAskSecureInputBody({
   detail: UserAskSecureInputDetail;
   relayed: boolean;
   canRemember: boolean;
+  replaces: boolean;
   busy: boolean;
   armed: boolean;
   narrow: boolean;
@@ -342,7 +344,7 @@ function UserAskSecureInputBody({
   };
 
   const saveNote = detail.save?.replacing
-    ? t("userAsk.secureInput.replacing", { label: detail.save.label })
+    ? t(replaces ? "userAsk.secureInput.replacing" : "userAsk.secureInput.savedFailed", { label: detail.save.label })
     : detail.save?.usingSaved
       ? t("userAsk.secureInput.usingSaved", { label: detail.save.label })
       : null;
@@ -452,7 +454,7 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
   return (
     <UserAskFrame label={detail.purpose} onLayoutNarrow={setNarrow}>
       <UserAskHeader ask={ask} title={detail.purpose} detail={detail.detail} narrow={narrow} />
-      <UserAskSecureInputBody detail={detail} relayed={ask.relayed === true} canRemember={here?.offered ?? true} busy={busy} armed={armed} narrow={narrow} onAnswerFields={(fields, remember, note) => void send(fields, remember, note)} onDecline={(note) => void decline(note)} />
+      <UserAskSecureInputBody detail={detail} relayed={ask.relayed === true} canRemember={here?.offered ?? true} replaces={here?.replaces ?? true} busy={busy} armed={armed} narrow={narrow} onAnswerFields={(fields, remember, note) => void send(fields, remember, note)} onDecline={(note) => void decline(note)} />
       {error ? <UserAskError>{error}</UserAskError> : null}
     </UserAskFrame>
   );

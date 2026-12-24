@@ -5571,6 +5571,7 @@
       "rememberOn": "Gespeichert als „{label}“. Stella verwendet den Wert wieder, ohne dich erneut zu fragen; du kannst ihn jederzeit unter {place} löschen.",
       "rememberOff": "Nur für diese Aufgabe verwendet, danach vergessen.",
       "replacing": "Der gespeicherte Wert für „{label}“ hat nicht funktioniert. Gib den richtigen ein; er ersetzt den gespeicherten.",
+      "savedFailed": "Der gespeicherte Wert für „{label}“ hat nicht funktioniert. Gib den richtigen ein.",
       "usingSaved": "Der Rest kommt aus deinem gespeicherten „{label}“. Nur das Folgende fehlt noch.",
       "note": "Notiz hinzufügen (optional)",
       "provided": "Angegeben",

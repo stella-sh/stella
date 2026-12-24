@@ -4,6 +4,8 @@ import type { UserAsk, UserAskAnswerFieldValue, UserAskSecureInputDetail } from 
 export type RememberHere = Readonly<{
   /** Whether it can keep anything now; the card offers to remember only then. */
   offered: boolean;
+  /** False where the saved value stays as it is: the card then doesn't say that the new one replaces it. */
+  replaces?: boolean;
   /** Keeps the values, or gives up waiting after a few seconds. `answered` runs once the answer has gone. */
   save: (fields: readonly UserAskAnswerFieldValue[]) => Promise<{ saved: boolean; answered: () => void }>;
 }>;

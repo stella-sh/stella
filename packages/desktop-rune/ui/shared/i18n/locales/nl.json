@@ -5571,6 +5571,7 @@
       "rememberOn": "Bewaard als ‘{label}’. Stella gebruikt het opnieuw zonder het je nog eens te vragen; je kunt het altijd verwijderen in {place}.",
       "rememberOff": "Alleen voor deze taak gebruikt en daarna vergeten.",
       "replacing": "De bewaarde waarde voor ‘{label}’ werkte niet. Vul de juiste in; die vervangt de bewaarde.",
+      "savedFailed": "De bewaarde waarde voor ‘{label}’ werkte niet. Vul de juiste in.",
       "usingSaved": "De rest komt uit je opgeslagen ‘{label}’. Alleen wat hieronder staat is nodig.",
       "note": "Notitie toevoegen (optioneel)",
       "provided": "Gegeven",

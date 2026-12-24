@@ -5571,6 +5571,7 @@
       "rememberOn": "Tallennettu nimellä ”{label}”. Stella käyttää sitä uudelleen kysymättä sinulta; voit poistaa sen milloin tahansa kohdasta {place}.",
       "rememberOff": "Käytetään vain tähän tehtävään ja unohdetaan sitten.",
       "replacing": "Kohteen ”{label}” tallennettu arvo ei toiminut. Anna oikea arvo; se korvaa tallennetun.",
+      "savedFailed": "Kohteen ”{label}” tallennettu arvo ei toiminut. Anna oikea arvo.",
       "usingSaved": "Loput tulevat tallentamastasi kohteesta ”{label}”. Vain alla oleva tarvitaan.",
       "note": "Lisää huomautus (valinnainen)",
       "provided": "Annettu",

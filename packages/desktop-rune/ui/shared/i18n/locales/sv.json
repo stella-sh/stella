@@ -5571,6 +5571,7 @@
       "rememberOn": "Sparat som ”{label}”. Stella återanvänder det utan att fråga dig igen; du kan radera det när som helst i {place}.",
       "rememberOff": "Används bara för den här uppgiften och glöms sedan bort.",
       "replacing": "Det sparade värdet för ”{label}” fungerade inte. Ange det rätta; det ersätter det sparade.",
+      "savedFailed": "Det sparade värdet för ”{label}” fungerade inte. Ange det rätta.",
       "usingSaved": "Resten kommer från ditt sparade ”{label}”. Bara det nedan behövs.",
       "note": "Lägg till en anteckning (valfritt)",
       "provided": "Angivet",

@@ -5596,6 +5596,7 @@
       "rememberOn": "Guardado como «{label}». Stella lo reutiliza sin volver a preguntarte; puedes borrarlo cuando quieras en {place}.",
       "rememberOff": "Se usa solo para esta tarea y luego se olvida.",
       "replacing": "El valor guardado para «{label}» no funcionó. Introduce el correcto; sustituirá al guardado.",
+      "savedFailed": "El valor guardado para «{label}» no funcionó. Introduce el correcto.",
       "usingSaved": "El resto sale de tu valor guardado «{label}». Solo falta lo de abajo.",
       "note": "Añade una nota (opcional)",
       "provided": "Proporcionado",

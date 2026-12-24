@@ -5665,6 +5665,7 @@
       "rememberOn": "Uloženo jako „{label}“. Stella to znovu použije, aniž by se vás znovu ptala; kdykoli to můžete smazat v {place}.",
       "rememberOff": "Použije se jen pro tento úkol a pak se zapomene.",
       "replacing": "Uložená hodnota pro „{label}“ nefungovala. Zadejte správnou; nahradí tu uloženou.",
+      "savedFailed": "Uložená hodnota pro „{label}“ nefungovala. Zadejte správnou.",
       "usingSaved": "Zbytek pochází z vaší uložené hodnoty „{label}“. Stačí vyplnit, co je níže.",
       "note": "Přidat poznámku (nepovinné)",
       "provided": "Poskytnuto",
