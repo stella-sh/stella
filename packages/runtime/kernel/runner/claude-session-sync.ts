@@ -50,7 +50,7 @@ import type {
 } from "../integrations/claude-code-session-sync-sink.js";
 import type { SqliteDatabase, SqliteStatement } from "@stella/node-shared/storage/shared.js";
 import { forkDelayedCall, raceWithTimeoutError } from "./cloud-effect-runtime.js";
-import { registerSleepHold } from "../shared/sleep-holds.js";
+import { registerSleepHold, takeSleepCarry } from "../shared/sleep-holds.js";
 import { createOutboxDrain, firstDue } from "./cloud-outbox.js";
 import { resolveJwtOwnerScope } from "@stella/node-shared/shared/jwt-owner-scope.js";
 
@@ -64,8 +64,10 @@ const BASE_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 5 * 60_000;
 const SERVER_REST_MAX_MS = 30_000;
 const MAX_ATTEMPTS_BEFORE_PARK = 40;
-/** A sleeping runtime is woken for a session's next try only this many failures in a row; after that it goes with the next wake. */
-const RETRY_WAKE_MAX_FAILURES = 5;
+const SLEEP_KEY = "claude-session-sync";
+/** A sleeping runtime is woken for waiting sessions this often in a row without anything going through, further apart each time. After that they go with the next ordinary wake. */
+const FRUITLESS_WAKES_MAX = 5;
+const FRUITLESS_WAKE_MS = 30_000;
 const REPLACE_MODE_MAX_BYTES = 32 * 1024 * 1024;
 const RESUME_RESTORE_TIMEOUT_MS = 20_000;
 /** How long one session is sent for while others are due. A big one goes on after them, from where it stopped. */
@@ -832,7 +834,7 @@ export const createClaudeSessionSync = (options: {
     if (head.chain !== chain || head.length !== args.state.ackedLength + args.bytes.length) {
       throw new ClaudeSessionDivergedError("The cloud acknowledged a different session state.");
     }
-    gotThrough = true;
+    wentThrough();
     return chain;
   };
 
@@ -1149,20 +1151,31 @@ export const createClaudeSessionSync = (options: {
   let refusals = 0;
   let restUntil = 0;
   let sending = false;
+  let stalled = false;
+  // Whatever the reason nothing goes through (no connection, an expired sign-in, a server that rests), each wake counts
+  // until something does. The count goes along with the runtime's sleep.
+  let fruitlessWakes = ((takeSleepCarry(SLEEP_KEY) as { fruitlessWakes?: number } | undefined)?.fruitlessWakes ?? 0) + 1;
   let releaseSleepHold: (() => void) | null = null;
+  const wentThrough = (): void => {
+    gotThrough = true;
+    stalled = false;
+    fruitlessWakes = 0;
+  };
   // An idle runtime goes to sleep within a minute, which would leave the rest of a big session for some later wake. An
   // update doesn't wait: the new runtime goes on from the last piece that arrived.
   const holdSleep = (): void => {
     releaseSleepHold ??= registerSleepHold({
-      key: "claude-session-sync",
-      blocker: (purpose) => (purpose === "sleep" && sending ? "session-copies" : null),
+      key: SLEEP_KEY,
+      blocker: (purpose) => (purpose === "sleep" && sending && !stalled ? "session-copies" : null),
+      carry: () => ({ fruitlessWakes }),
       wakeAt: () => {
         const scope = ownerScope();
-        if (outbox.stopped || !scope) return null;
+        if (outbox.stopped || !scope || fruitlessWakes > FRUITLESS_WAKES_MAX) return null;
         try {
-          const due = firstDue(repo.listPending(scope, 64).filter((row) => row.attempts <= RETRY_WAKE_MAX_FAILURES), MAX_RETRY_MS);
+          const due = firstDue(repo.listPending(scope, 64), MAX_RETRY_MS);
           if (!due) return null;
-          return Date.now() + Math.max("waitMs" in due ? due.waitMs : 0, restUntil - steadyNow(), 0);
+          const apart = fruitlessWakes > 0 ? backoff(fruitlessWakes, FRUITLESS_WAKE_MS, MAX_RETRY_MS) : 0;
+          return Date.now() + Math.max("waitMs" in due ? due.waitMs : 0, restUntil - steadyNow(), apart);
         } catch {
           return null;
         }
@@ -1195,8 +1208,10 @@ export const createClaudeSessionSync = (options: {
         const outcome = await deliver(row, backend);
         if (outbox.stopped) return null;
         refusals = 0;
-        if (outcome === "sent") repo.markSynced(row, Date.now());
-        else repo.markRetry(row, row.attempts + 1, "Compared with the cloud's copy.", Date.now() + backoff(row.attempts + 1, BASE_RETRY_MS, MAX_RETRY_MS), Date.now());
+        if (outcome === "sent") {
+          wentThrough();
+          repo.markSynced(row, Date.now());
+        } else repo.markRetry(row, row.attempts + 1, "Compared with the cloud's copy.", Date.now() + backoff(row.attempts + 1, BASE_RETRY_MS, MAX_RETRY_MS), Date.now());
       } catch (error) {
         if (outbox.stopped) return null;
         if (isAccountFenced(error) || ownerScope() !== scope) return 0;
@@ -1205,6 +1220,7 @@ export const createClaudeSessionSync = (options: {
           repo.markTurnOver(row, Date.now());
           continue;
         }
+        stalled = true;
         const message = errorMessage(error);
         if (error instanceof ClaudeSessionDivergedError) {
           repo.markDiverged(row, message, Date.now());
