@@ -294,7 +294,9 @@ d=$(date -u +%Y.%m.%d); TAG=server-$d; n=1
 while git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; do n=$((n+1)); TAG=server-$d.$n; done
 git tag -a "$TAG" -m "Stella server $TAG"       # on the commit being deployed
 cd workers/cloud-builder && env -u CLOUDFLARE_API_TOKEN bun run deploy:production
-git push origin "$TAG"                           # only after the deploy succeeded
+# only after the deploy succeeded; this repo is public, so a commit that isn't on master yet goes to the private one
+if git fetch -q origin master && git merge-base --is-ancestor HEAD origin/master; then git push origin "$TAG"
+else git push https://github.com/stella-sh/stella-unfinished.git "$TAG"; fi
 curl -s https://auth.stella.sh/.well-known/stella | jq '{version, releasedAt, commit}'
 ```
 
