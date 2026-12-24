@@ -133,9 +133,9 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
     },
     dialog: {
       openFile: (o: DialogOptions & { multi?: boolean; directory?: boolean; source?: "camera" | "photos" | "files" } = {}) =>
-        VERIFY_FILE_DIALOG ? Promise.resolve(queuedDialogAnswer()) : request<string[] | null>("dialog.openFile", o),
-      openFolder: (o: DialogOptions = {}) => (VERIFY_FILE_DIALOG ? Promise.resolve(queuedDialogAnswer()) : request<string[] | null>("dialog.openFolder", o)),
-      saveFile: (o: DialogOptions = {}) => (VERIFY_FILE_DIALOG ? Promise.resolve(queuedDialogAnswer()?.[0] ?? null) : request<string | null>("dialog.saveFile", o)),
+        DIALOGS_ANSWERED ? Promise.resolve(queuedDialogAnswer()) : request<string[] | null>("dialog.openFile", o),
+      openFolder: (o: DialogOptions = {}) => (DIALOGS_ANSWERED ? Promise.resolve(queuedDialogAnswer()) : request<string[] | null>("dialog.openFolder", o)),
+      saveFile: (o: DialogOptions = {}) => (DIALOGS_ANSWERED ? Promise.resolve(queuedDialogAnswer()?.[0] ?? null) : request<string | null>("dialog.saveFile", o)),
     },
     notify: (n: { id: string; title: string; body?: string; icon?: string; silent?: boolean; urgency?: string; actions?: { id: string; label: string }[] }) => request("notify", n),
     app: {
@@ -373,6 +373,8 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
  * paths the next dialog returns, and with none queued the dialog is cancelled. Never set outside a test copy.
  */
 const VERIFY_FILE_DIALOG = process.env.STELLA_VERIFY_FILE_DIALOG?.trim() || "";
+/** A copy that opens nothing outside itself shows no system dialog either, also when started without a queue. */
+const DIALOGS_ANSWERED = VERIFY_FILE_DIALOG !== "" || (process.platform !== "linux" && process.env.STELLA_RUNE_EXTERNAL_OPEN === "log");
 
 function queuedDialogAnswer(): string[] | null {
   try {
