@@ -148,7 +148,10 @@ const WORLD_TREE_SCRIPT = fileURLToPath(
 const WORLD_DOWNLOAD_STALL_MS = 60_000;
 /** The longest one step of the tree helper may take: it may be listing and hashing a whole workspace. */
 const WORLD_TREE_STALL_MS = 10 * 60_000;
+const WORLD_TREE_STOP_MS = 10_000;
 const WORLD_PULL_ATTEMPTS = 3;
+/** How long a pull whose downloads are cut short keeps starting over. A release can restart the store twice in it. */
+const WORLD_CUT_RETRY_MS = 8 * 60_000;
 
 /** Something that neither fails nor moves on. Without a limit it held a new run until the watchdog, 35 minutes. */
 class WorldStalledError extends Error {
@@ -159,6 +162,12 @@ class WorldStalledError extends Error {
     super(message);
   }
 }
+
+/**
+ * A download that ended before all of it arrived. When the store restarts in the middle, its answer can end as if it
+ * were whole, so each reader checks the end itself.
+ */
+class WorldCutError extends Error {}
 
 /** Runs `work`, or gives up on it after `ms`: its signal is aborted, and nothing waits for it to notice. */
 const orStalled = async <T>(
@@ -272,6 +281,8 @@ const withWorldTree = async <T>(
     return value;
   } finally {
     releaseWorldTree(helper, finished);
+    // Its tar ends with it. Waited for, so that nothing of a pull that failed is still written while the next one starts.
+    if (!finished) await orStalled(() => helper.exited, WORLD_TREE_STOP_MS, treeStalled).catch(() => undefined);
   }
 };
 
@@ -667,8 +678,11 @@ const requestWorldDownload = async (
   route: string,
   what: string,
   signal?: AbortSignal,
+  range?: string,
 ): Promise<Response> => {
-  const response = await worldFetch(access, routeUrl(access, route), { headers: headers(access), signal }, answeredFetch(what));
+  const requestHeaders = headers(access);
+  if (range) requestHeaders.set("range", range);
+  const response = await worldFetch(access, routeUrl(access, route), { headers: requestHeaders, signal }, answeredFetch(what));
   if (!response.ok || !response.body) {
     await response.body?.cancel().catch(() => undefined);
     throw new WorldHttpError(response.status, `${what} failed with HTTP ${response.status}.`);
@@ -682,8 +696,13 @@ async function* downloadedBytes(response: Response, what: string): AsyncGenerato
   let ended = false;
   try {
     for (;;) {
-      const next = await orStalled(() => reader.read(), WORLD_DOWNLOAD_STALL_MS, () =>
-        new WorldStalledError("Download", `${what} stopped partway.`));
+      const next = await orStalled(
+        () => reader.read().catch((error: unknown) => {
+          throw new WorldCutError(`${what} was cut off: ${asError(error).message}`);
+        }),
+        WORLD_DOWNLOAD_STALL_MS,
+        () => new WorldStalledError("Download", `${what} stopped partway.`),
+      );
       if (next.done) {
         ended = true;
         return;
@@ -697,8 +716,32 @@ async function* downloadedBytes(response: Response, what: string): AsyncGenerato
 }
 
 /** Opens a world download, retrying until the server answers with a body; the caller then streams it once. */
-const openWorldDownload = async (access: WorldSyncAccess, route: string, what: string): Promise<Response> =>
-  await withWorldRetry(() => requestWorldDownload(access, route, what));
+const openWorldDownload = async (
+  access: WorldSyncAccess,
+  route: string,
+  what: string,
+  range?: string,
+): Promise<Response> => await withWorldRetry(() => requestWorldDownload(access, route, what, undefined, range));
+
+/**
+ * Decides, for the downloads of one pull, whether one that failed is asked for again: returns after a pause if so, and
+ * throws the error if not. A cut one is, until its time is up; one that stopped moving, a few times; nothing else.
+ */
+const cutRetry = (onStall?: (where: WorldStalledError["where"]) => void) => {
+  const deadline = performance.now() + WORLD_CUT_RETRY_MS;
+  let stalls = 0;
+  let cuts = 0;
+  return async (error: unknown): Promise<void> => {
+    if (error instanceof WorldStalledError) {
+      onStall?.(error.where);
+      if ((stalls += 1) >= WORLD_PULL_ATTEMPTS) throw error;
+      return;
+    }
+    if (!(error instanceof WorldCutError) || performance.now() >= deadline) throw error;
+    console.error(JSON.stringify({ event: "world_download_cut", try: (cuts += 1), message: error.message }));
+    await delay(worldRetryDelayMs(cuts));
+  };
+};
 
 const parseRevision = (value: unknown): number => {
   if (!Number.isSafeInteger(value) || Number(value) < 0) {
@@ -810,22 +853,39 @@ export const listWorldProjection = async (
 
 type WorldFileOperation = Extract<WorldTreeOperation, { op: "file" }>;
 
+/**
+ * A file too large to hold goes straight into the tree, among operations already done, so a download cut short is
+ * continued from the byte it reached instead of starting the pull over.
+ */
 const fetchBlobInto = async (
   tree: WorldTreeHelper,
   access: WorldSyncAccess,
   entry: WorldFileOperation,
 ): Promise<void> => {
-  const response = await openWorldDownload(access, `blob/${entry.sha256}`, "World blob fetch");
   let size = 0;
-  for await (const chunk of downloadedBytes(response, "World blob fetch")) {
-    size += chunk.byteLength;
-    if (size > entry.size) {
-      throw new Error(`World blob size mismatch for ${entry.path}.`);
+  const retry = cutRetry();
+  while (size < entry.size) {
+    const from = size;
+    const response = await openWorldDownload(
+      access,
+      `blob/${entry.sha256}`,
+      "World blob fetch",
+      from > 0 ? `bytes=${from}-` : undefined,
+    );
+    // A server that ignores the range sends the file from its start.
+    let skip = response.status === 206 ? 0 : from;
+    try {
+      for await (const received of downloadedBytes(response, "World blob fetch")) {
+        const chunk = received.subarray(Math.min(skip, received.byteLength));
+        skip -= received.byteLength - chunk.byteLength;
+        if (size + chunk.byteLength > entry.size) throw new Error(`World blob size mismatch for ${entry.path}.`);
+        await sendDataToWorldTree(tree, chunk);
+        size += chunk.byteLength;
+      }
+      if (size < entry.size) throw new WorldCutError(`World blob fetch ended early for ${entry.path}.`);
+    } catch (error) {
+      await retry(error);
     }
-    await sendDataToWorldTree(tree, chunk);
-  }
-  if (size !== entry.size) {
-    throw new Error(`World blob size mismatch for ${entry.path}.`);
   }
 };
 
@@ -1077,6 +1137,13 @@ const tarEntrySize = (header: Buffer): number => {
   return value;
 };
 
+/** A header carries the sum of its bytes, counted with the sum's own field as spaces. */
+const tarHeaderIntact = (header: Buffer): boolean => {
+  let sum = 0;
+  for (let index = 0; index < 512; index += 1) sum += index >= 148 && index < 156 ? 0x20 : header[index]!;
+  return Number.parseInt(header.subarray(148, 156).toString("latin1").replace(/\0.*$/su, "").trim(), 8) === sum;
+};
+
 /**
  * Follows the archive's framing to see its end (a zero block where a header is due). tar accepts a stream cut off
  * between two files as whole, so the archive's own end is the proof that every file arrived.
@@ -1120,6 +1187,8 @@ class TarEndWatch {
         this.ended = true;
         return;
       }
+      // Damaged, not cut: asking again would bring the same.
+      if (!tarHeaderIntact(this.header)) throw new Error("World export has an invalid tar header.");
       const size = tarEntrySize(this.header);
       this.skip = Math.ceil(size / 512) * 512;
       // A documented PAX comment needs at least 88 bytes. Only capture
@@ -1128,6 +1197,17 @@ class TarEndWatch {
     }
   }
 }
+
+/** Sends an export into the tree and returns only once all of it arrived. */
+const sendWorldExport = async (tree: WorldTreeHelper, response: Response): Promise<TarEndWatch> => {
+  const end = new TarEndWatch();
+  for await (const chunk of downloadedBytes(response, "World export")) {
+    end.feed(chunk);
+    await sendDataToWorldTree(tree, chunk);
+  }
+  if (!end.ended) throw new WorldCutError("The world export ended before the whole workspace arrived.");
+  return end;
+};
 
 const restoreWorldExport = async (
   root: string,
@@ -1145,16 +1225,12 @@ const restoreWorldExport = async (
   await Promise.all(
     [state.index, state.pendingPush, state.deferredIndex].map((file) => rm(file, { force: true })),
   );
-  const end = new TarEndWatch();
-  await withWorldTree(root, async (tree) => {
+  const end = await withWorldTree(root, async (tree) => {
     await sendToWorldTree(tree, "Q", Buffer.from(JSON.stringify({ op: "extract" })));
-    for await (const chunk of downloadedBytes(response, "World export")) {
-      end.feed(chunk);
-      await sendDataToWorldTree(tree, chunk);
-    }
-    if (!end.ended) throw new Error("The world export ended before the whole workspace arrived.");
+    const sent = await sendWorldExport(tree, response);
     await sendToWorldTree(tree, "Z");
     await worldTreeResult(tree);
+    return sent;
   });
   const base = (await listWorldProjection(root, await restoredNodeModules(root))).index;
   const unavailable = [...end.hashes].filter(([key, hash]) => base[key] && base[key]?.sha256 !== hash).map(([key]) => key);
@@ -1183,9 +1259,8 @@ const resyncWorldExport = async (
   const view = worldCapabilityView(access.capability);
   const merged = (await withWorldTree(root, async (tree) => {
     await sendToWorldTree(tree, "Q", Buffer.from(JSON.stringify({ op: "merge", base })));
-    for await (const chunk of downloadedBytes(response, "World export")) {
-      await sendDataToWorldTree(tree, chunk);
-    }
+    // Nothing in the workspace changes before the whole export is in: a cut one leaves only staged copies.
+    await sendWorldExport(tree, response);
     await sendToWorldTree(tree, "Z");
     return await worldTreeResult(tree);
   })) as { index?: unknown; kept?: unknown; unavailable?: unknown } | null;
@@ -1317,15 +1392,17 @@ type WorldPullArgs = {
   onStall?: (where: WorldStalledError["where"]) => void;
 };
 
-/** A pull that stops moving is started over: until its marker is written, a new one does the same work again. */
+/**
+ * A pull that stops moving, or whose download is cut short, is started over: until its marker is written, a new one does
+ * the same work again.
+ */
 export const pullWorldProjection = async (args: WorldPullArgs): Promise<WorldMarker> => {
-  for (let attempt = 1; ; attempt += 1) {
+  const retry = cutRetry(args.onStall);
+  for (;;) {
     try {
       return await pullOnce(args);
     } catch (error) {
-      if (!(error instanceof WorldStalledError)) throw error;
-      args.onStall?.(error.where);
-      if (attempt >= WORLD_PULL_ATTEMPTS) throw error;
+      await retry(error);
     }
   }
 };
