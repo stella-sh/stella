@@ -35,10 +35,14 @@ export const HOSTING_CAP_MESSAGE =
 export const DISPATCH_RECONCILE_MAX_MS = 3_600_000;
 export const DISPATCH_STOP_HOLD_MS = 7 * 24 * 60 * 60_000;
 export const DISPATCH_CLOUD_RETRY_DELAY_MS = 1_000;
-export const DISPATCH_CLOUD_MAX_ATTEMPTS = 2;
+/** How often a stop the conversation didn't take is sent again, until the stopped dispatch's lease runs out. */
+export const DISPATCH_STOP_AGAIN_MS = 2_000;
+/** Waits before each next try of a start that got no answer: a big conversation can need most of a minute to come back. */
+export const DISPATCH_UNANSWERED_RETRY_DELAYS_MS = [1_000, 5_000, 15_000, 30_000, 40_000] as const;
 /**
- * A computer waits 15 s for its message to be taken (HTTP_TIMEOUT_MS in the runtime's placement bridge), then answers it
- * itself. A start that failed later than this, with room for the way back, must not be sent again.
+ * A computer waits 15 s for its message to be taken (HTTP_TIMEOUT_MS in the runtime's placement bridge). Older ones then
+ * answer it themselves without asking, so a start that failed later than this, with room for the way back, is given back
+ * instead of being sent again, unless the computer has asked who has it.
  */
 export const DISPATCH_DESKTOP_WAITS_MS = 10_000;
 export const DEFAULT_TURN_TIMEOUT_MS = 900_000;

@@ -26,6 +26,7 @@ import {
   DISPATCH_ACCEPTED_LEASE_MS,
   type DispatchPayload,
   type ExecutionCapability,
+  UNSTARTED_CANCEL_PREFIX,
 } from "@stella/contracts/turn-plane/placement";
 import { sha256Hex } from "@stella/contracts/turn-plane/pairing-proof";
 import {
@@ -54,8 +55,9 @@ import type {
 } from "./types.js";
 import {
   DISPATCH_CLOUD_RETRY_DELAY_MS,
-  DISPATCH_CLOUD_MAX_ATTEMPTS,
   DISPATCH_DESKTOP_WAITS_MS,
+  DISPATCH_STOP_AGAIN_MS,
+  DISPATCH_UNANSWERED_RETRY_DELAYS_MS,
 } from "./constants.js";
 import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/backend/billing";
 import {
@@ -90,6 +92,10 @@ const promptAndContext = (
         };
 
 export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
+  private readonly cloudStartsUnderWay = new Set<string>();
+  /** Dispatches whose computer asked who has the message and was told the cloud does. */
+  private readonly leftToCloud = new Set<string>();
+
   protected cloudPayload(row: DispatchRow): DispatchPayload | null {
     if (!row.payload_json) return null;
     try {
@@ -214,11 +220,13 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
     );
     if (!attempt.applied) return attempt.row;
     const attempting = attempt.row;
+    this.cloudStartsUnderWay.add(row.dispatch_id);
     try {
       return row.kind === "chat"
         ? await this.startCloudChat(attempting, payload, now)
         : await this.startCloudAgent(attempting, payload, now);
     } catch (error) {
+      this.cloudStartsUnderWay.delete(row.dispatch_id);
       log("error", "dispatch_cloud_start_unresolved", {
         dispatchId: row.dispatch_id,
         kind: row.kind,
@@ -226,7 +234,19 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
         message: error instanceof Error ? error.message : String(error),
       });
       return await this.retryUnansweredStart(attempting, now);
+    } finally {
+      this.cloudStartsUnderWay.delete(row.dispatch_id);
+      if (this.dispatchRow(row.dispatch_id)?.state !== "cloud_committed") this.leftToCloud.delete(row.dispatch_id);
     }
+  }
+
+  /** The computer asks who has its message. From here on the cloud does, so its start is tried again like any other. */
+  protected async leaveToCloud(row: DispatchRow): Promise<DispatchRow> {
+    if (row.ingress !== "desktop" || row.state !== "cloud_committed") return row;
+    this.leftToCloud.add(row.dispatch_id);
+    return row.cloud_retry_at !== null || this.cloudStartsUnderWay.has(row.dispatch_id)
+      ? row
+      : await this.retryUnansweredStart(row, row.created_at);
   }
 
   /**
@@ -238,18 +258,21 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
     const current = this.dispatchRow(row.dispatch_id) ?? row;
     if (current.cancel_request_id) return await this.stopUnansweredStart(current, now);
     if (current.state !== "cloud_committed") return current;
-    // Attempted as it was submitted, so the computer that sent it was still waiting for this answer.
-    const answeredByItsComputer =
+    // Attempted as it was submitted, so the computer that sent it is still waiting for this answer, or just stopped.
+    if (
       current.ingress === "desktop" &&
+      !this.leftToCloud.has(current.dispatch_id) &&
       attemptedAt === current.created_at &&
-      now - attemptedAt >= DISPATCH_DESKTOP_WAITS_MS;
+      now - attemptedAt >= DISPATCH_DESKTOP_WAITS_MS
+    ) {
+      return await this.giveBackToComputer(current, now);
+    }
+    const delay = DISPATCH_UNANSWERED_RETRY_DELAYS_MS[Math.max(0, current.cloud_attempts - 1)];
     const waiting = await this.transitionDispatch(
       current,
       "cloud_committed",
       {
-        ...(current.cloud_attempts < DISPATCH_CLOUD_MAX_ATTEMPTS && !answeredByItsComputer
-          ? { cloud_retry_at: now + DISPATCH_CLOUD_RETRY_DELAY_MS }
-          : {}),
+        ...(delay === undefined ? {} : { cloud_retry_at: now + delay }),
         lease_expires_at: now + DISPATCH_ACCEPTED_LEASE_MS,
         // Named, a stop and the agent's own end both find it.
         ...(current.kind === "agent"
@@ -263,8 +286,26 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
     return waiting.row;
   }
 
-  /** The user stopped it while the start was on its way, and that start may have arrived after the stop. */
-  private async stopUnansweredStart(row: DispatchRow, now: number): Promise<DispatchRow> {
+  /** Its computer answers it, whether it still hears so or has given up waiting: a start that did arrive is stopped. */
+  private async giveBackToComputer(row: DispatchRow, now: number): Promise<DispatchRow> {
+    const given = await this.transitionDispatch(
+      row,
+      "cancel_pending",
+      {
+        cancel_request_id: `${UNSTARTED_CANCEL_PREFIX}${row.dispatch_id}`.slice(0, 128),
+        cancel_reason: "The cloud couldn't start this in time, so the computer it came from answers it.",
+        ...(row.kind === "agent"
+          ? { cloud_turn_id: row.dispatch_id, cloud_thread_id: dispatchThreadId(row.dispatch_id) }
+          : {}),
+      },
+      now,
+      { notifyExecutor: false },
+    );
+    return given.applied ? await this.stopUnansweredStart(given.row, now) : given.row;
+  }
+
+  /** It was stopped while the start was on its way, and that start may have arrived after the stop. */
+  protected async stopUnansweredStart(row: DispatchRow, now: number): Promise<DispatchRow> {
     if (isTerminalDispatchState(row.state)) {
       if (row.kind === "agent") {
         await this.stopUnwantedCloudAgent(row, dispatchThreadId(row.dispatch_id), row.dispatch_id);
@@ -272,8 +313,26 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
       return row;
     }
     if (row.state !== "cancel_pending") return row;
+    // A chat gets its turn id before its start is sent.
+    if (row.kind === "chat" && !row.cloud_turn_id) return await this.settleStoppedStart(row, now);
     const stopped = await this.cancelCloudDispatch(row, row.cancel_request_id!, row.cancel_reason ?? "");
-    return stopped ? await this.settleStoppedStart(row, now) : (this.dispatchRow(row.dispatch_id) ?? row);
+    if (stopped) return await this.settleStoppedStart(row, now);
+    return await this.stopAgain(this.dispatchRow(row.dispatch_id) ?? row);
+  }
+
+  /** The conversation didn't take the stop. It may hold the message and answer it once it's back, so keep telling it. */
+  protected async stopAgain(row: DispatchRow): Promise<DispatchRow> {
+    if (row.state !== "cancel_pending") return row;
+    const now = Date.now();
+    const waiting = await this.transitionDispatch(
+      row,
+      "cancel_pending",
+      { cloud_retry_at: now + DISPATCH_STOP_AGAIN_MS },
+      now,
+      { notifyExecutor: false },
+    );
+    if (waiting.applied) await this.scheduleAlarm(now);
+    return waiting.row;
   }
 
   protected async cloudRefusal(
@@ -292,7 +351,8 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
         : `The cloud refused this dispatch (${response.status}).`;
     if (
       response.status === 503 &&
-      row.cloud_attempts < DISPATCH_CLOUD_MAX_ATTEMPTS
+      // Only a 503 leaves an error on a dispatch that is still to start, and starts without an answer have their own limit.
+      row.error_code === null
     ) {
       const retrying = await this.transitionDispatch(
         row,

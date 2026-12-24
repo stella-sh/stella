@@ -1485,7 +1485,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
            (SELECT MIN(lease_expires_at) FROM dispatches
               WHERE state = 'reconciliation_required' AND lease_expires_at IS NOT NULL) AS reconciling,
            (SELECT MIN(cloud_retry_at) FROM dispatches
-              WHERE state = 'cloud_committed' AND cloud_retry_at IS NOT NULL) AS retry,
+              WHERE state IN ('cloud_committed', 'cancel_pending') AND cloud_retry_at IS NOT NULL) AS retry,
            (SELECT MIN(payload_expires_at) FROM dispatches
               WHERE payload_json IS NOT NULL AND payload_expires_at IS NOT NULL) AS payload`,
       )
@@ -2061,7 +2061,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
         `SELECT * FROM dispatches
           WHERE (state = 'offering' AND offer_deadline_at IS NOT NULL
                  AND offer_deadline_at <= ?)
-             OR (state = 'cloud_committed' AND cloud_retry_at IS NOT NULL
+             OR (state IN ('cloud_committed', 'cancel_pending') AND cloud_retry_at IS NOT NULL
                  AND cloud_retry_at <= ?)
              OR (state IN ('computer_claimed', 'computer_accepted',
                            'computer_running', 'cloud_committed',
@@ -2122,6 +2122,10 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
         row.cloud_retry_at <= now
       ) {
         await this.runCloudBranch(row, now);
+        continue;
+      }
+      if (row.state === "cancel_pending" && !leaseLapsed && row.cloud_retry_at !== null && row.cloud_retry_at <= now) {
+        await this.stopUnansweredStart(row, now);
         continue;
       }
       if (row.state === "computer_claimed" && leaseLapsed) {
@@ -2203,7 +2207,9 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
                 payload_expires_at: null,
                 lease_expires_at: null,
                 error_code: "RECONCILIATION_EXPIRED",
-                error_message: "The device running this never reported how it ended.",
+                error_message: row.placement === "cloud"
+                  ? "Stella's cloud never said how this ended."
+                  : "The device running this never reported how it ended.",
               },
           now,
         );
@@ -2230,4 +2236,5 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     row: DispatchRow,
     now: number,
   ): Promise<DispatchRow>;
+  protected abstract stopUnansweredStart(row: DispatchRow, now: number): Promise<DispatchRow>;
 }

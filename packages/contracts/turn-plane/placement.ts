@@ -22,6 +22,14 @@ export type DispatchKeyWithdrawRequest = {
   protocol: typeof PLACEMENT_PROTOCOL;
   conversationId: string;
 };
+/** Cancel ids of a message the cloud won't run: its sender claimed it, or its start got no answer in time. */
+export const WITHDRAWN_CANCEL_PREFIX = "withdraw:" as const;
+export const UNSTARTED_CANCEL_PREFIX = "unstarted:" as const;
+/** Whether the sender answers this message itself. Anything else the account holds is answered where it was sent. */
+export const isLeftToSender = (dispatch: Pick<DispatchSummary, "state" | "cancelRequestId">): boolean =>
+  (dispatch.state === "canceled" || dispatch.state === "cancel_pending") &&
+  (dispatch.cancelRequestId?.startsWith(WITHDRAWN_CANCEL_PREFIX) === true ||
+    dispatch.cancelRequestId?.startsWith(UNSTARTED_CANCEL_PREFIX) === true);
 export const dispatchKeyPath = (idempotencyKey: string): string =>
   `${DISPATCH_SUBMIT_PATH}/keys/${encodeURIComponent(idempotencyKey)}`;
 // Read-only: whether the signed-in account's dispatches ever held this key (withdrawn and retired ones count).

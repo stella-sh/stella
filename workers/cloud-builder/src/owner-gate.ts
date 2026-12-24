@@ -179,6 +179,8 @@ import {
   DISPATCH_RECONNECT_GRACE_MS,
   DEVICE_PRESENCE_RESTART_CLOSE_CODE,
   DISPATCH_PAYLOAD_TTL_MS,
+  isLeftToSender,
+  WITHDRAWN_CANCEL_PREFIX,
   type DispatchError,
   type DispatchSummary,
   type DispatchState,
@@ -3442,6 +3444,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       row = await this.runCloudBranch(row, now);
     }
     await this.scheduleAlarm(now);
+    if (isLeftToSender(dispatchSummary(row))) return fail("internal", "Stella's cloud couldn't start this in time.", true);
     return {
       ok: true,
       response: {
@@ -3720,13 +3723,13 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       return { ok: true, response: { protocol: PLACEMENT_PROTOCOL, dispatch: retiredSummary(found.retired, idempotencyKey, conversationId) } };
     }
     if (found) {
-      return { ok: true, response: { protocol: PLACEMENT_PROTOCOL, dispatch: dispatchSummary(found) } };
+      return { ok: true, response: { protocol: PLACEMENT_PROTOCOL, dispatch: dispatchSummary(await this.leaveToCloud(found)) } };
     }
     const resolved = await this.submitSnapshot(undefined, now);
     if (!resolved.ok) return resolved;
     const raced = stored();
     if (raced) {
-      return { ok: true, response: { protocol: PLACEMENT_PROTOCOL, dispatch: dispatchSummary(raced) } };
+      return { ok: true, response: { protocol: PLACEMENT_PROTOCOL, dispatch: dispatchSummary(await this.leaveToCloud(raced)) } };
     }
     const dispatchId = `dsp:${crypto.randomUUID()}`;
     const inserted = this.ctx.storage.sql
@@ -3744,7 +3747,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         resolved.snapshot.ownerGeneration,
         conversationId,
         WITHDRAWN_KEY_FINGERPRINT,
-        `withdraw:${idempotencyKey}`,
+        `${WITHDRAWN_CANCEL_PREFIX}${idempotencyKey}`,
         "Canceled by the user before Stella answered the send.",
         now,
         now,
@@ -3849,7 +3852,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       }
     } else if (next.placement === "cloud" && next.cloud_turn_id) {
       const stopped = await this.cancelCloudDispatch(next, cancelRequestId, reason);
-      if (stopped && startUnanswered) next = await this.settleStoppedStart(next, now);
+      if (startUnanswered) next = stopped ? await this.settleStoppedStart(next, now) : await this.stopAgain(next);
     }
     await this.scheduleAlarm(now);
     return {
