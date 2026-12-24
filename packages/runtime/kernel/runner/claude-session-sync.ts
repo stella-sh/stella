@@ -63,6 +63,19 @@ const SERVER_REST_MAX_MS = 30_000;
 const MAX_ATTEMPTS_BEFORE_PARK = 40;
 const REPLACE_MODE_MAX_BYTES = 32 * 1024 * 1024;
 const RESUME_RESTORE_TIMEOUT_MS = 20_000;
+/** After a process closed, its session's files are compared with what was sent once they have settled. */
+const CLOSED_CHECK_MS = 15_000;
+/**
+ * Once a day every session is compared with its files, a few a minute, so neither the disk nor the account is flooded. The
+ * first step comes soon after a start: the worker sleeps when it has been idle for half a minute.
+ */
+const CHECK_EVERY_MS = 24 * 60 * 60_000;
+const CHECK_FIRST_MS = 10_000;
+const CHECK_STEP_MS = 60_000;
+const CHECK_STEP_SESSIONS = 40;
+const CHECK_STEP_QUEUED = 4;
+const SETTLED_MS = 10 * 60_000;
+const GONE_FROM_CLOUD = "The cloud no longer has this session.";
 
 export type ClaudeSessionSyncBackend = {
   append(args: ClaudeSessionAppendArgs): Promise<ClaudeSessionFileHead>;
@@ -123,6 +136,8 @@ type SessionRow = {
   journalSeq: number | null;
   leaseEpoch: number | null;
   erasedEpoch: number | null;
+  /** The session id its cloud copy has there since it and the copy went different ways; null while they are one. */
+  forkId: string | null;
   dirty: number;
   tagDirty: number;
   attempts: number;
@@ -169,6 +184,7 @@ const SESSION_COLUMNS = `
   journal_seq AS journalSeq,
   lease_epoch AS leaseEpoch,
   erased_epoch AS erasedEpoch,
+  fork_id AS forkId,
   dirty,
   tag_dirty AS tagDirty,
   attempts,
@@ -256,6 +272,65 @@ class ClaudeSessionSyncRepo {
     ).map((row) => ({ ...row, engine: asEngine(row.engine) }));
   }
 
+  /**
+   * Sessions to compare with their files, in the order they were first synced: those that count as sent, and those given
+   * up on before a copy could be reconciled with the cloud's. Not the ones used just now, whose end is still being written.
+   */
+  listSettled(ownerScope: string, after: number, usedBefore: number, limit: number): Array<SessionRow & { at: number }> {
+    return (
+      this.statement(
+          `SELECT rowid AS at, ${SESSION_COLUMNS} FROM claude_session_sync_sessions
+            WHERE owner_scope = ? AND rowid > ? AND updated_at < ?
+              AND ((state = 'active' AND dirty = 0 AND tag_dirty = 0)
+                OR (state = 'diverged' AND last_error IS NOT 'erased' AND last_error IS NOT ?))
+            ORDER BY rowid
+            LIMIT ?`,
+        )
+        .all(ownerScope, after, usedBefore, GONE_FROM_CLOUD, limit) as Array<SessionRow & { at: number }>
+    ).map((row) => ({ ...row, engine: asEngine(row.engine) }));
+  }
+
+  settledSession(ownerScope: string, threadId: string, sessionId: string): SessionRow | null {
+    const row = this.statement(
+        `SELECT ${SESSION_COLUMNS} FROM claude_session_sync_sessions
+          WHERE owner_scope = ? AND thread_id = ? AND session_id = ? AND state = 'active' AND dirty = 0 AND tag_dirty = 0`,
+      )
+      .get(ownerScope, threadId, sessionId) as SessionRow | undefined;
+    return row ? { ...row, engine: asEngine(row.engine) } : null;
+  }
+
+  /** Queues a session whose copy isn't complete. */
+  requeue(row: SessionRow, now: number): void {
+    this.statement(
+        `UPDATE claude_session_sync_sessions
+            SET state = 'active', dirty = dirty + 1, attempts = 0, next_attempt_at = ?
+          WHERE thread_id = ? AND session_id = ? AND last_error IS NOT 'erased'`,
+      )
+      .run(now, row.threadId, row.sessionId);
+  }
+
+  setFork(row: SessionRow, forkId: string): void {
+    this.statement(
+        `UPDATE claude_session_sync_sessions SET fork_id = ?, tag_dirty = tag_dirty + 1
+          WHERE thread_id = ? AND session_id = ? AND last_error IS NOT 'erased'`,
+      )
+      .run(forkId, row.threadId, row.sessionId);
+  }
+
+  checkState(ownerScope: string): { after: number; dueAt: number } {
+    const row = this.statement("SELECT value FROM meta WHERE key = ?").get(`claude_session_check:${ownerScope}`) as { value: string } | undefined;
+    const [after, dueAt] = (row?.value ?? "").split(":").map(Number);
+    return { after: after || 0, dueAt: dueAt || 0 };
+  }
+
+  setCheckState(ownerScope: string, after: number, dueAt: number, now: number): void {
+    this.statement(
+        `INSERT INTO meta (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      )
+      .run(`claude_session_check:${ownerScope}`, `${after}:${dueAt}`, now);
+  }
+
   olderSessions(threadId: string, sessionId: string, limit: number): string[] {
     return (
       this.statement(
@@ -314,19 +389,6 @@ class ClaudeSessionSyncRepo {
       );
   }
 
-  markLeaseLost(row: SessionRow, error: string, now: number): void {
-    this.statement(
-        `UPDATE claude_session_sync_sessions
-            SET dirty = CASE WHEN dirty = ? THEN 0 ELSE dirty END,
-                tag_dirty = CASE WHEN tag_dirty = ? THEN 0 ELSE tag_dirty END,
-                attempts = 0,
-                last_error = ?,
-                updated_at = ?
-          WHERE thread_id = ? AND session_id = ? AND last_error IS NOT 'erased'`,
-      )
-      .run(row.dirty, row.tagDirty, error.slice(0, 2_000), now, row.threadId, row.sessionId);
-  }
-
   markParked(row: SessionRow, error: string, now: number): void {
     this.statement(
         `UPDATE claude_session_sync_sessions
@@ -380,6 +442,13 @@ class ClaudeSessionSyncRepo {
           WHERE owner_scope = ? AND (dirty > 0 OR tag_dirty > 0)`,
       )
       .run(now, ownerScope);
+  }
+
+  wasSent(threadId: string, sessionId: string): boolean {
+    return !!this.statement(
+        "SELECT 1 FROM claude_session_sync_files WHERE thread_id = ? AND session_id = ? AND acked_length > 0 LIMIT 1",
+      )
+      .get(threadId, sessionId);
   }
 
   getFile(threadId: string, sessionId: string, path: string): FileState | null {
@@ -452,6 +521,7 @@ class ClaudeSessionSyncRepo {
            dirty = excluded.dirty,
            tag_dirty = 0,
            resume_pending = 1,
+           fork_id = NULL,
            reply_hashes_json = excluded.reply_hashes_json,
            attempts = 0,
            last_error = NULL,
@@ -603,6 +673,9 @@ const readRange = async (
 
 const fileIdOf = (stat: { dev: bigint; ino: bigint }): string | null => (stat.ino === 0n ? null : `${stat.dev}:${stat.ino}`);
 
+/** The inode decides: a device number can change with every start of the computer (btrfs, network and external disks). */
+const sameFile = (a: string, b: string): boolean => a.slice(a.indexOf(":")) === b.slice(b.indexOf(":"));
+
 const fileIdAt = async (absolute: string): Promise<string | null> =>
   await fs.stat(absolute, { bigint: true }).then(fileIdOf, () => null);
 
@@ -610,11 +683,13 @@ const appendChunkEnd = async (
   handle: FileHandle,
   start: number,
   size: number,
+  /** Nothing has been written for a while: an end without a line break is the end, not a line half written. */
+  settled: boolean,
 ): Promise<number> => {
   const window = await readRange(handle, start, Math.min(size, start + CLAUDE_SESSION_CHUNK_MAX_BYTES));
   const newline = window.lastIndexOf(0x0a);
   if (newline >= 0) return start + newline + 1;
-  if (start + window.length >= size) return start;
+  if (start + window.length >= size && !settled) return start;
   return start + window.length;
 };
 
@@ -645,7 +720,8 @@ export const createClaudeSessionSync = (options: {
   const tagOf = async (row: SessionRow): Promise<ClaudeSessionSyncTag> => ({
     threadId: row.threadId,
     conversationId: row.conversationId,
-    sessionId: row.sessionId,
+    sessionId: row.forkId ?? row.sessionId,
+    ...(row.forkId ? { supersededBy: row.sessionId } : {}),
     deviceId: options.deviceId,
     cliVersion: await claudeCliVersion(),
     engine: row.engine,
@@ -656,8 +732,13 @@ export const createClaudeSessionSync = (options: {
     ...(row.erasedEpoch !== null ? { erasedEpoch: row.erasedEpoch } : {}),
   });
 
+  /** A session's files are named after its id, here and in the cloud. */
+  const cloudPath = (row: SessionRow, path: string): string =>
+    row.forkId ? `${row.forkId}${path.slice(row.sessionId.length)}` : path;
+
   const uploadChunk = async (args: {
     backend: ClaudeSessionSyncBackend;
+    row: SessionRow;
     tag: ClaudeSessionSyncTag;
     path: string;
     state: FileState;
@@ -668,7 +749,7 @@ export const createClaudeSessionSync = (options: {
     const head = await withTimeout(
       args.backend.append({
         ...args.tag,
-        path: args.path,
+        path: cloudPath(args.row, args.path),
         generation: args.state.generation,
         offset: args.state.ackedLength,
         prevChain: args.state.ackedChain,
@@ -703,7 +784,9 @@ export const createClaudeSessionSync = (options: {
       const size = Number(stat.size);
       if (size === 0) return;
       const fileId = fileIdOf(stat);
-      let state: FileState = repo.getFile(row.threadId, row.sessionId, path) ?? {
+      const settled = Date.now() - Number(stat.mtimeMs) > SETTLED_MS;
+      const cloudId = row.forkId ?? row.sessionId;
+      let state: FileState = repo.getFile(row.threadId, cloudId, path) ?? {
         generation: 1,
         ackedLength: 0,
         ackedChain: CLAUDE_SESSION_CHAIN_GENESIS,
@@ -711,10 +794,10 @@ export const createClaudeSessionSync = (options: {
         pendingEnd: null,
         fileId,
       };
-      const save = () => repo.putFile(row.threadId, row.sessionId, path, state);
+      const save = () => repo.putFile(row.threadId, cloudId, path, state);
       if (claudeSessionFileMode(path) === "append") {
         const sent = state.ackedLength > 0 || state.pendingEnd !== null;
-        const replaced = sent && state.fileId !== null && fileId !== null && state.fileId !== fileId;
+        const replaced = sent && state.fileId !== null && fileId !== null && !sameFile(state.fileId, fileId);
         if (size < state.ackedLength || replaced) {
           state = {
             generation: state.generation + 1,
@@ -735,7 +818,7 @@ export const createClaudeSessionSync = (options: {
             state.pendingEnd > state.ackedLength &&
             state.pendingEnd <= size
               ? state.pendingEnd
-              : await appendChunkEnd(handle, state.ackedLength, size);
+              : await appendChunkEnd(handle, state.ackedLength, size, settled);
           if (end <= state.ackedLength) break;
           if (state.pendingEnd !== end) {
             state = { ...state, pendingEnd: end };
@@ -785,9 +868,6 @@ export const createClaudeSessionSync = (options: {
     row: SessionRow,
     backend: ClaudeSessionSyncBackend,
   ): Promise<void> => {
-    if (!isClaudeSessionId(row.sessionId)) {
-      throw new ClaudeSessionDivergedError("The session id can't be synced.");
-    }
     const workingFolder = await resolveClaudeWorkingFolder(row.cwd);
     const projectDir = claudeSessionProjectDir(row.configDir, workingFolder);
     const files = await listClaudeSessionFiles(projectDir, row.sessionId);
@@ -799,7 +879,9 @@ export const createClaudeSessionSync = (options: {
     }
     if (row.tagDirty > 0 && !outbox.stopped) {
       await withTimeout(backend.tag(tag));
-      const supersedes = repo.olderSessions(row.threadId, row.sessionId, CLAUDE_SESSION_SUPERSEDES_MAX).filter(isClaudeSessionId);
+      const supersedes = row.forkId
+        ? []
+        : repo.olderSessions(row.threadId, row.sessionId, CLAUDE_SESSION_SUPERSEDES_MAX).filter(isClaudeSessionId);
       if (supersedes.length > 0 && backend.supersede) {
         await withTimeout(backend.supersede({ threadId: row.threadId, sessionId: row.sessionId, supersedes })).catch((error: unknown) => {
           if (isAccountFenced(error)) throw error;
@@ -807,6 +889,101 @@ export const createClaudeSessionSync = (options: {
         });
       }
     }
+  };
+
+  /** Whether a file here holds bytes that weren't sent. Sizes only: nothing is read. */
+  const unsent = async (row: SessionRow): Promise<boolean> => {
+    if (!isClaudeSessionId(row.sessionId)) return false;
+    const projectDir = claudeSessionProjectDir(row.configDir, await resolveClaudeWorkingFolder(row.cwd));
+    const files = await listClaudeSessionFiles(projectDir, row.sessionId);
+    if (!files.includes(`${row.sessionId}.jsonl`)) return false;
+    for (const path of files) {
+      const size = await fs.stat(claudeSessionFileAbsolutePath(projectDir, path)).then((stat) => stat.size, () => 0);
+      const append = claudeSessionFileMode(path) === "append";
+      if (size === 0 || (!append && size > REPLACE_MODE_MAX_BYTES)) continue;
+      // Only what is missing there. A file that got shorter has nothing the cloud lacks.
+      if ((repo.getFile(row.threadId, row.forkId ?? row.sessionId, path)?.ackedLength ?? 0) < size) return true;
+    }
+    return false;
+  };
+
+  /**
+   * The cloud's copy isn't what was last sent from here, or a newer run took the thread over. Asks what the cloud holds and
+   * compares it with the files: where its copy is the beginning of what is here, sending goes on from its end. Where the
+   * two went different ways, or the session is another run's now, this version is kept beside it under an id of its own.
+   * Neither is ever overwritten.
+   */
+  const reconcile = async (row: SessionRow, backend: ClaudeSessionSyncBackend, taken: boolean): Promise<"resend" | "sent" | "gone"> => {
+    const cloudId = row.forkId ?? row.sessionId;
+    const manifest = await withTimeout(backend.latest({ threadId: row.threadId, sessionId: cloudId })).catch((error: unknown) => {
+      if (deliveryVerdict(error) === "gone") return null;
+      throw error;
+    });
+    // It held this session before and doesn't now: its chat was erased or deleted, and nothing of it goes back up, under
+    // no other id either. A session taken over before any of it was sent isn't there either; that one is still to be kept.
+    if (!manifest && (!taken || repo.wasSent(row.threadId, cloudId))) return "gone";
+    const projectDir = claudeSessionProjectDir(row.configDir, await resolveClaudeWorkingFolder(row.cwd));
+    const known = new Map((manifest?.files ?? []).map((file) => [file.path, file]));
+    const found: Array<{ path: string; state: FileState }> = [];
+    let differs = false;
+    let missing = false;
+    for (const path of await listClaudeSessionFiles(projectDir, row.sessionId)) {
+      const absolute = claudeSessionFileAbsolutePath(projectDir, path);
+      const size = await fs.stat(absolute).then((stat) => stat.size, () => 0);
+      if (size === 0) continue;
+      const cloud = known.get(cloudPath(row, path));
+      if (!cloud) {
+        missing = true;
+        continue;
+      }
+      const append = claudeSessionFileMode(path) === "append";
+      if (!append && size > REPLACE_MODE_MAX_BYTES) continue;
+      const base = { generation: cloud.generation, pendingEnd: null, fileId: await fileIdAt(absolute) };
+      if (await localCoversCloud(absolute, cloud)) {
+        const contentSha256 = append ? null : sha256Hex(await fs.readFile(absolute));
+        found.push({ path, state: { ...base, ackedLength: cloud.length, ackedChain: cloud.chain, contentSha256 } });
+        missing ||= size > cloud.length;
+        continue;
+      }
+      if (append && manifest && size < cloud.length && (await cloudCoversLocal(backend, manifest, absolute, size, cloud))) {
+        // The cloud has all of this and more: nothing to send. Should this file grow after all, the two differ.
+        found.push({ path, state: { ...base, ackedLength: size, ackedChain: cloud.chain, contentSha256: null } });
+        continue;
+      }
+      const sent = repo.getFile(row.threadId, cloudId, path);
+      // A small file that is replaced as a whole: the cloud still has the version sent from here, and takes the next.
+      if (!append && sent?.generation === cloud.generation && sent.ackedChain === cloud.chain) {
+        missing = true;
+        continue;
+      }
+      differs = true;
+    }
+    if (differs || (taken && missing)) {
+      repo.setFork(row, crypto.randomUUID());
+      return "resend";
+    }
+    for (const { path, state } of found) repo.putFile(row.threadId, cloudId, path, state);
+    return missing || !taken ? "resend" : "sent";
+  };
+
+  const deliver = async (row: SessionRow, backend: ClaudeSessionSyncBackend): Promise<"sent" | "resend"> => {
+    if (!isClaudeSessionId(row.sessionId)) throw new ClaudeSessionDivergedError("The session id can't be synced.");
+    // A newer run owns the thread: what is still missing here must not go into the session it may be continuing.
+    let taken = row.forkId === null && row.leaseEpoch !== null &&
+      options.leaseSuperseded?.(row.conversationId, row.leaseEpoch) === true;
+    if (!taken) {
+      try {
+        await syncSession(row, backend);
+        return "sent";
+      } catch (error) {
+        taken = isStaleLease(error);
+        if (!taken && !isDivergence(error)) throw error;
+      }
+    }
+    const outcome = await reconcile(row, backend, taken);
+    logger.info("claude-session-sync.reconciled", { threadId: row.threadId, sessionId: row.sessionId, by: taken ? "lease" : "copy", outcome });
+    if (outcome === "gone") throw new ClaudeSessionDivergedError(GONE_FROM_CLOUD);
+    return outcome;
   };
 
   // A server that can't take one session now can't take the next either. Dozens are often due together, and trying each
@@ -825,39 +1002,17 @@ export const createClaudeSessionSync = (options: {
       const due = firstDue(repo.listPending(scope, 64), MAX_RETRY_MS);
       if (!due || "waitMs" in due) return due?.waitMs ?? null;
       const { row } = due;
-      if (
-        row.leaseEpoch !== null &&
-        options.leaseSuperseded?.(row.conversationId, row.leaseEpoch) === true
-      ) {
-        repo.markLeaseLost(row, "The brain lease moved to a newer epoch.", Date.now());
-        logger.warn("claude-session-sync.lease-lost", {
-          threadId: row.threadId,
-          sessionId: row.sessionId,
-          leaseEpoch: row.leaseEpoch,
-          by: "epoch",
-        });
-        continue;
-      }
       try {
-        await syncSession(row, backend);
+        const outcome = await deliver(row, backend);
         if (outbox.stopped) return null;
         refusals = 0;
-        repo.markSynced(row, Date.now());
+        if (outcome === "sent") repo.markSynced(row, Date.now());
+        else repo.markRetry(row, "Compared with the cloud's copy.", Date.now() + backoff(row.attempts + 1, BASE_RETRY_MS, MAX_RETRY_MS), Date.now());
       } catch (error) {
         if (outbox.stopped) return null;
         if (isAccountFenced(error) || ownerScope() !== scope) return 0;
         const message = errorMessage(error);
-        if (isStaleLease(error)) {
-          repo.markLeaseLost(row, message, Date.now());
-          logger.warn("claude-session-sync.lease-lost", {
-            threadId: row.threadId,
-            sessionId: row.sessionId,
-            leaseEpoch: row.leaseEpoch,
-            by: "cloud",
-          });
-          continue;
-        }
-        if (isDivergence(error)) {
+        if (error instanceof ClaudeSessionDivergedError) {
           repo.markDiverged(row, message, Date.now());
           logger.warn("claude-session-sync.diverged", {
             threadId: row.threadId,
@@ -960,7 +1115,60 @@ export const createClaudeSessionSync = (options: {
       forkDelayedCall(FINAL_RECHECK_MS, () =>
         noteCheckpoint({ ...checkpoint, final: false }, true),
       );
+      checkClosed(checkpoint);
     }
+  };
+
+  // Claude Code can still write to a session after its last checkpoint: lines it adds as it exits, or a cut step put right.
+  const closed = new Map<string, () => void>();
+  const checkClosed = ({ ownerScope: scope, threadId, sessionId }: ClaudeSessionCheckpoint): void => {
+    const key = `${threadId}\u0000${sessionId}`;
+    closed.get(key)?.();
+    closed.set(key, forkDelayedCall(CLOSED_CHECK_MS, () => {
+      closed.delete(key);
+      if (outbox.stopped || ownerScope() !== scope) return;
+      const row = repo.settledSession(scope, threadId, sessionId);
+      if (row) void queueUnsent(row).catch(checkFailed);
+    }));
+  };
+  const checkFailed = (error: unknown): void => logger.warn("claude-session-sync.check-failed", { error: errorMessage(error) });
+
+  const queueUnsent = async (row: SessionRow): Promise<boolean> => {
+    if (!(await unsent(row)) || outbox.stopped) return false;
+    repo.requeue(row, Date.now());
+    logger.info("claude-session-sync.unsent-found", { threadId: row.threadId, sessionId: row.sessionId });
+    outbox.schedule(0);
+    return true;
+  };
+
+  /** The daily check, a step a minute. Its place is kept, so it goes on where it was after a sleep or a restart. */
+  let cancelCheck: (() => void) | null = null;
+  const scheduleCheck = (delayMs: number): void => {
+    cancelCheck?.();
+    cancelCheck = forkDelayedCall(delayMs, () => {
+      void checkStep().catch(checkFailed).finally(() => {
+        if (!outbox.stopped) scheduleCheck(CHECK_STEP_MS);
+      });
+    });
+  };
+  const checkStep = async (): Promise<void> => {
+    const scope = ownerScope();
+    const now = Date.now();
+    // Not while anything waits: what is already due goes first.
+    if (outbox.stopped || !scope || !options.getBackend(scope) || pendingCount() > 0) return;
+    const { after, dueAt } = repo.checkState(scope);
+    if (after === 0 && now < dueAt && dueAt - now <= CHECK_EVERY_MS) return;
+    const rows = repo.listSettled(scope, after, now - SETTLED_MS, CHECK_STEP_SESSIONS);
+    let queued = 0;
+    let at = 0;
+    for (const row of rows) {
+      if (outbox.stopped || ownerScope() !== scope) return;
+      at = row.at;
+      if (await queueUnsent(row)) queued += 1;
+      if (queued >= CHECK_STEP_QUEUED) break;
+    }
+    const done = rows.length < CHECK_STEP_SESSIONS && at === (rows.at(-1)?.at ?? 0);
+    repo.setCheckState(scope, done ? 0 : at, done ? now + CHECK_EVERY_MS : 0, now);
   };
 
   const fetchChunkBytes = async (
@@ -1084,6 +1292,27 @@ export const createClaudeSessionSync = (options: {
     } finally {
       await handle.close().catch(() => undefined);
     }
+  };
+
+  /** Whether a shorter file here is the beginning of the cloud's copy. */
+  const cloudCoversLocal = async (
+    backend: ClaudeSessionSyncBackend,
+    manifest: ClaudeSessionManifest,
+    absolute: string,
+    size: number,
+    file: ClaudeSessionManifest["files"][number],
+  ): Promise<boolean> => {
+    const local = await fs.readFile(absolute);
+    if (local.length !== size) return false;
+    for (const chunk of file.chunks) {
+      if (chunk.offset >= size) return true;
+      const here = local.subarray(chunk.offset, chunk.offset + chunk.length);
+      const same = here.length === chunk.length
+        ? sha256Hex(here) === chunk.sha256
+        : here.equals((await fetchChunkBytes(backend, manifest, file, chunk)).subarray(0, here.length));
+      if (!same) return false;
+    }
+    return true;
   };
 
   const restore: ClaudeSessionSync["restore"] = async (args) => {
@@ -1381,11 +1610,15 @@ export const createClaudeSessionSync = (options: {
       }
       restUntil = 0;
       outbox.resume();
+      scheduleCheck(CHECK_FIRST_MS);
     },
     wake: () => outbox.schedule(0),
     stop: () => {
       writeCheckpoints();
       outbox.stop();
+      cancelCheck?.();
+      for (const cancel of closed.values()) cancel();
+      closed.clear();
     },
     pending: pendingCount,
     flush,
