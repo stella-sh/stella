@@ -137,10 +137,13 @@ export type SavedValuesTrust = Readonly<{
   stopped: SavedValuesStopped | null;
   /** The lists this phone went by before the current one, as it last saw them. */
   earlier: readonly SavedValuesEarlierList[];
+  /** First entries this phone sent to start a list, until the server shows one or refuses it. */
+  founded: readonly string[];
 }>;
 
 const EARLIER_LIST_KEEP_MS = 180 * 24 * 60 * 60_000;
 const MAX_EARLIER_LISTS = 10;
+export const MAX_FOUNDED = 10;
 
 const isPin = (value: unknown): value is SavedValuesRosterPin => {
   const pin = value as Partial<SavedValuesRosterPin> | null;
@@ -159,6 +162,9 @@ export const earlierListsAfter = (trust: SavedValuesTrust, next: SavedValuesRost
   if (last && last.genesis !== next?.genesis) others.push({ ...last, until: serverNow() + EARLIER_LIST_KEEP_MS });
   return others.slice(-MAX_EARLIER_LISTS);
 };
+
+const foundedIn = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((hash) => typeof hash === "string").slice(-MAX_FOUNDED) : [];
 
 const readTrusts = (stored: string | null): Record<string, Partial<SavedValuesTrust>> => {
   if (!stored) return {};
@@ -182,6 +188,7 @@ export const loadTrust = async (ownerId: string): Promise<SavedValuesTrust> => {
     listed: value?.listed === true,
     stopped: value?.stopped === "declined" || value?.stopped === "removed" ? value.stopped : null,
     earlier: earlierListsIn(value?.earlier),
+    founded: foundedIn(value?.founded),
   };
 };
 

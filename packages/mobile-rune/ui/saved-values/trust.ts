@@ -27,6 +27,7 @@ import {
 import { serverNow } from "@stella/contracts/server-clock";
 import { backendClient } from "@/platform/backend/backend-client";
 import {
+  MAX_FOUNDED,
   earlierListsAfter,
   loadDeviceKeys,
   loadTrust,
@@ -172,7 +173,7 @@ const samePin = (
 ) => left?.genesis === right?.genesis && left?.seq === right?.seq && left?.hash === right?.hash;
 
 const updateTrust = async (
-  change: Partial<Pick<SavedValuesTrust, "pin" | "listed" | "stopped">>,
+  change: Partial<Pick<SavedValuesTrust, "pin" | "listed" | "stopped" | "founded">>,
 ): Promise<void> => {
   if (!trust) return;
   const changed = { ...trust, ...change };
@@ -180,7 +181,8 @@ const updateTrust = async (
   if (
     samePin(next.pin, trust.pin) &&
     next.listed === trust.listed &&
-    next.stopped === trust.stopped
+    next.stopped === trust.stopped &&
+    next.founded.join() === trust.founded.join()
   ) {
     return;
   }
@@ -275,6 +277,8 @@ const step = async (): Promise<void> => {
   const keys = await loadDeviceKeys();
   trust ??= await loadTrust(owner);
   if (mine !== session) return;
+  await takeOwnList(state.roster);
+  if (mine !== session || !state) return;
 
   const checked = check(state.roster, trust.pin);
   const behind =
@@ -336,6 +340,19 @@ const isSelfListed = (list: SavedValuesRoster, me: SavedValuesMember) => {
   return !!listed && onRoster(list, { ...me, name: listed.name });
 };
 
+/**
+ * A list this phone started is its list once the server shows it, whether or not the answer to that
+ * arrived. Until then the pin stays: a request that never got there changes nothing.
+ */
+const takeOwnList = async (entries: SavedValuesState["roster"]): Promise<void> => {
+  const first = trust?.founded.length ? entries.find((entry) => entry.seq === 0) : undefined;
+  if (!first) return;
+  const hash = rosterEntryHash(first);
+  if (!trust?.founded.includes(hash)) return;
+  const own = check(entries, { genesis: hash, seq: 0, hash });
+  if (own.ok) await updateTrust({ pin: own.roster.head, listed: true, stopped: null, founded: [] });
+};
+
 const startList = async (
   keys: SavedValuesDeviceKeys,
   how: "rosterAppend" | "rosterReset",
@@ -346,21 +363,14 @@ const startList = async (
     at: serverNow(),
   });
   const hash = rosterEntryHash(entry);
-  const before = trust;
-  await updateTrust({
-    pin: { genesis: hash, seq: 0, hash },
-    listed: true,
-    stopped: null,
-  });
+  await updateTrust({ founded: [...(trust?.founded ?? []), hash].slice(-MAX_FOUNDED) });
   try {
     await backendClient.call(`savedValues.${how}`, { entry });
   } catch (error) {
-    if (isConflict(error) && before && trust?.ownerId === before.ownerId) {
-      trust = before;
-      await saveTrust(before);
-    }
+    if (isConflict(error)) await updateTrust({ founded: trust?.founded.filter((other) => other !== hash) ?? [] });
     throw error;
   }
+  await updateTrust({ founded: [hash] });
   myJoin = null;
   noteEntries([entry]);
   again = true;
@@ -468,7 +478,7 @@ const stayMember = async (
   list: SavedValuesRoster,
   keys: SavedValuesDeviceKeys,
 ): Promise<void> => {
-  await updateTrust({ pin: list.head, listed: true, stopped: null });
+  await updateTrust({ pin: list.head, listed: true, stopped: null, founded: [] });
   myJoin = null;
   const grew = roster?.head.hash !== list.head.hash;
   roster = list;
