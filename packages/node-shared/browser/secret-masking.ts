@@ -20,6 +20,8 @@ type SecretEntry = {
   placeholder: string;
   sites: Set<string>;
   replayable: boolean;
+  /** Set when another task typed it and it's only known here for a while. */
+  until?: number;
 };
 
 type IndexedVariant = { text: string; placeholder: string };
@@ -127,6 +129,7 @@ export class BrowserSecretVault {
     value: string,
     site: string | undefined,
     replayable: boolean,
+    until?: number,
   ): SecretEntry {
     let entry = this.#byValue.get(value);
     if (entry) {
@@ -138,6 +141,7 @@ export class BrowserSecretVault {
         placeholder: this.#placeholderFor(value),
         sites: new Set(),
         replayable,
+        until,
       };
       this.#byValue.set(value, entry);
       this.#byPlaceholder.set(entry.placeholder, entry);
@@ -151,11 +155,25 @@ export class BrowserSecretVault {
       this.#index = null;
     }
     if (site) entry.sites.add(site);
+    // This task's own typing outranks the shared time limit.
+    if (!replayable && (until === undefined || entry.replayable || entry.until !== undefined)) {
+      entry.until = until;
+    }
     if (!replayable && entry.replayable) {
       entry.replayable = false;
       this.#index = null;
     }
     return entry;
+  }
+
+  forgetExpired(): void {
+    const now = Date.now();
+    for (const entry of this.#byValue.values()) {
+      if (entry.until === undefined || entry.until > now) continue;
+      this.#byValue.delete(entry.value);
+      this.#byPlaceholder.delete(entry.placeholder);
+      this.#index = null;
+    }
   }
 
   lookup(placeholder: string): SecretEntry | undefined {
@@ -572,8 +590,9 @@ export const protectActionData = (
 export const rememberFilledSecret = (
   vault: BrowserSecretVault,
   value: string,
+  until?: number,
 ): void => {
-  if (value) vault.remember(value, undefined, false);
+  if (value) vault.remember(value, undefined, false, until);
 };
 
 export class BrowserSecretPlaceholderError extends Error {
