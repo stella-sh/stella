@@ -1,17 +1,21 @@
 import { BLUEMETAL_WEBHOOK_PATH, cancelBlueMetal, pollBlueMetal, submitBlueMetal } from "./bluemetal.js";
 import { cancelFal, falWebhookUrl, pollFal, submitFal } from "./fal.js";
+import { metaDownloadHeaders, pollMetaVideo, submitMetaVideo } from "./meta-video.js";
 import { mediaWebhookUrl, type ProviderOutcome } from "./provider.js";
+import { isMuseVideoModel } from "@stella/contracts/media-models";
 
-export type MediaProviderId = "fal" | "bluemetal";
+export type MediaProviderId = "fal" | "bluemetal" | "meta";
 
 export type WebhookTarget = { baseUrl: string; ownerId: string; jobId: string; token: string };
 
 export type MediaProvider = {
   id: MediaProviderId;
-  keyName: "FAL_KEY" | "BLUEMETAL_API_KEY";
+  keyName: "FAL_KEY" | "BLUEMETAL_API_KEY" | "META_VIDEO_API_KEY";
   firstPollMs: number;
   maxPollMs: number;
   idempotentSubmit: boolean;
+  /** A submit refused as `busy` waits and is sent again, where others hand the refusal to the caller. */
+  waitsWhenBusy?: boolean;
   submit(args: {
     apiKey: string;
     jobId: string;
@@ -22,6 +26,7 @@ export type MediaProvider = {
   }): Promise<{ requestId: string; status: string }>;
   poll(apiKey: string, endpointId: string, requestId: string): Promise<ProviderOutcome>;
   cancel(apiKey: string, endpointId: string, requestId: string): Promise<void>;
+  downloadHeaders?(apiKey: string, url: string): Record<string, string>;
 };
 
 const secret = (env: Cloudflare.Env, name: string): string | null => {
@@ -58,7 +63,21 @@ const BLUEMETAL: MediaProvider = {
   cancel: (apiKey, _endpointId, requestId) => cancelBlueMetal(apiKey, requestId),
 };
 
+// No webhook: a video takes well under a minute, and Meta has no way to stop one.
+const META_VIDEO: MediaProvider = {
+  id: "meta",
+  keyName: "META_VIDEO_API_KEY",
+  firstPollMs: 15_000,
+  maxPollMs: 15_000,
+  idempotentSubmit: false,
+  waitsWhenBusy: true,
+  submit: ({ apiKey, jobId, input }) => submitMetaVideo({ apiKey, jobId, input }),
+  poll: (apiKey, _endpointId, requestId) => pollMetaVideo(apiKey, requestId),
+  cancel: async () => undefined,
+  downloadHeaders: metaDownloadHeaders,
+};
+
 export const mediaProvider = (modelId: string): MediaProvider =>
-  modelId.startsWith("bluemetal/") ? BLUEMETAL : FAL;
+  modelId.startsWith("bluemetal/") ? BLUEMETAL : isMuseVideoModel(modelId) ? META_VIDEO : FAL;
 
 export const providerKey = (env: Cloudflare.Env, provider: MediaProvider): string | null => secret(env, provider.keyName);

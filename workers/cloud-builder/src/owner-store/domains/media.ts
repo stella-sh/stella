@@ -8,11 +8,12 @@ import type {
 } from "@stella/contracts/backend/media";
 import { buildCapabilityDenial, hasCapability, toCapabilityAudience } from "@stella/contracts/capabilities";
 import { TARIFF_VERSION, type CostOutcome } from "@stella/contracts/billing-tariffs";
-import { MEDIA_MODELS, mediaModel, primaryOutputFiles, storedMediaModel, storedMediaModelIds, type MediaModel, type MediaModelKind } from "@stella/contracts/media-models";
+import { isMuseVideoModel, isRetiredVideoModel, MUSE_VIDEO_MODEL, MEDIA_MODELS, mediaModel, primaryOutputFiles, storedMediaModel, storedMediaModelIds, type MediaModel, type MediaModelKind } from "@stella/contracts/media-models";
 import { sha256Hex } from "../../hash.js";
 import { constantTimeEqual, mintWebhookToken } from "../../media/fal.js";
 import { bluemetalOutcome } from "../../media/bluemetal.js";
 import { MediaProviderError } from "../../media/provider.js";
+import { MuseInputError, museVideoRequest } from "../../media/muse-video.js";
 import { mediaProvider, providerKey, type MediaProvider } from "../../media/providers.js";
 import {
   declaredTypeOf,
@@ -144,6 +145,8 @@ export type JobRow = {
 type StoredRequest = {
   input: Record<string, unknown>;
   hash: string;
+  /** Length of the clips passed in, for models that bill them. */
+  inputVideoSeconds?: number;
 };
 
 
@@ -348,6 +351,7 @@ const storeOutputs = async (
   kind: MediaModelKind,
   jobPrefix: string,
   payload: unknown,
+  downloadHeaders: (url: string) => Record<string, string>,
 ): Promise<StoredOutputs> => {
   let index = 0;
   const now = Date.now();
@@ -369,12 +373,12 @@ const storeOutputs = async (
     };
   };
   const download = async (key: string, url: string, declaredType: unknown): Promise<Omit<SavedMediaFile, "primary">> => {
-    const response = await fetch(url, { signal: AbortSignal.timeout(10 * 60_000) });
+    const response = await fetch(url, { headers: downloadHeaders(url), signal: AbortSignal.timeout(10 * 60_000) });
     if (!response.ok || !response.body) {
       const status = response.status;
       throw new OutputStoreError(
         `Media output download failed (${status}).`,
-        status >= 400 && status < 500 && status !== 408 && status !== 429,
+        status >= 400 && status < 500 && status !== 408 && status !== 409 && status !== 429,
       );
     }
     const declared = Number(response.headers.get("content-length"));
@@ -480,8 +484,8 @@ const microCents = (usd: number): number => Math.max(0, Math.round(usd * MICRO_C
 
 const jobCost = (row: JobRow, payload: unknown): number | null => {
   const model = storedMediaModel(row.model);
-  const input = parseJson<StoredRequest>(row.request_json)?.input ?? {};
-  const usd = model ? model.price(input, payload) : null;
+  const request = parseJson<StoredRequest>(row.request_json);
+  const usd = model ? model.price(request?.input ?? {}, payload, request?.inputVideoSeconds) : null;
   return usd === null ? null : microCents(usd);
 };
 
@@ -590,7 +594,9 @@ const completeJob = async (ctx: OwnerContext, row: JobRow, payload: unknown): Pr
   let stored: StoredOutputs;
   try {
     if (!isRecord(payload)) throw new OutputStoreError("The provider's result could not be read.", false);
-    stored = await storeOutputs(ctx, kind, prefix, payload);
+    const provider = mediaProvider(before.model);
+    const apiKey = providerKey(ctx.env, provider);
+    stored = await storeOutputs(ctx, kind, prefix, payload, (url) => (apiKey && provider.downloadHeaders?.(apiKey, url)) || {});
   } catch (error) {
     await recordStoreFailure(ctx, row.job_id, error, cost ?? estimatedCost(before), resultNamesArtifact(kind, payload));
     return undefined;
@@ -691,7 +697,7 @@ const recordStoreFailure = async (
   throw error;
 };
 
-const admit = (ctx: OwnerContext, model: MediaModel, input: Record<string, unknown>, jobId: string): number => {
+const admit = (ctx: OwnerContext, model: MediaModel, input: Record<string, unknown>, inputVideoSeconds: number, jobId: string): number => {
   const access = billingAccess(ctx);
   if (model.plan) {
     const audience = toCapabilityAudience(access.audience) ?? "free";
@@ -702,7 +708,7 @@ const admit = (ctx: OwnerContext, model: MediaModel, input: Record<string, unkno
     }
   }
   enforceOwnerRateLimit(ctx.db, ctx.now, "media.generate", RATE_LIMIT, "Too many media requests. Try again in a few minutes.");
-  const needed = microCents((model.price(input) ?? UNPRICED_RESERVE_USD) * RESERVE_MARGIN);
+  const needed = microCents((model.price(input, undefined, inputVideoSeconds) ?? UNPRICED_RESERVE_USD) * RESERVE_MARGIN);
   const hold = reserveSpend(ctx, {
     id: spendId(jobId),
     microCents: needed,
@@ -723,18 +729,29 @@ const admit = (ctx: OwnerContext, model: MediaModel, input: Record<string, unkno
   return hold.reservedMicroCents;
 };
 
+const museInput = async (request: MediaGenerateRequest) => {
+  try {
+    return await museVideoRequest(request.model, request.input);
+  } catch (error) {
+    throw error instanceof MuseInputError ? new RpcError("BAD_REQUEST", error.message) : error;
+  }
+};
+
 const startJob = async (
   ctx: OwnerContext,
   request: MediaGenerateRequest,
   origin: { conversationId?: string; turnId?: string } = {},
 ): Promise<MediaGenerateAccepted> => {
-  const model = mediaModel(request.model);
+  const model = mediaModel(isRetiredVideoModel(request.model) ? MUSE_VIDEO_MODEL : request.model);
   if (!model) {
     throw new RpcError(
       "BAD_REQUEST",
       `Unknown model ${request.model}. The models are: ${MEDIA_MODELS.map((entry) => entry.id).join(", ")}.`,
     );
   }
+  const { input, inputVideoSeconds } = isMuseVideoModel(model.id)
+    ? await museInput(request)
+    : { input: request.input, inputVideoSeconds: 0 };
   const clientRequestKey = request.clientRequestKey?.trim() || null;
   const hash = request.requestHash?.trim() || (await sha256Hex(stableStringify({ model: request.model, input: request.input })));
   if (clientRequestKey) {
@@ -756,10 +773,11 @@ const startJob = async (
   const baseUrl = ctx.env.CLOUD_BUILDER_PUBLIC_URL;
   if (!apiKey || !baseUrl) throw unavailable();
   const jobId = crypto.randomUUID();
-  const reserved = admit(ctx, model, request.input, jobId);
+  const reserved = admit(ctx, model, input, inputVideoSeconds, jobId);
   const webhookToken = mintWebhookToken();
   const now = Date.now();
-  const summary = (input: unknown): string => JSON.stringify({ input, hash } as StoredRequest);
+  const summary = (stored: unknown): string =>
+    JSON.stringify({ input: stored, hash, ...(inputVideoSeconds > 0 ? { inputVideoSeconds } : {}) } as StoredRequest);
   ctx.db.run(
     `INSERT INTO media_jobs (job_id, client_request_key, model, status, request_json, billed,
        webhook_token, reserved_micro_cents, conversation_id, turn_id, created_at, updated_at)
@@ -767,7 +785,7 @@ const startJob = async (
     jobId,
     clientRequestKey,
     model.id,
-    summary(withoutInlineSources(request.input)),
+    summary(withoutInlineSources(input)),
     webhookToken,
     reserved,
     origin.conversationId ?? null,
@@ -784,7 +802,7 @@ const startJob = async (
     const prefix = `${await mediaOwnerPrefix(ctx.ownerId)}${jobId}/`;
     let staged: Record<string, unknown>;
     try {
-      staged = await stageSources(ctx, prefix, request.input);
+      staged = await stageSources(ctx, prefix, input);
     } catch (error) {
       failJob(ctx, jobId, errorOf(error, "Media sources could not be stored."));
       settleJob(ctx, jobId, { chargeMicroCents: 0, outcome: "failed", reachedProvider: false });
@@ -817,11 +835,19 @@ const startJob = async (
         await provider.cancel(apiKey, model.id, submitted.requestId).catch(() => undefined);
       }
     } catch (error) {
+      if (provider.waitsWhenBusy && isBusy(error)) {
+        waitTurn(ctx, jobId);
+        return accepted(getRow(ctx.db, jobId)!, false);
+      }
       if (error instanceof MediaProviderError && error.definitive) {
         failJob(ctx, jobId, errorOf(error, "Media generation failed upstream."));
         settleJob(ctx, jobId, { chargeMicroCents: 0, outcome: "failed", reachedProvider: false });
         if (error.code === "busy") {
           throw new RpcError("RATE_LIMITED", error.message, { retryAfterMs: 10_000, reason: "provider_busy" });
+        }
+        if (isMuseVideoModel(model.id)) {
+          if (error.code === "unavailable") throw unavailable(error.message);
+          throw new RpcError("BAD_REQUEST", error.message);
         }
         throw new RpcError("BAD_REQUEST", `${model.id} refused the request: ${error.message} (see ${model.docsUrl})`);
       }
@@ -836,6 +862,14 @@ const startJob = async (
   } finally {
     inFlight.delete(jobId);
   }
+};
+
+const isBusy = (error: unknown): boolean => error instanceof MediaProviderError && error.definitive && error.code === "busy";
+
+/** Queued with no provider id: the provider had no room, so the poll sends it again until there is. */
+const waitTurn = (ctx: OwnerContext, jobId: string): void => {
+  ctx.db.run("UPDATE media_jobs SET status = 'queued', updated_at = ? WHERE job_id = ? AND status = 'submitting'", Date.now(), jobId);
+  log("media_submit_waiting", { jobId });
 };
 
 const findRow = (ctx: OwnerContext, args: { jobId?: string; clientRequestKey?: string }): JobRow | null =>
@@ -905,6 +939,7 @@ const recoverSubmit = async (ctx: OwnerContext, provider: MediaProvider, row: Jo
     );
     log("media_submit_recovered", { jobId: row.job_id, model: row.model });
   } catch (error) {
+    if (provider.waitsWhenBusy && isBusy(error)) return;
     if (error instanceof MediaProviderError && error.definitive) {
       if (failJob(ctx, row.job_id, errorOf(error, "Media generation failed upstream."))) {
         settleJob(ctx, row.job_id, { chargeMicroCents: 0, outcome: "failed", reachedProvider: false });
@@ -935,7 +970,9 @@ const runPoll = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
   if (!row.provider_request_id) {
     if (inFlight.has(row.job_id)) {
       later();
-    } else if ((row.status === "running" || row.status === "submitting") && provider.idempotentSubmit) {
+    } else if (
+      row.status === "queued" ? provider.waitsWhenBusy : (row.status === "running" || row.status === "submitting") && provider.idempotentSubmit
+    ) {
       await recoverSubmit(ctx, provider, row);
       later();
     } else if (row.status === "submitting") {
@@ -988,7 +1025,13 @@ const runExpire = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
     await deleteJobObjects(ctx, jobId).catch(() => undefined);
     return;
   }
-  failJob(ctx, jobId, { code: "timeout", message: "Media generation took too long." });
+  failJob(
+    ctx,
+    jobId,
+    !row.provider_request_id && row.status === "queued"
+      ? { code: "busy", message: "Too many videos were being made, so this one never got its turn. Nothing was charged. Try again in a few minutes." }
+      : { code: "timeout", message: "Media generation took too long." },
+  );
   settleLater(ctx, jobId);
   await cancelOnProvider(ctx, row);
 };

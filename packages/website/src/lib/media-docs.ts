@@ -21,26 +21,46 @@ ${MEDIA_MODELS.map((model) => `- \`${model.id}\` (${model.kind}): ${model.does}\
 
 The current list is also served at \`GET <stella-api>/api/media/v1/models\`.
 
-## Video references and extension
+## Video
 
-Choose a video model from the catalog above: text-to-video for a prompt,
-image-to-video to animate an image (optionally to an end frame),
-reference-to-video for guidance from reference images, videos and audio
-(reference_image_urls, reference_video_urls, reference_audio_urls, or an
-ordered reference_conditions list), and extend-video to continue an existing
-video. There is no general prompt-driven video editing model in the catalog.
-Read each model's linked schema for limits. These are models, not separate
-Stella operations named image_to_video, video_extend or video_to_video.
+Muse Video 2 (\`meta/muse-video-2\`) makes every video: 720p with sound, 4 to
+30 seconds, in 16:9, 9:16, 1:1, 4:3, 3:4 or 21:9.
 
-\`media_generate\` calls any listed model with its native input, on a computer
-and in Stella's cloud alike.
+\`\`\`
+{
+  "prompt": "The cat from @Image1 turns to the camera and meows.",
+  "duration": 8,                 // whole seconds, default 5
+  "ratio": "9:16",               // default: the shape of the clip or first frame, else 16:9
+  "image_url": "https://...",    // optional: the exact first frame
+  "end_image_url": "https://...",// optional: the exact last frame
+  "reference_images": [{ "image_url": "https://..." }],  // optional
+  "reference_videos": [{ "video_url": "https://..." }],  // optional: a clip to edit or follow
+  "reference_audios": [{ "audio_url": "https://..." }],  // optional: a voice or music
+  "previous_video": { "video_url": "https://..." }       // optional: a clip to continue
+}
+\`\`\`
 
-Video requires the video_generation plan capability and available usage budget.
-Every clip has generated sound at no extra cost. Video is priced per second of
-the requested duration and by resolution (480P, 768P or 1080P; 768P is the
-default), so set an explicit duration. Reference inputs above the model's
-included allowance add to the price.
+Up to 20 pictures (first and last frame included), 5 clips and 5 sounds. Name
+each reference in the prompt and say what it is for: \`@Image1\`, \`@Video1\`,
+\`@Audio1\`, counted in the order given. To edit a clip, pass it in
+reference_videos and say what changes. previous_video continues a clip from its
+last frame and returns only the new footage.
 
+A clip passed in must be MP4 or MOV at exactly 24 fps, with no rotation flag,
+sized 1280x720, 720x1280, 960x720, 720x960, 720x720 or 1680x720, at least 4
+seconds long, up to 50 MB, and 30 seconds together. Convert others first, for
+example:
+
+\`\`\`
+ffmpeg -i in.mov -vf "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=24" out.mp4
+\`\`\`
+
+Video needs the video_generation plan capability and usage budget. It costs
+$0.08 per second of video made and per second of clips passed in. Meta's content
+rules apply; a refused video costs nothing and the error says why. When many
+people make videos at once, a job stays \`queued\` until there is room.
+
+The earlier MiniMax H3 Max ids still work and are made with Muse Video 2.
 ## Start a job
 
 \`\`\`
@@ -53,7 +73,7 @@ Idempotency-Key: <optional; a retry with the same key and body reattaches>
 \`\`\`
 
 \`<stella-api>\` is the Stella backend the user is signed in to; reuse their
-session token. \`input\` is exactly what the model's page documents, with its
+session token. \`input\` is exactly what the model's page (for video, the section above) documents, with its
 field names and values; Stella does not rename or fill in anything. A file can
 be an http(s) URL or a \`data:<mime>;base64,...\` URI anywhere in \`input\` (the
 whole body is limited to 24 MB); data URIs are stored and passed on as URLs.

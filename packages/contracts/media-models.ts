@@ -9,7 +9,8 @@ export type MediaModel = {
   does: string;
   docsUrl: string;
   plan: Capability | null;
-  price: (input: Record<string, unknown>, output?: unknown) => number | null;
+  /** `inputVideoSeconds`: the length of the clips passed in, for models that bill them. */
+  price: (input: Record<string, unknown>, output?: unknown, inputVideoSeconds?: number) => number | null;
 };
 
 const falDocs = (id: string) => `https://fal.ai/models/${id}/api`;
@@ -68,53 +69,20 @@ const gptImagePrice = (input: Record<string, unknown>): number => {
   return images * perImage + prompt + references;
 };
 
-// fal's H3 Max list rates per second of output. Text and image-to-video run
-const H3_MAX_PER_SECOND: Record<string, number> = { "480p": 0.05, "768p": 0.08, "1080p": 0.16, "2k": 0.32 };
-const H3_MAX_PROMO_ENDS_AT = Date.UTC(2026, 9, 31);
-const H3_MAX_PROMO_FACTOR = 0.65;
-const H3_MAX_DEFAULT_SECONDS = 5;
-const H3_MAX_MAX_SECONDS = 15;
-// Reference inputs above a 4,096-token allowance per request cost $0.02 per
-const H3_MAX_FREE_REFERENCE_TOKENS = 4_096;
-const H3_MAX_USD_PER_REFERENCE_TOKEN = 0.02 / 1_000;
-const H3_MAX_IMAGE_TOKENS = 2_560;
-const H3_MAX_AUDIO_TOKENS_PER_SECOND = 80;
+export const MUSE_VIDEO_MODEL = "meta/muse-video-2";
+export const isMuseVideoModel = (id: string): boolean => id === MUSE_VIDEO_MODEL;
+// Meta's price for Muse Video 2, per second of the video made and of every clip passed in.
+export const MUSE_VIDEO_USD_PER_SECOND = 0.08;
 
-const h3MaxResolution = (input: Record<string, unknown>, highest: string): string => {
-  const resolution = String(input.resolution ?? "768p").toLowerCase();
-  return H3_MAX_PER_SECOND[resolution] === undefined ? highest : resolution;
+const museVideoPrice = (input: Record<string, unknown>, output?: unknown, inputVideoSeconds = 0): number => {
+  const billed = isRecord(output) ? num(output.cost_usd) : null;
+  return billed ?? ((num(input.duration) ?? 5) + inputVideoSeconds) * MUSE_VIDEO_USD_PER_SECOND;
 };
 
-const h3MaxSeconds = (input: Record<string, unknown>): number =>
-  Math.min(H3_MAX_MAX_SECONDS, Math.max(0, num(input.duration) ?? H3_MAX_DEFAULT_SECONDS));
-
-const h3MaxReferenceUsd = (input: Record<string, unknown>, resolution: string, seconds: number): number => {
-  const conditions = list(input.reference_conditions).filter(isRecord);
-  const count = (field: string, type: string) =>
-    list(input[field]).length + conditions.filter((condition) => condition.type === type).length;
-  const filled = (clips: number) => Math.min(H3_MAX_MAX_SECONDS, clips * seconds);
-  const tokens =
-    count("reference_image_urls", "image") * H3_MAX_IMAGE_TOKENS +
-    filled(count("reference_video_urls", "video")) * (resolution === "480p" ? 2_700 : 6_900) +
-    filled(count("reference_audio_urls", "audio")) * H3_MAX_AUDIO_TOKENS_PER_SECOND;
-  return Math.max(0, tokens - H3_MAX_FREE_REFERENCE_TOKENS) * H3_MAX_USD_PER_REFERENCE_TOKEN;
-};
-
+// Retired Dec 2026: only videos already being made when Muse Video 2 took over still settle with this.
 const h3MaxPrice = (input: Record<string, unknown>): number => {
-  const promo = Date.now() < H3_MAX_PROMO_ENDS_AT ? H3_MAX_PROMO_FACTOR : 1;
-  return H3_MAX_PER_SECOND[h3MaxResolution(input, "1080p")]! * promo * h3MaxSeconds(input);
-};
-
-const h3MaxReferencePrice = (input: Record<string, unknown>): number => {
-  const resolution = h3MaxResolution(input, "1080p");
-  const seconds = h3MaxSeconds(input);
-  return H3_MAX_PER_SECOND[resolution]! * seconds + h3MaxReferenceUsd(input, resolution, seconds);
-};
-
-const h3MaxExtendPrice = (input: Record<string, unknown>): number => {
-  const resolution = h3MaxResolution(input, "2k");
-  const seconds = h3MaxSeconds(input);
-  return H3_MAX_PER_SECOND[resolution]! * seconds + h3MaxReferenceUsd(input, resolution, seconds);
+  const rates: Record<string, number> = { "480p": 0.05, "768p": 0.08, "2k": 0.32 };
+  return (rates[String(input.resolution ?? "768p").toLowerCase()] ?? 0.16) * Math.min(15, Math.max(0, num(input.duration) ?? 5));
 };
 
 const tripoPrice = (input: Record<string, unknown>): number => {
@@ -150,40 +118,13 @@ export const MEDIA_MODELS: readonly MediaModel[] = [
     price: gptImagePrice,
   },
   {
-    id: "minimax/h3-max/text-to-video",
-    name: "MiniMax H3 Max",
+    id: MUSE_VIDEO_MODEL,
+    name: "Muse Video 2",
     kind: "video",
-    does: "Generate a video with sound from a text prompt.",
-    docsUrl: falDocs("minimax/h3-max/text-to-video"),
+    does: "Make, edit or extend a video with sound: 720p, 4 to 30 seconds. input: { prompt, duration (whole seconds, default 5), ratio (16:9, 9:16, 1:1, 4:3, 3:4 or 21:9), image_url (exact first frame), end_image_url (exact last frame), reference_images: [{ image_url }], reference_videos: [{ video_url }], reference_audios: [{ audio_url }], previous_video: { video_url } }, all but prompt optional; up to 20 pictures with the frames counted, 5 clips, 5 sounds. To animate a photo, give it as image_url. To edit a clip, put it in reference_videos and say what changes. To extend a clip, give it as previous_video: only the new footage comes back, so join it to the clip yourself. Say in the prompt what each reference is for, as @Image1, @Video1, @Audio1. Clips passed in must be MP4 or MOV at exactly 24 fps, sized 1280x720, 720x1280, 960x720, 720x960, 720x720 or 1680x720, at least 4 seconds each, up to 50 MB, and 30 seconds together: convert them with ffmpeg first. Clips passed in cost as much per second as the video made. The docs page is Meta's prompting guide.",
+    docsUrl: "https://dev.meta.ai/docs/skills/muse-video-2-guide.md",
     plan: "video_generation",
-    price: h3MaxPrice,
-  },
-  {
-    id: "minimax/h3-max/image-to-video",
-    name: "MiniMax H3 Max Image to Video",
-    kind: "video",
-    does: "Animate an image (image_url, optional end_image_url) into a video with sound.",
-    docsUrl: falDocs("minimax/h3-max/image-to-video"),
-    plan: "video_generation",
-    price: h3MaxPrice,
-  },
-  {
-    id: "minimax/h3-max/reference-to-video",
-    name: "MiniMax H3 Max Reference to Video",
-    kind: "video",
-    does: "Generate a video guided by reference images, videos and audio, optionally between start, middle and end frames.",
-    docsUrl: falDocs("minimax/h3-max/reference-to-video"),
-    plan: "video_generation",
-    price: h3MaxReferencePrice,
-  },
-  {
-    id: "minimax/h3-max/extend-video",
-    name: "MiniMax H3 Max Extend Video",
-    kind: "video",
-    does: "Continue a video (video_url) with new footage described by a prompt.",
-    docsUrl: falDocs("minimax/h3-max/extend-video"),
-    plan: "video_generation",
-    price: h3MaxExtendPrice,
+    price: museVideoPrice,
   },
   {
     id: "bluemetal/yue2",
@@ -240,7 +181,28 @@ export const MEDIA_MODELS: readonly MediaModel[] = [
 export const mediaModel = (id: string): MediaModel | null =>
   MEDIA_MODELS.find((model) => model.id === id) ?? null;
 
+const RETIRED_VIDEO_MODELS: Record<string, string> = {
+  "minimax/h3-max/text-to-video": "MiniMax H3 Max",
+  "minimax/h3-max/image-to-video": "MiniMax H3 Max Image to Video",
+  "minimax/h3-max/reference-to-video": "MiniMax H3 Max Reference to Video",
+  "minimax/h3-max/extend-video": "MiniMax H3 Max Extend Video",
+};
+
+/** The video models of apps released before Muse Video 2: the server makes what they ask for with Muse. */
+export const isRetiredVideoModel = (id: string): boolean => Object.hasOwn(RETIRED_VIDEO_MODELS, id);
+
 const RETIRED_MEDIA_MODELS: readonly MediaModel[] = [
+  ...Object.entries(RETIRED_VIDEO_MODELS).map(
+    ([id, name]): MediaModel => ({
+      id,
+      name,
+      kind: "video",
+      does: "Retired: Muse Video 2 makes Stella's videos.",
+      docsUrl: falDocs(id),
+      plan: "video_generation",
+      price: h3MaxPrice,
+    }),
+  ),
   {
     id: "google/lyria-3.5",
     name: "Lyria 3.5",
@@ -284,8 +246,7 @@ export const primaryOutputFiles = (kind: MediaModelKind, output: unknown): Media
 export const STELLA_MEDIA_MODELS = {
   image: "openai/gpt-image-2.5/flare/text-to-image",
   imageEdit: "openai/gpt-image-2.5/flare/edit",
-  video: "minimax/h3-max/text-to-video",
-  imageToVideo: "minimax/h3-max/image-to-video",
+  video: MUSE_VIDEO_MODEL,
   music: "bluemetal/yue2",
   speech: "speechify/simba-3.5",
   dictation: "elevenlabs/scribe-v2",
@@ -328,32 +289,6 @@ export const stellaImageRequest = (args: {
       ...(args.numImages ? { num_images: args.numImages } : {}),
       ...(args.outputFormat ? { output_format: args.outputFormat } : {}),
       ...(imageUrls.length > 0 ? { image_urls: imageUrls } : {}),
-    },
-  };
-};
-
-export const stellaVideoRequest = (args: {
-  prompt: string;
-  durationSeconds: number;
-  resolution?: string | null;
-  aspectRatio?: string | null;
-  imageUrl?: string | null;
-  endImageUrl?: string | null;
-}): { model: string; input: Record<string, unknown> } => {
-  const fromImage = Boolean(args.imageUrl);
-  return {
-    model: fromImage ? STELLA_MEDIA_MODELS.imageToVideo : STELLA_MEDIA_MODELS.video,
-    input: {
-      prompt: args.prompt,
-      duration: args.durationSeconds,
-      resolution: (args.resolution || "768p").toUpperCase(),
-      prompt_expansion_mode: "balanced",
-      ...(fromImage
-        ? {
-            image_url: args.imageUrl,
-            ...(args.endImageUrl ? { end_image_url: args.endImageUrl } : {}),
-          }
-        : { aspect_ratio: args.aspectRatio || "16:9" }),
     },
   };
 };
