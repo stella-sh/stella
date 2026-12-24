@@ -19,7 +19,9 @@ import type {
   DeviceCodeGrant,
 } from "./device-code-fixture-client.js";
 import type { BrowserSessionMeter } from "./browser-meter.js";
+import { MIN_KNOWN_LENGTH } from "@stella/node-shared/browser/secret-masking.js";
 import {
+  SecureFillWatch,
   ThreadBrowserSecrets,
   ThreadSecretCache,
   type SecretPage,
@@ -57,11 +59,12 @@ import {
   decryptSessionTransfer,
   type EncryptedSessionTransfer,
 } from "./session-transfer-crypto.js";
-import type {
-  InteractionRecord,
-  ProfileState,
-  ProfileStore,
-  SnapshotPointer,
+import {
+  THREAD_SECRETS_TTL_MS,
+  type InteractionRecord,
+  type ProfileState,
+  type ProfileStore,
+  type SnapshotPointer,
 } from "./profile-store.js";
 
 type GeneratedBrowserGatewayEnv = Readonly<Env>;
@@ -315,11 +318,16 @@ const UNRECEIPTED_ACTIONS: ReadonlySet<string> = new Set([
 ]);
 
 const MAX_SAVED_SECRET_CHARS = 512 * 1024;
+// sha256 of "browser-account-secure-values"; a thread's key hashes "browser-secrets\0<thread>".
+const SECURE_VALUES_KEY = "624840f5699ae49f636e89dd5086b126833e2e477cce42c81cd29a810c50a26a";
+const MAX_SECURE_VALUES = 100;
 const DEFAULT_KEEP_ALIVE_MS = 600_000;
 const DEFAULT_AGENT_IDLE_TIMEOUT_MS = 90_000;
 const IDLE_CHECKPOINT_RETRY_MS = 15_000;
 const MAX_IDLE_CHECKPOINT_RETRIES = 3;
 const DEFAULT_PROFILE_DIGEST = profileDigest(PROFILE_ID);
+
+type SecureValue = Readonly<{ value: string; at: number }>;
 
 const interactionTerminal = (state: InteractionRecord["state"]): boolean =>
   ["completed", "canceled", "expired", "failed"].includes(state);
@@ -401,6 +409,9 @@ export class BrowserProfileSessionCore {
   private readonly deviceCodeFixture: DeviceCodeFixtureClient | undefined;
   private readonly meter: BrowserSessionMeter | undefined;
   private readonly secrets = new ThreadSecretCache();
+  private readonly secureFills = new SecureFillWatch();
+  private secureValues: readonly SecureValue[] | undefined;
+  private secureValuesAt: number | null | undefined;
   private purgedOwnerDigest: string | undefined;
   private signedInPage?: Readonly<{ url: string; participantKey: string }>;
   private idleCheckpointFailures = 0;
@@ -601,6 +612,61 @@ export class BrowserProfileSessionCore {
       kekV1: this.kekV1,
     });
     this.store.putSecrets(threadDigest, bytes, this.now());
+  }
+
+  /** Values any of the account's agents typed with use_secure_value in the last day; hidden from all of them. */
+  private async knownSecureValues(state: ProfileState): Promise<readonly SecureValue[]> {
+    if (!this.secureValues) {
+      const sealed = this.store.getSecrets(SECURE_VALUES_KEY);
+      this.secureValues = sealed
+        ? ((await decryptStorageState({
+            bytes: sealed,
+            aad: this.secretsAad(state, SECURE_VALUES_KEY),
+            kekV1: this.kekV1,
+          }).catch((error: unknown) => {
+            console.error(
+              JSON.stringify({
+                service: "browser-gateway",
+                event: "secure_values_unreadable",
+                code: safeErrorCode(error),
+              }),
+            );
+            return [];
+          })) as readonly SecureValue[])
+        : [];
+    }
+    const oldest = this.now() - THREAD_SECRETS_TTL_MS;
+    return this.secureValues.filter((entry) => entry.at > oldest);
+  }
+
+  private async rememberSecureValue(state: ProfileState, value: string): Promise<void> {
+    if (value.length < MIN_KNOWN_LENGTH) return;
+    const at = this.now();
+    const known = await this.knownSecureValues(state);
+    const next = [...known.filter((entry) => entry.value !== value), { value, at }].slice(
+      -MAX_SECURE_VALUES,
+    );
+    const { bytes } = await encryptStorageState({
+      storageState: next,
+      aad: this.secretsAad(state, SECURE_VALUES_KEY),
+      kekV1: this.kekV1,
+    });
+    this.store.putSecrets(SECURE_VALUES_KEY, bytes, at);
+    this.secureValues = next;
+    this.secureValuesAt = at;
+  }
+
+  private secureValuesExpireAt(): number | null {
+    if (this.secureValuesAt === undefined) {
+      this.secureValuesAt = this.store.secretsUpdatedAt(SECURE_VALUES_KEY);
+    }
+    return this.secureValuesAt === null ? null : this.secureValuesAt + THREAD_SECRETS_TTL_MS;
+  }
+
+  private forgetSecureValues(): void {
+    this.secureFills.clear();
+    this.secureValues = [];
+    this.secureValuesAt = null;
   }
 
   private async decryptDeviceGrant(
@@ -1135,6 +1201,13 @@ export class BrowserProfileSessionCore {
       envelope.command.params,
       page,
     );
+
+    const typedSecurely = this.secureFills.secureValue(
+      threadDigest,
+      envelope.command.action,
+      params,
+    );
+    if (typedSecurely) await this.rememberSecureValue(state, typedSecurely);
 
     this.activeParticipantKey = callerParticipantKey;
     let response: unknown;
@@ -1691,6 +1764,7 @@ export class BrowserProfileSessionCore {
 
     const outcome = response as { outcome: string; data?: unknown };
     if (outcome.outcome === "completed") {
+      secrets.hide((await this.knownSecureValues(state)).map((entry) => entry.value));
       response = completed(
         await secrets.mask(
           envelope.command.action,
@@ -2057,6 +2131,11 @@ export class BrowserProfileSessionCore {
   }
 
   async expireActive(): Promise<void> {
+    const forgetAt = this.secureValuesExpireAt();
+    if (forgetAt !== null && this.now() >= forgetAt) {
+      this.store.deleteSecrets(SECURE_VALUES_KEY);
+      this.forgetSecureValues();
+    }
     const state = this.store.getState();
     const interaction = state?.activeInteractionId
       ? this.store.getInteraction(state.activeInteractionId)
@@ -2161,6 +2240,8 @@ export class BrowserProfileSessionCore {
     if (this.store.pendingRemoteCloses().length > 0) {
       consider(this.now() + 30_000);
     }
+    const forgetAt = this.secureValuesExpireAt();
+    if (forgetAt !== null) consider(forgetAt);
     return earliest;
   }
 
@@ -2641,6 +2722,7 @@ export class BrowserProfileSessionCore {
     this.store.deleteSecrets();
     this.store.clearSessionParticipants();
     this.secrets.clear();
+    this.forgetSecureValues();
     this.idleCheckpointFailures = 0;
     this.idleCheckpointRetryAt = undefined;
     this.lastKnownSnapshotMac = undefined;
@@ -2698,6 +2780,7 @@ export class BrowserProfileSessionCore {
     await this.deletePrefix(`browser-profiles/${owner}/${profile}/`);
     await this.store.destroy();
     this.secrets.clear();
+    this.forgetSecureValues();
     this.idleCheckpointFailures = 0;
     this.idleCheckpointRetryAt = undefined;
     this.lastKnownSnapshotMac = undefined;
