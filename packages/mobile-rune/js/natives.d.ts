@@ -31,6 +31,8 @@ declare const __native: {
     /** Rune aa2af4ebd: small damage patches see newly added image atlas pages. */
     subtargetAtlasUpdates?: boolean;
     runePageV1?: boolean;
+    /** Android: password fields show the platform's dots; absent on binaries whose fields show plain text (js/secure-input.ts). */
+    secureDots?: boolean;
     args: string[];
     env: Record<string, string>;
   };

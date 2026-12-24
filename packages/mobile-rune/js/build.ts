@@ -219,8 +219,8 @@ const mobilePlugin: BunPlugin = {
       const replacement = file && replacementOf(file);
       return replacement && replacement !== a.importer ? { path: replacement } : undefined;
     });
-    // Rune elements are the engine's own host elements: `rune-jsx` is React's JSX runtime, as the desktop host's tsconfig.build.json makes it.
-    build.onResolve({ filter: /^rune-jsx\/jsx-(dev-)?runtime$/ }, (a) => ({ path: resolveFrom(a.path.replace(/^rune-jsx/, "react"), RUNE) }));
+    // Rune elements are the engine's own host elements: `rune-jsx` is React's JSX runtime, with text fields as the binary needs them (js/secure-input.ts).
+    build.onResolve({ filter: /^rune-jsx\/jsx-(dev-)?runtime$/ }, (a) => ({ path: path.join(JS, a.path.replace(/^rune-jsx\//, "") + ".ts") }));
     // One React for everything (desktop-rune's), and the reconciler next to it.
     // STELLA_JS_PROFILE=1 builds React's profiling reconciler, which times each component (js/trace.ts reports it).
     if (process.env.STELLA_JS_PROFILE === "1") build.onResolve({ filter: /^react-reconciler$/ }, () => ({ path: resolveFrom("react-reconciler/cjs/react-reconciler.profiling.js", RUNE) }));
