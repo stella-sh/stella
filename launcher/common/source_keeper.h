@@ -159,6 +159,8 @@ char *sk_sign_commit(const SkHost *h, const char *commit);
  * -1 when git couldn't run to look (Windows only, after fail; Linux and macOS read that as 0). */
 int sk_commit_signed(const SkHost *h, const char *commit, const char *tree);
 int sk_commit_is_signed(const SkHost *h, const char *commit);
+/* Whether commit's hybrid note was made with this install's ML-DSA-44 seed, whichever P-256 key made its other half. */
+int sk_commit_keeps_seed_signature(const SkHost *h, const char *commit);
 int sk_changed_files(const SkHost *h, char ***lines);
 void sk_lines_free(char **lines, int count);
 void sk_settle_interrupted_move(const SkHost *h);

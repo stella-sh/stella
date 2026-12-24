@@ -202,6 +202,8 @@ extern "C" {
     pub fn sk_tree_ratchet(h: HostP) -> c_int;
     pub fn sk_commit_is_signed(h: HostP, commit: *const c_char) -> c_int;
     pub fn sk_settle_interrupted_move(h: HostP);
+    #[cfg(target_os = "linux")]
+    pub fn sk_commit_keeps_seed_signature(h: HostP, commit: *const c_char) -> c_int;
 }
 
 extern "C" {

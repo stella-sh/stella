@@ -345,6 +345,22 @@ pub fn keystore_load(paths: &crate::paths::Paths, store: &str) -> Result<(p256::
     };
     Ok((key, seed))
 }
+
+/// The key in the keyring beside a key file in use, when it can be read without a question.
+pub fn earlier_keyring_key(root: &Path) -> Option<crate::signing::Signer> {
+    use base64::Engine;
+    if !root.join("signing.key").exists() {
+        return None;
+    }
+    let s = libsecret()?;
+    let (_, default) = keyrings(&s).ok()?;
+    if default.is_null() || unsafe { (s.locked)(default) } != 0 {
+        return None;
+    }
+    let key = crate::signing::key_from_pem(&secret_lookup(&s, "p256").ok()??)?;
+    let seed = secret_lookup(&s, "mldsa44-seed").ok().flatten().and_then(|t| base64::engine::general_purpose::STANDARD.decode(t.trim()).ok()).and_then(|v| v.try_into().ok());
+    crate::signing::Signer::new(key, seed).ok()
+}
 pub fn launcher_executable(candidate: &Path) -> PathBuf {
     candidate.to_path_buf()
 }

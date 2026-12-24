@@ -111,17 +111,23 @@ pub fn load(paths: &Paths) -> Result<Signer, String> {
     } else {
         crate::platform::keystore_load(paths, &store)?
     };
-    let spki = key.verifying_key().to_public_key_der().map_err(|e| e.to_string())?;
-    let signer = Signer { key, seed, spki_base64: B64.encode(spki.as_bytes()) };
-    if let Ok(pem) = signer.key.verifying_key().to_public_key_pem(LineEnding::LF) {
-        if crate::util::read_string(&paths.signing_pub()).as_deref() != Some(pem.as_str()) {
-            let _ = crate::util::durable_write(&paths.signing_pub(), pem.as_bytes());
-        }
-    }
+    let signer = Signer::new(key, seed)?;
+    signer.write_public(paths);
     Ok(signer)
 }
 
 impl Signer {
+    pub fn new(key: SigningKey, seed: Option<[u8; 32]>) -> Result<Signer, String> {
+        let spki = key.verifying_key().to_public_key_der().map_err(|e| e.to_string())?;
+        Ok(Signer { key, seed, spki_base64: B64.encode(spki.as_bytes()) })
+    }
+    fn write_public(&self, paths: &Paths) {
+        if let Ok(pem) = self.key.verifying_key().to_public_key_pem(LineEnding::LF) {
+            if crate::util::read_string(&paths.signing_pub()).as_deref() != Some(pem.as_str()) {
+                let _ = crate::util::durable_write(&paths.signing_pub(), pem.as_bytes());
+            }
+        }
+    }
     pub fn sign_tree(&self, tree: &str) -> String {
         let sig: Signature = self.key.sign(&tree_message(tree));
         B64.encode(sig.to_der().as_bytes())
@@ -399,6 +405,44 @@ impl Keeper {
     }
     pub fn tree_public_key(&self) -> Option<String> {
         take_c(unsafe { sk_tree_public_key(self.h()) })
+    }
+    #[cfg(target_os = "linux")]
+    fn signed(&self, commit: &std::ffi::CStr) -> bool {
+        unsafe { sk_commit_is_signed(self.h(), commit.as_ptr()) == 1 }
+    }
+    /// Launchers up to 375 replaced their P-256 key, or went on with a key file, when the keyring was locked at the
+    /// start, and Stella then refused every change to a version signed before. The ML-DSA-44 seed stayed in the keyring:
+    /// when it proves that the launcher itself signed the commit HEAD names, that same commit is signed again. Beside a
+    /// key file the whole earlier key stayed: when that one signed it, the launcher goes back to it.
+    #[cfg(target_os = "linux")]
+    pub fn after_lost_key(self, paths: &Paths) -> Keeper {
+        let c = &self.ctx;
+        let Some(head) = crate::slots::git_head(&c.git, &c.app) else { return self };
+        let Ok(commit) = CString::new(head.as_str()) else { return self };
+        if self.signed(&commit) {
+            return self;
+        }
+        if unsafe { sk_commit_keeps_seed_signature(self.h(), commit.as_ptr()) == 1 } {
+            match self.sign(Some(&head), true) {
+                Ok(_) => log!("signing: the launcher signed {head} before its key was replaced; signed again with the present key"),
+                Err(e) => log!("signing: the launcher signed {head} before its key was replaced, but it couldn't be signed again: {e}"),
+            }
+            return self;
+        }
+        let earlier = crate::platform::earlier_keyring_key(&paths.root).map(|s| Keeper::new(&c.app, &c.root, &c.git, s));
+        let Some(earlier) = earlier.filter(|k| k.signed(&commit)) else { return self };
+        let Some(mut state) = crate::util::read_json(&paths.state_file()).filter(|s| s.is_object()) else {
+            log!("signing: the key in the keyring signed {head}, but launcher-state.json can't be read; it stays as it is, and so does the key file in use");
+            return self;
+        };
+        state["keyStore"] = "secret".into();
+        if let Err(e) = crate::util::durable_write(&paths.state_file(), serde_json::to_string_pretty(&state).unwrap().as_bytes()) {
+            log!("signing: the key in the keyring signed {head}, but launcher-state.json can't be written ({e}); the key file stays in use");
+            return self;
+        }
+        earlier.ctx.signer.write_public(paths);
+        log!("signing: the key in the keyring signed {head}, the key file didn't; back to the key in the keyring");
+        earlier
     }
     pub fn settle_interrupted_move(&self) {
         unsafe { sk_settle_interrupted_move(self.h()) }

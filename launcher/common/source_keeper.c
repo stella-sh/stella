@@ -742,6 +742,31 @@ int sk_commit_is_signed(const SkHost *h, const char *commit) {
     return ok;
 }
 
+int sk_commit_keeps_seed_signature(const SkHost *h, const char *commit) {
+    unsigned char key[SPQ_TREE_PUBLIC_BYTES], seed[SPQ_SEED_BYTES], *signature = NULL, *message = NULL;
+    char *spec = NULL, *tree = NULL;
+    size_t sig_len = 0, len;
+    SkRun note;
+    int ok = 0;
+    if (!sk_tree_signing_key(h, key, seed)) return 0;
+    spq_wipe(seed, sizeof seed);
+    spec = sk_fmt("%s^{tree}", commit);
+    if (!(tree = SK_GIT(h, "rev-parse", spec)) ||
+        sk_git_raw(h, SK_ARGS("notes", "--ref", SPQ_TREE_NOTES_REF, "show", commit), NULL, &note) != 0)
+        goto out;
+    if (note.code == 0 && (signature = spq_unbase64(note.out, &sig_len)) && sig_len == SPQ_TREE_SIGNATURE_BYTES) {
+        message = spq_tree_signed_bytes(tree, &len);
+        ok = spq_tree_mldsa_verify(key + SPQ_P256_PUBLIC_BYTES, message, len, signature + SPQ_P256_SIGNATURE_BYTES);
+    }
+    sk_run_free(&note);
+out:
+    free(message);
+    free(signature);
+    free(tree);
+    free(spec);
+    return ok;
+}
+
 char *sk_sign_commit(const SkHost *h, const char *commit) {
     char *spec, *resolved = NULL, *tree = NULL, *note = NULL;
     SkRun r;

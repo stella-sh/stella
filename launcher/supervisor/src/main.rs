@@ -845,8 +845,13 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
     if let Some(git) = ctx.git.clone() {
         match signing::load(&ctx.paths) {
             Ok(signer) => {
-                let k = signing::Keeper::new(&ctx.paths.app(), &ctx.paths.root, &git, signer);
+                #[allow(unused_mut)]
+                let mut k = signing::Keeper::new(&ctx.paths.app(), &ctx.paths.root, &git, signer);
                 if s.active_path == "app" && ctx.paths.app().join(".git").exists() {
+                    #[cfg(target_os = "linux")]
+                    {
+                        k = k.after_lost_key(&ctx.paths);
+                    }
                     k.settle_interrupted_move();
                 }
                 ctx.tree_key = k.tree_public_key();
