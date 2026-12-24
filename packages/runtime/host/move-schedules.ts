@@ -5,6 +5,8 @@ import type { CloudSchedules } from "./cloud-schedules.js";
 
 /** The account knows a request again for seven days. After that, only its list says whether it was made. */
 const REQUEST_KNOWN_MS = 6 * 24 * 60 * 60_000;
+/** The account said no, so it has nothing. After any other error it may. */
+const SAID_NO = new Set<string>(["BAD_REQUEST", "FORBIDDEN", "NOT_FOUND", "RATE_LIMITED"]);
 /** Between the account's clock and this computer's idea of it. */
 const CLOCK_SLACK_MS = 2_000;
 
@@ -20,9 +22,12 @@ export const moveSchedules = async (
   refused: Set<string>,
   stillThere: () => boolean,
 ): Promise<void> => {
-  for (const jobId of scheduler.followCopiedChats(copied)) {
+  const jobIds = scheduler.followCopiedChats(copied).filter((id) => !refused.has(id));
+  if (jobIds.length === 0) return;
+  // Before any is made: one made without it would keep this zone for good.
+  await cloud.reportZone();
+  for (const jobId of jobIds) {
     if (!stillThere()) return;
-    if (refused.has(jobId)) continue;
     const started = scheduler.startMove(jobId, (job) => cloud.moveArgs(job, job.move!.to));
     if (!started) continue;
     const { asked, again, updatedAt } = started;
@@ -38,14 +43,14 @@ export const moveSchedules = async (
       if (error instanceof BackendRequestError && error.code === "CONFLICT") {
         // Known, though it reads otherwise by now: the account's time zone has changed since.
         scheduler.endMove(jobId, { made: "before", again, updatedAt });
-      } else if (error instanceof BackendRequestError && error.code === "BAD_REQUEST") {
-        refused.add(jobId);
-        scheduler.endMove(jobId, "refused");
-      } else {
-        scheduler.endMove(jobId, "unknown");
-        console.warn("[schedules] the account didn't answer for a schedule of this computer; it goes on here.", error);
-        return;
+        continue;
       }
+      const saidNo = error instanceof BackendRequestError && SAID_NO.has(error.code);
+      if (saidNo) refused.add(jobId);
+      scheduler.endMove(jobId, saidNo ? "refused" : "unknown");
+      console.warn("[schedules] the account didn't take a schedule of this computer; it goes on here.", error);
+      // One that fails doesn't hold up the others. This throws, and ends it, when the account can't be reached at all.
+      if (!saidNo) await cloud.reportZone();
     }
   }
 };
