@@ -346,6 +346,9 @@ export const startDriveSync = (deps: {
   let pendingOwner: { key: string; since: number } | null = null;
   /** Files kept here because the Drive couldn't say whether they were deleted there; asked again after a restart. */
   const keptOnDoubt = new Set<string>();
+  /** Downloads putting their file into the folder right now; the folder isn't handed to another account meanwhile. */
+  const placements = new Set<Promise<void>>();
+  let handingOver = false;
   let watcher: FSWatcher | null = null;
   const timers = new Set<() => void>();
   const retryAt = new Map<string, { at: number; failures: number }>();
@@ -810,6 +813,12 @@ export const startDriveSync = (deps: {
       const root = await probeDir(folder).catch(() => "other" as const);
       const generation = typeof root === "object" ? await readMarker().catch(() => null) : null;
       if (typeof root === "object" && generation !== null && identityOf(root.ino, generation) === rootId && meta(`folder_id:${key}`) === rootId) return;
+    }
+    if (current !== key) {
+      // Those already putting a file away finish while the folder still counts as theirs; no new one starts.
+      handingOver = true;
+      await Promise.all(placements);
+      handingOver = false;
     }
     rootId = null;
     const idKey = `folder_id:${key}`;
@@ -1354,6 +1363,8 @@ export const startDriveSync = (deps: {
     const temporary = path.join(tmpDir, `${randomUUID()}.part`);
     const hash = createHash("sha256");
     let size = 0;
+    let endPlacement = () => {};
+    const placement = new Promise<void>((resolve) => (endPlacement = resolve));
     try {
       await pipeline(
         Readable.fromWeb(response.body as unknown as WebReadableStream),
@@ -1382,6 +1393,9 @@ export const startDriveSync = (deps: {
         stamp = entry.updatedAt;
         fileVersion = entry.version;
       }
+      placements.add(placement);
+      // One opened on demand can finish after the folder was handed to another account: it isn't put into that one.
+      if (handingOver || !(await sameRoot()) || meta("folder_owner") !== owner) throw new AccountChanged();
       await realParent(rel, true);
       await fs.chmod(temporary, 0o644).catch(() => undefined);
       // What is at the name now is judged only after it is taken aside, so an edit saved meanwhile is never
@@ -1423,6 +1437,8 @@ export const startDriveSync = (deps: {
         { online: false, origin: before?.origin || "there", ...(options.usedAtMs !== undefined ? { usedAtMs: options.usedAtMs } : {}) },
       );
     } finally {
+      placements.delete(placement);
+      endPlacement();
       await fs.rm(temporary, { force: true }).catch(() => undefined);
     }
   };
