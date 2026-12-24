@@ -194,11 +194,6 @@ export const deviceSignerForIdentity = (
   return signer;
 };
 
-export const getOrCreateDeviceSigner = async (
-  statePath: string,
-): Promise<DeviceSigner> =>
-  deviceSignerForIdentity(await getOrCreateDeviceIdentity(statePath));
-
 const generateDeviceKeyPair = (): Pick<
   DeviceIdentity,
   "publicKey" | "privateKey"
@@ -491,6 +486,14 @@ export const resetDeviceIdentityEffect = (
     }
     return complete;
   });
+
+/** Removes this computer's identity: its record, every post-quantum key file and the signers kept in memory. */
+export const forgetDeviceIdentity = async (statePath: string): Promise<void> => {
+  const names = await fs.readdir(statePath).catch(() => []);
+  const files = names.filter((name) => name === DEVICE_FILE || /^device-pq\..+\.json$/u.test(name));
+  await Promise.allSettled(files.map((name) => fs.rm(path.join(statePath, name), { force: true })));
+  deviceSignerCache.clear();
+};
 
 export const clearSupersededDeviceId = async (
   statePath: string,

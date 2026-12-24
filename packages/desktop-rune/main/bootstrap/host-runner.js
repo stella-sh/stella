@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { resolveNativeHelperPath } from "../native-helper-path.js";
-import { clearSupersededDeviceId as clearStoredSupersededDeviceId, getOrCreateDeviceIdentity, getOrCreateDeviceSigner, signDeviceInputWith, } from "@stella/node-shared/home/device";
+import { clearSupersededDeviceId as clearStoredSupersededDeviceId, deviceSignerForIdentity, forgetDeviceIdentity, getOrCreateDeviceIdentity, signDeviceInputWith, } from "@stella/node-shared/home/device";
 import { serveConnectorTokenStoreRequest } from "@stella/node-shared/connectors/token-store-service";
 import { createStellaHostRunner, } from "../stella-host-runner.js";
 import { broadcastLocalChatUpdated, broadcastScheduleUpdated, getAllWindows, pendingRemoteExecutionRequest, } from "./context.js";
@@ -32,18 +32,29 @@ export const loadStellaDeviceIdentity = async (context) => {
         return await existingPromise;
     }
     const loadPromise = getOrCreateDeviceIdentity(stellaDataDirPath).then((identity) => {
-        state.deviceId = identity.deviceId;
+        if (state.deviceIdentityPromise === loadPromise) {
+            state.deviceId = identity.deviceId;
+        }
         return identity;
     });
     state.deviceIdentityPromise = loadPromise;
     try {
         return await loadPromise;
     }
-    finally {
+    catch (error) {
         if (state.deviceIdentityPromise === loadPromise) {
             state.deviceIdentityPromise = null;
         }
+        throw error;
     }
+};
+
+export const forgetStellaDeviceIdentity = async (context, stellaDataDirPath) => {
+    const { state } = context;
+    await state.deviceIdentityPromise?.catch(() => undefined);
+    await forgetDeviceIdentity(stellaDataDirPath);
+    state.deviceIdentityPromise = null;
+    state.deviceId = null;
 };
 
 export const loadStellaDeviceId = async (context) => {
@@ -54,27 +65,7 @@ export const loadStellaDeviceId = async (context) => {
     return identity.deviceId;
 };
 
-export const loadStellaDeviceSigner = async (context) => {
-    const existingPromise = context.state.deviceSignerPromise;
-    if (existingPromise) {
-        return await existingPromise;
-    }
-    const stellaDataDirPath = context.state.stellaDataDirPath;
-    if (!stellaDataDirPath) {
-        throw new Error("Stella data directory is not initialized.");
-    }
-    const loadPromise = getOrCreateDeviceSigner(stellaDataDirPath);
-    context.state.deviceSignerPromise = loadPromise;
-    try {
-        return await loadPromise;
-    }
-    catch (error) {
-        if (context.state.deviceSignerPromise === loadPromise) {
-            context.state.deviceSignerPromise = null;
-        }
-        throw error;
-    }
-};
+export const loadStellaDeviceSigner = async (context) => deviceSignerForIdentity(await loadStellaDeviceIdentity(context));
 
 // macOS attributes TCC (Accessibility) checks to the "responsible process",
 // which is inherited at spawn time. The detached runtime worker outlives the
@@ -395,7 +386,10 @@ export const initializeStellaHostRunner = async (context) => {
     await services.securityPolicyService.loadPolicy();
     const loadDeviceIdentity = async () => await loadStellaDeviceIdentity(context);
     const loadDeviceSigner = async () => await loadStellaDeviceSigner(context);
-    const clearSupersededDeviceId = async () => await clearStoredSupersededDeviceId(stellaDataDirPath);
+    const clearSupersededDeviceId = async () => {
+        await clearStoredSupersededDeviceId(stellaDataDirPath);
+        delete (await loadDeviceIdentity()).supersededDeviceId;
+    };
     clearHostRunnerSubscriptions(context);
     context.state.officePreviewBridgeStop?.();
     context.state.officePreviewBridgeStop = null;
