@@ -1,3 +1,4 @@
+import { OtherAccountError } from "../../shared/work-accounts.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isBlockedPath } from "../command-safety.js";
@@ -48,7 +49,8 @@ export async function linkViewFiles(
   try {
     const { rewriteViewFileReferences } = await import("@stella/views/file-references");
     return await rewriteViewFileReferences(source, data, (value) => localTarget(value, context), validateOnly ? preview : publish, authored);
-  } catch {
+  } catch (error) {
+    if (error instanceof OtherAccountError) return { error: error.message };
     return { error: "View not saved: a local file couldn't be linked. Check that you're signed in on the computer with the file and use a complete, accessible file path or a Stella Drive link." };
   }
 }

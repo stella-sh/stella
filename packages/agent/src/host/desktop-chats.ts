@@ -743,6 +743,12 @@ export function desktopChats(options: DesktopChatsOptions) {
     const first = byPerson && notes.of(conversationId) === undefined && !(await otherAccountsChat(conversationId));
     if (first || (await inAccountNow(conversationId))) notes.note(conversationId, account);
   };
+  /** Another account is signed in than the one this chat's work belongs to. */
+  const othersWork = (conversationId: string): boolean => {
+    const account = options.workAccounts?.of(conversationId);
+    const now = options.workAccounts?.now() ?? null;
+    return account !== undefined && now !== null && now !== account;
+  };
   /** Asks the account signed in now whether it has this chat, and notes the answer. Undefined when it didn't say, or nothing is stored there yet. */
   const askAccount = async (conversationId: string): Promise<boolean | undefined> => {
     const account = options.account?.() ?? null;
@@ -2669,10 +2675,24 @@ export function desktopChats(options: DesktopChatsOptions) {
               stellaHome: options.dataDir,
               backendUrl: options.siteAuth()?.baseUrl,
               signedIn: () => options.siteAuth() !== null,
-              ...(options.accountStanding ? { standing: options.accountStanding } : {}),
+              ...(options.accountStanding
+                ? {
+                    standing: async () => {
+                      const standing = await options.accountStanding!();
+                      return othersWork(conversationId) ? undefined : standing;
+                    },
+                  }
+                : {}),
               ...(options.memoryEnabled ? { memoryEnabled: options.memoryEnabled } : {}),
               destination,
-              ...(options.executionContext ? { executionContext: sharedExecutionContext } : {}),
+              ...(options.executionContext
+                ? {
+                    executionContext: async () => {
+                      const read = await sharedExecutionContext();
+                      return othersWork(conversationId) ? undefined : read;
+                    },
+                  }
+                : {}),
               placement: async () => await placementArrival(conversationId),
               locale: async () =>
                 opened && (await opened.harness.snapshot(LocaleDoc, opened.root.id, context))?.locale,
@@ -4175,6 +4195,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     await ensureModel((await chat.root.agent(context)).model);
     await modelsSettled(chat);
     chat.refreshTools();
+    if (!conversationId.startsWith("local_")) await noteWorkAccount(conversationId, false);
     await markActive(conversationId, true);
     return chat;
   };
@@ -4573,6 +4594,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     },
   ): ReturnType<OpenStellaHarness["runPlacedAgent"]> => {
     placedIn.set(run.agentKey, conversationId);
+    await noteWorkAccount(conversationId, true);
     const placedRunKey = `placed:${run.runKey}`;
     let end = () => {};
     const placed = { runKey: run.runKey, cancel: new AbortController(), ended: new Promise<void>((resolve) => (end = resolve)) };

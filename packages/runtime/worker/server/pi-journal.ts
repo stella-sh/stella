@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { DesktopJournal, JournalReadRecord, RelayedMessage } from "@stella/agent/host/desktop-journal";
 import { BackendClient } from "@stella/contracts/backend/client";
 import { attachmentContentType } from "@stella/contracts/attachment-content-type";
+import { accountOfToken, inWorkOf, signInForWork } from "../../kernel/shared/work-accounts.js";
 import type { OpenSession } from "./sessions.js";
 import { JOURNAL_CHECKPOINT_PATH, parseJournalErased, type JournalCheckpointPublish } from "@stella/contracts/journal-checkpoint";
 import { HISTORY_IMAGE_OP, type HistoryImageResponse } from "@stella/contracts/conversation-image-ref";
@@ -74,16 +75,18 @@ const relayFileBytes = async (
 };
 
 const RELAY_UPLOAD_CONCURRENCY = 4;
-let cachedRelayClient: { baseUrl: string; client: BackendClient; getAuth: () => SiteAuth | null } | null = null;
+let cachedRelayClient: { baseUrl: string; account: string | null; client: BackendClient; getAuth: () => SiteAuth | null } | null = null;
 
 const sharedRelayClient = (auth: () => SiteAuth | null, first: SiteAuth): BackendClient => {
-  if (cachedRelayClient && cachedRelayClient.baseUrl === first.baseUrl) {
+  const account = accountOfToken(first.authToken);
+  if (cachedRelayClient && cachedRelayClient.baseUrl === first.baseUrl && cachedRelayClient.account === account) {
     cachedRelayClient.getAuth = auth;
     return cachedRelayClient.client;
   }
   cachedRelayClient?.client.dispose();
   const entry = {
     baseUrl: first.baseUrl,
+    account,
     getAuth: auth,
     client: null as unknown as BackendClient,
   };
@@ -356,11 +359,12 @@ export const cloudJournalFor = (
     finishOutcome: (localTurnId) => runner().cloudJournal.finishOutcome(conversationId, localTurnId),
     relay: async (message) => {
       const { clientMsgId } = message;
-      const auth = runner().getStellaSiteAuth();
+      const ownAuth = () => inWorkOf(conversationId, () => signInForWork(runner().getStellaSiteAuth()));
+      const auth = ownAuth();
       if (!auth) throw new Error("Sign in to send this message on to where Stella runs.");
       let uploads = relayUploads.get(clientMsgId);
       if (!uploads) {
-        uploads = uploadRelayed(() => runner().getStellaSiteAuth(), message);
+        uploads = uploadRelayed(ownAuth, message);
         relayUploads.set(clientMsgId, uploads);
         uploads.catch(() => relayUploads.delete(clientMsgId));
       }

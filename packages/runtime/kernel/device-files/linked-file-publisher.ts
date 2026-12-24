@@ -14,6 +14,7 @@ import {
 } from "@stella/contracts/device-files";
 import { documentAssetPaths } from "@stella/contracts/document-asset-paths";
 import { DOCUMENT_ASSET_LIMITS, isAssetDocumentPath } from "@stella/contracts/html-relative-assets";
+import { isOtherAccounts, OtherAccountError } from "../shared/work-accounts.js";
 import { extractLocalFileLinkPaths } from "@stella/contracts/local-file-links";
 import {
   EVIDENCE_THUMBNAIL_CONTENT_TYPE,
@@ -560,6 +561,8 @@ export const createLinkedFilePublisher = (deps: {
       else deps.onLog?.("device_files_skipped", { files: paths.length, reason: "no_owner_session" });
     },
     publishViewFiles: async (paths) => {
+      // The job keeps the account it is made with; another account's work gets none.
+      if (paths.length > 0 && isOtherAccounts(deps.getAuthToken())) throw new OtherAccountError();
       const job = currentJob();
       if (!job) throw new Error("Sign in to Stella to link local files in a View.");
       const links: Record<string, string> = {};

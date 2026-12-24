@@ -552,9 +552,7 @@ export const createStellaHostRunner = (
       }
     },
     webSearch,
-    publishLinkedFiles: (text: string) => {
-      context.linkedFilePublisher.publishText(text);
-    },
+    publishLinkedFiles: (text: string, conversationId: string) => context.publishLinkedFiles(text, conversationId),
     restoreClaudeCodeSession: async ({ threadId, cwd, atJournalSeq }) => {
       const [claudeConfig, { resolveAgentWorkingDirectory }] = await Promise.all([
         getClaudeCodeConfig(),

@@ -59,7 +59,7 @@ import {
 import { raceWithTimeoutError } from "./cloud-effect-runtime.js";
 import { BackendRequestError } from "@stella/contracts/backend/client";
 import { readLocalOwnerEndpoint } from "../local-owner-endpoint.js";
-import { openWorkAccounts, OtherAccountError, isOtherAccounts, signInForWork } from "../shared/work-accounts.js";
+import { inWorkOf, openWorkAccounts, OtherAccountError, isOtherAccounts, signInForWork } from "../shared/work-accounts.js";
 
 const AGENT_MESSAGE_TIMEOUT_MS = 15_000;
 const AGENT_SPAWN_TIMEOUT_MS = 30_000;
@@ -151,15 +151,21 @@ export const createRunnerContext = ({
     },
   });
 
+  /** Copies and records what a chat's reply links, only for the account the chat's work belongs to. */
+  const publishLinkedFiles = (text: string, conversationId: string): void =>
+    inWorkOf(conversationId, () => {
+      if (!isOtherAccounts(context.state?.authToken ?? envAuthToken)) linkedFilePublisher.publishText(text);
+    });
+
   const brainLeases = createBrainLeaseView(deviceId);
   const cloudTranscriptLogger = createRuntimeLogger("cloud-transcript");
   const cloudTranscript = createCloudTranscriptWriter({
     deviceId,
     store: runtimeStore,
     brainLeases,
-    onAssistantRecords: (payloadJsons: string[]) => {
+    onAssistantRecords: (payloadJsons: string[], conversationId: string) => {
       for (const payloadJson of payloadJsons) {
-        linkedFilePublisher.publishText(assistantPayloadText(payloadJson));
+        publishLinkedFiles(assistantPayloadText(payloadJson), conversationId);
       }
     },
     getAuthToken: () =>
@@ -498,6 +504,7 @@ export const createRunnerContext = ({
     piCloudAgentThreads,
     cloudOwnerGeneration: getCloudOwnerGeneration,
     linkedFilePublisher,
+    publishLinkedFiles,
     loadExecutionContext: async () => {
       const {
         loadAlwaysOn,

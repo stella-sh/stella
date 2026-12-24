@@ -78,7 +78,7 @@ import { maybeCleanDisk, watchDisk, type DiskCleanupHost, type TaskStatus } from
 import type { LocalChatEventRecord } from "@stella/node-shared/storage/shared.js";
 import type { OpenSession } from "./sessions.js";
 import { tokenSubject } from "../../kernel/runner/backend-session.js";
-import { accountOfToken, forgetWorkAccounts, inWorkOf, noteWorkAccount, workAccountOf, workOf } from "../../kernel/shared/work-accounts.js";
+import { accountOfToken, forgetWorkAccounts, inWorkOf, noteWorkAccount, signInForWork, workAccountOf, workOf } from "../../kernel/shared/work-accounts.js";
 import { DESKTOP_SERVER_ID_PATTERN } from "@stella/contracts/desktop/auth-storage";
 import { CHAT_SERVERS_UNREAD_ENV, DESKTOP_HOSTED_SERVER_ID, UNKNOWN_SERVER } from "@stella/contracts/desktop/self-host";
 
@@ -1064,12 +1064,10 @@ export const piChatsFor = (
         const threads = deviceAgentThreadsFor(session, conversationId);
         return threads && workOf(conversationId, threads);
       },
-      devices: (conversationId) =>
-        httpDevices(
-          conversationId,
-          () => session.runnerCell.get()?.getStellaSiteAuth(),
-          () => session.runnerCell.get()?.pushedDevices(),
-        ),
+      devices: (conversationId) => {
+        const auth = () => inWorkOf(conversationId, () => signInForWork(session.runnerCell.get()?.getStellaSiteAuth() ?? null));
+        return httpDevices(conversationId, auth, () => (auth() ? session.runnerCell.get()?.pushedDevices() : undefined));
+      },
       brain: (conversationId) => brainFor(session, hostBus, conversationId),
       agentRunEnded: ({ conversationId, threadId, interrupted, waiting, finished, report }) => {
         const runner = session.runnerCell.get();

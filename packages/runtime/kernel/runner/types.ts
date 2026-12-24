@@ -157,6 +157,7 @@ export type RunnerContext = {
   piCloudAgentThreads: PiCloudAgentThreads;
   cloudOwnerGeneration: () => Promise<string>;
   linkedFilePublisher: import("../device-files/linked-file-publisher.js").LinkedFilePublisher;
+  publishLinkedFiles: (text: string, conversationId: string) => void;
   paths: RunnerPaths;
   state: RunnerState;
   hookEmitter: HookEmitter;
@@ -336,7 +337,7 @@ export type RunnerPublicApi = {
     text: string;
     results: Array<{ title: string; url: string; snippet: string }>;
   }>;
-  publishLinkedFiles: (text: string) => void;
+  publishLinkedFiles: (text: string, conversationId: string) => void;
   restoreClaudeCodeSession: (args: {
     threadId: string;
     cwd?: string;
