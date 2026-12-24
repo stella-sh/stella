@@ -222,6 +222,7 @@ type PlacementBridgeOptions = {
     payload: Record<string, unknown>;
     ownerGeneration: string;
     returnable: boolean;
+    earlierModel?: string;
   }) => Promise<ExecutionPlacementRunResult>;
   cancelExecution: (args: {
     dispatchId: string;
@@ -2703,6 +2704,8 @@ export class ExecutionPlacementBridge {
   ): Promise<ExecutionPlacementRunResult | null> {
     let firstLostAt: number | undefined;
     let storageFailures = 0;
+    const earlierModel =
+      row.kind === "agent" && typeof payload.threadId === "string" ? this.inbox.earlierAgentModel(payload.threadId, row.dispatchId) : undefined;
     for (let attempt = 1; ; attempt += 1) {
       try {
         const result = await this.options.runExecution({
@@ -2710,6 +2713,7 @@ export class ExecutionPlacementBridge {
           payload,
           ownerGeneration: row.ownerGeneration,
           returnable: this.gateTakesReturns,
+          ...(earlierModel !== undefined ? { earlierModel } : {}),
         });
         if (row.kind === "agent" && !this.isLiveEpoch(epoch)) return null;
         if (firstLostAt !== undefined) {

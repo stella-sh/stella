@@ -535,6 +535,8 @@ export type PlacedAgentRun = {
   runsOn?: RunsOn;
   /** The model Stella's cloud named for this run, as it named it. */
   cloudModel?: string;
+  /** The model the run before this one named ("" for none), when this computer still knows. */
+  earlierModel?: string;
   signal?: AbortSignal;
   scheduled?: true;
   /** It still owed its starter an answer where it ran before (Stella's cloud's ledger). */
@@ -1998,7 +2000,7 @@ export function stellaAgents(host: StellaAgentsHost) {
   /** What an agent here runs on, when the model the cloud names for its next run is the one it named before. */
   const keptModel = async (
     harness: Harness,
-    args: { agentKey: string; threadId?: string; cloudModel: string; prompt: string },
+    args: { agentKey: string; threadId?: string; cloudModel: string; earlierModel?: string; prompt: string },
     context: Context,
   ): Promise<RunsOn | undefined> => {
     if (bringsModel(args.prompt)) return undefined;
@@ -2006,8 +2008,10 @@ export function stellaAgents(host: StellaAgentsHost) {
     const record = state?.agents[state.calls[`${PLACED_CALL_PREFIX}${args.agentKey}`]?.threadId ?? args.threadId ?? ""];
     if (!record || record.remote || record.away || record.moved || record.conversationId < 0) return undefined;
     const own = record.conversationId as ConversationId;
-    const named = (await harness.snapshot(StellaAgentDoc, own, context))?.cloudModel;
-    if (named !== undefined && named !== args.cloudModel) return undefined;
+    const role = await harness.snapshot(StellaAgentDoc, own, context);
+    // An agent from before the name was kept: its last run says which one the cloud had. Unknown, the cloud's choice wins.
+    const named = role?.cloudModel ?? args.earlierModel ?? (role?.ownModel ? args.cloudModel : undefined);
+    if (named !== args.cloudModel) return undefined;
     const agent = await harness.snapshot(AgentDoc, own, context);
     return agent?.model ? { model: agent.model, ...(agent.thinkingLevel ? { thinkingLevel: agent.thinkingLevel } : {}) } : undefined;
   };

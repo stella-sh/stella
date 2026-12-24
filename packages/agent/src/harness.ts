@@ -157,7 +157,7 @@ export type OpenStellaHarness = {
     context: Context,
   ): Promise<void>;
   runPlacedAgent(args: PlacedAgentRun, context: Context): Promise<PlacedAgentResult>;
-  keptModel(args: { agentKey: string; threadId?: string; cloudModel: string; prompt: string }, context: Context): Promise<RunsOn | undefined>;
+  keptModel(args: { agentKey: string; threadId?: string; cloudModel: string; earlierModel?: string; prompt: string }, context: Context): Promise<RunsOn | undefined>;
   steerPlacedAgent(args: { key: string; agentKey: string; message: string }, context: Context): Promise<boolean>;
   settleFinishedWaits(context: Context): Promise<Array<{ threadId: string; attempt: number; parentThreadId?: string }>>;
 };

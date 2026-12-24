@@ -279,6 +279,18 @@ export class ExecutionPlacementInbox {
     return row ? fromInboxRow(row) : null;
   }
 
+  /** The model an agent's run before this one named: "" when it named none, undefined when no earlier run is kept. */
+  earlierAgentModel(threadId: string, dispatchId: string): string | undefined {
+    const row = this.database.statements
+      .prepare(
+        `SELECT json_extract(payload_json, '$.model') AS model FROM execution_placement_inbox
+         WHERE kind = 'agent' AND dispatch_id <> ? AND json_extract(payload_json, '$.threadId') = ?
+         ORDER BY persisted_at DESC LIMIT 1`,
+      )
+      .get(dispatchId, threadId) as { model: string | null } | undefined;
+    return row ? (row.model ?? "") : undefined;
+  }
+
   listUnfinished(args: {
     ownerId: string;
     ownerGeneration: string;
