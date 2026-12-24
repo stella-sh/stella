@@ -450,6 +450,8 @@ const claudeRoute = async () => {
       try {
         // Real paths: Claude Code keys its Keychain login by the config dir's path.
         const dir = fs.realpathSync(path.join(accountsDir, entry));
+        // Stella signed out of it and keeps it for its sessions (claude-signed-out-folders.ts).
+        if (fs.existsSync(path.join(dir, "stella-signed-out.json"))) continue;
         const stat = fs.statSync(dir);
         if (stat.isDirectory()) configs.push({ configId: entry, dir, createdAt: stat.birthtimeMs || stat.ctimeMs });
       } catch {}

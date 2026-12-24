@@ -303,6 +303,9 @@ export class RuntimeHostAdapter {
     eraseAgentThreads(threadPrefix) {
         return this.host.eraseAgentThreads(threadPrefix);
     }
+    takeOverClaudeSessions(login) {
+        return this.host.takeOverClaudeSessions(login);
+    }
     forgottenChats() {
         return this.host.forgottenChats();
     }

@@ -32,6 +32,7 @@ import {
 } from "../../kernel/integrations/claude-code-session-files.js";
 import { createClaudeCodeCompactionDetector } from "../../kernel/integrations/claude-code-compaction.js";
 import { claudeSessionSyncSink } from "../../kernel/integrations/claude-code-session-sync-sink.js";
+import { takeOverSignedOutClaudeSessions } from "../../kernel/integrations/claude-signed-out-sessions.js";
 import { getClaudeCodeConfig } from "../../kernel/storage/local-llm-credential-access.js";
 import { stellaAgentShellEnvironment } from "../../kernel/tools/stella-agent-env.js";
 import {
@@ -224,6 +225,7 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
     resume: async (ref, { held, lastReply }) => {
       const cwd = cwdOf(ref);
       const live = claudeCodeResumableSessionId(ref.sessionKey, cwd);
+      if (held && !live) await takeOverSignedOutClaudeSessions(await getClaudeCodeConfig(), { sessionId: held, cwd: cwd ?? process.cwd() });
       if (syncs(ref) && ref.role === "orchestrator") {
         const epoch = leaseEpoch(ref);
         const moved = runner()?.brainLeases.beganUnder(ref.conversationId, epoch) ?? false;

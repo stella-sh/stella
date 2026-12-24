@@ -277,6 +277,16 @@ export const runsHandlers: WorkerRpcHandlers = {
     return await piEraseAgentThreads(session, ctx.hostBus, threadPrefix);
   },
 
+  [METHOD_NAMES.INTERNAL_WORKER_TAKE_OVER_CLAUDE_SESSIONS]: async (params, ctx) => {
+    requireSession(
+      ctx.sessions,
+      () => new RunnerUnavailableError(),
+    );
+    const { takeOverSignedOutClaudeSessions } = await import("../../../kernel/integrations/claude-signed-out-sessions.js");
+    await takeOverSignedOutClaudeSessions(params as { configDir: string; email: string });
+    return null;
+  },
+
   [METHOD_NAMES.INTERNAL_WORKER_FORGOTTEN_CHATS]: async (_params, ctx) => {
     const session = requireSession(
       ctx.sessions,

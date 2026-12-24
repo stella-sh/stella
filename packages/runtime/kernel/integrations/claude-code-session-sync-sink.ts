@@ -33,6 +33,8 @@ export type ClaudeSessionSyncSink = {
     engine: ClaudeSessionEngine;
   }): RestoredClaudeSession | null;
   consumeRestored(args: { threadId: string; sessionId: string }): void;
+  /** Runs `move`, which renames sessions (or only `sessionId`) from one account folder to another: what was sent stays sent, and the rest goes from there. */
+  moveSessions(args: { from: string; to: string; move: () => void; sessionId?: string }): void;
   /** The sessions so far hold what was erased from this thread: none is sent or picked up again. */
   forgetThread(threadId: string): void;
   restoreForResume(args: {
