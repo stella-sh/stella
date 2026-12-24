@@ -5522,7 +5522,7 @@
       "choosePlaceholder": "Chọn",
       "optional": "không bắt buộc",
       "privateBadge": "Riêng tư",
-      "privateNote": "Giá trị riêng tư được giữ trên thiết bị này. Stella không thấy những gì bạn nhập ở đây. Nếu sau đó trang hiển thị nội dung ấy, Stella có thể thấy ở đó.",
+      "privateNote": "Stella không thấy những gì bạn nhập ở đây. Nếu sau đó trang hiển thị nội dung ấy, Stella có thể thấy ở đó.",
       "relayedPrivateNote": "Giá trị riêng tư được mã hóa trên thiết bị này để chỉ máy tính đã yêu cầu mới đọc được. Stella không thấy những gì bạn nhập ở đây. Nếu sau đó trang hiển thị nội dung ấy, Stella có thể thấy ở đó.",
       "required": "Hãy điền {label} trước.",
       "sharedBadge": "Chia sẻ với Stella",

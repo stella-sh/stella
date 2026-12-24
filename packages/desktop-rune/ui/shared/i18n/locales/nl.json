@@ -5569,7 +5569,7 @@
       "choosePlaceholder": "Kies",
       "optional": "optioneel",
       "privateBadge": "Privé",
-      "privateNote": "Privéwaarden blijven op dit apparaat. Stella ziet niet wat je hier typt. Als de pagina het daarna toont, ziet Stella het daar mogelijk wel.",
+      "privateNote": "Stella ziet niet wat je hier typt. Als de pagina het daarna toont, ziet Stella het daar mogelijk wel.",
       "relayedPrivateNote": "Privéwaarden worden op dit apparaat versleuteld, zodat alleen de computer die erom vroeg ze kan lezen. Stella ziet niet wat je hier typt. Als de pagina het daarna toont, ziet Stella het daar mogelijk wel.",
       "required": "Vul eerst {label} in.",
       "sharedBadge": "Gedeeld met Stella",

@@ -5522,7 +5522,7 @@
       "choosePlaceholder": "請選擇",
       "optional": "選填",
       "privateBadge": "私密",
-      "privateNote": "私密值只會保存在此裝置上。Stella 看不到你在這裡輸入的內容。如果之後頁面顯示了該內容，Stella 可能會在頁面上看到。",
+      "privateNote": "Stella 看不到你在這裡輸入的內容。如果之後頁面顯示了該內容，Stella 可能會在頁面上看到。",
       "relayedPrivateNote": "私密值會在此裝置上加密，只有提出要求的那台電腦才能讀取。Stella 看不到你在這裡輸入的內容。如果之後頁面顯示了該內容，Stella 可能會在頁面上看到。",
       "required": "請先填寫「{label}」。",
       "sharedBadge": "與 Stella 分享",

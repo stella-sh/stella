@@ -5569,7 +5569,7 @@
       "choosePlaceholder": "Choose",
       "optional": "optional",
       "privateBadge": "Private",
-      "privateNote": "Private values stay on this device. Stella doesn't see what you type here. If the page shows it afterwards, Stella may see it there.",
+      "privateNote": "Stella doesn't see what you type here. If the page shows it afterwards, Stella may see it there.",
       "relayedPrivateNote": "Private values are encrypted on this device so only the computer that asked can read them. Stella doesn't see what you type here. If the page shows it afterwards, Stella may see it there.",
       "required": "Fill in {label} first.",
       "sharedBadge": "Shared with Stella",
