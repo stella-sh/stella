@@ -24,7 +24,6 @@ import {
   numberField,
   stringField,
   tabGenerationParams,
-  USER_BROWSER_DOWNLOADS,
   type BrowserWorkerContext,
 } from "./context.js";
 import type { BrowserWorkerLocators } from "./locators.js";
@@ -629,9 +628,6 @@ export const createTabs = (
     ): Promise<BrowserWorkerDownload> {
       if (typeof action !== "function") {
         throw new TypeError("waitForDownload action must be a function.");
-      }
-      if (this.state().backend === "external") {
-        throw new Error(`Nothing was clicked: the action did not run. ${USER_BROWSER_DOWNLOADS}`);
       }
       const value = requireOptions(rawOptions, "waitForDownload options");
       assertKnownKeys(value, ["timeoutMs"], "waitForDownload options");

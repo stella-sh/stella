@@ -4749,6 +4749,7 @@ export class NodeReplKernelRegistry {
       );
       this.lastOwnerLeaseIssuedAt = ownerLeaseIssuedAt;
       const ownerLeaseId = randomUUID();
+      const browserDownloadDir = browserDownloadsDir(context, browserSessionId);
       return () =>
         this.browserSessionFactory({
           ...(this.options.browserBinPath
@@ -4760,6 +4761,7 @@ export class NodeReplKernelRegistry {
           ownerLeaseId,
           ownerLeaseIssuedAt,
           ...(this.options.taskTabs ? { taskTabs: this.options.taskTabs } : {}),
+          ...(browserDownloadDir ? { downloadDir: browserDownloadDir } : {}),
         });
     });
     const processIdentity = resolveToolProcessIdentity(context);
