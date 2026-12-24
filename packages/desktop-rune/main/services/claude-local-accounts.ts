@@ -937,6 +937,8 @@ export class ClaudeLocalAccounts {
     }
     this.endLogin(pending, { kill: false, succeeded: true });
     this.rejected.delete(pending.configId);
+    // A check already running began before this sign-in and doesn't know it.
+    await this.refreshing?.catch(() => undefined);
     await this.refresh();
     const signedIn = this.configs?.find((config) => config.configId === pending.configId);
     if (!signedIn?.loggedIn) {
