@@ -49,7 +49,7 @@ export const runsRoot = () => {
  * Windows: the runs folder is this user's and SYSTEM's alone (ProgramData lets every account read the folders made in
  * it); win-jail.ts `grant` then opens each run folder to the test account, and only it.
  */
-const closeToOthers = (root: string) => {
+export const closeToOthers = (root: string) => {
   const me = os.userInfo().username.toLowerCase();
   // Entries other than this user's and SYSTEM's (Administrators may hold one too), or inherited ones. A listing that
   // fails or shows no entry at all is not a private folder: it refuses.

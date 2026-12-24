@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { closeToOthers } from "./run-dirs";
 
 const RUN = "stella-live";
 const SESSION = path.join(import.meta.dir, "session.ts");
@@ -34,6 +35,28 @@ const tell = (message: string) => {
   spawnSync("powershell.exe", ["-NoProfile", "-WindowStyle", "Hidden", "-Command", `Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show('${message.replaceAll("'", "''")}', 'Stella Live')`], { windowsHide: true });
 };
 
+/**
+ * Windows: the copy's folder is this account's alone, since it keeps the keys, and opens only once ready.txt is in it.
+ * A folder made here is ready at once; one somebody is still setting up has no ready.txt yet, and nothing starts.
+ */
+const ready = (): boolean => {
+  if (process.platform !== "win32" || !HOME_OF_COPY || env.STELLA_RUNE_RUNS_DIR !== HOME_OF_COPY) return true;
+  const mark = path.join(HOME_OF_COPY, "ready.txt");
+  try {
+    const made = !existsSync(HOME_OF_COPY);
+    if (made) mkdirSync(HOME_OF_COPY);
+    closeToOthers(HOME_OF_COPY);
+    if (made) writeFileSync(mark, "ready\r\n");
+  } catch (error) {
+    appendFileSync(LOG, `${new Date().toISOString()} folder: ${(error as Error).message}\n`);
+    tell(`Stella Live didn't start: its folder isn't private. What happened is in ${LOG}`);
+    return false;
+  }
+  if (existsSync(mark)) return true;
+  tell("Stella Live is still being set up on this computer, so nothing was started.");
+  return false;
+};
+
 const OPEN = `
   electron.BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'Stella')?.hide();
   // The Stella this computer already runs keeps its dictation shortcut.
@@ -43,6 +66,7 @@ const OPEN = `
 `;
 
 const open = () => {
+  if (!ready()) return;
   const running = session("info");
   if (!running.ok || !(JSON.parse(running.stdout) as { healthy?: boolean }).healthy) {
     const mic = process.env.LIVE_MIC ?? "real";
