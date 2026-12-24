@@ -42,7 +42,8 @@ export const attachedCopyOf = (value: unknown): AttachedCopy | undefined => {
 
 export const readAttachedCopies = async (dataDir: string, folder: string): Promise<AttachedCopy[]> => {
   const text = await readFile(path.join(attachedCopiesDir(dataDir), folder, COPIES_NOTE), "utf8").catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return "";
+    // Not a folder: a file the system put beside the chats' folders.
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return "";
     throw error;
   });
   return text.split("\n").flatMap((line) => {
