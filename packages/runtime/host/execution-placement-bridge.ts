@@ -419,6 +419,7 @@ type ServerFrameHandlers = {
 };
 
 export class ExecutionPlacementBridge {
+  private readonly agentMessagesOnTheWay = new Set<string>();
   readonly client: ExecutionPlacementClient;
   private readonly inbox: ExecutionPlacementInbox;
   private readonly fetchImpl: typeof fetch;
@@ -1392,6 +1393,21 @@ export class ExecutionPlacementBridge {
   ): Promise<void> {
     const { messageId, threadId } = frame;
     if (typeof messageId !== "string" || typeof threadId !== "string") return;
+    // Sent again while the first one is still on its way to a busy worker: that one's answer counts for both.
+    const delivery = `${threadId} ${messageId}`;
+    if (this.agentMessagesOnTheWay.has(delivery)) return;
+    this.agentMessagesOnTheWay.add(delivery);
+    try {
+      await this.deliverAgentMessageOnce(frame);
+    } finally {
+      this.agentMessagesOnTheWay.delete(delivery);
+    }
+  }
+
+  private async deliverAgentMessageOnce(
+    frame: Extract<DevicePresenceServerFrame, { type: "agent-message" }>,
+  ): Promise<void> {
+    const { messageId, threadId } = frame;
     let outcome: AgentMessageDeviceOutcome = "refused";
     if (
       typeof frame.text === "string" &&
