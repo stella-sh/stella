@@ -1037,9 +1037,12 @@ const readCloudDeviceThread = (
   return thread;
 };
 
-const enforceStartRate = (ctx: OwnerContext, message: string): void => {
+const TASK_ACTIONS_PER_TEN_MINUTES = { spawn: 30, move: 30, stop: 60 } as const;
+
+const enforceTaskRate = (ctx: OwnerContext, action: keyof typeof TASK_ACTIONS_PER_TEN_MINUTES, message: string): void => {
   if (isUncappedAccount(ctx.env, ctx.ownerId)) return;
-  enforceOwnerRateLimit(ctx.db, ctx.now, "agentThreads.spawn", { count: 30, windowMs: 10 * 60_000 }, message);
+  const count = TASK_ACTIONS_PER_TEN_MINUTES[action];
+  enforceOwnerRateLimit(ctx.db, ctx.now, `agentThreads.${action}`, { count, windowMs: 10 * 60_000 }, message);
 };
 
 const spawnOnDeviceForCloud = async (ctx: OwnerContext, raw: unknown): Promise<AgentThreadControl> => {
@@ -1077,7 +1080,7 @@ const spawnOnDeviceForCloud = async (ctx: OwnerContext, raw: unknown): Promise<A
   const replay = replayAttempt(ctx.db, args.clientMsgId, fingerprint, args.ownerGeneration);
   if (replay) return replay;
   await assertGeneration(ctx, args.ownerGeneration);
-  enforceStartRate(ctx, "Too many agents started at once. Wait a moment and try again.");
+  enforceTaskRate(ctx, "spawn", "Too many agents started at once. Wait a moment and try again.");
   const destination = await assertDeviceDestination(ctx, args.targetDeviceId, undefined, { refuseOffline: true });
   const raced = replayAttempt(ctx.db, args.clientMsgId, fingerprint, args.ownerGeneration);
   if (raced) return raced;
@@ -1442,7 +1445,7 @@ const spawnFromDesktop = async (ctx: OwnerContext, args: SpawnArgs): Promise<Age
   const replay = replayAttempt(ctx.db, args.clientMsgId, fingerprint, args.ownerGeneration);
   if (replay) return replay;
   await assertGeneration(ctx, args.ownerGeneration);
-  enforceStartRate(ctx, "Too many cloud agents started at once. Wait a moment and try again.");
+  enforceTaskRate(ctx, "spawn", "Too many cloud agents started at once. Wait a moment and try again.");
   const destination = args.targetDeviceId?.trim()
     ? await assertDeviceDestination(ctx, args.targetDeviceId.trim(), args.originDeviceId, { refuseOffline: true })
     : null;
@@ -1875,13 +1878,7 @@ const performOutsideMove = async (ctx: OwnerContext, args: MoveArgs): Promise<Mo
   const replay = moveReplay(ctx, args, request);
   if (replay) return replay;
   await assertGeneration(ctx, args.ownerGeneration);
-  enforceOwnerRateLimit(
-    ctx.db,
-    ctx.now,
-    "agentThreads.move",
-    { count: 30, windowMs: 10 * 60_000 },
-    "Too many moves. Wait a moment and try again.",
-  );
+  enforceTaskRate(ctx, "move", "Too many moves. Wait a moment and try again.");
   const requested = args.threadId.trim();
   const thread = readConversationThread(ctx.db, args.conversationId, requested);
   if (!thread || thread.owner_generation !== args.ownerGeneration || !conversationControls(thread, args)) {
@@ -4812,13 +4809,7 @@ const stopAgent = async (ctx: OwnerContext, args: StopArgs): Promise<StopResult>
   if (replay) return replay;
   const requested = args.threadId.trim();
   await assertGeneration(ctx, args.ownerGeneration);
-  enforceOwnerRateLimit(
-    ctx.db,
-    ctx.now,
-    "agentThreads.stop",
-    { count: 60, windowMs: 10 * 60_000 },
-    "Too many stop requests. Wait a moment and try again.",
-  );
+  enforceTaskRate(ctx, "stop", "Too many stop requests. Wait a moment and try again.");
   const thread = readConversationThread(ctx.db, args.conversationId, requested);
   if (!thread || (thread.owner_generation !== null && thread.owner_generation !== args.ownerGeneration)) {
     throw new RpcError(
