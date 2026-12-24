@@ -1137,7 +1137,7 @@ export const createClaudeSessionSync = (options: {
   let sending = false;
   let stalled = false;
   // Whatever the reason nothing goes through (no connection, an expired sign-in, a server that rests), each wake counts
-  // until something does. The count goes along with the runtime's sleep.
+  // until something does. The count goes along with the runtime's sleep, but only while a session waits.
   let fruitlessWakes = ((takeSleepCarry(SLEEP_KEY) as { fruitlessWakes?: number } | undefined)?.fruitlessWakes ?? 0) + 1;
   let releaseSleepHold: (() => void) | null = null;
   const wentThrough = (): void => {
@@ -1145,24 +1145,29 @@ export const createClaudeSessionSync = (options: {
     stalled = false;
     fruitlessWakes = 0;
   };
+  /** When a waiting session is due, or null while none waits. */
+  const nextDueIn = (): number | null => {
+    const scope = ownerScope();
+    if (!scope) return null;
+    try {
+      const due = firstDue(repo.listPending(scope, 64), MAX_RETRY_MS);
+      return due && ("waitMs" in due ? due.waitMs : 0);
+    } catch {
+      return null;
+    }
+  };
   // An idle runtime goes to sleep within a minute, which would leave the rest of a big session for some later wake. An
   // update doesn't wait: the new runtime goes on from the last piece that arrived.
   const holdSleep = (): void => {
     releaseSleepHold ??= registerSleepHold({
       key: SLEEP_KEY,
       blocker: (purpose) => (purpose === "sleep" && sending && !stalled ? "session-copies" : null),
-      carry: () => ({ fruitlessWakes }),
+      carry: () => (nextDueIn() === null ? undefined : { fruitlessWakes }),
       wakeAt: () => {
-        const scope = ownerScope();
-        if (outbox.stopped || !scope || fruitlessWakes > FRUITLESS_WAKES_MAX) return null;
-        try {
-          const due = firstDue(repo.listPending(scope, 64), MAX_RETRY_MS);
-          if (!due) return null;
-          const apart = fruitlessWakes > 0 ? backoff(fruitlessWakes, FRUITLESS_WAKE_MS, MAX_RETRY_MS) : 0;
-          return Date.now() + Math.max("waitMs" in due ? due.waitMs : 0, restUntil - steadyNow(), apart);
-        } catch {
-          return null;
-        }
+        const dueIn = nextDueIn();
+        if (outbox.stopped || dueIn === null || fruitlessWakes > FRUITLESS_WAKES_MAX) return null;
+        const apart = fruitlessWakes > 0 ? backoff(fruitlessWakes, FRUITLESS_WAKE_MS, MAX_RETRY_MS) : 0;
+        return Date.now() + Math.max(dueIn, restUntil - steadyNow(), apart);
       },
     });
   };
