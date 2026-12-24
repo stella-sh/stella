@@ -64,6 +64,7 @@ import {
   claudeCliVersion,
   claudeSessionProjectDir,
   resolveClaudeWorkingFolder,
+  correctClaudeStepCutsInFile,
   stripClaudeThinkingFromSessionFile,
 } from "@stella/runtime/kernel/integrations/claude-code-session-files.js";
 import {
@@ -958,6 +959,11 @@ export const runCloudClaude = async (options: {
     (marked && isClaudeSessionId(marked)
       ? marked
       : deterministicUuid(profile.sessionKey));
+  // The turn's prompt says why an earlier step was cut; Claude Code's own record blames the user whoever did it.
+  if (resume) {
+    const dir = claudeSessionProjectDir(stateRoot, await resolveClaudeWorkingFolder(profile.cwd));
+    await correctClaudeStepCutsInFile(path.join(dir, `${sessionId}.jsonl`)).catch(() => 0);
+  }
   markTurnStep("claudeStateChecked");
   const cancellation = options.cancellation ?? createNativeTurnCancellation();
   const hookScript = fileURLToPath(

@@ -74,7 +74,10 @@ export const switchedBrainBrief = (model: string, brief: string): string =>
   ].join("\n\n");
 
 export const switchedByStarterNote = (model: string): string =>
-  `[Whoever started you switched you to ${model}; your conversation so far is above, and any run on your old model was interrupted. Carry on from the message below.]`;
+  `[Whoever started you switched you to ${model}; your conversation so far is above, and any run on your old model was interrupted by that switch, not by the user. A call that was cut off may have partly run: check what it did before you repeat it. Carry on from the message below.]`;
+
+/** Whether a run's input asks for that switch by name; any other input leaves the running step alone. */
+export const asksForSwitch = (input: string): boolean => /(?:^|\n)\[Whoever started you switched you to /u.test(input);
 
 export { moveEnds, relocatedAgentBrief } from "./relocated-brief.js";
 

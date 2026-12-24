@@ -77,6 +77,7 @@ import { cleanErasedContext, type QuotesHeld } from "../stella/erased-cleanup.ts
 import { capCatchUp } from "../stella/handover.ts";
 import { NO_MESSAGE_ID, notifyMessageIds, recordMessageIdsInTx } from "../stella/message-ids.ts";
 import { stopStella } from "../stella/stop.ts";
+import { noteStepCut } from "../stella/agent-doc.ts";
 import { appendedEntries, onConversationChange, runEnded, toolFinished } from "../stella/conversation-events.ts";
 
 export type JournalReadRecord = {
@@ -946,7 +947,7 @@ export async function journalMirror(args: {
   const loseTurn = (localTurnId: string | undefined, reason: string) => {
     void (async () => {
       if (localTurnId) await apply([[localTurnId, { e: "lease_lost", reason }]]);
-      await stopStella(harness, root, context);
+      await stopStella(harness, root, context, "moved");
     })().catch(report);
   };
 
@@ -1169,9 +1170,15 @@ export async function journalMirror(args: {
                         });
                       handedOn.set(relayId, sent);
                       if (handedOn.size > PAGE) handedOn.delete(handedOn.keys().next().value!);
+                      await harness
+                        .commit(async (tx) => {
+                          await noteStepCut(tx, root.id, "moved");
+                          return undefined;
+                        }, context)
+                        .catch(report);
                       await root.abort(context).catch(report);
                     } else {
-                      await stopStella(harness, root, context).catch(report);
+                      await stopStella(harness, root, context, "moved").catch(report);
                     }
                   }
                   const reason = (error as { reason?: unknown } | null)?.reason;

@@ -1,5 +1,6 @@
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
-import { defineDoc, type ModelRef } from "@earendil-works/pi-durable";
+import { defineDoc, type ConversationId, type ModelRef, type Tx } from "@earendil-works/pi-durable";
+import type { StepCutCause } from "@stella/contracts/step-cuts";
 import type { AgentWorkspaceSize } from "@stella/contracts/turn-plane/turn-start";
 import { boundedReplay } from "./doc-checkpoint.ts";
 
@@ -13,6 +14,8 @@ export type StellaAgentRole = {
   moving?: { deviceId: string; name: string; brief: string; key: string; model?: string; sent?: true };
   switching?: { runsOn: SwitchedRunsOn; label: string; brief: string; key: string };
   switches?: number;
+  /** The newest cut of a running step, noted by whoever made it just before making it. */
+  cut?: { cause: StepCutCause; at: number };
   waiting?: { waitingFor: string; afterEntry?: number };
   done?: { text: string; callIds: string[] };
   messaged?: string[];
@@ -47,5 +50,9 @@ export const StellaAgentDoc = defineDoc<StellaAgentRole>({
   initial: () => ({ agentType: "orchestrator", depth: 0 }),
   checkpointWhen: boundedReplay,
 });
+
+export const noteStepCut = async (tx: Tx, conversationId: ConversationId, cause: StepCutCause): Promise<void> => {
+  (await tx.doc(StellaAgentDoc, conversationId)).cut = { cause, at: Date.now() };
+};
 
 export { MAX_AGENT_DEPTH } from "@stella/contracts/agent-depth";

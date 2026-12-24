@@ -4,6 +4,7 @@ import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises
 import path from "node:path";
 import type { ImageContent, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { AgentModelReasoningEffort } from "@stella/contracts/agent-engine";
+import { isStepCutCause } from "@stella/contracts/step-cuts";
 import type {
   ClaudeCodeSessionRecord,
   ClaudeCodeSessionRef,
@@ -114,6 +115,8 @@ const sessionStore = (dataDir: string): ClaudeCodeSessionStore => {
         return {
           ...(typeof parsed.cliSessionId === "string" ? { cliSessionId: parsed.cliSessionId } : {}),
           ...(parsed.open === true ? { open: true as const } : {}),
+          ...(typeof parsed.openedAt === "number" ? { openedAt: parsed.openedAt } : {}),
+          ...(parsed.cut ? { cut: isStepCutCause(parsed.cut.cause) ? { cause: parsed.cut.cause } : {} } : {}),
           seen: Array.isArray(parsed.seen) ? parsed.seen.filter((entry): entry is string => typeof entry === "string") : [],
           ...(undelivered.length > 0 ? { undelivered } : {}),
           ...(typeof parsed.context === "string" ? { context: parsed.context } : {}),
@@ -215,6 +218,7 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
 
   return {
     forks: true,
+    runsAfterStep: true,
     preflight: async (ref) => {
       if (syncs(ref)) turnOwners.set(ref.sessionKey, claudeSessionSyncSink()?.accountScope() ?? null);
     },
@@ -306,7 +310,14 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
           });
           return undefined;
         },
-        toolSetAfterStep: () => spec.toolSetAfterStep(),
+        ...(spec.cut ? { cut: spec.cut } : {}),
+        toolSetAfterStep: () => {
+          const change = spec.toolSetAfterStep();
+          if (!change) return undefined;
+          const { runs, ...set } = change;
+          const effort = getClaudeCodeRuntimeEffortLevel(dataDir(), EFFORT_BY_THINKING[runs.thinkingLevel]);
+          return { ...set, modelId: `claude-code/${runs.model}`, fastMode: runs.fastMode, effortLevel: effort };
+        },
         onBackgroundWake: (wake) => spec.onBackgroundWake(wake),
         onBackgroundTasks: (tasks) => {
           spec.onBackgroundTasks?.(tasks);

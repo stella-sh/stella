@@ -91,7 +91,8 @@ import {
 import { takeNativeToolCall } from "../engine/native-calls.ts";
 import { cliEnginePick, sameBaseModel, standardSpeed, engineExtensionChange, onClaudeCode, onCliEngine } from "../engine/selection.ts";
 import { parseStellaModelId, stellaModelId, STELLA_PROVIDER_ID } from "../provider/stella.ts";
-import { MAX_AGENT_DEPTH, StellaAgentDoc, type StellaAgentRole, type StellaPendingNote, type SwitchedRunsOn } from "./agent-doc.ts";
+import type { StepCutCause } from "@stella/contracts/step-cuts";
+import { MAX_AGENT_DEPTH, noteStepCut, StellaAgentDoc, type StellaAgentRole, type StellaPendingNote, type SwitchedRunsOn } from "./agent-doc.ts";
 import { agentMoveModel } from "./agent-move-model.ts";
 import { computerOnlyProviderOf } from "@stella/contracts/backend/providers";
 import type { AgentLineage } from "@stella/contracts/agent-depth";
@@ -101,6 +102,7 @@ import {
   SWITCH_TO_TOOL_NAME,
   switchedAgentBrief,
   switchedByStarterNote,
+  asksForSwitch,
   switchToTool,
   untilOnline,
   whileDeviceOffline,
@@ -495,6 +497,10 @@ export const remoteAgentHome = async (
 
 
 export const PLACED_AGENT_STOPPED = "placed-agent-stopped";
+/** A newer run of the same agent arrived here: it joins the step that is running, and the older run only stops waiting. */
+export const PLACED_AGENT_JOINED = "placed-agent-joined";
+/** A newer run arrived because whoever started the agent chose another model for it, which ends the running step. */
+export const PLACED_AGENT_SWITCHED = "placed-agent-switched";
 
 const stoppedPlacedRun = (threadId: string, signal: AbortSignal): PlacedAgentResult =>
   signal.reason === PLACED_AGENT_STOPPED
@@ -1848,21 +1854,27 @@ export function stellaAgents(host: StellaAgentsHost) {
     agentConversationId: ConversationId,
     runsOn: SwitchedRunsOn,
     context: Context,
+    interrupt = true,
   ): Promise<{ interrupted: boolean } | undefined> => {
     const work = (switchesInFlight.get(agentConversationId) ?? Promise.resolve())
       .catch(() => undefined)
       .then(async () => {
         const agent = await store.snapshot(AgentDoc, agentConversationId, context);
         if (runsOnAlready(agent, runsOn)) return undefined;
-        await host.ensureModel?.(runsOn.model, context);
         const moved = !sameBaseModel(agent?.model, runsOn.model);
-        const interrupted =
+        const cutsStep =
           (await store.snapshot(LiveDoc, agentConversationId, context))?.run !== undefined &&
           (onCliEngine(agent?.model) || onCliEngine(runsOn.model));
+        // Nobody asked for the running step to end: another model waits until it has, and a new reasoning or speed
+        // setting is taken up between two steps.
+        if (cutsStep && !interrupt && moved) return undefined;
+        await host.ensureModel?.(runsOn.model, context);
+        const interrupted = cutsStep && interrupt;
         if (interrupted) {
           await store.commit(async (tx) => {
             const role = await tx.doc(StellaAgentDoc, agentConversationId);
             role.switches = (role.switches ?? 0) + 1;
+            role.cut = { cause: "model-switch", at: Date.now() };
             return undefined;
           }, context);
           await (await store.conversation(agentConversationId, context))?.abort(context);
@@ -3562,7 +3574,13 @@ export function stellaAgents(host: StellaAgentsHost) {
     rootConversationId: ConversationId,
     context: Context,
     stopKey: string,
+    cause: StepCutCause,
   ): Promise<AgentSubtreeStop> => {
+    const noteCut = (id: ConversationId) =>
+      store.commit(async (tx) => {
+        await noteStepCut(tx, id, cause);
+        return undefined;
+      }, context);
     const local: string[] = [];
     const elsewhere: AgentStopResult[] = [];
     const missed: AgentStopMiss[] = [];
@@ -3684,6 +3702,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         continue;
       }
       if (record.away) {
+        await noteCut(record.conversationId as ConversationId);
         await (await store.conversation(record.conversationId as ConversationId, context))?.abort(context);
         local.push(agent.threadId);
         const answer = await stopThere(agent);
@@ -3695,6 +3714,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       const idle = (await store.snapshot(LiveDoc, id, context))?.run === undefined;
       const waiting =
         idle && (record.waiting !== undefined || (await agentsBusy(busyReader(store, context), id).catch(() => false)));
+      await noteCut(id);
       await (await store.conversation(id, context))?.abort(context);
       endedProcesses += (await host.endAgentProcesses?.(agent.threadId).catch(() => 0)) ?? 0;
       local.push(agent.threadId);
@@ -3745,6 +3765,7 @@ export function stellaAgents(host: StellaAgentsHost) {
           root ?? (api.conversationId as ConversationId),
           context,
           `stop:${String(api.taskId)}`,
+          "starter-stop",
         );
         const there = "receipt" in stopRoot ? stopRoot.receipt : undefined;
         const unsure = missed.filter((miss) => miss.threadId !== threadId && !there?.missed?.includes(miss));
@@ -3959,7 +3980,7 @@ export function stellaAgents(host: StellaAgentsHost) {
   ): Promise<AgentSubtreeStop | undefined> => {
     const found = await hostedOrTreeAgent(harness, threadId, hostedConversationId, context);
     if (!found) return undefined;
-    return await stopSubtree(harness, found, (await harness.root(context)).id, context, stopKey);
+    return await stopSubtree(harness, found, (await harness.root(context)).id, context, stopKey, "stopped");
   };
 
   const agentStanding = async (
@@ -4220,14 +4241,15 @@ export function stellaAgents(host: StellaAgentsHost) {
         }, context);
       }
     }
-    if (args.runsOn?.model) {
+    const chosen = args.runsOn?.model
+      ? { model: args.runsOn.model, ...(args.runsOn.thinkingLevel ? { thinkingLevel: args.runsOn.thinkingLevel } : {}) }
+      : undefined;
+    const switchAsked = asksForSwitch(args.prompt);
+    let switchLater = false;
+    if (chosen) {
       try {
-        await switchModel(
-          harness,
-          agent.id,
-          { model: args.runsOn.model, ...(args.runsOn.thinkingLevel ? { thinkingLevel: args.runsOn.thinkingLevel } : {}) },
-          context,
-        );
+        await switchModel(harness, agent.id, chosen, context, switchAsked);
+        switchLater = !switchAsked && !runsOnAlready(await harness.snapshot(AgentDoc, agent.id, context), chosen);
       } catch (error) {
         return { threadId, status: "error", error: `It couldn't switch to its new model here: ${error instanceof Error ? error.message : String(error)}` };
       }
@@ -4314,19 +4336,49 @@ export function stellaAgents(host: StellaAgentsHost) {
       await switchSettled(agent.id);
       const switchesAtSubmit = await switchesOf(harness, agent.id, context);
       const submission = await agent.submit({ type: "input", content, whenBusy: "steer", requestId }, context);
+      const joinedBy = () => args.signal?.aborted === true && args.signal.reason === PLACED_AGENT_JOINED;
+      const cutStep = async () => {
+        const cause = args.signal?.reason === PLACED_AGENT_STOPPED ? "stopped" : args.signal?.reason === PLACED_AGENT_SWITCHED ? "model-switch" : "unknown";
+        await harness.commit(async (tx) => {
+          await noteStepCut(tx, agent.id, cause);
+          return undefined;
+        }, context);
+        await agent.abort(context);
+      };
+      let unreadWhenJoined = false;
+      let stopping: Promise<void> | undefined;
       const stop = async () => {
         const withdrawn = await harness.abortSubmission(submission.id, context, agent.id);
-        if (withdrawn === "already_placed") await agent.abort(context);
+        if (joinedBy()) unreadWhenJoined = withdrawn === "aborted";
+        else if (withdrawn === "already_placed") await cutStep();
       };
-      const onAbort = () => void stop().catch(() => undefined);
+      const JOINED = { status: "joined" as const };
+      let join = () => {};
+      const joined = new Promise<typeof JOINED>((resolve) => {
+        join = () => resolve(JOINED);
+      });
+      const onAbort = () => {
+        stopping = stop().catch(() => undefined);
+        if (joinedBy()) void stopping.then(join);
+      };
       args.signal?.addEventListener("abort", onAbort, { once: true });
-      if (args.signal?.aborted) await stop();
+      if (args.signal?.aborted) {
+        await stop();
+        if (joinedBy()) join();
+      }
+      let handedOver = false;
       let settled: Awaited<ReturnType<typeof submission.wait>>;
       let first: Awaited<ReturnType<typeof submission.wait>>;
       try {
-        settled = first = await submission.wait(context);
+        const own = await Promise.race([submission.wait(context), joined]);
+        if (own.status === "joined") {
+          handedOver = true;
+          settled = first = { status: "unanswered", type: "input", reason: "aborted" } as typeof settled;
+        } else {
+          settled = first = own;
+        }
         const waited = new Set<string>();
-        while (settled.status === "done" && settled.type === "input" && !args.signal?.aborted) {
+        while (!handedOver && settled.status === "done" && settled.type === "input" && !args.signal?.aborted) {
           const steer = (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId]?.steers?.find(
             (candidate) => !waited.has(candidate.key),
           );
@@ -4334,12 +4386,17 @@ export function stellaAgents(host: StellaAgentsHost) {
           waited.add(steer.key);
           const late = await agent.submit({ type: "input", content: steer.message, whenBusy: "steer", requestId: `steer:${steer.key}` }, context);
           const stopLate = async () => {
-            if ((await harness.abortSubmission(late.id, context, agent.id)) === "already_placed") await agent.abort(context);
+            if (joinedBy()) return;
+            if ((await harness.abortSubmission(late.id, context, agent.id)) === "already_placed") await cutStep();
           };
           const onLateAbort = () => void stopLate().catch(() => undefined);
           args.signal?.addEventListener("abort", onLateAbort, { once: true });
           try {
-            const end = await late.wait(context);
+            const end = await Promise.race([late.wait(context), joined]);
+            if (end.status === "joined") {
+              handedOver = true;
+              break;
+            }
             if (end.status === "unanswered" && end.reason === OUTDATED_INPUT) continue;
             if (end.status !== "done" || (end.type === "input" && end.answer > settled.answer)) settled = end;
           } finally {
@@ -4367,6 +4424,10 @@ export function stellaAgents(host: StellaAgentsHost) {
         current.starterIds = [...known].slice(-STARTER_IDS_KEPT);
         return undefined;
       }, context);
+      if (handedOver) {
+        await keepWithdrawn(harness, root.id, threadId, args.runKey, unreadWhenJoined ? { status: "unanswered", reason: "aborted" } : { status: "done" }, [...carried, args.prompt], false, false, context);
+        return { threadId, status: "canceled", error: "A newer run of this agent carries on here." };
+      }
       const stopped = args.signal?.aborted === true || (settled.status === "unanswered" && settled.reason === "aborted");
       const switchedAway = stopped && args.signal?.aborted !== true && (await switchesOf(harness, agent.id, context)) !== switchesAtSubmit;
       const rewake =
@@ -4411,6 +4472,12 @@ export function stellaAgents(host: StellaAgentsHost) {
           return await withAnswered({ threadId, status: "ok", finalText: done });
         }
         return { threadId, status: "error", error: settled.status === "unanswered" ? unansweredText(settled) : "The agent did not answer." };
+      }
+      if (switchLater && chosen && (await switchesOf(harness, agent.id, context)) === switchesAtSubmit) {
+        await switchModel(harness, agent.id, chosen, context, false).catch((error: unknown) =>
+          console.warn("[stella-agents] a task keeps its model: the new one could not be taken up", { threadId, error }),
+        );
+        switchLater = false;
       }
       const move = await takeMove(harness, agent.id, context, async (tx, moved) => {
         const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];

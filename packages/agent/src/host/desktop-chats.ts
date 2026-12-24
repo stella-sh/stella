@@ -38,7 +38,7 @@ import { fitChatGptModel } from "@stella/contracts/engine-model-catalog";
 import type { LocalAgentPause } from "@stella/contracts/agent-pause";
 import type { TurnHold } from "@stella/contracts/turn-hold";
 import type { AgentAttemptOutcome } from "@stella/contracts/agent-status";
-import { PLACED_AGENT_STOPPED, PLACED_CALL_PREFIX } from "../stella/agents.ts";
+import { PLACED_AGENT_JOINED, PLACED_AGENT_STOPPED, PLACED_AGENT_SWITCHED, PLACED_CALL_PREFIX } from "../stella/agents.ts";
 import { agentStopMissText, type AgentMessageDelivery, type AgentStopResult } from "@stella/contracts/backend/agent-threads";
 import { agentReportReceipt, parseAgentReportId } from "@stella/contracts/backend/agent-reports";
 import { agentInputAction, agentInputSender, isAutomaticInputId, isOwnWakeId, type AgentInputSender } from "@stella/contracts/agent-rules";
@@ -201,7 +201,7 @@ import { agentLogDeviceHolder, type AgentLogCalls } from "@stella/contracts/back
 import type { AgentThreadCalls } from "@stella/contracts/backend/agent-threads";
 import { agentLogSync, importAgentLog, type AgentLogTransport } from "../stella/agent-log-sync.ts";
 import { agentMoveModel } from "../stella/agent-move-model.ts";
-import { moveEnds, movedAgentBrief, switchedAgentBrief, switchedBrainBrief, type AgentMove } from "../stella/execution.ts";
+import { asksForSwitch, moveEnds, movedAgentBrief, switchedAgentBrief, switchedBrainBrief, type AgentMove } from "../stella/execution.ts";
 import { fetchWithDeadline, REQUEST_BUDGET_MS, withDeadline } from "@stella/contracts/request-deadline";
 import { UPKEEP_MODELS, UPKEEP_REASONING } from "@stella/contracts/upkeep";
 import { ALWAYS_ON_CHATGPT_MODELS, ALWAYS_ON_PLAN_ORDER, alwaysOnChatGptModel, TOP_TIER_PLAN_NAMES, type TopTierPlan } from "@stella/contracts/always-on";
@@ -4095,7 +4095,7 @@ export function desktopChats(options: DesktopChatsOptions) {
   const stopPlacement = async ({ chat, submission }: Placement) => {
     if (!chat || !submission) return;
     const withdrawn = await chat.harness.abortSubmission(submission.id, context, chat.root.id);
-    if (withdrawn === "already_placed") await stopStella(chat.harness, chat.root, context);
+    if (withdrawn === "already_placed") await stopStella(chat.harness, chat.root, context, "unknown");
   };
 
   const automation = async (
@@ -4491,7 +4491,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     else signal?.addEventListener("abort", stop, { once: true });
     try {
       if (superseded && superseded.runKey !== run.runKey) {
-        superseded.cancel.abort();
+        superseded.cancel.abort(asksForSwitch(run.prompt) ? PLACED_AGENT_SWITCHED : PLACED_AGENT_JOINED);
         await superseded.ended;
       }
       let runsOn: RunsOn | undefined;
@@ -4541,7 +4541,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       }
       const result = await chat.runPlacedAgent({ ...placedRun, ...(runsOn ? { runsOn } : {}), signal: placed.cancel.signal }, context);
       if (result.status !== "moved") await noteAgentThread(result.threadId, conversationId).catch((error: unknown) => options.report(error));
-      if (result.status !== "moved") {
+      if (result.status !== "moved" && placed.cancel.signal.reason !== PLACED_AGENT_JOINED) {
         const record = (await chat.harness.snapshot(StellaAgentsDoc, chat.root.id, context).catch(() => undefined))?.agents[result.threadId];
         if (run.threadId) runEnded(run.threadId, placedRunKey);
         placedThreads.set(run.agentKey, result.threadId);
