@@ -97,7 +97,8 @@ const build = async () => {
   return {
     format: 1,
     stores: {
-      "agent.images": { writes: 1, reads: 1, newer: "refuses" },
+      // Read a release before it is written, so every version a computer may go back to reads it. The next one writes 1.
+      "agent.images": { writes: 0, reads: 1, newer: "refuses" },
       "desktop.db": { writes: Number(SCHEMA_VERSION), reads: Number(SCHEMA_VERSION), newer: "tolerates" },
       "desktop.db.compact": { writes: 1, reads: 1, newer: "refuses" },
       "history.index": { writes: Number(historyFormat), reads: Number(historyFormat), newer: "rebuilds" },

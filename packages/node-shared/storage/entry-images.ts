@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { sleep } from "../shared/effect-timers.js";
-import { ENTRY_IMAGES_FORMAT, type StorageFormatsManifest } from "../storage-formats/formats.js";
+import { ENTRY_IMAGES_FORMAT, thisBuildStorageFormats, type StorageFormatsManifest } from "../storage-formats/formats.js";
 
 /**
  * How a conversation store (`~/.stella/agent/<chat>.sqlite`) keeps the images its entries hold.
@@ -278,6 +278,9 @@ export const entryImagesOver = (database: Database): EntryImages =>
 /** Whether every version that may open this data reads packed entries. A manifest without the format is an older version. */
 export const readsEntryImages = (reader: StorageFormatsManifest | null): boolean =>
   reader === null || (reader.stores[ENTRY_IMAGES_FORMAT]?.reads ?? 0) >= 1;
+
+/** Whether this build packs entries at all, or only reads those a later one packed. */
+export const writesEntryImages = (): boolean => (thisBuildStorageFormats.stores[ENTRY_IMAGES_FORMAT]?.writes ?? 0) >= 1;
 
 /** On the desktop host's own thread, so as much rest as work. */
 const UNPACK_ROUND_MS = 25;
