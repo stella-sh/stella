@@ -78,8 +78,10 @@ export const createLocalChatApi = (options: LocalChatApiOptions) => {
     localChat: {
       getOrCreateDefaultConversationId: async (): Promise<string> =>
         await client.getOrCreateDefaultConversationId(),
-      setActiveConversationId: async (payload: { conversationId: string }) =>
-        await client.setActiveConversationId(payload?.conversationId ?? ""),
+      openLocalChat: async (payload: { requested: string | null; signedOut: boolean; signedOutAtStart: boolean; hadAccount: boolean }) =>
+        client.openLocalChat(payload),
+      signedOutChat: async () => client.signedOutChat(),
+      leaveSignedOutChat: async (payload: { as: "copied" | "private" }) => client.leaveSignedOutChat(payload.as),
       listMessages: async (payload: {
         conversationId: string;
         maxVisibleMessages?: number;

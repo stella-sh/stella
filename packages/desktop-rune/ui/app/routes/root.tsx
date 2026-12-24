@@ -1,4 +1,4 @@
-import { useChatStorageMode, peekPrivateConversation, selectPrivateConversation } from "@/features/chat/services/chat-storage-preference";
+import { useChatStorageMode, useSignedOutLocalMode, peekPrivateConversation, selectPrivateConversation } from "@/features/chat/services/chat-storage-preference";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChatRuntimeProvider } from "@/context/chat-runtime";
 import { ChatMessageAlerts } from "@/features/chat-alerts/ChatMessageAlerts";
@@ -96,6 +96,7 @@ export function RootLayout() {
   const { state, setConversationId } = useUiState();
   const storageMode = useChatStorageMode();
   const isPrivate = storageMode === "local";
+  const signedOutLocal = useSignedOutLocalMode();
   const [privateSelectionError, setPrivateSelectionError] = useState<
     string | null
   >(null);
@@ -157,6 +158,7 @@ export function RootLayout() {
     };
   }, [
     isPrivate,
+    signedOutLocal,
     routeIntent,
     routerConversationId,
     isOnChatRoute,

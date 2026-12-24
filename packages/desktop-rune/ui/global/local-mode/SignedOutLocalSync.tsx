@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef } from "react";
 import { useT } from "@/shared/i18n";
 import {
   clearLocalChatSync,
-  createPrivateConversation,
   getChatStorageMode,
   isSignedOutLocalMode,
   markLocalChatSync,
@@ -14,7 +13,6 @@ import {
   useSignedOutLocalMode,
 } from "@/features/chat/services/chat-storage-preference";
 import { importLocalPiChat } from "@/features/chat/pi/pi-chat-store";
-import { parseWelcomeMark } from "@stella/contracts/welcome-message";
 
 export function SignedOutLocalSync({
   signedIn,
@@ -35,14 +33,12 @@ export function SignedOutLocalSync({
     if (!localChat) return;
     settling.current = true;
     void (async () => {
-      const id = await localChat.getOrCreateDefaultConversationId();
-      noteSignedOutMoveFrom(id);
-      const window_ = await localChat.listMessages({ conversationId: id, maxVisibleMessages: 2 });
-      const chatEmpty = window_.messages.every((message) =>
-        Boolean(parseWelcomeMark((message.payload?.metadata as { welcome?: unknown } | undefined)?.welcome)),
-      );
+      const { id, joins, empty } = await localChat.signedOutChat();
       if (!isSignedOutLocalMode()) return;
-      if (!chatEmpty) markLocalChatSync(id);
+      if (id) noteSignedOutMoveFrom(id);
+      if (id && !empty && joins) markLocalChatSync(id);
+      // It may hold what was written while saving was off, so it stays on this computer.
+      else if (!joins) await localChat.leaveSignedOutChat({ as: "private" });
       await settleSignedOutLocalMode("cloud");
     })()
       .catch((error: unknown) => {
@@ -70,7 +66,7 @@ export function SignedOutLocalSync({
         .then(async (imported) => {
           if (imported === null) return;
           noteSignedOutMoveTo(target);
-          if (imported !== "kept") await createPrivateConversation();
+          if (imported !== "kept") await window.desktop!.localChat.leaveSignedOutChat({ as: "copied" });
           clearLocalChatSync();
           if (imported && imported !== "kept") showToast({ title: t("global.localMode.synced"), variant: "success" });
         })

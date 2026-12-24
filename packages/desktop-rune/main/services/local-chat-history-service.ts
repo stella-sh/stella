@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { readdirSync } from "node:fs";
+import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { checkpointConnectionOffThread } from "@stella/node-shared/storage/wal-checkpoints";
 import {
@@ -35,6 +37,7 @@ import {
   buildMobileSyncMessages,
   type LocalChatSyncMessageWithArtifacts,
 } from "./local-chat-artifacts.js";
+import { parseWelcomeMark } from "@stella/contracts/welcome-message";
 import { CloudConversationCacheClient } from "./cloud-conversation-cache-client.js";
 import type { PiChatRequest, PiJournalRequest } from "@stella/contracts/pi-chat";
 import { CHAT_SERVERS_UNREAD_ENV } from "@stella/contracts/desktop/self-host";
@@ -62,6 +65,8 @@ export class LocalChatHistoryService {
   switchedServer = false;
   /** The private chat of a start that couldn't tell which chats are this server's: a new one, until the next start. */
   private newChat: string | null = null;
+  /** That chat was open with saving off, so it doesn't join an account. */
+  private newChatPrivate = false;
   constructor(options: LocalChatHistoryServiceOptions) {
     this.stellaAppDir = options.stellaAppDir;
     this.onUpdated = options.onUpdated;
@@ -158,10 +163,64 @@ export class LocalChatHistoryService {
   keepsHere(request: PiChatRequest | PiJournalRequest): boolean {
     if (request.op === "importLocal") {
       const server = this.getStore().chat.serverOf(request.fromConversationId);
-      return server === null ? this.newChat !== null : server !== currentServer();
+      if (server === null ? this.newChat !== null : server !== currentServer()) return true;
+      const { id, joins } = this.signedOutChat();
+      return !joins || id !== request.fromConversationId;
     }
     if (request.op === "submit" || request.op === "journal.turn") this.noteServer(request.conversationId);
     return false;
+  }
+
+  openLocalChat(args: { requested: string | null; signedOut: boolean; signedOutAtStart: boolean; hadAccount: boolean }): { id: string; joins: boolean } {
+    if (this.newChat) {
+      if (args.signedOut && this.newChatPrivate) this.newChat = `local_${randomUUID()}`;
+      this.newChatPrivate = !args.signedOut;
+      const id = (!args.signedOut && args.requested?.startsWith("local_") && args.requested) || this.newChat;
+      this.setActiveConversationId(id);
+      return { id, joins: args.signedOut };
+    }
+    const server = currentServer();
+    const { chat } = this.getStore();
+    const id = chat.openLocalChat({
+      server,
+      signedOut: args.signedOut,
+      requested: args.requested,
+      older: () => (!args.hadAccount && !this.hasAccountChats() ? "joins" : args.signedOutAtStart ? "unknown" : null),
+    });
+    return { id, joins: args.signedOut && chat.signedOutChat(server).joins };
+  }
+
+  /** An account's chat was ever opened on this computer. When that can't be read, assume so. */
+  private hasAccountChats(): boolean {
+    try {
+      return readdirSync(path.join(this.stellaAppDir, "agent")).some((name) => name.endsWith(".sqlite") && !name.startsWith("local_"));
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code !== "ENOENT";
+    }
+  }
+
+  /** The chat open while signed out. `joins`: signing in adds it to the account. */
+  signedOutChat(): { id: string | null; joins: boolean; empty: boolean } {
+    const { id, joins } = this.newChat
+      ? { id: this.newChatPrivate ? null : this.newChat, joins: !this.newChatPrivate }
+      : this.getStore().chat.signedOutChat(currentServer());
+    const empty =
+      !id ||
+      this.listMessages({ conversationId: id, maxVisibleMessages: 2 }).messages.every((message) =>
+        Boolean(parseWelcomeMark((message.payload?.metadata as { welcome?: unknown } | undefined)?.welcome)),
+      );
+    return { id, joins, empty };
+  }
+
+  leaveSignedOutChat(as: "copied" | "private"): void {
+    if (this.newChat) {
+      if (as === "copied") this.newChat = `local_${randomUUID()}`;
+      this.newChatPrivate = true;
+      return;
+    }
+    // Nothing in it to keep: it goes on being the one for signed out, and saving off opens the chat it had.
+    if (as === "private" && this.signedOutChat().empty) return;
+    this.getStore().chat.leaveSignedOutChat(currentServer(), as);
   }
 
   private noteServer(conversationId: string): void {
