@@ -142,9 +142,9 @@ export const SCHEDULE_TOOL_DESCRIPTOR: ScheduleToolDescriptor = {
       },
       deliverTo: {
         type: "string",
-        enum: ["user", "orchestrator", "agent", "thread"],
+        enum: ["user", "orchestrator", "agent", "thread", "new-agent"],
         description:
-          "kind='reminder': 'user' (default for Stella) shows it to the user in their chat, with Done and Snooze and a phone push; 'thread' (default for an agent) messages an agent thread (threadId, else your own) with it instead, and the user sees nothing. An agent passes 'user' only for a reminder the user asked it for, never to wake itself. kind='task': 'agent' (default for Stella) starts a new agent on prompt; 'orchestrator' only when it needs Stella's judgment at fire time; 'thread' messages an existing agent thread (threadId) with prompt, which resumes it with its own context. kind='watch': who handles a finding; 'orchestrator' (default for Stella) wakes Stella to tell, ask or act as prompt says, 'agent' starts an agent on prompt right away, for an action the user already approved (\"book it when it opens\"), 'thread' hands the finding to an existing agent thread. A webhook watch that wakes an agent or a thread needs verify. An agent calling this gets 'thread' on its own thread by default; pass 'orchestrator' or 'agent' to wake Stella or start a fresh agent instead.",
+          "kind='reminder': 'user' (default for Stella) shows it to the user in their chat, with Done and Snooze and a phone push; 'thread' (default for an agent) messages an agent thread (threadId, else your own) with it instead, and the user sees nothing. An agent passes 'user' only for a reminder the user asked it for, never to wake itself. kind='task': 'agent' (default for Stella) starts a new agent on prompt; 'orchestrator' only when it needs Stella's judgment at fire time; 'thread' messages an existing agent thread (threadId) with prompt, which resumes it with its own context. kind='watch': who handles a finding; 'orchestrator' (default for Stella) wakes Stella to tell, ask or act as prompt says, 'agent' starts an agent on prompt right away, for an action the user already approved (\"book it when it opens\"), 'thread' hands the finding to an existing agent thread. A webhook watch that wakes an agent or a thread needs verify. When an agent calls this, leaving deliverTo out, 'thread' and 'agent' all wake that agent itself, with its own context, model and level; only 'new-agent' starts a fresh agent that knows nothing but prompt, and 'orchestrator' wakes Stella.",
       },
       threadId: {
         type: "string",
@@ -172,6 +172,9 @@ export type ScheduleTarget =
   | { kind: "agent" }
   | { kind: "thread"; threadId: string };
 
+/** Starts a fresh agent whoever asks. From an agent, plain 'agent' means itself. */
+const NEW_AGENT = "new-agent";
+
 const STELLA_TARGET = "stella";
 
 const threadTarget = (threadId: string): ScheduleTarget => {
@@ -189,14 +192,20 @@ export const resolveScheduleTarget = (
   const deliverTo = typeof args.deliverTo === "string" ? args.deliverTo.trim() : "";
   const threadId = typeof args.threadId === "string" ? args.threadId.trim() : "";
   if (deliverTo === "user") {
-    throw new Error("deliverTo 'user' is for a reminder. A task or watch goes to Stella ('orchestrator'), a new agent ('agent') or an agent thread ('thread').");
+    throw new Error("deliverTo 'user' is for a reminder. A task or watch goes to Stella ('orchestrator'), a new agent ('new-agent') or an agent thread ('thread').");
   }
-  if (deliverTo && deliverTo !== "orchestrator" && deliverTo !== "agent" && deliverTo !== "thread") {
-    throw new Error("deliverTo must be 'orchestrator', 'agent' or 'thread'.");
+  if (deliverTo && deliverTo !== "orchestrator" && deliverTo !== "agent" && deliverTo !== NEW_AGENT && deliverTo !== "thread") {
+    throw new Error("deliverTo must be 'orchestrator', 'thread', 'agent' or 'new-agent'.");
   }
-  if (deliverTo === "orchestrator" || deliverTo === "agent") {
+  if (deliverTo === "orchestrator" || deliverTo === "agent" || deliverTo === NEW_AGENT) {
     if (threadId) throw new Error(`threadId goes with deliverTo 'thread', not '${deliverTo}'.`);
-    return { kind: deliverTo };
+    if (deliverTo === "agent" && caller.threadId) {
+      if (mode === "update" || (typeof args.model === "string" && args.model.trim())) {
+        throw new Error("Say which agent: deliverTo 'thread' wakes you, 'new-agent' starts a fresh agent.");
+      }
+      return threadTarget(caller.threadId);
+    }
+    return { kind: deliverTo === "orchestrator" ? "orchestrator" : "agent" };
   }
   if (threadId) return threadTarget(threadId);
   if (deliverTo === "thread") {
@@ -231,20 +240,21 @@ export const resolveReminderTarget = (
 ): ReminderTarget => {
   const deliverTo = typeof args.deliverTo === "string" ? args.deliverTo.trim() : "";
   const threadId = typeof args.threadId === "string" ? args.threadId.trim() : "";
-  if (deliverTo === "orchestrator" || deliverTo === "agent") {
+  if (deliverTo === "orchestrator" || deliverTo === NEW_AGENT || (deliverTo === "agent" && !caller.threadId)) {
     throw new Error(
       "A reminder goes to the user (deliverTo 'user') or to an agent thread (deliverTo 'thread'). To wake Stella or start an agent at that time, add a task.",
     );
   }
-  if (deliverTo && deliverTo !== "user" && deliverTo !== "thread") {
+  if (deliverTo && deliverTo !== "user" && deliverTo !== "thread" && deliverTo !== "agent") {
     throw new Error("A reminder's deliverTo is 'user' or 'thread'.");
   }
   if (deliverTo === "user") {
     if (threadId) throw new Error("threadId goes with deliverTo 'thread', not 'user'.");
     return { kind: "user" };
   }
+  if (deliverTo === "agent" && threadId) throw new Error("threadId goes with deliverTo 'thread', not 'agent'.");
   if (threadId) return { ...(threadTarget(threadId) as { kind: "thread"; threadId: string }), implicit: false };
-  if (deliverTo === "thread") {
+  if (deliverTo === "thread" || deliverTo === "agent") {
     if (!caller.threadId) {
       throw new Error("deliverTo 'thread' needs threadId: the thread_id of the agent to message when it fires.");
     }
