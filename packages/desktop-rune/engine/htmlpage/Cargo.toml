@@ -28,7 +28,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 stella-jsvm = { path = "../jsvm", optional = true }
 cpal = { version = "0.15.3", optional = true }
 # Opus, which Symphonia can't read. Same revision as the engine's own Rune crates.
-rune-audio = { git = "https://github.com/stella-sh/rune", rev = "103c6dc6600d7b435f139ebcfac2507bfeb6bd36", optional = true }
+rune-audio = { git = "https://github.com/stella-sh/rune", rev = "579211db4f94dc24d89f2b86de4f7e8cdf9ea064", optional = true }
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "isomp4", "mp3", "pcm", "wav"], optional = true }
 serde_json = "1"
 url = "2.5"
