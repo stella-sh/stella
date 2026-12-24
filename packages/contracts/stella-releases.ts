@@ -218,7 +218,7 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-24",
-    at: "2026-12-24T05:00:00.000Z",
+    at: "2026-12-24T05:03:50.782Z",
     release: 136,
     title: "Stella answers on Linux without a keyring",
     summary: "On Linux computers where no keyring was set up, Stella couldn't send messages. Now it can. Starting Stella with a locked keyring no longer loses your sign-in and saved API keys.",
