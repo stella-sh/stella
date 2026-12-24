@@ -1142,11 +1142,24 @@ export const noteCloudClaudeLimit = (
   );
   const rows = heldClaudeLogins(db).get(CLOUD_PLACE) ?? [];
   if (!rows.some((row) => row.account_id === account.account_id && row.personal)) return null;
+  const earliest = firstClaudeRoom(db, rows, now);
+  if (earliest === null) return null;
+  return earliest <= now ? { retry: true } : { retry: false, until: earliest };
+};
+
+/** When the first login the cloud may move between has room (past or 0: now). Null: the login in use is not one of them. */
+const firstClaudeRoom = (db: OwnerDbReader, rows: readonly HeldLogin[], now: number): number | null => {
   const active = resolveClaudePlace(rows, chosenClaudeAccount(db), true);
   const live = rows.filter((row) => livePersonalLogin(row, now));
   if (!live.some((row) => row.account_id === active?.accountId)) return null;
-  const earliest = Math.min(...live.map((row) => row.limited_until ?? 0));
-  return earliest <= now ? { retry: true } : { retry: false, until: earliest };
+  return Math.min(...live.map((row) => row.limited_until ?? 0));
+};
+
+/** While every login the cloud may move between is at its limit: when the first one resets. */
+export const cloudClaudeFullUntil = (db: OwnerDbReader, now: number): number | null => {
+  if (!accountFailoverGranted(db)) return null;
+  const earliest = firstClaudeRoom(db, heldClaudeLogins(db).get(CLOUD_PLACE) ?? [], now);
+  return earliest !== null && earliest > now ? earliest : null;
 };
 
 const resolveClaudePlace = (

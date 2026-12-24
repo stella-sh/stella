@@ -84,7 +84,7 @@ import {
 import { completedResultJson, resultReportedDone, DONE_ACCEPTED_TEXT, doneNotToStarterText, doneWhileHelpersWorkText, finishedAgainResultJson, helperWait } from "@stella/contracts/agent-messaging";
 import { CONVERSATION_TITLE_MAX } from "@stella/contracts/backend/conversations";
 import { readMainConversationId } from "./conversations.js";
-import { noteCloudClaudeLimit, selectCloudModel } from "./engines.js";
+import { cloudClaudeFullUntil, noteCloudClaudeLimit, selectCloudModel } from "./engines.js";
 import { SAFEGUARD_CONTINUE_PROMPT } from "@stella/contracts/safeguard-block";
 import {
   AGENT_REPORT_MAX_CHARS,
@@ -5724,6 +5724,76 @@ const usageLimitResumeAt = (
   return Math.max(now + minHold, named);
 };
 
+/**
+ * Helpers held for a usage limit come back one by one, so a whole fleet does not load its workspaces in the same
+ * second: the first few at once, then one every USAGE_LIMIT_PACE_MS. Each one's turn is its own job's `run_at`
+ * (`paced` in the payload), so the order survives a restart. The end of the line is a row in usage_limit_backoff.
+ */
+const USAGE_LIMIT_PACE_MS = 2_000;
+const USAGE_LIMIT_AT_ONCE = 4;
+const USAGE_LIMIT_PACE_KEY = "pace";
+
+type HeldAgentJob = { threadId: string; attemptGeneration: number; rotate?: boolean; paced?: boolean };
+
+const heldAgentJobId = (threadId: string) => `usage-limit:agent:${threadId}`;
+
+/** When a held agent whose time has come may start: now for the first few, else the end of the line. */
+const takeUsageLimitTurn = (db: OwnerDb, now: number): number => {
+  const end = Math.max(
+    now,
+    db.one<{ last_hold_at: number }>("SELECT last_hold_at FROM usage_limit_backoff WHERE hold_key = ?", USAGE_LIMIT_PACE_KEY)
+      ?.last_hold_at ?? 0,
+  );
+  db.run(
+    `INSERT INTO usage_limit_backoff (hold_key, holds, last_hold_at) VALUES (?, 0, ?)
+     ON CONFLICT (hold_key) DO UPDATE SET last_hold_at = excluded.last_hold_at`,
+    USAGE_LIMIT_PACE_KEY,
+    end + USAGE_LIMIT_PACE_MS,
+  );
+  return Math.max(now, end - (USAGE_LIMIT_AT_ONCE - 1) * USAGE_LIMIT_PACE_MS);
+};
+
+/** After an outage several turns are overdue together. The line behind this one moves back as a whole and keeps its order. */
+const keepUsageLimitPace = (db: OwnerDb, threadId: string, now: number): void => {
+  const next = db.one<{ at: number | null }>(
+    "SELECT MIN(run_at) AS at FROM owner_jobs WHERE kind = ? AND id <> ? AND json_extract(payload, '$.paced') = 1",
+    USAGE_LIMIT_AGENT_JOB,
+    heldAgentJobId(threadId),
+  )?.at;
+  if (next == null) return;
+  const late = now + USAGE_LIMIT_PACE_MS - next;
+  if (late <= USAGE_LIMIT_PACE_MS / 2) return;
+  db.run(
+    "UPDATE owner_jobs SET run_at = run_at + ? WHERE kind = ? AND id <> ? AND json_extract(payload, '$.paced') = 1",
+    late,
+    USAGE_LIMIT_AGENT_JOB,
+    heldAgentJobId(threadId),
+  );
+  db.run("UPDATE usage_limit_backoff SET last_hold_at = last_hold_at + ? WHERE hold_key = ?", late, USAGE_LIMIT_PACE_KEY);
+};
+
+/**
+ * Who takes the turn that has come up: agents of a conversation the person is waiting in (their message is unanswered,
+ * or its reply is held too), then the rest in line, with work a schedule started last.
+ */
+const nextHeldAgent = (db: OwnerDb, now: number): { run_at: number; payload: string } | null =>
+  db.one<{ run_at: number; payload: string }>(
+    `SELECT j.run_at, j.payload FROM owner_jobs j
+       JOIN agent_threads t ON t.thread_id = json_extract(j.payload, '$.threadId')
+        AND t.attempt_generation = json_extract(j.payload, '$.attemptGeneration')
+      WHERE j.kind = ? AND (j.run_at <= ? OR json_extract(j.payload, '$.paced') = 1)
+        AND t.status = 'waiting_for_user' AND t.hold_reason = 'usage_limit'
+      ORDER BY CASE
+          WHEN EXISTS (SELECT 1 FROM conversations c WHERE c.conversation_id IN (t.conversation_id, t.origin_conversation_id)
+                         AND c.deleted_at IS NULL AND c.last_role = 'user')
+            OR EXISTS (SELECT 1 FROM usage_limit_pauses p WHERE p.conversation_id IN (t.conversation_id, t.origin_conversation_id)
+                         AND p.hold_key = '') THEN 0
+          WHEN t.scheduled = 1 THEN 2
+          ELSE 1 END, j.run_at, j.rowid
+      LIMIT 1`,
+    USAGE_LIMIT_AGENT_JOB,
+    now,
+  );
 /** The plan a cloud agent's limit belongs to: the one its model runs on. */
 const limitedPlanOf = (thread: Pick<ThreadRow, "execution_json">): "Claude" | "ChatGPT" =>
   thread.execution_json && parseCloudExecutionSelection(JSON.parse(thread.execution_json))?.engine === "chatgpt"
@@ -5739,6 +5809,23 @@ const usageLimitHoldMessage = (limit: ClaudeUsageLimit): string =>
     : limit.resetsAt !== undefined
     ? `${USAGE_LIMIT_HOLD_PREFIX} at ${new Date(limit.resetsAt).toISOString()}; it continues automatically then.`
     : `${USAGE_LIMIT_HOLD_PREFIX}; it continues automatically once it does.`;
+
+const usageLimitHeldCard = (db: OwnerDb, thread: ThreadRow, limit: ClaudeUsageLimit): AgentThreadEffects["cards"][number] | null => {
+  const conversationId = thread.parent_thread_id === null ? journalConversationOf(db, thread) : null;
+  if (!conversationId || !thread.owner_generation) return null;
+  return {
+    conversationId,
+    ownerGeneration: thread.owner_generation,
+    sourceTurnId: `usage-limit:${thread.thread_id}:${thread.attempt_generation}`,
+    card: {
+      type: "usage-limit",
+      state: "held",
+      threadId: thread.thread_id,
+      ...(limit.resetsAt !== undefined ? { until: limit.resetsAt } : {}),
+      ...(limit.monthly ? { monthly: true as const } : {}),
+    } satisfies ClaudeUsageLimitCard,
+  };
+};
 
 const holdAgentForUsageLimit = (
   db: OwnerDb,
@@ -5756,23 +5843,10 @@ const holdAgentForUsageLimit = (
     USAGE_LIMIT_AGENT_JOB,
     hold.until,
     { threadId: thread.thread_id, attemptGeneration: thread.attempt_generation, ...(rotate ? { rotate } : {}) },
-    { id: `usage-limit:agent:${thread.thread_id}` },
+    { id: heldAgentJobId(thread.thread_id) },
   );
-  if (rotate) return hold;
-  const conversationId = thread.parent_thread_id === null ? journalConversationOf(db, thread) : null;
-  if (!conversationId || !thread.owner_generation) return hold;
-  effects.cards.push({
-    conversationId,
-    ownerGeneration: thread.owner_generation,
-    sourceTurnId: `usage-limit:${thread.thread_id}:${thread.attempt_generation}`,
-    card: {
-      type: "usage-limit",
-      state: "held",
-      threadId: thread.thread_id,
-      ...(limit.resetsAt !== undefined ? { until: limit.resetsAt } : {}),
-      ...(limit.monthly ? { monthly: true as const } : {}),
-    } satisfies ClaudeUsageLimitCard,
-  });
+  const card = rotate ? null : usageLimitHeldCard(db, thread, limit);
+  if (card) effects.cards.push(card);
   return hold;
 };
 
@@ -5819,19 +5893,88 @@ const resumeHeldAgent = async (ctx: OwnerContext, thread: ThreadRow & { owner_ge
   }
 };
 
+const stillHeld = (db: OwnerDb, job: HeldAgentJob): (ThreadRow & { owner_generation: string }) | null => {
+  const thread = readThread(db, job.threadId);
+  return thread &&
+    thread.status === "waiting_for_user" &&
+    thread.attempt_generation === job.attemptGeneration &&
+    thread.hold_reason !== null &&
+    thread.owner_generation
+    ? { ...thread, owner_generation: thread.owner_generation }
+    : null;
+};
+
+/** The accounts ran out while this agent stood in line: it waits for the first reset instead of starting just to fail. */
+const waitForClaudeAccount = async (ctx: OwnerContext, thread: ThreadRow, job: HeldAgentJob, resetsAt: number): Promise<void> => {
+  const until = resetsAt + USAGE_LIMIT_RESET_MARGIN_MS;
+  recordAgentChange(
+    ctx.db,
+    {
+      threadId: thread.thread_id,
+      kind: "usage_limit_held",
+      source: "owner:usage-limit",
+      detail: { claudeUsageLimit: resetsAt },
+      now: ctx.now,
+    },
+    () =>
+      ctx.db.run(
+        "UPDATE agent_threads SET hold_until = ?, error_message = ?, updated_at = MAX(updated_at + 1, ?) WHERE thread_id = ?",
+        until,
+        usageLimitHoldMessage({ resetsAt }),
+        ctx.now,
+        thread.thread_id,
+      ),
+  );
+  ctx.jobs.schedule(
+    USAGE_LIMIT_AGENT_JOB,
+    until,
+    { threadId: job.threadId, attemptGeneration: job.attemptGeneration } satisfies HeldAgentJob,
+    { id: heldAgentJobId(thread.thread_id) },
+  );
+  const card = usageLimitHeldCard(ctx.db, thread, { resetsAt });
+  if (card) await ctx.host.postConversationCard(card);
+};
+
 const resumeAgentAfterUsageLimit = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
-  const payload = raw as { threadId?: unknown; attemptGeneration?: unknown; rotate?: boolean } | null;
+  let payload = raw as HeldAgentJob | null;
   if (typeof payload?.threadId !== "string" || typeof payload.attemptGeneration !== "number") return;
-  const thread = readThread(ctx.db, payload.threadId);
-  if (
-    !thread ||
-    thread.status !== "waiting_for_user" ||
-    thread.attempt_generation !== payload.attemptGeneration ||
-    thread.hold_reason === null ||
-    !thread.owner_generation
-  ) {
-    return;
+  let thread = stillHeld(ctx.db, payload);
+  if (!thread) return;
+  if (thread.hold_reason === "usage_limit") {
+    const full = limitedPlanOf(thread) === "Claude" ? cloudClaudeFullUntil(ctx.db, ctx.now) : null;
+    if (full !== null) return await waitForClaudeAccount(ctx, thread, payload, full);
+    if (payload.paced) {
+      keepUsageLimitPace(ctx.db, thread.thread_id, ctx.now);
+    } else {
+      const at = takeUsageLimitTurn(ctx.db, ctx.now);
+      if (at > ctx.now) {
+        ctx.jobs.schedule(USAGE_LIMIT_AGENT_JOB, at, { ...payload, paced: true }, { id: heldAgentJobId(thread.thread_id) });
+        return;
+      }
+    }
+    const first = nextHeldAgent(ctx.db, ctx.now);
+    const job = first && (JSON.parse(first.payload) as HeldAgentJob);
+    const ahead = job && job.threadId !== thread.thread_id ? stillHeld(ctx.db, job) : null;
+    if (first && job && ahead) {
+      // They trade places. The other one's own job stays: it finds its agent running, or starts it if this run dies here.
+      ctx.jobs.schedule(
+        USAGE_LIMIT_AGENT_JOB,
+        first.run_at,
+        { ...payload, paced: job.paced === true } satisfies HeldAgentJob,
+        { id: heldAgentJobId(thread.thread_id) },
+      );
+      payload = job;
+      thread = ahead;
+    }
   }
+  await startHeldAgent(ctx, payload, thread);
+};
+
+const startHeldAgent = async (
+  ctx: OwnerContext,
+  payload: HeldAgentJob,
+  thread: ThreadRow & { owner_generation: string },
+): Promise<void> => {
   const end = async (errorMessage: string, detail: Record<string, unknown>) => {
     await settleCloudAttempt(ctx, thread, {
       from: ["waiting_for_user"],
@@ -5841,7 +5984,7 @@ const resumeAgentAfterUsageLimit = async (ctx: OwnerContext, raw: unknown): Prom
       detail,
     });
     const conversationId = thread.parent_thread_id === null ? journalConversationOf(ctx.db, thread) : null;
-    if (conversationId && thread.owner_generation) {
+    if (conversationId) {
       await postUsageLimitResumed(ctx, {
         conversationId,
         ownerGeneration: thread.owner_generation,
@@ -5858,11 +6001,11 @@ const resumeAgentAfterUsageLimit = async (ctx: OwnerContext, raw: unknown): Prom
     return;
   }
   try {
-    await resumeHeldAgent(ctx, { ...thread, owner_generation: thread.owner_generation }, payload.rotate === true);
+    await resumeHeldAgent(ctx, thread, payload.rotate === true);
   } catch (error) {
     if (ctx.now < (thread.hold_until ?? thread.updated_at ?? 0) + USAGE_LIMIT_RESUME_GIVE_UP_MS) {
-      ctx.jobs.schedule(USAGE_LIMIT_AGENT_JOB, ctx.now + USAGE_LIMIT_RESUME_RETRY_MS, payload, {
-        id: `usage-limit:agent:${thread.thread_id}`,
+      ctx.jobs.schedule(USAGE_LIMIT_AGENT_JOB, ctx.now + USAGE_LIMIT_RESUME_RETRY_MS, { ...payload, paced: false }, {
+        id: heldAgentJobId(thread.thread_id),
       });
       return;
     }
