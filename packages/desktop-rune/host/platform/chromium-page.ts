@@ -513,7 +513,7 @@ export class ChromiumPage extends EventEmitter {
     this.appliedUserAgent = userAgent;
     return this.send("Emulation.setUserAgentOverride", { userAgent, userAgentMetadata: userAgentMetadataFor(userAgent) });
   }
-  focus() { return this.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {}); }
+  focus(enabled = true) { return this.send("Emulation.setFocusEmulationEnabled", { enabled }).catch(() => {}); }
 
   setSurfaceScale(scale: number) {
     return this.setViewport(this.viewport.width, this.viewport.height, scale);
