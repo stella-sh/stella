@@ -1,7 +1,7 @@
 import type { SqliteDatabase } from "./shared.js";
 import { sleepSync } from "../shared/sleep-sync.js";
 
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 
 export const FILE_ENTRY_CANDIDATE = `type IN ('assistant_message', 'agent-completed')
   AND payload IS NOT NULL
