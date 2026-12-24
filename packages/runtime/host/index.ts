@@ -209,6 +209,13 @@ type PlacedChatTarget =
   | { mode: "cloud" }
   | { mode: "device"; deviceId: string };
 const STOPPED_BEFORE_READ = "It was stopped before Stella read it.";
+/** The person stopped a send while it was still being placed: it is answered nowhere. */
+class StoppedWhilePlacedError extends Error {
+  constructor() {
+    super(STOPPED_BEFORE_READ);
+    this.name = "StoppedWhilePlacedError";
+  }
+}
 const movedSendKey = (requestId: string) => `${requestId}:cloud`.slice(0, 128);
 // A send the UI marks hidden (a note from the chat itself) stays hidden wherever Stella answers it.
 const hiddenSend = (payload: RuntimeChatPayload): boolean =>
@@ -1786,6 +1793,8 @@ export class StellaRuntimeHost {
     const submitting = this.placements.submitting(payload.conversationId);
     try {
       return await this.submitPlacedChat(payload, target, submitting, onUntaken);
+    } catch (error) {
+      throw submitting.stopped ? new StoppedWhilePlacedError() : error;
     } finally {
       this.placements.submitted(submitting);
     }
@@ -2503,7 +2512,7 @@ export class StellaRuntimeHost {
           placed: { runId: placed.runId, userMessageId: placed.userMessageId },
         };
       } catch (error) {
-        if (placementRefusedMessage(error) || (target.mode !== "device" && !placementUnavailable(error))) throw error;
+        if (error instanceof StoppedWhilePlacedError || placementRefusedMessage(error) || (target.mode !== "device" && !placementUnavailable(error))) throw error;
         console.warn(
           "[pi-chat] Where Stella runs could not take this message; this computer answers it.",
           error,

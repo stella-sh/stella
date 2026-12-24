@@ -31,8 +31,10 @@ import {
   TERMINAL_DISPATCH_STATES,
   devicePresencePath,
   dispatchCancelPath,
+  dispatchKeyWithdrawPath,
   dispatchPath,
   executionDeviceRegistration,
+  isLeftToSender,
   type AgentMessageDeviceOutcome,
   type AgentStopDeviceOutcome,
   type AgentStopDeviceReceipt,
@@ -76,6 +78,11 @@ const TOKEN_REFRESH_MARGIN_MS = 60_000;
 const MIN_TOKEN_REFRESH_DELAY_MS = 30_000;
 const REAUTH_ACK_TIMEOUT_MS = 15_000;
 const HTTP_TIMEOUT_MS = 15_000;
+/** How long a question who has a message may take; the person has already waited for the send itself. */
+const CLAIM_TIMEOUT_MS = 5_000;
+const CLAIM_TRIES = 2;
+/** After this computer had to answer without asking: when to tell the cloud so, once it can be reached. */
+const LATE_CLAIM_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 120_000, 300_000] as const;
 const CANCELLATION_RPC_TIMEOUT_MS = 60_000;
 const AGENT_RUN_RETRY_WINDOW_MS = 10 * 60_000;
 const AGENT_RUN_RETRY_MS = 3_000;
@@ -603,7 +610,7 @@ export class ExecutionPlacementBridge {
 
   private async ownerGateRequest(
     path: string,
-    init: { method: "GET" | "POST"; body?: unknown },
+    init: { method: "GET" | "POST"; body?: unknown; timeoutMs?: number },
   ): Promise<Response> {
     const origin = this.requireOwnerGate();
     const token = this.options.getAuthToken?.()?.trim();
@@ -624,7 +631,7 @@ export class ExecutionPlacementBridge {
           : { "content-type": "application/json" }),
       },
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-      signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+      signal: AbortSignal.timeout(init.timeoutMs ?? HTTP_TIMEOUT_MS),
     });
   }
 
@@ -689,12 +696,14 @@ export class ExecutionPlacementBridge {
     };
     const requestAt = Date.now();
     const requestStarted = performance.now();
-    const response = await this.ownerGateRequest(DISPATCH_SUBMIT_PATH, {
-      method: "POST",
-      body,
-    });
-    if (!response.ok) await this.throwRouteError(response);
-    const dispatch = parseDispatch(parseRecord(await response.json()).dispatch);
+    const dispatch = await (async () => {
+      const response = await this.ownerGateRequest(DISPATCH_SUBMIT_PATH, {
+        method: "POST",
+        body,
+      });
+      if (!response.ok) await this.throwRouteError(response);
+      return parseDispatch(parseRecord(await response.json()).dispatch);
+    })().catch((error: unknown) => this.claimUnansweredSubmit(body, error));
     getFileLogger()?.process("chat.dispatch-response", {
       originUserMessageId: args.payload.userMessageEventId,
       dispatchId: dispatch.dispatchId,
@@ -704,6 +713,61 @@ export class ExecutionPlacementBridge {
     this.notifyDispatchWatchers(dispatch);
     await this.adoptCommittedDispatch(dispatch, args.payload);
     return dispatch;
+  }
+
+  /**
+   * The submit got no usable answer, so the cloud may or may not have the message. Whoever its account's record names
+   * answers it: this claims the message unless the cloud already has it, and a submit still on its way is refused from
+   * then on. Throws the submit's error when this computer is the one to answer, also when nobody can be asked.
+   */
+  private async claimUnansweredSubmit(
+    submit: { idempotencyKey: string; conversationId: string },
+    error: unknown,
+  ): Promise<DispatchSummary> {
+    if (error instanceof PlacementRouteError && (error.status === 0 || !error.retryable)) throw error;
+    let taken: DispatchSummary | undefined;
+    for (let tries = 0; tries < CLAIM_TRIES && !taken; tries += 1) {
+      taken = await this.claimDispatchKey(submit).catch(() => undefined);
+    }
+    getFileLogger()?.process("chat.dispatch-claimed", {
+      idempotencyKey: submit.idempotencyKey,
+      answeredBy: !taken ? "this-computer-unreachable" : isLeftToSender(taken) ? "this-computer" : "where-it-was-sent",
+      ...(taken ? { dispatchId: taken.dispatchId, state: taken.state } : {}),
+    });
+    if (taken && !isLeftToSender(taken)) return taken;
+    if (!taken) void this.claimLate(submit);
+    throw error;
+  }
+
+  private async claimDispatchKey(submit: { idempotencyKey: string; conversationId: string }): Promise<DispatchSummary> {
+    const response = await this.ownerGateRequest(dispatchKeyWithdrawPath(submit.idempotencyKey), {
+      method: "POST",
+      body: { protocol: PLACEMENT_PROTOCOL, conversationId: submit.conversationId },
+      timeoutMs: CLAIM_TIMEOUT_MS,
+    });
+    if (!response.ok) await this.throwRouteError(response);
+    return parseDispatch(parseRecord(await response.json()).dispatch);
+  }
+
+  /** This computer answers a message without having been able to ask, so a copy the cloud took is stopped once it can. */
+  private async claimLate(submit: { idempotencyKey: string; conversationId: string }): Promise<void> {
+    for (const delay of LATE_CLAIM_DELAYS_MS) {
+      await sleepMs(delay);
+      if (this.stopped) return;
+      try {
+        const taken = await this.claimDispatchKey(submit);
+        if (!isLeftToSender(taken) && !isTerminalState(taken.state)) {
+          await this.cancelDispatch({
+            dispatchId: taken.dispatchId,
+            cancelRequestId: `cancel:${taken.dispatchId}`,
+            reason: "Your computer answered this message itself.",
+          });
+        }
+        return;
+      } catch (error) {
+        this.log("warn", "The cloud couldn't be told yet that this computer answered a message.", error);
+      }
+    }
   }
 
   async getDispatchStatus(dispatchId: string): Promise<DispatchSummary | null> {
