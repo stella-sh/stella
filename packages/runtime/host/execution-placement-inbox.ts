@@ -162,6 +162,16 @@ export class ExecutionPlacementInbox {
         owner_id, owner_generation, presence_session_id, state, updated_at
       );
     `);
+    try {
+      // Lets `earlierAgentModel` find an agent's runs without reading every payload.
+      this.database.exec(`
+        CREATE INDEX IF NOT EXISTS idx_execution_placement_inbox_agent_thread
+        ON execution_placement_inbox(json_extract(payload_json, '$.threadId'), persisted_at)
+        WHERE kind = 'agent' AND json_valid(payload_json);
+      `);
+    } catch {
+      // Without it the lookup is only slower.
+    }
   }
 
   openSession(args: {
@@ -281,14 +291,19 @@ export class ExecutionPlacementInbox {
 
   /** The model an agent's run before this one named: "" when it named none, undefined when no earlier run is kept. */
   earlierAgentModel(threadId: string, dispatchId: string): string | undefined {
-    const row = this.database.statements
-      .prepare(
-        `SELECT json_extract(payload_json, '$.model') AS model FROM execution_placement_inbox
-         WHERE kind = 'agent' AND dispatch_id <> ? AND json_extract(payload_json, '$.threadId') = ?
-         ORDER BY persisted_at DESC LIMIT 1`,
-      )
-      .get(dispatchId, threadId) as { model: string | null } | undefined;
-    return row ? (row.model ?? "") : undefined;
+    try {
+      const row = this.database.statements
+        .prepare(
+          `SELECT json_extract(payload_json, '$.model') AS model FROM execution_placement_inbox
+           WHERE kind = 'agent' AND json_valid(payload_json) AND json_extract(payload_json, '$.threadId') = ?
+             AND dispatch_id <> ?
+           ORDER BY persisted_at DESC LIMIT 1`,
+        )
+        .get(threadId, dispatchId) as { model: string | null } | undefined;
+      return row ? (row.model ?? "") : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   listUnfinished(args: {
