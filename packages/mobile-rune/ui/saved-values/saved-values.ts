@@ -8,7 +8,7 @@ import { x25519 } from "@noble/curves/ed25519.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import type { SavedValuesState } from "@stella/contracts/backend/saved-values";
+import { SAVED_VALUES_STALE_RECIPIENTS, type SavedValuesState } from "@stella/contracts/backend/saved-values";
 import {
   SAVED_VALUES_DEVICE_REFRESH_MS,
   SAVED_VALUES_FORMAT_VERSION,
@@ -70,6 +70,7 @@ import {
   removeFromSavedValues,
   resetSavedValuesTrust,
   savedValuesMembership,
+  savedValuesSession,
   savedValuesVersion,
   subscribeSavedValues,
 } from "./trust";
@@ -79,6 +80,8 @@ const PUBLISH_RETRY_MS = 10 * 60_000;
 const WITHDRAW_BUDGET_MS = 4_000;
 const GET_BATCH = 100;
 const HEAL_DELAY_MS = 6_000;
+const RESEAL_ATTEMPTS = 4;
+const RESEAL_RETRY_MS = 1_000;
 
 const openSeal = (
   seal: SavedValueSeal,
@@ -92,7 +95,7 @@ const sealedRecords = new Map<string, SavedValueRecord>();
 export const useSavedValuesVersion = (): string =>
   useSyncExternalStore(subscribeSavedValues, savedValuesVersion);
 
-let publishing = false;
+let publishing: Promise<unknown> | null = null;
 let lastPublishAttemptAt = 0;
 
 const publishDevice = async (): Promise<void> => {
@@ -106,20 +109,53 @@ const publishDevice = async (): Promise<void> => {
     mine.publicKey === keys.publicKey &&
     mine.hybridPublicKey === selfMember(keys).hybridSealKey &&
     serverNow() - mine.updatedAt < SAVED_VALUES_DEVICE_REFRESH_MS;
-  if (current || publishing) return;
+  if (current) return;
+  if (publishing) {
+    await publishing;
+    return;
+  }
   if (mine && steadyNow() - lastPublishAttemptAt < PUBLISH_RETRY_MS) return;
-  publishing = true;
   lastPublishAttemptAt = steadyNow();
-  try {
-    await backendClient.call("savedValues.putDevice", {
+  publishing = backendClient
+    .call("savedValues.putDevice", {
       deviceId: keys.deviceId,
       kind: "phone",
       publicKey: keys.publicKey,
       ...(selfMember(keys).hybridSealKey ? { hybridPublicKey: selfMember(keys).hybridSealKey } : {}),
       name: phoneName(),
+    })
+    .finally(() => {
+      publishing = null;
     });
-  } finally {
-    publishing = false;
+  await publishing;
+};
+
+/** The cloud took a save but holds no copy of it this phone could open. */
+class NotKeptHere extends Error {}
+
+/** The cloud turned a write away because the devices it was sealed for have changed since. */
+export const isStaleRecipients = (error: unknown): boolean => {
+  if (error instanceof NotKeptHere) return true;
+  const { code, reason } = (error ?? {}) as { code?: unknown; reason?: unknown };
+  return code === "CONFLICT" && reason === SAVED_VALUES_STALE_RECIPIENTS;
+};
+
+/**
+ * Runs `write` again when the devices changed under it. Each run opens and seals from the list this
+ * phone has checked by then, and does nothing once the phone isn't on it any more. This phone's card
+ * goes up first: without it (just let in, or just started over) the cloud keeps no seal for this phone.
+ */
+const resealing = async <T>(write: () => Promise<T>): Promise<T> => {
+  const mine = savedValuesSession();
+  for (let attempt = 1; ; attempt += 1) {
+    await publishDevice().catch(() => undefined);
+    try {
+      return await write();
+    } catch (error) {
+      if (!isStaleRecipients(error) || attempt >= RESEAL_ATTEMPTS) throw error;
+      await new Promise((resolve) => setTimeout(resolve, RESEAL_RETRY_MS * 2 ** (attempt - 1)));
+      if (mine !== savedValuesSession()) throw error;
+    }
   }
 };
 
@@ -348,6 +384,7 @@ const putRecord = async (args: {
     updatedBy: keys.deviceId,
     sealed: sealEnvelope(envelope, payload, recipients),
   });
+  if (result.accepted && !result.head.recipients.includes(keys.deviceId)) throw new NotKeptHere("Your devices changed. Try again.");
   return result.accepted;
 };
 
@@ -389,6 +426,15 @@ let healing = false;
 
 const sealForNewDevices = async (): Promise<void> => {
   if (healing) return;
+  healing = true;
+  try {
+    await resealing(sealForLackingDevices);
+  } finally {
+    healing = false;
+  }
+};
+
+const sealForLackingDevices = async (): Promise<void> => {
   const membership = await savedValuesMembership();
   if (!membership) return;
   const { keys, roster, state } = membership;
@@ -413,46 +459,47 @@ const sealForNewDevices = async (): Promise<void> => {
       .filter(([, members]) => members.length > 0),
   );
   if (lacking.size === 0) return;
-  healing = true;
   for (const id of lacking.keys()) sealedRecords.delete(id);
-  try {
-    const opened = await openAll();
-    for (const record of opened?.records ?? []) {
-      const members = lacking.get(record.payload.id);
-      const held = sealedRecords.get(record.payload.id);
-      if (!members || !held || held.updatedAt !== record.updatedAt) continue;
-      await backendClient.call("savedValues.put", {
-        id: record.payload.id,
-        updatedAt: record.updatedAt,
-        updatedBy: held.updatedBy,
-        sealed: {
-          ...held.sealed,
-          ...sealEnvelope(record.envelope, record.payload, members),
-        },
-      });
-      sealedRecords.delete(record.payload.id);
-    }
-  } finally {
-    healing = false;
+  const opened = await openAll();
+  for (const record of opened?.records ?? []) {
+    const members = lacking.get(record.payload.id);
+    const held = sealedRecords.get(record.payload.id);
+    if (!members || !held || held.updatedAt !== record.updatedAt) continue;
+    await backendClient.call("savedValues.put", {
+      id: record.payload.id,
+      updatedAt: record.updatedAt,
+      updatedBy: held.updatedBy,
+      sealed: {
+        ...held.sealed,
+        ...sealEnvelope(record.envelope, record.payload, members),
+      },
+    });
+    sealedRecords.delete(record.payload.id);
   }
 };
 
 export const removeSavedValuesDevice = async (
   deviceId: string,
 ): Promise<void> => {
+  await resealing(() => takeOverSavedBy(deviceId));
+  await removeFromSavedValues(deviceId);
+};
+
+/** Signs what `deviceId` saved again as this phone, so the logins outlast that device's place on the list. */
+const takeOverSavedBy = async (deviceId: string): Promise<void> => {
   const opened = await openAll();
   if (!opened) return;
   for (const record of opened.records) {
     if (record.signedBy !== deviceId) continue;
+    const held = opened.state.records.find((head) => head.id === record.payload.id);
     await putRecord({
-      payload: { ...record.payload, updatedAt: record.updatedAt + 1 },
+      payload: { ...record.payload, updatedAt: Math.max(record.updatedAt, held?.updatedAt ?? 0) + 1 },
       keys: opened.keys,
       roster: opened.roster,
       state: opened.state,
       except: deviceId,
     });
   }
-  await removeFromSavedValues(deviceId);
 };
 
 const ACCOUNT_FIELD_PATTERN =
@@ -573,10 +620,19 @@ const existingRecordFor = (
   return null;
 };
 
-export const rememberOnDevices = async (args: {
+type Typed = {
+  /** The id a new record gets, so saving the same thing again never makes a second one. */
+  recordId?: string;
   detail: UserAskSecureInputDetail;
   typed: readonly { field: UserAskField; value: string }[];
-}): Promise<{ label: string } | null> => {
+};
+
+export const rememberOnDevices = (args: Typed): Promise<{ label: string } | null> => {
+  const recordId = args.recordId ?? crypto.randomUUID();
+  return resealing(() => rememberTyped({ ...args, recordId }));
+};
+
+const rememberTyped = async (args: Typed): Promise<{ label: string } | null> => {
   const { detail } = args;
   const keep = args.typed.filter(({ field }) => userAskFieldIsRememberable(field));
   if (!detail.save || !keep.some(({ field }) => field.sensitive)) return null;
@@ -631,7 +687,7 @@ export const rememberOnDevices = async (args: {
     savedValueLabel(service, account) || fields[0]?.label || "Saved value";
   const payload: SavedValuePayload = {
     v: SAVED_VALUES_FORMAT_VERSION,
-    id: previous?.id ?? crypto.randomUUID(),
+    id: previous?.id ?? args.recordId ?? crypto.randomUUID(),
     service,
     account,
     label,

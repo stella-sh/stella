@@ -146,6 +146,9 @@ export const useSavedValuesTrust = (): SavedValuesTrustView =>
 
 export const savedValuesState = (): SavedValuesState | null => state;
 
+/** Changes when the phone lets go of an account: work begun for one account must not end in another. */
+export const savedValuesSession = (): number => session;
+
 export const savedValuesVersion = (): string =>
   state
     ? [

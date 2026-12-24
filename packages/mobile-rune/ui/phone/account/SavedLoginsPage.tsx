@@ -4,7 +4,7 @@ import { useT } from "@/shared/i18n";
 import { Icon, Icons } from "../../../../desktop-rune/ui/kit";
 import { useTokens, radius } from "../../../../desktop-rune/ui/theme";
 import { floatingCard } from "../../../../desktop-rune/ui/chat/surfaces";
-import { removeSavedValuesDevice } from "../../saved-values/saved-values";
+import { isStaleRecipients, removeSavedValuesDevice } from "../../saved-values/saved-values";
 import {
   allowSavedValuesJoin,
   answerSavedValuesJoin,
@@ -46,7 +46,7 @@ function useSavedLoginsAction() {
     tapLight();
     setBusy(true);
     void action()
-      .catch((error: unknown) => void phoneAlert(t("mobile.savedLogins.section"), errorText(error), t("common.gotIt")))
+      .catch((error: unknown) => void phoneAlert(t("mobile.savedLogins.section"), isStaleRecipients(error) ? t("settings.secureValues.errors.devices") : errorText(error), t("common.gotIt")))
       .finally(() => setBusy(false));
   };
   return { busy, run };
