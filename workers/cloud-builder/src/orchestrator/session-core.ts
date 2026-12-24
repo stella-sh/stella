@@ -503,6 +503,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
   protected abstract messagesBefore(kept: { seq?: number; at: number }, maxChars: number): Promise<import("@stella/runtime/kernel/agent-core/types.js").AgentMessage[]>;
   protected abstract cancelTurn(turnId: string): Promise<void>;
   protected abstract journalStoppedPrompt(turn: ChatTurnRequest): Promise<void>;
+  protected abstract abortPiConversation(): Promise<void>;
   protected abstract publishStagedWakeCards(turnId: string): Promise<void>;
   protected abstract claimOrphanedTurnResume(): Promise<{
     turn: ChatTurnRequest;

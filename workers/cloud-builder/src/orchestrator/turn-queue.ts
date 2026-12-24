@@ -338,7 +338,8 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
           joined: true,
         });
       }
-      await execution?.interrupt(new Error("The chat turn was stopped."));
+      if (execution) await execution.interrupt(new Error("The chat turn was stopped."));
+      else await this.endInterruptedRun(exactTurn.turnId);
       await this.releaseClaudeUsageLimitHold(exactTurn);
       await this.journalStoppedPrompt(exactTurn);
       this.recordTerminal(exactTurn, "canceled", TERMINAL_NOTICE.canceled);
@@ -369,6 +370,13 @@ export abstract class OrchestratorTurnQueue extends OrchestratorTurnLifecycle {
     } finally {
       await this.unregisterOwnerTurn(exactTurn);
     }
+  }
+
+  /** Ends the model run a stopped turn left behind when the conversation restarted; the next message would answer it too. */
+  protected async endInterruptedRun(turnId: string): Promise<void> {
+    await this.abortPiConversation().catch((error: unknown) => {
+      log("error", "pi_conversation_abort_failed", { turnId, message: errorMessage(error) });
+    });
   }
 
   protected liveExecution(turnId: string) {

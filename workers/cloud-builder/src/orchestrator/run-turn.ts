@@ -277,6 +277,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     cancellation: ExactTurnCancellation,
   ): Promise<Response> {
     try {
+      if (this.journal.hasRow(`turn:${turn.turnId}:prompt`)) await this.endInterruptedRun(turn.turnId);
       const now = Date.now();
       const owed: OwedTerminal = {
         kind: "canceled",
