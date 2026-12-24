@@ -788,7 +788,10 @@ export const serveTurnUserAskRequest = async (
     | "description"
     | "turnId"
     | "attemptGeneration"
-  >,
+  > & {
+    /** A task on Stella's own runner: its cards outlive the call and the workspace (owner-store user-asks). */
+    cardsOutliveCalls?: true;
+  },
   body: Record<string, unknown>,
 ): Promise<Response> => {
   const operation = body.op;
@@ -797,6 +800,7 @@ export const serveTurnUserAskRequest = async (
     operation !== "answer" &&
     operation !== "resolve" &&
     operation !== "cancel" &&
+    operation !== "defer" &&
     operation !== "release" &&
     operation !== "card"
   ) {
@@ -856,7 +860,9 @@ export const serveTurnUserAskRequest = async (
         ? "userAsks.turnAnswer"
         : operation === "resolve"
           ? "userAsks.turnResolve"
-          : "userAsks.turnCancel";
+          : operation === "defer"
+            ? "userAsks.turnDefer"
+            : "userAsks.turnCancel";
   const args =
     operation === "register"
       ? {
@@ -876,14 +882,26 @@ export const serveTurnUserAskRequest = async (
           ...(body.recipientKey === undefined || body.recipientKey === null
             ? {}
             : { recipientKey: body.recipientKey }),
-          turnAttempt: userAskTurnAttempt(turn),
+          turnAttempt: `${turn.cardsOutliveCalls ? "pi:" : ""}${userAskTurnAttempt(turn)}`,
         }
-      : { askId: body.askId };
-  const response = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
-    name,
-    args,
-    ownerGeneration: turn.ownerGeneration,
-  })) as RpcResponse;
+      : {
+          askId: body.askId,
+          ...(typeof body.reader === "string" && body.reader ? { reader: body.reader } : {}),
+          ...(operation === "answer" && body.peek === true ? { peek: true } : {}),
+        };
+  const asked = async (given: Record<string, unknown>) =>
+    (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
+      name,
+      args: given,
+      ownerGeneration: turn.ownerGeneration,
+    })) as RpcResponse;
+  let response = await asked(args);
+  // In a release's first minutes an account may still run the code before it, which knows no readers: there no two
+  // requests share a card.
+  if (!response.ok && response.error.code === "BAD_REQUEST" && "reader" in args) {
+    const { reader: _reader, ...known } = args;
+    response = await asked(known);
+  }
   if (!response.ok) {
     return driveJson(
       { error: response.error.message, code: response.error.code },

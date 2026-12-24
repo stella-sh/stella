@@ -11,6 +11,7 @@ import {
   userAskDefaultedResolution,
   userAskFieldIsRememberable,
   type SecureInputNotSaved,
+  type UserAsk,
   type UserAskAnswer,
   type UserAskDetail,
   type UserAskField,
@@ -18,6 +19,13 @@ import {
   type UserAskSavedValueNote,
   type UserAskSealedValue,
   type UserAskState,
+  type UserAskTakenOver,
+  type UserAskWaiting,
+  USER_ASK_SECURE_INPUT_TTL_MS,
+  USER_ASK_TAKEN_OVER_NOTE,
+  USER_ASK_TASK_STOPPED_REASON,
+  USER_ASK_WITHDRAWN_NOTE,
+  userAskWaitingNote,
 } from "@stella/contracts/user-ask";
 import type { SavedValueReleaseResult } from "@stella/contracts/saved-values";
 import type { CloudBrowserBridge } from "@stella/runtime/kernel/tools/types.js";
@@ -25,6 +33,7 @@ import type {
   AskUserRequest,
   SecureInputRequest,
   SecureValueUseRequest,
+  ShownCard,
   UserToolsConfig,
 } from "@stella/runtime/kernel/tools/user.js";
 import {
@@ -54,7 +63,63 @@ export type CloudUserAskHost = {
   handlers: Required<Pick<UserToolsConfig, "askUser" | "requestSecureInput">> &
     Pick<UserToolsConfig, "useSecureValue">;
   cancelOpenAsks: (note: string) => Promise<void>;
+  refresh: () => Promise<void>;
 };
+
+type Prefill = { opened: Opened; covered: string[]; saved: UserAskSavedValueNote };
+
+type HeldLogin = {
+  askId?: string;
+  key: UserAskRecipientSecret;
+  prefill: Prefill | null;
+  title: string;
+  startedAt: number;
+  expiresAt: number;
+  /** The call that showed it has ended; the user still has the card. */
+  waiting: boolean;
+};
+
+/**
+ * The login cards of a task whose cards outlive the call that showed them (UserAskWaiting). The key that opens an
+ * answer exists only here, in this process's memory, for as long as the card can be answered.
+ */
+export type TaskLogins = {
+  held: Map<string, HeldLogin>;
+  waiting: () => { askId: string; title: string; startedAt: number }[];
+};
+
+export const createTaskLogins = (changed: () => void): TaskLogins => {
+  const held = new Map<string, HeldLogin>();
+  const drop = (): void => {
+    for (const [id, login] of held) if (login.expiresAt <= Date.now()) held.delete(id);
+  };
+  const store: TaskLogins = {
+    held,
+    waiting: () => {
+      drop();
+      return [...held.values()].flatMap((login) =>
+        login.waiting && login.askId ? [{ askId: login.askId, title: login.title, startedAt: login.startedAt }] : [],
+      );
+    },
+  };
+  const set = held.set.bind(held);
+  held.set = (id, login) => {
+    set(id, login);
+    changed();
+    return held;
+  };
+  const remove = held.delete.bind(held);
+  held.delete = (id) => {
+    const had = remove(id);
+    if (had) changed();
+    return had;
+  };
+  return store;
+};
+
+/** The same request again: what the model asked for, without anything of the call that carried it. */
+const loginId = (request: SecureInputRequest): string =>
+  JSON.stringify([request.purpose, request.detail ?? "", request.save ?? {}, request.fields]);
 
 type AnswerRead = {
   askId: string;
@@ -65,6 +130,7 @@ type AnswerRead = {
   answer?: UserAskAnswer;
   late?: boolean;
   answeredAt?: number;
+  takenOver?: boolean;
 };
 
 const sleep = (milliseconds: number): Promise<void> =>
@@ -133,8 +199,12 @@ export const createCloudUserAskHost = (args: {
   secureValues?: CloudSecureValueStore;
   commandScope?: CloudSecureCommandScope;
   browser?: CloudBrowserBridge;
+  /** Given when this task's cards outlive their call (UserAskWaiting). */
+  logins?: TaskLogins;
 }): CloudUserAskHost => {
-  const openAsks = new Set<string>();
+  /** The cards our requests wait for, by request: two of them may share one card (the store tells them apart). */
+  const openAsks = new Map<string, string>();
+  const readerOf = (reader: string): { reader?: string } => (args.logins ? { reader } : {});
   let shutdownNote: string | null = null;
 
   const attempt = async (body: Record<string, unknown>): Promise<unknown> => {
@@ -185,45 +255,67 @@ export const createCloudUserAskHost = (args: {
     }
   };
 
-  const cancel = async (askId: string): Promise<void> => {
-    openAsks.delete(askId);
-    await request({ op: "cancel", askId }).catch(() => undefined);
+  const cancel = async (askId: string, reader: string): Promise<void> => {
+    openAsks.delete(reader);
+    await request({ op: "cancel", askId, ...readerOf(reader) }).catch(() => undefined);
   };
 
-  const readAnswer = async (askId: string): Promise<AnswerRead> =>
-    (await attempt({ op: "answer", askId })) as AnswerRead;
+  const readAnswer = async (askId: string, reader: string): Promise<AnswerRead> =>
+    (await attempt({ op: "answer", askId, ...readerOf(reader) })) as AnswerRead;
 
   let ownerResolves = true;
-  const resolveAnswer = async (askId: string): Promise<AnswerRead> => {
+  const resolveAnswer = async (askId: string, reader: string): Promise<AnswerRead> => {
     if (ownerResolves) {
       try {
-        return (await attempt({ op: "resolve", askId })) as AnswerRead;
+        return (await attempt({ op: "resolve", askId, ...readerOf(reader) })) as AnswerRead;
       } catch (error) {
         if (error instanceof TransientAskError) throw error;
         ownerResolves = false;
       }
     }
-    return await readAnswer(askId);
+    return await readAnswer(askId, reader);
   };
 
-  const register = async (body: Record<string, unknown>): Promise<string> => {
-    const askId = randomUUID();
-    await request({
+  const register = async (body: Record<string, unknown>): Promise<{ askId: string; reader: string; shown?: ShownCard; expiresAt?: number; unreadable?: boolean }> => {
+    const ownId = randomUUID();
+    const registered = (await request({
       op: "register",
-      askId,
+      askId: ownId,
       conversationId: args.conversationId,
       ...body,
-    });
-    openAsks.add(askId);
-    return askId;
+    })) as { ask?: Partial<Pick<UserAsk, "askId" | "toolCallId" | "expiresAt" | "detail">>; unreadable?: unknown } | null;
+    // A card this task already has open, after its workspace or the server restarted, is the same card, not a second one.
+    const continued = args.logins ? registered?.ask?.askId : undefined;
+    const askId = typeof continued === "string" && continued ? continued : ownId;
+    if (registered?.unreadable === true) return { askId, reader: ownId, unreadable: true };
+    openAsks.set(ownId, askId);
+    const expiresAt = registered?.ask?.expiresAt;
+    const { toolCallId: cardId, detail } = (args.logins && registered?.ask) || {};
+    return {
+      askId,
+      reader: ownId,
+      ...(cardId ? { shown: { cardId, ...(detail?.kind === "question" && detail.card ? { card: detail.card } : {}) } } : {}),
+      ...(typeof expiresAt === "number" ? { expiresAt } : {}),
+    };
+  };
+
+  /** Leaves the card with the user and ends this call. An answer that arrived meanwhile is returned instead. */
+  const leaveOpen = async (askId: string, reader: string): Promise<AnswerRead | null> => {
+    const read = (await request({ op: "defer", askId, ...readerOf(reader) })) as AnswerRead;
+    if (read.state !== "pending") return read;
+    openAsks.delete(reader);
+    return null;
   };
 
   const waitForAnswer = async (input: {
     askId: string;
+    reader: string;
     deadlineAt: number | null;
     onDefault: () => UserAskResolution;
     onAnswer?: (read: AnswerRead) => Promise<UserAskResolution>;
-  }): Promise<UserAskResolution> => {
+    leave?: { waitMs: number; tool: string };
+  }): Promise<UserAskResolution | UserAskWaiting | UserAskTakenOver> => {
+    const leaveAt = input.leave && args.logins ? Date.now() + input.leave.waitMs : null;
     let delay = FIRST_POLL_MS;
     let failingSince: number | null = null;
     let failures = 0;
@@ -239,9 +331,13 @@ export const createCloudUserAskHost = (args: {
       }
       const now = Date.now();
       const due = input.deadlineAt !== null && now >= input.deadlineAt;
-      if (!due) {
-        const remaining =
-          input.deadlineAt === null ? delay : Math.min(delay, input.deadlineAt - now);
+      const leaving = leaveAt !== null && now >= leaveAt;
+      if (!due && !leaving) {
+        const remaining = Math.min(
+          delay,
+          input.deadlineAt === null ? delay : input.deadlineAt - now,
+          leaveAt === null ? delay : leaveAt - now,
+        );
         await sleep(Math.max(250, remaining));
       } else if (resolving || failures > 0) {
         await sleep(delay);
@@ -249,7 +345,13 @@ export const createCloudUserAskHost = (args: {
       resolving = due;
       let read: AnswerRead;
       try {
-        read = due ? await resolveAnswer(input.askId) : await readAnswer(input.askId);
+        if (leaving && !due) {
+          const closed = await leaveOpen(input.askId, input.reader);
+          if (!closed) return { outcome: "waiting", askId: input.askId, note: userAskWaitingNote(input.leave!.tool) };
+          read = closed;
+        } else {
+          read = due ? await resolveAnswer(input.askId, input.reader) : await readAnswer(input.askId, input.reader);
+        }
         failingSince = null;
         failures = 0;
       } catch (error) {
@@ -262,7 +364,7 @@ export const createCloudUserAskHost = (args: {
             continue;
           }
         }
-        openAsks.delete(input.askId);
+        openAsks.delete(input.reader);
         return {
           outcome: "canceled",
           askId: input.askId,
@@ -271,12 +373,16 @@ export const createCloudUserAskHost = (args: {
         };
       }
       delay = ANSWER_POLL_MS;
+      if (read.takenOver) {
+        openAsks.delete(input.reader);
+        return { outcome: "taken_over", askId: input.askId, note: USER_ASK_TAKEN_OVER_NOTE };
+      }
       if (input.deadlineAt !== null && (read.state === "defaulted" || read.late)) {
-        openAsks.delete(input.askId);
+        openAsks.delete(input.reader);
         return input.onDefault();
       }
       if (read.answer && input.onAnswer) {
-        openAsks.delete(input.askId);
+        openAsks.delete(input.reader);
         try {
           return await input.onAnswer(read);
         } catch (error) {
@@ -290,12 +396,15 @@ export const createCloudUserAskHost = (args: {
       }
       const resolution = answeredResolution(input.askId, read);
       if (resolution) {
-        openAsks.delete(input.askId);
+        openAsks.delete(input.reader);
         return resolution;
       }
       if (read.state === "canceled") {
-        openAsks.delete(input.askId);
+        openAsks.delete(input.reader);
         const reason = normalizeUserAskDeclineReason(read.reason);
+        if (reason === USER_ASK_TASK_STOPPED_REASON) {
+          return { outcome: "canceled", askId: input.askId, at: Date.now(), note: USER_ASK_WITHDRAWN_NOTE };
+        }
         return {
           outcome: "declined",
           askId: input.askId,
@@ -305,7 +414,7 @@ export const createCloudUserAskHost = (args: {
         };
       }
       if (read.state === "expired") {
-        openAsks.delete(input.askId);
+        openAsks.delete(input.reader);
         return {
           outcome: "expired",
           askId: input.askId,
@@ -339,7 +448,7 @@ export const createCloudUserAskHost = (args: {
 
   const askUser = async (
     askRequest: AskUserRequest,
-  ): Promise<UserAskResolution> => {
+  ): Promise<(UserAskResolution & { shown?: ShownCard }) | UserAskWaiting | UserAskTakenOver> => {
     if (askRequest.cardResult || askRequest.cardRecord) {
       await publishCard(askRequest);
       return { outcome: "canceled", askId: "", at: Date.now(), note: "" };
@@ -353,18 +462,21 @@ export const createCloudUserAskHost = (args: {
         : askRequest.questions,
       ...(askRequest.card ? { card: askRequest.card } : {}),
     };
-    const askId = await register({
+    const { askId, reader, shown } = await register({
       kind: "question",
       toolCallId: askRequest.toolCallId ?? randomUUID(),
       blocking,
       ...(timeoutMs === null ? {} : { timeoutMs }),
       detail,
     });
-    return await waitForAnswer({
+    const resolution = await waitForAnswer({
       askId,
+      reader,
       deadlineAt: timeoutMs === null ? null : Date.now() + timeoutMs,
       onDefault: () => userAskDefaultedResolution(askId, detail, Date.now()),
+      ...(askRequest.waitMs === undefined ? {} : { leave: { waitMs: askRequest.waitMs, tool: "ask_user" } }),
     });
+    return shown && resolution.outcome !== "waiting" && resolution.outcome !== "taken_over" ? { ...resolution, shown } : resolution;
   };
 
   const ownerOf = (request: { agentId?: string; conversationId?: string }): string =>
@@ -422,7 +534,10 @@ export const createCloudUserAskHost = (args: {
 
   const requestSecureInput = async (
     secureRequest: SecureInputRequest,
-  ): Promise<UserAskResolution | SecureInputNotSaved> => {
+  ): Promise<UserAskResolution | UserAskWaiting | UserAskTakenOver | SecureInputNotSaved> => {
+    const id = loginId(secureRequest);
+    const known = secureRequest.savedOnly ? undefined : args.logins?.held.get(id);
+    const held = known && known.expiresAt > Date.now() ? known : undefined;
     const fields = cloudFields(secureRequest.fields ?? []);
     if (fields.length === 0) {
       throw new Error("Describe at least one field to collect.");
@@ -439,8 +554,8 @@ export const createCloudUserAskHost = (args: {
     const replace = secureRequest.save?.replace === true;
     const byId = new Map(fields.map((field) => [field.id, field]));
 
-    let prefill: { opened: Opened; covered: string[]; saved: UserAskSavedValueNote } | null = null;
-    if (service && !replace && store) {
+    let prefill: Prefill | null = held?.prefill ?? null;
+    if (service && !replace && store && !held) {
       const releaseId = randomUUID();
       const key = createUserAskRecipientKey();
       const released = await release({
@@ -503,10 +618,10 @@ export const createCloudUserAskHost = (args: {
       return { outcome: "not_saved", savedHere: [], reason: "not_saved" };
     }
 
-    const key = createUserAskRecipientKey();
+    const key = held?.key ?? createUserAskRecipientKey();
     const askFields = prefill ? fields.filter((field) => !prefill!.covered.includes(field.id)) : fields;
     const label = service ? savedValueLabel(service, account) || secureRequest.purpose : "";
-    const askId = await register({
+    const { askId, reader, expiresAt, unreadable } = await register({
       kind: "secure_input",
       toolCallId: secureRequest.toolCallId ?? randomUUID(),
       blocking: true,
@@ -529,9 +644,29 @@ export const createCloudUserAskHost = (args: {
       },
       ...(store ? { recipientKey: key.recipientKey } : {}),
     });
-    return await waitForAnswer({
+    if (unreadable) {
+      return {
+        outcome: "canceled",
+        askId,
+        at: Date.now(),
+        note: "The user already filled this card in, but the workspace that could open their answer was replaced since, so it can't be read any more, and nothing they saved matches either. Ask once more, and say in `detail` that their first answer was lost when Stella restarted.",
+      };
+    }
+    const login: HeldLogin = {
       askId,
+      key,
+      prefill,
+      title: secureRequest.purpose,
+      startedAt: held?.startedAt ?? Date.now(),
+      expiresAt: expiresAt ?? Date.now() + USER_ASK_SECURE_INPUT_TTL_MS,
+      waiting: false,
+    };
+    args.logins?.held.set(id, login);
+    const resolution = await waitForAnswer({
+      askId,
+      reader,
       deadlineAt: null,
+      ...(secureRequest.waitMs === undefined ? {} : { leave: { waitMs: secureRequest.waitMs, tool: "request_secure_input" } }),
       onDefault: () => ({
         outcome: "canceled",
         askId,
@@ -598,6 +733,18 @@ export const createCloudUserAskHost = (args: {
         };
       },
     });
+    if (resolution.outcome === "waiting") args.logins?.held.set(id, { ...login, waiting: true });
+    else args.logins?.held.delete(id);
+    return resolution;
+  };
+
+  /** Forgets the login cards that closed without an answer while no call waited for them. */
+  const refresh = async (): Promise<void> => {
+    for (const [id, login] of [...(args.logins?.held ?? [])]) {
+      if (!login.waiting || !login.askId) continue;
+      const read = await (attempt({ op: "answer", askId: login.askId, peek: true }) as Promise<AnswerRead>).catch(() => undefined);
+      if (read && !read.answer && read.state !== "pending" && args.logins!.held.get(id) === login) args.logins!.held.delete(id);
+    }
   };
 
   const useSecureValue = async (useRequest: SecureValueUseRequest) => {
@@ -622,11 +769,12 @@ export const createCloudUserAskHost = (args: {
 
   return {
     handlers: { askUser, requestSecureInput, useSecureValue },
+    refresh,
     cancelOpenAsks: async (note: string) => {
       shutdownNote = note;
       const pending = [...openAsks];
       openAsks.clear();
-      await Promise.all(pending.map(async (askId) => await cancel(askId)));
+      await Promise.all(pending.map(async ([reader, askId]) => await cancel(askId, reader)));
     },
   };
 };

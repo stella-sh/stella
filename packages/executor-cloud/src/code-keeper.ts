@@ -40,7 +40,7 @@ import { createBrokerCloudBrowser, type BrokerCloudBrowser } from "./cloud-brows
 import { createBrokerConnectClient } from "./cloud-code-services.js";
 import { CLOUD_HOST_STATE, CLOUD_TOOL_PROCESS_IDENTITY } from "./cloud-process-isolation.js";
 import { createCloudSecureValueStore, type CloudSecureValueStore } from "./cloud-secure-values.js";
-import { createCloudUserAskHost, type CloudUserAskHost } from "./cloud-user-ask.js";
+import { createCloudUserAskHost, createTaskLogins, type CloudUserAskHost, type TaskLogins } from "./cloud-user-ask.js";
 import {
   CLOUD_VIEW_PATH,
   type CloudViewDataRequest,
@@ -72,7 +72,7 @@ import {
   type PostReply,
   restartEventIdFor,
 } from "./code-keeper-protocol.js";
-import { CODE_WAKE_TEXT_MAX_CHARS } from "./code-wake-protocol.js";
+import { CODE_WAKE_TEXT_MAX_CHARS, LOGIN_CARD_WORK_PREFIX } from "./code-wake-protocol.js";
 import { ensureFingerprints, storeFingerprints } from "./secure-value-fingerprints.js";
 import { WORLD_ROOT } from "./workspace-paths.js";
 
@@ -109,6 +109,7 @@ let paths: ReturnType<typeof codeKeeperPaths> | undefined;
 let attached: Attached | undefined;
 let host: ToolHost | undefined;
 let secureValues: Promise<CloudSecureValueStore> | undefined;
+let logins: TaskLogins | undefined;
 let wakeAccess: CodeWakeAccess | undefined;
 let lastActive = Date.now();
 let fresh = true;
@@ -325,8 +326,14 @@ const outstanding = (): string[] => {
     .listUntoldTaskExits()
     .filter((exit) => exit.owner?.agentId === own && !exit.stoppedWithTask && !running.includes(exit.sessionId))
     .map((exit) => exit.sessionId);
-  return [...running, ...ended];
+  return [...running, ...ended, ...waitingLogins().map((login) => login.askId)];
 };
+
+/** Login cards still with the user keep this process, which alone can open their answer. */
+const waitingLogins = () => logins?.waiting() ?? [];
+
+const loginWork = (title: string): string =>
+  `${LOGIN_CARD_WORK_PREFIX}"${title.replace(/\s+/gu, " ").trim().slice(0, 80)}" (call request_secure_input again with the same arguments: the card stays the same one)`;
 
 const background = async (): Promise<KeeperBackground> => {
   if (!host || !threadId) return { running: [], ended: [], incarnation: epoch, revision };
@@ -338,7 +345,10 @@ const background = async (): Promise<KeeperBackground> => {
     startedAt,
   });
   const live = host.listRunningTaskShells().filter((shell) => shell.agentId === own);
-  const running = await Promise.all(live.map((shell) => item(shell.sessionId, shell.command, shell.startedAt)));
+  const running = [
+    ...(await Promise.all(live.map((shell) => item(shell.sessionId, shell.command, shell.startedAt)))),
+    ...(await Promise.all(waitingLogins().map((login) => item(login.askId, loginWork(login.title), login.startedAt)))),
+  ];
   const ended = await Promise.all(
     host
       .listUntoldTaskExits()
@@ -763,11 +773,13 @@ const attach = async (
       toolHome: CLOUD_TOOL_HOME,
     },
     browser: turn.browser,
+    ...(request.cardsOutliveCalls ? { logins: (logins ??= createTaskLogins(bumpRevision)) } : {}),
   });
   attached = turn;
   lastActive = Date.now();
   send(socket, { t: "attached", fresh });
   fresh = false;
+  if (waitingLogins().length > 0) void turn.asks.refresh();
   armBackground();
   tellRestart();
 };
@@ -812,6 +824,8 @@ const detach = async (turn: Attached): Promise<void> => {
 
 const stopBackground = async (): Promise<void> => {
   if (!host || !threadId) return;
+  logins?.held.clear();
+  bumpRevision();
   for (const item of (await background()).running) {
     await Promise.resolve(host.stopTaskShell(item.sessionId)).catch((error: unknown) =>
       log("stop_failed", { sessionId: item.sessionId, message: errorText(error) }),

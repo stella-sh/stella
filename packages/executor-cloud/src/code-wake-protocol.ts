@@ -4,6 +4,13 @@ export const CODE_WAKE_PATH = "/internal/agents/code-wake";
 
 export type CodeWakeAccess = Readonly<{ url: string; capability: string }>;
 
+/** Starts the line a login card still with the user has among an agent's background work. */
+export const LOGIN_CARD_WORK_PREFIX = "the login card ";
+
+/** One piece of background work, as the agent waiting on it reads it. */
+export const backgroundWorkName = (command: string): string =>
+  command.startsWith(LOGIN_CARD_WORK_PREFIX) ? `the user's answer to ${command.split(" (call ")[0]}` : `your background command \`${command}\``;
+
 export type CodeWakeRequest = {
   threadId: string;
   eventId: string;

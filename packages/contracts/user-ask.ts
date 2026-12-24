@@ -75,6 +75,12 @@ export const userAskDeclinedNote = (reason: string): string =>
     ? `The user declined this request: "${reason}". Don't ask again for the same thing; continue another way or tell the user what you need instead.`
     : "The user declined this request. Don't ask again for the same thing; continue another way or tell the user what you need instead.";
 
+/** Why a card closed that the user never answered: its task was stopped, failed or finished. */
+export const USER_ASK_TASK_STOPPED_REASON = "The task that asked this stopped before it was answered.";
+
+export const USER_ASK_WITHDRAWN_NOTE =
+  "This card was taken back because its task counted as stopped. The user did not answer it, so this is neither a yes nor a no. If you still need the answer, make the same call again.";
+
 export const USER_ASK_EXPIRED_NOTE =
   "Timed out: nobody answered this request, so it was closed. Continue another way, or ask again later if it is still needed.";
 
@@ -485,6 +491,35 @@ export type UserAskResolution =
       note: string;
       reason?: string;
     }>;
+
+/** What makes two asks of one task the same card to the user, whatever call or workspace asked. */
+export const userAskCardKey = (detail: UserAskDetail): string =>
+  detail.kind === "question"
+    ? detail.card
+      ? // How long its price holds and its picture are made anew by every call.
+        JSON.stringify([detail.kind, { ...detail.card, validUntil: undefined, image: undefined }])
+      : JSON.stringify([
+          detail.kind,
+          userAskQuestionsOf(detail).map((question) => [question.question, question.detail ?? "", question.options.map((option) => [option.label, option.hint ?? ""])]),
+        ])
+    : JSON.stringify([detail.kind, detail.save?.service ?? "", detail.save?.account ?? "", detail.save?.replacing === true, detail.purpose]);
+
+/**
+ * A card that outlives the call that showed it: the user still has it, and what they do with it reaches the task as a
+ * message. Only a cloud task on Stella's own runner gets this; every other host waits in the call.
+ */
+export type UserAskWaiting = Readonly<{ outcome: "waiting"; askId: string; note: string }>;
+
+/** A call whose card the task asked for again: one answer to an approval or payment is for one call, the last that asked. */
+export type UserAskTakenOver = Readonly<{ outcome: "taken_over"; askId: string; note: string }>;
+
+export const USER_ASK_TAKEN_OVER_NOTE =
+  "Another call of yours asked for exactly the same and has this card now, so nothing was approved for this call. Don't do it for this call. If it is really meant twice, ask again once the other one is settled and say in the card that it is a second one.";
+
+export const userAskWaitingNote = (tool: string): string =>
+  `The user hasn't answered yet and the card stays open for them. Don't ask again or show another card for it: carry on with what doesn't depend on it, or end your turn without a report. You get a message when they answer, decline or let it expire${
+    tool === "request_secure_input" ? ", and then the same request_secure_input call returns the values" : ""
+  }.`;
 
 export const userAskDefaultedNote = (choiceLabels: readonly string[]): string =>
   choiceLabels.length === 1

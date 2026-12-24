@@ -11,6 +11,8 @@ import {
   type UserAskFieldType,
   type UserAskQuestion,
   type UserAskResolution,
+  type UserAskTakenOver,
+  type UserAskWaiting,
 } from "@stella/contracts/user-ask";
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
 import { redactSensitiveText } from "@stella/contracts/sensitive-data";
@@ -54,6 +56,8 @@ export type AskUserRequest = {
   blocking: boolean;
   /** Shown only on this computer and never pushed (contracts userAskComputerBound). */
   computerBound?: true;
+  /** How long this call may wait before the card goes on without it (contracts UserAskWaiting). */
+  waitMs?: number;
   conversationId?: string;
   agentId?: string;
   toolCallId?: string;
@@ -72,6 +76,7 @@ export type SecureInputRequest = {
   save?: SecureInputSaveRequest;
   savedOnly?: true;
   computerBound?: true;
+  waitMs?: number;
   conversationId?: string;
   agentId?: string;
   toolCallId?: string;
@@ -84,15 +89,24 @@ export type SecureValueUseRequest = {
   agentId?: string;
 };
 
+/** The card the user answered, when an earlier call showed it: its id in the chat, and until when its price held. */
+export type ShownCard = Readonly<{ cardId: string; card?: ActionCard }>;
+
+/** The card the user answered, with the earlier of both calls' price limits. */
+const answeredCard = (card: ActionCard, shown: ActionCard | undefined): ActionCard =>
+  shown?.type === "payment" && card.type === "payment"
+    ? { ...shown, validUntil: Math.min(shown.validUntil, card.validUntil) }
+    : (shown ?? card);
+
 export type UserToolsConfig = {
   askUser?: (
     request: AskUserRequest,
     signal?: AbortSignal,
-  ) => Promise<UserAskResolution>;
+  ) => Promise<(UserAskResolution & { shown?: ShownCard }) | UserAskWaiting | UserAskTakenOver>;
   requestSecureInput?: (
     request: SecureInputRequest,
     signal?: AbortSignal,
-  ) => Promise<UserAskResolution | SecureInputNotSaved | null>;
+  ) => Promise<UserAskResolution | UserAskWaiting | UserAskTakenOver | SecureInputNotSaved | null>;
   useSecureValue?: (
     request: SecureValueUseRequest,
   ) => Promise<SecureValueUseReceipt>;
@@ -207,6 +221,19 @@ const contextFields = (
   };
 };
 
+/** Set by the host around the call, never by the model: how long the call may wait for the user (UserAskWaiting). */
+export const USER_ASK_WAIT_MS_ARG = "__waitMs";
+
+const waitOf = (args: Record<string, unknown>): { waitMs?: number } => {
+  const waitMs = args[USER_ASK_WAIT_MS_ARG];
+  return typeof waitMs === "number" && Number.isFinite(waitMs) && waitMs >= 0 ? { waitMs } : {};
+};
+
+const waitingResult = (waiting: UserAskWaiting | UserAskTakenOver): ToolResult => {
+  const result = { outcome: waiting.outcome, note: waiting.note };
+  return { result, details: result };
+};
+
 export const handleAskUser = async (
   config: UserToolsConfig,
   args: Record<string, unknown>,
@@ -245,11 +272,14 @@ export const handleAskUser = async (
       blocking,
       ...(computerBound ? { computerBound: true as const } : {}),
       ...(card ? { card } : {}),
+      ...waitOf(args),
       ...fields,
     }, signal);
+    if (resolution.outcome === "waiting" || resolution.outcome === "taken_over") return waitingResult(resolution);
     if (card) {
       const grantOptions = { stellaDataDir: context?.stellaDataDir, taskId: taskIdOf(context) };
-      const reply = actionCardReply(card, resolution, { ...fields, grant: (asked, scope) => grantApproval(asked, scope, grantOptions) });
+      const { shown } = resolution;
+      const reply = actionCardReply(answeredCard(card, shown?.card), resolution, { ...fields, ...(shown ? { toolCallId: shown.cardId } : {}), grant: (asked, scope) => grantApproval(asked, scope, grantOptions) });
       return await keepCardRecord(config, reply, fields, signal);
     }
     return userAskResolutionResult(resolution, questions);
@@ -471,8 +501,10 @@ export const handleRequestSecureInput = async (
       },
       ...(savedOnly ? { savedOnly: true as const } : {}),
       ...(args.at_computer === true ? { computerBound: true as const } : {}),
+      ...waitOf(args),
       ...contextFields(context, args),
     }, signal);
+    if (resolution?.outcome === "waiting" || resolution?.outcome === "taken_over") return waitingResult(resolution);
     if (resolution === null || resolution.outcome === "not_saved") {
       return notSavedResult(service, resolution);
     }

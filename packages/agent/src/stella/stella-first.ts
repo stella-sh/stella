@@ -21,6 +21,8 @@ const SECURE_INPUT_SAVED_ONLY_ARG = "__savedOnly";
 
 export type StellaFirstHost = {
   tellStella(api: ToolExecutionApi, key: string, message: string, context: Context): Promise<boolean>;
+  /** Whether the user already has this very card of the task, so asking again goes on with it (a cloud task's restart). */
+  cardIsOpen?(threadId: string, tool: string, args: Record<string, unknown>): Promise<boolean>;
 };
 
 const list = (value: unknown): Record<string, unknown>[] =>
@@ -120,6 +122,9 @@ export const stellaFirstWraps = (host: StellaFirstHost): Wrap[] =>
         if (!role || role.agentType === "orchestrator" || !role.threadId) return await tool.execute(args, api, context);
         const input = (args ?? {}) as Record<string, unknown>;
         if (goesStraightToUser(name, input)) return await tool.execute(args, api, context);
+        if (host.cardIsOpen && input.saved_only !== true && (await host.cardIsOpen(role.threadId, name, input).catch(() => false))) {
+          return await tool.execute(args, api, context);
+        }
         const replied = role.stellaReplied;
         if (replied?.tool === name && savedAgeMs(replied.at) < STELLA_FIRST_PASS_MS) {
           await markPass(api, undefined, context);

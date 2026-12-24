@@ -12,6 +12,7 @@ import { CLOUD_HOST_STATE } from "./cloud-process-isolation.js";
 import {
   BACKGROUND_WORK_COMMAND_CHARS,
   BACKGROUND_WORK_COMMANDS_MAX,
+  backgroundWorkName,
   type AgentBackgroundWork,
   type CodeWakeAccess,
 } from "./code-wake-protocol.js";
@@ -80,6 +81,8 @@ export type CodeKeeperRequest =
       turnId: string;
       wake?: CodeWakeAccess;
       remoteTools?: RemoteToolSpec[];
+      /** This task's cards may outlive the call that showed them (contracts UserAskWaiting). */
+      cardsOutliveCalls?: true;
     }
   | { t: "call"; id: string; name: string; params: Record<string, unknown>; context: ToolContext }
   | { t: "abort"; id: string }
@@ -191,6 +194,6 @@ export const backgroundWorkOf = (work: KeeperBackground): AgentBackgroundWork | 
 };
 
 export const backgroundWakers = (background: KeeperBackground): string[] => [
-  ...background.running.map((item) => `your background command \`${clip(item.command)}\``),
+  ...background.running.map((item) => backgroundWorkName(clip(item.command))),
   ...background.ended.map((item) => `your background command \`${clip(item.command)}\`, which just ended`),
 ];

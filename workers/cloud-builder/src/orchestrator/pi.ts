@@ -95,7 +95,40 @@ import { sha256Hex } from "../hash.js";
 import { WORKER_CODE_DESCRIPTION } from "@stella/contracts/worker-code-mode";
 import { CODE_TOOL_PARAMETERS, CODE_TOOL_REPLAY } from "@stella/runtime/kernel/tools/defs/code-def.js";
 
+import {
+  ASK_USER_TOOL_DESCRIPTION,
+  ASK_USER_TOOL_LABEL,
+  ASK_USER_TOOL_NAME,
+  ASK_USER_TOOL_PARAMETERS,
+} from "@stella/runtime/kernel/tools/defs/ask-user-def.js";
+import { REQUEST_SECURE_INPUT_CLOUD_DESCRIPTION, REQUEST_SECURE_INPUT_PARAMETERS } from "@stella/runtime/kernel/tools/defs/secure-input-def.js";
+import { REQUEST_SECURE_INPUT_TOOL } from "@stella/contracts/stella-first";
+
 const PI_WORKER_CODE_DESCRIPTION = `${WORKER_CODE_DESCRIPTION} In Stella's cloud there is no \`sky\` (computer use).`;
+
+/**
+ * A task's cards for the user. They are its agent's tools so Stella sees each one first (packages/agent stella-first),
+ * offered only through its `code`, and run in the task's code keeper (PiConversationRuntime #workerCard).
+ */
+const workerCard = (tool: Pick<CloudCodeSourceAgentTool, "name" | "label" | "description"> & { parameters: unknown }): CloudCodeSourceAgentTool => ({
+  ...tool,
+  parameters: tool.parameters as CloudCodeSourceAgentTool["parameters"],
+  replay: "unsafe",
+  demoted: {},
+  execute: async () => {
+    throw new Error(`${tool.name} runs in this task's workspace.`);
+  },
+});
+
+const workerCardTools: readonly CloudCodeSourceAgentTool[] = [
+  workerCard({ name: ASK_USER_TOOL_NAME, label: ASK_USER_TOOL_LABEL, description: ASK_USER_TOOL_DESCRIPTION, parameters: ASK_USER_TOOL_PARAMETERS }),
+  workerCard({
+    name: REQUEST_SECURE_INPUT_TOOL,
+    label: "Ask for information securely",
+    description: REQUEST_SECURE_INPUT_CLOUD_DESCRIPTION,
+    parameters: REQUEST_SECURE_INPUT_PARAMETERS,
+  }),
+];
 import { sleepWithAbort } from "@stella/runtime/kernel/tools/effect-runtime.js";
 import { utf8Length } from "../conversation-types.js";
 import { localTurnId as makeLocalTurnId } from "../local-turn-protocol.js";
@@ -522,13 +555,19 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
             })) as {
               schedules?: Array<{ targetThreadId?: string; status?: string; description?: string; prompt?: string; nextRunAt?: number }>;
             } | null | undefined;
-            if (listed === undefined) return [UNLISTED_SCHEDULES_WAKER];
-            return (listed?.schedules ?? [])
+            const cards = await this.piOwnerCaller(authority)
+              .ownerInternal("userAsks.taskOpen", { threadId })
+              .then(
+                (open) => ((open as { asks?: Array<{ state: string; title: string }> } | null)?.asks ?? []).map((card) => `the user's answer to your card "${card.title.replace(/\s+/g, " ").trim().slice(0, 80)}"`),
+                () => [] as string[],
+              );
+            if (listed === undefined) return [UNLISTED_SCHEDULES_WAKER, ...cards];
+            return [...cards, ...(listed?.schedules ?? [])
               .filter((row) => row.targetThreadId === threadId && row.status === "active")
               .map((row) => {
                 const name = (row.description || row.prompt || "a check").replace(/\s+/g, " ").trim().slice(0, 80);
                 return `the schedule "${name}"${row.nextRunAt ? ` (next ${new Date(row.nextRunAt).toISOString()})` : ""}`;
-              });
+              })];
           },
           agentWaiting: (event) =>
             this.publishAgentLifecycleCard(event.turnId, Date.now(), {
@@ -2638,7 +2677,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
         throw new Error("code runs in this task's workspace.");
       },
     };
-    return [code, web, ...schedules];
+    return [code, web, ...schedules, ...workerCardTools];
   }
 
   protected async awaitPiBrowserHandoff(

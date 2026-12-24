@@ -1,4 +1,5 @@
 import {
+  USER_ASK_TASK_STOPPED_REASON,
   USER_ASK_BLOCKING_TTL_MS,
   USER_ASK_FIELD_TYPES,
   USER_ASK_KINDS,
@@ -24,6 +25,9 @@ import {
   normalizeUserAskQuestions,
   toUserAskSummary,
   userAskAcceptsAnswer,
+  userAskCardKey,
+  userAskDeclinedNote,
+  USER_ASK_EXPIRED_NOTE,
   userAskHasDefaults,
   userAskIsOpen,
   userAskQuestionsOf,
@@ -85,6 +89,7 @@ import type {
   OwnerDomain,
 } from "../registry.js";
 import { deliverLateAskAnswer } from "./agent-threads.js";
+import { agentChangeHooks } from "./agent-events.js";
 import { livePushTokens, sendPushTickets, type LivePushToken } from "./devices.js";
 import { signUserAskReplyRoute } from "../../user-asks/reply-route-signature.js";
 
@@ -222,7 +227,31 @@ export const USER_ASKS_TURN_ATTEMPT_MIGRATION = {
   ],
 };
 
-const TURN_STOPPED_REASON = "The task that asked this stopped before it was answered.";
+/**
+ * A card of a task on Stella's own runner outlives the call and the workspace that showed it. `turn_attempt` says how
+ * what the user does with it reaches the task: `pi:` a call waits for it (and a message follows if none reads it),
+ * `pi-later:` no call waits, so a message goes at once, `pi-told:` the task has it or no longer needs it. After the
+ * turn comes `#reader#call`, the request that has the card: ending a call takes back only its own card, and one answer
+ * to an approval or payment is for one request. The reader is random, because some models number their calls anew.
+ */
+const TASK_ASK_LIVE = "pi:";
+const TASK_ASK_LATER = "pi-later:";
+const TASK_ASK_TOLD = "pi-told:";
+const TASK_ASK_READ_GRACE_MS = 45_000;
+/** How long a card closed while nobody read it still answers the same request. */
+const TASK_ASK_CONTINUE_MS = 60 * 60_000;
+
+const taskAskState = (row: Pick<AskRow, "turn_attempt">): "live" | "later" | "told" | null => {
+  const attempt = row.turn_attempt ?? "";
+  if (attempt.startsWith(TASK_ASK_LIVE)) return "live";
+  if (attempt.startsWith(TASK_ASK_LATER)) return "later";
+  return attempt.startsWith(TASK_ASK_TOLD) ? "told" : null;
+};
+
+const taskAskHolder = (row: Pick<AskRow, "turn_attempt">): { reader: string; callId: string } => {
+  const [, reader = "", ...call] = (row.turn_attempt ?? "").split("#");
+  return { reader, callId: call.join("#") };
+};
 
 type AskRow = {
   ask_id: string;
@@ -1008,6 +1037,35 @@ const closeAsk = (
   return readRow(ctx.db, row.ask_id)!;
 };
 
+const markTaskAsk = (db: Pick<OwnerContext["db"], "run">, row: AskRow, prefix: string): void => {
+  const attempt = (row.turn_attempt ?? "").replace(/^pi(?:-later|-told)?:/u, "");
+  db.run("UPDATE user_asks SET turn_attempt = ? WHERE ask_id = ?", `${prefix}${attempt}`, row.ask_id);
+};
+
+/** The user (or time) closed a task's card: a message follows unless the call that waits for it reads it first. */
+const tellTaskLater = (ctx: OwnerContext, row: AskRow): void => {
+  const state = taskAskState(row);
+  if (state !== "live" && state !== "later") return;
+  ctx.jobs.schedule(
+    USER_ASKS_DELIVER_LATE_JOB,
+    ctx.now + (state === "live" ? TASK_ASK_READ_GRACE_MS : 0),
+    { askId: row.ask_id },
+    { id: deliverLateJobId(row.ask_id) },
+  );
+};
+
+const taskHasIt = (ctx: OwnerContext, row: AskRow): void => {
+  const state = taskAskState(row);
+  if (state !== "live" && state !== "later") return;
+  markTaskAsk(ctx.db, row, TASK_ASK_TOLD);
+  ctx.jobs.cancel(deliverLateJobId(row.ask_id));
+};
+
+const withdrawTaskAsk = (ctx: OwnerContext, row: AskRow): void => {
+  closeAsk(ctx, row, "canceled", USER_ASK_TASK_STOPPED_REASON);
+  markTaskAsk(ctx.db, row, TASK_ASK_TOLD);
+};
+
 const scheduleSweep = (ctx: OwnerContext): void => {
   ctx.jobs.schedule(USER_ASKS_SWEEP_JOB, ctx.now + SWEEP_INTERVAL_MS, null, {
     id: USER_ASKS_SWEEP_JOB,
@@ -1197,6 +1255,7 @@ const answerAsk = (ctx: OwnerContext, askId: string, answer: UserAskAnswer) => {
       : null,
   );
   const closed = closeAsk(ctx, row, late ? "answered_late" : "answered");
+  if (!late) tellTaskLater(ctx, closed);
   if (isCloudOrigin(row.origin_device_id) && late) {
     ctx.jobs.schedule(USER_ASKS_DELIVER_LATE_JOB, ctx.now, { askId }, {
       id: deliverLateJobId(askId),
@@ -1286,7 +1345,66 @@ const cancelAsk = (
     ORIGIN_CLOSE_STATES.has(origin.state as UserAskState)
       ? (origin.state as UserAskState)
       : "canceled";
-  return { ask: summaryOf(closeAsk(ctx, row, state, reason)), canceled: true };
+  const closed = closeAsk(ctx, row, state, reason);
+  tellTaskLater(ctx, closed);
+  return { ask: summaryOf(closed), canceled: true };
+};
+
+const priceLimitOf = (detail: UserAskDetail): number | undefined =>
+  detail.kind === "question" && detail.card?.type === "payment" ? detail.card.validUntil : undefined;
+
+const fieldIds = (detail: UserAskDetail): string => JSON.stringify(fieldsOf(detail).map((field) => [field.id, field.label, field.type]));
+
+/**
+ * The card this task already has with the user for the same thing, asked before its call, workspace or server ended:
+ * the new call takes it over, so the user never gets a second one. A login card still open gets the new workspace's
+ * key; one already answered to a key that is gone can't be read (`unreadable`). A payment keeps the earlier price limit.
+ */
+const continueTaskAsk = (
+  ctx: OwnerContext,
+  args: RegisterArgs,
+  turnAttempt: string,
+): { ask: ReturnType<typeof askView>; created: false; unreadable?: true } | null => {
+  const detail = validateDetail(args.kind, args.detail, args.recipientKey);
+  const key = userAskCardKey(detail);
+  for (const row of ctx.db.all<AskRow>(
+    `SELECT * FROM user_asks WHERE thread_id = ? AND kind = ? AND state != 'defaulted'
+       AND (turn_attempt LIKE 'pi:%' OR turn_attempt LIKE 'pi-later:%')
+     ORDER BY created_at DESC LIMIT ?`,
+    args.threadId,
+    args.kind,
+    MAX_OPEN_ASKS,
+  )) {
+    const stored = parseDetail(row);
+    if (userAskCardKey(stored) !== key) continue;
+    const open = row.state === "pending";
+    if (!open && ctx.now - row.updated_at > TASK_ASK_CONTINUE_MS) continue;
+    const heldKey = row.recipient_key ? (JSON.parse(row.recipient_key) as UserAskRecipientKey).keyId : undefined;
+    const sameKey = heldKey === args.recipientKey?.keyId;
+    if (open && !sameKey && fieldIds(stored) !== fieldIds(detail)) {
+      withdrawTaskAsk(ctx, row);
+      continue;
+    }
+    if (!open && !sameKey && row.state !== "canceled" && row.state !== "expired") {
+      taskHasIt(ctx, row);
+      return { ask: askView(row), created: false, unreadable: true };
+    }
+    const limit = priceLimitOf(detail);
+    const sooner = open && limit !== undefined && limit < (priceLimitOf(stored) ?? 0);
+    if (open && (!sameKey || sooner)) {
+      ctx.db.run(
+        "UPDATE user_asks SET recipient_key = ?, detail = ?, revision = revision + 1, updated_at = ? WHERE ask_id = ?",
+        args.recipientKey ? JSON.stringify(args.recipientKey) : null,
+        sooner && stored.kind === "question" ? JSON.stringify({ ...stored, card: { ...stored.card, validUntil: limit } }) : row.detail,
+        ctx.now,
+        row.ask_id,
+      );
+    }
+    ctx.db.run("UPDATE user_asks SET turn_attempt = ? WHERE ask_id = ?", turnAttempt, row.ask_id);
+    log("info", "user_ask_continued", { askId: row.ask_id, threadId: row.thread_id, state: row.state, rekeyed: open && !sameKey });
+    return { ask: askView(readRow(ctx.db, row.ask_id)!), created: false };
+  }
+  return null;
 };
 
 const turnRegisterParser = object({
@@ -1304,7 +1422,14 @@ const turnRegisterParser = object({
   turnAttempt: optional(string({ min: 1, max: 200 })),
 });
 
-const turnAskParser = object({ askId: string({ min: 1, max: 128 }) });
+const turnAskParser = object({ askId: string({ min: 1, max: 128 }), reader: optional(string({ min: 1, max: 128 })) });
+const turnAnswerParser = object({
+  askId: string({ min: 1, max: 128 }),
+  reader: optional(string({ min: 1, max: 128 })),
+  peek: optional(boolean()),
+});
+const taskAsksParser = object({ threadId: string({ min: 1, max: 128 }) });
+const taskWithdrawParser = object({ threadId: string({ min: 1, max: 128 }), callId: string({ min: 1, max: 160 }) });
 const turnRetireParser = object({ turnAttempt: string({ min: 1, max: 200 }) });
 
 const turnRetired = (db: OwnerDbReader, turnAttempt: string): boolean =>
@@ -1327,11 +1452,14 @@ const registerTurnAsk = (ctx: OwnerContext, args: unknown) => {
       );
     }
   }
-  return registerAsk(
-    ctx,
-    { ...parsed, originDeviceId: USER_ASK_CLOUD_ORIGIN_DEVICE_ID },
-    turnAttempt ?? null,
-  );
+  const asked = { ...parsed, originDeviceId: USER_ASK_CLOUD_ORIGIN_DEVICE_ID };
+  if (!turnAttempt?.startsWith(TASK_ASK_LIVE)) return registerAsk(ctx, asked, turnAttempt ?? null);
+  const waiting = `${turnAttempt}#${parsed.askId}#${parsed.toolCallId}`;
+  const continued = readRow(ctx.db, parsed.askId) ? null : continueTaskAsk(ctx, asked, waiting);
+  if (continued) return continued;
+  // Some models number their calls anew in every conversation, so another card may already have this call's id.
+  const taken = ctx.db.one<{ n: number }>("SELECT 1 AS n FROM user_asks WHERE tool_call_id = ? AND ask_id != ?", parsed.toolCallId, parsed.askId);
+  return registerAsk(ctx, taken ? { ...asked, toolCallId: `${parsed.toolCallId}:${parsed.askId}` } : asked, waiting);
 };
 
 const turnAskRead = (db: OwnerDbReader, row: AskRow) => {
@@ -1352,18 +1480,101 @@ const turnAskRead = (db: OwnerDbReader, row: AskRow) => {
   };
 };
 
+/** Whether a later request of the task took this card over from the one that asks. */
+const takenOver = (row: AskRow, reader: string | undefined): boolean =>
+  taskAskState(row) !== null && taskAskHolder(row).reader !== "" && taskAskHolder(row).reader !== (reader ?? row.ask_id);
+
+/** What a request reads once another has its card: a question's answer is for both, an approval's or payment's never. */
+const readTakenOver = (db: OwnerDbReader, row: AskRow) => {
+  const detail = parseDetail(row);
+  return detail.kind === "question" && detail.card
+    ? { askId: row.ask_id, state: "canceled" as const, revision: row.revision, takenOver: true as const }
+    : turnAskRead(db, row);
+};
+
 const readTurnAskAnswer = (ctx: OwnerContext, args: unknown) => {
-  const { askId } = turnAskParser(args, "args");
+  const { askId, reader, peek } = turnAnswerParser(args, "args");
   const row = readRow(ctx.db, askId);
   if (!row) throw new RpcError("NOT_FOUND", "That question is no longer available.");
+  if (peek) return turnAskRead(ctx.db, row);
+  if (takenOver(row, reader)) return readTakenOver(ctx.db, row);
+  if (!userAskIsOpen(row.state as UserAskState)) taskHasIt(ctx, row);
   return turnAskRead(ctx.db, row);
 };
 
-const resolveTurnAsk = (ctx: OwnerContext, args: unknown) => {
-  const { askId } = turnAskParser(args, "args");
+/** The call that waited for this card ends and the card stays: what the user does with it goes to the task as a message. */
+const deferTurnAsk = (ctx: OwnerContext, args: unknown) => {
+  const { askId, reader } = turnAskParser(args, "args");
   const row = readRow(ctx.db, askId);
   if (!row) throw new RpcError("NOT_FOUND", "That question is no longer available.");
+  if (takenOver(row, reader)) return readTakenOver(ctx.db, row);
+  if (row.state !== "pending") taskHasIt(ctx, row);
+  else if (taskAskState(row) === "live") markTaskAsk(ctx.db, row, TASK_ASK_LATER);
+  return turnAskRead(ctx.db, row);
+};
+
+/** A task's cards the user still has, or that closed before the task heard. */
+const openTaskAsks = (ctx: OwnerContext, args: unknown) => {
+  const { threadId } = taskAsksParser(args, "args");
+  return {
+    asks: ctx.db
+      .all<AskRow>(
+        `SELECT * FROM user_asks WHERE thread_id = ? AND state != 'defaulted'
+           AND (turn_attempt LIKE 'pi:%' OR turn_attempt LIKE 'pi-later:%')
+           AND (state = 'pending' OR updated_at > ?)
+         ORDER BY created_at DESC LIMIT ?`,
+        threadId,
+        ctx.now - TASK_ASK_CONTINUE_MS,
+        MAX_OPEN_ASKS,
+      )
+      .map((row) => {
+        const detail = parseDetail(row);
+        return { askId: row.ask_id, kind: row.kind as UserAskKind, state: row.state as UserAskState, title: userAskTitleOf(detail), key: userAskCardKey(detail) };
+      }),
+  };
+};
+
+/** The call that waited was given up on (its cell ended, or the task was stopped), so its card goes. */
+const withdrawTaskAsks = (ctx: OwnerContext, args: unknown) => {
+  const { threadId, callId } = taskWithdrawParser(args, "args");
+  const rows = ctx.db.all<AskRow>(
+    "SELECT * FROM user_asks WHERE thread_id = ? AND state = 'pending' AND turn_attempt LIKE 'pi:%'",
+    threadId,
+  ).filter((row) => taskAskHolder(row).callId === callId);
+  for (const row of rows) withdrawTaskAsk(ctx, row);
+  return { canceled: rows.length };
+};
+
+// A task that was stopped, failed or handed in its report no longer waits for anyone.
+agentChangeHooks.push((db, threadId, now, applied) => {
+  const status = applied.threadPatch?.status;
+  if (status !== "canceled" && status !== "failed" && !(status === "completed" && taskIsDone(applied.thread?.result_json))) return;
+  db.run(
+    `UPDATE user_asks SET state = 'canceled', revision = revision + 1, updated_at = ?, close_reason = ?,
+       turn_attempt = '${TASK_ASK_TOLD}' || substr(turn_attempt, instr(turn_attempt, ':') + 1)
+     WHERE thread_id = ? AND state = 'pending' AND (turn_attempt LIKE 'pi:%' OR turn_attempt LIKE 'pi-later:%')`,
+    now,
+    USER_ASK_TASK_STOPPED_REASON,
+    threadId,
+  );
+});
+
+const taskIsDone = (result: unknown): boolean => {
+  if (typeof result !== "string") return false;
+  try {
+    return (JSON.parse(result) as { done?: unknown } | null)?.done === true;
+  } catch {
+    return false;
+  }
+};
+
+const resolveTurnAsk = (ctx: OwnerContext, args: unknown) => {
+  const { askId, reader } = turnAskParser(args, "args");
+  const row = readRow(ctx.db, askId);
+  if (!row) throw new RpcError("NOT_FOUND", "That question is no longer available.");
+  if (takenOver(row, reader) && !defaultIsDue(ctx, row)) return readTakenOver(ctx.db, row);
   if (!defaultIsDue(ctx, row) || readAnswer(ctx.db, askId)) {
+    if (!userAskIsOpen(row.state as UserAskState)) taskHasIt(ctx, row);
     return turnAskRead(ctx.db, row);
   }
   markDefaulted(ctx, row);
@@ -1383,7 +1594,7 @@ const retireTurnAsks = (ctx: OwnerContext, args: unknown) => {
     "SELECT * FROM user_asks WHERE turn_attempt = ? AND state = 'pending'",
     turnAttempt,
   )) {
-    closeAsk(ctx, row, "canceled", TURN_STOPPED_REASON);
+    closeAsk(ctx, row, "canceled", USER_ASK_TASK_STOPPED_REASON);
     canceled += 1;
   }
   scheduleSweep(ctx);
@@ -1391,11 +1602,12 @@ const retireTurnAsks = (ctx: OwnerContext, args: unknown) => {
 };
 
 const cancelTurnAsk = (ctx: OwnerContext, args: unknown) => {
-  const { askId } = turnAskParser(args, "args");
+  const { askId, reader } = turnAskParser(args, "args");
   const row = readRow(ctx.db, askId);
-  if (!row) return { canceled: false };
+  if (!row || takenOver(row, reader)) return { canceled: false };
   if (!userAskIsOpen(row.state as UserAskState)) return { canceled: false };
   closeAsk(ctx, row, "canceled");
+  taskHasIt(ctx, row);
   return { canceled: true };
 };
 
@@ -1551,6 +1763,52 @@ export const handleUserAskReply = async (
   }
 };
 
+/** Tells a task what became of its card when no call of its read that. Never carries a value from a login card. */
+const tellTask = async (ctx: OwnerContext, row: AskRow): Promise<void> => {
+  if (taskAskState(row) === "told") return;
+  const detail = parseDetail(row);
+  const title = userAskTitleOf(detail);
+  const stored = readAnswer(ctx.db, row.ask_id);
+  const fetches = row.kind === "secure_input" || (detail.kind === "question" && detail.card !== undefined);
+  const tool = row.kind === "secure_input" ? "request_secure_input" : "ask_user";
+  const answered = stored !== null && row.state === "answered";
+  const lines = answered
+    ? fetches
+      ? [
+          `${PI_LATE_ANSWER_PREFIX} The user answered your card "${title}".`,
+          `Call ${tool} again with exactly the same arguments, from \`code\`: it returns their answer without showing them anything.`,
+        ]
+      : [
+          `${PI_LATE_ANSWER_PREFIX} The user answered your question "${title}".`,
+          "Carry on from their answer; don't ask it again.",
+          JSON.stringify({
+            outcome: "answered",
+            answers: stored.answer.kind === "questions" ? userAskReadableAnswers(userAskQuestionsOf(detail), stored.answer.responses) : [],
+          }),
+        ]
+    : [
+        `${PI_LATE_ANSWER_PREFIX} Your card "${title}" was closed without an answer.`,
+        row.state === "expired" ? USER_ASK_EXPIRED_NOTE : userAskDeclinedNote(normalizeUserAskDeclineReason(row.close_reason)),
+      ];
+  const { ownerGeneration } = await ctx.host.snapshot();
+  const latest = readRow(ctx.db, row.ask_id);
+  if (!latest || taskAskState(latest) === "told") return;
+  try {
+    await deliverLateAskAnswer(ctx, {
+      askId: row.ask_id,
+      ownerGeneration,
+      threadId: row.thread_id,
+      text: lines.join("\n").slice(0, AGENT_MESSAGE_MAX_CHARS),
+    });
+  } catch (caught) {
+    if (!(caught instanceof RpcError) || caught.code !== "NOT_FOUND") throw caught;
+    log("info", "user_ask_late_answer_thread_gone", { askId: row.ask_id, threadId: row.thread_id });
+  }
+  // An answer the task fetches with the same call stays there for it.
+  if (!answered || !fetches) markTaskAsk(ctx.db, row, TASK_ASK_TOLD);
+  log("info", "user_ask_task_told", { askId: row.ask_id, threadId: row.thread_id, kind: row.kind, state: row.state });
+};
+
 const deliverLateAnswer = async (
   ctx: OwnerContext,
   payload: unknown,
@@ -1558,6 +1816,7 @@ const deliverLateAnswer = async (
   const askId = (payload as { askId?: unknown } | null)?.askId;
   if (typeof askId !== "string") return;
   const row = readRow(ctx.db, askId);
+  if (row && row.state !== "answered_late" && taskAskState(row)) return await tellTask(ctx, row);
   const stored = row ? readAnswer(ctx.db, askId) : null;
   if (!row || !stored || stored.answer.kind !== "questions") return;
   const detail = parseDetail(row);
@@ -1612,7 +1871,7 @@ const expireAsk = (ctx: OwnerContext, payload: unknown): void => {
   const row = readRow(ctx.db, askId);
   if (!row || !userAskIsOpen(row.state as UserAskState)) return;
   if (row.expires_at > ctx.now) return;
-  closeAsk(ctx, row, "expired");
+  tellTaskLater(ctx, closeAsk(ctx, row, "expired"));
 };
 
 const sweep = (ctx: OwnerContext): void => {
@@ -1620,7 +1879,7 @@ const sweep = (ctx: OwnerContext): void => {
     "SELECT * FROM user_asks WHERE state IN ('pending', 'defaulted') AND expires_at <= ?",
     ctx.now,
   )) {
-    closeAsk(ctx, row, "expired");
+    tellTaskLater(ctx, closeAsk(ctx, row, "expired"));
   }
   for (const { ask_id } of ctx.db.all<{ ask_id: string }>(
     `SELECT ask_id FROM user_asks WHERE state NOT IN ('pending', 'defaulted') AND updated_at < ?`,
@@ -1783,6 +2042,9 @@ export const userAsksDomain = {
     "userAsks.turnCancel": cancelTurnAsk,
     "userAsks.turnResolve": resolveTurnAsk,
     "userAsks.turnRetire": retireTurnAsks,
+    "userAsks.turnDefer": deferTurnAsk,
+    "userAsks.taskOpen": openTaskAsks,
+    "userAsks.taskWithdraw": withdrawTaskAsks,
   },
   jobs: {
     [USER_ASKS_DEFAULT_JOB]: { run: defaultAsk, maxAttempts: 5 },

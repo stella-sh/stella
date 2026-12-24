@@ -31,6 +31,7 @@ import {
   decodeAttachedToolFrame,
   encodeAttachedToolFrame,
   canonicalAttachedToolName,
+  isAttachedCardToolName,
   isAttachedToolName,
   isShellCommandToolName,
   parseAttachedToolControlRequest,
@@ -642,6 +643,7 @@ export const runAttachedToolHost = (
             turnId: input.turnId,
             ...(input.codeWake ? { wake: input.codeWake } : {}),
             remoteTools: remoteTools.map((tool) => ({ ...tool })),
+            cardsOutliveCalls: true,
             answer: async (rpc) => {
               if (rpc.op === "post") {
                 const response = await postJson(rpc.route, rpc.body);
@@ -797,12 +799,13 @@ export const runAttachedToolHost = (
         return notices;
       };
 
-      const runCode = async (
+      const runInKeeper = async (
         toolCallId: string,
+        toolName: string,
         params: Record<string, unknown>,
       ): Promise<ToolResult> => {
         if (!codeMode) {
-          return { error: "code runs only for a task's workspace." };
+          return { error: `${toolName} runs only for a task's workspace.` };
         }
         const opened = await openKeeper();
         if (!opened.codeAgentTools) {
@@ -815,7 +818,7 @@ export const runAttachedToolHost = (
             try: (signal) =>
               client.call(
                 toolCallId,
-                ATTACHED_CODE_TOOL_NAME,
+                toolName,
                 params,
                 {
                   ...context,
@@ -834,7 +837,7 @@ export const runAttachedToolHost = (
           if (Exit.isSuccess(exit)) return exit.value;
           return {
             error: Cause.hasInterrupts(exit.cause)
-              ? "This agent's workspace is closing, so that code call stopped."
+              ? `This agent's workspace is closing, so that ${toolName} call stopped.`
               : asError(Cause.squash(exit.cause)).message,
           };
         } finally {
@@ -902,8 +905,8 @@ export const runAttachedToolHost = (
         let result: ToolResult;
         try {
           result =
-            toolName === ATTACHED_CODE_TOOL_NAME
-              ? await runCode(toolCallId, params)
+            toolName === ATTACHED_CODE_TOOL_NAME || isAttachedCardToolName(toolName)
+              ? await runInKeeper(toolCallId, toolName, params)
               : await toolHost.executeTool(
                   canonicalAttachedToolName(toolName),
                   params,
@@ -920,7 +923,7 @@ export const runAttachedToolHost = (
         }
         if (syncAtBoundary) syncNotices.push(...(await saveAfterCall()));
         const pendingNotices =
-          !result.error && !bootNoticesDelivered ? await takeBootNotices() : [];
+          !result.error && !bootNoticesDelivered && !isAttachedCardToolName(toolName) ? await takeBootNotices() : [];
         const serialized = appendSyncNotices(serializeToolResult(result), [
           ...pendingNotices,
           ...syncNotices,

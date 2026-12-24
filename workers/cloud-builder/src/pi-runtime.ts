@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { serveAgentMemoryRequest } from "./build-session/agent-memory.js";
 import { publishCloudFiles } from "./publish-cloud-files.js";
 import { JsonPieces, markTakesJsonPieces } from "@stella/provider-http/json-pieces.ts";
@@ -14,7 +15,7 @@ import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-hom
 import { withOriginalImageRefs } from "@stella/contracts/conversation-image-ref";
 import { withPictureRoom } from "./takeover-pictures.js";
 import { parseHandoffTokens } from "@stella/contracts/context-handoff";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
+import { BACKGROUND_CONTEXT, withAbortSignal, withoutAbortSignal } from "@earendil-works/chord/context";
 import type { Context } from "@earendil-works/chord/context";
 import type { Api, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -201,7 +202,10 @@ import { serveAgentBrowserRequest } from "./build-session/agent-browser.js";
 import { serveAgentCodeConnectRequest } from "./build-session/agent-connect.js";
 import { serveAgentViewRequest } from "./build-session/agent-view.js";
 import { CODE_AGENT_TOOLS, codeAgentToolBridge } from "@stella/contracts/worker-code-mode";
-import type { AgentBackgroundWork } from "@stella/executor-cloud/code-wake-protocol";
+import { backgroundWorkName, type AgentBackgroundWork } from "@stella/executor-cloud/code-wake-protocol";
+import { REQUEST_SECURE_INPUT_TOOL, STELLA_FIRST_TOOLS } from "@stella/contracts/stella-first";
+import { userAskCardKey } from "@stella/contracts/user-ask";
+import { prepareAskUser } from "@stella/runtime/kernel/tools/defs/ask-user-def.js";
 import {
   ATTACHED_CODE_TOOL_NAME,
   type PiAgentToolResponse,
@@ -730,12 +734,49 @@ const PI_BROKER_TARGETS: ReadonlySet<string> = new Set([
   "native-api",
 ]);
 
-const KEEPER_OWN_TOOLS: ReadonlySet<string> = new Set(["code", "web"]);
+const KEEPER_OWN_TOOLS: ReadonlySet<string> = new Set(["code", "web", ...STELLA_FIRST_TOOLS]);
+
+// The workspace gives one call 15 minutes. A card waits for less, counted from the start of the code call that asked it,
+// and then stays with the user without the call (contracts UserAskWaiting).
+const CARD_WAIT_MAX_MS = 11 * 60_000;
+const CARD_WAIT_MIN_MS = 5_000;
+const CARD_WAIT_MS_ARG = "__waitMs";
+const CARD_SAVED_CHECK_ARG = "__savedOnly";
+const CARD_CALL_ID_ARG = "__toolCallId";
+const CARD_CALL_ID_MAX = 128;
+
+/** The call's id as the workspace gives it to the card's store, which takes no longer ones. A nested call's own number is at the end. */
+const cardCallId = (callId: string): string =>
+  callId.length <= CARD_CALL_ID_MAX ? callId : `${callId.slice(0, CARD_CALL_ID_MAX - 33)}~${callId.slice(-32)}`;
+
+const ANSWER_KEEPALIVE_MS = 15_000;
+const SPACE = new TextEncoder().encode(" ");
+
+/**
+ * The answer to a call that may wait minutes for the user. A connection silent for that long is cut on the way, so
+ * spaces go out until the answer does; JSON allows them before its value. `no-transform` keeps them from being held back.
+ */
+const keptAliveAnswer = (answering: Promise<PiAgentToolResponse>): Response => {
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = writable.getWriter();
+  const send = (bytes: Uint8Array) => Effect.tryPromise(() => writer.write(bytes));
+  const signs = send(SPACE).pipe(Effect.andThen(Effect.sleep(ANSWER_KEEPALIVE_MS)), Effect.forever);
+  void Effect.runPromise(
+    Effect.raceFirst(Effect.promise(() => answering), signs).pipe(
+      Effect.flatMap((body) => send(new TextEncoder().encode(JSON.stringify(body)))),
+      Effect.andThen(Effect.tryPromise(() => writer.close())),
+      Effect.ignore,
+    ),
+  );
+  return new Response(readable, {
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store, no-transform" },
+  });
+};
 
 const keeperWakersKey = (threadId: string) => `piKeeperWakers:${threadId}`;
 
 const keeperWakersOf = (work: AgentBackgroundWork): string[] => {
-  const named = work.commands.map((command) => `your background command \`${command.slice(0, 100)}\``);
+  const named = work.commands.map((command) => backgroundWorkName(command.slice(0, 160)));
   const unnamed = work.running - named.length;
   return unnamed > 0
     ? [...named, unnamed === 1 ? "background work of yours that ended, whose report is on its way" : `${unnamed} more pieces of your background work`]
@@ -822,6 +863,8 @@ const PREWARM_SANDBOX_TTL_MS = 15_000;
 export class PiConversationRuntime {
   readonly #options: PiRuntimeOptions;
   readonly #models = effectiveContextModels(createModels());
+  readonly #codeCallsAt = new Map<string, number>();
+  #reopening = false;
   #erasedOmitted = false;
   #prewarmedSandbox:
     | {
@@ -1229,6 +1272,9 @@ export class PiConversationRuntime {
         void this.#ownerCall(authority, "activity.trace", { conversationId: authority.conversationId, agentId: threadId, ...update }).catch(() => undefined);
       },
       run: async (call, context) => {
+        if (call.role !== "orchestrator" && STELLA_FIRST_TOOLS.includes(call.name)) {
+          return await this.#options.depthRecovery.start(() => this.#workerCard(call, context), context.abortSignal);
+        }
         if (call.role !== "orchestrator" && call.name === ATTACHED_CODE_TOOL_NAME) {
           return await this.#options.depthRecovery.start(() => this.#workerCode(call, context), context.abortSignal);
         }
@@ -1276,6 +1322,7 @@ export class PiConversationRuntime {
   async #workerCode(call: StellaToolCall, context: Context): Promise<StellaToolOutcome> {
     const active = this.#runOf(call.threadId);
     if (!active) throw new Error("code runs only while this task is running.");
+    this.#codeCallsAt.set(call.callId, Date.now());
     const result = await this.#attachedTool(
       {
         conversationId: active.run.agentConversationId,
@@ -1284,7 +1331,7 @@ export class PiConversationRuntime {
         params: call.args,
       },
       context,
-    );
+    ).finally(() => this.#codeCallsAt.delete(call.callId));
     const text = result.outcome.kind === "ok" ? result.outcome.text : result.outcome.message;
     return {
       content: [
@@ -1294,6 +1341,84 @@ export class PiConversationRuntime {
       ...(result.details === undefined || result.details === null ? {} : { details: result.details }),
       ...(result.outcome.kind === "error" ? { isError: true } : {}),
     };
+  }
+
+  /**
+   * A task's card, asked from its code and already past Stella: it runs in the task's code keeper, beside the code call
+   * that waits for it, because only that process may open what the user types into a login card.
+   */
+  async #workerCard(call: StellaToolCall, context: Context): Promise<StellaToolOutcome> {
+    const active = this.#runOf(call.threadId);
+    if (!active) throw new Error(`${call.name} runs only while this task is running.`);
+    const { threadId } = active.run;
+    const check = call.args[CARD_SAVED_CHECK_ARG] === true;
+    const asker = call.callId.slice(0, Math.max(0, call.callId.lastIndexOf("/")));
+    const askedAt = this.#codeCallsAt.get(asker) ?? Date.now();
+    const callId = cardCallId(call.callId);
+    const signal = context.abortSignal;
+    // Ending the call that waits (its cell ended without it, or the task was stopped) takes the card back, and leaves
+    // the workspace to the code call beside it.
+    const giveUp = () => {
+      if (check || this.#reopening) return;
+      void this.#ownerCall(active.authority, "userAsks.taskWithdraw", { threadId, callId }).catch((error: unknown) => this.#options.report(error));
+    };
+    signal?.throwIfAborted();
+    signal?.addEventListener("abort", giveUp, { once: true });
+    try {
+      const result = await this.#attachedTool(
+        {
+          conversationId: active.run.agentConversationId,
+          callId: check ? `${call.callId}:saved` : call.callId,
+          toolName: call.name,
+          params: { ...call.args, [CARD_CALL_ID_ARG]: callId, [CARD_WAIT_MS_ARG]: Math.max(CARD_WAIT_MIN_MS, CARD_WAIT_MAX_MS - (Date.now() - askedAt)) },
+        },
+        withoutAbortSignal(context),
+      );
+      const text = result.outcome.kind === "ok" ? result.outcome.text : result.outcome.message;
+      const details = result.details as { outcome?: unknown; savedHere?: unknown; reason?: unknown } | null | undefined;
+      // Only what the Stella-first screen reads goes on record; the answer itself goes to the cell that asked.
+      return {
+        content: [{ type: "text", text: text || "(no output)" }],
+        ...(details?.outcome === undefined
+          ? {}
+          : {
+              details: {
+                outcome: details.outcome,
+                ...(details.outcome === "not_saved" ? { savedHere: details.savedHere, reason: details.reason } : {}),
+              },
+            }),
+        ...(result.outcome.kind === "error" ? { isError: true } : {}),
+      };
+    } finally {
+      signal?.removeEventListener("abort", giveUp);
+    }
+  }
+
+  async #openCards(threadId: string): Promise<Array<{ kind: string; state: string; title: string; key: string }>> {
+    const { authority } = await this.#agentState();
+    const open = await this.#ownerCall<{ asks: Array<{ kind: string; state: string; title: string; key: string }> }>(authority, "userAsks.taskOpen", { threadId });
+    return open.asks;
+  }
+
+  /** Whether the user already has this very card, so asking again goes on with it instead of through Stella anew. */
+  async #cardIsOpen(threadId: string, tool: string, args: Record<string, unknown>): Promise<boolean> {
+    let key: string;
+    if (tool === REQUEST_SECURE_INPUT_TOOL) {
+      const field = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+      const service = field(args.service, 120);
+      const account = field(args.account, 120);
+      key = userAskCardKey({
+        kind: "secure_input",
+        purpose: field(args.purpose, 300),
+        fields: [],
+        ...(service ? { save: { service, ...(account ? { account } : {}), label: "", ...(args.replace_saved === true || args.replaceSaved === true ? { replacing: true } : {}) } } : {}),
+      });
+    } else {
+      const prepared = prepareAskUser(args, { orchestrator: false });
+      if (!prepared.ok || "cardResult" in prepared || prepared.card) return false;
+      key = userAskCardKey({ kind: "question", questions: prepared.questions });
+    }
+    return (await this.#openCards(threadId)).some((card) => card.key === key);
   }
 
   async #keeperWakers(threadId: string): Promise<string[]> {
@@ -1412,8 +1537,11 @@ export class PiConversationRuntime {
   #agents(): StellaAgentsHost {
     return {
       rootPlacement: { kind: "cloud" },
+      cardIsOpen: (threadId, tool, args) => this.#cardIsOpen(threadId, tool, args),
+      openCards: async (threadId) => (await this.#openCards(threadId)).filter((card) => card.state === "pending"),
       wakeSources: async (threadId: string) => [
-        ...(await this.#keeperWakers(threadId)),
+        // A card is named by the account's store, which has every one the user still has.
+        ...(await this.#keeperWakers(threadId)).filter((waker) => !waker.startsWith("the user's answer to ")),
         ...((await this.#options.wakeSources?.(threadId, (await this.#agentState()).authority)) ?? []),
       ],
       place: (destination) => {
@@ -1910,7 +2038,7 @@ export class PiConversationRuntime {
       }
       toolResult = result;
       const fromSize = held.lease.record.size;
-      if (fromSize && sizeAfterOutOfMemory(fromSize) !== null) {
+      if (fromSize && sizeAfterOutOfMemory(fromSize) !== null && !STELLA_FIRST_TOOLS.includes(call.toolName)) {
         const text = result.outcome.kind === "error" ? result.outcome.message : result.outcome.text;
         oomCheckNeeded =
           fromSize === "compact" ||
@@ -2501,7 +2629,7 @@ export class PiConversationRuntime {
       }
       if (target.kind === "view" || target.kind === "user-ask") {
         const info = await this.#agentInfo(held.threadId, BACKGROUND_CONTEXT).catch(() => undefined);
-        const described = { ...turn, ...(info?.description ? { description: info.description } : {}) };
+        const described = { ...turn, cardsOutliveCalls: true as const, ...(info?.description ? { description: info.description } : {}) };
         return target.kind === "view"
           ? await serveAgentViewRequest(this.#options.env, described, payload, async (paths) => {
               for (const path of paths) held.linked.add(path);
@@ -2622,8 +2750,15 @@ export class PiConversationRuntime {
       if (!bridge) {
         return answer({ ok: false, error: `${name} runs only during the code call that called it.` });
       }
-      const replied = await bridge(name, args);
-      return answer({ ok: true, text: replied.text, isError: replied.isError });
+      return keptAliveAnswer(
+        bridge(name, args).then(
+          (replied): PiAgentToolResponse => ({ ok: true, text: replied.text, isError: replied.isError }),
+          (error: unknown): PiAgentToolResponse => {
+            this.#options.report(error);
+            return { ok: false, error: "Your conversation didn't answer." };
+          },
+        ),
+      );
     }
     const tool = (await tools()).find((candidate) => candidate.name === name && !KEEPER_OWN_TOOLS.has(candidate.name));
     if (!tool) return answer({ ok: false, error: `${name} is not available here.` });
@@ -3171,8 +3306,11 @@ export class PiConversationRuntime {
     }
     const { agents } = await this.open();
     const standing = await agents.agentStanding(input.threadId, context, await this.#hostedConversation(input.threadId, context));
-    if (!standing || standing.attempt > input.attemptGeneration) return "gone";
+    if (!standing) return "gone";
+    // First, whatever the counts say: a message the agent only read, such as Stella's answer to its question, counts
+    // here and starts no attempt in the account.
     if (standing.status === "running") return "running";
+    if (standing.attempt > input.attemptGeneration) return "gone";
     const ended = standing.agentStatus;
     return ended === "completed" || ended === "failed" || ended === "canceled"
       ? { ended, text: standing.lastText ?? "" }
@@ -3530,7 +3668,13 @@ export class PiConversationRuntime {
     return { entries, hasOlder: hasOlder || trimmed };
   }
 
+  /** Lets go of the harness for another runtime to open, as after a restart: tasks go on, and their cards stay. */
   async close(): Promise<void> {
+    this.#reopening = true;
+    await this.#shut();
+  }
+
+  async #shut(): Promise<void> {
     const opening = this.#opening;
     this.#opening = undefined;
     const opened = await opening?.catch(() => undefined);
@@ -3545,7 +3689,7 @@ export class PiConversationRuntime {
     const leases = [...this.#leases.keys()];
     const guards = [...this.#guards.values()];
     this.#guards.clear();
-    await this.close();
+    await this.#shut();
     const authority = this.#state?.authority;
     await Promise.all(
       leases.map((agentConversationId) =>

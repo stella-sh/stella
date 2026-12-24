@@ -13,6 +13,7 @@ import {
   ATTACHED_TOOL_PROTOCOL_VERSION,
   attachedToolFingerprint,
   attachedToolPathsForDirectory,
+  isAttachedCardToolName,
   isAttachedToolName,
 } from "@stella/executor-cloud/attached-tool-protocol";
 import {
@@ -774,7 +775,7 @@ export const openPiComputeLease = async (
         );
       }
       const result = response.result;
-      if (!bootNotice || result.outcome.kind !== "ok") return result;
+      if (!bootNotice || result.outcome.kind !== "ok" || isAttachedCardToolName(toolName)) return result;
       const notice = bootNotice;
       bootNotice = undefined;
       return { ...result, outcome: { kind: "ok", text: `${result.outcome.text}\n\n${notice}` } };

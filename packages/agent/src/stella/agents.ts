@@ -110,7 +110,7 @@ import {
   type DeviceStanding,
   type StellaExecutionHost,
 } from "./execution.ts";
-import { agentToolSelection } from "./host-tools.ts";
+import { agentToolSelection, STELLA_CODE_TOOL_NAME } from "./host-tools.ts";
 import { answersAsk, stellaFirstWraps, takeStellaReply, type StellaFirstHost } from "./stella-first.ts";
 import {
   describePlacement,
@@ -587,6 +587,9 @@ export type StellaAgentsHost = {
   endAgentProcesses?(threadId: string): Promise<number>;
   endedCommands?(threadId: string): Promise<string | undefined>;
   wakeSources?(threadId: string): Promise<string[]>;
+  /** Cloud tasks only: whether the user already has this very card, and the cards they have (contracts UserAskWaiting). */
+  cardIsOpen?(threadId: string, tool: string, args: Record<string, unknown>): Promise<boolean>;
+  openCards?(threadId: string): Promise<readonly { kind: string; title: string }[]>;
   startedWakeSince?(threadId: string, since: number): Promise<boolean>;
   directory?: AgentDirectoryHost;
   agentDirectory?(threadId: string): string;
@@ -2512,6 +2515,28 @@ export function stellaAgents(host: StellaAgentsHost) {
       const message = await host.endedCommands(role.threadId);
       if (!message) return undefined;
       return { ...result, diagnostics: [...(result.diagnostics ?? []), { severity: "info" as const, code: "background_command_ended", message }] };
+    },
+  });
+
+  /**
+   * Code that ended while a card was with the user. The card stays when the workspace was lost and goes when only the
+   * code ended, and asking the same again is right either way: it goes on with a card they still have.
+   */
+  const openCardsHook = hook(ToolTask, {
+    afterTool: async (call, result, api, context) => {
+      if (!host.openCards || call.name !== STELLA_CODE_TOOL_NAME || call.parent || result.control || !result.isError) return undefined;
+      const role = await api.snapshot(StellaAgentDoc, api.conversationId, context).catch(() => undefined);
+      if (!role?.threadId || role.agentType === "orchestrator") return undefined;
+      const cards = await host.openCards(role.threadId).catch(() => []);
+      if (cards.length === 0) return undefined;
+      const message = [
+        `Your code ended while ${cards.length === 1 ? "this card of yours was" : "these cards of yours were"} open: ${cards.map((card) => `"${card.title}"`).join(", ")}.`,
+        "If you still need the answer, make the same call again with exactly the same arguments, never in other words: if the user still has the card, it goes on with that one.",
+        ...(cards.some((card) => card.kind === "secure_input")
+          ? ["Do that right away for request_secure_input: until you do, an answer to it may not be readable."]
+          : []),
+      ].join(" ");
+      return { ...result, diagnostics: [...(result.diagnostics ?? []), { severity: "info" as const, code: "open_cards", message }] };
     },
   });
 
@@ -5104,8 +5129,8 @@ export function stellaAgents(host: StellaAgentsHost) {
   const extension = defineExtension({
     name: STELLA_AGENTS_EXTENSION,
     tasks: [Anchor, Reporter],
-    hooks: [commandResultsHook, longCallHook, contextGaugeHook, workerToolsHook],
-    wraps: [...stellaFirstWraps({ tellStella }), sendsNoted],
+    hooks: [commandResultsHook, ...(host.openCards ? [openCardsHook] : []), longCallHook, contextGaugeHook, workerToolsHook],
+    wraps: [...stellaFirstWraps({ tellStella, ...(host.cardIsOpen ? { cardIsOpen: host.cardIsOpen } : {}) }), sendsNoted],
     tools: [
       spawnAgent,
       sendMessage,

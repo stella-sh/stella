@@ -21,6 +21,9 @@ export const ATTACHED_TOOL_NAMES = [
   "Grep",
   "apply_patch",
   ATTACHED_CODE_TOOL_NAME,
+  // A task's cards, asked from its code and run beside it in the same code keeper.
+  "ask_user",
+  "request_secure_input",
 ] as const;
 
 export type AttachedToolName = (typeof ATTACHED_TOOL_NAMES)[number];
@@ -28,6 +31,10 @@ export type AttachedToolName = (typeof ATTACHED_TOOL_NAMES)[number];
 const ATTACHED_TOOL_NAME_SET: ReadonlySet<string> = new Set(
   ATTACHED_TOOL_NAMES,
 );
+
+/** A card's result is read back as JSON by the cell that asked, so nothing may be appended to it. */
+export const isAttachedCardToolName = (value: unknown): boolean =>
+  value === "ask_user" || value === "request_secure_input";
 
 export const isAttachedToolName = (value: unknown): value is AttachedToolName =>
   typeof value === "string" && ATTACHED_TOOL_NAME_SET.has(value);

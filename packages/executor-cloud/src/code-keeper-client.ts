@@ -98,6 +98,7 @@ export const attachCodeKeeper = async (args: {
   turnId: string;
   wake?: CodeWakeAccess;
   remoteTools?: RemoteToolSpec[];
+  cardsOutliveCalls?: true;
   answer: (request: CodeKeeperRpc) => Promise<unknown>;
 }): Promise<CodeKeeperClient> => {
   const socket = await reachKeeper(args.threadId);
@@ -185,6 +186,7 @@ export const attachCodeKeeper = async (args: {
     turnId: args.turnId,
     ...(args.wake ? { wake: args.wake } : {}),
     ...(args.remoteTools ? { remoteTools: args.remoteTools } : {}),
+    ...(args.cardsOutliveCalls ? { cardsOutliveCalls: true as const } : {}),
   });
   const { fresh } = await attached.catch((error: unknown) => {
     socket.destroy();
