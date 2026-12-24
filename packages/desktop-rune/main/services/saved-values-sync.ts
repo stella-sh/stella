@@ -56,6 +56,7 @@ import { XWING_SECRET_KEY_BYTES, generateXWingKey, xwingPublicKey } from "@stell
 import { serverNow, toDeviceTime } from "@stella/contracts/server-clock";
 import { protectValue, readProtectedValue } from "@stella/node-shared/shared/protected-storage";
 import { readPrivateJsonFileSync, writePrivateFileSync } from "@stella/node-shared/shared/private-fs";
+import type { SavedValuesElsewhere } from "@stella/contracts/user-ask";
 import type { SavedSecureValues, SavedValuesChange } from "./saved-secure-values.js";
 
 const STATE_FILE = "saved-values-sync.json";
@@ -588,7 +589,8 @@ export class SavedValuesSync {
         {},
         (value) => {
           this.latest = value;
-          this.setStatus({ active: true, records: value.records.filter((head) => !head.deleted).length });
+          // A record sealed to no one (after Start over) can't be opened on any device, so it isn't one to offer.
+          this.setStatus({ active: true, records: value.records.filter((head) => !head.deleted && head.recipients.length > 0).length });
           this.schedule(0);
         },
         (error) => {
@@ -696,6 +698,25 @@ export class SavedValuesSync {
     return this.wanted !== null && !waiting?.declined && !waiting?.skipped && !waiting?.removed;
   }
 
+  /** What the account has saved that this computer can't open, because it isn't on the list of devices that get it. */
+  elsewhere(): SavedValuesElsewhere | null {
+    const { active, standing, records, waiting } = this.status;
+    if (!active || records === 0 || (standing !== "waiting" && standing !== "problem")) return null;
+    const state =
+      standing === "problem" ? "problem"
+      : waiting?.removed ? "removed"
+      : waiting?.declined ? "declined"
+      : waiting?.skipped ? "not_now"
+      : waiting?.idle ? "not_let_in"
+      : "asked";
+    return { count: records, devices: waiting?.approvers ?? [], state };
+  }
+
+  /** A lookup here came up empty while the value may be among those: worth offering to let this computer in. */
+  noteMissed(service: string): void {
+    if (this.status.missed || !this.canUnlock()) return;
+    this.setStatus({ missed: { service, at: Date.now() } });
+  }
   async unlockFor(service: string, signal?: AbortSignal): Promise<"unlocked" | "declined" | "unavailable" | "canceled"> {
     if (signal?.aborted) return "canceled";
     if (this.status.standing === "member") return "unlocked";
@@ -1319,7 +1340,7 @@ export class SavedValuesSync {
         }];
       })
       .sort((left, right) => Number(right.answered) - Number(left.answered) || left.createdAt - right.createdAt);
-    this.setStatus({ standing: "member", waiting: undefined, problem: undefined, devices, requests });
+    this.setStatus({ standing: "member", waiting: undefined, problem: undefined, missed: undefined, devices, requests });
   }
 
   private async forgetSynced(state: SyncState) {
@@ -1619,7 +1640,7 @@ export class SavedValuesSync {
       await this.putSigned(state, payload, recipients, ownerId);
     }
     this.caughtUp = [...heads.values()].every(
-      (head) => head.deleted || state.removed[head.id] !== undefined || (head.recipients.includes(state.deviceId) && local.has(head.id)),
+      (head) => head.deleted || head.recipients.length === 0 || state.removed[head.id] !== undefined || (head.recipients.includes(state.deviceId) && local.has(head.id)),
     );
     this.saveState();
     if (changedHere) this.options.onSyncedChange?.();

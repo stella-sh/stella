@@ -114,11 +114,19 @@ export type SavedSecureValueSummary = Readonly<{
   fields: readonly string[];
 }>;
 
+/** What the account has saved that this computer hasn't been let in to: how many, the devices that can let it in, and where that stands. */
+export type SavedValuesElsewhere = Readonly<{
+  count: number;
+  devices: readonly string[];
+  state: "not_let_in" | "asked" | "not_now" | "declined" | "removed" | "problem";
+}>;
+
 export type SecureInputNotSaved = Readonly<{
   outcome: "not_saved";
   savedHere: readonly SavedSecureValueSummary[];
   reason?: "not_saved" | "no_computer" | "sync_off" | "limit";
   message?: string;
+  elsewhere?: SavedValuesElsewhere;
 }>;
 
 export const normalizeSavedValuePart = (value: unknown, max = 200): string =>

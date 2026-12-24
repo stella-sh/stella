@@ -867,7 +867,15 @@ export class UserAskService {
             }
         }
         if (request.savedOnly === true) {
-            return { outcome: "not_saved", savedHere: await this.savedSummaries() };
+            const elsewhere = save?.service ? this.sync.elsewhere() : null;
+            if (elsewhere && request.screening !== true) {
+                this.sync.noteMissed(save.service);
+            }
+            return {
+                outcome: "not_saved",
+                savedHere: await this.savedSummaries(),
+                ...(elsewhere ? { elsewhere } : {}),
+            };
         }
         const askFields = prefill ? fields.filter((field) => !prefill.covered.includes(field.id)) : fields;
         const label = save ? savedValueLabel(save.service, save.account) || request.purpose : "";
@@ -940,6 +948,10 @@ export class UserAskService {
             ...(typeof params.conversationId === "string" && params.conversationId ? { conversationId: params.conversationId } : {}),
         };
         const { exact, close } = await this.saved.findCandidates(save.service, save.account);
+        if (exact.length === 0 && close.length === 0 && this.sync.elsewhere()) {
+            // Not an answer: the cloud asks the next computer, and says none was online rather than nothing is saved.
+            throw new Error("This computer hasn't been let in to the user's saved values.");
+        }
         let found;
         try {
             found = await this.findSaved(save, fields, exact.length > 0 ? exact : close, owner);

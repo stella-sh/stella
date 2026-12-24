@@ -166,7 +166,7 @@ export function SecureValuesCard() {
       {sync?.active || sync?.problem === "keys" ? (
         <SyncDevices sync={sync} busy={busy} justAsked={justAsked} onAction={syncAction} />
       ) : null}
-      {values.length === 0 ? (
+      {values.length === 0 && !(sync?.active && sync.standing === "waiting" && sync.records > 0) ? (
         <SettingsCardDesc>{t("settings.secureValues.empty")}</SettingsCardDesc>
       ) : null}
       {values.map((value) => {

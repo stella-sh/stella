@@ -13,6 +13,7 @@ import {
   stellaFirstRepliedText,
   stellaFirstUnreachableText,
 } from "@stella/contracts/stella-first";
+import type { SavedValuesElsewhere } from "@stella/contracts/user-ask";
 import { StellaAgentDoc } from "./agent-doc.ts";
 
 export { STELLA_FIRST_TOOLS };
@@ -59,10 +60,13 @@ const setAsking = (api: ToolExecutionApi, key: string | undefined, context: Cont
     return undefined;
   }, context);
 
-const notSaved = (result: Awaited<ReturnType<ToolRegistration["execute"]>>): Record<string, unknown>[] | undefined => {
+type NotSaved = { savedHere: Record<string, unknown>[]; elsewhere?: SavedValuesElsewhere };
+
+const notSaved = (result: Awaited<ReturnType<ToolRegistration["execute"]>>): NotSaved | undefined => {
   const details = (result as { details?: unknown } | undefined)?.details;
   if (!details || typeof details !== "object" || (details as { outcome?: unknown }).outcome !== "not_saved") return undefined;
-  return list((details as { savedHere?: unknown }).savedHere);
+  const { savedHere, elsewhere } = details as { savedHere?: unknown; elsewhere?: SavedValuesElsewhere };
+  return { savedHere: list(savedHere), ...(elsewhere ? { elsewhere } : {}) };
 };
 
 const markPass = (api: ToolExecutionApi, tool: string | undefined, context: Context) =>
@@ -81,13 +85,13 @@ const askStella = async (
   args: Record<string, unknown>,
   api: ToolExecutionApi,
   context: Context,
-  savedHere?: readonly Record<string, unknown>[],
+  missed?: NotSaved,
 ): Promise<Screened> => {
   const key = `stella-first:${String(api.conversationId)}:${String(api.taskId)}`;
   await setAsking(api, key, context);
   try {
     let reason = "no route to Stella";
-    const told = await host.tellStella(api, key, stellaFirstNote(tool, args, savedHere), context).catch((error: unknown) => {
+    const told = await host.tellStella(api, key, stellaFirstNote(tool, args, missed?.savedHere, missed?.elsewhere), context).catch((error: unknown) => {
       reason = error instanceof Error ? error.message : String(error);
       return false;
     });
@@ -125,14 +129,14 @@ export const stellaFirstWraps = (host: StellaFirstHost): Wrap[] =>
           await markPass(api, undefined, context);
           return await tool.execute(args, api, context);
         }
-        let savedHere: Record<string, unknown>[] | undefined;
+        let missed: NotSaved | undefined;
         if (name === REQUEST_SECURE_INPUT_TOOL && input.replace_saved !== true) {
           const saved = await tool.execute({ ...input, [SECURE_INPUT_SAVED_ONLY_ARG]: true }, api, context);
-          savedHere = notSaved(saved);
-          if (!savedHere) return saved;
+          missed = notSaved(saved);
+          if (!missed) return saved;
           if (input.saved_only === true) return saved;
         }
-        const screened = await askStella(host, name, input, api, context, savedHere);
+        const screened = await askStella(host, name, input, api, context, missed);
         if (screened.kind === "unanswered") return await tool.execute(args, api, context);
         if (screened.kind === "untold") {
           console.warn(

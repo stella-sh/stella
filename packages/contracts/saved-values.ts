@@ -203,6 +203,8 @@ export type SavedValuesSyncStatus = Readonly<{
   requests: readonly SavedValuesJoinRequest[];
   records: number;
   releases: readonly SavedValueReleaseLogEntry[];
+  /** A lookup here came up empty while this computer isn't let in (this run of the app). */
+  missed?: Readonly<{ service: string; at: number }>;
   lastSyncedAt?: number;
   error?: string;
 }>;
