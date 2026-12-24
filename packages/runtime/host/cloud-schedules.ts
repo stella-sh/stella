@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import * as Effect from "effect/Effect";
 import type { BackendClient } from "@stella/contracts/backend/client";
+import { deviceTimeZone } from "@stella/contracts/schedule-zone";
 import type { ScheduleCalls, ScheduleRow } from "@stella/contracts/backend/schedules";
 import {
   cloudEventSourceOf,
@@ -273,6 +274,14 @@ export const createCloudSchedules = (options: {
     return { ...toCronJob(row), ...made };
   };
 
+  /** The account then knows where the person is, and lets a schedule follow them. Fails when it can't be told. */
+  const reportZone = async (): Promise<void> => {
+    const timeZone = deviceTimeZone();
+    if (!timeZone) throw new Error("This computer's time zone couldn't be read.");
+    const { zone } = await client().call("schedules.reportZone", { timeZone, source: "computer" });
+    if (!zone) throw new Error("The account took no time zone.");
+  };
+
   /** What the account is asked for to take over a schedule of this computer: the same times, whatever zone either is in. */
   const moveArgs = (job: LocalCronJobRecord, conversationId: string): Record<string, unknown> => {
     const { schedule } = job;
@@ -429,5 +438,5 @@ export const createCloudSchedules = (options: {
     };
   };
 
-  return { list, get, add, moveArgs, move, update, remove, runNow, subscribe };
+  return { list, get, add, moveArgs, move, reportZone, update, remove, runNow, subscribe };
 };
