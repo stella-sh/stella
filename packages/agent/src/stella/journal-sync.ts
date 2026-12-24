@@ -1,6 +1,6 @@
 import type { Context } from "@earendil-works/chord/context";
 import type { ImageContent, Message, TextContent } from "@earendil-works/pi-ai";
-import { isImageRef, MISSING_IMAGE_NOTE } from "@stella/contracts/conversation-image-ref";
+import { isImageRef, MISSING_IMAGE_NOTE, originalImageRef } from "@stella/contracts/conversation-image-ref";
 import {
   CompactionEntry,
   defineDoc,
@@ -498,18 +498,21 @@ export type StoredImageReader = (ref: string) => Promise<{ mimeType: string; dat
 
 const IMAGE_READS_AT_ONCE = 4;
 
+/** The stored image a part stands for: its own reference, or the full one a smaller picture names. */
+const storedRefOf = (part: { type: string; data?: unknown }): string | undefined =>
+  part.type !== "image" ? undefined : isImageRef(part.data) ? part.data : originalImageRef(part);
+
 const holdsImageRef = (record: JournalMessage): boolean =>
   (record.role === "user" || record.role === "toolResult") &&
   Array.isArray(record.message.content) &&
-  (record.message.content as Array<{ type: string; data?: unknown }>).some(
-    (part) => part.type === "image" && isImageRef(part.data),
-  );
+  (record.message.content as Array<{ type: string; data?: unknown }>).some((part) => storedRefOf(part) !== undefined);
 
 /**
  * Turns the cloud ran keep their images as stored-image references, which only Stella's storage can read; a model
  * this computer calls directly (an own key, a ChatGPT plan, a local model) rejects them, and every later request of
  * the chat with it. So the bytes come in with the turns: each reference is read once and replaced before the turn is
- * written here. A reference whose bytes are gone becomes a note.
+ * written here. A reference whose bytes are gone becomes a note. A smaller picture of a large message becomes its
+ * stored one, and stays as it is when that is gone.
  */
 export const withImageBytes = async (
   messages: readonly JournalMessage[],
@@ -520,7 +523,8 @@ export const withImageBytes = async (
   for (const record of messages) {
     if (!holdsImageRef(record)) continue;
     for (const part of record.message.content as Array<{ type: string; data?: unknown }>) {
-      if (part.type === "image" && isImageRef(part.data)) refs.add(part.data);
+      const ref = storedRefOf(part);
+      if (ref) refs.add(ref);
     }
   }
   const pending = [...refs];
@@ -532,10 +536,11 @@ export const withImageBytes = async (
   return messages.map((record) => {
     if (!holdsImageRef(record)) return record;
     const content = (record.message.content as Array<TextContent | ImageContent>).map((part) => {
-      if (part.type !== "image" || !isImageRef(part.data)) return part;
-      const image = found.get(part.data);
-      if (image === "missing") return { type: "text" as const, text: MISSING_IMAGE_NOTE };
-      if (!image || image === "unsupported") return part;
+      const ref = storedRefOf(part);
+      if (part.type !== "image" || !ref) return part;
+      const image = found.get(ref);
+      if (image === "missing" && isImageRef(part.data)) return { type: "text" as const, text: MISSING_IMAGE_NOTE };
+      if (!image || image === "missing" || image === "unsupported") return part;
       return { ...part, mimeType: image.mimeType, data: image.data };
     });
     return { ...record, message: { ...record.message, content } as Message };
