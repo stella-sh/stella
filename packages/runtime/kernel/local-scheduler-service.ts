@@ -298,6 +298,8 @@ type LocalEventSource = {
   seq: number
   cursors: Array<{ seq: number; cursor: string }>
   wakes: number[]
+  /** Why it fails, while its watch is held. */
+  untold?: string
 }
 
 const cloneCronJob = (job: LocalCronJobRecord): LocalCronJobRecord => ({
@@ -1373,6 +1375,10 @@ export class LocalSchedulerService {
       changed = true
     }
     if (changed) this.afterMutation()
+    for (const job of this.state.cronJobs) {
+      const untold = job.held ? undefined : this.eventSources.get(job.id)?.untold
+      if (untold !== undefined) this.noteSourceHealth(job.id, untold)
+    }
   }
 
   /** The chats kept on this computer that a schedule reports to, or did before it was to move. */
@@ -1970,6 +1976,13 @@ export class LocalSchedulerService {
   private noteSourceHealth(jobId: string, message: string | null) {
     const job = this.state.cronJobs.find((entry) => entry.id === jobId)
     if (!job) return
+    const source = this.eventSources.get(jobId)
+    if (source) source.untold = undefined
+    if (job.held && message !== null) {
+      // The source says it once. Told when the person is back, if it still fails then.
+      if (source) source.untold = message
+      return
+    }
     const failing = job.lastStatus === 'sensor-error'
     if (message === null) {
       if (!failing) return
