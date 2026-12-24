@@ -15,6 +15,7 @@ import {
   type DriveLocalOnlyRecord,
 } from "@stella/contracts/drive-local-only";
 import { putSignedUpload } from "@stella/contracts/request-deadline";
+import { steadyNow } from "@stella/contracts/server-clock";
 import type { SqliteConnection } from "@stella/node-shared/storage/shared.js";
 import { registerLinkedFile } from "../device-files/linked-file-grants.js";
 import { contentTypeFor } from "../device-files/linked-file-publisher.js";
@@ -32,6 +33,8 @@ const DAY_MS = 24 * 60 * 60_000;
 const PLAN_READ_EVERY_MS = 30 * 60_000;
 const RECENT_MAX = 2_000;
 const RECORD_BATCH = 50;
+/** A file held back that keeps growing: other devices hear its new size at most this often. */
+const RELIST_EVERY_MS = 60_000;
 
 export const createTooLarge = (deps: {
   db: () => SqliteConnection | null;
@@ -47,6 +50,9 @@ export const createTooLarge = (deps: {
   let planRead: Promise<number | null> | null = null;
   // Names under the folder changed lately (from the watcher), so a tool call can be told what it just wrote.
   const recent = new Map<string, number>();
+  // Files this computer's record lists, and when that was last brought up to date.
+  let listed = new Set<string>();
+  let listedAt = 0;
 
   const ensureTable = (connection: SqliteConnection) => {
     connection.exec(`CREATE TABLE IF NOT EXISTS too_large (
@@ -131,7 +137,7 @@ export const createTooLarge = (deps: {
     /**
      * After a pass: forgets files that got smaller, went or are in the Drive as they are now (or that a bigger plan now
      * takes), registers new ones for streaming from here, and writes this computer's record when what it lists changed.
-     * Returns whether a file is due to be sent up again.
+     * Returns whether a file is due to be sent up again, and when to come back for sizes that changed only just now.
      */
     reconcile: async (
       client: BackendClient,
@@ -140,7 +146,7 @@ export const createTooLarge = (deps: {
       local: ReadonlyMap<string, TooLargeLocal>,
       /** Whether the file as it is here is the version in the Drive. An older version there doesn't settle it. */
       synced: (rel: string, local: TooLargeLocal) => boolean,
-    ): Promise<boolean> => {
+    ): Promise<{ retry: boolean; againInMs?: number }> => {
       let retry = false;
       const current = rows(owner);
       const limit = current.length > 0 ? await limitOf(client) : null;
@@ -159,6 +165,8 @@ export const createTooLarge = (deps: {
       const kept = rows(owner);
       const scope = deps.ownerScopeOf?.(auth.authToken) ?? null;
       const unlinked = kept.filter((row) => !row.linked_path);
+      const wait = listedAt + RELIST_EVERY_MS - steadyNow();
+      if (wait > 0 && unlinked.length > 0 && kept.length === listed.size && kept.every((row) => listed.has(row.path))) return { retry, againInMs: wait };
       if (deps.deviceId && scope && unlinked.length > 0) {
         const deviceId = deps.deviceId;
         const registered: Array<{ row: Row; sourcePath: string; linkedPath: string }> = [];
@@ -189,7 +197,9 @@ export const createTooLarge = (deps: {
         }
       }
       await writeRecord(client, owner, limit);
-      return retry;
+      if (unlinked.length > 0) listedAt = steadyNow();
+      listed = new Set(kept.map((row) => row.path));
+      return { retry };
     },
 
     /** What this computer holds back as too large. */
