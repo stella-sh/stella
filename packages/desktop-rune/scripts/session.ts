@@ -55,7 +55,8 @@
 // --keep-data restarts a run stopped with `stop --keep-data` on its own data, user-data and home. A plain `stop`
 // deletes the run folder; `start` also deletes other runs a Stella task started (marked so in their folder) whose
 // processes are gone and that sat untouched for 2 hours (24 hours after `stop --keep-data`), so runs an agent never
-// stopped can't pile up. Any other old folder stays and is listed as `leftRuns`: it may be someone's own copy.
+// stopped can't pile up. Any other old folder stays and is listed as `leftRuns`: it may be someone's own copy. A task's
+// `stop` and the warden's close such a copy too, but keep its folder.
 // --claude-login fixture uses a synthetic login and ANTHROPIC_BASE_URL (a loopback proof server), never a borrowed token;
 // --claude-plan gives that login a plan and seat tier as Claude Code records them (pro, max, team:team_standard, ...).
 // --claude-login host lends the run this computer's Claude Code login (access token only, in the run's own
@@ -1911,13 +1912,15 @@ async function stopLocked(keepData: boolean, how: { fast?: boolean; reason?: str
   const claudeLoginRemoved = removeBorrowedClaudeLogin(path.join(RUN_DIR, "provider-homes", "claude"));
   let logs: string | undefined;
   let runDir = RUN_DIR;
-  if (keepData) {
+  // Only a test's copy is deleted by a task or by the warden; another's folder goes when a person stops it without --keep-data.
+  const unmarked = !keepData && !!(startingTask() || how.mark) && !markedTest(RUN_DIR);
+  if (keepData || unmarked) {
     writeFileSync(path.join(RUN_DIR, "last-run.json"), JSON.stringify({ ...stopped, keptData: true }, null, 1));
   } else {
     logs = run.evidenceDir ? saveRunLogs(run.evidenceDir) : undefined;
     runDir = removeRunDir(true);
   }
-  console.log(JSON.stringify({ ...(how.reason ? { endedBy: how.reason } : {}), stopped: run.pids, appExitMs, lingeringAfterQuit: lingering, ...(relaunched.length ? { relaunched: relaunched.map((p) => p.pid) } : {}), ...(strays.length ? { strays: strays.map((p) => ({ pid: p.pid, command: p.command.split(/\s+/).slice(0, 3).join(" ") })) } : {}), evidenceDir: run.evidenceDir, ...(logs ? { logs } : {}), runDir, ...(claudeLoginRemoved ? { claudeLoginRemoved } : {}) }));
+  console.log(JSON.stringify({ ...(how.reason ? { endedBy: how.reason } : {}), stopped: run.pids, appExitMs, lingeringAfterQuit: lingering, ...(relaunched.length ? { relaunched: relaunched.map((p) => p.pid) } : {}), ...(strays.length ? { strays: strays.map((p) => ({ pid: p.pid, command: p.command.split(/\s+/).slice(0, 3).join(" ") })) } : {}), evidenceDir: run.evidenceDir, ...(logs ? { logs } : {}), ...(unmarked ? { kept: "This copy isn't marked as a test's, so it was closed and its folder stays." } : {}), runDir, ...(claudeLoginRemoved ? { claudeLoginRemoved } : {}) }));
   return stopped;
 }
 
