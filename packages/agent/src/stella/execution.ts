@@ -48,7 +48,6 @@ export type AgentMove = {
   thinkingLevel?: string;
   cwd?: string;
   pick?: string;
-  inPlace?: true;
   scheduled?: true;
   starterDebt?: "owed" | "settled";
   starterAnswered?: string[];
@@ -78,6 +77,10 @@ export const switchedByStarterNote = (model: string): string =>
 
 /** Whether a run's input asks for that switch by name; any other input leaves the running step alone. */
 export const asksForSwitch = (input: string): boolean => /(?:^|\n)\[Whoever started you switched you to /u.test(input);
+
+/** Whether a run's input brings its model with it: a switch by its starter, or a move here from somewhere else. */
+export const bringsModel = (input: string): boolean =>
+  asksForSwitch(input) || /(?:^|\n)\[(?:You moved yourself here from |(?:The agent that started you, .+|Stella) moved you here from )/u.test(input);
 
 export { moveEnds, relocatedAgentBrief } from "./relocated-brief.js";
 

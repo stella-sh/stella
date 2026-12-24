@@ -942,6 +942,11 @@ export const piChatsFor = (
           if (!runner?.getStellaSiteAuth()) throw new Error("Sign in to Stella to settle an agent's move.");
           return await runner.agentThreads.settleMove(args);
         },
+        noteModel: async (args) => {
+          const runner = session.runnerCell.get();
+          if (!runner?.getStellaSiteAuth()) return { noted: false };
+          return await runner.agentThreads.noteModel(args);
+        },
       },
       usageLimits: {
         note: async (args) => {

@@ -202,7 +202,7 @@ import { agentLogDeviceHolder, type AgentLogCalls } from "@stella/contracts/back
 import type { AgentThreadCalls } from "@stella/contracts/backend/agent-threads";
 import { agentLogSync, importAgentLog, type AgentLogTransport } from "../stella/agent-log-sync.ts";
 import { agentMoveModel } from "../stella/agent-move-model.ts";
-import { asksForSwitch, moveEnds, movedAgentBrief, switchedAgentBrief, switchedBrainBrief, type AgentMove } from "../stella/execution.ts";
+import { asksForSwitch, moveEnds, movedAgentBrief, switchedBrainBrief, type AgentMove } from "../stella/execution.ts";
 import { fetchWithDeadline, REQUEST_BUDGET_MS, withDeadline } from "@stella/contracts/request-deadline";
 import { UPKEEP_MODELS, UPKEEP_REASONING } from "@stella/contracts/upkeep";
 import { ALWAYS_ON_CHATGPT_MODELS, ALWAYS_ON_PLAN_ORDER, alwaysOnChatGptModel, TOP_TIER_PLAN_NAMES, type TopTierPlan } from "@stella/contracts/always-on";
@@ -409,6 +409,9 @@ export type DesktopChatsOptions = {
     settleMove?(
       args: Omit<AgentThreadCalls["agentThreads.settleMove"]["args"], "ownerGeneration">,
     ): Promise<AgentThreadCalls["agentThreads.settleMove"]["result"]>;
+    noteModel?(
+      args: Omit<AgentThreadCalls["agentThreads.noteModel"]["args"], "ownerGeneration" | "deviceId">,
+    ): Promise<AgentThreadCalls["agentThreads.noteModel"]["result"]>;
     history?(args: AgentLogCalls["agentLogs.history"]["args"]): Promise<AgentLogCalls["agentLogs.history"]["result"]>;
     sessionHistory?(conversationId: string, query: Record<string, unknown>): Promise<unknown>;
   };
@@ -503,6 +506,7 @@ type Chat = {
   agentStanding: OpenStellaHarness["agentStanding"];
   recheckWaiting: OpenStellaHarness["recheckWaiting"];
   runPlacedAgent: OpenStellaHarness["runPlacedAgent"];
+  keptModel: OpenStellaHarness["keptModel"];
   steerPlacedAgent: OpenStellaHarness["steerPlacedAgent"];
   mirror?: JournalMirror;
   agentLog?: ReturnType<typeof agentLogSync>;
@@ -2088,6 +2092,14 @@ export function desktopChats(options: DesktopChatsOptions) {
           "Stella's cloud did not answer, so the stop may not have reached the agent. Read history.threads() for it.",
         );
       },
+      ...(threads?.noteModel
+        ? {
+            noteModel: async (args) => {
+              const cloud = await cloudNow();
+              return cloud ? (await within(cloud.noteModel!(args), AGENT_MESSAGE_TIMEOUT_MS, "Stella's cloud did not answer.")).noted : false;
+            },
+          }
+        : {}),
       ...(threads?.settleMove
         ? {
             settleMove: async ({ key, threadId }) =>
@@ -2546,18 +2558,13 @@ export function desktopChats(options: DesktopChatsOptions) {
                 const from = listed?.find((entry) => entry.deviceId === options.deviceId)?.label?.trim() || "the computer you ran on";
                 const brief = move.brief.length > 6_000 ? `${move.brief.slice(0, 6_000)}\n[brief cut]` : move.brief;
                 const model = move.pick ?? agentMoveModel(move.model, move.thinkingLevel);
-                if (move.inPlace && (!options.deviceId || !model)) return { error: "this computer can't record your new model in Stella's cloud." };
+                const ends = moveEnds({ name: from, ...(options.deviceId ? { deviceId: options.deviceId } : {}) }, { name: move.name, deviceId: move.deviceId });
                 const moved = await handoff({
                   handoffId: handoffIdOf(move),
                   threadId: move.threadId,
                   conversationId,
-                  targetDeviceId: move.inPlace ? options.deviceId! : move.deviceId,
-                  prompt: move.inPlace
-                    ? switchedAgentBrief(model!, brief)
-                    : (() => {
-                        const ends = moveEnds({ name: from, ...(options.deviceId ? { deviceId: options.deviceId } : {}) }, { name: move.name, deviceId: move.deviceId });
-                        return movedAgentBrief(ends.from, ends.where, brief, [], move.pick);
-                      })(),
+                  targetDeviceId: move.deviceId,
+                  prompt: movedAgentBrief(ends.from, ends.where, brief, [], move.pick),
                   ...(model ? { model } : {}),
                   ...(move.cwd ? { cwd: move.cwd } : {}),
                   ...(move.scheduled ? { scheduled: true as const } : {}),
@@ -2625,6 +2632,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           agentStanding,
           recheckWaiting,
           runPlacedAgent,
+          keptModel,
           steerPlacedAgent,
           settleFinishedWaits,
         } =
@@ -3190,6 +3198,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           agentStanding,
           recheckWaiting,
           runPlacedAgent,
+          keptModel,
           steerPlacedAgent,
           ...(mirror ? { mirror } : {}),
           ...(agentLog ? { agentLog } : {}),
@@ -4559,7 +4568,11 @@ export function desktopChats(options: DesktopChatsOptions) {
         await superseded.ended;
       }
       let runsOn: RunsOn | undefined;
-      if (model) {
+      const kept = model
+        ? await (await open(conversationId)).keptModel({ agentKey: run.agentKey, ...(run.threadId ? { threadId: run.threadId } : {}), cloudModel: model, prompt: run.prompt }, context)
+        : undefined;
+      if (kept) runsOn = kept;
+      else if (model) {
         const choice = await agentModel(conversationId, model).catch((error: unknown) => error instanceof Error ? error : new Error(String(error)));
         const problem =
           choice instanceof Error
@@ -4603,7 +4616,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           };
         }
       }
-      const result = await chat.runPlacedAgent({ ...placedRun, ...(runsOn ? { runsOn } : {}), signal: placed.cancel.signal }, context);
+      const result = await chat.runPlacedAgent({ ...placedRun, ...(runsOn ? { runsOn } : {}), ...(model ? { cloudModel: model } : {}), signal: placed.cancel.signal }, context);
       if (result.status !== "moved") await noteAgentThread(result.threadId, conversationId).catch((error: unknown) => options.report(error));
       if (result.status !== "moved" && placed.cancel.signal.reason !== PLACED_AGENT_JOINED) {
         const record = (await chat.harness.snapshot(StellaAgentsDoc, chat.root.id, context).catch(() => undefined))?.agents[result.threadId];

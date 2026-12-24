@@ -394,6 +394,9 @@ export type RunnerPublicApi = {
     settleMove: (
       args: Omit<AgentThreadCalls["agentThreads.settleMove"]["args"], "ownerGeneration">,
     ) => Promise<AgentThreadCalls["agentThreads.settleMove"]["result"]>;
+    noteModel: (
+      args: Omit<AgentThreadCalls["agentThreads.noteModel"]["args"], "ownerGeneration" | "deviceId">,
+    ) => Promise<AgentThreadCalls["agentThreads.noteModel"]["result"]>;
     move: (
       args: Omit<AgentThreadCalls["agentThreads.move"]["args"], "ownerGeneration" | "execution">,
     ) => Promise<AgentThreadCalls["agentThreads.move"]["result"]>;

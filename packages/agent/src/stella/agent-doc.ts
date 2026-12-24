@@ -14,6 +14,10 @@ export type StellaAgentRole = {
   moving?: { deviceId: string; name: string; brief: string; key: string; model?: string; sent?: true };
   switching?: { runsOn: SwitchedRunsOn; label: string; brief: string; key: string };
   switches?: number;
+  /** The model Stella's cloud last named for it. A run that names it again changes nothing: only a new name is a new choice. */
+  cloudModel?: string;
+  /** It switched itself to another model since, and Stella's cloud has not taken that down yet. */
+  ownModel?: true;
   /** The newest cut of a running step, noted by whoever made it just before making it. */
   cut?: { cause: StepCutCause; at: number };
   waiting?: { waitingFor: string; afterEntry?: number };

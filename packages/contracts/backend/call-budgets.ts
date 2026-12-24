@@ -82,6 +82,7 @@ const IDEMPOTENT_CALLS = new Set<string>([
   "conversations.bootstrap",
   "agentThreads.handoff",
   "agentThreads.move",
+  "agentThreads.noteModel",
   "devices.register",
   "devices.identity",
   "agentReports.acknowledge",
