@@ -8,6 +8,7 @@ import {
 } from "react";
 import { deriveComposerState } from "@/features/chat/composer-context";
 import { canSubmitDraft } from "@/features/chat/chat-column-types";
+import { tooManyFiles, useDraftFiles } from "@/features/chat/draft-files";
 import { newestSequence, placeInConversation } from "@/features/chat/lib/message-order";
 import { useOpeningHistory } from "@/features/cloud/use-opening-history";
 import { useConversationDisplayMessages } from "@/features/chat/hooks/use-conversation-display-messages";
@@ -928,7 +929,10 @@ export function useFullShellChat({
   }, [activeConversationId, isPlacingInitialScroll, list.ref, releaseFollow, welcomeOnly]);
   const isStreamingRef = useRef(isStreaming);
   isStreamingRef.current = isStreaming;
+  const filesOver = tooManyFiles(useDraftFiles(chatContext));
   const handleSend = useCallback(async () => {
+    // Everything stays in the composer, which says why.
+    if (filesOver) return;
     const shouldFollowSend = welcomeOnlyRef.current || getShouldFollowSend();
     const submittedConversationId = activeConversationId;
     const submittedMessage = composerMessageStore.getSnapshot();
@@ -989,6 +993,7 @@ export function useFullShellChat({
   }, [
     activeConversationId,
     chatContext,
+    filesOver,
     getIsFollowing,
     getShouldFollowSend,
     composerMessageStore,
@@ -1007,7 +1012,7 @@ export function useFullShellChat({
   const voiceSendsHere = sendMessage === sendWithConsent;
   const handleSendVoice = useCallback((spoken: SpokenEstimate): VoiceSendTarget | null => {
     const conversationId = activeConversationId;
-    if (!voiceSendsHere || !conversationId || hasUnsentBrowserAttachments()) return null;
+    if (!voiceSendsHere || !conversationId || filesOver || hasUnsentBrowserAttachments()) return null;
     const shouldFollowSend = welcomeOnlyRef.current || getShouldFollowSend();
     const { target } = voiceSends.begin(
       conversationId,
@@ -1025,6 +1030,7 @@ export function useFullShellChat({
     activeConversationId,
     chatContext,
     composerMessageStore,
+    filesOver,
     followAfterSend,
     getShouldFollowSend,
     releaseFollow,
@@ -1095,8 +1101,8 @@ export function useFullShellChat({
       conversationId: activeConversationId,
       requireConversationId: !signedOutWebsite,
     }).canSubmit;
-  const canSubmitWithText = submitWith(true);
-  const canSubmitWithoutText = submitWith(hasUnsentAttachments);
+  const canSubmitWithText = !filesOver && submitWith(true);
+  const canSubmitWithoutText = !filesOver && submitWith(hasUnsentAttachments);
   const submittable = useMemo(
     () => ({ withText: canSubmitWithText, withoutText: canSubmitWithoutText }),
     [canSubmitWithText, canSubmitWithoutText],

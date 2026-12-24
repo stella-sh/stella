@@ -95,6 +95,8 @@
       "composer": {
         "add": "추가",
         "dictationError": "받아쓰기: {error}",
+        "tooManyFiles": "메시지 하나에 파일을 최대 {count}개까지 첨부할 수 있습니다.",
+        "driveFullPictures": "Drive가 가득 차서 Stella가 일부 사진을 열지 못할 수 있습니다.",
         "stop": "중지",
         "send": "보내기",
         "dictate": "받아쓰기 시작",

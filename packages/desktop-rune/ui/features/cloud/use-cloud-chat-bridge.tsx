@@ -72,7 +72,6 @@ import { useChatComputer } from "../../global/devices/use-devices";
 import { isRemoteConversation, type RemoteTurnFile } from "@stella/contracts/remote-conversations";
 import { remoteTurnFiles } from "./remote-turn-files";
 import { useRemoteAway } from "./use-remote-away";
-import { withAttachmentPreamble } from "@stella/contracts/chat-attachments";
 import {
   hasUnsentBrowserAttachments,
   useBrowserAttachmentUploads,
@@ -371,14 +370,6 @@ export function useCloudChatBridge({
   localTasks: TaskItem[];
 }): CloudChatBridge {
   const isPrivate = useChatStorageMode() === "local";
-  const decoratePrompt = useCallback(
-    (prompt: string, attachments: readonly CloudAttachment[]) =>
-      withAttachmentPreamble(
-        prompt,
-        attachments.map((attachment) => attachment.path),
-      ),
-    [],
-  );
   const onSent = useCallback(
     (submittedAttachments: readonly CloudAttachment[]) => {
       cloudAttachmentsStore.clearIfCurrent(submittedAttachments);
@@ -388,7 +379,6 @@ export function useCloudChatBridge({
   const conversation = useConversation(
     enabled ? conversationId : null,
     cloudSelectionUnconfirmed,
-    decoratePrompt,
     onSent,
   );
   const remote = isRemoteConversation(conversationId);

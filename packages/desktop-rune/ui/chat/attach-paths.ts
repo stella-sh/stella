@@ -144,7 +144,7 @@ const fileByPath = (filePath: string) => {
   return { name, size: Bun.file(filePath).size, mimeType: attachmentContentType({ declared: "", name }), dataUrl: "", path: filePath };
 };
 
-type Screenshot = { dataUrl: string; width: number; height: number; previewUrl?: string; filePath?: string; originalPath?: string };
+type Screenshot = { dataUrl: string; width: number; height: number; previewUrl?: string; filePath?: string; originalPath?: string; size?: number };
 
 const reportUnattachable = (folders: readonly string[], unreadable: readonly string[]) => {
   if (folders.length > 0) {
@@ -197,11 +197,11 @@ export async function attachPathsToContext(
     const shown = await loadCachedPreview(originalPath ?? filePath, preview);
     if (!shown) return filePath;
     if (!inline.has(filePath)) {
-      return { dataUrl: shown.dataUrl, filePath, ...(originalPath ? { originalPath } : {}), width: shown.width, height: shown.height };
+      return { dataUrl: shown.dataUrl, filePath, ...(originalPath ? { originalPath } : {}), size: Bun.file(filePath).size, width: shown.width, height: shown.height };
     }
     const type = attachmentContentType({ declared: "", name: nameOf(filePath) });
     const bytes = bytesToBase64(new Uint8Array(await Bun.file(filePath).arrayBuffer()));
-    return { dataUrl: `data:${type};base64,${bytes}`, previewUrl: shown.dataUrl, width: shown.width, height: shown.height };
+    return { dataUrl: `data:${type};base64,${bytes}`, previewUrl: shown.dataUrl, size: Bun.file(filePath).size, width: shown.width, height: shown.height };
   });
   const screenshots = decoded.filter((entry): entry is Screenshot => typeof entry !== "string");
   const undecoded = decoded.filter((entry): entry is string => typeof entry === "string");

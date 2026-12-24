@@ -103,6 +103,8 @@
       "composer": {
         "add": "Aggiungi",
         "dictationError": "Dettatura: {error}",
+        "tooManyFiles": "Puoi allegare fino a {count} file a un messaggio.",
+        "driveFullPictures": "Il tuo Drive è pieno, quindi Stella potrebbe non riuscire ad aprire tutte le immagini.",
         "stop": "Ferma",
         "send": "Invia",
         "dictate": "Avvia la dettatura",

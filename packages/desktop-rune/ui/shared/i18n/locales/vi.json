@@ -95,6 +95,8 @@
       "composer": {
         "add": "Thêm",
         "dictationError": "Đọc chính tả: {error}",
+        "tooManyFiles": "Bạn có thể đính kèm tối đa {count} tệp vào một tin nhắn.",
+        "driveFullPictures": "Drive của bạn đã đầy nên Stella có thể không mở được mọi hình ảnh ở đây.",
         "stop": "Dừng",
         "send": "Gửi",
         "dictate": "Bắt đầu đọc chính tả",

@@ -99,6 +99,8 @@
       "composer": {
         "add": "Tilføj",
         "dictationError": "Diktering: {error}",
+        "tooManyFiles": "Du kan vedhæfte op til {count} filer i én besked.",
+        "driveFullPictures": "Dit Drive er fuldt, så Stella kan måske ikke åbne alle billederne her.",
         "stop": "Stop",
         "send": "Send",
         "dictate": "Start diktering",

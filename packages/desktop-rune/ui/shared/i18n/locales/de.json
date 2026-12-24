@@ -99,6 +99,8 @@
       "composer": {
         "add": "Hinzufügen",
         "dictationError": "Diktat: {error}",
+        "tooManyFiles": "Du kannst einer Nachricht bis zu {count} Dateien anhängen.",
+        "driveFullPictures": "Dein Drive ist voll, deshalb kann Stella hier vielleicht nicht jedes Bild öffnen.",
         "stop": "Stopp",
         "send": "Senden",
         "dictate": "Diktat starten",

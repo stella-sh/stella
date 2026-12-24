@@ -20,8 +20,8 @@ import {
   transferBudgetMs,
 } from "@stella/contracts/request-deadline";
 import { translateNow } from "@/shared/i18n";
+import { TURN_ATTACHMENTS_MAX } from "@stella/contracts/turn-plane/turn-start";
 
-export const BROWSER_ATTACHMENT_MAX_FILES = 10;
 const BROWSER_IMAGE_SOURCE_MAX_BYTES = 100 * 1024 * 1024;
 
 export type BrowserAttachmentUpload = {
@@ -700,11 +700,7 @@ export const browserAttachmentUploads = {
   },
   add(files: readonly File[], owner: string = currentOwner) {
     restore();
-    const room = Math.max(
-      0,
-      BROWSER_ATTACHMENT_MAX_FILES - unsentFor(owner).length,
-    );
-    for (const file of files.slice(0, room)) {
+    for (const file of files) {
       const id = `upload-${crypto.randomUUID()}`;
       const error = rejectReason(file);
       const localPath = Reflect.get(file, "path");
@@ -754,7 +750,7 @@ export const browserAttachmentUploads = {
       const localPath = pathOf(file);
       return !localPath || !before.has(localPath);
     });
-    const room = Math.max(0, BROWSER_ATTACHMENT_MAX_FILES - unsentFor(owner).length);
+    const room = Math.max(0, TURN_ATTACHMENTS_MAX - unsentFor(owner).length);
     if (missing.length > room) return { ok: false, needed: missing.length, room };
     browserAttachmentUploads.add(missing, owner);
     const after = here();

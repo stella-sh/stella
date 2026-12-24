@@ -115,6 +115,8 @@
       "composer": {
         "add": "إضافة",
         "dictationError": "الإملاء: {error}",
+        "tooManyFiles": "يمكنك إرفاق ما يصل إلى {count} ملفًا برسالة واحدة.",
+        "driveFullPictures": "مساحة Drive لديك ممتلئة، لذا قد لا تتمكن Stella من فتح كل الصور هنا.",
         "stop": "إيقاف",
         "send": "إرسال",
         "dictate": "ابدأ الإملاء",
