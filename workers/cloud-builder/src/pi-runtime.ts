@@ -2778,7 +2778,10 @@ export class PiConversationRuntime {
       }
       return keptAliveAnswer(
         bridge(name, args).then(
-          (replied): PiAgentToolResponse => ({ ok: true, text: replied.text, isError: replied.isError }),
+          (replied): PiAgentToolResponse => {
+            if (replied.isError && /^Tool \S+ is not available/u.test(replied.text)) this.#logMissingTool(name);
+            return { ok: true, text: replied.text, isError: replied.isError };
+          },
           (error: unknown): PiAgentToolResponse => {
             this.#options.report(error);
             return { ok: false, error: "Your conversation didn't answer." };
@@ -2787,7 +2790,10 @@ export class PiConversationRuntime {
       );
     }
     const tool = (await tools()).find((candidate) => candidate.name === name && !KEEPER_OWN_TOOLS.has(candidate.name));
-    if (!tool) return answer({ ok: false, error: `${name} is not available here.` });
+    if (!tool) {
+      this.#logMissingTool(name);
+      return answer({ ok: false, error: `${name} is not available here.` });
+    }
     const started = Date.now();
     try {
       const result = await tool.execute(`${callId}:${name}:${crypto.randomUUID().slice(0, 8)}`, args, signal);
@@ -2809,6 +2815,12 @@ export class PiConversationRuntime {
       });
       return answer({ ok: true, text: error instanceof Error ? error.message : String(error), isError: true });
     }
+  }
+
+  /** An agent can write any text as a tool's name, so only names Stella knows are logged. */
+  #logMissingTool(name: string): void {
+    const known = CODE_AGENT_TOOLS.includes(name) || STELLA_HARNESS_TOOL_NAMES.has(name) || KEEPER_OWN_TOOLS.has(name);
+    this.#options.log("agent_tool_unavailable", { tool: known ? name : "other", source: "runner" });
   }
 
   #fileDelivery(threadId: string): PiAgentFileDelivery {

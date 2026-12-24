@@ -52,7 +52,7 @@ import {
   USER_ASK_CLOUD_ORIGIN_DEVICE_ID,
   userAskComputerBound,
 } from "@stella/contracts/user-ask";
-import { normalizeActionCard } from "@stella/contracts/action-cards";
+import { actionCardOutcomeOf, normalizeActionCard } from "@stella/contracts/action-cards";
 import { expoPushEnabled } from "../../push-expo.js";
 import {
   USER_ASK_NOTIFICATION_THREAD,
@@ -310,6 +310,62 @@ const log = (
   event: string,
   fields: Record<string, unknown>,
 ): void => console[level](JSON.stringify({ service: "owner-user-asks", event, ...fields }));
+
+/** "unknown" for a card that can't be read: counting cards never stops one from closing. */
+const cardKind = (kind: unknown, readDetail: () => unknown): "question" | "approval" | "payment" | "login" | "unknown" => {
+  if (kind === "secure_input") return "login";
+  try {
+    const { card } = readDetail() as { card?: { type?: unknown } };
+    return !card ? "question" : card.type === "payment" ? "payment" : "approval";
+  } catch {
+    return "unknown";
+  }
+};
+
+/** Who asked: tasks on Stella's own runner mark their cards, the cloud's chat asks as itself, other cloud tasks are Claude Code. */
+const cardSource = (row: Pick<AskRow, "origin_device_id" | "thread_id" | "turn_attempt">): "runner" | "claude-code" | "chat" | "desktop" =>
+  !isCloudOrigin(row.origin_device_id)
+    ? "desktop"
+    : /^pi(?:-later|-told)?:/u.test(row.turn_attempt ?? "")
+      ? "runner"
+      : row.thread_id === CLOUD_ORCHESTRATOR_ASK_THREAD_ID
+        ? "chat"
+        : "claude-code";
+
+/** One line for each thing that happens to a card, to count them by. Never what a card says or what was answered. */
+const logCard = (
+  event: "user_ask_opened" | "user_ask_continued" | "user_ask_closed",
+  row: AskRow,
+  fields: Record<string, string | number | boolean> = {},
+): void =>
+  log("info", event, { askId: row.ask_id, kind: cardKind(row.kind, () => JSON.parse(row.detail)), source: cardSource(row), ...fields });
+
+const failedCards = new Set<string>();
+
+/** A card that never reached the user, or whose answer its task can no longer open. The asking side tries the same card again: one line. */
+const logFailedCard = (args: unknown, origin: string, code: string): void => {
+  const asked = (args ?? {}) as Partial<Record<"askId" | "kind" | "threadId" | "turnAttempt" | "detail", unknown>>;
+  const text = (value: unknown): string => (typeof value === "string" ? value : "");
+  const askId = /^[\w-]{1,64}$/u.test(text(asked.askId)) ? text(asked.askId) : "other";
+  if (failedCards.has(askId)) return;
+  if (failedCards.size >= 200) failedCards.clear();
+  if (askId !== "other") failedCards.add(askId);
+  log("info", "user_ask_failed", {
+    askId,
+    kind: cardKind(asked.kind, () => asked.detail),
+    source: cardSource({ origin_device_id: origin, thread_id: text(asked.threadId), turn_attempt: text(asked.turnAttempt) }),
+    code,
+  });
+};
+
+const orLogFailedCard = <T>(args: unknown, origin: string, open: () => T): T => {
+  try {
+    return open();
+  } catch (error) {
+    logFailedCard(args, origin, error instanceof RpcError ? error.code : "INTERNAL");
+    throw error;
+  }
+};
 
 const requireAccountCaller = (caller: OwnerCaller | null): OwnerCaller => {
   if (!caller) {
@@ -1019,8 +1075,13 @@ const closeAsk = (
   ctx: OwnerContext,
   row: AskRow,
   state: UserAskState,
+  how: { outcome: "answered" | "declined" | "expired" | "withdrawn" | UserAskState; decision?: string; by?: "desktop" },
   reason?: string,
 ): AskRow => {
+  // A card its own default settled is closed already; only an answer that still comes counts again.
+  if (row.state === "pending" || state === "answered_late") {
+    logCard("user_ask_closed", row, { ...how, ...(state === "answered_late" ? { late: true } : {}), openMs: ctx.now - row.created_at });
+  }
   ctx.db.run(
     `UPDATE user_asks SET state = ?, revision = revision + 1, next_escalation_at = NULL,
        updated_at = ?, close_reason = ? WHERE ask_id = ?`,
@@ -1062,7 +1123,7 @@ const taskHasIt = (ctx: OwnerContext, row: AskRow): void => {
 };
 
 const withdrawTaskAsk = (ctx: OwnerContext, row: AskRow): void => {
-  closeAsk(ctx, row, "canceled", USER_ASK_TASK_STOPPED_REASON);
+  closeAsk(ctx, row, "canceled", { outcome: "withdrawn" }, USER_ASK_TASK_STOPPED_REASON);
   markTaskAsk(ctx.db, row, TASK_ASK_TOLD);
 };
 
@@ -1177,7 +1238,9 @@ const registerAsk = (
     id: expireJobId(args.askId),
   });
   scheduleSweep(ctx);
-  return { ask: askView(readRow(ctx.db, args.askId)!), created: true };
+  const opened = readRow(ctx.db, args.askId)!;
+  logCard("user_ask_opened", opened);
+  return { ask: askView(opened), created: true };
 };
 
 const defaultIsDue = (ctx: OwnerContext, row: AskRow): boolean =>
@@ -1188,6 +1251,7 @@ const defaultIsDue = (ctx: OwnerContext, row: AskRow): boolean =>
   userAskHasDefaults(parseDetail(row));
 
 const markDefaulted = (ctx: OwnerContext, row: AskRow): void => {
+  logCard("user_ask_closed", row, { outcome: "defaulted", openMs: ctx.now - row.created_at });
   ctx.db.run(
     `UPDATE user_asks SET state = 'defaulted', revision = revision + 1,
        next_escalation_at = NULL, updated_at = ? WHERE ask_id = ? AND state = 'pending'`,
@@ -1254,7 +1318,12 @@ const answerAsk = (ctx: OwnerContext, askId: string, answer: UserAskAnswer) => {
         : 0
       : null,
   );
-  const closed = closeAsk(ctx, row, late ? "answered_late" : "answered");
+  const card = ask.detail.kind === "question" ? ask.detail.card : undefined;
+  const picked = responses?.[0];
+  const closed = closeAsk(ctx, row, late ? "answered_late" : "answered", {
+    outcome: "answered",
+    ...(card ? { decision: actionCardOutcomeOf(card, picked?.kind === "option" ? picked.choiceId : undefined, picked?.kind === "text").outcome } : {}),
+  });
   if (!late) tellTaskLater(ctx, closed);
   if (isCloudOrigin(row.origin_device_id) && late) {
     ctx.jobs.schedule(USER_ASKS_DELIVER_LATE_JOB, ctx.now, { askId }, {
@@ -1339,13 +1408,9 @@ const cancelAsk = (
   if (!userAskIsOpen(row.state as UserAskState)) {
     return { ask: summaryOf(row), canceled: false };
   }
-  const state =
-    origin &&
-    origin.deviceId === row.origin_device_id &&
-    ORIGIN_CLOSE_STATES.has(origin.state as UserAskState)
-      ? (origin.state as UserAskState)
-      : "canceled";
-  const closed = closeAsk(ctx, row, state, reason);
+  const byDesktop = origin !== undefined && origin.deviceId !== "" && origin.deviceId === row.origin_device_id;
+  const state = byDesktop && ORIGIN_CLOSE_STATES.has(origin.state as UserAskState) ? (origin.state as UserAskState) : "canceled";
+  const closed = closeAsk(ctx, row, state, byDesktop ? { outcome: state, by: "desktop" } : { outcome: "declined" }, reason);
   tellTaskLater(ctx, closed);
   return { ask: summaryOf(closed), canceled: true };
 };
@@ -1401,7 +1466,14 @@ const continueTaskAsk = (
       );
     }
     ctx.db.run("UPDATE user_asks SET turn_attempt = ? WHERE ask_id = ?", turnAttempt, row.ask_id);
-    log("info", "user_ask_continued", { askId: row.ask_id, threadId: row.thread_id, state: row.state, rekeyed: open && !sameKey });
+    if (row.turn_attempt !== turnAttempt) {
+      logCard("user_ask_continued", row, {
+        threadId: row.thread_id,
+        state: row.state,
+        rekeyed: open && !sameKey,
+        takenOver: open && taskAskState(row) === "live",
+      });
+    }
     return { ask: askView(readRow(ctx.db, row.ask_id)!), created: false };
   }
   return null;
@@ -1439,6 +1511,12 @@ const turnRetired = (db: OwnerDbReader, turnAttempt: string): boolean =>
   ) !== null;
 
 const registerTurnAsk = (ctx: OwnerContext, args: unknown) => {
+  const registered = orLogFailedCard(args, USER_ASK_CLOUD_ORIGIN_DEVICE_ID, () => openTurnAsk(ctx, args));
+  if ("unreadable" in registered) logFailedCard(args, USER_ASK_CLOUD_ORIGIN_DEVICE_ID, "ANSWER_UNREADABLE");
+  return registered;
+};
+
+const openTurnAsk = (ctx: OwnerContext, args: unknown) => {
   const { turnAttempt, ...parsed } = turnRegisterParser(args, "args");
   if (turnAttempt && turnRetired(ctx.db, turnAttempt)) {
     throw new RpcError("CONFLICT", "The task that asked this has already stopped.");
@@ -1549,6 +1627,12 @@ const withdrawTaskAsks = (ctx: OwnerContext, args: unknown) => {
 agentChangeHooks.push((db, threadId, now, applied) => {
   const status = applied.threadPatch?.status;
   if (status !== "canceled" && status !== "failed" && !(status === "completed" && taskIsDone(applied.thread?.result_json))) return;
+  const open = db.all<AskRow>(
+    `SELECT * FROM user_asks
+     WHERE thread_id = ? AND state = 'pending' AND (turn_attempt LIKE 'pi:%' OR turn_attempt LIKE 'pi-later:%')`,
+    threadId,
+  );
+  for (const row of open) logCard("user_ask_closed", row, { outcome: "withdrawn", openMs: now - row.created_at });
   db.run(
     `UPDATE user_asks SET state = 'canceled', revision = revision + 1, updated_at = ?, close_reason = ?,
        turn_attempt = '${TASK_ASK_TOLD}' || substr(turn_attempt, instr(turn_attempt, ':') + 1)
@@ -1594,7 +1678,7 @@ const retireTurnAsks = (ctx: OwnerContext, args: unknown) => {
     "SELECT * FROM user_asks WHERE turn_attempt = ? AND state = 'pending'",
     turnAttempt,
   )) {
-    closeAsk(ctx, row, "canceled", USER_ASK_TASK_STOPPED_REASON);
+    closeAsk(ctx, row, "canceled", { outcome: "withdrawn" }, USER_ASK_TASK_STOPPED_REASON);
     canceled += 1;
   }
   scheduleSweep(ctx);
@@ -1606,7 +1690,7 @@ const cancelTurnAsk = (ctx: OwnerContext, args: unknown) => {
   const row = readRow(ctx.db, askId);
   if (!row || takenOver(row, reader)) return { canceled: false };
   if (!userAskIsOpen(row.state as UserAskState)) return { canceled: false };
-  closeAsk(ctx, row, "canceled");
+  closeAsk(ctx, row, "canceled", { outcome: "withdrawn" });
   taskHasIt(ctx, row);
   return { canceled: true };
 };
@@ -1871,7 +1955,7 @@ const expireAsk = (ctx: OwnerContext, payload: unknown): void => {
   const row = readRow(ctx.db, askId);
   if (!row || !userAskIsOpen(row.state as UserAskState)) return;
   if (row.expires_at > ctx.now) return;
-  tellTaskLater(ctx, closeAsk(ctx, row, "expired"));
+  tellTaskLater(ctx, closeAsk(ctx, row, "expired", { outcome: "expired" }));
 };
 
 const sweep = (ctx: OwnerContext): void => {
@@ -1879,7 +1963,7 @@ const sweep = (ctx: OwnerContext): void => {
     "SELECT * FROM user_asks WHERE state IN ('pending', 'defaulted') AND expires_at <= ?",
     ctx.now,
   )) {
-    tellTaskLater(ctx, closeAsk(ctx, row, "expired"));
+    tellTaskLater(ctx, closeAsk(ctx, row, "expired", { outcome: "expired" }));
   }
   for (const { ask_id } of ctx.db.all<{ ask_id: string }>(
     `SELECT ask_id FROM user_asks WHERE state NOT IN ('pending', 'defaulted') AND updated_at < ?`,
@@ -1932,7 +2016,7 @@ const route = async (
   requireAccountCaller(input.caller);
   switch (input.route) {
     case "POST ask":
-      return { status: 200, body: registerAsk(ctx, registerParser(input.body)) };
+      return { status: 200, body: orLogFailedCard(input.body, "desktop", () => registerAsk(ctx, registerParser(input.body))) };
     case "GET asks": {
       return {
         status: 200,

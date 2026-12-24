@@ -57,6 +57,7 @@ import {
 } from "../world-capability.js";
 import { serveNativeApiRequest, type NativeApiTurn } from "../native-api-route.js";
 import { builderServiceSecret } from "../secret-rotation.js";
+import { CODE_AGENT_TOOLS, TOOL_UNAVAILABLE_EVENT } from "@stella/contracts/worker-code-mode";
 import type { CloudWorldCapabilityResponse } from "@stella/executor-cloud/cloud-world-capability-protocol";
 import type { BuildSessionInternals } from "./host.js";
 import { AgentTurnAuthorityLostError, OwnerFenceUnavailableError, OwnerPurgeFenceError, TurnStateOwnerCallError, TurnStateRegistryBookkeepingError, isTurnStateAuthorityError } from "./shared/errors.js";
@@ -1269,6 +1270,13 @@ const handleBrokerLocalRequest = async (
         return brokerFailure(400);
       }
       if (body.terminal === true) return brokerFailure(403);
+      if (body.kind === TOOL_UNAVAILABLE_EVENT) {
+        // An agent can write any text as a tool's name, so only names Stella knows are logged.
+        const tool = (body.payload as { tool?: unknown } | null | undefined)?.tool;
+        const known = typeof tool === "string" && CODE_AGENT_TOOLS.includes(tool);
+        log("info", "agent_tool_unavailable", { tool: known ? tool : "other", source: "claude-code" });
+        return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } });
+      }
       await host.emitTurnEvent(turn, body.kind, body.payload, {
         ...(seq === "auto" ? {} : { eventSeq: seq as number }),
         signal,

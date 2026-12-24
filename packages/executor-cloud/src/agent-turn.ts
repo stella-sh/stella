@@ -68,6 +68,7 @@ import { CLOUD_AGENT_MOVE_TOOL, runCloudAgentMove } from "./cloud-agent-move.js"
 import { isCloudAgentHelperTool, runCloudAgentHelper } from "./cloud-agent-helpers.js";
 import { cloudAgentBrief, createCloudAgentHandoff } from "./cloud-agent-handoff.js";
 import { CONTEXT_HANDOFF_TOOL } from "@stella/contracts/context-handoff";
+import { TOOL_UNAVAILABLE_EVENT } from "@stella/contracts/worker-code-mode";
 import {
   CLOUD_AGENT_MESSAGE_TOOL,
   createCloudAgentMessenger,
@@ -472,7 +473,10 @@ export const runAgentTurn = (
       let stellaFirst: CloudStellaFirst | undefined;
       const agentTool = async (rpc: Extract<CodeKeeperRpc, { op: "agent-tool" }>): Promise<AgentToolReply> => {
         if (isStellaFirstTool(rpc.name)) {
-          if (!stellaFirst) return { text: `${rpc.name} isn't ready yet in this turn; try again.`, isError: true };
+          if (!stellaFirst) {
+            emitEvent(TOOL_UNAVAILABLE_EVENT, { tool: rpc.name });
+            return { text: `${rpc.name} isn't ready yet in this turn; try again.`, isError: true };
+          }
           return await stellaFirst.screen(rpc.name, rpc.args, rpc.callId);
         }
         const replyOf = (result: Awaited<ReturnType<typeof messenger.run>>): AgentToolReply =>
@@ -500,6 +504,7 @@ export const runAgentTurn = (
             await runCloudAgentHelper(postJson, input.turnId, `${rpc.callId}#${rpc.name}#${sequence}`, rpc.name, rpc.args),
           );
         }
+        emitEvent(TOOL_UNAVAILABLE_EVENT, { tool: rpc.name });
         return {
           text: `${rpc.name} isn't available to a task running in Stella's cloud; ask your starter with send_message.`,
           isError: true,

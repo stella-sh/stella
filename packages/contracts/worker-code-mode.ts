@@ -32,6 +32,9 @@ export const CODE_AGENT_TOOLS: readonly string[] = [
   "request_secure_input",
 ];
 
+/** The turn event a Claude Code task reports a missing agent tool with; it is only logged, never stored. */
+export const TOOL_UNAVAILABLE_EVENT = "tool_unavailable";
+
 /** Agent tools a cell reads a value from (`{ outcome, answers, … }`): the bridge's JSON text is parsed back for it. */
 export const CODE_AGENT_VALUE_TOOLS: readonly string[] = ["ask_user", "request_secure_input"];
 
