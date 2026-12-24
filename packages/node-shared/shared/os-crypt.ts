@@ -91,7 +91,12 @@ const secretTool = (label: string, attrs: string[]): LinuxKeyStore => ({
     // nothing found, so a search, which lists locked items too, has to come back empty as well.
     if (found.status !== 0 && (found.status !== 1 || found.err)) return "failed";
     const search = run(["secret-tool", "search", ...attrs]);
-    return search.status === null || search.err || /^\[\//m.test(search.out) ? "failed" : "none";
+    if (search.status === null || search.err || /^\[\//m.test(search.out)) return "failed";
+    // GNOME's keyring finds a locked item only without its schema; the helper unlocks it and looks again.
+    const [, , ...others] = attrs;
+    const hidden = run(["secret-tool", "search", ...others]);
+    if (/^\[\//m.test(hidden.out)) return secretServiceHelper(label, attrs).read();
+    return hidden.status === null || hidden.err ? "failed" : "none";
   },
   store: (key) => run(["secret-tool", "store", `--label=${label}`, ...attrs], key).ok,
 });
