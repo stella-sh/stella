@@ -53,6 +53,9 @@ const takesEveryAttachment = (user: PiUserMessage, copied: Record<string, unknow
   return piProviderAttachmentPaths(user).length === 0 && attached.length === taken && imagesIn(user.content) <= taken;
 };
 
+/** To read it. Not opened read-only: Apple's SQLite refuses that when the `-wal` beside the file is missing. */
+export const openChatFile = (file: string): Database => new Database(file, { readwrite: true, create: false });
+
 /** The latest state of every document of one kind in a chat's file, with the conversation it belongs to. */
 export const latestStates = <T>(db: Database, kind: string): Array<{ owner: number; state: T }> =>
   db
@@ -77,7 +80,7 @@ export const latestStates = <T>(db: Database, kind: string): Array<{ owner: numb
 export type LocalChatCopy = { to?: string; whole: boolean; handedOver: boolean; batches: number; messages: number; lastAt: number };
 
 export const localChatCopy = (file: string): LocalChatCopy => {
-  const db = new Database(file, { readonly: true, create: false });
+  const db = openChatFile(file);
   try {
     const copy = latestStates<AccountCopy>(db, "stella.account-copy").find(({ owner }) => owner === ROOT_CONVERSATION_ID)?.state;
     let whole = !db
