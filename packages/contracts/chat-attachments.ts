@@ -22,7 +22,7 @@ export const unsavedAttachmentPath = (uploadId: string, name: string): string =>
 export const isUnsavedAttachmentPath = (path: string): boolean =>
   path.startsWith(`${UNSAVED_ATTACHMENT_ROOT}/`);
 
-export const chatAttachmentFileName = (
+const chatAttachmentFileName = (
   name: string,
   fallback = "attachment",
 ): string => {
@@ -31,6 +31,26 @@ export const chatAttachmentFileName = (
     .replace(/^\.+/, "")
     .trim();
   return (cleaned || fallback).slice(-MAX_FILE_NAME_CHARS);
+};
+
+const PORTABLE_NAME_MAX_CHARS = 150;
+const PORTABLE_NAME_MAX_BYTES = 200;
+const WINDOWS_DEVICE_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
+
+/** A file's own name, changed only where some computer couldn't store it: Windows' forbidden characters and names, and the length. */
+export const portableFileName = (name: string, fallback = "attachment"): string => {
+  const cleaned = (name.normalize("NFC").split(/[\\/]/).pop() ?? "")
+    .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, "-")
+    .replace(/^[. ]+|[. ]+$/g, "");
+  const usable = WINDOWS_DEVICE_NAME.test(cleaned) ? `_${cleaned}` : cleaned || fallback;
+  const extension = /\.[a-z0-9]{1,10}$/i.exec(usable)?.[0] ?? "";
+  const stem = [...usable.slice(0, usable.length - extension.length)];
+  const fits = () => {
+    const shown = stem.join("") + extension;
+    return shown.length <= PORTABLE_NAME_MAX_CHARS && new TextEncoder().encode(shown).length <= PORTABLE_NAME_MAX_BYTES;
+  };
+  while (stem.length > 1 && !fits()) stem.pop();
+  return stem.join("").trimEnd() + extension;
 };
 
 export const chatAttachmentDrivePath = (args: {

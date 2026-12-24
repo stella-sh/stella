@@ -14,7 +14,7 @@ import { availableParallelism, homedir, hostname, loadavg } from "node:os";
 import { machineLoadChanged, type MachineLoad } from "@stella/contracts/machine-load";
 import { AGENT_STOP_WIRE_REASON } from "@stella/contracts/agent-status";
 import { readAgentLineage } from "@stella/contracts/agent-depth";
-import { chatAttachmentFileName } from "@stella/contracts/chat-attachments";
+import { portableFileName } from "@stella/contracts/chat-attachments";
 import { DISPATCH_PAYLOAD_MAX_BYTES } from "@stella/contracts/turn-plane/placement";
 import { refusedAttachmentLimit, withinAttachmentLimit } from "@stella/contracts/turn-plane/turn-attachments";
 import { TURN_ATTACHMENTS_MAX } from "@stella/contracts/turn-plane/turn-start";
@@ -1805,18 +1805,14 @@ export class StellaRuntimeHost {
     let next = 0;
     const upload = async (index: number) => {
       const attachment = await this.readPlacedAttachment(attachments[index]!);
-      const rawExtension = path.extname(attachment.name).toLowerCase();
-      const extension = /^\.[a-z0-9]{1,10}$/.test(rawExtension)
-        ? rawExtension
-        : extensionForContentType(
-            attachmentContentType({
-              declared: attachment.contentType,
-              bytes: attachment.bytes.subarray(0, 16),
-            }),
-          );
+      const contentType = attachmentContentType({
+        declared: attachment.contentType,
+        bytes: attachment.bytes.subarray(0, 16),
+      });
+      const hasExtension = /\.[a-z0-9]{1,10}$/i.test(attachment.name);
+      const extension = !hasExtension && (contentType?.startsWith("image/") || attachment.name === "attachment") ? extensionForContentType(contentType) : "";
       // The file keeps its own name: the AI and the chat show it from the path. The numbered folder keeps two alike apart.
-      const fileName = chatAttachmentFileName(rawExtension === extension ? attachment.name : `${attachment.name}${extension}`);
-      const drivePath = `execution-attachments/${scope}/${String(index + 1).padStart(2, "0")}/${fileName}`;
+      const drivePath = `execution-attachments/${scope}/${String(index + 1).padStart(2, "0")}/${portableFileName(`${attachment.name}${extension}`)}`;
       const record = await uploadDriveFile(
         drive,
         {
