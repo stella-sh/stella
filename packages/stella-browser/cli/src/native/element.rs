@@ -1001,15 +1001,44 @@ pub async fn get_element_inner_html(
         .unwrap_or_default())
 }
 
+const SENSITIVE_FIELD_JS: &str = include_str!("sensitive_field.js");
+
+/// Whether a form field holds a credential. One that cannot be inspected counts.
+pub async fn field_is_sensitive(
+    client: &CdpClient,
+    session_id: &str,
+    object_id: &str,
+) -> bool {
+    let result: Result<EvaluateResult, String> = client
+        .send_command_typed(
+            "Runtime.callFunctionOn",
+            &CallFunctionOnParams {
+                function_declaration: SENSITIVE_FIELD_JS.to_string(),
+                object_id: Some(object_id.to_string()),
+                arguments: None,
+                return_by_value: Some(true),
+                await_promise: Some(false),
+            },
+            Some(session_id),
+        )
+        .await;
+    result
+        .ok()
+        .and_then(|r| r.result.value)
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true)
+}
+
 pub async fn get_element_input_value(
     client: &CdpClient,
     session_id: &str,
     ref_map: &RefMap,
     selector_or_ref: &str,
-) -> Result<String, String> {
+) -> Result<(String, bool), String> {
     let (object_id, session_id) =
         resolve_element_object_id(client, session_id, ref_map, selector_or_ref).await?;
 
+    let sensitive = field_is_sensitive(client, session_id, &object_id).await;
     let result: EvaluateResult = client
         .send_command_typed(
             "Runtime.callFunctionOn",
@@ -1026,11 +1055,12 @@ pub async fn get_element_input_value(
         )
         .await?;
 
-    Ok(result
+    let value = result
         .result
         .value
         .and_then(|v| v.as_str().map(|s| s.to_string()))
-        .unwrap_or_default())
+        .unwrap_or_default();
+    Ok((value, sensitive))
 }
 
 pub async fn set_element_value(

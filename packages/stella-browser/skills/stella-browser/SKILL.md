@@ -148,7 +148,11 @@ Use `await tab.axSnapshot({ mode: "full" })` after context compaction, output pr
 
 ## Secrets in Browser Output
 
-Credentials never reach your code. Passwords, cookies, auth headers, tokens, CSRF values and API keys in anything the browser returns (captured requests and responses, HAR files, `evaluate()` results, input values, URLs) come back as placeholders such as `stella-secret-k3j9x2m4q7ab`, the same placeholder for the same value throughout the task. To use one, send it back through the browser to the site it came from: in `tab.network.fetch()` headers, URL or body, in a `page.evaluate()` argument or script, or in a `goto()` URL. The real value goes in on the way out. It is refused for any other site, and a page script that uses one may only name URLs on that site, so use relative URLs there. Passwords and one-time codes can't be sent from a placeholder: type them with `use_secure_value`. There is no way to reveal a value.
+What the browser returns comes back as it is: page text, `evaluate()` results, console messages, URLs, request and response bodies. A verification code in an email is ordinary text you can read and type. Three things are hidden:
+
+- What is typed in a password, code, card or key field: snapshots and `inputValue()` give `<hidden>`, and typing into a field never returns the text.
+- Cookie values and the `cookie`, `set-cookie`, `authorization` and `proxy-authorization` headers, in captured requests and HAR files: they come back as placeholders such as `stella-secret-k3j9x2m4q7ab`. To use one, send it back through the browser to the site it came from (a `tab.network.fetch()` header, a `page.evaluate()` argument or script, a `goto()` URL) and the real value goes in on the way out. It is refused for any other site, and a page script that uses one may only name URLs on that site, so use relative URLs there.
+- A value you typed with `use_secure_value`, anywhere it shows up again. Its placeholder can't be sent.
 
 ## Network
 

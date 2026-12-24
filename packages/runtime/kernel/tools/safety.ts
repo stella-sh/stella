@@ -131,67 +131,80 @@ const hasKnownSecretPrefix = (text: string): boolean =>
   text.includes("ya29.") ||
   text.includes("syt_");
 
+export type SanitizeOptions = Readonly<{
+  codeFile?: boolean;
+  keep?: (value: string) => boolean;
+}>;
+
 export const redactSensitiveText = (
   text: string,
-  options?: { codeFile?: boolean },
+  options?: SanitizeOptions,
 ): string => {
   if (!text) return text;
+  const keep = options?.keep;
+  const mask = (value: string): string =>
+    keep?.(value) ? value : maskSecret(value);
   let out = text;
   if (hasKnownSecretPrefix(out)) {
-    out = redactWrappedSecretTokens(out, maskSecret).replace(
-      SECRET_PREFIX_RE,
-      (_m, token: string) => maskSecret(token),
-    );
+    out = redactWrappedSecretTokens(out, (joined, match) =>
+      keep?.(match) ? match : maskSecret(joined),
+    ).replace(SECRET_PREFIX_RE, (_m, token: string) => mask(token));
   }
   const hasColon = out.includes(":");
   if (hasColon) {
     out = out.replace(
       AUTH_HEADER_RE,
-      (_m, prefix: string, token: string) => `${prefix}${maskSecret(token)}`,
+      (_m, prefix: string, token: string) => `${prefix}${mask(token)}`,
     );
   }
   if (out.includes("-----BEGIN ")) {
-    out = out.replace(PRIVATE_KEY_RE, "[REDACTED PRIVATE KEY]");
+    out = out.replace(PRIVATE_KEY_RE, (key) =>
+      keep?.(key) ? key : "[REDACTED PRIVATE KEY]",
+    );
   }
   const hasScheme = hasColon && out.includes("://");
   if (hasScheme && out.includes("@")) {
     out = out.replace(
       DB_URL_RE,
-      (_m, prefix: string, _secret: string, suffix: string) =>
-        `${prefix}***${suffix}`,
+      (match, prefix: string, password: string, suffix: string) =>
+        keep?.(password) ? match : `${prefix}***${suffix}`,
     );
     out = out.replace(
       URL_USERINFO_RE,
-      (_m, scheme: string, user: string) => `${scheme}${user}:***@`,
+      (match, scheme: string, user: string, password: string) =>
+        keep?.(password) ? match : `${scheme}${user}:***@`,
     );
   }
   if (out.includes("eyJ")) {
-    out = out.replace(JWT_RE, (token) => maskSecret(token));
+    out = out.replace(JWT_RE, (token) => mask(token));
   }
   if (!options?.codeFile) {
-    out = redactPaymentCards(out);
+    out = redactPaymentCards(out, keep);
     if (out.includes("=") && ENV_KEYWORD_RE.test(out)) {
       out = out.replace(
         ENV_ASSIGN_RE,
         (_m, name: string, quote: string, value: string) =>
-          `${name}=${quote}${maskSecret(value)}${quote}`,
+          `${name}=${quote}${mask(value)}${quote}`,
       );
     }
     if (hasColon && out.includes('"')) {
       out = out.replace(
         JSON_SECRET_RE,
         (_m, prefix: string, value: string, suffix: string) =>
-          `${prefix}${maskSecret(value)}${suffix}`,
+          `${prefix}${mask(value)}${suffix}`,
       );
     }
   }
   if (hasScheme && out.includes("?")) {
-    return redactUrlSecretParams(out);
+    return redactUrlSecretParams(out, keep);
   }
   return out;
 };
 
-const redactUrlSecretParams = (text: string): string =>
+const redactUrlSecretParams = (
+  text: string,
+  keep?: (value: string) => boolean,
+): string =>
   text.replace(/\bhttps?:\/\/[^\s"'<>]+/gi, (rawUrl) => {
     if (!rawUrl.includes("?")) return rawUrl;
     if (!rawUrl.includes("%") && !URL_SECRET_PARAM_QUICK_RE.test(rawUrl)) {
@@ -204,7 +217,9 @@ const redactUrlSecretParams = (text: string): string =>
         if (
           URL_SECRET_PARAM_NAMES.has(key.toLowerCase()) &&
           value.length >= 6 &&
-          !isBrowserSecretPlaceholder(value)
+          !isBrowserSecretPlaceholder(value) &&
+          !keep?.(value) &&
+          !keep?.(encodeURIComponent(value))
         ) {
           parsed.searchParams.set(key, maskSecret(value));
           changed = true;
@@ -222,13 +237,16 @@ export const containsSecretLikeToken = (text: string): boolean => {
   return SECRET_PREFIX_RE.test(text) || JWT_RE.test(text);
 };
 
-export const sanitizeToolError = (message: string): string => {
+export const sanitizeToolError = (
+  message: string,
+  options?: SanitizeOptions,
+): string => {
   let sanitized = String(message ?? "")
     .replace(STRUCTURAL_TAG_RE, "")
     .replace(FENCE_OPEN_RE, "")
     .replace(FENCE_CLOSE_RE, "")
     .replace(CDATA_RE, "");
-  sanitized = redactSensitiveText(stripAnsi(sanitized));
+  sanitized = redactSensitiveText(stripAnsi(sanitized), options);
   if (sanitized.length > TOOL_ERROR_MAX_CHARS) {
     sanitized = `${sanitized.slice(0, TOOL_ERROR_MAX_CHARS - 3)}...`;
   }
@@ -237,25 +255,76 @@ export const sanitizeToolError = (message: string): string => {
 
 export const sanitizeToolVisibleText = (
   text: string,
-  options?: { codeFile?: boolean },
+  options?: SanitizeOptions,
 ): string => redactSensitiveText(stripAnsi(text), options);
 
-export const sanitizeToolResult = <T>(value: T): T => {
+export const sanitizeToolResult = <T>(value: T, options?: SanitizeOptions): T => {
   if (typeof value === "string") {
-    return sanitizeToolVisibleText(value) as T;
+    return sanitizeToolVisibleText(value, options) as T;
   }
   if (Array.isArray(value)) {
-    return value.map((entry) => sanitizeToolResult(entry)) as T;
+    return value.map((entry) => sanitizeToolResult(entry, options)) as T;
   }
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value)) {
-      out[key] = sanitizeToolResult(entry);
+      out[key] = sanitizeToolResult(entry, options);
     }
     return out as T;
   }
   return value;
 };
+
+const BROWSER_TEXT_MAX_CHARS = 4_000_000;
+
+/** What the browser returned to a code session, so the output filter leaves those values as they were on the page. */
+export class BrowserText {
+  #parts: string[] = [];
+  #size = 0;
+
+  add(value: unknown): void {
+    const text = (
+      typeof value === "string" ? value : (JSON.stringify(value) ?? "")
+    ).slice(0, BROWSER_TEXT_MAX_CHARS);
+    if (!text) return;
+    this.#parts.push(text);
+    this.#size += text.length;
+    while (this.#size > BROWSER_TEXT_MAX_CHARS) {
+      this.#size -= this.#parts.shift()!.length;
+    }
+  }
+
+  has(value: string): boolean {
+    if (!value || this.#parts.length === 0) return false;
+    if (/^[\d -]+$/.test(value)) {
+      const digits = new RegExp(`(?<!\\d)${value}(?!\\d)`);
+      return this.#parts.some((part) => digits.test(part));
+    }
+    const escaped = JSON.stringify(value).slice(1, -1);
+    return this.#parts.some(
+      (part) => part.includes(value) || part.includes(escaped),
+    );
+  }
+
+  valuesIn(text: string): string[] {
+    const values = new Set<string>();
+    if (this.#parts.length > 0) {
+      sanitizeToolVisibleText(text, {
+        keep: (value) => {
+          const known = values.has(value) || this.has(value);
+          if (known) values.add(value);
+          return known;
+        },
+      });
+    }
+    return [...values];
+  }
+}
+
+export const keepValues = (
+  values: readonly string[] | undefined,
+): SanitizeOptions | undefined =>
+  values?.length ? { keep: (value) => values.includes(value) } : undefined;
 
 export const scanPromptInjectionText = (text: string): string[] => {
   const findings: string[] = [];

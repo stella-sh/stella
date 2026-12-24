@@ -16,7 +16,10 @@ import {
   searchToolCatalog,
   type DemotedToolCatalogEntry,
 } from "@stella/runtime/kernel/tools/code-catalog.js";
-import { sanitizeToolVisibleText } from "@stella/runtime/kernel/tools/safety.js";
+import {
+  BrowserText,
+  sanitizeToolVisibleText,
+} from "@stella/runtime/kernel/tools/safety.js";
 import type { ConnectorToolEntry } from "@stella/runtime/kernel/connectors/connector-tools.js";
 import {
   runMemoryRequest,
@@ -206,7 +209,10 @@ export const isCloudCodeReachableTool = (
   !tool.name.startsWith("$") &&
   !toolRequiresExplicitApproval(tool.approval);
 
-const modelTextForResult = (result: CloudCodeExecutionResult): string => {
+const modelTextForResult = (
+  result: CloudCodeExecutionResult,
+  browserText: BrowserText,
+): string => {
   const sections: string[] = [];
   if (result.ok) {
     sections.push(
@@ -223,7 +229,9 @@ const modelTextForResult = (result: CloudCodeExecutionResult): string => {
     sections.push(`[console]\n${result.logs.join("\n")}`);
   }
   return truncateUtf8(
-    sanitizeToolVisibleText(sections.filter(Boolean).join("\n\n")),
+    sanitizeToolVisibleText(sections.filter(Boolean).join("\n\n"), {
+      keep: (value) => browserText.has(value),
+    }),
     CLOUD_CODE_MODEL_OUTPUT_MAX_BYTES,
   );
 };
@@ -588,6 +596,7 @@ const browserIntrinsic =
   (
     client: CloudBrowserClient,
     screenshots: Map<string, LiftedScreenshot[]>,
+    texts: ReadonlyMap<string, BrowserText>,
   ): CloudCodeIntrinsic =>
   async (input, context) => {
     const request = asRecord(input);
@@ -612,7 +621,15 @@ const browserIntrinsic =
         height: result.image.height,
       };
     }
-    return await client.call(method, args, context.signal);
+    const text = texts.get(context.executionId);
+    try {
+      const result = await client.call(method, args, context.signal);
+      text?.add(result);
+      return result;
+    } catch (error) {
+      if (error instanceof Error) text?.add(error.message);
+      throw error;
+    }
   };
 
 export type CloudCodeAgentTool = AgentTool & {
@@ -626,6 +643,7 @@ export const createCloudCodeAgentTool = async (
   const value = await loadTypeBoxValue();
   const lifted = new Map<string, LiftedArtifacts>();
   const liftedScreenshots = new Map<string, LiftedScreenshot[]>();
+  const browserTexts = new Map<string, BrowserText>();
   const bridgedTools = options.agentTools ?? [];
   const definitions = [
     ...sourceTools.map((tool) => definitionForAgentTool(tool, value, lifted)),
@@ -662,6 +680,7 @@ export const createCloudCodeAgentTool = async (
           [CLOUD_CODE_BROWSER_INTRINSIC]: browserIntrinsic(
             options.browser,
             liftedScreenshots,
+            browserTexts,
           ),
         }
       : {}),
@@ -684,6 +703,8 @@ export const createCloudCodeAgentTool = async (
       lifted.set(executionId, sink);
       const screenshots: LiftedScreenshot[] = [];
       liftedScreenshots.set(executionId, screenshots);
+      const browserText = new BrowserText();
+      browserTexts.set(executionId, browserText);
       const deadlineAt = await options.deadline?.().catch(() => undefined);
       const connectorTools =
         connect && /\btools\b|\bALL_TOOLS\b/u.test(args.code)
@@ -732,12 +753,13 @@ export const createCloudCodeAgentTool = async (
       } finally {
         lifted.delete(executionId);
         liftedScreenshots.delete(executionId);
+        browserTexts.delete(executionId);
       }
       const suspension = options.browser?.suspension();
       if (suspension) throw new AgentToolSuspendedError(suspension);
       const { maps } = sink;
       const { shownCalls, withReviews } = splitViewReviews(sink.shownCalls);
-      const text = withReviews(modelTextForResult(result));
+      const text = withReviews(modelTextForResult(result, browserText));
       return {
         content: [
           { type: "text", text },

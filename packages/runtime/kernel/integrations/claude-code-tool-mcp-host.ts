@@ -20,7 +20,11 @@ import type {
   ToolResult,
   ToolUpdateCallback,
 } from "../tools/types.js";
-import { TOOL_RESULT_AUTHORIZED_IMAGES, TOOL_RESULT_MEMORY_READ } from "../tools/types.js";
+import {
+  TOOL_RESULT_AUTHORIZED_IMAGES,
+  TOOL_RESULT_BROWSER_VALUES,
+  TOOL_RESULT_MEMORY_READ,
+} from "../tools/types.js";
 import {
   extractAttachImageBlocks,
   neutralizeLegacyAttachImageMarkers,
@@ -28,6 +32,7 @@ import {
 } from "../agent-runtime/tool-adapters.js";
 import { normalizeProviderToolInputSchema } from "../tools/provider-tool-schema.js";
 import {
+  keepValues,
   sanitizeToolError,
   sanitizeToolResult,
   sanitizeToolVisibleText,
@@ -217,10 +222,13 @@ const stringifyUnknown = (value: unknown): string => {
 
 const LEADING_ERROR_PREFIX_RE = /^(?:\s*(?:Error:|\[TOOL_ERROR\]))+\s*/;
 
-const toolErrorText = (error: unknown): string => {
+const toolErrorText = (
+  error: unknown,
+  keep?: ReturnType<typeof keepValues>,
+): string => {
   const message = error instanceof Error ? error.message : String(error ?? "");
   const bare = message.replace(LEADING_ERROR_PREFIX_RE, "");
-  return `Error: ${sanitizeToolError(bare || "The tool failed.")}`;
+  return `Error: ${sanitizeToolError(bare || "The tool failed.", keep)}`;
 };
 
 const summarizeUpdate = (update: ToolResult): string => {
@@ -267,10 +275,12 @@ const toolResultToMcp = async (
   result: ToolResult,
   options: { allowLegacyImagePathReopen: boolean },
 ): Promise<CallToolResult> => {
+  const keep = keepValues(result[TOOL_RESULT_BROWSER_VALUES]);
   const rawResult = result.error
     ? ""
     : sanitizeToolVisibleText(
-        stringifyUnknown(sanitizeToolResult(result.result)),
+        stringifyUnknown(sanitizeToolResult(result.result, keep)),
+        keep,
       );
   const { text: resolvedResult, images: legacyImages } =
     options.allowLegacyImagePathReopen
@@ -284,7 +294,7 @@ const toolResultToMcp = async (
     { provider: "anthropic" },
   );
   const text = trimToolResult(
-    result.error ? toolErrorText(result.error) : resolvedResult,
+    result.error ? toolErrorText(result.error, keep) : resolvedResult,
   );
   if (!result.error) result[TOOL_RESULT_MEMORY_READ]?.(text);
   const content: CallToolResult["content"] = [];

@@ -52,13 +52,16 @@ const PUBLIC_TEST_CARDS = new Set([
 
 const QUICK_DIGITS_RE = /\d{3}/;
 
-export const redactPaymentCards = (input: string): string => {
+export const redactPaymentCards = (
+  input: string,
+  keep?: (value: string) => boolean,
+): string => {
   if (!input || !QUICK_DIGITS_RE.test(input)) return input;
   let out = "";
   let cursor = 0;
   for (const match of input.matchAll(CARD_RE)) {
     const start = match.index ?? 0;
-    if (start < cursor || !looksLikeCardNumber(match[0])) continue;
+    if (start < cursor || !looksLikeCardNumber(match[0]) || keep?.(match[0])) continue;
     const digits = match[0].replace(/\D/g, "");
     out += `${input.slice(cursor, start)}[card ending ${digits.slice(-4)}]`;
     cursor = start + match[0].length;
@@ -69,5 +72,7 @@ export const redactPaymentCards = (input: string): string => {
     }
   }
   out += input.slice(cursor);
-  return out.replace(CODE_LABEL_RE, (_match, label: string, between: string) => `${label}${between}[security code]`);
+  return out.replace(CODE_LABEL_RE, (match, label: string, between: string, code: string) =>
+    keep?.(code) ? match : `${label}${between}[security code]`,
+  );
 };

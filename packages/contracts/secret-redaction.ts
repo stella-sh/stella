@@ -345,10 +345,10 @@ const WRAPPED_TOKEN_RE = new RegExp(
 
 export const redactWrappedSecretTokens = (
   input: string,
-  mask: (joined: string) => string = () => SECRET_REDACTION_MARK,
+  mask: (joined: string, match: string) => string = () => SECRET_REDACTION_MARK,
 ): string => {
   if (!input || !input.includes("\n")) return input;
   return input.replace(WRAPPED_TOKEN_RE, (match) =>
-    mask(normalize(match).text.replace(/[│┃|]/g, "")),
+    mask(normalize(match).text.replace(/[│┃|]/g, ""), match),
   );
 };

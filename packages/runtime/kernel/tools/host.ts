@@ -17,6 +17,7 @@ import {
 } from "./file-edit-policy.js";
 import {
   TOOL_RESULT_AUTHORIZED_IMAGES,
+  TOOL_RESULT_BROWSER_VALUES,
   TOOL_RESULT_MEMORY_READ,
   TOOL_RESULT_SHELL_CHANNELS,
   type ToolContext,
@@ -53,6 +54,7 @@ import { buildBuiltinTools } from "./defs/index.js";
 import { AGENT_CONTROL_TOOL_NAMES } from "./defs/agent-orchestration-def.js";
 import type { ToolDefinition as BuiltinToolDefinition } from "./types.js";
 import {
+  keepValues,
   sanitizeToolError,
   sanitizeToolResult,
   sanitizeToolVisibleText,
@@ -846,7 +848,10 @@ export const createToolHost = ({
       const authorizedImages = rawResult[TOOL_RESULT_AUTHORIZED_IMAGES];
       const memoryRead = rawResult[TOOL_RESULT_MEMORY_READ];
       const rawChannels = rawResult[TOOL_RESULT_SHELL_CHANNELS];
-      const result = await redactSecureValues(sanitizeToolResult(rawResult));
+      const browserValues = rawResult[TOOL_RESULT_BROWSER_VALUES];
+      const result = await redactSecureValues(
+        sanitizeToolResult(rawResult, keepValues(browserValues)),
+      );
       if (rawChannels && Object.isExtensible(result)) {
         // stdout and stderr kept apart get every redaction the result text gets.
         const [stdout, stderr] = await Promise.all([
@@ -865,6 +870,14 @@ export const createToolHost = ({
           configurable: true,
           enumerable: false,
           value: true,
+          writable: false,
+        });
+      }
+      if (browserValues) {
+        Object.defineProperty(result, TOOL_RESULT_BROWSER_VALUES, {
+          configurable: false,
+          enumerable: true,
+          value: browserValues,
           writable: false,
         });
       }

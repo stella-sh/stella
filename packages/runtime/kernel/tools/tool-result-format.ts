@@ -1,12 +1,13 @@
 import { shownCallParts, type CodeShownCall } from "@stella/contracts/code-nested-tools";
 import { textFromUnknown } from "../agent-runtime/shared.js";
 import {
+  keepValues,
   sanitizeToolError,
   sanitizeToolResult,
   sanitizeToolVisibleText,
   TOOL_RESULT_SANITIZED,
 } from "./safety.js";
-import type { ToolResult } from "./types.js";
+import { TOOL_RESULT_BROWSER_VALUES, type ToolResult } from "./types.js";
 
 export const formatToolResult = (
   toolResult: ToolResult,
@@ -16,30 +17,31 @@ export const formatToolResult = (
     (toolResult as { [TOOL_RESULT_SANITIZED]?: boolean })[
       TOOL_RESULT_SANITIZED
     ] === true;
+  const keep = keepValues(toolResult[TOOL_RESULT_BROWSER_VALUES]);
   if (toolResult.error) {
-    const error = sanitizeToolError(toolResult.error);
+    const error = sanitizeToolError(toolResult.error, keep);
     return {
       text: `Error: ${error}`,
       details:
         toolResult.details !== undefined
           ? preSanitized
             ? toolResult.details
-            : sanitizeToolResult(toolResult.details)
+            : sanitizeToolResult(toolResult.details, keep)
           : { error },
     };
   }
   const result = preSanitized
     ? toolResult.result
-    : sanitizeToolResult(toolResult.result);
+    : sanitizeToolResult(toolResult.result, keep);
   const text =
     typeof result === "string"
       ? result
-      : sanitizeToolVisibleText(textFromUnknown(result));
+      : sanitizeToolVisibleText(textFromUnknown(result), keep);
   const details =
     toolResult.details !== undefined
       ? preSanitized
         ? toolResult.details
-        : sanitizeToolResult(toolResult.details)
+        : sanitizeToolResult(toolResult.details, keep)
       : resultAsDetails
         ? result
         : undefined;

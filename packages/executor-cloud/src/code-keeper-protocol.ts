@@ -3,6 +3,7 @@ import { StringDecoder } from "node:string_decoder";
 import path from "node:path";
 import {
   TOOL_RESULT_AUTHORIZED_IMAGES,
+  TOOL_RESULT_BROWSER_VALUES,
   type AuthorizedToolImage,
   type ToolContext,
   type ToolResult,
@@ -68,6 +69,7 @@ export type SerializedKeeperResult = {
   details?: unknown;
   error?: string;
   images?: SerializedKeeperImage[];
+  browserValues?: readonly string[];
 };
 
 export type CodeKeeperRequest =
@@ -110,10 +112,12 @@ export type AgentToolReply = { text: string; isError: boolean };
 
 export const serializeKeeperResult = (result: ToolResult): SerializedKeeperResult => {
   const images = result[TOOL_RESULT_AUTHORIZED_IMAGES];
+  const browserValues = result[TOOL_RESULT_BROWSER_VALUES];
   return {
     ...(result.result !== undefined ? { result: result.result } : {}),
     ...(result.details !== undefined ? { details: result.details } : {}),
     ...(result.error !== undefined ? { error: result.error } : {}),
+    ...(browserValues?.length ? { browserValues } : {}),
     ...(images?.length
       ? {
           images: images.map((image) => ({
@@ -131,6 +135,9 @@ export const deserializeKeeperResult = (result: SerializedKeeperResult): ToolRes
   ...(result.result !== undefined ? { result: result.result } : {}),
   ...(result.details !== undefined ? { details: result.details } : {}),
   ...(result.error !== undefined ? { error: result.error } : {}),
+  ...(result.browserValues?.length
+    ? { [TOOL_RESULT_BROWSER_VALUES]: result.browserValues }
+    : {}),
   ...(result.images?.length
     ? {
         [TOOL_RESULT_AUTHORIZED_IMAGES]: result.images.map((image) => ({

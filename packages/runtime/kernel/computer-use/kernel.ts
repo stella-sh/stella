@@ -99,16 +99,13 @@ import {
 } from "../browser-use/task-tabs.js";
 import {
   BrowserSecretMaskRun,
-  FIELD_EXPOSING_ACTIONS,
-  PAGE_SECRET_FIELDS_SCRIPT,
   browserSecretVault,
-  mayCarryPageValues,
   protectActionData,
   protectHar,
   rememberFilledSecret,
-  rememberPageSecretFields,
   siteOfUrl,
   substituteBrowserPlaceholders,
+  withoutTypedText,
   type BrowserSecretVault,
 } from "@stella/node-shared/browser/secret-masking.js";
 import { saveBrowserScreenshot } from "./browser-screenshot-store.js";
@@ -156,7 +153,11 @@ import {
   codeModeEnv,
   workerCodeMode,
 } from "@stella/contracts/worker-code-mode";
-import { sanitizeToolError, sanitizeToolVisibleText } from "../tools/safety.js";
+import {
+  BrowserText,
+  sanitizeToolError,
+  sanitizeToolVisibleText,
+} from "../tools/safety.js";
 import { stellaAgentCodeEnvironment } from "../tools/stella-agent-env.js";
 import { redactSecureValuesInText } from "../shared/secure-value-redaction.js";
 import { resolveDefaultShell } from "../tools/shell/launch.js";
@@ -318,6 +319,7 @@ export type NodeReplCellObservation = Readonly<{
   mapArtifacts?: readonly MapRouteArtifact[];
   shownCalls?: readonly CodeShownCall[];
   pictures?: readonly AuthorizedToolImage[];
+  browserText?: BrowserText;
   responseMeta?: BrowserUseResponseMeta;
   detachedCellId?: string;
 }>;
@@ -1333,6 +1335,8 @@ class NodeReplKernel {
     return this.ownerBrowser.client();
   }
 
+  readonly browserText = new BrowserText();
+
   private get browserSecrets(): BrowserSecretVault {
     return (this.browserSecretsInstance ??= browserSecretVault(
       this.browserSessionId,
@@ -2198,6 +2202,7 @@ class NodeReplKernel {
     const bridge = this.cloudBrowser;
     const fail = (error: unknown) => {
       if (this.closed || this.active !== active) return;
+      if (error instanceof Error) this.browserText.add(error.message);
       this.post({
         type: "cloud-browser-result",
         callId: message.callId,
@@ -2257,6 +2262,7 @@ class NodeReplKernel {
       if (exceedsSerializedSize(value, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)) {
         throw new Error("browser result exceeds the protocol limit.");
       }
+      this.browserText.add(value);
       if (!this.closed && this.active === active) {
         this.post({
           type: "cloud-browser-result",
@@ -2393,6 +2399,7 @@ class NodeReplKernel {
         const value = new BrowserSecretMaskRun(this.browserSecrets).deep(
           await this.readInAppBrowserDownloads(active),
         );
+        this.browserText.add(value);
         if (!this.closed && this.active === active) {
           this.post({
             type: "browser-result",
@@ -2458,6 +2465,7 @@ class NodeReplKernel {
       if (exceedsSerializedSize(value, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)) {
         throw new Error("browser result exceeds the protocol limit.");
       }
+      this.browserText.add(value);
       this.recordBrowserActivity(active, forwarded, value);
       if (!this.closed && this.active === active) {
         this.post({
@@ -2469,10 +2477,9 @@ class NodeReplKernel {
       }
     } catch (error) {
       if (!this.closed && this.active === active) {
-        this.postBrowserError(
-          message.callId,
-          this.maskBrowserError(error, inserted),
-        );
+        const masked = this.maskBrowserError(error, inserted);
+        if (masked instanceof Error) this.browserText.add(masked.message);
+        this.postBrowserError(message.callId, masked);
       }
     }
   }
@@ -2508,29 +2515,6 @@ class NodeReplKernel {
     }
   }
 
-  private async rememberPageSecrets(
-    tabId: number | undefined,
-    backend: BrowserBackend,
-  ): Promise<string | undefined> {
-    try {
-      const receipt = await this.browser.command<Record<string, unknown>>(
-        "evaluate",
-        {
-          ...(tabId === undefined ? {} : { tabId }),
-          script: PAGE_SECRET_FIELDS_SCRIPT,
-          [WORKER_BOUND_BACKEND_PARAM]: backend,
-        },
-      );
-      const data = this.recordValue(receipt.result.data);
-      return rememberPageSecretFields(
-        this.browserSecrets,
-        data && "result" in data ? data.result : data,
-      );
-    } catch {
-      return undefined;
-    }
-  }
-
   private async maskBrowserResult(
     message: Extract<WorkerToNodeReplParentMessage, { type: "browser-call" }>,
     value: unknown,
@@ -2549,21 +2533,17 @@ class NodeReplKernel {
       const action = String(message.args[0] ?? "");
       const params = this.recordValue(message.args[1]);
       tabId = typeof params?.tabId === "number" ? params.tabId : undefined;
-      if (FIELD_EXPOSING_ACTIONS.has(action) && mayCarryPageValues(result.data)) {
-        run.site = await this.rememberPageSecrets(tabId, backend);
-      }
       let data = protectActionData(run, action, params, result.data);
       if (action === "har_stop") data = await this.maskHarFile(run, data);
       masked = {
         ...receipt,
-        ...(params ? { params } : {}),
+        ...(params ? { params: withoutTypedText(action, params) } : {}),
         result: { ...result, data },
       };
     } else if (message.method === "chain" && receipt && result) {
       const steps = Array.isArray(message.args[0]) ? message.args[0] : [];
       const data = this.recordValue(result.data);
       const results = Array.isArray(data?.results) ? data.results : [];
-      const pageSites = new Map<number | undefined, string | undefined>();
       const maskedResults: unknown[] = [];
       for (let index = 0; index < results.length; index += 1) {
         const step = this.recordValue(steps[index]);
@@ -2574,33 +2554,17 @@ class NodeReplKernel {
           maskedResults.push(results[index]);
           continue;
         }
-        const stepTabId =
-          typeof params?.tabId === "number" ? params.tabId : undefined;
-        tabId ??= stepTabId;
-        if (
-          FIELD_EXPOSING_ACTIONS.has(action) &&
-          mayCarryPageValues(stepResult.data) &&
-          !pageSites.has(stepTabId)
-        ) {
-          pageSites.set(
-            stepTabId,
-            await this.rememberPageSecrets(stepTabId, backend),
-          );
-        }
-        run.site = pageSites.get(stepTabId);
+        if (typeof params?.tabId === "number") tabId ??= params.tabId;
         let stepData = protectActionData(run, action, params, stepResult.data);
         if (action === "har_stop") stepData = await this.maskHarFile(run, stepData);
         maskedResults.push({ ...stepResult, data: stepData });
       }
-      run.site = undefined;
       masked = {
         ...receipt,
         result: { ...result, data: { ...data, results: maskedResults } },
       };
     }
-    const before = run.masked;
     masked = run.deep(masked);
-    if (run.masked !== before) masked = run.deep(masked);
     if (run.hasPendingSites) {
       run.bindPendingSites(await this.browserTabSite(tabId, backend));
     }
@@ -4461,16 +4425,17 @@ export class NodeReplKernelRegistry {
       cell.content.slice(cell.deliveredCursor, exitCursor),
     );
     const failure = outcome.ok ? "" : outcome.error.message;
+    const keep = (value: string) => cell.kernel.browserText.has(value);
     const text = [
-      printed ? sanitizeToolVisibleText(printed) : "",
-      failure ? sanitizeToolError(failure) : "",
+      printed ? sanitizeToolVisibleText(printed, { keep }) : "",
+      failure ? sanitizeToolError(failure, { keep }) : "",
     ]
       .filter(Boolean)
       .join("\n");
     let output: string;
     try {
       output = headTail(
-        await redactSecureValuesInText(text),
+        await redactSecureValuesInText(text, keep),
         CODE_JOB_OUTPUT_HEAD_CHARS,
         CODE_JOB_OUTPUT_TAIL_CHARS,
       );
@@ -5101,6 +5066,7 @@ export class NodeReplKernelRegistry {
     const shown = {
       ...(shownCalls.length > 0 ? { shownCalls } : {}),
       ...(pictures.length > 0 ? { pictures } : {}),
+      browserText: cell.kernel.browserText,
     };
     cell.lastObservedAt = steadyNow();
     const elapsedMs = steadyNow() - cell.startedAt;
