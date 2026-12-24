@@ -84,5 +84,8 @@ export const redactSecureValues = async <T>(value: T): Promise<T> =>
   redactSecretFingerprintsDeep(value, await currentSecureValueFingerprints());
 
 /** Saved secure values, and card numbers and security codes Stella never saw saved (payment-card-redaction.ts). */
-export const redactSecureValuesInText = async (text: string): Promise<string> =>
-  redactPaymentCards(redactSecretFingerprints(text, await currentSecureValueFingerprints()));
+export const redactSecureValuesInText = async (
+  text: string,
+  keep?: (value: string) => boolean,
+): Promise<string> =>
+  redactPaymentCards(redactSecretFingerprints(text, await currentSecureValueFingerprints()), keep);

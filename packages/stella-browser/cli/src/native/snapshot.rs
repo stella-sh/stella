@@ -4,7 +4,8 @@ use serde_json::Value;
 
 use super::cdp::client::CdpClient;
 use super::cdp::types::{
-    AXNode, AXProperty, AXValue, EvaluateParams, EvaluateResult, GetFullAXTreeResult,
+    AXNode, AXProperty, AXValue, DomResolveNodeParams, DomResolveNodeResult, EvaluateParams,
+    EvaluateResult, GetFullAXTreeResult,
 };
 use super::element::{RefFrame, RefLocatorHints, RefMap};
 
@@ -879,6 +880,58 @@ impl RoleNameTracker {
     }
 }
 
+fn drop_subtrees(nodes: &mut Vec<AXNode>, mut pending: Vec<String>) {
+    if pending.is_empty() {
+        return;
+    }
+    let mut dropped = HashSet::new();
+    let children: HashMap<String, Vec<String>> = nodes
+        .iter()
+        .map(|n| (n.node_id.clone(), n.child_ids.clone().unwrap_or_default()))
+        .collect();
+    while let Some(id) = pending.pop() {
+        if let Some(ids) = children.get(&id) {
+            if dropped.insert(id) {
+                pending.extend(ids.iter().cloned());
+            }
+        }
+    }
+    nodes.retain(|n| !dropped.contains(&n.node_id));
+}
+
+async fn field_is_readable(
+    client: &CdpClient,
+    session_id: &str,
+    backend_node_id: Option<i64>,
+) -> bool {
+    let Some(backend_node_id) = backend_node_id else {
+        return false;
+    };
+    let resolved: Result<DomResolveNodeResult, String> = client
+        .send_command_typed(
+            "DOM.resolveNode",
+            &DomResolveNodeParams {
+                backend_node_id: Some(backend_node_id),
+                node_id: None,
+                object_group: Some("stella-browser".to_string()),
+            },
+            Some(session_id),
+        )
+        .await;
+    let Some(object_id) = resolved.ok().and_then(|r| r.object.object_id) else {
+        return false;
+    };
+    let sensitive = super::element::field_is_sensitive(client, session_id, &object_id).await;
+    let _ = client
+        .send_command(
+            "Runtime.releaseObject",
+            Some(serde_json::json!({ "objectId": object_id })),
+            Some(session_id),
+        )
+        .await;
+    !sensitive
+}
+
 pub async fn take_snapshot(
     client: &CdpClient,
     session_id: &str,
@@ -954,53 +1007,24 @@ pub async fn take_snapshot(
         )
         .await?;
 
-    // Chromium normally masks password AX values, but never rely on a
-    // platform's AX representation to protect a password field.
+    let mut hidden: Vec<String> = Vec::new();
     for node in &mut ax_tree.nodes {
-        if node.value.is_none()
+        if extract_ax_string(&node.value).is_empty()
             || !matches!(
                 extract_ax_string(&node.role).as_str(),
-                "textbox" | "searchbox"
+                "textbox" | "searchbox" | "spinbutton" | "combobox"
             )
         {
             continue;
         }
-        let Some(backend_id) = node.backend_d_o_m_node_id else {
-            node.value = None;
-            continue;
-        };
-        let description = client
-            .send_command(
-                "DOM.describeNode",
-                Some(serde_json::json!({"backendNodeId": backend_id})),
-                Some(session_id),
-            )
-            .await;
-        let safe = description
-            .ok()
-            .and_then(|value| value.get("node").cloned())
-            .map(|node| {
-                let is_input = node.get("localName").and_then(Value::as_str) == Some("input");
-                let password = node
-                    .get("attributes")
-                    .and_then(Value::as_array)
-                    .is_some_and(|attrs| {
-                        attrs.chunks_exact(2).any(|pair| {
-                            pair[0]
-                                .as_str()
-                                .is_some_and(|name| name.eq_ignore_ascii_case("type"))
-                                && pair[1]
-                                    .as_str()
-                                    .is_some_and(|kind| kind.eq_ignore_ascii_case("password"))
-                        })
-                    });
-                !is_input || !password
-            })
-            .unwrap_or(false);
-        if !safe {
-            node.value = None;
+        if !field_is_readable(client, session_id, node.backend_d_o_m_node_id).await {
+            if let Some(value) = &mut node.value {
+                value.value = Some(Value::from("<hidden>"));
+            }
+            hidden.extend(node.child_ids.take().into_iter().flatten());
         }
     }
+    drop_subtrees(&mut ax_tree.nodes, hidden);
 
     let (tree_nodes, root_indices) = build_tree(&ax_tree.nodes);
 

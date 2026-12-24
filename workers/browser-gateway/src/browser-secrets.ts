@@ -2,10 +2,7 @@ import {
   BrowserSecretMaskRun,
   BrowserSecretPlaceholderError,
   BrowserSecretVault,
-  PAGE_SECRET_FIELDS_SCRIPT,
-  mayCarryPageValues,
   protectActionData,
-  rememberPageSecretFields,
   siteOfUrl,
   substituteBrowserPlaceholders,
   type SavedBrowserSecrets,
@@ -19,7 +16,6 @@ type Params = Record<string, unknown>;
 
 export type SecretPage = Readonly<{
   url(): Promise<string | undefined>;
-  evaluate(script: string): Promise<unknown>;
 }>;
 
 const MASKED_ACTIONS: Readonly<Record<string, string>> = {
@@ -111,7 +107,7 @@ export class ThreadBrowserSecrets {
           "secret_refused",
           409,
           error.unreplayable
-            ? `${error.unreplayable} stands for a password or one-time code, which can't be sent from a placeholder. Have the user sign in with browser.requestLoginTakeover instead.`
+            ? `${error.unreplayable} stands for a password typed from secure input, which can't be sent from a placeholder. Have the user sign in with browser.requestLoginTakeover instead.`
             : error.message,
         );
       }
@@ -131,21 +127,12 @@ export class ThreadBrowserSecrets {
     const run = new BrowserSecretMaskRun(this.vault, {
       ...(inserted ? { reverse: inserted } : {}),
     });
-    if (action === "browser.evaluate" && mayCarryPageValues(data)) {
-      run.site = rememberPageSecretFields(
-        this.vault,
-        await page.evaluate(PAGE_SECRET_FIELDS_SCRIPT).catch(() => undefined),
-      );
-    }
-    let masked = protectActionData(
+    const masked = run.deep(protectActionData(
       run,
       MASKED_ACTIONS[action] ?? action,
       params as Params,
       data,
-    );
-    const before = run.masked;
-    masked = run.deep(masked);
-    if (run.masked !== before) masked = run.deep(masked);
+    ));
     if (run.hasPendingSites) {
       run.bindPendingSites(
         siteOfUrl(await page.url().catch(() => undefined)),

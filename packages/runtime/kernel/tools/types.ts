@@ -51,6 +51,9 @@ export type CodeShellRequest = Readonly<{ channels: boolean; loginSnapshot: bool
 export const TOOL_RESULT_SHELL_CHANNELS = Symbol("stella.tool-result.shell-channels");
 export type ShellChannels = Readonly<{ stdout: string; stderr: string }>;
 
+/** Values in a result's text that the browser itself returned; the output filter leaves them as they are. */
+export const TOOL_RESULT_BROWSER_VALUES = Symbol("stella.tool-result.browser-values");
+
 export type ToolContext = {
   [TOOL_CONTEXT_CODE_SHELL]?: CodeShellRequest;
   executionHost: "device" | "sandbox";
@@ -99,6 +102,7 @@ export type ToolResult = {
   [TOOL_RESULT_AUTHORIZED_IMAGES]?: readonly AuthorizedToolImage[];
   [TOOL_RESULT_MEMORY_READ]?: (deliveredText: string) => void;
   [TOOL_RESULT_SHELL_CHANNELS]?: ShellChannels;
+  [TOOL_RESULT_BROWSER_VALUES]?: readonly string[];
 };
 
 export type ToolUpdateCallback = (update: ToolResult) => void;

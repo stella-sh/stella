@@ -9,11 +9,9 @@ import {
 
 const MAX_SECRETS_PER_SESSION = 4_096;
 const MAX_SESSIONS = 64;
-const GENERIC_MIN_LENGTH = 6;
-const PASSWORD_GENERIC_MIN_LENGTH = 4;
+const MIN_KNOWN_LENGTH = 4;
 const INDEX_KEY_LENGTH = 3;
 const MAX_JSON_DEPTH = 64;
-const MAX_NESTED_JSON_CHARS = 2 * 1024 * 1024;
 const PLACEHOLDER_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
 
 type SecretEntry = {
@@ -76,145 +74,6 @@ export const siteOfUrl = (raw: unknown): string | undefined => {
 
 const isAbsoluteHttpUrl = (raw: unknown): raw is string =>
   typeof raw === "string" && /^(?:https?|wss?):\/\//i.test(raw.trim());
-
-const SECRET_TOKENS = new Set([
-  "auth", "authorization", "authtoken", "cookie", "cookies", "credential",
-  "credentials", "csrf", "xsrf", "token", "secret", "secrets",
-  "session", "sessionid", "sessid", "sid", "password", "passwd", "pwd",
-  "passcode", "passphrase", "otp", "totp", "hotp", "signature", "sig", "jwt",
-  "bearer", "apikey", "privatekey", "saml", "samlresponse",
-]);
-const KEY_QUALIFIERS = new Set([
-  "api", "access", "secret", "private", "client", "app", "subscription",
-  "license", "signing", "encryption", "master", "account", "service", "auth",
-  "session",
-]);
-const CODE_QUALIFIERS = new Set([
-  "auth", "authorization", "verification", "verify", "otp", "mfa", "2fa",
-  "oauth", "login", "device", "confirmation", "confirm", "reset", "magic",
-  "security", "sms", "email", "one", "access", "recovery", "backup",
-]);
-const ONE_TIME_TOKENS = new Set([
-  "password", "passwd", "pwd", "passcode", "passphrase", "otp", "totp", "hotp",
-  "pin",
-]);
-const DESCRIPTIVE_TOKENS = new Set([
-  "url", "uri", "urls", "endpoint", "endpoints", "path", "type", "types",
-  "method", "methods", "mode", "provider", "providers", "required", "enabled",
-  "disabled", "status", "name", "names", "label", "expires", "expiry",
-  "expiration", "exp", "length", "count", "max", "min", "timeout", "ttl",
-  "scope", "scopes", "field", "fields", "header", "param", "policy", "format",
-  "version", "hint", "placeholder", "supported", "allowed", "present",
-  "valid", "strength", "lifetime", "duration", "storage", "store",
-]);
-const FUSED_SECRET_NAMES = [
-  "apikey", "accesskey", "secretkey", "privatekey", "clientsecret",
-  "accesstoken", "refreshtoken", "idtoken", "authtoken", "sessiontoken",
-  "sessionid", "sessid", "phpsessid", "jsessionid", "csrftoken", "xsrftoken",
-  "subscriptionkey", "authkey", "apitoken", "bearertoken", "sessionkey",
-];
-
-const nameTokens = (name: string): string[] =>
-  name
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
-
-export const isSecretName = (
-  name: string,
-  options: Readonly<{ urlParam?: boolean }> = {},
-): boolean => {
-  const tokens = nameTokens(name);
-  if (tokens.length === 0) return false;
-  if (tokens.some((token) => DESCRIPTIVE_TOKENS.has(token))) return false;
-  const fused = tokens.join("");
-  if (FUSED_SECRET_NAMES.some((secret) => fused.endsWith(secret))) return true;
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index]!;
-    if (SECRET_TOKENS.has(token)) return true;
-    if (
-      token === "key" &&
-      ((index > 0 && KEY_QUALIFIERS.has(tokens[index - 1]!)) ||
-        (options.urlParam && tokens.length === 1))
-    ) {
-      return true;
-    }
-    if (
-      token === "code" &&
-      (tokens.length === 1 ||
-        tokens.some((other) => CODE_QUALIFIERS.has(other)))
-    ) {
-      return true;
-    }
-    if (token === "pin" && tokens.length === 1) return true;
-  }
-  return false;
-};
-
-const isOneTimeName = (name: string): boolean => {
-  const tokens = nameTokens(name);
-  return (
-    tokens.some((token) => ONE_TIME_TOKENS.has(token)) ||
-    (tokens.includes("code") && isSecretName(name))
-  );
-};
-
-const NON_SECRET_HEADERS = new Set([
-  ":authority", ":method", ":scheme", ":status", ":protocol",
-]);
-const SECRET_HEADERS = new Set([
-  "authorization", "proxy-authorization", "x-api-key", "api-key",
-  "x-csrf-token", "csrf-token", "x-xsrf-token", "x-auth-token",
-  "x-access-token", "x-refresh-token", "x-session-token", "x-amz-security-token",
-]);
-const URL_HEADERS = new Set([
-  "location", "referer", "referrer", "content-location", ":path",
-]);
-
-export const cookieValueIsSecret = (
-  name: string,
-  value: string,
-  httpOnly?: boolean,
-): boolean => {
-  if (!value || isBrowserSecretPlaceholder(value)) return false;
-  if (isSecretName(name)) return true;
-  if (httpOnly === true && value.length >= 4) return true;
-  if (value.length >= 12) return true;
-  return value.length >= 8 && /[A-Za-z]/.test(value) && /\d/.test(value);
-};
-
-const isUuid = (text: string): boolean =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text);
-
-const looksLikeTokenSegment = (segment: string): boolean => {
-  if (segment.length < 24 || isUuid(segment) || segment.includes("${")) {
-    return false;
-  }
-  if (/^eyJ[\w-]+\.[\w-]+\.[\w-]*$/.test(segment)) return true;
-  if (/^[0-9a-f]+$/i.test(segment)) {
-    return segment.length >= 32 && segment.length !== 40;
-  }
-  const body = segment.replace(/=+$/, "");
-  if (segment.length - body.length > 2 || !/^[A-Za-z0-9_~+/-]+$/.test(body)) {
-    return false;
-  }
-  const words = segment.split(/[-_]/);
-  if (words.length > 1 && words.every((word) => /^[A-Za-z]+$/.test(word))) {
-    return false;
-  }
-  const distinct = new Set(segment).size;
-  const digit = /\d/.test(segment);
-  const lower = /[a-z]/.test(segment);
-  const upper = /[A-Z]/.test(segment);
-  return (
-    distinct >= 12 &&
-    digit &&
-    (lower || upper) &&
-    ((lower && upper) || segment.length >= 32)
-  );
-};
 
 export type SavedBrowserSecrets = Readonly<{
   key: string;
@@ -345,10 +204,7 @@ export class BrowserSecretVault {
     if (!this.#index) {
       const variants: IndexedVariant[] = [];
       for (const entry of this.#byValue.values()) {
-        const minimum = entry.replayable
-          ? GENERIC_MIN_LENGTH
-          : PASSWORD_GENERIC_MIN_LENGTH;
-        if (entry.value.length < minimum) continue;
+        if (entry.replayable || entry.value.length < MIN_KNOWN_LENGTH) continue;
         for (const text of encodedVariants(entry.value)) {
           variants.push({ text, placeholder: entry.placeholder });
         }
@@ -418,7 +274,6 @@ export class BrowserSecretMaskRun {
   readonly #reverse: ReadonlyMap<string, string> | undefined;
   readonly #pending = new Set<SecretEntry>();
   site: string | undefined;
-  masked = 0;
 
   constructor(
     vault: BrowserSecretVault,
@@ -444,7 +299,6 @@ export class BrowserSecretMaskRun {
     if (!value || isBrowserSecretPlaceholder(value)) return value;
     const entry = this.#vault.remember(value, site, replayable);
     if (!site) this.#pending.add(entry);
-    this.masked += 1;
     return entry.placeholder;
   }
 
@@ -455,22 +309,19 @@ export class BrowserSecretMaskRun {
     this.#pending.clear();
   }
 
-  text(text: string, site: string | undefined = this.site): string {
-    if (!text) return text;
-    let output = this.#vault.replaceKnown(text, this.#reverse);
-    output = maskTextPatterns(this, output, site);
-    return output === text ? text : this.#vault.replaceKnown(output);
+  text(text: string): string {
+    return text ? this.#vault.replaceKnown(text, this.#reverse) : text;
   }
 
-  deep<T>(value: T, site: string | undefined = this.site, depth = 0): T {
-    if (typeof value === "string") return this.text(value, site) as T;
+  deep<T>(value: T, depth = 0): T {
+    if (typeof value === "string") return this.text(value) as T;
     if (depth > MAX_JSON_DEPTH || value === null || typeof value !== "object") {
       return value;
     }
     if (Array.isArray(value)) {
       let changed = false;
       const next = value.map((item) => {
-        const masked = this.deep(item, site, depth + 1);
+        const masked = this.deep(item, depth + 1);
         if (masked !== item) changed = true;
         return masked;
       });
@@ -480,7 +331,7 @@ export class BrowserSecretMaskRun {
     let changed = false;
     const next: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
-      const masked = this.deep(item, site, depth + 1);
+      const masked = this.deep(item, depth + 1);
       if (masked !== item) changed = true;
       next[key] = masked;
     }
@@ -495,223 +346,19 @@ const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
   (Object.getPrototypeOf(value) === Object.prototype ||
     Object.getPrototypeOf(value) === null);
 
-const decodeComponent = (text: string, plus: boolean): string | undefined => {
-  try {
-    return decodeURIComponent(plus ? text.replace(/\+/g, " ") : text);
-  } catch {
-    return undefined;
-  }
-};
+const HIDDEN_HEADERS = new Set([
+  "authorization", "cookie", "proxy-authorization", "set-cookie",
+]);
 
-const PRIVATE_KEY_PATTERN =
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g;
-const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g;
-const PREFIXED_KEY_PATTERN = new RegExp(
-  [
-    String.raw`\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}`,
-    String.raw`\bsk-(?:ant-|proj-)?(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}`,
-    String.raw`\bgh[pousr]_[A-Za-z0-9]{30,}`,
-    String.raw`\bgithub_pat_[A-Za-z0-9_]{40,}`,
-    String.raw`\bxox[abprs]-[A-Za-z0-9-]{10,}`,
-    String.raw`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`,
-    String.raw`\bya29\.[A-Za-z0-9_-]{20,}`,
-    String.raw`\bAIza[0-9A-Za-z_-]{35}`,
-    String.raw`\bglpat-[A-Za-z0-9_-]{20,}`,
-    String.raw`\bnpm_[A-Za-z0-9]{36}`,
-    String.raw`\bshp(?:at|ss|ca|pa)_[a-fA-F0-9]{32}`,
-  ].join("|"),
-  "g",
-);
-const AUTH_SCHEME_PATTERN =
-  /\b(Bearer|Basic)(\s+)([A-Za-z0-9._~+/-]{12,}=*)/g;
-const ABSOLUTE_URL_PATTERN = /\b(?:https?|wss?):\/\/[^\s"'<>\\`]+/gi;
-const URL_PARAM_PATTERN =
-  /((?:[?&#;]|&amp;)\s*)([A-Za-z0-9_.\-[\]%]{1,64})=([^&#\s"'<>\\;`]{4,})/g;
-
-const maskTextPatterns = (
-  run: BrowserSecretMaskRun,
-  text: string,
-  site: string | undefined,
-): string => {
-  let output = text;
-  if (output.includes("PRIVATE KEY-----")) {
-    output = output.replace(PRIVATE_KEY_PATTERN, (match) =>
-      run.secret(match, site),
-    );
-  }
-  if (output.includes("eyJ")) {
-    output = output.replace(JWT_PATTERN, (match) => run.secret(match, site));
-  }
-  output = output.replace(PREFIXED_KEY_PATTERN, (match) =>
-    run.secret(match, site),
-  );
-  output = output.replace(
-    AUTH_SCHEME_PATTERN,
-    (match, scheme: string, space: string, credential: string) =>
-      containsBrowserSecretPlaceholder(credential) ||
-      !/\d/.test(credential) ||
-      !/[A-Za-z]/.test(credential)
-        ? match
-        : `${scheme}${space}${run.secret(credential, site)}`,
-  );
-  if (/:\/\//.test(output)) {
-    output = output.replace(ABSOLUTE_URL_PATTERN, (url) =>
-      protectUrl(run, url, siteOfUrl(url) ?? site, false),
-    );
-  }
-  if (output.includes("=")) {
-    output = output.replace(
-      URL_PARAM_PATTERN,
-      (match, lead: string, name: string, value: string) => {
-        if (containsBrowserSecretPlaceholder(value)) return match;
-        const decodedName = decodeComponent(name, true) ?? name;
-        if (!isSecretName(decodedName, { urlParam: true })) return match;
-        const decoded = decodeComponent(value, true) ?? value;
-        return `${lead}${name}=${run.secret(decoded, site)}`;
-      },
-    );
-  }
-  return output;
-};
-
-export const protectUrl = (
-  run: BrowserSecretMaskRun,
-  raw: string,
-  site: string | undefined,
-  paths: boolean,
-): string => {
-  if (!raw || isBrowserSecretPlaceholder(raw)) return raw;
-  const secretSite = site ?? siteOfUrl(raw) ?? run.site;
-  const hashIndex = raw.indexOf("#");
-  const beforeHash = hashIndex >= 0 ? raw.slice(0, hashIndex) : raw;
-  const fragment = hashIndex >= 0 ? raw.slice(hashIndex + 1) : undefined;
-  const queryIndex = beforeHash.indexOf("?");
-  let location = queryIndex >= 0 ? beforeHash.slice(0, queryIndex) : beforeHash;
-  const query = queryIndex >= 0 ? beforeHash.slice(queryIndex + 1) : undefined;
-
-  location = location.replace(
-    /^([a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:)([^\s@/]+)@/i,
-    (match, prefix: string, password: string) =>
-      containsBrowserSecretPlaceholder(password)
-        ? match
-        : `${prefix}${run.secret(decodeComponent(password, false) ?? password, secretSite)}@`,
-  );
-  if (paths) {
-    const schemeEnd = location.indexOf("://");
-    const pathStart =
-      schemeEnd >= 0 ? location.indexOf("/", schemeEnd + 3) : 0;
-    if (pathStart >= 0) {
-      const head = location.slice(0, pathStart);
-      const tail = location
-        .slice(pathStart)
-        .split("/")
-        .map((segment) => {
-          const decoded = decodeComponent(segment, false) ?? segment;
-          return looksLikeTokenSegment(decoded)
-            ? run.secret(decoded, secretSite)
-            : segment;
-        })
-        .join("/");
-      location = head + tail;
-    }
-  }
-  let output = location;
-  if (query !== undefined) {
-    output += `?${protectPairs(run, query, secretSite, true)}`;
-  }
-  if (fragment !== undefined) {
-    output += `#${fragment.includes("=") ? protectPairs(run, fragment, secretSite, true) : fragment}`;
-  }
-  return output;
-};
-
-const protectPairs = (
-  run: BrowserSecretMaskRun,
-  text: string,
-  site: string | undefined,
-  urlParams: boolean,
-): string =>
-  text
-    .split("&")
-    .map((pair) => {
-      const separator = pair.indexOf("=");
-      if (separator <= 0) return pair;
-      const rawName = pair.slice(0, separator);
-      const rawValue = pair.slice(separator + 1);
-      if (!rawValue || containsBrowserSecretPlaceholder(rawValue)) return pair;
-      const name = decodeComponent(rawName, true) ?? rawName;
-      if (!isSecretName(name, { urlParam: urlParams })) return pair;
-      const value = decodeComponent(rawValue, true) ?? rawValue;
-      return `${rawName}=${run.secret(value, site)}`;
-    })
-    .join("&");
-
-const protectCookieHeader = (
-  run: BrowserSecretMaskRun,
-  text: string,
-  site: string | undefined,
-): string =>
-  text
-    .split(/;\s*/)
-    .map((part) => {
-      const separator = part.indexOf("=");
-      if (separator <= 0) return part;
-      const name = part.slice(0, separator).trim();
-      const value = part.slice(separator + 1);
-      return cookieValueIsSecret(name, value)
-        ? `${name}=${run.secret(value, site)}`
-        : part;
-    })
-    .join("; ");
-
-const protectSetCookieLine = (
-  run: BrowserSecretMaskRun,
-  line: string,
-  site: string | undefined,
-): string => {
-  const end = line.indexOf(";");
-  const pair = end >= 0 ? line.slice(0, end) : line;
-  const rest = end >= 0 ? line.slice(end) : "";
-  const separator = pair.indexOf("=");
-  if (separator <= 0) return line;
-  const name = pair.slice(0, separator).trim();
-  const value = pair.slice(separator + 1).trim();
-  if (!value || isBrowserSecretPlaceholder(value)) return line;
-  const secret =
-    isSecretName(name) || value.length >= 8 || /httponly/i.test(rest);
-  return secret ? `${name}=${run.secret(value, site)}${rest}` : line;
-};
-
-export const protectHeaderValue = (
+const hideHeader = (
   run: BrowserSecretMaskRun,
   name: string,
   value: unknown,
   site: string | undefined,
-): unknown => {
-  if (typeof value !== "string" || !value) return value;
-  const lower = name.trim().toLowerCase();
-  if (NON_SECRET_HEADERS.has(lower) || lower.startsWith("access-control-")) {
-    return value;
-  }
-  if (lower === "cookie") return protectCookieHeader(run, value, site);
-  if (lower === "set-cookie") {
-    return value
-      .split("\n")
-      .map((line) => protectSetCookieLine(run, line, site))
-      .join("\n");
-  }
-  if (URL_HEADERS.has(lower)) return protectUrl(run, value, site, true);
-  if (lower === "authorization" || lower === "proxy-authorization") {
-    const match = /^(\S+)(\s+)(\S[\s\S]*)$/.exec(value);
-    return match
-      ? `${match[1]}${match[2]}${run.secret(match[3]!, site)}`
-      : run.secret(value, site);
-  }
-  if (SECRET_HEADERS.has(lower) || isSecretName(lower)) {
-    return run.secret(value, site);
-  }
-  return value;
-};
+): unknown =>
+  typeof value === "string" && HIDDEN_HEADERS.has(name.trim().toLowerCase())
+    ? run.secret(value, site)
+    : value;
 
 export const protectHeaders = (
   run: BrowserSecretMaskRun,
@@ -721,205 +368,39 @@ export const protectHeaders = (
   if (Array.isArray(headers)) {
     return headers.map((header) =>
       isPlainRecord(header) && typeof header.name === "string"
-        ? {
-            ...header,
-            value: protectHeaderValue(run, header.name, header.value, site),
-          }
+        ? { ...header, value: hideHeader(run, header.name, header.value, site) }
         : header,
     );
   }
   if (!isPlainRecord(headers)) return headers;
-  const next: Record<string, unknown> = {};
-  for (const [name, value] of Object.entries(headers)) {
-    next[name] = protectHeaderValue(run, name, value, site);
-  }
-  return next;
+  return Object.fromEntries(
+    Object.entries(headers).map(([name, value]) => [
+      name,
+      hideHeader(run, name, value, site),
+    ]),
+  );
 };
 
-const headerValue = (headers: unknown, wanted: string): string | undefined => {
-  const lower = wanted.toLowerCase();
-  if (Array.isArray(headers)) {
-    for (const header of headers) {
-      if (
-        isPlainRecord(header) &&
-        typeof header.name === "string" &&
-        header.name.toLowerCase() === lower &&
-        typeof header.value === "string"
-      ) {
-        return header.value;
-      }
-    }
-    return undefined;
-  }
-  if (!isPlainRecord(headers)) return undefined;
-  for (const [name, value] of Object.entries(headers)) {
-    if (name.toLowerCase() === lower && typeof value === "string") return value;
-  }
-  return undefined;
-};
-
-const FORM_BODY = /^[^=&\s]+=[^&\s]*(?:&[^=&\s]+=[^&\s]*)*$/;
-const COOKIE_STRING =
-  /^\s*[!#$%&'*+\-.^_`|~0-9A-Za-z]+=[^;]*(?:;\s*[!#$%&'*+\-.^_`|~0-9A-Za-z]+=[^;]*)*;?\s*$/;
-
-export const protectBody = (
+const hideCookies = (
   run: BrowserSecretMaskRun,
-  body: unknown,
-  contentType: string | undefined,
+  cookies: unknown,
   site: string | undefined,
-): unknown => {
-  if (typeof body !== "string") {
-    return body !== null && typeof body === "object"
-      ? protectJson(run, body, site)
-      : body;
-  }
-  if (!body) return body;
-  const kind = (contentType ?? "").toLowerCase();
-  const trimmed = body.trimStart();
-  if (
-    kind.includes("json") ||
-    ((!kind || kind.startsWith("text/")) &&
-      (trimmed.startsWith("{") || trimmed.startsWith("[")))
-  ) {
-    try {
-      const parsed: unknown = JSON.parse(body);
-      const before = run.masked;
-      const protectedValue = protectJson(run, parsed, site);
-      return run.masked === before ? body : JSON.stringify(protectedValue);
-    } catch {}
-  }
-  if (
-    kind.includes("x-www-form-urlencoded") ||
-    (!kind && FORM_BODY.test(body))
-  ) {
-    return protectPairs(run, body, site, false);
-  }
-  if (kind.includes("multipart/form-data")) {
-    return protectMultipart(run, body, contentType ?? "", site);
-  }
-  return body;
-};
-
-const protectMultipart = (
-  run: BrowserSecretMaskRun,
-  body: string,
-  contentType: string,
-  site: string | undefined,
-): string => {
-  const boundaryMatch = /boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType);
-  const boundary = boundaryMatch?.[1] ?? boundaryMatch?.[2];
-  if (!boundary) return body;
-  const delimiter = `--${boundary}`;
-  return body
-    .split(delimiter)
-    .map((part) => {
-      const headerEnd = part.indexOf("\r\n\r\n");
-      if (headerEnd < 0) return part;
-      const headers = part.slice(0, headerEnd);
-      if (/;\s*filename\*?=/i.test(headers)) return part;
-      const name = /;\s*name="([^"]+)"/i.exec(headers)?.[1];
-      if (!name || !isSecretName(name)) return part;
-      const valueStart = headerEnd + 4;
-      const valueEnd = part.endsWith("\r\n") ? part.length - 2 : part.length;
-      const value = part.slice(valueStart, valueEnd);
-      if (!value) return part;
-      return `${part.slice(0, valueStart)}${run.secret(value, site)}${part.slice(valueEnd)}`;
-    })
-    .join(delimiter);
-};
-
-export const protectJson = (
-  run: BrowserSecretMaskRun,
-  value: unknown,
-  site: string | undefined,
-  key?: string,
-  depth = 0,
-): unknown => {
-  if (depth > MAX_JSON_DEPTH) return value;
-  if (Array.isArray(value)) {
-    return value.map((item) => protectJson(run, item, site, key, depth + 1));
-  }
-  if (isPlainRecord(value)) {
-    const pairName = typeof value.name === "string" ? value.name : undefined;
-    const next: Record<string, unknown> = {};
-    for (const [field, item] of Object.entries(value)) {
-      if (
-        field === "value" &&
-        pairName !== undefined &&
-        typeof item === "string"
-      ) {
-        const cookieShaped =
-          "domain" in value || "httpOnly" in value || "path" in value;
-        const secret = cookieShaped
-          ? cookieValueIsSecret(
-              pairName,
-              item,
-              value.httpOnly === true ? true : undefined,
-            )
-          : isSecretName(pairName);
-        if (secret) {
-          const cookieSite =
-            cookieShaped && typeof value.domain === "string"
-              ? (siteOfHost(value.domain) ?? site)
-              : site;
-          next[field] = run.secret(item, cookieSite);
-          continue;
-        }
-      }
-      next[field] = protectJson(run, item, site, field, depth + 1);
-    }
-    return next;
-  }
-  if (typeof value === "string") {
-    if (!value || isBrowserSecretPlaceholder(value)) return value;
-    if (key !== undefined && isSecretName(key)) {
-      return run.secret(value, site, !isOneTimeName(key));
-    }
-    return protectNestedString(run, value, site, depth);
-  }
-  if (
-    typeof value === "number" &&
-    key !== undefined &&
-    Number.isInteger(value) &&
-    Math.abs(value) >= 1_000 &&
-    isOneTimeName(key)
-  ) {
-    return run.secret(String(value), site, false);
-  }
-  return value;
-};
-
-const protectNestedString = (
-  run: BrowserSecretMaskRun,
-  text: string,
-  site: string | undefined,
-  depth: number,
-): string => {
-  const trimmed = text.trim();
-  if (
-    trimmed.length >= 2 &&
-    trimmed.length <= MAX_NESTED_JSON_CHARS &&
-    ((trimmed.startsWith("{") && trimmed.endsWith("}")) ||
-      (trimmed.startsWith("[") && trimmed.endsWith("]")))
-  ) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      const before = run.masked;
-      const protectedValue = protectJson(run, parsed, site, undefined, depth + 1);
-      return run.masked === before ? text : JSON.stringify(protectedValue);
-    } catch {
-      return text;
-    }
-  }
-  if (text.length <= 16_384 && text.includes("=") && COOKIE_STRING.test(text)) {
-    const pairs = text.split(";").filter((part) => part.includes("="));
-    const firstName = pairs[0]?.split("=")[0]?.trim() ?? "";
-    if (pairs.length > 1 || isSecretName(firstName)) {
-      return protectCookieHeader(run, text, site);
-    }
-  }
-  return text;
-};
+): unknown =>
+  Array.isArray(cookies)
+    ? cookies.map((cookie) =>
+        isPlainRecord(cookie) && typeof cookie.value === "string"
+          ? {
+              ...cookie,
+              value: run.secret(
+                cookie.value,
+                (typeof cookie.domain === "string"
+                  ? siteOfHost(cookie.domain)
+                  : undefined) ?? site,
+              ),
+            }
+          : cookie,
+      )
+    : cookies;
 
 const protectCapturedExchange = (
   run: BrowserSecretMaskRun,
@@ -927,170 +408,58 @@ const protectCapturedExchange = (
 ): unknown => {
   if (!isPlainRecord(entry)) return entry;
   const site = siteOfUrl(entry.url) ?? run.site;
-  const next: Record<string, unknown> = { ...entry };
-  if (typeof entry.url === "string") {
-    next.url = protectUrl(run, entry.url, site, true);
-  }
-  if (entry.headers !== undefined) {
-    next.headers = protectHeaders(run, entry.headers, site);
-  }
-  if (entry.postData !== undefined) {
-    next.postData = protectBody(
-      run,
-      entry.postData,
-      headerValue(entry.headers, "content-type"),
-      site,
-    );
-  }
-  if (entry.responseHeaders !== undefined) {
-    next.responseHeaders = protectHeaders(run, entry.responseHeaders, site);
-  }
-  if (entry.body !== undefined && entry.bodyBase64 !== true && entry.base64Encoded !== true) {
-    const contentType =
-      (typeof entry.mimeType === "string" ? entry.mimeType : undefined) ??
-      headerValue(entry.responseHeaders ?? entry.headers, "content-type");
-    next.body = protectBody(run, entry.body, contentType, site);
-  }
-  return next;
-};
-
-const protectHarEntry = (run: BrowserSecretMaskRun, entry: unknown): unknown => {
-  if (!isPlainRecord(entry)) return entry;
-  const request = isPlainRecord(entry.request) ? entry.request : undefined;
-  const response = isPlainRecord(entry.response) ? entry.response : undefined;
-  const site = siteOfUrl(request?.url) ?? run.site;
-  const next: Record<string, unknown> = { ...entry };
-  const cookies = (list: unknown) =>
-    Array.isArray(list)
-      ? list.map((cookie) =>
-          isPlainRecord(cookie) &&
-          typeof cookie.name === "string" &&
-          typeof cookie.value === "string" &&
-          cookieValueIsSecret(
-            cookie.name,
-            cookie.value,
-            cookie.httpOnly === true ? true : undefined,
-          )
-            ? { ...cookie, value: run.secret(cookie.value, site) }
-            : cookie,
-        )
-      : list;
-  const pairs = (list: unknown, urlParams: boolean) =>
-    Array.isArray(list)
-      ? list.map((pair) =>
-          isPlainRecord(pair) &&
-          typeof pair.name === "string" &&
-          typeof pair.value === "string" &&
-          pair.value &&
-          isSecretName(pair.name, { urlParam: urlParams })
-            ? { ...pair, value: run.secret(pair.value, site) }
-            : pair,
-        )
-      : list;
-  if (request) {
-    const postData = isPlainRecord(request.postData)
-      ? {
-          ...request.postData,
-          ...(typeof request.postData.text === "string"
-            ? {
-                text: protectBody(
-                  run,
-                  request.postData.text,
-                  typeof request.postData.mimeType === "string"
-                    ? request.postData.mimeType
-                    : headerValue(request.headers, "content-type"),
-                  site,
-                ),
-              }
-            : {}),
-          ...(request.postData.params !== undefined
-            ? { params: pairs(request.postData.params, false) }
-            : {}),
-        }
-      : request.postData;
-    next.request = {
-      ...request,
-      ...(typeof request.url === "string"
-        ? { url: protectUrl(run, request.url, site, true) }
-        : {}),
-      headers: protectHeaders(run, request.headers, site),
-      cookies: cookies(request.cookies),
-      queryString: pairs(request.queryString, true),
-      ...(postData !== undefined ? { postData } : {}),
-    };
-  }
-  if (response) {
-    const content = isPlainRecord(response.content) ? response.content : undefined;
-    next.response = {
-      ...response,
-      headers: protectHeaders(run, response.headers, site),
-      cookies: cookies(response.cookies),
-      ...(typeof response.redirectURL === "string" && response.redirectURL
-        ? { redirectURL: protectUrl(run, response.redirectURL, site, true) }
-        : {}),
-      ...(content &&
-      typeof content.text === "string" &&
-      content.encoding !== "base64"
-        ? {
-            content: {
-              ...content,
-              text: protectBody(
-                run,
-                content.text,
-                typeof content.mimeType === "string"
-                  ? content.mimeType
-                  : headerValue(response.headers, "content-type"),
-                site,
-              ),
-            },
-          }
-        : {}),
-    };
-  }
-  return next;
+  return {
+    ...entry,
+    ...(entry.headers !== undefined
+      ? { headers: protectHeaders(run, entry.headers, site) }
+      : {}),
+    ...(entry.responseHeaders !== undefined
+      ? { responseHeaders: protectHeaders(run, entry.responseHeaders, site) }
+      : {}),
+  };
 };
 
 export const protectHar = (run: BrowserSecretMaskRun, har: unknown): unknown => {
   if (!isPlainRecord(har) || !isPlainRecord(har.log)) return run.deep(har);
   const entries = Array.isArray(har.log.entries) ? har.log.entries : [];
-  const structured = {
+  const hide = (message: unknown, site: string | undefined) =>
+    isPlainRecord(message)
+      ? {
+          ...message,
+          headers: protectHeaders(run, message.headers, site),
+          cookies: hideCookies(run, message.cookies, site),
+        }
+      : message;
+  return run.deep({
     ...har,
     log: {
       ...har.log,
-      entries: entries.map((entry) => protectHarEntry(run, entry)),
+      entries: entries.map((entry: unknown) => {
+        if (!isPlainRecord(entry)) return entry;
+        const url = isPlainRecord(entry.request) ? entry.request.url : undefined;
+        const site = siteOfUrl(url) ?? run.site;
+        return {
+          ...entry,
+          request: hide(entry.request, site),
+          response: hide(entry.response, site),
+        };
+      }),
     },
-  };
-  return run.deep(structured);
+  });
 };
 
-const protectCookieList = (run: BrowserSecretMaskRun, cookies: unknown) =>
-  Array.isArray(cookies)
-    ? cookies.map((cookie) => {
-        if (
-          !isPlainRecord(cookie) ||
-          typeof cookie.name !== "string" ||
-          typeof cookie.value !== "string" ||
-          !cookieValueIsSecret(
-            cookie.name,
-            cookie.value,
-            cookie.httpOnly === true ? true : undefined,
-          )
-        ) {
-          return cookie;
-        }
-        const site =
-          typeof cookie.domain === "string"
-            ? (siteOfHost(cookie.domain) ?? run.site)
-            : run.site;
-        return { ...cookie, value: run.secret(cookie.value, site) };
-      })
-    : cookies;
-
-const PAGE_DATA_ACTIONS = new Set([
-  "evaluate",
-  "evaluate_detached",
-  "waitforfunction",
+const TYPING_ACTIONS = new Set([
+  "fill", "type", "inserttext", "setvalue", "keyboard",
 ]);
+
+export const withoutTypedText = (
+  action: string,
+  record: Record<string, unknown>,
+): Record<string, unknown> => {
+  if (!TYPING_ACTIONS.has(action)) return record;
+  const { value: _value, text: _text, typed: _typed, ...rest } = record;
+  return rest;
+};
 
 export const protectActionData = (
   run: BrowserSecretMaskRun,
@@ -1098,10 +467,12 @@ export const protectActionData = (
   params: Record<string, unknown> | undefined,
   data: unknown,
 ): unknown => {
-  if (!isPlainRecord(data)) {
-    return PAGE_DATA_ACTIONS.has(action) ? protectJson(run, data, run.site) : data;
-  }
+  if (!isPlainRecord(data)) return data;
   switch (action) {
+    case "inputvalue": {
+      const { sensitive, ...rest } = data;
+      return sensitive !== false && rest.value ? { ...rest, value: "<hidden>" } : rest;
+    }
     case "requests":
       return Array.isArray(data.requests)
         ? {
@@ -1129,77 +500,14 @@ export const protectActionData = (
           }
         : data;
     case "cookies_get":
-      return { ...data, cookies: protectCookieList(run, data.cookies) };
+      return { ...data, cookies: hideCookies(run, data.cookies, run.site) };
     case "har_stop":
       return data.log !== undefined
         ? { ...data, log: (protectHar(run, { log: data.log }) as { log: unknown }).log }
         : data;
     default:
-      if (PAGE_DATA_ACTIONS.has(action) && "result" in data) {
-        return { ...data, result: protectJson(run, data.result, run.site) };
-      }
-      return PAGE_DATA_ACTIONS.has(action) ? protectJson(run, data, run.site) : data;
+      return withoutTypedText(action, data);
   }
-};
-
-export const FIELD_EXPOSING_ACTIONS = new Set([
-  "evaluate",
-  "waitforfunction",
-  "inputvalue",
-  "getattribute",
-  "innerhtml",
-  "content",
-]);
-
-export const PAGE_SECRET_FIELDS_SCRIPT = `(() => {
-  const fields = [];
-  const push = (kind, name, value) => {
-    if (typeof value === "string" && value && fields.length < 200) fields.push([kind, name || "", value]);
-  };
-  const visit = (root, depth) => {
-    if (!root || depth > 4) return;
-    for (const el of root.querySelectorAll("input")) {
-      const type = (el.getAttribute("type") || "").toLowerCase();
-      const autocomplete = (el.getAttribute("autocomplete") || "").toLowerCase();
-      if (type === "password" || /(?:^|\\s)(?:current-password|new-password|one-time-code)(?:\\s|$)/.test(autocomplete)) {
-        push("password", el.name || el.id, el.value);
-      } else if (type === "hidden") {
-        push("hidden", el.name || el.id, el.value);
-      }
-    }
-    for (const el of root.querySelectorAll("meta[name]")) push("meta", el.getAttribute("name"), el.getAttribute("content"));
-    for (const frame of root.querySelectorAll("iframe,frame")) {
-      try { visit(frame.contentDocument, depth + 1); } catch {}
-    }
-    const all = root.querySelectorAll("*");
-    if (all.length <= 20000) for (const el of all) if (el.shadowRoot) visit(el.shadowRoot, depth + 1);
-  };
-  visit(document, 0);
-  return { href: location.href, fields };
-})()`;
-
-export const rememberPageSecretFields = (
-  vault: BrowserSecretVault,
-  report: unknown,
-): string | undefined => {
-  if (!isPlainRecord(report)) return undefined;
-  const site = siteOfUrl(report.href);
-  const fields = Array.isArray(report.fields) ? report.fields : [];
-  for (const field of fields) {
-    if (!Array.isArray(field)) continue;
-    const [kind, name, value] = field as unknown[];
-    if (typeof value !== "string" || !value) continue;
-    if (kind === "password") {
-      vault.remember(value, site, false);
-    } else if (
-      typeof name === "string" &&
-      value.length >= 8 &&
-      isSecretName(name)
-    ) {
-      vault.remember(value, site, true);
-    }
-  }
-  return site;
 };
 
 export const rememberFilledSecret = (
@@ -1207,29 +515,6 @@ export const rememberFilledSecret = (
   value: string,
 ): void => {
   if (value) vault.remember(value, undefined, false);
-};
-
-const SETTLE_STATES = new Set(["settled", "timeout", "navigating"]);
-
-export const mayCarryPageValues = (data: unknown): boolean => {
-  const result = isPlainRecord(data) && "result" in data ? data.result : data;
-  if (
-    isPlainRecord(result) &&
-    SETTLE_STATES.has(result.state as string) &&
-    Object.keys(result).every((key) => key === "state" || key === "ms")
-  ) {
-    return false;
-  }
-  return hasMaskableText(result);
-};
-
-const hasMaskableText = (value: unknown, depth = 0): boolean => {
-  if (typeof value === "string") return value.length >= PASSWORD_GENERIC_MIN_LENGTH;
-  if (depth > MAX_JSON_DEPTH || value === null || typeof value !== "object") {
-    return false;
-  }
-  if (Array.isArray(value)) return value.some((item) => hasMaskableText(item, depth + 1));
-  return Object.values(value).some((item) => hasMaskableText(item, depth + 1));
 };
 
 export class BrowserSecretPlaceholderError extends Error {
@@ -1309,7 +594,7 @@ class Substitution {
       }
       if (!entry.replayable) {
         throw new BrowserSecretPlaceholderError(
-          `${placeholder} stands for a password or one-time code, which can't be sent from a placeholder. Fill it with use_secure_value and its handle instead.`,
+          `${placeholder} stands for a value typed with use_secure_value, which can't be sent from a placeholder. Fill it with use_secure_value and its handle instead.`,
           placeholder,
         );
       }

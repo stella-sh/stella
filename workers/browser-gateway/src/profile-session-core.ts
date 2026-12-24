@@ -1129,7 +1129,6 @@ export class BrowserProfileSessionCore {
         state = await this.ensureBrowser(state);
         return this.browser.pageUrl();
       },
-      evaluate: (script) => this.browser.evaluate(script, undefined),
     };
     const { params, inserted } = await secrets.substitute(
       envelope.command.action,

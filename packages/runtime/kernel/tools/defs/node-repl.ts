@@ -6,7 +6,11 @@ import type {
 import { splitViewReviews } from "@stella/contracts/code-nested-tools";
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
 import { workerCodeMode } from "@stella/contracts/worker-code-mode";
-import { TOOL_RESULT_AUTHORIZED_IMAGES, type ToolDefinition } from "../types.js";
+import {
+  TOOL_RESULT_AUTHORIZED_IMAGES,
+  TOOL_RESULT_BROWSER_VALUES,
+  type ToolDefinition,
+} from "../types.js";
 import { CODE_TOOL_NAME } from "../code-tool.js";
 import { browserApiHint } from "../../browser-use/api-hints.js";
 import {
@@ -67,9 +71,15 @@ export const createCodeTool = (options: CodeToolOptions): ToolDefinition => {
   ) => {
     const details = observationDetails(observation);
     const withDetail = Object.keys(details).length > 0 ? { ...result, details } : result;
-    return observation.pictures?.length
-      ? Object.assign(withDetail, { [TOOL_RESULT_AUTHORIZED_IMAGES]: [...observation.pictures] })
-      : withDetail;
+    const values = observation.browserText?.valuesIn(
+      String(result.error ?? result.result ?? ""),
+    );
+    return Object.assign(withDetail, {
+      ...(observation.pictures?.length
+        ? { [TOOL_RESULT_AUTHORIZED_IMAGES]: [...observation.pictures] }
+        : {}),
+      ...(values?.length ? { [TOOL_RESULT_BROWSER_VALUES]: values } : {}),
+    });
   };
   const modelText = (observation: NodeReplCellObservation): string =>
     (observation.content ?? [])

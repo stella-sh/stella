@@ -3824,7 +3824,7 @@ async fn handle_type(cmd: &Value, state: &mut DaemonState) -> Result<Value, Stri
         delay,
     )
     .await?;
-    Ok(json!({ "typed": text }))
+    Ok(json!({ "typed": selector }))
 }
 
 async fn handle_press(cmd: &Value, state: &mut DaemonState) -> Result<Value, String> {
@@ -5458,10 +5458,10 @@ async fn handle_inputvalue(cmd: &Value, state: &mut DaemonState) -> Result<Value
         .and_then(|v| v.as_str())
         .ok_or("Missing 'selector' parameter")?;
 
-    let value =
+    let (value, sensitive) =
         super::element::get_element_input_value(&mgr.client, &session_id, &state.ref_map, selector)
             .await?;
-    Ok(json!({ "value": value }))
+    Ok(json!({ "value": value, "sensitive": sensitive }))
 }
 
 async fn handle_setvalue(cmd: &Value, state: &mut DaemonState) -> Result<Value, String> {
@@ -5478,7 +5478,7 @@ async fn handle_setvalue(cmd: &Value, state: &mut DaemonState) -> Result<Value, 
 
     super::element::set_element_value(&mgr.client, &session_id, &state.ref_map, selector, value)
         .await?;
-    Ok(json!({ "set": selector, "value": value }))
+    Ok(json!({ "set": selector }))
 }
 
 async fn handle_count(cmd: &Value, state: &mut DaemonState) -> Result<Value, String> {
