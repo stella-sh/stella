@@ -1,4 +1,5 @@
 import type {
+  RuntimeAttachmentRef,
   RuntimeChatPayload,
   RuntimePromptMessage,
 } from "@stella/contracts/protocol";
@@ -19,10 +20,31 @@ import {
 } from "./attachments.js";
 import { droppedAttachmentsNotice } from "./dropped-attachments.js";
 import { readViewAction, viewSendSource } from "@stella/contracts/backend/views";
+import { copiesIn, noteAttachedCopies, type AttachedCopy } from "@stella/node-shared/storage/attached-copies.js";
 
 let chatPromptContextModule: Promise<typeof import("../../kernel/chat-prompt-context.js")> | undefined;
 const loadChatPromptContext = () => (chatPromptContextModule ??= import("../../kernel/chat-prompt-context.js"));
 
+/** Which of Stella's copies this message uses, kept beside them: they go with its chat. */
+const noteCopies = async (
+  payload: RuntimeChatPayload,
+  dataDir: string,
+  pictures: ReadonlyArray<{ index: number; file: string | undefined }>,
+  files: readonly RuntimeAttachmentRef[],
+): Promise<void> => {
+  const given = payload.attachments ?? [];
+  const entry = (at: ReadonlyArray<string | undefined>, from: string | undefined): AttachedCopy => ({
+    copies: [...new Set(at.flatMap((place) => copiesIn(place ?? "")))],
+    ...(from ? { from } : {}),
+  });
+  const noted = [
+    // One that couldn't be read has only its first copy.
+    ...given.map(({ url, path, originalPath }, index) =>
+      entry([url?.startsWith("data:") ? undefined : url, path, pictures.find((picture) => picture.index === index)?.file], originalPath)),
+    ...files.map(({ sourcePath, originalPath }) => entry([sourcePath], originalPath)),
+  ];
+  await noteAttachedCopies(dataDir, payload.conversationId, noted.filter(({ copies }, at) => !noted.slice(0, at).some((before) => copies.every((copy) => before.copies.includes(copy)))));
+};
 export const prepareChatInput = async (
   payload: RuntimeChatPayload,
   options: {
@@ -65,6 +87,18 @@ export const prepareChatInput = async (
       modelImageAttachments,
       persistedImageAttachments,
     );
+  }
+  if (hasAttachments) {
+    await noteCopies(
+      payload,
+      options.stellaDataDirPath,
+      persistedImageAttachments.map(({ filePath, attachmentIndex }, at) => ({
+        index: materializedImageAttachments[attachmentIndex ?? at]!.index,
+        file: filePath,
+      })),
+      modelFileAttachments,
+      // Without the note a picture's copy stays when its chat goes. That is no reason not to send.
+    ).catch((error: unknown) => console.warn("[pi-chat] couldn't note a message's copies of attachments", error));
   }
   const totalInlineImageBytes = modelImageAttachments.reduce(
     (total, attachment) => total + approximateDataUrlBytes(attachment.url),

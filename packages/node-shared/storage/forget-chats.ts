@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isSpentOneShot, type LocalCronJobRecord } from "@stella/contracts/scheduling";
+import type { AttachedCopy } from "./attached-copies.ts";
 
 /**
  * "Also remove your chat from this computer": which chats still have to go. Written before the first file goes and read
@@ -13,6 +14,9 @@ const forgetCopiesFile = (dataDir: string) => path.join(dataDir, "agent", "forge
 
 /** Chats that went, whose reminders already shown are still in local-scheduler.json: the scheduler takes those out. */
 const forgetRemindersFile = (dataDir: string) => path.join(dataDir, "agent", "forget-reminders.json");
+
+/** Which of Stella's copies of attachments those chats had, by chat, read from a chat before its file goes. */
+export const forgetAttachedFile = (dataDir: string) => path.join(dataDir, "agent", "forget-attached.json");
 
 const isLocal = (conversationId: string) => conversationId.startsWith("local_");
 
@@ -53,13 +57,25 @@ export const hasSchedule = async (dataDir: string, conversationId: string): Prom
   }
 };
 
-const writeIds = async (file: string, ids: readonly string[]): Promise<void> => {
-  if (ids.length === 0) return await rm(file, { force: true });
+const writeJson = async (file: string, value: unknown): Promise<void> => {
   await mkdir(path.dirname(file), { recursive: true });
   const staging = `${file}.${process.pid}.tmp`;
-  await writeFile(staging, JSON.stringify(ids));
+  await writeFile(staging, JSON.stringify(value));
   await rename(staging, file);
 };
+
+const writeIds = async (file: string, ids: readonly string[]): Promise<void> =>
+  ids.length === 0 ? await rm(file, { force: true }) : await writeJson(file, ids);
+
+/** `has`: the account has this picture, no smaller than any of its copies. */
+export type LeavingCopy = AttachedCopy & { has?: true };
+
+export const readForgottenAttached = async (dataDir: string): Promise<Record<string, LeavingCopy[]>> => {
+  const noted = await readJson(forgetAttachedFile(dataDir));
+  return noted && typeof noted === "object" && !Array.isArray(noted) ? (noted as Record<string, LeavingCopy[]>) : {};
+};
+export const writeForgottenAttached = async (dataDir: string, chats: Readonly<Record<string, readonly LeavingCopy[]>>): Promise<void> =>
+  Object.keys(chats).length === 0 ? await rm(forgetAttachedFile(dataDir), { force: true }) : await writeJson(forgetAttachedFile(dataDir), chats);
 
 type ChatOwners = Record<string, { owner?: unknown; not?: Record<string, unknown> } | null | undefined>;
 const readOwners = async (dataDir: string) =>

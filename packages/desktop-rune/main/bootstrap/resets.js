@@ -38,7 +38,7 @@ export const createBootstrapResetFlows = (context, options) => ({
     /**
      * "Also remove your chat from this computer". The runtime takes the chats away as it starts, before it opens any.
      * `stayed` counts the chats still here by reason: "waiting" (a message only the window has), "unsure" (may be
-     * another account's), "left" (couldn't be removed) or an UnsentReason (agent/src/storage/forget-chats.ts).
+     * another account's), "left" (couldn't be removed), "attached" (only a copy of an attachment is) or an UnsentReason (agent/src/storage/forget-chats.ts).
      * @param {string | null} account @returns {Promise<{ removed: boolean; stayed: Record<string, number> }>}
      */
     removeAccountChats: async (account) => {
@@ -52,7 +52,7 @@ export const createBootstrapResetFlows = (context, options) => ({
         services.connectorCredentialService.cancelAll();
         await shutdownBootstrapRuntime(context, { stopRuntime: true });
         await options.initializeStellaHostRunner();
-        const { left, unsent } = await lifecycle.getRunner().forgottenChats();
+        const { left, unsent, attached } = await lifecycle.getRunner().forgottenChats();
         for (const id of noted) {
             const reason = left.includes(id) ? "left" : unsent[id];
             if (reason) stayed[reason] = (stayed[reason] ?? 0) + 1;
@@ -60,6 +60,9 @@ export const createBootstrapResetFlows = (context, options) => ({
         // Written here before the sign-in and copied to one of those chats, but not all of it.
         const copies = Object.values(unsent).filter((reason) => reason === "copy").length;
         if (copies > 0) stayed.copy = copies;
+        // The chat went, but this computer may have the only full copy of something attached in it.
+        const withAttached = Object.keys(attached).length;
+        if (withAttached > 0) stayed.attached = withAttached;
         return { removed: Object.keys(stayed).length === 0, stayed };
     },
     hardResetLocalState: async () => {
