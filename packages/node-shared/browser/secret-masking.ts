@@ -229,9 +229,14 @@ export class BrowserSecretVault {
 const base64Of = (bytes: Uint8Array): string =>
   btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
 
+/** A value with accented letters as the single bytes that `btoa` and older pages use for it. */
+const latin1BytesOf = (value: string): Uint8Array | undefined =>
+  /^[\u0000-\u00ff]*[\u0080-\u00ff][\u0000-\u00ff]*$/.test(value)
+    ? Uint8Array.from(value, (char) => char.charCodeAt(0))
+    : undefined;
+
 /** The value as base64, alone or inside something longer such as `user:password`. */
-const base64Variants = (value: string): string[] => {
-  const bytes = new TextEncoder().encode(value);
+const base64Variants = (bytes: Uint8Array): string[] => {
   const whole = base64Of(bytes);
   const found = [whole, whole.replace(/=+$/, "")];
   for (const offset of [0, 1, 2]) {
@@ -248,8 +253,16 @@ const base64Variants = (value: string): string[] => {
 };
 
 const encodedVariants = (value: string): string[] => {
-  const variants = new Set([value, ...base64Variants(value)]);
-  variants.add(new URLSearchParams([["", value]]).toString().slice(1));
+  const variants = new Set([value, ...base64Variants(new TextEncoder().encode(value))]);
+  const form = (text: string) => new URLSearchParams([["", text]]).toString().slice(1);
+  variants.add(form(value));
+  const latin1 = latin1BytesOf(value);
+  if (latin1) {
+    for (const text of base64Variants(latin1)) variants.add(text);
+    for (const encode of [form, encodeURIComponent]) {
+      variants.add(value.replace(/[^]/g, (char) => (char > "\u007f" ? escape(char) : encode(char))));
+    }
+  }
   const html = value.replace(/&/g, "&amp;");
   const text = html.replace(/</g, "&lt;").replace(/>/g, "&gt;");
   for (const escaped of [html, text]) {
@@ -262,7 +275,15 @@ const encodedVariants = (value: string): string[] => {
     // Lone surrogates cannot be URL-encoded; the raw form is still matched.
   }
   const json = JSON.stringify(value).slice(1, -1);
-  variants.add(json);
+  const ascii = (upper: boolean) =>
+    json.replace(/[\u0080-\uffff]/g, (char) => {
+      const hex = char.charCodeAt(0).toString(16).padStart(4, "0");
+      return `\\u${upper ? hex.toUpperCase() : hex}`;
+    });
+  for (const text of [json, ascii(false), ascii(true)]) {
+    variants.add(text);
+    variants.add(text.replace(/\//g, "\\/"));
+  }
   return [...variants];
 };
 
