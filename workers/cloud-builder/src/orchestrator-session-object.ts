@@ -732,6 +732,10 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
     await this.hub.onError(ws, error);
   }
 
+  async chatOwner(): Promise<{ ownerId: string; deleted: boolean }> {
+    return { ownerId: this.journal.ownerId(), deleted: this.purged() };
+  }
+
   async queryHistory(ownerId: string, request: unknown): Promise<unknown> {
     if (this.purged() || !ownerId || this.journal.ownerId() !== ownerId) {
       throw new Error("history is unavailable in this session.");

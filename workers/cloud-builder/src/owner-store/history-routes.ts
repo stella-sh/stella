@@ -6,6 +6,7 @@ import { claudeHydratedPrefix } from "@stella/contracts/cloud-native-state";
 import { releasingStub } from "../rpc-release.js";
 import { sha256Hex } from "../hash.js";
 import { accountResettingError, readOwnerState } from "./domains/account.js";
+import { assertOwnChat, hasChatEntry } from "./chat-owner.js";
 import { assertHistoryWrite } from "./history-owner.js";
 import { AGENT_LOG_SEGMENT_DELETE_JOB, agentLogsPrefix, setAgentLogHolder, stopLegacyLogArchive } from "./domains/agent-logs.js";
 import { ownerPrefix, sessionErased, sessionIds } from "./domains/claude-sessions.js";
@@ -59,6 +60,9 @@ const dispatch = async (ctx: OwnerContext, name: string, args: unknown, local: (
   if (write) {
     const handoff = db.memory?.get(handoffKey(threadId)) as Promise<void> | undefined;
     if (handoff) await Promise.race([handoff, scheduler.wait(100)]);
+    if (name === "agentLogs.append" && typeof conversationId === "string" && !hasChatEntry(db, conversationId)) {
+      await assertOwnChat(ctx, conversationId);
+    }
     if (!readOwnerState(db).writable) throw accountResettingError();
     if (typeof conversationId === "string") {
       const device = (args as { deviceId?: unknown }).deviceId;

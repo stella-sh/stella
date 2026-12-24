@@ -108,6 +108,10 @@ export class OrchestratorSession extends DurableObject<Env> {
     return await (await this.loadImplementation()).controlPiHarnessAgent(input);
   }
 
+  async chatOwner(): Promise<{ ownerId: string; deleted: boolean }> {
+    return await (await this.loadImplementation()).chatOwner();
+  }
+
   async queryHistory(ownerId: string, request: unknown): Promise<unknown> {
     return await (await this.loadImplementation()).queryHistory(ownerId, request);
   }

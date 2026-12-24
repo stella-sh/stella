@@ -2,6 +2,7 @@ import type { ActivitySnapshot, TaskStep, TaskTrace } from "@stella/contracts/ba
 import { applyTrace, applySteps, createActivityDomain, getLiveTraceMap, readActivity as readStoredActivity, readLiveTraceEntry } from "@stella/owner-store/domains/activity";
 import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
 import { markDirtyTable, registerIncrementalView, withWriteScope, type FlushDelta } from "../store.js";
+import { assertOwnChat, hasChatEntry } from "../chat-owner.js";
 import { RpcError } from "../errors.js";
 
 const refusePrivate = (conversationId: string | null | undefined): void => {
@@ -41,6 +42,14 @@ const scopedWrite = <A, R>(table: "activity_steps" | "activity_trace", write: (c
     });
   };
 
+// A cloud task's own writes come with its chat's owner already settled; an app's come with whoever is signed in there.
+const ownChatWrite = <A extends { conversationId: string }, R>(write: (ctx: OwnerContext, args: A) => R) =>
+  async (ctx: OwnerContext, args: A) => {
+    refusePrivate(args.conversationId);
+    if (!hasChatEntry(ctx.db, args.conversationId)) await assertOwnChat(ctx, args.conversationId);
+    return await write(ctx, args);
+  };
+
 const ACTIVITY_PRIVATE_TRACE_PURGE_MIGRATION = {
   id: "activity.6-private-trace-purge",
   statements: ["DELETE FROM activity_trace WHERE substr(conversation_id, 1, 6) = 'local_'"],
@@ -53,11 +62,11 @@ export const activityDomain = {
     ...baseActivityDomain.calls,
     "activity.steps": {
       ...baseActivityDomain.calls["activity.steps"],
-      handler: scopedWrite("activity_steps", baseActivityDomain.calls["activity.steps"].handler as typeof applySteps),
+      handler: ownChatWrite(scopedWrite("activity_steps", baseActivityDomain.calls["activity.steps"].handler as typeof applySteps)),
     },
     "activity.trace": {
       ...baseActivityDomain.calls["activity.trace"],
-      handler: scopedWrite("activity_trace", baseActivityDomain.calls["activity.trace"].handler as typeof applyTrace),
+      handler: ownChatWrite(scopedWrite("activity_trace", baseActivityDomain.calls["activity.trace"].handler as typeof applyTrace)),
     },
   },
   internal: {
