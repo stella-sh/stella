@@ -204,6 +204,8 @@ export type RuntimeConfigureParams = {
   hasConnectedAccount?: boolean;
   cloudSyncEnabled?: boolean;
   localLlmCredentialsUpdatedAt?: number | null;
+  /** When the person last signed out or switched accounts: values entered before it are forgotten. */
+  enteredValuesForgottenAt?: number;
 };
 
 export type HostLlmCredentialsRequest =
