@@ -65,6 +65,7 @@ export const sendLift = {
     fields.set(field, rect);
     activeField ??= field;
   },
+  field: () => activeField,
   /** The field the person is typing in, when one window holds more than one composer. */
   noteActive(field: string) {
     activeField = field;

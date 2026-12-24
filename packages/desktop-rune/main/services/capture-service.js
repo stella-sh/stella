@@ -9,6 +9,8 @@ const CAPTURE_OVERLAY_HIDE_DELAY_MS = 80;
 export class CaptureService {
     options;
     pendingChatContext = null;
+    /** @type {Promise<void> | null} */
+    restoring = null;
     chatContextVersion = 0;
     lastBroadcastChatContextVersion = -1;
     pendingRegionCaptureResolve = null;
@@ -25,6 +27,11 @@ export class CaptureService {
             regionScreenshots: [],
         };
     }
+    /** What is attached, once what was kept has been read. */
+    async settledChatContext() {
+        await this.restoring?.catch(() => undefined);
+        return this.pendingChatContext;
+    }
     getChatContextSnapshot() {
         return this.pendingChatContext;
     }
@@ -33,7 +40,11 @@ export class CaptureService {
         this.chatContextVersion += 1;
         this.options.attachments?.keep(next);
     }
-    async restoreAttachments() {
+    restoreAttachments() {
+        this.restoring = this.readKeptAttachments();
+        return this.restoring;
+    }
+    async readKeptAttachments() {
         const kept = await this.options.attachments?.read();
         if (!kept || this.pendingChatContext) return;
         this.setPendingChatContext({ ...this.emptyContext(), ...kept });

@@ -12,9 +12,10 @@ import {
 export function WaitingMessages({ conversationId }: { conversationId: string | null }) {
   const s = useLocalMode();
   const t = useT();
-  const { accountScope, isCloudConversationReady } = useCloudConversationSession();
+  const { accountScope, isCloudConversationReady, sessionGate } = useCloudConversationSession();
   const all = useWaitingMessages(accountScope);
-  const waiting = useMemo(() => all.filter((message) => waitsFor(message, conversationId)), [all, conversationId]);
+  // What was sent at the start shows before its chat is open, or while another one is.
+  const waiting = useMemo(() => all.filter((message) => message.atStart || waitsFor(message, conversationId)), [all, conversationId]);
   if (!waiting.length) return null;
   return (
     <col {...s.waitingMessages}>
@@ -25,7 +26,7 @@ export function WaitingMessages({ conversationId }: { conversationId: string | n
       ))}
       <row {...s.waitingMessagesNote}>
         <text {...s.waitingMessagesNoteText}>
-          {isCloudConversationReady
+          {isCloudConversationReady || sessionGate.authBootstrapReady
             ? t("global.sessionPaused.sending")
             : t("global.sessionPaused.waiting")}
         </text>

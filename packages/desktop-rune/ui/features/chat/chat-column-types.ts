@@ -77,6 +77,7 @@ export type ChatColumnComposer = {
   focusRequestId?: number;
   requestFocus?: () => void;
   onSend: () => void;
+  onEarlySend?: (text: string, sent: boolean, now?: string) => void;
   onSendVoice?: (spoken: SpokenEstimate) => VoiceSendTarget | null;
   onStop: () => void;
 };

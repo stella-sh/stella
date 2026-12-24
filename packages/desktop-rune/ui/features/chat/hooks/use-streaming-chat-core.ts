@@ -7,6 +7,7 @@ import { sentPlaces } from "@/features/chat/lib/sent-places";
 import { getPlatform } from "@/platform/desktop/platform";
 import { useChatStore } from "@/context/chat-store-context";
 import { getOrCreateDeviceId } from "@/platform/desktop/device-id";
+import { holdSentDraft } from "@/platform/view-state/write-sent";
 import type { SendMessageArgs } from "../streaming/chat-types";
 import type { EventRecord } from "@/features/chat/lib/event-transforms";
 import type { MessageRecord } from "@stella/contracts/local-chat";
@@ -277,11 +278,12 @@ export function useStreamingChatCore({
       );
       setOptimisticEvents((current) => [...current, optimisticEvent]);
       setPendingUserMessageId(optimisticUserMessageId);
-      options.onClear({ id: optimisticUserMessageId, text: optimisticText });
-      options.onOptimisticStart?.();
 
       let needsEngine = false;
+      const releaseDraft = holdSentDraft(resolvedConversationId, optimisticUserMessageId);
       try {
+        options.onClear({ id: optimisticUserMessageId, text: optimisticText });
+        options.onOptimisticStart?.();
         const deviceId = await getOrCreateDeviceId();
         const accepted = await startStream({
           userPrompt: cleanedText,
@@ -340,6 +342,7 @@ export function useStreamingChatCore({
         );
         return false;
       } finally {
+        releaseDraft();
         if (pendingSendRef.current === sendAttempt) {
           pendingSendRef.current = null;
           setIsSending(false);

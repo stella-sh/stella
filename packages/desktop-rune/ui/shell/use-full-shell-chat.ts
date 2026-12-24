@@ -37,8 +37,12 @@ import { useAgentInputRouting } from "./use-agent-input-routing";
 import { useStellaSendMessageBridge } from "./use-stella-send-message-bridge";
 import { useChatStore } from "@/context/chat-store-context";
 import type { SendMessageArgs } from "@/features/chat/streaming/chat-types";
+import { lastShownChat, typedNow, readActiveCloudConversationIdCache } from "@/features/cloud/cloud-conversation-cache";
+import { pendingPrompts } from "@/features/cloud/conversation-outbox";
 import {
   addWaitingMessage,
+  keepForComposer,
+  releaseWaitingMessages,
   MAX_WAITING_TEXT,
   waitsFor,
   isAccountScope,
@@ -169,7 +173,7 @@ export function useFullShellChat({
   const tPlural = useTPlural();
   const {
     accountScope,
-    sessionGate: { sessionIsLoading },
+    sessionGate: { sessionIsLoading, authBootstrapReady },
   } = useCloudConversationSession();
   const { store: composerMessageStore, setMessage } =
     useComposerMessageStore();
@@ -186,6 +190,17 @@ export function useFullShellChat({
   const activeConversationIdRef = useRef(activeConversationId);
   activeConversationIdRef.current = activeConversationId;
   const previousComposerConversationIdRef = useRef<string | null>(null);
+  // The account and chat in the launch's last frame, where someone may have typed before this interface showed.
+  const [lastFrame] = useState(() => {
+    const shown = lastShownChat();
+    return { ...shown, draft: (shown.conversationId && composerTabMemory.get(shown.conversationId)?.message) || "" };
+  });
+  /** Text from that frame that went into the composer, until it is known whose words it may hold. */
+  const [handedOver, setHandedOver] = useState("");
+  /** Text of Enters in that frame that can't wait in the list, on its way back into the composer. */
+  const earlyBackRef = useRef<string[]>([]);
+  /** The saved draft that text typed into that frame took the place of in the composer, until it is put back. */
+  const replacedDraftRef = useRef("");
   const pendingAutoSendRef = useRef<{ text: string; whileBusy: boolean } | null>(null);
   const scopeSettledRef = useRef(false);
   const signedInFromSignedOutRef = useRef<string | null>(null);
@@ -569,7 +584,7 @@ export function useFullShellChat({
         showToast({ title: t("global.sessionPaused.signInToSend"), variant: "default" });
         return false;
       }
-      const queued = activeConversationId !== null && addWaitingMessage(accountScope, activeConversationId, args.text);
+      const queued = activeConversationId !== null && addWaitingMessage(accountScope, activeConversationId, args.text) !== null;
       if (queued) args.onClear();
       return queued;
     },
@@ -681,9 +696,99 @@ export function useFullShellChat({
     if (staged && !composerMessageStore.getSnapshot().trim()) setMessage(staged.text);
   }, [composerMessageStore, sessionIsLoading, setMessage, signedOutWebsite]);
   const waitingMessages = useWaitingMessages(accountScope);
+  /** Text that comes back into the composer, above what is in it: put in by the field itself, so nothing typed meanwhile is lost. */
+  const putAbove = useCallback(
+    async (text: string, insteadOf = "", changed?: (all: string) => void) => {
+      const join = () => {
+        const current = composerMessageStore.getSnapshot();
+        const found = current.includes(insteadOf);
+        if (!found) changed?.(current);
+        if (found) setMessage(joinDrafts(text, current.replace(insteadOf, () => "")));
+        else if (changed) setMessage("");
+      };
+      const field = sendLift.field();
+      const { input } = stella.engine;
+      const now = field ? await input.get(field).catch(() => null) : null;
+      if (!field || !now) return join();
+      if (changed && !now.value.includes(insteadOf)) {
+        changed(now.value);
+        insteadOf = now.value;
+      }
+      const from = now.value.indexOf(insteadOf);
+      if (from < 0) return;
+      const put = text && now.value.slice(from + insteadOf.length).trim() ? `${text}\n\n` : text;
+      // The caret stays where the person types: behind the last letter, also one typed until this gets there.
+      const caret = (at: number) => (at === now.value.length ? Number.MAX_SAFE_INTEGER : at < from ? at : Math.max(from, at - insteadOf.length) + put.length);
+      void input.select(field, from, from + insteadOf.length).catch(() => {});
+      const done = input.paste(field, put).catch(() => null);
+      void input.select(field, caret(now.start), caret(now.end)).catch(() => {});
+      if (!(await done)) join();
+    },
+    [composerMessageStore, setMessage],
+  );
+  /** Runs `then` once everything the engine handed over from the launch's last frame has arrived: it answers in order. */
+  const afterHandover = useCallback((then: () => void) => {
+    const field = sendLift.field();
+    void (field ? stella.engine.input.get(field) : Promise.resolve()).then(then, then);
+  }, []);
+  /** Keeps `text`, and with `allFromStart` what was sent at this start, for the composer of the account in the launch's last
+   *  frame, which isn't the one here now. */
+  const keepForItsAccount = useCallback(
+    (text: string, allFromStart = false) => {
+      const keep = (again: boolean) => {
+        if ((!text.trim() && !allFromStart) || !lastFrame.accountScope || keepForComposer(lastFrame.accountScope, text, allFromStart)) return;
+        if (!again) console.warn("[composer] another account's text could not be saved yet; trying again");
+        setTimeout(() => keep(true), 5_000);
+      };
+      keep(false);
+    },
+    [lastFrame],
+  );
+  useEffect(() => {
+    if (sessionIsLoading || !isAccountScope(accountScope) || !lastFrame.accountScope || lastFrame.accountScope === accountScope) return;
+    // They may have written what was sent at the start: that goes into the other account's composer, not out.
+    keepForItsAccount("", true);
+  }, [accountScope, keepForItsAccount, lastFrame, sessionIsLoading]);
+  useEffect(() => {
+    if (!handedOver || sessionIsLoading) return;
+    setHandedOver("");
+    if (!lastFrame.accountScope || lastFrame.accountScope === accountScope) return;
+    pendingAutoSendRef.current = null;
+    const typed = typedNow(lastFrame.draft, handedOver);
+    if (typed === null) keepForItsAccount(handedOver);
+    // Changed since: all of it stays with that account.
+    void putAbove("", typed === null ? handedOver : lastFrame.draft, keepForItsAccount);
+  }, [accountScope, handedOver, keepForItsAccount, lastFrame, putAbove, sessionIsLoading]);
+  /** Whether the composer had attachments saved from before this start; null until that is read. */
+  const [savedAttachments, setSavedAttachments] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (sessionIsLoading) return undefined;
+    const settle = (attached: boolean) => setSavedAttachments((known) => known ?? attached);
+    // Attachments that can't be read must not hold a message for good.
+    const timer = setTimeout(() => settle(false), 5_000);
+    void Promise.resolve(window.desktop?.capture.getContext()).then(
+      (context) => settle(hasAttachedComposerChips(context ?? null, null)),
+      () => settle(false),
+    );
+    return () => clearTimeout(timer);
+  }, [sessionIsLoading]);
+  useEffect(() => {
+    if (cloudSelectionUnconfirmed || !activeConversationId || savedAttachments === null) return;
+    // Only what was sent before this waits for them: from here on, the composer shows what is attached.
+    setSavedAttachments(false);
+    const early = waitingMessages.filter((message) => message.atStart);
+    if (!early.length) return;
+    // Another chat opened than the one they were written in, or a saved attachment belongs with them: they go back to
+    // the composer instead of out.
+    const back = early.filter((message) => savedAttachments || !waitsFor(message, activeConversationId));
+    releaseWaitingMessages(accountScope, back);
+    if (back.length) void putAbove(back.map((message) => message.text).join("\n\n"));
+  }, [accountScope, activeConversationId, cloudSelectionUnconfirmed, putAbove, savedAttachments, waitingMessages]);
   const flushingWaitingRef = useRef<string | null>(null);
   const flushedWaitingCountRef = useRef(0);
+  const waitedForSignInRef = useRef(false);
   useEffect(() => {
+    if (!authBootstrapReady && !sessionIsLoading) waitedForSignInRef.current = true;
     if (!cloudFeaturesEnabled || cloudChatPaused || cloudSelectionUnconfirmed || !activeConversationId) return;
     const next = waitingMessages.find((message) => waitsFor(message, activeConversationId));
     if (!next) {
@@ -697,20 +802,29 @@ export function useFullShellChat({
         });
         flushedWaitingCountRef.current = 0;
       }
+      waitedForSignInRef.current = false;
       return;
     }
-    if (isStreaming || flushingWaitingRef.current) return;
+    /** In the chat or on its way there, where it shows: also one the server got just before a crash. */
+    const handedIn = (id: string) =>
+      pendingPrompts.getSnapshot().some((entry) => entry.clientMsgId === id) ||
+      cloudChat.records.some((record) => record.kind === "message" && record.clientMsgId === id);
+    if (cloudChat.sendsThroughJournal && handedIn(next.id)) return removeWaitingMessage(accountScope, next.id);
+    if (next.atStart || isStreaming || flushingWaitingRef.current) return;
     flushingWaitingRef.current = next.id;
     void sendWhenSignedIn({
       text: next.text,
       selectedText: null,
       chatContext: null,
+      // Its own id: sent again after a crash, the server knows it as the same message.
+      clientMessageId: next.id,
       onClear: () => {},
     })
       .then((accepted) => {
         if (!accepted) return;
+        if (cloudChat.sendsThroughJournal && !remoteChat && !handedIn(next.id)) return;
         removeWaitingMessage(accountScope, next.id);
-        flushedWaitingCountRef.current += 1;
+        if (waitedForSignInRef.current) flushedWaitingCountRef.current += 1;
       })
       .finally(() => {
         flushingWaitingRef.current = null;
@@ -718,11 +832,17 @@ export function useFullShellChat({
   }, [
     accountScope,
     activeConversationId,
+    authBootstrapReady,
+    cloudChat.records,
+    cloudChat.sendsThroughJournal,
     cloudChatPaused,
     cloudFeaturesEnabled,
     cloudSelectionUnconfirmed,
     isStreaming,
+    remoteChat,
+    savedAttachments,
     sendWhenSignedIn,
+    sessionIsLoading,
     tPlural,
     waitingMessages,
   ]);
@@ -894,11 +1014,80 @@ export function useFullShellChat({
   }, [activeConversationId, isPlacingInitialScroll, list.ref, releaseFollow, welcomeOnly]);
   const awaitingConversation = !signedOutWebsite && (activeConversationId === null || cloudSelectionUnconfirmed);
   const filesOver = tooManyFiles(useDraftFiles(chatContext));
+  /** Puts `text` in the list that waits in chat `to`, and what the composer still holds (`rest`) in the saved draft instead
+   *  of it; false if it can't wait there. */
+  const letWait = useCallback(
+    (text: string, to: string | null, rest = "", scope = accountScope) => {
+      const attached = hasAttachedComposerChips(chatContext, selectedText) || hasUnsentBrowserAttachments();
+      const queued = (storageMode === "cloud" || scope !== accountScope) && !attached && to ? addWaitingMessage(scope, to, text, awaitingConversation || savedAttachments === null) : null;
+      if (!queued) return false;
+      if (previousComposerConversationIdRef.current === to) composerTabMemory.keepText(to!, rest);
+      else if (text.startsWith(composerTabMemory.get(to!)?.message || "\0")) composerTabMemory.keepText(to!, "");
+      composerTabMemory.flush();
+      return true;
+    },
+    [accountScope, awaitingConversation, chatContext, savedAttachments, selectedText, storageMode],
+  );
+  /** Enter in the launch's last frame, over a picture of `lastFrame`'s chat; the composer may hold newer words already.
+   *  With `sent` false, text typed into that frame went into the composer, in place of the saved draft `text` if there is one. */
+  const handleEarlySend = useCallback(
+    (text: string, sent: boolean, now = "") => {
+      if (!sent) {
+        setHandedOver(now);
+        // It goes back above what was typed, unless an Enter from that frame, which comes right after this, sent it too.
+        replacedDraftRef.current = text;
+        if (text) {
+          afterHandover(() => {
+            if (replacedDraftRef.current) void putAbove(replacedDraftRef.current);
+            replacedDraftRef.current = "";
+          });
+        }
+        return;
+      }
+      if (replacedDraftRef.current && text.startsWith(replacedDraftRef.current)) replacedDraftRef.current = "";
+      const picture = lastFrame.conversationId;
+      // Until the sign-in is read, whoever types over that frame's chat is its account.
+      const scope = (sessionIsLoading && lastFrame.accountScope) || accountScope;
+      const own = lastFrame.accountScope === scope && (activeConversationId ?? picture) === picture;
+      const rest = joinDrafts(replacedDraftRef.current, composerMessageStore.getSnapshot());
+      if (!text.trim() || (own && letWait(text, picture, rest, scope))) return;
+      // All of that frame's Enters come together, so their texts go back at once, in the order they were typed.
+      if (earlyBackRef.current.push(text) > 1) return;
+      const others = lastFrame.accountScope !== null && lastFrame.accountScope !== scope;
+      afterHandover(() => {
+        const all = earlyBackRef.current.splice(0).join("\n\n");
+        // Someone else is here now: what that frame's account had written stays with it.
+        if (others) {
+          const typed = typedNow(lastFrame.draft, all);
+          if (typed === null) keepForItsAccount(all);
+          else if (typed.trim()) void putAbove(typed);
+          return;
+        }
+        if (sessionIsLoading) setHandedOver(all);
+        // Another chat opened: its picture's saved draft has moved here with the text.
+        if (!own && picture && all.startsWith(composerTabMemory.get(picture)?.message || "\0")) composerTabMemory.keepText(picture, "");
+        // With nothing typed since, it goes out once the chat is open, as it does without that frame.
+        const attached = hasAttachedComposerChips(composerContextRef.current.chatContext, composerContextRef.current.selectedText);
+        if ((own || storageMode === "local") && !attached) pendingAutoSendRef.current = { text: all, whileBusy: true };
+        void putAbove(all);
+      });
+    },
+    [accountScope, activeConversationId, afterHandover, composerMessageStore, keepForItsAccount, lastFrame, letWait, putAbove, sessionIsLoading, storageMode],
+  );
+  const waitsHere = waitingMessages.some((message) => waitsFor(message, activeConversationId));
   const handleSend = useCallback(async () => {
     // Everything stays in the composer, which says why.
     if (filesOver) return;
+    // The chat isn't open yet, or earlier words still wait in it: these wait there too, and go out in turn.
+    if (awaitingConversation || waitsHere) {
+      const text = composerMessageStore.getSnapshot();
+      if (letWait(text, activeConversationId ?? readActiveCloudConversationIdCache(accountScope))) {
+        setMessage("");
+        return;
+      }
+    }
     if (awaitingConversation) {
-      // Stella is still starting: the words stay in the composer and go out once the chat is open.
+      // What can't wait there stays in the composer and goes out once the chat is open.
       pendingAutoSendRef.current = { text: composerMessageStore.getSnapshot(), whileBusy: true };
       return;
     }
@@ -962,6 +1151,7 @@ export function useFullShellChat({
       },
     });
   }, [
+    accountScope,
     activeConversationId,
     awaitingConversation,
     chatContext,
@@ -973,6 +1163,8 @@ export function useFullShellChat({
     setChatContext,
     setMessage,
     setSelectedText,
+    letWait,
+    waitsHere,
   ]);
   const voiceSendsHere = sendMessage === sendWhenSignedIn && sendMessage !== keepDraft;
   const handleSendVoice = useCallback((spoken: SpokenEstimate): VoiceSendTarget | null => {
@@ -1189,6 +1381,7 @@ export function useFullShellChat({
       focusRequestId: composerFocusRequestId,
       requestFocus: () => setComposerFocusRequestId((id) => id + 1),
       onSend: handleSend,
+      onEarlySend: handleEarlySend,
       onSendVoice: handleSendVoice,
       onStop: cancelCurrentStream,
     }),
@@ -1202,6 +1395,7 @@ export function useFullShellChat({
       submittable,
       composerFocusRequestId,
       handleSend,
+      handleEarlySend,
       handleSendVoice,
       cancelCurrentStream,
     ],

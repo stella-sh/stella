@@ -10,6 +10,7 @@ import { presentAllowanceConnectPlan } from "@/features/chat/connect-plan/connec
 import { notify } from "@/features/notifications/notification-store";
 import { translateNow } from "@/shared/i18n/active-translator";
 import { desktopSendOutbox, runtimeUnavailable, type QueuedSend, type SendHolder } from "./desktop-send-outbox";
+import { writeSent } from "@/platform/view-state/write-sent";
 import {
   dismissUsageLimitCard,
   presentUsageLimitPaused,
@@ -418,6 +419,7 @@ export const submitPiChat = async (
     ...(sentAfterSequence !== undefined ? { sentAfterSequence } : {}),
     createdAtMs: sentAt ?? serverNow(),
   });
+  if (kept) writeSent(conversationId, requestId);
   if (desktopSendOutbox.behind(conversationId, requestId)) {
     void desktopSendOutbox.flush(conversationId);
     if (kept) return undefined;

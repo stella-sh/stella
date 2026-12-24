@@ -332,6 +332,9 @@ export type InputProps = Omit<TextProps, "onKey"> & {
   onInput?: (value: string) => void;
   /** Enter (Shift+Enter types a newline in a multiline field). */
   onSubmit?: (value: string) => void;
+  /** Enter pressed in the launch's last frame, before this field showed; the field itself never held `value`. With
+   *  `sent` false, text typed into that frame just went into this field; `value` is what it held if that is gone now, `now` what it holds. */
+  onEarlySubmit?: (value: string, sent: boolean, now?: string) => void;
   onSelection?: (sel: { start: number; end: number }) => void;
   /** Files or an image pasted, or text past `pasteAsEvent` (shorter text pastes natively). `image` is a PNG path. */
   onPaste?: (p: { files: string[]; image: string | null; text: string }) => void;

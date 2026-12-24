@@ -1,7 +1,8 @@
 import Reconciler from "react-reconciler";
 import { ConcurrentRoot, ContinuousEventPriority, DefaultEventPriority, DiscreteEventPriority } from "react-reconciler/constants";
 import { createContext, type ReactNode } from "react";
-import { blob, command, commitCtx, currentGeneration, ID_BASE, flushFrame, freeBlob, joinTask, ops, opsPending, scheduleDirectCommit, setBatchRunner, setChunkRunner, setElementDispatch, stats, type ElementEvent } from "./kernel/bridge-io";
+import { blob, command, request, commitCtx, currentGeneration, ID_BASE, flushFrame, freeBlob, joinTask, ops, opsPending, scheduleDirectCommit, setBatchRunner, setChunkRunner, setElementDispatch, stats, type ElementEvent } from "./kernel/bridge-io";
+import { app } from "./platform/app";
 import { naturalImageSize } from "./platform/encoded-image-size";
 import { noteUiActivity } from "./dom/idle";
 import { TRACE, instrumentReact, traceCommitted, traceCreated, traceRenders, traceSpan, traceUpdate } from "./services/trace";
@@ -33,8 +34,21 @@ class Instance {
   react: Record<string, any> = {};
   /** Last value reported natively by `stella-engine` for a `Kind::Input` node, so controlled React echoes skip `OP.PROPS`. */
   engineEchoValue?: string;
+  /** What the composer held at an Enter just now. */
+  sent?: string;
+  /** Sent texts on their way out of the composer, which may hold newer words behind them already (`takeSentOut`). */
+  taking?: SentText[];
+  /** Asked to leave the composer before a new `value` replaced everything in it: the report of that is out of date. */
+  stale?: SentText;
+  /** What was typed behind sent texts on their way out. The engine knows it only with those in front, so a late render of it
+   *  would look like a new `value` there and set the composer back. */
+  behind?: Set<unknown>;
+  /** The text the composer reported last, with what is on its way out. */
+  reported?: string;
   /** Set when `samePropsFast` elided sending `value`, so a subsequent programmatic reset to the old `inst.json` value still sends `OP.PROPS`. */
   engineEchoStale?: boolean;
+  /** The composer's text in a last frame: the `value` sent last. What is typed isn't sent back. */
+  framed?: string;
   /** The engine's `rev` for `engineEchoValue`. */
   engineEchoRev?: number;
   /** The last `rev` React's controlled `value` caught up with, sent as `inputSeen` so the engine stops treating older reports as late echoes. */
@@ -580,6 +594,8 @@ function serialize(inst: Instance, reactProps: Record<string, any>): string {
   } else {
     inst.handlers = EMPTY_HANDLERS;
   }
+  if (inst.taking || (inst.behind?.has(out.value) && out.value !== inst.engineEchoValue)) delete out.value;
+  if (inst.handlers.earlySubmit) inst.framed = typeof out.value === "string" ? out.value : "";
   if (UNSEEN_RUN && inst.type === "window") out.clickThrough = true;
   if (inst.type === "text") {
     const t = textOf(props.children);
@@ -615,6 +631,94 @@ function serialize(inst: Instance, reactProps: Record<string, any>): string {
  *  (layout, scroll position, page state) waits for the next default render. */
 const DISCRETE = new Set(["press", "pagePress", "doublePress", "dismiss", "input", "submit", "key", "keyRaw", "paste", "link", "linkContextMenu", "contextMenu", "dropFiles", "dropText", "focus", "focusWithin", "selection"]);
 const CONTINUOUS = new Set(["hover", "scroll", "wheel", "pointer", "dropHover", "drag", "edgeDrag", "magnify"]);
+
+/** The field whose text from the launch's last frame came last: that text's Enter follows it. */
+let lastFrameField: number | undefined;
+/** Whether the text typed into the launch's last frame can't arrive anymore. A host that took over from another one never had
+ *  that frame: there, and after someone used the window, a field's text without an `input` time is an update's or a command's. */
+let lastFrameOver = ID_BASE !== 1;
+const USES = new Set(["input", "key", "keyRaw", "press", "doublePress", "pagePress", "paste"]);
+
+/** Whether `value` is `text` with something put into it at most. */
+const stillIn = (text: string, value: string) => {
+  let same = 0;
+  while (same < text.length && text[same] === value[same]) same++;
+  return value.length >= text.length && value.endsWith(text.slice(same));
+};
+
+/** Whether an Enter's text is taken out of the composer instead of the composer being emptied: the first one after a launch,
+ *  if it comes soon after the composer is there: the interface may still be behind the keys then. From then on `value`
+ *  empties it, as in any field. */
+let takesSentOut = ID_BASE === 1;
+const TAKES_SENT_OUT_MS = 10_000;
+let takesSentOutTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** A text Enter just sent, on its way out of the composer. */
+type SentText = { text: string; asked?: boolean };
+
+/** Takes the texts Enter just sent out of the composer and leaves what was typed since: an empty `value` would wipe that.
+ *  A text that was changed meanwhile stays, all of it. */
+async function takeSentOut(inst: Instance) {
+  const at = { n: inst.id };
+  for (let next = inst.taking?.[0]; next; next = inst.taking?.[0]) {
+    const { text } = next;
+    /** Stops here: the composer shows what the field really holds. */
+    const leave = (value?: string) => {
+      inst.taking = undefined;
+      renewFrameSoon(inst);
+      if (value === undefined) return;
+      inst.engineEchoValue = value;
+      batched(() => inst.handlers.input?.(value));
+    };
+    const now = await request<{ value: string; start: number; end: number }>("input.get", at).catch(() => null);
+    if (inst.taking?.[0] !== next) return;
+    if (!now?.value.startsWith(text)) return leave(now?.value);
+    // The caret stays where the person types: behind the last letter, also one typed until this gets there.
+    const caret = (n: number) => (n === now.value.length ? Number.MAX_SAFE_INTEGER : Math.max(0, n - text.length));
+    next.asked = true;
+    void request("input.select", { ...at, start: 0, end: text.length }).catch(() => {});
+    const taken = request<{ value: string } | null>("input.paste", { ...at, text: "" }).catch(() => null);
+    void request("input.select", { ...at, start: caret(now.start), end: caret(now.end) }).catch(() => {});
+    const left = await taken;
+    if (inst.stale === next) inst.stale = undefined;
+    // Its report comes before this answer.
+    if (inst.taking?.[0] === next) return leave(left?.value);
+  }
+}
+
+/** Whether `e` is the field's report of `sent` taken out by `takeSentOut`. */
+const isTakenOut = (inst: Instance, sent: SentText, e: ElementEvent) =>
+  typeof e.input !== "number" && inst.reported?.startsWith(sent.text) === true && e.value === inst.reported.slice(sent.text.length);
+
+/** Whether no last frame is kept for the next launch, because its composer would show another text than this one holds. */
+let frameDropped = false;
+const FRAME_QUIET_MS = 500;
+let frameTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** The composer holds `value` now, or sends it (`leaves`). A last frame with another text would bring back at the next
+ *  launch what was deleted or sent, and an Enter there would send it. */
+function noteComposer(inst: Instance, value: unknown, leaves = false) {
+  if (!frameDropped && (leaves || value !== inst.framed)) {
+    frameDropped = true;
+    app.dropLastFrame();
+  }
+  if (frameDropped) renewFrameSoon(inst);
+}
+
+function renewFrameSoon(inst: Instance) {
+  clearTimeout(frameTimer);
+  frameTimer = setTimeout(renewFrame, FRAME_QUIET_MS, inst);
+}
+
+/** A last frame is kept again once the engine was sent the text the composer holds. It isn't sent for that: a field takes
+ *  the same `value` a second time for a new one, and a letter typed right then would be lost. */
+function renewFrame(inst: Instance) {
+  if (!frameDropped) return;
+  const current = inst.framed === inst.react.value && (inst.engineEchoValue ?? inst.framed) === inst.framed;
+  if (instances.has(inst.id) && (!current || inst.taking || inst.behind)) return;
+  frameDropped = false;
+  app.renewLastFrame();
+}
 
 let pressKeys = false;
 
@@ -768,6 +872,46 @@ function dispatchElement(e: ElementEvent) {
     noteLayout(inst, e);
     if (inst.sizeHandler && !inst.layoutHandler && inst.sized && inst.sized.w === e.w && inst.sized.h === e.h) return;
   }
+  // (Keys over that frame do reach the window itself.)
+  if (inst && inst.type !== "window" && ((typeof e.input === "number" && USES.has(e.e)) || e.e === "dropText")) lastFrameOver = true;
+  // Text and Enter that went into the launch's last frame before this field showed: `replay` in last_frame.rs hands them
+  // on as this field's own, without a `rev` or an `input` time, though it never held that text and may hold newer words.
+  if (inst?.handlers.earlySubmit && e.e === "input") {
+    lastFrameField = typeof e.rev === "number" ? undefined : e.n;
+    if (lastFrameField !== undefined) return;
+    // The text typed into that frame takes this field's place at the handover, also a saved draft's that frame didn't show.
+    const had = inst.react.value;
+    if (!lastFrameOver && typeof e.input !== "number") inst.handlers.earlySubmit(typeof had === "string" && !stillIn(had, String(e.value)) ? had : "", false, String(e.value));
+    lastFrameOver = true;
+  }
+  if (inst?.handlers.earlySubmit && e.e === "submit" && lastFrameField === e.n && typeof e.input !== "number") {
+    lastFrameField = undefined;
+    noteComposer(inst, e.value, true);
+    batched(() => inst.handlers.earlySubmit!(e.value, true));
+    return;
+  }
+  if (inst?.stale && e.e === "input" && isTakenOut(inst, inst.stale, e)) {
+    inst.stale = undefined;
+    return;
+  }
+  const reported = e.value;
+  if (inst?.taking && (e.e === "input" || e.e === "submit" || e.e === "selection")) {
+    // Until the field reports the text taken out, what it reports still begins with it.
+    if (e.e === "input" && inst.taking[0].asked && isTakenOut(inst, inst.taking[0], e)) inst.taking.shift();
+    const out = inst.taking.map((sent) => sent.text).join("");
+    if (!out || (typeof e.value === "string" && !e.value.startsWith(out))) inst.taking = undefined;
+    else {
+      const less = (n: unknown) => (typeof n === "number" ? Math.max(0, n - out.length) : n);
+      e = { ...e, start: less(e.start), end: less(e.end), ...(typeof e.value === "string" && { value: e.value.slice(out.length) }) };
+      if (e.value) (inst.behind ??= new Set()).add(e.value);
+    }
+  }
+  if (inst?.handlers.earlySubmit && typeof reported === "string") {
+    inst.reported = reported;
+    if (!inst.taking && inst.react.value === e.value) inst.behind = undefined;
+    if (e.e === "submit" && takesSentOut) inst.sent = String(e.value);
+    if (e.e === "input" || e.e === "submit") noteComposer(inst, reported, e.e === "submit" && reported !== "");
+  }
   if (ELIDE_INPUT_ECHO && inst && inst.type === "input" && e.e === "input" && typeof e.value === "string") {
     inst.engineEchoValue = e.value;
     inst.engineEchoRev = typeof e.rev === "number" ? e.rev : undefined;
@@ -799,10 +943,13 @@ function dispatchElement(e: ElementEvent) {
       if (selFn) selFn({ start: e.start, end: e.end });
     });
     if (discrete) {
-      if (inChunkDepth > 0) chunkNeedsSyncFlush = true;
+      // The composer empties before letters that came right behind Enter are read.
+      if (inChunkDepth > 0 && inst?.sent === undefined) chunkNeedsSyncFlush = true;
       else reconciler.flushSyncWork();
     }
   } finally {
+    // A composer that takes a message empties right then (`commitUpdate`); emptied later, it is for another reason.
+    if (e.e === "submit" && inst) inst.sent = undefined;
     currentPriority = previous;
     pressKeys = false;
     if (TRACE) traceSpan("event", e.e, traceStart, e.n, inst?.react.id ?? inst?.type);
@@ -830,6 +977,7 @@ function place(inst: Instance) {
     noteModal(inst, props);
     inst.json = serialize(inst, props);
     sendProps(inst, inst.json);
+    if (takesSentOut && inst.handlers.earlySubmit) takesSentOutTimer ??= setTimeout(() => (takesSentOut = false), TAKES_SENT_OUT_MS);
     if (typeof props.id === "string" && inst.handlers.layout) {
       fresh.push(inst);
       layoutHolder.set(layoutKey(inst)!, inst);
@@ -1004,6 +1152,22 @@ const config: any = {
   removeChild: (p: Instance, c: Instance) => { release(c); ops.remove(p.id, c.id); },
   removeChildFromContainer: (p: Container | Instance, c: Instance) => { release(c); ops.remove(p.id, c.id); },
   commitUpdate(inst: Instance, _type: string, old: any, next: any) {
+    if (inst.handlers.earlySubmit && next.value !== old.value) noteComposer(inst, next.value);
+    if (inst.sent !== undefined && next.value === "" && old.value !== "" && inst.engineEchoValue !== "") {
+      takesSentOut = false;
+      inst.engineEchoValue = "";
+      const busy = inst.taking;
+      if (!busy) inst.behind = undefined;
+      (inst.taking ??= []).push({ text: inst.sent });
+      inst.sent = undefined;
+      if (!busy) void takeSentOut(inst);
+    } else if ((inst.taking || inst.behind) && next.value !== old.value && next.value !== inst.engineEchoValue && !inst.behind?.has(next.value)) {
+      // Something else belongs in the field now, such as another chat's draft: it replaces everything.
+      if (inst.taking?.[0].asked) inst.stale = inst.taking[0];
+      inst.taking = inst.behind = undefined;
+    } else if (inst.behind && !inst.taking && next.value === inst.engineEchoValue) {
+      inst.behind = undefined;
+    }
     if (samePropsFast(inst, old, next)) {
       if (TRACE) traceUpdate(typeof next.id === "string" ? next.id : inst.type, false);
       return;
@@ -1023,6 +1187,7 @@ const config: any = {
     const changed = forceSend || json !== inst.json;
     if (TRACE) traceUpdate(typeof next.id === "string" ? next.id : inst.type, changed);
     if (changed) { inst.json = json; sendProps(inst, json); }
+    if (frameDropped && inst.handlers.earlySubmit) renewFrameSoon(inst);
   },
   commitTextUpdate(inst: Instance, old: string, text: string) {
     if (old === text) return;

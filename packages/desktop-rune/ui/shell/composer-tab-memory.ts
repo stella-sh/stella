@@ -1,5 +1,6 @@
 import type { ChatContext } from "@/shared/types/desktop";
 import { flushViewState, viewAtom } from "@/platform/view-state/view-state";
+import { setDraftHold } from "@/platform/view-state/write-sent";
 import { registerHibernateHold, takeHibernateCarry } from "@stella/node-shared/shared/hibernate-holds";
 
 export type TabComposerMemory = {
@@ -16,6 +17,9 @@ const DRAFT_PERSIST_MAX_WAIT_MS = 1_500;
 
 const texts = viewAtom<Record<string, TabComposerText>>("composer.tabs", {});
 const pendingEdits = new Map<string, TabComposerText | null>();
+/** By chat, the texts sent from it that aren't saved as messages yet, by message id. Until they are, that chat's edits
+ *  wait and its saved draft is the oldest of these texts. */
+const held = new Map<string, Map<string, TabComposerText | null>>();
 
 const HIBERNATE_KEY = "composer-tabs";
 const SHARED = Symbol.for("stella.ui.composer-tab-contexts");
@@ -58,6 +62,7 @@ const cancelPendingTimer = () => {
 const discardPending = () => {
   cancelPendingTimer();
   pendingEdits.clear();
+  held.clear();
   takeCleanupQueued = false;
 };
 
@@ -79,9 +84,10 @@ const getEffectiveText = (conversationId: string): TabComposerText | undefined =
 const flushPending = (flushDisk = false) => {
   cancelPendingTimer();
   takeCleanupQueued = false;
-  if (pendingEdits.size > 0) {
-    const edits = Array.from(pendingEdits.entries());
-    pendingEdits.clear();
+  const edits = Array.from(pendingEdits.entries()).filter(([id]) => !held.has(id));
+  for (const [id] of edits) pendingEdits.delete(id);
+  for (const [id, sent] of held) edits.push([id, sent.values().next().value ?? null]);
+  if (edits.length > 0) {
     writingAtom = true;
     try {
       texts.set((known) => {
@@ -105,7 +111,7 @@ const flushPending = (flushDisk = false) => {
     }
     const kept = texts.get();
     for (const id of contexts.keys()) {
-      if (!(id in kept)) contexts.delete(id);
+      if (!(id in kept) && !held.has(id)) contexts.delete(id);
     }
   }
   if (flushDisk) flushViewState();
@@ -146,6 +152,21 @@ if (typeof window !== "undefined") {
     });
   }
 }
+
+setDraftHold({
+  hold: (conversationId, messageId) => {
+    const sent = held.get(conversationId) ?? new Map<string, TabComposerText | null>();
+    held.set(conversationId, sent.set(messageId, getEffectiveText(conversationId) ?? null));
+    flushPending(false);
+  },
+  release: (conversationId, messageId) => {
+    const sent = held.get(conversationId);
+    if (!sent?.delete(messageId)) return;
+    if (sent.size === 0) held.delete(conversationId);
+    flushPending(false);
+  },
+  flush: () => flushPending(true),
+});
 
 export const composerTabMemory = {
   get(conversationId: string): TabComposerMemory | undefined {

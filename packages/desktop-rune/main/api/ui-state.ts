@@ -142,6 +142,8 @@ export const createUiStateKvApi = (options: UiStateKvApiOptions) => {
         clear: syncCallFromWindow((caller) => {
           broadcast(store.clear(), caller.sender.id);
         }),
+        /** Writes what was applied to disk before it returns. */
+        write: syncCall(() => store.flushSync()),
         onChanged: subscribe(uiStateKvChanged),
       },
     },

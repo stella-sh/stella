@@ -202,6 +202,7 @@ type ComposerProps = {
   focusRequestId?: number;
   conversationId: string | null;
   onSend: () => void;
+  onEarlySend?: (text: string, sent: boolean, now?: string) => void;
   onSendVoice?: (spoken: SpokenEstimate) => VoiceSendTarget | null;
   onStop: () => void;
   isDragOver?: boolean;
@@ -393,6 +394,7 @@ function ComposerImpl({
   focusRequestId,
   conversationId,
   onSend,
+  onEarlySend,
   onSendVoice,
   onStop,
   isDragOver = false,
@@ -536,6 +538,11 @@ function ComposerImpl({
     if (isFocused) dictationRef.current.prewarm({ microphone: true });
   }, []);
   useEffect(() => () => sendLift.dropField(inputId), [inputId]);
+  const onEarlySubmit = useCallback((text: string, sent: boolean, now?: string) => {
+    // Text that comes back goes into this field, which may not have been laid out or focused yet.
+    sendLift.noteActive(inputId);
+    onEarlySend?.(text, sent, now);
+  }, [inputId, onEarlySend]);
   const passedEscape = useRef<{ event: InputKeyEvent; at: number } | null>(null);
   const onInputFocus = useCallback((isFocused: boolean) => {
     if (isFocused) sendLift.noteActive(inputId);
@@ -696,6 +703,7 @@ function ComposerImpl({
         onInput={onInput}
         onSelection={onSelection}
         onSubmit={onInputSubmit}
+        onEarlySubmit={onEarlySend && onEarlySubmit}
         onPaste={onPaste}
         onFocus={onInputFocus}
         onLines={onInputLines}
