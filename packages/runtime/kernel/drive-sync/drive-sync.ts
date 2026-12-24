@@ -107,6 +107,10 @@ const REMOTE_DEBOUNCE_MS = 60;
 const LOCAL_POLL_MS = 60_000;
 const REMOTE_POLL_MS = 5 * 60_000;
 const OWNER_SETTLE_MS = 5_000;
+/** A delete can be stamped slightly before the upload it follows; one that close proves neither order. */
+const DELETE_STAMP_SLACK_MS = 60_000;
+/** How far back the Drive is asked for deletes: it keeps them for 30 days. */
+const DELETE_RECORDS_MS = 29 * 24 * 60 * 60_000;
 const LOCK_RETRY_MS = 30_000;
 const DISK_RESERVE_BYTES = 2 * 1024 * 1024 * 1024;
 // On-demand files. A file the Drive holds stays only online on this computer (a placeholder in the folder) unless
@@ -242,6 +246,12 @@ class UploadHeld extends Error {
   }
 }
 
+class AccountChanged extends Error {
+  constructor() {
+    super("the account changed meanwhile, so this file waits until its own account is back");
+  }
+}
+
 /**
  * Whether a file is one of Drive's placeholders. Elsewhere: no permissions at all (mode 000). On Windows, where a mode
  * can't refuse reads: a sparse file that takes no disk and whose data nobody may read (see windowsPlaceholder); it is
@@ -334,6 +344,11 @@ export const startDriveSync = (deps: {
   let directPutSupported = true;
   let session: { key: string; baseUrl: string; client: BackendClient; unwatch: Array<() => void> } | null = null;
   let pendingOwner: { key: string; since: number } | null = null;
+  /** Files kept here because the Drive couldn't say whether they were deleted there; asked again after a restart. */
+  const keptOnDoubt = new Set<string>();
+  /** Downloads putting their file into the folder right now; the folder isn't handed to another account meanwhile. */
+  const placements = new Set<Promise<void>>();
+  let handingOver = false;
   let watcher: FSWatcher | null = null;
   const timers = new Set<() => void>();
   const retryAt = new Map<string, { at: number; failures: number }>();
@@ -814,6 +829,12 @@ export const startDriveSync = (deps: {
       const generation = typeof root === "object" ? await readMarker().catch(() => null) : null;
       if (typeof root === "object" && generation !== null && identityOf(root.ino, generation) === rootId && meta(`folder_id:${key}`) === rootId) return;
     }
+    if (current !== key) {
+      // Those already putting a file away finish while the folder still counts as theirs; no new one starts.
+      handingOver = true;
+      await Promise.all(placements);
+      handingOver = false;
+    }
     rootId = null;
     const idKey = `folder_id:${key}`;
     if (current !== key) {
@@ -908,6 +929,12 @@ export const startDriveSync = (deps: {
     return session;
   };
 
+  /** Whether the account and server signed in now are still the ones the folder and the pass belong to. */
+  const sessionCurrent = (): boolean => {
+    const auth = deps.getAuth();
+    return Boolean(auth && session && ownerKeyOf(auth.owner) === session.key && auth.baseUrl === session.baseUrl);
+  };
+
   // The server's clock just before a full listing: every write the listing might miss is stamped after it.
   const serverCursor = async (client: BackendClient): Promise<number | null> => {
     if (!changesSupported) return null;
@@ -987,6 +1014,19 @@ export const startDriveSync = (deps: {
         changesSupported = false;
       }
       return await listRemote(client);
+    }
+  };
+
+  /** Every path deleted from the Drive since then (with when), or null when the server can't say for that long back. */
+  const deletedSince = async (client: BackendClient, since: number): Promise<Map<string, number> | null> => {
+    if (!changesSupported) return null;
+    const deleted = new Map<string, number>();
+    for (let cursor = since; ; ) {
+      const page = await client.call("drive.changes", { sinceUpdatedAt: cursor, limit: 500 });
+      if (page.resetRequired) return null;
+      for (const del of page.deletions) deleted.set(del.path, Math.max(del.deletedAt, deleted.get(del.path) ?? 0));
+      if (!page.hasMore) return deleted;
+      cursor = page.cursor;
     }
   };
 
@@ -1338,6 +1378,8 @@ export const startDriveSync = (deps: {
     const temporary = path.join(tmpDir, `${randomUUID()}.part`);
     const hash = createHash("sha256");
     let size = 0;
+    let endPlacement = () => {};
+    const placement = new Promise<void>((resolve) => (endPlacement = resolve));
     try {
       await pipeline(
         Readable.fromWeb(response.body as unknown as WebReadableStream),
@@ -1366,6 +1408,9 @@ export const startDriveSync = (deps: {
         stamp = entry.updatedAt;
         fileVersion = entry.version;
       }
+      placements.add(placement);
+      // One opened on demand can finish after the folder was handed to another account: it isn't put into that one.
+      if (handingOver || !(await sameRoot()) || meta("folder_owner") !== owner) throw new AccountChanged();
       await realParent(rel, true);
       await fs.chmod(temporary, 0o644).catch(() => undefined);
       // What is at the name now is judged only after it is taken aside, so an edit saved meanwhile is never
@@ -1407,6 +1452,8 @@ export const startDriveSync = (deps: {
         { online: false, origin: before?.origin || "there", ...(options.usedAtMs !== undefined ? { usedAtMs: options.usedAtMs } : {}) },
       );
     } finally {
+      placements.delete(placement);
+      endPlacement();
       await fs.rm(temporary, { force: true }).catch(() => undefined);
     }
   };
@@ -1910,9 +1957,12 @@ export const startDriveSync = (deps: {
       if (replace && Date.now() < replaceUnguardedUntil) throw new UploadHeld();
       const contentType = contentTypeFor(rel);
       let record: DriveFinalizeResult | null = null;
-      const auth = deps.getAuth();
-      if (!early && directPutSupported && auth && size <= DRIVE_DIRECT_PUT_MAX_BYTES) {
+      if (!early && directPutSupported && size <= DRIVE_DIRECT_PUT_MAX_BYTES) {
         const directBody = size === 0 ? new Uint8Array(0) : await openAsBlob(staging, { type: contentType });
+        // Read right before sending, with nothing awaited in between: a file only ever goes out with its own account's
+        // sign-in, to its own server.
+        const auth = deps.getAuth();
+        if (!auth || ownerKeyOf(auth.owner) !== owner || auth.baseUrl !== session?.baseUrl) throw new AccountChanged();
         const meta = {
           path: rel,
           sizeBytes: size,
@@ -2197,6 +2247,12 @@ export const startDriveSync = (deps: {
   const failed = (rels: string | string[], error: unknown) => {
     const group = typeof rels === "string" ? [rels] : rels;
     if (group.length === 0) return;
+    // Stopped by a change of account, not by the file: it is planned again, without a wait, once its account is back.
+    if (session && !sessionCurrent()) {
+      remoteDirty = true;
+      schedule();
+      return;
+    }
     const authErr = isAuthError(error);
     if (authErr) {
       const currentAuth = deps.getAuth();
@@ -2220,11 +2276,12 @@ export const startDriveSync = (deps: {
     }
   };
 
+  /** Runs a pass's jobs for as long as the account they were planned for is the one signed in. */
   const runAll = async (jobs: Array<() => Promise<void>>) => {
     let next = 0;
     await Promise.all(
       Array.from({ length: Math.min(TRANSFERS, jobs.length) }, async () => {
-        while (next < jobs.length && !stopped) await jobs[next++]!();
+        while (next < jobs.length && !stopped && sessionCurrent()) await jobs[next++]!();
       }),
     );
   };
@@ -2524,7 +2581,7 @@ export const startDriveSync = (deps: {
         log("placeholder-unknown", { path: rel });
       }
     }
-    const localRemovals: Array<{ rel: string; base: BaseEntry }> = [];
+    let localRemovals: Array<{ rel: string; base: BaseRow }> = [];
     const remoteDeletions: string[] = [];
     // Gone from the Drive and not seen here: the base is the only record that this file was ever synced, so it
     // goes only once the file is genuinely missing. Kept while the scan merely couldn't see it, the next scan
@@ -2604,6 +2661,42 @@ export const startDriveSync = (deps: {
     remoteDeletions.splice(0, remoteDeletions.length, ...remoteDeletions.filter((_, index) => gaps[index] !== null));
     if (held.length !== heldDeletions) log("deletions-held", { count: held.length, sample: held.slice(0, 5) });
     heldDeletions = held.length;
+
+    // Noted as sent from here, yet no listing ever showed it: it may never have reached this Drive (it could go to
+    // another account's when the account changed during an upload). The Drive keeps a record of each delete for a while:
+    // with one, the file goes here too; without one, it is sent again; when that can't be told, it stays here. Erasing
+    // the whole Drive leaves no such record, so sending again also takes a file in the Drive older than this one.
+    const neverListed = localRemovals.filter(({ rel, base }) => base.origin === "here" && !versionOf(base) && !keptOnDoubt.has(`${owner}\0${rel}\0${base.remoteUpdatedAt}`));
+    localRemovals = localRemovals.filter(({ base }) => base.origin !== "here" || versionOf(base) !== null);
+    if (neverListed.length > 0) {
+      const rels = neverListed.map(({ rel }) => rel);
+      // One sent longer ago than that can't be told, and doesn't keep the others from being asked for.
+      const askable = (base: BaseRow) => base.remoteUpdatedAt - DELETE_STAMP_SLACK_MS > now - DELETE_RECORDS_MS;
+      const since = neverListed.reduce((min, { base }) => (askable(base) ? Math.min(min, base.remoteUpdatedAt) : min), Infinity) - DELETE_STAMP_SLACK_MS;
+      try {
+        const deleted = Number.isFinite(since) ? await deletedSince(client, since) : null;
+        // Listed anew, after the deletes were asked for; the pass keeps its own listing and cursor.
+        const cursor = remoteCursor;
+        const listed = deleted ? await listRemote(client).finally(() => (remoteCursor = cursor)) : null;
+        let oldest = Infinity;
+        for (const entry of listed?.values() ?? []) oldest = Math.min(oldest, entry.updatedAt);
+        const kept: string[] = [];
+        for (const { rel, base } of neverListed) {
+          const known = deleted !== null && askable(base);
+          const at = deleted?.get(rel) ?? -Infinity;
+          const entry = local.get(rel);
+          if (known && at >= base.remoteUpdatedAt) localRemovals.push({ rel, base });
+          else if (known && at < base.remoteUpdatedAt - DELETE_STAMP_SLACK_MS && entry && oldest < base.remoteUpdatedAt) uploads.push({ rel, local: entry, base: null, replace: false });
+          else {
+            keptOnDoubt.add(`${owner}\0${rel}\0${base.remoteUpdatedAt}`);
+            kept.push(rel);
+          }
+        }
+        log("never-listed", { files: rels.length, kept: kept.length, sample: rels.slice(0, 5) });
+      } catch (error) {
+        failed(rels, error);
+      }
+    }
 
     downloads.sort((a, b) => a.entry.size - b.entry.size);
     const jobs: Array<() => Promise<void>> = [];
@@ -2736,6 +2829,11 @@ export const startDriveSync = (deps: {
       });
     }
     await runAll(jobs);
+    if (!stopped && !sessionCurrent()) {
+      remoteDirty = true;
+      again = true;
+      return;
+    }
     if (db && !stopped) recordVersions(owner, snapshot, allBases(owner));
     if (db && !stopped && auth.owner !== "local") {
       const due = await tooLarge.reconcile(client, auth, owner, local, (rel, l) => snapshot.has(rel) && sameLocal(l, baseOf(owner, rel))).catch((error: unknown) => {
