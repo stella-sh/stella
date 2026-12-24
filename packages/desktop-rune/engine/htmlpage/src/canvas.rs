@@ -185,6 +185,17 @@ thread_local! {
     static CANVASES: RefCell<Canvases> = RefCell::new(Canvases { map: HashMap::new(), captures: HashMap::new(), lcx: LayoutContext::new(), measured: HashMap::new() });
 }
 
+/// The pixels of canvases whose nodes were dropped (`innerHTML` replacing them): a page that redraws its charts
+/// this way would otherwise keep every earlier one until it closes.
+pub(crate) fn forget(gone: &[f64]) {
+    CANVASES.with_borrow_mut(|cs| {
+        for &id in gone {
+            cs.map.remove(&(id as u64));
+            cs.captures.remove(&(id as u64));
+        }
+    });
+}
+
 fn color(s: &str) -> Option<Color> {
     let s = s.trim();
     if s.eq_ignore_ascii_case("transparent") {
