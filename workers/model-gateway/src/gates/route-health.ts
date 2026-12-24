@@ -410,6 +410,11 @@ export class ManagedRouteHealth extends DurableObject<Env> {
 
   private async flushOutbox(now: number): Promise<void> {
     const sql = this.ctx.storage.sql;
+    // Keep dev route events and webhooks, but drop outage and recovery mail, including retries.
+    if (this.env.STELLA_TEST_ACCOUNTS === "1") {
+      sql.exec("DELETE FROM outbox");
+      return;
+    }
     const due = sql
       .exec<{ id: number; kind: string; subject: string; text: string; attempts: number }>(
         "SELECT id, kind, subject, text, attempts FROM outbox WHERE due_at <= ? ORDER BY id",
