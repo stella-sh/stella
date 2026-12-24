@@ -242,6 +242,12 @@ class UploadHeld extends Error {
   }
 }
 
+class AccountChanged extends Error {
+  constructor() {
+    super("the account changed meanwhile, so this file waits until its own account is back");
+  }
+}
+
 /**
  * Whether a file is one of Drive's placeholders. Elsewhere: no permissions at all (mode 000). On Windows, where a mode
  * can't refuse reads: a sparse file that takes no disk and whose data nobody may read (see windowsPlaceholder); it is
@@ -891,6 +897,12 @@ export const startDriveSync = (deps: {
     ];
     session = { key, baseUrl, client, unwatch };
     return session;
+  };
+
+  /** Whether the account and server signed in now are still the ones the folder and the pass belong to. */
+  const sessionCurrent = (): boolean => {
+    const auth = deps.getAuth();
+    return Boolean(auth && session && ownerKeyOf(auth.owner) === session.key && auth.baseUrl === session.baseUrl);
   };
 
   // The server's clock just before a full listing: every write the listing might miss is stamped after it.
@@ -1895,9 +1907,12 @@ export const startDriveSync = (deps: {
       if (replace && Date.now() < replaceUnguardedUntil) throw new UploadHeld();
       const contentType = contentTypeFor(rel);
       let record: DriveFinalizeResult | null = null;
-      const auth = deps.getAuth();
-      if (!early && directPutSupported && auth && size <= DRIVE_DIRECT_PUT_MAX_BYTES) {
+      if (!early && directPutSupported && size <= DRIVE_DIRECT_PUT_MAX_BYTES) {
         const directBody = size === 0 ? new Uint8Array(0) : await openAsBlob(staging, { type: contentType });
+        // Read right before sending, with nothing awaited in between: a file only ever goes out with its own account's
+        // sign-in, to its own server.
+        const auth = deps.getAuth();
+        if (!auth || ownerKeyOf(auth.owner) !== owner || auth.baseUrl !== session?.baseUrl) throw new AccountChanged();
         const meta = {
           path: rel,
           sizeBytes: size,
@@ -2182,6 +2197,12 @@ export const startDriveSync = (deps: {
   const failed = (rels: string | string[], error: unknown) => {
     const group = typeof rels === "string" ? [rels] : rels;
     if (group.length === 0) return;
+    // Stopped by a change of account, not by the file: it is planned again, without a wait, once its account is back.
+    if (session && !sessionCurrent()) {
+      remoteDirty = true;
+      schedule();
+      return;
+    }
     const authErr = isAuthError(error);
     if (authErr) {
       const currentAuth = deps.getAuth();
@@ -2205,11 +2226,12 @@ export const startDriveSync = (deps: {
     }
   };
 
+  /** Runs a pass's jobs for as long as the account they were planned for is the one signed in. */
   const runAll = async (jobs: Array<() => Promise<void>>) => {
     let next = 0;
     await Promise.all(
       Array.from({ length: Math.min(TRANSFERS, jobs.length) }, async () => {
-        while (next < jobs.length && !stopped) await jobs[next++]!();
+        while (next < jobs.length && !stopped && sessionCurrent()) await jobs[next++]!();
       }),
     );
   };
@@ -2721,6 +2743,11 @@ export const startDriveSync = (deps: {
       });
     }
     await runAll(jobs);
+    if (!stopped && !sessionCurrent()) {
+      remoteDirty = true;
+      again = true;
+      return;
+    }
     if (db && !stopped) recordVersions(owner, snapshot, allBases(owner));
     if (db && !stopped && auth.owner !== "local") {
       const due = await tooLarge.reconcile(client, auth, owner, local, (rel, l) => snapshot.has(rel) && sameLocal(l, baseOf(owner, rel))).catch((error: unknown) => {
