@@ -160,6 +160,8 @@ type AgentRecord = {
   paused?: true;
   stops?: number;
   steers?: Array<{ key: string; message: string }>;
+  /** Its placed run has looked for messages one last time. A later one would run a turn nobody ends, so it is refused and Stella's cloud gives it to the next run. */
+  closing?: true;
   carried?: { runKey: string; messages: string[]; settled?: true };
   moved?: true;
   away?: true;
@@ -4418,7 +4420,9 @@ export function stellaAgents(host: StellaAgentsHost) {
     for (let retry = 1; ; retry += 1) {
       await harness.commit(async (tx) => {
         const role = await tx.doc(StellaAgentDoc, agent.id);
+        const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
         if (role.waiting) delete role.waiting;
+        if (current?.closing) delete current.closing;
         return undefined;
       }, context);
       await switchSettled(agent.id);
@@ -4467,9 +4471,12 @@ export function stellaAgents(host: StellaAgentsHost) {
         }
         const waited = new Set<string>();
         while (!handedOver && settled.status === "done" && settled.type === "input" && !args.signal?.aborted) {
-          const steer = (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId]?.steers?.find(
-            (candidate) => !waited.has(candidate.key),
-          );
+          const steer = await harness.commit(async (tx) => {
+            const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
+            const next = current?.steers?.find((candidate) => !waited.has(candidate.key));
+            if (current && !next) current.closing = true;
+            return next ? { key: next.key, message: next.message } : undefined;
+          }, context);
           if (!steer) break;
           waited.add(steer.key);
           const late = await agent.submit({ type: "input", content: steer.message, whenBusy: "steer", requestId: `steer:${steer.key}` }, context);
@@ -4499,6 +4506,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         // Which of Stella's cloud's inputs this run read, by id and where each landed, before the steers are cleared.
         const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
         if (!current) return undefined;
+        current.closing = true;
         const read: Array<[string, number]> = [];
         const initial = args.inputId ? (await tx.submissionByRequest(agent.id, requestId))?.entry : undefined;
         if (args.inputId && initial !== undefined) read.push([args.inputId, Number(initial)]);
@@ -4715,6 +4723,8 @@ export function stellaAgents(host: StellaAgentsHost) {
     const answered = await harness.commit(async (tx) => {
       const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
       if (!current || current.steers?.some((steer) => steer.key === args.key)) return false;
+      // Sent again after this run already read it: it counts as delivered, or the next run would answer it a second time.
+      if (current.closing) return (await tx.submissionByRequest(record!.conversationId as ConversationId, `steer:${args.key}`)) !== undefined || ("closing" as const);
       await noteReportInput(tx, record!.conversationId as ConversationId, args.key, args.message);
       if (await takeStellaReply(tx, record!.conversationId as ConversationId, args.message)) return true;
       const about = parseAgentReportId(args.key)?.threadId;
@@ -4722,6 +4732,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       current.steers = [...(current.steers ?? []), { key: args.key, message: args.message }];
       return false;
     }, context);
+    if (answered === "closing") return false;
     if (answered) return true;
     await agent.submit({ type: "input", content: args.message, whenBusy: "steer", requestId: `steer:${args.key}` }, context);
     return true;
