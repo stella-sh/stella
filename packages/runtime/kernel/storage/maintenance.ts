@@ -231,7 +231,11 @@ export const wipeDeletedRows = (db: SqliteDatabase): void => {
   // A rewrite also reaches what's left between live rows, but holds up every chat for as long as the file is large.
   if (liveBytes <= MAINTENANCE_DEFAULTS.reclaimAttachedMaxLiveBytes) db.exec("VACUUM;");
   else wipeFreePages(db, pageSize);
-  if (checkpointWal(db, "TRUNCATE").busy) throw new Error("The app database is in use, so what was deleted is still readable in it.");
+  // While another connection writes the log back, SQLite answers "busy" at once, whatever the timeout.
+  for (let left = 40; checkpointWal(db, "TRUNCATE").busy; left -= 1) {
+    if (left === 0) throw new Error("The app database is in use, so what was deleted is still readable in it.");
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
 };
 
 const readMeta = (db: SqliteDatabase, key: string): string | null => {
@@ -374,15 +378,18 @@ export const evaluateReclaim = (
   policy: ReclaimPolicy,
 ): { ready: true; health: DatabaseHealth; owed: boolean } | (ReclaimOutcome & { ready?: false }) => {
   const lastAt = lastReclaimAt(readMeta(connection, MAINTENANCE_META_KEYS.freelistReclaimed));
-  const owed = scrubOwed(connection) || readMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase) === "owed";
-  if (!owed && lastAt !== null && savedAgeMs(lastAt) < policy.cooldownMs) {
+  const noted = readMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase);
+  const owed = scrubOwed(connection) || noted === "owed";
+  // Up to 142 deleted rows stayed readable between live ones, where only a rewrite reaches them. It waits like any other.
+  const due = owed || noted !== "done";
+  if (!due && lastAt !== null && savedAgeMs(lastAt) < policy.cooldownMs) {
     return { status: "skipped", reason: "recently-done", detail: { lastAt } };
   }
   const health = readDatabaseHealth(connection, databasePath);
   const totalBytes = health.pageCount * health.pageSize;
   const ratio = totalBytes > 0 ? health.freelistBytes / totalBytes : 0;
   if (
-    !owed &&
+    !due &&
     (health.freelistBytes < policy.minFreelistBytes ||
       ratio < policy.minFreelistRatio)
   ) {

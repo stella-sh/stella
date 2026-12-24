@@ -17,7 +17,10 @@ export const oweEraseRewrite = (db: SqliteDatabase): void => {
 };
 
 export const finishEraseRewrite = (db: SqliteDatabase): void => {
-  db.prepare("UPDATE meta SET value = 'done' WHERE key = ? AND value = 'owed'").run(REWRITE_AFTER_ERASE);
+  db.prepare(
+    `INSERT INTO meta (key, value, updated_at) VALUES (?, 'done', ?)
+     ON CONFLICT(key) DO UPDATE SET value = 'done' WHERE value = 'owed'`,
+  ).run(REWRITE_AFTER_ERASE, Date.now());
 };
 
 export const isSqliteBusyError = (error: unknown): boolean => {
