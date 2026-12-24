@@ -218,7 +218,7 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-24",
-    at: "2026-12-24T13:53:53.311Z",
+    at: "2026-12-24T13:53:54.319Z",
     release: 140,
     title: "Signing in to Claude again keeps your files",
     summary: "If you signed in to Claude again with an account already on this computer, or signed out of it, Stella deleted files Claude Code kept for that sign-in, such as its project notes and saved file versions. Your chats stayed. Now those files stay too, and the next sign-in with the same account takes them over. If a file in your Stella Drive grew past your plan's size limit, Stella kept copying it in full at every sync, which kept the disk busy. Now it checks the limit first, tells you once, and waits until the file gets smaller or your plan changes. Your files and their saved versions weren't affected.",
