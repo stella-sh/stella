@@ -4340,7 +4340,7 @@
     },
     "secureValues": {
       "title": "Valori privati salvati",
-      "description": "I valori delle richieste private che hai scelto di ricordare, conservati nello spazio sicuro dei tuoi dispositivi finché non li elimini. Stella li usa senza mai leggerli.",
+      "description": "I valori delle richieste private che hai scelto di ricordare, conservati nello spazio sicuro dei tuoi dispositivi finché non li elimini.",
       "empty": "Nessun valore privato salvato su questo computer.",
       "saved": "Salvato {saved}",
       "delete": "Elimina",

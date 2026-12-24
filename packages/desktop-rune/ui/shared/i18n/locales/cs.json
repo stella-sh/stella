@@ -4374,7 +4374,7 @@
     },
     "secureValues": {
       "title": "Uložené soukromé hodnoty",
-      "description": "Hodnoty ze soukromých žádostí, které jste si nechali zapamatovat, uložené v zabezpečeném úložišti vašich zařízení, dokud je nesmažete. Stella je používá, aniž by je kdy četla.",
+      "description": "Hodnoty ze soukromých žádostí, které jste si nechali zapamatovat, uložené v zabezpečeném úložišti vašich zařízení, dokud je nesmažete.",
       "empty": "Na tomto počítači nejsou uložené žádné soukromé hodnoty.",
       "saved": "Uloženo {saved}",
       "delete": "Smazat",

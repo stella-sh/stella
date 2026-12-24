@@ -4340,7 +4340,7 @@
     },
     "secureValues": {
       "title": "Valores privados guardados",
-      "description": "Valores de solicitações privadas que você escolheu lembrar, guardados no armazenamento seguro dos seus dispositivos até você excluí-los. A Stella os usa sem nunca lê-los.",
+      "description": "Valores de solicitações privadas que você escolheu lembrar, guardados no armazenamento seguro dos seus dispositivos até você excluí-los.",
       "empty": "Não há valores privados guardados neste computador.",
       "saved": "Guardado {saved}",
       "delete": "Excluir",

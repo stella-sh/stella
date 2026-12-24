@@ -4328,7 +4328,7 @@
     },
     "secureValues": {
       "title": "Sparade privata värden",
-      "description": "Värden från privata förfrågningar som du valt att komma ihåg, sparade i dina enheters säkra lagring tills du tar bort dem. Stella använder dem utan att någonsin läsa dem.",
+      "description": "Värden från privata förfrågningar som du valt att komma ihåg, sparade i dina enheters säkra lagring tills du tar bort dem.",
       "empty": "Inga privata värden är sparade på den här datorn.",
       "saved": "Sparat {saved}",
       "delete": "Radera",

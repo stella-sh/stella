@@ -4328,7 +4328,7 @@
     },
     "secureValues": {
       "title": "Mentett privát értékek",
-      "description": "Privát kérésekből megjegyzésre választott értékek, az eszközeid biztonságos tárhelyén, amíg nem törlöd őket. A Stella úgy használja őket, hogy soha nem olvassa el.",
+      "description": "Privát kérésekből megjegyzésre választott értékek, az eszközeid biztonságos tárhelyén, amíg nem törlöd őket.",
       "empty": "Ezen a számítógépen nincs mentett privát érték.",
       "saved": "Mentve: {saved}",
       "delete": "Törlés",

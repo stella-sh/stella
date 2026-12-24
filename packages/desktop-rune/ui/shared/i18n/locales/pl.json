@@ -4374,7 +4374,7 @@
     },
     "secureValues": {
       "title": "Zapisane wartości prywatne",
-      "description": "Wartości z prywatnych próśb, które wybrano do zapamiętania, przechowywane w bezpiecznym magazynie Twoich urządzeń, dopóki ich nie usuniesz. Stella używa ich, nigdy ich nie czytając.",
+      "description": "Wartości z prywatnych próśb, które wybrano do zapamiętania, przechowywane w bezpiecznym magazynie Twoich urządzeń, dopóki ich nie usuniesz.",
       "empty": "Na tym komputerze nie ma zapisanych wartości prywatnych.",
       "saved": "Zapisano {saved}",
       "delete": "Usuń",

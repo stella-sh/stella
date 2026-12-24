@@ -4328,7 +4328,7 @@
     },
     "secureValues": {
       "title": "Saved private values",
-      "description": "Values you chose to remember from private requests, kept in your devices’ secure storage until you delete them. Stella uses them without ever reading them.",
+      "description": "Values you chose to remember from private requests, kept in your devices’ secure storage until you delete them.",
       "empty": "No private values are saved on this computer.",
       "saved": "Saved {saved}",
       "delete": "Delete",
