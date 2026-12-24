@@ -17,6 +17,7 @@ import { appRouter } from "../app/routes";
 import { RouterProvider } from "../app/route-store";
 import { lazyScreen, useLazyReady } from "../kit/lazy";
 import { dismissLaunchSplash, holdLaunchSplashUntilLive } from "./launch-splash";
+import { isAccountScope } from "@/features/cloud/cloud-conversation-cache";
 import { AskStellaSelectionChip } from "./selection/AskStellaSelectionChip";
 import { openPendingCatalogApp, useCatalogLaunch } from "./catalog/catalog-launch";
 import { openPendingSharedView } from "./catalog/shared-view-open";
@@ -61,10 +62,28 @@ function OnboardingExperience({ onEnteredApp }: { onEnteredApp: () => void }) {
   return <OnboardingChatView isAuthenticated={hasConnectedAccount} onComplete={handleComplete} />;
 }
 
+/** Longer than anything takes to fade out. */
+const LAST_ACCOUNT_GONE_MS = 400;
+
+/** True for a moment when the last account goes and when another one comes: what the last one had on screen mustn't fade out in front of the next. */
+function useLastAccountLeaving(): boolean {
+  const { cacheScope } = useAuthSessionState();
+  // `account` outlasts the time nobody is signed in: a note naming it can still be on screen then.
+  const [seen, setSeen] = useState({ scope: cacheScope, account: cacheScope });
+  useEffect(() => {
+    if (cacheScope === seen.scope) return;
+    const settle = () => setSeen({ scope: cacheScope, account: isAccountScope(cacheScope) ? cacheScope : seen.account });
+    const timer = setTimeout(settle, isAccountScope(seen.account) ? LAST_ACCOUNT_GONE_MS : 0);
+    return () => clearTimeout(timer);
+  }, [cacheScope, seen]);
+  return isAccountScope(seen.account) && cacheScope !== seen.account && cacheScope !== seen.scope;
+}
+
 function ShellChrome({ windowMode, children }: { windowMode: "app" | "onboarding"; children: ReactNode }) {
   const t = useT();
+  const lastAccountLeaving = useLastAccountLeaving();
   return (
-    <col id="window-shell" w="full" h="full" grow={1} minH={0} clip={0} label={windowMode === "onboarding" ? t("shell.onboardingLabel") : undefined}>
+    <col id="window-shell" w="full" h="full" grow={1} minH={0} clip={0} instant={lastAccountLeaving} label={windowMode === "onboarding" ? t("shell.onboardingLabel") : undefined}>
       <LookBackdrop />
       {windowMode === "app" ? <LookSideDock side="top" /> : null}
       <row id="full-body" w="full" grow={1} minH={0} onLayout={(r) => reportStageBand(r.y, r.h)}>
