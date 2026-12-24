@@ -8,10 +8,11 @@ import { stellaHarnessSettings } from "@stella/agent/harness";
 // and steering do not take a place. None of the queue is durable work itself.
 
 /**
- * Replies one conversation's agents may have open at once. Not a product limit: an open reply holds about 0.15 MB of
- * the isolate's 128 MB, and on Cloudflare 350 at once ran without a reset while 500 reset it in 2 of 3 runs.
+ * Replies one conversation's agents may have open at once. Not a product limit but what the isolate's 128 MB survives,
+ * also after a restart, when every running agent asks again within a minute: on Cloudflare 350 at once ran for ten
+ * minutes, but ran out of memory 72 s after a restart. Cloudflare counts that in exceededMemoryErrors and logs nothing.
  */
-export const HELPER_REPLIES_AT_ONCE = 350;
+export const HELPER_REPLIES_AT_ONCE = 100;
 
 // Building a request allocates many times its size for a moment (the stored
 // rows, the transcript, the body, its JSON, the upload), and garbage counts
