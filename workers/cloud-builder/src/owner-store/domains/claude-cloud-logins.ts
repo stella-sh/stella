@@ -480,6 +480,12 @@ export const claudeCloudLoginRelease = (ctx: OwnerContext, key: string, lease: s
   return { ok: true, released: true };
 };
 
+/** When the access token of a login that hasn't ended runs out, or ran out. */
+export const claudeCloudTokenExpiry = (db: OwnerDbReader, key: string): number | null => {
+  const row = fileOf(db, key);
+  return row && !endedAt(row, Date.now()) ? row.expires_at : null;
+};
+
 /** The stored login's access token while it has a minute left, for reading the account's profile; else null. */
 export const claudeCloudAccessToken = async (ctx: OwnerContext, key: string): Promise<string | null> => {
   await takeArchive(ctx);

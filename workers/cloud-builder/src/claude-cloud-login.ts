@@ -318,6 +318,51 @@ export const fetchClaudeCloudProfile = async (
   }
 };
 
+const CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
+
+/**
+ * How much of the login's fullest plan window is used, in percent: the same request Claude Code makes for `/usage`,
+ * which runs no model. Counts the five-hour window and every weekly one, also those for a single model.
+ */
+export const fetchClaudeCloudUsage = async (
+  accessToken: string,
+  timeoutMs = 4_000,
+): Promise<{ ok: true; mostUsed: number } | { ok: false; status: number | null }> => {
+  try {
+    const response = await fetch(CLAUDE_USAGE_URL, {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "anthropic-beta": "oauth-2025-04-20",
+        "Content-Type": "application/json",
+        "Cache-Control": "no-cache",
+      },
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) return { ok: false, status: response.status };
+    const body = (await response.json()) as Record<string, unknown> | null;
+    const usedOf = (window: unknown, field: string): number[] => {
+      const used = (window as Record<string, unknown> | null | undefined)?.[field];
+      return typeof used === "number" && Number.isFinite(used) ? [used] : [];
+    };
+    const limits = Array.isArray(body?.limits) ? (body.limits as Array<{ kind?: unknown } | null>) : [];
+    const week = [
+      ...usedOf(body?.seven_day, "utilization"),
+      ...limits.flatMap((limit) => (limit?.kind === "weekly_all" ? usedOf(limit, "percent") : [])),
+    ];
+    if (week.length === 0) return { ok: false, status: response.status };
+    return {
+      ok: true,
+      mostUsed: Math.max(
+        ...week,
+        ...["five_hour", "seven_day_opus", "seven_day_sonnet"].flatMap((name) => usedOf(body?.[name], "utilization")),
+        ...limits.flatMap((limit) => (String(limit?.kind).startsWith("weekly") ? usedOf(limit, "percent") : [])),
+      ),
+    };
+  } catch {
+    return { ok: false, status: null };
+  }
+};
 export const cancelClaudeCloudLogin = async (
   env: Cloudflare.Env,
   ownerId: string,

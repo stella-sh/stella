@@ -6762,6 +6762,7 @@ export const applyAgentThreadEvent = (
         parseCloudExecutionSelection(JSON.parse(thread.execution_json))?.engine === "anthropic"
         ? noteCloudClaudeLimit(
             db,
+            jobs!,
             event.errorMessage ?? "",
             limit.resetsAt ?? event.completedAt + USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS,
             event.completedAt,

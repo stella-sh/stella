@@ -63,6 +63,7 @@ import {
   cancelClaudeCloudLogin,
   claudeCloudAccountKey,
   fetchClaudeCloudProfile,
+  fetchClaudeCloudUsage,
   finishClaudeCloudLogin,
   type ClaudeCloudProfile,
   newClaudeCloudLoginId,
@@ -76,10 +77,11 @@ import {
   claudeCloudLoginsDebug,
   purgeClaudeCloudLogins,
   serveClaudeCloudLogin,
+  claudeCloudTokenExpiry,
   storeClaudeCloudSignIn,
   takeClaudeCloudSignOut,
 } from "./claude-cloud-logins.js";
-import { currentPlanReadings, samePlanReading, type PlanReading, type SyncedPlanReading } from "@stella/contracts/plan-usage";
+import { currentPlanReadings, planAccountKey, samePlanReading, type PlanReading, type SyncedPlanReading } from "@stella/contracts/plan-usage";
 import { TEST_CLAUDE_EMAIL } from "../../test-claude.js";
 import { parseCloudModelSwitch, type CloudClaudeAccountRef } from "@stella/contracts/cloud-native-state";
 import { array, boolean, empty, literal, number, object, optional, string } from "../args.js";
@@ -87,7 +89,7 @@ import { RpcError } from "../errors.js";
 import { ownerKekFor, ownerKeks, type OwnerKekTag } from "../../secret-rotation.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import { accountFailoverGranted } from "./preferences.js";
-import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain } from "../registry.js";
+import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain, OwnerJobs } from "../registry.js";
 import { DEFAULT_CLOUD_ANTHROPIC_EXECUTION, DEFAULT_CLOUD_CODEX_EXECUTION } from "../../cloud-spawn-model.js";
 
 export const ENGINES_MIGRATION = {
@@ -706,6 +708,7 @@ const notePlanReadings = (ctx: OwnerContext, value: unknown, deviceId: string | 
       MAX_PLAN_READINGS,
     );
   }
+  watchClaudeLimits(ctx);
 };
 
 const reportPlanReadings = (
@@ -1122,6 +1125,7 @@ const livePersonalLogin = (row: HeldLogin, now: number) =>
 /** Null: the work waits for its own login's reset. Moving to another login needs `accountFailoverGranted`. */
 export const noteCloudClaudeLimit = (
   db: OwnerDb,
+  jobs: OwnerJobs,
   message: string,
   until: number,
   now: number,
@@ -1140,6 +1144,9 @@ export const noteCloudClaudeLimit = (
        WHERE place = ? AND account_id = ?`,
     Math.min(now + 8 * 24 * 60 * 60_000, until), CLOUD_PLACE, account.account_id,
   );
+  if (!db.one("SELECT 1 FROM owner_jobs WHERE id = ?", CLAUDE_LIMIT_JOB)) {
+    jobs.schedule(CLAUDE_LIMIT_JOB, now + CLAUDE_LIMIT_CHECK_MS, null, { id: CLAUDE_LIMIT_JOB });
+  }
   const rows = heldClaudeLogins(db).get(CLOUD_PLACE) ?? [];
   if (!rows.some((row) => row.account_id === account.account_id && row.personal)) return null;
   const earliest = firstClaudeRoom(db, rows, now);
@@ -1162,6 +1169,78 @@ export const cloudClaudeFullUntil = (db: OwnerDbReader, now: number): number | n
   return earliest !== null && earliest > now ? earliest : null;
 };
 
+/**
+ * A limit can be lifted before its date (Anthropic resets some weeks early, and keeps the date). While one is noted the
+ * account's own usage is read again now and then, and soon after a computer reports room on it. Only Anthropic's answer
+ * lifts the limit, so an old reading never does. A login nobody uses can't be asked once its token has run out: then a
+ * computer's reading decides, if it is newer than that token. The limit was noted by a turn the token still served.
+ */
+const CLAUDE_LIMIT_JOB = "engines.claudeCloudLimit";
+const CLAUDE_LIMIT_CHECK_MS = 30 * 60_000;
+const CLAUDE_LIMIT_CHECK_GAP_MS = 5 * 60_000;
+const CLAUDE_ROOM_PERCENT = 10;
+/** A five-hour limit is gone by itself before a week's reading could say anything about it. */
+const CLAUDE_SHORT_LIMIT_MS = 5 * 60 * 60_000;
+
+type LimitedLogin = { account_id: string; email: string; limited_until: number };
+
+const limitedClaudeLogins = (db: OwnerDbReader, now: number): LimitedLogin[] =>
+  db.all<LimitedLogin>(
+    `SELECT p.account_id, a.email, p.limited_until
+       FROM engine_claude_places p JOIN engine_accounts a ON a.account_id = p.account_id
+      WHERE p.place = ? AND p.limited_until > ? AND p.login_ended = 0 AND a.provider = 'anthropic' AND a.email IS NOT NULL`,
+    CLOUD_PLACE,
+    now,
+  );
+
+const roomReading = (db: OwnerDbReader, login: LimitedLogin): PlanReading | null =>
+  db.one<PlanReading>(
+    `SELECT ${PLAN_READING_COLUMNS} FROM engine_plan_readings
+      WHERE provider = 'claude' AND account = ? AND period = 'week' AND percent_left >= ? AND sampled_at < ?`,
+    planAccountKey("claude", login.email) ?? "",
+    CLAUDE_ROOM_PERCENT,
+    login.limited_until - CLAUDE_SHORT_LIMIT_MS,
+  );
+
+const watchClaudeLimits = (ctx: OwnerContext): void => {
+  const limited = limitedClaudeLogins(ctx.db, ctx.now);
+  if (limited.length === 0) return;
+  const next = ctx.db.one<{ run_at: number }>("SELECT run_at FROM owner_jobs WHERE id = ?", CLAUDE_LIMIT_JOB)?.run_at;
+  const checkedAt = (next ?? 0) - CLAUDE_LIMIT_CHECK_MS;
+  const due =
+    next === undefined ||
+    (next > ctx.now &&
+      checkedAt + CLAUDE_LIMIT_CHECK_GAP_MS <= ctx.now &&
+      limited.some((login) => (roomReading(ctx.db, login)?.sampledAt ?? 0) > checkedAt));
+  if (due) ctx.jobs.schedule(CLAUDE_LIMIT_JOB, ctx.now, null, { id: CLAUDE_LIMIT_JOB });
+};
+
+const checkClaudeLimits = async (ctx: OwnerContext): Promise<void> => {
+  for (const login of limitedClaudeLogins(ctx.db, ctx.now)) {
+    const key = await claudeCloudAccountKey(login.email);
+    const token = await claudeCloudAccessToken(ctx, key);
+    let room: boolean;
+    if (token) {
+      const usage = await fetchClaudeCloudUsage(token);
+      if (!usage.ok) console.warn("[cloud-claude] Usage unavailable", { status: usage.status });
+      room = usage.ok && usage.mostUsed <= 100 - CLAUDE_ROOM_PERCENT;
+    } else {
+      const expiredAt = claudeCloudTokenExpiry(ctx.db, key);
+      room = expiredAt !== null && (roomReading(ctx.db, login)?.sampledAt ?? 0) > expiredAt;
+    }
+    if (!room) continue;
+    ctx.db.run(
+      "UPDATE engine_claude_places SET limited_until = NULL WHERE account_id = ? AND place = ? AND limited_until = ?",
+      login.account_id,
+      CLOUD_PLACE,
+      login.limited_until,
+    );
+    console.info(JSON.stringify({ event: "claude_cloud_limit_lifted", accountId: login.account_id, until: login.limited_until, by: token ? "usage" : "reading" }));
+  }
+  const now = Date.now();
+  if (limitedClaudeLogins(ctx.db, now).length === 0) return;
+  ctx.jobs.schedule(CLAUDE_LIMIT_JOB, now + CLAUDE_LIMIT_CHECK_MS, null, { id: CLAUDE_LIMIT_JOB });
+};
 const resolveClaudePlace = (
   rows: readonly HeldLogin[],
   chosen: string | null,
@@ -1449,7 +1528,7 @@ const finishClaudeCloud = async (
     Date.now(),
   );
   ctx.db.run(
-    "UPDATE engine_claude_places SET login_ends_at = NULL, login_ended = 0 WHERE account_id = ? AND place = ?",
+    "UPDATE engine_claude_places SET login_ends_at = NULL, login_ended = 0, limited_until = NULL WHERE account_id = ? AND place = ?",
     accountId,
     CLOUD_PLACE,
   );
@@ -1532,6 +1611,7 @@ export const claudeCloudAccount = async (
   if (profile && model && (isClaudeFableModel(model) || isClaudeBestModel(model) || model === "default")) {
     await readClaudeCloudProfile(ctx, profile);
   } else scheduleClaudeCloudProfiles(ctx);
+  watchClaudeLimits(ctx);
   const known = ctx.db.one<{ plan: string | null; seat_tier: string | null; profile_at: number | null }>(
     "SELECT plan, seat_tier, profile_at FROM engine_accounts WHERE account_id = ?",
     active.account_id,
@@ -2517,6 +2597,7 @@ export const enginesDomain = {
     },
   },
   jobs: {
+    [CLAUDE_LIMIT_JOB]: { run: (ctx) => checkClaudeLimits(ctx) },
     [CLAUDE_PROFILE_JOB]: { run: (ctx) => readDueClaudeCloudProfiles(ctx), maxAttempts: 1 },
   },
   internal: {
