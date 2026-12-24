@@ -1333,6 +1333,14 @@ export class LocalSchedulerService {
     return true
   }
 
+  /** These chats are gone from this computer: what already came in them goes from here too, never a schedule still to run. */
+  forgetReminders(conversationIds: readonly string[]) {
+    for (const id of conversationIds) delete this.state.generatedEvents[id]
+    this.state.cronJobs = this.state.cronJobs.filter((job) => !(isSpentOneShot(job) && conversationIds.includes(job.conversationId)))
+    this.afterMutation()
+    this.keepLastGood(this.state)
+  }
+
   runCronJob(jobId: string) {
     const job = this.state.cronJobs.find((entry) => entry.id === jobId)
     if (!job) {

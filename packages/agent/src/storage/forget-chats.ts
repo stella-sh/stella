@@ -3,7 +3,15 @@ import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { AssistantEntry, ROOT_CONVERSATION_ID, ToolResultEntry, UserEntry } from "@earendil-works/pi-durable";
 import { PI_BRAIN_ELSEWHERE_CODE } from "@stella/contracts/turn-plane/pi-brain";
-import { readForgottenChats, readForgottenCopies, writeForgottenChats, writeForgottenCopies } from "@stella/node-shared/storage/forget-chats";
+import {
+  hasSchedule,
+  readForgottenChats,
+  readForgottenCopies,
+  readForgottenReminders,
+  writeForgottenChats,
+  writeForgottenCopies,
+  writeForgottenReminders,
+} from "@stella/node-shared/storage/forget-chats";
 import type { AgentLogState } from "../stella/agent-log-sync.ts";
 import { mirrorTurnsOf, type JournalSyncState } from "../stella/journal-sync.ts";
 import { latestStates, localChatCopy, openChatFile, type LocalChatCopy } from "./account-copy.ts";
@@ -70,7 +78,7 @@ const holdsUnsent = (file: string): UnsentReason | undefined => {
 
 /**
  * `left`: couldn't be removed, and is tried again at the next start. `unsent`: stays, because the account doesn't have all
- * of it ("copy": a local chat that was copied there, and nothing proves that all of it arrived). `copies`: local chats that went with the account's chat they are in.
+ * of it ("copy": a local chat that was copied there, and nothing proves that all of it arrived, or a schedule still reports to it). `copies`: local chats that went with the account's chat they are in.
  */
 export type ForgottenChats = { gone: string[]; left: string[]; unsent: Record<string, UnsentReason>; copies: string[] };
 
@@ -127,7 +135,7 @@ export async function sweepForgottenChats(options: {
         const copy = localChatCopy(path.join(directory, name));
         const mayBeCopy = copy.to ? result.gone.includes(copy.to) : copy.messages > 0 && copy.lastAt >= ONE_LOCAL_CHAT_SINCE;
         if (!mayBeCopy || !options.isCopyLeftOver(id, copy.to)) continue;
-        if (arrived(id, copy)) going.set(id, copy.to);
+        if (arrived(id, copy) && !(await hasSchedule(options.dataDir, id))) going.set(id, copy.to);
         else result.unsent[id] = "copy";
       } catch (error) {
         options.report(error);
@@ -172,6 +180,7 @@ export async function sweepForgottenChats(options: {
     await options.dropped([...result.gone, ...result.copies]);
     if (result.gone.length + result.copies.length > 0) {
       try {
+        await writeForgottenReminders(options.dataDir, [...new Set([...(await readForgottenReminders(options.dataDir)), ...result.gone, ...result.copies])]);
         options.eraseRows([...result.gone, ...result.copies]);
         await writeForgottenCopies(options.dataDir, (await readForgottenCopies(options.dataDir)).filter((id) => !result.copies.includes(id)));
       } catch (error) {
