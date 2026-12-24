@@ -99,6 +99,8 @@
       "composer": {
         "add": "Ekle",
         "dictationError": "Dikte: {error}",
+        "tooManyFiles": "Bir mesaja en fazla {count} dosya ekleyebilirsin.",
+        "driveFullPictures": "Drive'ın dolu, bu yüzden Stella buradaki her resmi açamayabilir.",
         "stop": "Durdur",
         "send": "Gönder",
         "dictate": "Dikteyi başlat",

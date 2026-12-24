@@ -95,6 +95,8 @@
       "composer": {
         "add": "追加",
         "dictationError": "音声入力: {error}",
+        "tooManyFiles": "1 件のメッセージに添付できるファイルは {count} 個までです。",
+        "driveFullPictures": "Drive がいっぱいのため、Stella が一部の画像を開けないことがあります。",
         "stop": "停止",
         "send": "送信",
         "dictate": "音声入力を開始",

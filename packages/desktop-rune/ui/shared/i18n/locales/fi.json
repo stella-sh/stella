@@ -99,6 +99,8 @@
       "composer": {
         "add": "Lisää",
         "dictationError": "Sanelu: {error}",
+        "tooManyFiles": "Voit liittää yhteen viestiin enintään {count} tiedostoa.",
+        "driveFullPictures": "Drivesi on täynnä, joten Stella ei ehkä pysty avaamaan kaikkia näitä kuvia.",
         "stop": "Pysäytä",
         "send": "Lähetä",
         "dictate": "Aloita sanelu",

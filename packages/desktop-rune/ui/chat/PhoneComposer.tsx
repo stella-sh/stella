@@ -28,6 +28,7 @@ import type { InputKeyEvent } from "../../host/rune-jsx/props";
 import { derive, fontSize, mixOklch, useTokens } from "../theme";
 import { APP_TRACKING } from "../kit/compat";
 import { ComposerContextRow } from "./ComposerContextRow";
+import { ComposerFilesLine } from "./ComposerFilesLine";
 import { ComposerLeadRow } from "./ComposerLeadRow";
 import type { AssistantReplyPeekProps } from "./AssistantReplyPeek";
 import { ComposerAddMenu } from "./ComposerAddMenu";
@@ -678,6 +679,7 @@ function ComposerImpl({
   return (
     <col w="full" shrink={false} align="center" justify="end" {...column} textScale={PHONE_TEXT_SCALE} onSize={onOuterSize}>
       <ComposerLeadRow replyPeek={replyPeek} maxW={shellMaxW} />
+      <ComposerFilesLine chatContext={chatContext} conversationId={conversationId} />
       <row w="full" maxW={shellMaxW} align="end" gap={phone ? 8 : 10}>
       <col
         id={viewer ? "viewer-composer-glass" : sidebar ? undefined : COMPOSER_GLASS_ID}

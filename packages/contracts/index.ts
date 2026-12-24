@@ -83,6 +83,7 @@ export type ChatContext = {
     previewUrl?: string;
     filePath?: string;
     originalPath?: string;
+    size?: number;
   }[];
   files?: ChatContextFile[];
   pastedTexts?: string[];

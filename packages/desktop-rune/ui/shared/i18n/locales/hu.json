@@ -99,6 +99,8 @@
       "composer": {
         "add": "Hozzáadás",
         "dictationError": "Diktálás: {error}",
+        "tooManyFiles": "Egy üzenethez legfeljebb {count} fájlt csatolhatsz.",
+        "driveFullPictures": "A Drive-od megtelt, ezért lehet, hogy Stella nem tudja megnyitni az összes képet.",
         "stop": "Leállítás",
         "send": "Küldés",
         "dictate": "Diktálás indítása",
