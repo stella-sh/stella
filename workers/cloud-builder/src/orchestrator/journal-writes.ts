@@ -1001,6 +1001,8 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
         if (scan.phase === 3) break;
         scan.phase += 1;
         scan.cursor = 0;
+        // From here the reports empty: a retry has to know already which turns were theirs and what they showed.
+        if (scan.phase === 3 && reportTurns.size > 0) await saveScan();
         continue;
       }
       if (budget === 0) break;
@@ -1118,7 +1120,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       let archived = 0;
       try {
         archived = await this.archive.rewritePiEntries(
-          (entries) => new Set(entries.filter(({ record }) => covers(record)).map(({ id }) => id)),
+          async (entries) => new Set(entries.filter(({ record }) => covers(record)).map(({ id }) => id)),
         );
       } catch (error) {
         checked = false;
@@ -1263,7 +1265,10 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
         after = rows[rows.length - 1]!.id;
       }
     };
+    // Noted before anything goes, so that a retry knows them too. Those still named afterwards come off again below.
     const before = named();
+    for (const ref of before) pictures.add(ref);
+    if (before.size > 0) await savePictures();
     const scrub = await scrubAgentThreads(
       piDatabase(this.ctx.storage),
       isTarget,
@@ -1271,9 +1276,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       { dropSummaries: true },
     );
     const kept = before.size > 0 ? named() : before;
-    for (const ref of before) if (!kept.has(ref)) pictures.add(ref);
-    await savePictures();
-    const archived = await this.archive.rewritePiEntries((entries) => {
+    const archived = await this.archive.rewritePiEntries(async (entries) => {
       const gone = reportTurnEntries(
         entries.map((entry) => ({
           id: entry.id,
@@ -1282,11 +1285,15 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
         })),
         isTarget,
       );
+      const known = pictures.size;
       for (const { id, record } of entries) for (const ref of picturesNamedIn(record)) (gone.has(id) ? pictures : kept).add(ref);
+      if (pictures.size > known) await savePictures();
       return gone;
-    }, (entries) => {
+    }, async (entries) => {
+      const known = pictures.size;
       for (const { record } of entries) for (const ref of picturesNamedIn(record)) pictures.add(ref);
-    }).finally(savePictures);
+      if (pictures.size > known) await savePictures();
+    });
     for (const ref of kept) pictures.delete(ref);
     return scrub.entries + scrub.conversations + archived;
   }

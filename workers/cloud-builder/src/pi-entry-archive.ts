@@ -391,9 +391,9 @@ export class PiEntryArchive {
 
   /** Writes each committed object again without the entries `drop` picks from it; returns how many went. */
   async rewrite(
-    drop: (entries: ArchivedPiEntry[]) => Set<number>,
+    drop: (entries: ArchivedPiEntry[]) => Promise<Set<number>>,
     /** Sees the entries of a conversation that is gone as a whole, before its objects go. */
-    discarding?: (entries: ArchivedPiEntry[]) => void,
+    discarding?: (entries: ArchivedPiEntry[]) => Promise<void>,
   ): Promise<number> {
     const entriesOf = (rows: EntryRow[]): ArchivedPiEntry[] => rows.map((row) => ({ id: row.id, record: JSON.parse(row.record) as unknown }));
     if (!this.hasTable("pi_entry_archives")) return 0;
@@ -408,10 +408,7 @@ export class PiEntryArchive {
       if (object.state === "uploading" || !this.sql.exec(
         `SELECT id FROM conversations WHERE id = ?`, object.conversation_id,
       ).toArray().length) {
-        // One that is missing has nothing to show, and must not hold up the erase.
-        if (discarding && object.state !== "uploading" && (await withTimeout(this.bucket.head(object.r2_key), R2_TIMEOUT_MS))) {
-          discarding(entriesOf((await this.readRows(object)) ?? []));
-        }
+        if (discarding && object.state !== "uploading") await discarding(entriesOf(await this.readLast(object)));
         this.discard(object);
         dropped += object.state === "uploading" ? 0 : object.rows;
         continue;
@@ -421,7 +418,7 @@ export class PiEntryArchive {
         this.discard(object);
         continue;
       }
-      const gone = drop(entriesOf(rows));
+      const gone = await drop(entriesOf(rows));
       if (gone.size === 0) {
         dropped += this.storage.transactionSync(() => this.retire(object, rows));
         continue;
@@ -445,15 +442,35 @@ export class PiEntryArchive {
   }
 
   private async readBytes(key: string): Promise<Uint8Array | null> {
+    const stored = await this.readStored(key);
+    return stored && this.opened(stored);
+  }
+
+  private async readStored(key: string): Promise<{ bytes: Uint8Array; sealed: boolean } | null> {
     const stored = await withTimeout(this.bucket.get(key), R2_TIMEOUT_MS);
     if (!stored) return null;
-    let bytes: Uint8Array = new Uint8Array(await stored.arrayBuffer());
-    if (stored.customMetadata?.sealed === "1") {
-      const sealer = this.sealer();
-      if (!sealer) throw new Error("Journal encryption key unavailable.");
-      bytes = sealer.openBytes(bytes);
+    return { bytes: new Uint8Array(await stored.arrayBuffer()), sealed: stored.customMetadata?.sealed === "1" };
+  }
+
+  private opened({ bytes, sealed }: { bytes: Uint8Array; sealed: boolean }): Uint8Array {
+    if (!sealed) return bytes;
+    const sealer = this.sealer();
+    if (!sealer) throw new Error("Journal encryption key unavailable.");
+    return sealer.openBytes(bytes);
+  }
+
+  /** The rows of an object about to be discarded. One that is missing or damaged never holds that up; storage out of reach does. */
+  private async readLast(object: ArchiveRow): Promise<EntryRow[]> {
+    const stored = await this.readStored(object.r2_key);
+    try {
+      if (!stored) throw new Error("Missing.");
+      const rows = await this.parseRows(this.opened(stored));
+      for (const row of rows) JSON.parse(row.record);
+      return rows;
+    } catch (error) {
+      this.log("error", "pi_entries_discarded_unread", { firstId: object.first_id, rows: object.rows, message: error instanceof Error ? error.name : "" });
+      return [];
     }
-    return bytes;
   }
 
   private async readRows(object: ArchiveRow): Promise<EntryRow[] | null> {
@@ -471,6 +488,10 @@ export class PiEntryArchive {
       });
       return null;
     }
+    return await this.parseRows(bytes);
+  }
+
+  private async parseRows(bytes: Uint8Array): Promise<EntryRow[]> {
     const text = Buffer.from(await streamThrough(bytes, new DecompressionStream("gzip"))).toString("utf8");
     const out: EntryRow[] = [];
     for (const line of text.split("\n")) {
