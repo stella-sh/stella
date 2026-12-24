@@ -540,6 +540,7 @@ export class InAppBrowserService {
       view,
       ownerId: opener.ownerId,
       offscreen: offscreen !== undefined,
+      openerId: opener.id,
     });
     // Its opener can send it on without the page itself asking.
     contents.on("did-navigate", (_event, url) => {
@@ -566,6 +567,7 @@ export class InAppBrowserService {
     activate?: boolean;
     preview?: ManagedTab["preview"];
     offscreen?: boolean;
+    openerId?: string;
   }): ManagedTab {
     const { id, view, ownerId } = options;
     const tab: ManagedTab = {
@@ -577,6 +579,7 @@ export class InAppBrowserService {
       loading: false,
       ...(options.preview ? { preview: options.preview } : {}),
       ...(options.offscreen ? { offscreen: true } : {}),
+      ...(options.openerId ? { openerId: options.openerId } : {}),
     };
     if (tab.offscreen) this.offscreenTabs?.adopt(tab);
     this.tabs.add(tab, options.activate);

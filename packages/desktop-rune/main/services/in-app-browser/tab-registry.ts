@@ -20,6 +20,8 @@ export type ManagedTab = {
   agentIdleTimer?: ReturnType<typeof setTimeout>;
   preview?: { name: string; dispose: () => void };
   offscreen?: boolean;
+  /** The tab whose page opened this one. */
+  openerId?: string;
 };
 
 type OwnerTabRegistry = {
@@ -137,9 +139,11 @@ export class BrowserTabRegistry {
     owner?.tabIds.delete(tab.id);
     if (owner?.activeTabId === tab.id) {
       owner.activeTabId =
-        nextActive === "neighbor"
-          ? (orderedIds[closedIndex + 1] ?? orderedIds[closedIndex - 1])
-          : [...owner.tabIds].at(-1);
+        tab.openerId && owner.tabIds.has(tab.openerId)
+          ? tab.openerId
+          : nextActive === "neighbor"
+            ? (orderedIds[closedIndex + 1] ?? orderedIds[closedIndex - 1])
+            : [...owner.tabIds].at(-1);
     }
     if (!owner || owner.tabIds.size > 0) return false;
     this.owners.delete(tab.ownerId);
