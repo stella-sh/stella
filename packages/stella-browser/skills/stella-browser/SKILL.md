@@ -193,14 +193,16 @@ If a tab stops answering (a command times out with a message saying the page may
 
 ## Downloads and File Pickers
 
-A download never opens a save dialog, in Stella's browser or the user's own (even with Chrome's "Ask where to save" on). It saves straight to `~/.stella/media/downloads/<agent or conversation>/`; wrap the action that starts it to get the file:
+In Stella's browser a download never opens a save dialog. It saves straight to `~/.stella/media/downloads/<agent or conversation>/`; wrap the action that starts it to get the file:
 
 ```js
 var file = await tab.waitForDownload(async () => await page.getByRole("button", { name: "Export MP4" }).click());
 file.path; // absolute path of the saved file, e.g. for Bash or Read
 ```
 
-`waitForDownload()` resolves once a download started after the action finishes (default timeout 60 s, `{ timeoutMs }` up to 600 s) and throws if it was cancelled. `await browser.downloads()` lists this session's recent downloads, newest first. Clicking a file input opens no picker: use `locator.setInputFiles([absolutePath])`. `window.print()` does nothing; take `tab.screenshot({ fullPage: true })` instead. In the user's own browser this covers files the server sends as downloads and `<a download>` links (blob:, data: and same-origin); a download that opens in a new tab or window, or a site's own "Save as" picker (`showSaveFilePicker`), still goes through Chrome as usual.
+`waitForDownload()` resolves once a download started after the action finishes (default timeout 60 s, `{ timeoutMs }` up to 600 s) and throws if it was cancelled. `await browser.downloads()` lists this session's recent downloads, newest first. Clicking a file input opens no picker: use `locator.setInputFiles([absolutePath])`. `window.print()` does nothing; take `tab.screenshot({ fullPage: true })` instead.
+
+In the user's own browser, Chrome saves downloads itself, so `waitForDownload()` and `browser.downloads()` don't apply there (they say so at once). Click as usual, then look for the new file in the user's Downloads folder, or the folder they chose in Chrome. Chrome may ask them where to save it; that is theirs to answer. A name ending in `.crdownload` isn't finished, or Chrome is holding it back: never rename or open it. If Chrome holds a file back, leave it and tell the user. Don't release it for them, and don't get the same file another way (`curl`, `fetch`, a script).
 
 ## Synchronize on Browser State
 
@@ -302,7 +304,7 @@ For a new task, call `tabs.new()` once and then navigate that handle with `tab.g
 | `network`                                                             | Requests, responses, fetch; see Network. |
 | `scroll(options?)`                                                    | Scroll page or element.                  |
 | `expectNewTab(action, { timeoutMs? })`                                | Capture exactly one new owned tab.       |
-| `waitForDownload(action, { timeoutMs? })`                             | The file a download saved.                    |
+| `waitForDownload(action, { timeoutMs? })`                             | The file a download saved (Stella's browser). |
 
 Snapshot options are `interactive`, `cursor`, `maxDepth` (or `depth`), `compact`, and `selector`. Screenshot options are `fullPage`, `selector`, `format` (`"png"` or `"jpeg"`), `quality` (0-100), `annotate`, and `path` (where to save the file). Scroll options are pixel deltas `x`/`y` (negative scrolls up/left) or `selector` + `direction` + `amount`; prefer `locator.scrollIntoViewIfNeeded()` before acting on an element.
 
