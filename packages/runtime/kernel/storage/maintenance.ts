@@ -211,6 +211,7 @@ export const checkpointWal = (
 };
 
 const WIPE_ROW_BYTES = 16 * MiB;
+const WIPE_WAIT_MS = 5_000;
 
 /** Fills the free pages with zeros and frees them again. Takes as long as there are free pages, however large the rest is. */
 const wipeFreePages = (db: SqliteDatabase, pageSize: number): void => {
@@ -238,10 +239,13 @@ export const wipeDeletedRows = (db: SqliteDatabase): void => {
   if (liveBytes <= MAINTENANCE_DEFAULTS.reclaimAttachedMaxLiveBytes) db.exec("VACUUM;");
   else wipeFreePages(db, pageSize);
   // While another connection writes the log back, SQLite answers "busy" at once, whatever the timeout.
-  for (let left = 40; checkpointWal(db, "TRUNCATE").busy; left -= 1) {
-    if (left === 0) throw new Error("The app database is in use, so what was deleted is still readable in it.");
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-  }
+  const until = performance.now() + WIPE_WAIT_MS;
+  withBusyTimeout(db, 100, () => {
+    while (checkpointWal(db, "TRUNCATE").busy) {
+      if (performance.now() >= until) throw new Error("The app database is in use, so what was deleted is still readable in it.");
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  });
 };
 
 const readMeta = (db: SqliteDatabase, key: string): string | null => {
@@ -382,14 +386,17 @@ export const evaluateReclaim = (
   connection: SqliteDatabase,
   databasePath: string,
   policy: ReclaimPolicy,
-): { ready: true; health: DatabaseHealth } | (ReclaimOutcome & { ready?: false }) => {
+): { ready: true; health: DatabaseHealth; owed: boolean } | (ReclaimOutcome & { ready?: false }) => {
   const lastAt = lastReclaimAt(readMeta(connection, MAINTENANCE_META_KEYS.freelistReclaimed));
-  // Up to 142 deleted rows stayed readable between live ones, where only a rewrite reaches them: one is owed.
-  const owed = readMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase) !== "done";
+  const health = readDatabaseHealth(connection, databasePath);
+  // Up to 142 deleted rows stayed readable between live ones, where only a rewrite reaches them. Once, and only of a file
+  // that is quick to rewrite: everything in this process waits for it.
+  const owed =
+    health.liveBytes <= MAINTENANCE_DEFAULTS.reclaimAttachedMaxLiveBytes &&
+    readMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase) !== "done";
   if (!owed && lastAt !== null && savedAgeMs(lastAt) < policy.cooldownMs) {
     return { status: "skipped", reason: "recently-done", detail: { lastAt } };
   }
-  const health = readDatabaseHealth(connection, databasePath);
   const totalBytes = health.pageCount * health.pageSize;
   const ratio = totalBytes > 0 ? health.freelistBytes / totalBytes : 0;
   if (
@@ -407,7 +414,7 @@ export const evaluateReclaim = (
   if (!disk.ok) {
     return { status: "skipped", reason: "insufficient-disk", detail: disk.detail };
   }
-  return { ready: true, health };
+  return { ready: true, health, owed };
 };
 
 export const reclaimFreelist = (
@@ -834,7 +841,8 @@ export class DatabaseMaintenance {
       this.handleOutcome(evaluation, 0);
       return;
     }
-    this.reclaimReady = true;
+    // The one after 142 isn't worth staying on for after a quit: it comes round while Stella is open too.
+    this.reclaimReady = !evaluation.owed;
     if (this.isDetached()) {
       if (this.idleStreak < this.settings.reclaimIdleTicks) return;
     } else {
