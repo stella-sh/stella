@@ -2078,34 +2078,34 @@ const threadDeviceId = (row: ThreadCard): string | null => {
 
 type DirectoryResult = AgentThreadCalls["agentThreads.directory"]["result"];
 
-const openCallOf = (db: OwnerDbReader, threadId: string, now: number): { longCall?: CurrentToolCall } => {
-  const summary = db.one<{tool: string | null; since: number | null}>(
-    'SELECT tool, since FROM history_routes WHERE thread_id = ?', threadId,
+/** The long call each of these live threads is in, if any: the call its newest log record left open. */
+const openCallsOf = (db: OwnerDbReader, threadIds: string[], now: number): Map<string, CurrentToolCall> => {
+  const calls = new Map<string, CurrentToolCall>();
+  if (threadIds.length === 0) return calls;
+  const open = db.all<{ thread_id: string; tool: string | null; since: number | null }>(
+    `SELECT i.value AS thread_id,
+            CASE WHEN h.thread_id IS NOT NULL THEN h.tool ELSE
+              (SELECT json_extract(part.value, '$.name') FROM json_each(r.payload_json, '$.content') part
+                WHERE part.type = 'object' AND json_extract(part.value, '$.type') = 'toolCall'
+                  AND json_type(part.value, '$.name') = 'text'
+                ORDER BY part.id LIMIT 1) END AS tool,
+            CASE WHEN h.thread_id IS NOT NULL THEN h.since
+              WHEN json_type(r.payload_json, '$.timestamp') IN ('integer', 'real') THEN json_extract(r.payload_json, '$.timestamp')
+              ELSE r.created_at END AS since
+       FROM json_each(?) i
+       LEFT JOIN history_routes h ON h.thread_id = i.value
+       LEFT JOIN agent_log_records r ON h.thread_id IS NULL AND r.thread_id = i.value
+        AND r.seq = (SELECT seq FROM agent_log_records
+                      WHERE thread_id = i.value AND role <> 'checkpoint' ORDER BY seq DESC LIMIT 1)
+        AND r.role = 'assistant' AND r.segment IS NULL
+        AND CASE WHEN json_valid(r.payload_json) THEN json_type(r.payload_json, '$.content') = 'array' END`,
+    JSON.stringify(threadIds),
   );
-  if (summary) {
-    const longCall = summary.tool && summary.since !== null && longToolCall({tool: summary.tool, since: summary.since}, now);
-    return longCall ? {longCall} : {};
+  for (const { thread_id, tool, since } of open) {
+    const longCall = tool && since !== null && longToolCall({ tool, since }, now);
+    if (longCall) calls.set(thread_id, longCall);
   }
-  const newest = db.one<{ role: string; payload_json: string; created_at: number; segment: string | null }>(
-    `SELECT role, payload_json, created_at, segment FROM agent_log_records
-      WHERE thread_id = ? AND role <> 'checkpoint' ORDER BY seq DESC LIMIT 1`,
-    threadId,
-  );
-  if (!newest || newest.role !== "assistant" || newest.segment !== null) return {};
-  try {
-    const message = JSON.parse(newest.payload_json) as { content?: unknown; timestamp?: unknown };
-    const call = (Array.isArray(message.content) ? message.content : []).find(
-      (part): part is { type: "toolCall"; name: string } =>
-        !!part && typeof part === "object" && (part as { type?: unknown }).type === "toolCall" &&
-        typeof (part as { name?: unknown }).name === "string",
-    );
-    if (!call) return {};
-    const since = typeof message.timestamp === "number" ? message.timestamp : newest.created_at;
-    const longCall = longToolCall({ tool: call.name, since }, now);
-    return longCall ? { longCall } : {};
-  } catch {
-    return {};
-  }
+  return calls;
 };
 
 const agentDirectory = async (
@@ -2153,9 +2153,17 @@ const agentDirectory = async (
           ? { pausedBy: "claude-sign-in" as const }
           : {}),
       ...(waitingFor !== undefined ? { waitingFor, ...(wakers ? { wakers } : {}) } : {}),
-      ...(live && status !== "waiting" ? openCallOf(ctx.db, row.thread_id, ctx.now) : {}),
     };
   });
+  const longCalls = openCallsOf(
+    ctx.db,
+    agents.flatMap((agent) => (isLiveAgentStatus(agent.status) && agent.status !== "waiting" ? [agent.threadId] : [])),
+    ctx.now,
+  );
+  for (const agent of agents) {
+    const longCall = longCalls.get(agent.threadId);
+    if (longCall) agent.longCall = longCall;
+  }
   const sessions = (isSlackConversationId(args.conversationId)
     ? []
     : ctx.db.all<{ conversation_id: string; title: string; updated_at: number; activity: string | null }>(

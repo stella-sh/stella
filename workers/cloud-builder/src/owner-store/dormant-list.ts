@@ -5,7 +5,7 @@ import type { DormantPosition, DormantRank } from "../dormant-index.js";
 import { archiveRead } from "./archive-read.js";
 import { dormantDirectory } from "./dormant-threads.js";
 import { RpcError } from "./errors.js";
-import type { OwnerViewContext } from "./registry.js";
+import type { OwnerViewContext, SqlValue } from "./registry.js";
 import { CARD_COLUMNS, directoryOnly, INLINE, preview, type ThreadCard } from "./thread-card.js";
 
 // The legacy keyed list has no 'short page' representation. Reserve 2 MiB
@@ -246,6 +246,60 @@ export const getCard = (
   });
 };
 
+// A wait always spells its key this way, so a report without it need not be parsed at all.
+const directoryOutcome = `
+  CASE WHEN instr(result_json,'"waitingFor"')>0 AND json_valid(result_json) THEN json_object(
+    'waitingFor',json_extract(result_json,'$.waitingFor'),
+    'wakers',json_extract(result_json,'$.wakers')) END AS result_json,
+  NULL AS error_message`;
+
+// Nothing sleeps: a fixed handful of statements, however many threads are named or at work. Every end of a turn on a
+// computer asks for this list, and one statement per thread held the account object for tens of milliseconds a time.
+const hotDirectoryCards = (
+  ctx: OwnerViewContext,
+  args: { conversationId: string; threadIds?: string[] },
+  recent: number,
+  live: string,
+): ThreadCard[] => {
+  const select = (from: string) =>
+    `SELECT ${CARD_COLUMNS},${directoryOutcome},CASE WHEN status='running' THEN idle_json END idle_json FROM ${from}`;
+  const window = <T extends Record<string, SqlValue>>(what: (from: string) => string, column: string): T[] => [
+    ...ctx.db.all<T>(what(`agent_threads WHERE ${column}=? AND status IN ${live}`), args.conversationId),
+    ...ctx.db.all<T>(
+      what(`agent_threads WHERE ${column}=? ORDER BY updated_at DESC,thread_id DESC LIMIT ?`),
+      args.conversationId,
+      recent,
+    ),
+  ];
+  // Nearly every thread is under both orders, so the second only names its threads and reads the few still missing.
+  const found = new Map(window<ThreadCard>(select, orders[0][1]).map((row) => [row.thread_id, row]));
+  const windows = new Set([
+    ...found.keys(),
+    ...window<{ thread_id: string }>((from) => `SELECT thread_id FROM ${from}`, orders[1][1]).map((row) => row.thread_id),
+  ]);
+  const wanted = [...new Set([...(args.threadIds ?? []), ...windows])];
+  const missing = wanted.filter((id) => !found.has(id));
+  if (missing.length > 0) {
+    const rows = ctx.db.all<ThreadCard>(
+      select("json_each(?) wanted CROSS JOIN agent_threads ON thread_id=wanted.value"),
+      JSON.stringify(missing),
+    );
+    for (const row of rows) found.set(row.thread_id, row);
+  }
+  return wanted.flatMap((id) => {
+    const row = found.get(id);
+    if (!row) return [];
+    if (
+      !windows.has(id) &&
+      row.conversation_id !== args.conversationId &&
+      (isSlackConversationId(args.conversationId) || isSlackConversationId(row.conversation_id))
+    )
+      return [];
+    directoryOnly(row);
+    return [row];
+  });
+};
+
 // Directory has a different contract: explicitly requested ids, every live
 // agent, then a separate recent window for each order. Preserve insertion
 // order on duplicates. Apply Slack boundaries before details.
@@ -285,5 +339,5 @@ export const directoryCards = (
     return (await cards(ctx, directory, [...rows.values()], 0, true)).map(({ row }) => row);
   };
   // A directory with no published sleepers needs no archive scratch lane.
-  return dormantDirectory(ctx) ? archiveRead(ctx.db, read) : read();
+  return dormantDirectory(ctx) ? archiveRead(ctx.db, read) : hotDirectoryCards(ctx, args, recent, live);
 };

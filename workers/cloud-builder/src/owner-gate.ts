@@ -2915,7 +2915,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     await this.scheduleAlarm(now);
   }
 
-  private devicesFromSnapshot(snapshot: OwnerSnapshot, now: number): DevicesResponse {
+  private devicesFromSnapshot(snapshot: Pick<OwnerSnapshot, "devices">, now: number): DevicesResponse {
     const devices: DeviceDestination[] = [];
     for (const device of snapshot.devices ?? []) {
       devices.push(
@@ -2931,8 +2931,8 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   async devices(now = Date.now()): Promise<DevicesResponse> {
     this.ensureSchema();
-    const snapshot = await this.snapshot({ now });
-    return this.devicesFromSnapshot(snapshot, now);
+    // The devices alone: the rest of the account snapshot (billing, engines, limits) has no part in this answer.
+    return this.devicesFromSnapshot(snapshotDevices(this.ownerStore().context(null, now).db), now);
   }
 
   async submit(input: OwnerGateSubmitInput): Promise<OwnerGateDispatchResult> {
