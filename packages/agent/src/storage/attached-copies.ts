@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { lstat, mkdir, open, readdir, readFile, readlink, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, readFile, readlink, realpath, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { ROOT_CONVERSATION_ID, UserEntry } from "@earendil-works/pi-durable";
@@ -15,7 +15,7 @@ import {
   type AttachedCopy,
 } from "@stella/node-shared/storage/attached-copies";
 import type { LeavingCopy } from "@stella/node-shared/storage/forget-chats";
-import { openChatFile } from "./account-copy.ts";
+import { latestStates, openChatFile } from "./account-copy.ts";
 
 const QUOTED = String.raw`("(?:[^"\\]|\\.)*")`;
 /** What `attachmentNotice` (runtime/worker/server/pi-chat-input.ts) tells the model of an attachment. */
@@ -38,6 +38,15 @@ const sidesOf = async (picture: Uint8Array): Promise<[number, number] | undefine
   }
 };
 
+/** Beside a chat's copies: the note, and a download that never finished. */
+const isNotACopy = (name: string) => name === COPIES_NOTE || /^\.[0-9a-f-]{36}\.part$/.test(name);
+const isThere = async (dataDir: string, copy: string) => (await lstat(path.join(attachedCopiesDir(dataDir), copy)).catch(() => undefined)) !== undefined;
+/**
+ * What the account stores in one piece (MAX_ROW_BYTES in workers/cloud-builder/src/conversation-types.ts is 1 MiB). Of a
+ * bigger message it may keep a shortened one without its pictures, and doesn't say so.
+ */
+const STORED_WHOLE_BYTES = 1_000_000;
+
 /** A copy as a file: the one in an `attached` folder, which holds just that. Links aren't followed. */
 const fileOf = async (dataDir: string, copy: string): Promise<string | undefined> => {
   const at = path.join(attachedCopiesDir(dataDir), copy);
@@ -53,7 +62,10 @@ const hasNoSmaller = async (dataDir: string, copies: readonly string[], sent: st
   if (!there) return false;
   for (const copy of copies) {
     const file = await fileOf(dataDir, copy);
-    if (!file) continue;
+    if (!file) {
+      if (await isThere(dataDir, copy)) return false;
+      continue;
+    }
     const picture = await readFile(file);
     const here = isStill(picture) ? await sidesOf(picture) : undefined;
     if (!here || here[0] > there[0] || here[1] > there[1]) return false;
@@ -65,7 +77,8 @@ const hasNoSmaller = async (dataDir: string, copies: readonly string[], sent: st
 
 /**
  * The copies that belong to a chat, read from its file and from the note beside them, before the file goes. Its account
- * confirmed every message in it by then. Of a picture it got at most what the message shows, of a file only the name.
+ * confirmed every message in it by then, but not that it stored the pictures: that takes the message's number there. Of a
+ * picture it got at most what the message shows, of a file only the name.
  */
 export const copiesOfChat = async (dataDir: string, conversationId: string, chatFile: string): Promise<LeavingCopy[]> => {
   const own = chatCopiesName(conversationId);
@@ -78,12 +91,16 @@ export const copiesOfChat = async (dataDir: string, conversationId: string, chat
   if (existsSync(chatFile)) {
     const db = openChatFile(chatFile);
     try {
+      // A local chat goes only once all of it is in the account.
+      const isLocal = conversationId.startsWith("local_");
+      const numbers = latestStates<{ ids?: Record<string, number> }>(db, "stella.message-ids").find(({ owner }) => owner === ROOT_CONVERSATION_ID)?.state.ids ?? {};
+      const isStored = (id: string | undefined) => isLocal || (id !== undefined && (numbers[id] ?? -1) >= 0);
       for (const { record } of db
         .query<{ record: string }, [number]>(
           `SELECT record FROM entries WHERE conversation_id = ? AND json_extract(record, '$.kind') = '${UserEntry.kind}' AND instr(record, 'chat-attachments') > 0`,
         )
         .iterate(ROOT_CONVERSATION_ID)) {
-        const entry = JSON.parse(record) as { model?: PiUserMessage[]; data?: { localOnly?: unknown } };
+        const entry = JSON.parse(record) as { model?: PiUserMessage[]; data?: { localOnly?: unknown; localLog?: unknown } };
         const message = entry.model?.[0];
         if (message?.role !== "user" || typeof message.content === "string") continue;
         const shown = piUserView(message).display?.attachments ?? [];
@@ -92,10 +109,14 @@ export const copiesOfChat = async (dataDir: string, conversationId: string, chat
           const copy = at ? copiesIn(JSON.parse(at) as string)[0] : undefined;
           return copy ? [{ copy, picture: kind === "an image", from: from ? (JSON.parse(from) as string) : undefined }] : [];
         });
-        const pictures = (piJournalUserMessage(message).message.content as PiContentBlock[]).flatMap((part) => (part.type === "image" ? [part.data] : []));
+        const sentToAccount = piJournalUserMessage(message);
+        const pictures = (sentToAccount.message.content as PiContentBlock[]).flatMap((part) => (part.type === "image" ? [part.data] : []));
         // Both are in the order they were attached. One that couldn't be read, or wasn't sent, is missing in only some of them.
         const matched =
           entry.data?.localOnly !== true &&
+          (isLocal || entry.data?.localLog === undefined) &&
+          isStored(sentToAccount.clientMsgId) &&
+          Buffer.byteLength(JSON.stringify(sentToAccount.message)) <= STORED_WHOLE_BYTES &&
           [told.filter(({ picture }) => picture), shown.filter(({ kind }) => kind === "image")].every(({ length }) => length === pictures.length);
         let at = 0;
         for (const { copy, picture, from } of told) {
@@ -109,7 +130,7 @@ export const copiesOfChat = async (dataDir: string, conversationId: string, chat
     }
   }
   // Whatever else is in its folder is its own too, but nothing says what it was made from.
-  for (const name of await readdir(path.join(attachedCopiesDir(dataDir), own)).catch(() => [] as string[])) if (!name.startsWith(".")) add(`${own}/${name}`);
+  for (const name of await readdir(path.join(attachedCopiesDir(dataDir), own)).catch(() => [] as string[])) if (!isNotACopy(name)) add(`${own}/${name}`);
   const leaving: LeavingCopy[] = [];
   for (const { sent, ...copy } of found) leaving.push({ ...copy, ...((await hasNoSmaller(dataDir, copy.copies, sent)) ? { has: true as const } : {}) });
   return leaving;
@@ -305,13 +326,20 @@ export const keepCopies = async (dataDir: string, chats: Readonly<Record<string,
   for (const [id, copies] of Object.entries(chats)) if (isGone(id)) await noteStays(dataDir, id, copies);
 };
 
-/** Of a chat's own folder and the copies in it: really in there, whatever a note or a link says. */
+/**
+ * One copy, the folder that holds just that, or a chat's emptied folder: really in there, whatever a note or a link says.
+ * Never what lies deeper. Nothing puts anything there, so it is somebody else's.
+ */
 const removeCopy = async (root: string, target: string): Promise<void> => {
   const at = path.resolve(root, target);
   const holder = await realpath(path.dirname(at)).catch(() => undefined);
   if (!holder) return;
   if (at === path.resolve(root) || !isInside(at, path.resolve(root)) || !isInside(holder, await realpath(root))) throw new Error("Not one of Stella's copies of attachments.");
-  await rm(at, { recursive: true, force: true });
+  const info = await lstat(at).catch(() => undefined);
+  if (!info) return;
+  if (!info.isDirectory()) return await unlink(at);
+  for (const name of await readdir(at)) await unlink(path.join(at, name));
+  await rmdir(at);
 };
 
 /**
@@ -346,8 +374,9 @@ export const clearCopies = async (
     for (const entry of list) {
       const all = await limited(withUnnotedCopies(dataDir, entry, used.from));
       const leaving = all ?? entry;
-      if (!all || leaving.copies.some((copy) => used.copies.has(copy)) || !(await limited(nothingIsLost(dataDir, leaving)))) {
-        if ((await Promise.all(leaving.copies.map((copy) => fileOf(dataDir, copy).catch(() => copy)))).some(Boolean)) stays.push(leaving);
+      const odd = await Promise.all(leaving.copies.map(async (copy) => (await isThere(dataDir, copy)) && !(await fileOf(dataDir, copy).catch(() => undefined))));
+      if (!all || odd.includes(true) || leaving.copies.some((copy) => used.copies.has(copy)) || !(await limited(nothingIsLost(dataDir, leaving)))) {
+        if ((await Promise.all(leaving.copies.map((copy) => isThere(dataDir, copy)))).includes(true)) stays.push(leaving);
         continue;
       }
       try {
@@ -358,12 +387,17 @@ export const clearCopies = async (
         stays.push(leaving);
       }
     }
+    // Anything else in there was put there by nobody Stella knows.
+    for (const name of await readdir(folder).catch(() => [] as string[])) {
+      const copy = `${chatCopiesName(id)}/${name}`;
+      if (!isNotACopy(name) && !stays.some(({ copies }) => copies.includes(copy))) stays.push({ copies: [copy] });
+    }
     if (stays.length > 0) {
       stayed[id] = stays.length;
       await noteStays(dataDir, id, stays);
       continue;
     }
-    // Only hidden files are left: the note, and downloads that never finished.
+    // Only the note is left, and downloads that never finished.
     await removeCopy(root, chatCopiesName(id));
   }
   // Tried again at the next start.
