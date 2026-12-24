@@ -15,6 +15,7 @@ import type { ClaudeLocalLogin, EngineConnection } from "@stella/contracts/backe
 import { readStoredClaudeLogin, type StoredClaudeLogin } from "@stella/contracts/claude-login";
 import { buildExternalCliChildEnv } from "@stella/node-shared/integrations/external-cli-resolution";
 import { effectiveClaudeConfigDir, readClaudeLogin, readClaudeOAuthAccount as storedAccount } from "@stella/node-shared/integrations/claude-login-store";
+import { isClaudeFolderSignedOut, markClaudeFolderSignedOut, signedOutClaudeFoldersBeside } from "@stella/node-shared/integrations/claude-signed-out-folders";
 import { isStandInActive, parseStandInScript, STAND_IN_SCRIPT_ENV, STAND_IN_SCRIPT_PARTS } from "@stella/contracts/stand-in";
 import type {
   ClaudeCliInstallProgress,
@@ -121,6 +122,8 @@ export type ClaudeLocalAccountsOptions = {
   onChanged: () => void;
   onCliFound?: () => void;
   backgroundChecks?: () => boolean;
+  /** Moves the sessions of the account's signed-out folders into this one (claude-signed-out-sessions.ts). */
+  takeOverSessions?: (login: { configDir: string; email: string }) => Promise<void>;
 };
 
 const ANSI_PATTERN = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b\[[0-9;?]*[A-Za-z]/g;
@@ -514,7 +517,7 @@ export class ClaudeLocalAccounts {
     for (const pending of this.logins.values()) {
       if (pending.configId === configId) this.endLogin(pending, { kill: true });
     }
-    await this.removeConfigDir(config.dir);
+    await this.signOutOfFolder(config.dir, config.email);
     await this.refresh();
     return { ok: true };
   }
@@ -733,6 +736,7 @@ export class ClaudeLocalAccounts {
       .filter((name) => /^[a-f0-9]{6,64}$/.test(name) && !pendingNew.has(name))
       .flatMap((configId) => {
         const dir = path.join(this.accountsDir, configId);
+        if (isClaudeFolderSignedOut(dir)) return [];
         try {
           const stat = fs.statSync(dir);
           if (!stat.isDirectory()) return [];
@@ -773,15 +777,18 @@ export class ClaudeLocalAccounts {
             this.readStatus(executable, entry.configId, entry.dir, entry.createdAt, options.localOnly === true),
           ),
         );
-        this.configs = statuses.map((status) => {
-          const last = previous.get(status.configId);
-          return status.known || !last?.known ? status : last;
-        });
+        this.configs = statuses
+          .filter((status) => !status.dir || !isClaudeFolderSignedOut(status.dir))
+          .map((status) => {
+            const last = previous.get(status.configId);
+            return status.known || !last?.known ? status : last;
+          });
       }
       this.lastRefreshAt = steadyNow();
       this.configsFull = full;
       this.broadcastIfChanged();
       void this.reportIfChanged();
+      if (full) this.takeOverSessions();
     })().finally(() => {
       if (this.refreshing === run) this.refreshing = null;
     });
@@ -878,7 +885,16 @@ export class ClaudeLocalAccounts {
     };
   }
 
-  private removeOlderDuplicates(fresh: ConfigStatus): void {
+  /** A folder still in use keeps its sessions; the next check or the account's next turn tries again. */
+  private takeOverSessions(): void {
+    for (const { dir, email, loggedIn } of this.configs ?? []) {
+      if (!dir || !email || !loggedIn) continue;
+      if (!signedOutClaudeFoldersBeside(dir, email).some((folder) => fs.existsSync(path.join(folder, "projects")))) continue;
+      void this.options.takeOverSessions?.({ configDir: dir, email }).catch(() => undefined);
+    }
+  }
+
+  private signOutOfOlderDuplicates(fresh: ConfigStatus): void {
     const email = lower(fresh.email);
     if (!email) return;
     const older = (this.configs ?? []).filter(
@@ -889,18 +905,25 @@ export class ClaudeLocalAccounts {
         lower(config.email) === email,
     );
     if (older.length === 0) return;
-    void Promise.all(older.map((config) => this.removeConfigDir(config.dir!)))
+    void Promise.all(older.map((config) => this.signOutOfFolder(config.dir!, config.email)))
       .then(() => this.refresh())
       .catch(() => undefined);
   }
 
-  private async removeConfigDir(dir: string): Promise<void> {
+  /** Only the sign-in goes. The folder never does: it can hold sessions that aren't anywhere else. */
+  private async signOutOfFolder(dir: string, email: string | undefined): Promise<void> {
     if (path.dirname(dir) !== this.accountsDir) return;
+    try {
+      markClaudeFolderSignedOut(dir, email);
+    } catch (error) {
+      console.warn("[claude-accounts] couldn't note that an account folder is signed out", { code: (error as NodeJS.ErrnoException).code });
+    }
+    this.configs = (this.configs ?? []).filter((config) => config.dir !== dir);
     const executable = standIn() ? null : await this.resolveCli();
     if (executable) {
       await this.runCli(executable, dir, ["auth", "logout"], LOGOUT_TIMEOUT_MS);
     }
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(path.join(dir, ".credentials.json"), { force: true });
   }
 
   private async settleLogin(pending: PendingLogin, code: number | null): Promise<ClaudeLocalConfig> {
@@ -919,7 +942,7 @@ export class ClaudeLocalAccounts {
     if (!signedIn?.loggedIn) {
       throw new Error(t("claudeLogin.errors.noLogin"));
     }
-    if (pending.isNew) this.removeOlderDuplicates(signedIn);
+    if (pending.isNew) this.signOutOfOlderDuplicates(signedIn);
     return {
       configId: signedIn.configId,
       isDefault: signedIn.isDefault,
@@ -942,6 +965,7 @@ export class ClaudeLocalAccounts {
     if (pending.isNew && !options.succeeded && pending.dir) {
       const dir = pending.dir;
       const remove = () => {
+        if (fs.existsSync(path.join(dir, "projects"))) return;
         try {
           fs.rmSync(dir, { recursive: true, force: true });
         } catch {}

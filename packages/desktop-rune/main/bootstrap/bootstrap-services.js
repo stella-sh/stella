@@ -271,6 +271,9 @@ export const createBootstrapServices = (options) => {
             claudeAccountsChanged.broadcast(options.getAllWindows());
         },
         onCliFound: () => claudeCliUpdater.noteCliFound(),
+        takeOverSessions: async (login) => {
+            await lifecycle.getRunner()?.takeOverClaudeSessions(login);
+        },
         backgroundChecks: () => authService.hasStoredAccount() ||
             loadLocalPreferences(config.stellaDataDirPath).agentRuntimeEngine === "claude_code_local",
     });

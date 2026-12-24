@@ -83,6 +83,7 @@ import {
 } from "@stella/contracts/claude-plan";
 import { isStandInActive, STAND_IN_LOG_PREFIX } from "@stella/contracts/stand-in";
 import { prepareClaudeHostLogin, CLAUDE_HOST_LOGIN_FD, type ClaudeHostLogin } from "./claude-code-host-login.js";
+import { takeOverSignedOutClaudeSessions } from "./claude-signed-out-sessions.js";
 import { claudeCliCommand } from "./stand-in/claude-cli-launch.js";
 import { findNativeCCompiler } from "./native-c-compiler.js";
 import {
@@ -3541,6 +3542,10 @@ class ClaudeCodeSessionRuntime {
       selected = await this.selectCli(request).catch(asError);
     }
     if (selected instanceof Error) throw selected;
+    await takeOverSignedOutClaudeSessions(
+      claudeConfig,
+      useResume ? { sessionId: session.sessionId, cwd: request.cwd ?? process.cwd() } : undefined,
+    );
     const executablePath = selected.executable;
     const effortLevel = request.effortLevel?.trim();
     const childEnv = buildExternalCliChildEnv(

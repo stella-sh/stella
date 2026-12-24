@@ -2728,6 +2728,9 @@ export class StellaRuntimeHost {
       { ensureWorker: true, recordActivity: true, retryOnceOnDisconnect: false },
     );
   }
+  async takeOverClaudeSessions(login: { configDir: string; email: string }): Promise<void> {
+    await this.requestWorker(METHOD_NAMES.INTERNAL_WORKER_TAKE_OVER_CLAUDE_SESSIONS, login, { ensureWorker: true, recordActivity: false });
+  }
   async forgottenChats(): Promise<{ left: string[]; unsent: Record<string, string> }> {
     const answer = await this.requestWorker<{ left: string[]; unsent: Record<string, string> }>(
       METHOD_NAMES.INTERNAL_WORKER_FORGOTTEN_CHATS,

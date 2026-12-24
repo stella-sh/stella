@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { promises as fs } from "node:fs";
+import { existsSync, promises as fs, realpathSync } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import zlib from "node:zlib";
 import { promisify } from "node:util";
@@ -366,6 +366,23 @@ class ClaudeSessionSyncRepo {
           WHERE thread_id = ?`,
       )
       .run(now, threadId);
+  }
+
+  sessionsIn(configDir: string): { sessionId: string; cwd: string }[] {
+    return this.statement(
+        "SELECT session_id AS sessionId, cwd FROM claude_session_sync_sessions WHERE config_dir = ?",
+      )
+      .all(configDir) as { sessionId: string; cwd: string }[];
+  }
+
+  /** Also marks them unsent: an upload that already looked in the old folder found nothing, and mustn't count as done. */
+  moveSessions(from: string, to: string, sessionIds: string[]): void {
+    this.statement(
+        `UPDATE claude_session_sync_sessions
+            SET config_dir = ?, dirty = dirty + 1
+          WHERE config_dir IN (?, ?) AND session_id IN (SELECT value FROM json_each(?))`,
+      )
+      .run(to, from, to, JSON.stringify(sessionIds));
   }
 
   resumeScope(ownerScope: string, now: number): void {
@@ -877,6 +894,38 @@ export const createClaudeSessionSync = (options: {
     return null;
   };
 
+  const movedSessions = new Map<string, { from: string; to: string }>();
+  // Nothing here awaits, so no upload sees a session between its two places.
+  const moveSessions: ClaudeSessionSyncSink["moveSessions"] = ({ from, to, move, sessionId }) => {
+    const isIn = (configDir: string, session: { sessionId: string; cwd: string }): boolean => {
+      let workingFolder = session.cwd;
+      try {
+        workingFolder = realpathSync(workingFolder);
+      } catch {}
+      return existsSync(claudeSessionFileAbsolutePath(claudeSessionProjectDir(configDir, workingFolder), `${session.sessionId}.jsonl`));
+    };
+    const sessions: { sessionId: string; cwd: string }[] = [];
+    try {
+      writeCheckpoints();
+      // A resume that didn't wait for its old process already noted the new folder.
+      const wanted = (session: { sessionId: string }) => sessionId === undefined || session.sessionId === sessionId;
+      sessions.push(...repo.sessionsIn(from).filter(wanted), ...repo.sessionsIn(to).filter((session) => wanted(session) && isIn(from, session)));
+    } catch (error) {
+      logger.warn("claude-session-sync.move-failed", { error: errorMessage(error) });
+    }
+    move();
+    try {
+      const moved = sessions.filter((session) => !isIn(from, session) && isIn(to, session));
+      if (moved.length === 0) return;
+      repo.moveSessions(from, to, moved.map((session) => session.sessionId));
+      for (const session of moved) movedSessions.set(session.sessionId, { from, to });
+      outbox.schedule(0);
+      logger.info("claude-session-sync.moved", { sessions: moved.length });
+    } catch (error) {
+      logger.warn("claude-session-sync.move-failed", { error: errorMessage(error) });
+    }
+  };
+
   const unwritten = new Map<string, ClaudeSessionCheckpoint>();
   let cancelWrite: (() => void) | null = null;
   const writeCheckpoints = (): void => {
@@ -897,8 +946,10 @@ export const createClaudeSessionSync = (options: {
     }
   };
 
-  const noteCheckpoint = (checkpoint: ClaudeSessionCheckpoint, recheck = false): void => {
-    if (outbox.stopped || !checkpoint.ownerScope || !isClaudeSessionId(checkpoint.sessionId)) return;
+  const noteCheckpoint = (noted: ClaudeSessionCheckpoint, recheck = false): void => {
+    if (outbox.stopped || !noted.ownerScope || !isClaudeSessionId(noted.sessionId)) return;
+    const moved = movedSessions.get(noted.sessionId);
+    const checkpoint = moved && moved.from === noted.configDir ? { ...noted, configDir: moved.to } : noted;
     unwritten.set(
       `${checkpoint.ownerScope}\u0000${checkpoint.threadId}\u0000${checkpoint.sessionId}`,
       checkpoint,
@@ -1310,6 +1361,7 @@ export const createClaudeSessionSync = (options: {
     takeRestored,
     restoreForResume,
     prepareLocalResume,
+    moveSessions,
     forgetThread: (threadId) => {
       writeCheckpoints();
       repo.forgetThread(threadId, Date.now());
