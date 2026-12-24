@@ -568,7 +568,9 @@ const writeJson = async (file: string, value: unknown): Promise<void> => {
 };
 
 let ledgerWrites: Promise<void> = Promise.resolve();
+let ledgerClosed = false;
 const recordLedger = (): Promise<void> => {
+  if (ledgerClosed) return ledgerWrites;
   const write = async () => {
     if (!paths) return;
     try {
@@ -895,7 +897,11 @@ const removeStaleSocket = async (): Promise<void> => {
 
 const shutdown = async (reason: string): Promise<never> => {
   log("shutdown", { reason });
-  await recordLedger().catch(() => undefined);
+  // Stopping the host kills what still runs. Those exits are the restart's: they wake nobody and stay "running" here.
+  exitWake.dispose();
+  const last = recordLedger();
+  ledgerClosed = true;
+  await last.catch(() => undefined);
   await host?.shutdown().catch(() => undefined);
   await rm(socketPath, { force: true }).catch(() => undefined);
   await rm(`${socketPath}.pid`, { force: true }).catch(() => undefined);
