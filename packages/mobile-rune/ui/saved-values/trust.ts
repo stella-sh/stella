@@ -27,6 +27,7 @@ import {
 import { serverNow } from "@stella/contracts/server-clock";
 import { backendClient } from "@/platform/backend/backend-client";
 import {
+  earlierListsAfter,
   loadDeviceKeys,
   loadTrust,
   saveTrust,
@@ -174,7 +175,8 @@ const updateTrust = async (
   change: Partial<Pick<SavedValuesTrust, "pin" | "listed" | "stopped">>,
 ): Promise<void> => {
   if (!trust) return;
-  const next = { ...trust, ...change };
+  const changed = { ...trust, ...change };
+  const next = { ...changed, earlier: earlierListsAfter(trust, changed.pin) };
   if (
     samePin(next.pin, trust.pin) &&
     next.listed === trust.listed &&
@@ -353,12 +355,9 @@ const startList = async (
   try {
     await backendClient.call(`savedValues.${how}`, { entry });
   } catch (error) {
-    if (isConflict(error)) {
-      await updateTrust({
-        pin: before?.pin ?? null,
-        listed: before?.listed ?? false,
-        stopped: before?.stopped ?? null,
-      });
+    if (isConflict(error) && before && trust?.ownerId === before.ownerId) {
+      trust = before;
+      await saveTrust(before);
     }
     throw error;
   }

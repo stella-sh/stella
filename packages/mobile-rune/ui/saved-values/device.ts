@@ -15,6 +15,7 @@ import {
   type SavedValuesRosterPin,
   type SavedValuesSigningKey,
 } from "@stella/contracts/saved-values-trust";
+import { serverNow } from "@stella/contracts/server-clock";
 import { secureKeyFor } from "../../js/servers";
 
 const DEVICE_ID_ITEM = "stella.phone.deviceId.v1";
@@ -126,16 +127,37 @@ export const signingFor = (keys: SavedValuesDeviceKeys): SavedValuesSigningKey =
 
 export type SavedValuesStopped = "declined" | "removed";
 
+/** What proves an earlier list is the real one, should something sealed on it come back. */
+export type SavedValuesEarlierList = SavedValuesRosterPin & Readonly<{ until: number }>;
+
 export type SavedValuesTrust = Readonly<{
   ownerId: string;
   pin: SavedValuesRosterPin | null;
   listed: boolean;
   stopped: SavedValuesStopped | null;
+  /** The lists this phone went by before the current one, as it last saw them. */
+  earlier: readonly SavedValuesEarlierList[];
 }>;
+
+const EARLIER_LIST_KEEP_MS = 180 * 24 * 60 * 60_000;
+const MAX_EARLIER_LISTS = 10;
 
 const isPin = (value: unknown): value is SavedValuesRosterPin => {
   const pin = value as Partial<SavedValuesRosterPin> | null;
   return !!pin && typeof pin.genesis === "string" && typeof pin.seq === "number" && typeof pin.hash === "string";
+};
+
+const earlierListsIn = (value: unknown): SavedValuesEarlierList[] => {
+  const now = serverNow();
+  return Array.isArray(value) ? value.filter((list) => isPin(list) && (list as Partial<SavedValuesEarlierList>).until! > now) : [];
+};
+
+/** The earlier lists once `next` takes the place of the pin `trust` has. */
+export const earlierListsAfter = (trust: SavedValuesTrust, next: SavedValuesRosterPin | null): SavedValuesEarlierList[] => {
+  const last = trust.pin;
+  const others = earlierListsIn(trust.earlier).filter((list) => list.genesis !== next?.genesis && list.genesis !== last?.genesis);
+  if (last && last.genesis !== next?.genesis) others.push({ ...last, until: serverNow() + EARLIER_LIST_KEEP_MS });
+  return others.slice(-MAX_EARLIER_LISTS);
 };
 
 const readTrusts = (stored: string | null): Record<string, Partial<SavedValuesTrust>> => {
@@ -159,6 +181,7 @@ export const loadTrust = async (ownerId: string): Promise<SavedValuesTrust> => {
     pin: isPin(value?.pin) ? value.pin : null,
     listed: value?.listed === true,
     stopped: value?.stopped === "declined" || value?.stopped === "removed" ? value.stopped : null,
+    earlier: earlierListsIn(value?.earlier),
   };
 };
 
