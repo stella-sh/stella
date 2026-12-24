@@ -1,7 +1,7 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, type KeyObject } from "node:crypto";
 import path from "node:path";
 import { hostname } from "node:os";
-import type { TokenProvider } from "@stella/contracts/backend/client";
+import { BackendClient, BackendRequestError, backendTokenSubject, type TokenProvider } from "@stella/contracts/backend/client";
 import { leaseBackendClient, type BackendClientLease } from "@stella/contracts/backend/shared-client";
 import {
   SAVED_VALUES_FENCE_CAPABILITY,
@@ -88,6 +88,10 @@ const isStaleRecipients = (error: unknown): boolean =>
   typeof error === "object" &&
   (error as { code?: string }).code === "CONFLICT" &&
   (error as { reason?: string }).reason === SAVED_VALUES_STALE_RECIPIENTS;
+
+const resealIfStale = (error: unknown): never => {
+  throw isStaleRecipients(error) ? new StaleRecipients() : error;
+};
 
 /** What proves an earlier list is the real one, should something sealed on it come back. */
 type EarlierList = SavedValuesRosterPin & { readonly until: number };
@@ -1408,6 +1412,7 @@ export class SavedValuesSync {
     payload: SavedValuePayload,
     recipients: readonly SavedValuesMember[],
     ownerId: string,
+    client: BackendClient = this.client()!,
   ): Promise<"accepted" | "refused" | "skipped"> {
     const plaintext = JSON.stringify(payload);
     if (Buffer.byteLength(plaintext, "utf8") > SAVED_VALUE_MAX_PAYLOAD_BYTES) {
@@ -1435,7 +1440,7 @@ export class SavedValuesSync {
     const basis = fenced
       ? savedValueSealBasis(recipients.filter((device) => sealed[device.deviceId] !== undefined))
       : undefined;
-    const result = await this.client()!
+    const result = await client
       .call("savedValues.put", {
         id: payload.id,
         updatedAt: payload.updatedAt,
@@ -1544,6 +1549,101 @@ export class SavedValuesSync {
     this.saveState();
     if (unverifiable > 0) this.options.log?.("saved_values_upgrade_unverifiable", { count: unverifiable });
     return complete;
+  }
+
+  /**
+   * Calls that only go out for this account, server and list. They are checked against the very token the call
+   * carries: when the person has signed in to another account since, or the list was replaced, the pass ends and
+   * the next one starts from what holds then.
+   */
+  private clientFor(state: SyncState, roster: SavedValuesRoster, ownerId: string): BackendClient {
+    const baseUrl = this.options.getBackendUrl() ?? "";
+    return new BackendClient({
+      baseUrl,
+      getToken: async (request) => {
+        const token = await this.options.getAuthToken(request);
+        if (
+          backendTokenSubject(token) !== ownerId ||
+          state.ownerId !== ownerId ||
+          state.pin?.hash !== roster.head.hash ||
+          this.options.getBackendUrl() !== baseUrl
+        ) {
+          throw new BackendRequestError({
+            code: "CONFLICT",
+            reason: SAVED_VALUES_STALE_RECIPIENTS,
+            message: "The account or its list of devices changed.",
+            retryable: false,
+          });
+        }
+        return token;
+      },
+    });
+  }
+
+  /**
+   * Seals logins another device signed for the devices still lacking them, with that signature, so
+   * they stay readable for whoever trusts that device. One whose signature can't be checked here is
+   * signed by this computer instead.
+   */
+  private async passOnSigned(
+    state: SyncState,
+    logins: ReadonlyMap<string, SavedValuePayload>,
+    roster: SavedValuesRoster,
+    remote: SavedValuesState,
+    recipients: readonly SavedValuesMember[],
+    ownerId: string,
+  ) {
+    const client = this.clientFor(state, roster, ownerId);
+    const cards = new Map(remote.devices.map((device) => [device.deviceId, device]));
+    const ids = [...logins.keys()];
+    for (let start = 0; start < ids.length; start += GET_BATCH) {
+      const { records } = await client.call("savedValues.get", { ids: ids.slice(start, start + GET_BATCH) }).catch(resealIfStale);
+      for (const record of records) {
+        const payload = logins.get(record.id)!;
+        const seal = record.sealed?.[state.deviceId];
+        if (!seal || record.deleted || record.updatedAt !== payload.updatedAt) continue;
+        const text = openSavedValueWith(seal, { privateKey: this.privateKey!, hybridSecretKey: this.hybridSecretKey }, {
+          recordId: record.id,
+          recipientId: state.deviceId,
+          updatedAt: record.updatedAt,
+        });
+        const inner = text ? openEnvelope(text, roster) : null;
+        const signed = inner ? parseSavedValuePayload(inner) : null;
+        if (!signed || signed.id !== record.id || signed.updatedAt !== record.updatedAt || (JSON.parse(text!) as { by: string }).by !== record.updatedBy) {
+          await this.putSigned(state, payload, recipients, ownerId, client);
+          continue;
+        }
+        // Also for those who have it and haven't been seen for a while: a write that leaves one out isn't taken.
+        const to = new Map(recipients.map((device) => [device.deviceId, device]));
+        for (const id of record.recipients) {
+          const member = roster.members.get(id);
+          const card = cards.get(id);
+          if (member && card?.publicKey === member.sealKey && (!memberIsHybrid(member) || card.hybridPublicKey === member.hybridSealKey)) {
+            to.set(id, member);
+          }
+        }
+        const sealed: Record<string, SavedValueSeal> = {};
+        for (const device of to.values()) {
+          try {
+            sealed[device.deviceId] = sealSavedValueFor(text!, device, {
+              recordId: record.id,
+              recipientId: device.deviceId,
+              updatedAt: record.updatedAt,
+            });
+          } catch {}
+        }
+        const sealedTo = [...to.values()].filter((device) => sealed[device.deviceId] !== undefined);
+        await client
+          .call("savedValues.put", {
+            id: record.id,
+            updatedAt: record.updatedAt,
+            updatedBy: record.updatedBy,
+            sealed,
+            ...(this.latest?.fence === SAVED_VALUES_FENCE_CAPABILITY ? { basis: savedValueSealBasis(sealedTo) } : {}),
+          })
+          .catch(resealIfStale);
+      }
+    }
   }
 
   private async syncRecords(
@@ -1673,6 +1773,7 @@ export class SavedValuesSync {
       state.synced[id] = result.head.updatedAt;
       if (signed.deleteHsig && result.accepted) (state.hsigned ??= {})[id] = updatedAt;
     }
+    const passOn = new Map<string, SavedValuePayload>();
     for (const [id, updatedAt] of local) {
       const head = heads.get(id);
       const behind = !head || updatedAt > head.updatedAt;
@@ -1686,8 +1787,10 @@ export class SavedValuesSync {
       if (state.owners[id] !== undefined && state.owners[id] !== ownerId) continue;
       const payload = await this.options.saved.payloadOf(id);
       if (!payload) continue;
-      await this.putSigned(state, payload, recipients, ownerId);
+      if (!behind && head.updatedBy !== state.deviceId && head.recipients.includes(state.deviceId)) passOn.set(id, payload);
+      else await this.putSigned(state, payload, recipients, ownerId);
     }
+    await this.passOnSigned(state, passOn, roster, remote, recipients, ownerId);
     this.caughtUp = [...heads.values()].every(
       (head) => head.deleted || head.recipients.length === 0 || state.removed[head.id] !== undefined || (head.recipients.includes(state.deviceId) && local.has(head.id)),
     );
