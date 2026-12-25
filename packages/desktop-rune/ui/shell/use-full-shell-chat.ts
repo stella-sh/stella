@@ -246,7 +246,14 @@ export function useFullShellChat({
     composerTabMemory.clear();
     for (const [conversationId, memory] of keptDrafts ?? []) composerTabMemory.set(conversationId, memory);
     previousComposerConversationIdRef.current = null;
-    if (keepDraft) return;
+    if (keepDraft) {
+      // What was attached before this start isn't theirs, though, when someone else is signed in now.
+      if (isAccountScope(accountScope) && isAccountScope(previousAccountScope) && previousAccountScope !== accountScope) {
+        setChatContext(null);
+        setSelectedText(null);
+      }
+      return;
+    }
     if (previousAccountScope !== accountScope) voiceSends.forgetIn(isSharedChat);
     setMessage("");
     setChatContext(null);
