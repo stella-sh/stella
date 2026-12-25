@@ -573,6 +573,7 @@ const candidatesFor = (
 };
 
 export type SavedLogin = Readonly<{
+  choice: symbol;
   label: string;
   fills: Readonly<Record<string, string>>;
   /** Whether the account it was found in is still the one here. */
@@ -610,7 +611,7 @@ export const findSavedLogin = async (ask: UserAsk): Promise<SavedLogin | null> =
   const account = usableAccount(service, detail.save.account);
   for (const record of candidatesFor(opened.records, service, account, true)) {
     const fills = answerableFrom(record.payload, detail.fields);
-    if (fills) return { label: record.payload.label, fills, current: owner.current };
+    if (fills) return { choice: Symbol(), label: record.payload.label, fills, current: owner.current };
   }
   return null;
 };
@@ -750,6 +751,15 @@ export const useSavedLogin = (ask: UserAsk, enabled: boolean): SavedLoginLookup 
   const [lookup, setLookup] = useState<SavedLoginLookup>(
     enabled ? CHECKING_SAVED_LOGIN : NO_SAVED_LOGIN,
   );
+  // A network fetch may stall. This grace period belongs to the card (keyed by ask and
+  // revision), not the query: a refresh must not restart the clock or hide typed fields.
+  useEffect(() => {
+    if (lookup.status !== "checking") return;
+    const timer = setTimeout(() => {
+      setLookup((old) => old.status === "checking" ? NO_SAVED_LOGIN : old);
+    }, 1_500);
+    return () => clearTimeout(timer);
+  }, [lookup.status]);
   const askRef = useRef(ask);
   askRef.current = ask;
   useEffect(() => {
@@ -760,7 +770,15 @@ export const useSavedLogin = (ask: UserAsk, enabled: boolean): SavedLoginLookup 
     let cancelled = false;
     findSavedLogin(askRef.current)
       .then((login) => {
-        if (!cancelled) setLookup(login ? { status: "found", login } : NO_SAVED_LOGIN);
+        if (cancelled) return;
+        setLookup((old) => {
+          if (!login) return NO_SAVED_LOGIN;
+          const prev = old.login;
+          if (prev?.current() && prev.label === login.label &&
+              Object.keys(prev.fills).length === Object.keys(login.fills).length &&
+              Object.entries(prev.fills).every(([id, value]) => login.fills[id] === value)) return old;
+          return { status: "found", login };
+        });
       })
       .catch(() => {
         if (!cancelled) setLookup(NO_SAVED_LOGIN);

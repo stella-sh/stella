@@ -396,13 +396,13 @@ function UserAskSecureInputBody({
   const tokens = useTokens();
   const look = useUserAskLook();
   const [values, setValues] = useState<Record<string, string>>({});
-  // What this device keeps for the card is used unless the person types. A field entered before it
-  // was found counts as typing, so the card doesn't change under them.
-  const [typing, setTyping] = useState(false);
-  const using = typing ? null : saved;
+  // Only the first suggestion can start selected. Neither a late result nor a changed
+  // suggestion can take over a manual form or a press already in progress.
+  const [choice, choose] = useState(saved?.choice);
+  const using = saved?.choice === choice ? saved : null;
   const asked = using ? detail.fields.filter((field) => using.fills[field.id] === undefined) : detail.fields;
   const startTyping = () => {
-    if (!using) setTyping(true);
+    if (!using) choose(undefined);
   };
   const type = (id: string, next: string) => {
     // A native field also reports its text, unchanged, while it is being set up: that isn't typing.
@@ -509,7 +509,7 @@ function UserAskSecureInputBody({
                 color={tokens.c.textBase}
                 onClick={() => {
                   setMissing(null);
-                  setTyping(using !== null);
+                  choose(using ? undefined : saved.choice);
                 }}
               >
                 <T {...ACTION_TEXT} nowrap>
@@ -565,7 +565,7 @@ function UserAskSecureInputBody({
               {t("userAsk.secureInput.decline")}
             </T>
           </Button>
-          <Button type="submit" variant="primary" className="pill-btn pill-btn--primary" disabled={busy} minH={32} h={32} px={16 + 1}>
+          <Button key={using ? "saved" : "manual"} type="submit" variant="primary" className="pill-btn pill-btn--primary" disabled={busy} minH={32} h={32} px={16 + 1}>
             <T {...ACTION_TEXT} nowrap>
               {t(busy ? "userAsk.secureInput.submitting" : using && asked.length === 0 ? "mobile.userAsk.useSaved" : "userAsk.secureInput.submit")}
             </T>
@@ -737,7 +737,8 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
 
   const phone = onPhone();
   const header = <UserAskHeader ask={ask} title={detail.purpose} detail={detail.detail} narrow={narrow} />;
-  const body = (
+  // A press is dispatched on release. Never put a live Send target under a pending lookup.
+  const body = saved === undefined ? header : (
     <UserAskSecureInputBody header={header} detail={detail} relayed={ask.relayed === true} canRemember={here?.offered ?? true} saved={saved?.current() ? saved : null} busy={busy} narrow={narrow} onAnswerFields={(fields, remember, note, used) => void send(fields, remember, note, used)} onDecline={(note) => void decline(note)} />
   );
   // On a phone a failed send floats over the card's top edge with × instead of adding a line under
