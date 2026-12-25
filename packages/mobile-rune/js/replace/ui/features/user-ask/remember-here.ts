@@ -19,7 +19,10 @@ export type { RememberHere, SavedHere };
 const SAVE_LIMIT_MS = 6_000;
 
 /** The saved login that answers this card, only when it can go out sealed for whoever asked. */
-export const useSavedHere = (ask: UserAsk): SavedHere | null => useSavedLogin(ask, canSealUserAskValue(ask.recipientKey)).login;
+export const useSavedHere = (ask: UserAsk): SavedHere | null | undefined => {
+  const lookup = useSavedLogin(ask, canSealUserAskValue(ask.recipientKey));
+  return lookup.status === "checking" ? undefined : lookup.login;
+};
 
 export const useRememberHere = (ask: UserAsk, detail: UserAskSecureInputDetail): RememberHere | null => {
   const t = useT();

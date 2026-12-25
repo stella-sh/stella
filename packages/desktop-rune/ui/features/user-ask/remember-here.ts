@@ -13,6 +13,7 @@ export type RememberHere = Readonly<{
 
 /** What this device already keeps for a card, offered instead of typing it. */
 export type SavedHere = Readonly<{
+  choice: symbol;
   label: string;
   /** The kept value of each field it answers, by field id. */
   fills: Readonly<Record<string, string>>;
@@ -21,7 +22,7 @@ export type SavedHere = Readonly<{
 }>;
 
 /** Nothing is kept here to offer. The phone has its own (mobile-rune's js/replace). */
-export const useSavedHere = (_ask: UserAsk): SavedHere | null => null;
+export const useSavedHere = (_ask: UserAsk): SavedHere | null | undefined => null;
 
 /** Nothing is kept here: whoever asked keeps it. The phone has its own (mobile-rune's js/replace). */
 export const useRememberHere = (_ask: UserAsk, _detail: UserAskSecureInputDetail): RememberHere | null => null;

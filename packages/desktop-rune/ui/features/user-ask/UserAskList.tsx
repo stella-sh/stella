@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo } from "react";
 import { UserAskSecureInputCard } from "@/chat/user-ask/UserAskCard";
+import { onPhone } from "../../shell/phone";
 import { UserAskDeck } from "@/chat/user-ask/UserAskDeck";
 import { refreshUserAsks, useConversationUserAsks } from "./user-ask-store";
 
@@ -30,7 +31,7 @@ export const UserAskList = memo(function UserAskList({
       {secureAsks.map((ask) =>
         ask.detail.kind === "secure_input" ? (
           <UserAskSecureInputCard
-            key={ask.askId}
+            key={onPhone() ? JSON.stringify([ask.askId, ask.revision]) : ask.askId}
             ask={ask}
             detail={ask.detail}
           />
