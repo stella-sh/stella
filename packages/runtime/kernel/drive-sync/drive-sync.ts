@@ -45,7 +45,7 @@ export type DriveSync = DriveOnDemand & {
 /** version: names the stored bytes (a move in the Drive keeps it); absent from older servers' listings. */
 type RemoteEntry = { updatedAt: number; size: number; downloadUrl?: string; version?: string };
 /** placeholder: a file with no permissions at all, which is how a file kept only online stands in the folder. */
-type LocalEntry = { size: number; mtimeMs: number; ino: string; atimeMs?: number; placeholder?: boolean };
+type LocalEntry = { size: number; mtimeMs: number; ino: string; atimeMs?: number; ctimeMs?: number; placeholder?: boolean };
 type BaseEntry = { remoteUpdatedAt: number; size: number; sha256: string; localMtimeMs: number; localIno: string };
 /**
  * What this computer keeps of a synced file. online: only a placeholder is here and the bytes stay in the Drive until
@@ -262,6 +262,53 @@ const isPlaceholderStat = (stat: { size: number; mode?: number; blocks?: number 
     ? stat.size > KEEP_SMALL_BYTES && stat.blocks !== undefined && Number(stat.blocks) === 0
     : stat.mode !== undefined && (stat.mode & 0o777) === 0;
 
+/** Whether a file has the number of an online-only file's placeholder (without the disk's, which can change across restarts). */
+const sameNumber = (entry: LocalEntry, base: { localIno: string }): boolean => entry.ino.split(":")[1] === base.localIno.split(":")[1];
+/**
+ * Whether an online-only file's placeholder was opened up, or may have been written to: Windows can count no disk yet for a
+ * file just written to, and elsewhere a program that had it open can still write once it is closed, which changes its time.
+ */
+const openedUp = (entry: LocalEntry, base: { size: number; localMtimeMs: number; localIno: string }): boolean =>
+  !entry.placeholder || (WINDOWS ? entry.size !== base.size : entry.size > 0 && entry.mtimeMs !== base.localMtimeMs && sameNumber(entry, base));
+
+/** What a file holds: only zeros, whole pages of zeros among its data (parts that were never here read as that), or neither. unread: a closed one that can't be opened. */
+type Holds = "zeros" | "gaps" | "whole" | "unread";
+const PAGE_BYTES = 4096;
+/**
+ * Reads a file; null when it changed meanwhile. A closed one is opened to its owner just until the handle is there. One of
+ * only zeros is closed (again) when mayClose says so: this very file, whatever stands at its name by then. A disk that keeps
+ * no rights leaves it as it is. With anyData, reading stops at the first data, and gaps are assumed.
+ */
+const holdsOf = async (file: string, entry: LocalEntry, mayClose: () => boolean, anyData: boolean): Promise<{ holds: Holds; ctimeMs: number | undefined } | null> => {
+  const closed = !WINDOWS && entry.placeholder === true;
+  if (!sameEntry(localOf(await fs.lstat(file)), entry)) return null;
+  if (closed) await fs.chmod(file, 0o400).catch(() => undefined);
+  const handle = await fs.open(file, "r");
+  try {
+    if (closed) await handle.chmod(localOf(await handle.stat()).ino === entry.ino ? 0o000 : 0o600).catch(() => undefined);
+    const { ctimeMs } = await handle.stat();
+    const zeros = Buffer.alloc(PAGE_BYTES);
+    const buffer = Buffer.allocUnsafe(256 * PAGE_BYTES);
+    let data = false;
+    let gap = anyData;
+    for (let at = 0, filled = buffer.length; filled === buffer.length && !(data && gap); at += filled) {
+      filled = 0;
+      for (let read = -1; read !== 0 && filled < buffer.length; filled += read) read = (await handle.read(buffer, filled, buffer.length - filled, at + filled)).bytesRead;
+      for (let from = 0; from < filled; from += PAGE_BYTES) {
+        const to = Math.min(filled, from + PAGE_BYTES);
+        if (buffer.compare(zeros, 0, to - from, from, to) !== 0) data = true;
+        else if (to - from === PAGE_BYTES) gap = true;
+      }
+    }
+    const after = localOf(await handle.stat());
+    if (!sameEntry(after, entry) || after.ctimeMs !== ctimeMs) return null;
+    if (!data && !closed && mayClose()) await handle.chmod(0o000).catch(() => undefined);
+    return { holds: data ? (gap ? "gaps" : "whole") : "zeros", ctimeMs: (await handle.stat()).ctimeMs };
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
+};
+
 const runQuiet = (file: string, args: string[]): Promise<void> =>
   new Promise((resolve, reject) => {
     execFile(file, args, { windowsHide: true, timeout: 30_000 }, (error, stdout, stderr) =>
@@ -284,11 +331,12 @@ const windowsPlaceholder = async (file: string, size: number, when: Date): Promi
   await runQuiet(path.join(SYSTEM32, "icacls.exe"), [file, "/deny", "*S-1-1-0:(RD)"]);
 };
 
-const localOf = (stat: { size: number; mtimeMs: number; atimeMs?: number; mode?: number; blocks?: number | bigint; ino: number | bigint; dev: number | bigint }): LocalEntry => ({
+const localOf = (stat: { size: number; mtimeMs: number; atimeMs?: number; ctimeMs?: number; mode?: number; blocks?: number | bigint; ino: number | bigint; dev: number | bigint }): LocalEntry => ({
   size: stat.size,
   mtimeMs: stat.mtimeMs,
   ino: `${stat.dev}:${stat.ino}`,
   ...(stat.atimeMs !== undefined ? { atimeMs: stat.atimeMs } : {}),
+  ...(stat.ctimeMs !== undefined ? { ctimeMs: stat.ctimeMs } : {}),
   ...(isPlaceholderStat(stat) ? { placeholder: true } : {}),
 });
 
@@ -1422,6 +1470,7 @@ export const startDriveSync = (deps: {
       try {
         if (claim) {
           const known = expectedLocal !== null && sameEntry(claim.stat, expectedLocal);
+          if (!known) await releaseWritten(owner, claim);
           if (known || (claim.stat.size === size && (await hashFile(claim.file)) === sha256)) {
             markDiscard(claim.id);
             superseded = claim;
@@ -1456,6 +1505,65 @@ export const startDriveSync = (deps: {
       endPlacement();
       await fs.rm(temporary, { force: true }).catch(() => undefined);
     }
+  };
+
+  /** Until the Drive's version has its name again, a missing online-only file is still to come, not deleted here. */
+  const forgetRevision = (owner: string, rel: string) =>
+    db!.statements.prepare("UPDATE base SET remote_updated_at = 0 WHERE owner = ? AND path = ? AND online = 1").run(owner, rel);
+  /** Before what stood at an online-only file's name is kept as a copy: the name waits for the original, and the copy can be read. */
+  const releaseWritten = async (owner: string, claim: Claim): Promise<void> => {
+    if (!baseOf(owner, claim.rel)?.online) return;
+    forgetRevision(owner, claim.rel);
+    if (WINDOWS) await runQuiet(path.join(SYSTEM32, "icacls.exe"), [claim.file, "/remove:d", "*S-1-1-0"]).catch(() => undefined);
+    else if (claim.stat.placeholder) await fs.chmod(claim.file, 0o644);
+  };
+
+  // What files standing at online-only names were found to hold (null while one is read), one read at a time beside the
+  // passes and only again once the file or its rights change (ctimeMs).
+  const standingHolds = new Map<string, { holds: Holds; ctimeMs: number | undefined } | null>();
+  const holdsKey = (rel: string, entry: LocalEntry) => `${rel}\0${entry.ino}:${entry.size}:${entry.mtimeMs}`;
+  let reading: Promise<void> = Promise.resolve();
+  const knownHolds = (rel: string, entry: LocalEntry): Holds | null => {
+    const known = standingHolds.get(holdsKey(rel, entry));
+    return known && known.ctimeMs === entry.ctimeMs ? known.holds : null;
+  };
+  const holdsAt = (owner: string, rel: string, entry: LocalEntry, base: BaseRow): Holds | null => {
+    const key = holdsKey(rel, entry);
+    if (standingHolds.get(key) !== null && !knownHolds(rel, entry)) {
+      standingHolds.set(key, null);
+      reading = reading.then(async () => {
+        if (stopped) return;
+        const mayClose = () => !WINDOWS && !stopped && sameNumber(entry, base) && entry.size === base.size && (entry.placeholder || remote?.has(rel) === true) && baseOf(owner, rel)?.localIno === base.localIno;
+        try {
+          const found = await holdsOf(localPath(rel), entry, mayClose, !sameNumber(entry, base) && entry.size < base.size).catch(async (error: unknown) => {
+            // The placeholder, added to behind its block.
+            const holds: Holds = !WINDOWS && entry.placeholder ? "unread" : "gaps";
+            if (sameNumber(entry, base) && ["EPERM", "EACCES"].includes(errorCode(error) ?? "")) return { holds, ctimeMs: (await statLocal(rel))?.ctimeMs };
+            throw error;
+          });
+          if (found) standingHolds.set(key, found);
+          else standingHolds.delete(key);
+          if (found?.holds === "zeros") log("online-only-zeros", mayClose() ? {} : { kept: "it is empty or holds only zeros, so it stays here and isn't sent up" });
+          // Closed again, with the time from before that: a write still to come through an open handle shows by a later one.
+          const now = found?.holds === "zeros" && mayClose() ? baseOf(owner, rel) : null;
+          if (now?.online) putBase(owner, rel, { ...now, localMtimeMs: entry.mtimeMs, localIno: entry.ino }, { online: true });
+          schedule();
+        } catch (error) {
+          standingHolds.delete(key);
+          if (!stopped) failed(rel, error);
+        }
+      });
+    }
+    return knownHolds(rel, entry);
+  };
+  /**
+   * Whether a file at an online-only name may replace the original in the Drive: never the placeholder itself, and another
+   * file only once it was read and holds something; one of at least its size only without gaps (an app can save the
+   * placeholder's zeros as a new file).
+   */
+  const mayReplace = (rel: string, entry: LocalEntry, base: BaseRow): boolean => {
+    const holds = sameNumber(entry, base) ? null : knownHolds(rel, entry);
+    return holds === "whole" || (holds === "gaps" && entry.size < base.size);
   };
 
   /** Runs fn for one path once nothing else outside a pass's jobs is working on it. */
@@ -1606,6 +1714,7 @@ export const startDriveSync = (deps: {
           markDiscard(claim.id);
           superseded = claim;
         } else {
+          await releaseWritten(owner, claim);
           await keepAsConflictedCopy(owner, claim.file, rel);
           dropClaim(claim.id);
         }
@@ -1778,7 +1887,7 @@ export const startDriveSync = (deps: {
       }
       // Deleted here meanwhile: the next pass sends that delete to the Drive, so it isn't brought back.
       if (!here) return { path: rel, state: "not-in-drive" };
-      if (!here.placeholder && !sameLocal(here, base)) return { path: rel, state: "local" };
+      if (openedUp(here, base) && !sameLocal(here, base)) return { path: rel, state: "local" };
       if (!active || active.key !== owner) {
         return { path: rel, state: "failed", offline: true, error: "this computer isn't connected to Stella Drive right now" };
       }
@@ -1936,6 +2045,9 @@ export const startDriveSync = (deps: {
     base: BaseRow | null,
     replace: boolean,
   ): Promise<"done" | "unsettled" | "conflict"> => {
+    // Whatever planned it: an online-only original is replaced only by a file known to be whole.
+    const kept = replace ? baseOf(owner, rel) : null;
+    if (kept?.online && !mayReplace(rel, local, kept)) return "unsettled";
     const source = localPath(rel);
     const staging = path.join(tmpDir, `${randomUUID()}.stage`);
     const prepare = (sizeBytes: number) =>
@@ -2641,6 +2753,9 @@ export const startDriveSync = (deps: {
     // goes only once the file is genuinely missing. Kept while the scan merely couldn't see it, the next scan
     // that does finds it unchanged and removes it, instead of uploading it again as new.
     const forgotten: string[] = [];
+    /** The Drive's version of an online-only file takes its name again; what stands there is kept as a conflicted copy. */
+    const bringBack = (rel: string, entry: RemoteEntry, base: BaseRow, expected: LocalEntry | null = null) =>
+      (onDemand && !wantLocal(owner, rel, entry.size, base, Date.now()) ? placeholders : downloads).push({ rel, entry, expected, base });
     let unsettled = false;
     let minSettleRemainingMs = SETTLE_MS;
     const now = Date.now();
@@ -2663,7 +2778,7 @@ export const startDriveSync = (deps: {
       const l = local.get(rel) ?? (separate ? undefined : local.get(localByCase.get(folded) ?? "")) ?? null;
       let b = bases.get(rel) ?? null;
       if (l?.placeholder && !b?.online) continue;
-      if (b?.online && l?.placeholder && !sameLocal(l, b)) {
+      if (b?.online && l?.placeholder && !openedUp(l, b) && !sameLocal(l, b)) {
         // Still the placeholder, only touched (its time or name's inode changed): nothing to send up.
         b = { ...b, localMtimeMs: l.mtimeMs, localIno: l.ino };
         putBase(owner, rel, b, { online: true });
@@ -2680,6 +2795,20 @@ export const startDriveSync = (deps: {
         unsettled = true;
         minSettleRemainingMs = Math.min(minSettleRemainingMs, Math.max(25, settleWindow - (now - l.mtimeMs)));
         continue;
+      }
+      if (b?.online && l && (localMoved ? r || sameNumber(l, b) : r && !WINDOWS) && openedUp(l, b) && !mayReplace(rel, l, b)) {
+        // The placeholder opened up, or a new file made from one: only zeros stay, the placeholder closed again (holdsAt; on
+        // Windows, where written zeros keep taking disk, a new one takes its place); anything else is kept beside the
+        // original, unless it turns out to be a whole file of its own.
+        const holds = holdsAt(owner, rel, l, b);
+        if (WINDOWS && holds === "zeros" && r && sameNumber(l, b) && l.size === b.size) bringBack(rel, r, b, l);
+        if (holds === null || holds === "unread" || (holds === "zeros" && localMoved)) continue;
+        // Only zeros with the noted time, on a disk that keeps no rights: planned below like any untouched one.
+        if (holds !== "zeros") {
+          if (r) bringBack(rel, r, b);
+          else uploads.push({ rel, local: l, base: null, replace: false });
+          continue;
+        }
       }
       if (!remoteMoved && !localMoved) {
         if (b && !r && !l) forgotten.push(rel);
@@ -2701,7 +2830,8 @@ export const startDriveSync = (deps: {
         else if (b && !r) forgotten.push(rel);
         continue;
       }
-      if (r) downloads.push({ rel, entry: r, expected: null, base: b });
+      if (r && b?.online && !l) bringBack(rel, r, b);
+      else if (r) downloads.push({ rel, entry: r, expected: null, base: b });
       else if (l) uploads.push({ rel, local: l, base: null, replace: false });
       else forgotten.push(rel);
     }
