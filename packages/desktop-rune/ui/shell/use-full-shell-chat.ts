@@ -288,8 +288,9 @@ export function useFullShellChat({
       setChatContext(remembered?.chatContext ?? null);
       setSelectedText(remembered?.selectedText ?? null);
     } else if (remembered) {
-      setChatContext((current) => current ?? remembered.chatContext);
-      setSelectedText((current) => current ?? remembered.selectedText);
+      // Only what the draft really has: setting nothing here would clear the kept files before they've been read back.
+      if (remembered.chatContext) setChatContext((current) => current ?? remembered.chatContext);
+      if (remembered.selectedText) setSelectedText((current) => current ?? remembered.selectedText);
     }
     composerTabMemory.keepText(activeConversationId, composerMessageStore.getSnapshot());
     previousComposerConversationIdRef.current = activeConversationId;
