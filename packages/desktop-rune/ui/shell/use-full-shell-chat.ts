@@ -203,7 +203,13 @@ export function useFullShellChat({
   const earlyBackRef = useRef<string[]>([]);
   /** The saved draft that text typed into that frame took the place of in the composer, until it is put back. */
   const replacedDraftRef = useRef("");
-  const pendingAutoSendRef = useRef<{ text: string; whileBusy: boolean } | null>(null);
+  // A queued Enter can approve text only. Until the chat and saved list settle we cannot
+  // prove which files were visible. Staged onboarding text has no attachments either.
+  const pendingAutoSendRef = useRef<
+    | { text: string; whileBusy: false }
+    | { text: string; whileBusy: true; scope: string; conversationId: string | null }
+    | null
+  >(null);
   const scopeSettledRef = useRef(false);
   const signedInFromSignedOutRef = useRef<string | null>(null);
   const heldRetryStateRef = useRef({ settled: false, signedIn: false, remote: false });
@@ -1081,7 +1087,9 @@ export function useFullShellChat({
         if (!own && picture && all.startsWith(composerTabMemory.get(picture)?.message || "\0")) composerTabMemory.keepText(picture, "");
         // With nothing typed since, it goes out once the chat is open, as it does without that frame.
         const attached = hasAttachedComposerChips(composerContextRef.current.chatContext, composerContextRef.current.selectedText);
-        if ((own || storageMode === "local") && !attached) pendingAutoSendRef.current = { text: all, whileBusy: true };
+        if ((own || storageMode === "local") && !attached && !hasUnsentBrowserAttachments()) {
+          pendingAutoSendRef.current = { text: all, whileBusy: true, scope, conversationId: picture ?? activeConversationId };
+        }
         void putAbove(all);
       });
     },
@@ -1100,8 +1108,10 @@ export function useFullShellChat({
       }
     }
     if (awaitingConversation || savedAttachments === null) {
-      // What can't wait there stays in the composer and goes out once the chat is open and its saved attachments are read.
-      pendingAutoSendRef.current = { text: composerMessageStore.getSnapshot(), whileBusy: true };
+      // Never queue a file send on an uncertain destination. Leave the whole draft for a fresh Enter.
+      pendingAutoSendRef.current = hasAttachedComposerChips(chatContext, selectedText) || hasUnsentBrowserAttachments()
+        ? null
+        : { text: composerMessageStore.getSnapshot(), whileBusy: true, scope: accountScope, conversationId: activeConversationId };
       return;
     }
     const submittedConversationId = activeConversationId;
@@ -1288,17 +1298,24 @@ export function useFullShellChat({
   );
   useEffect(() => {
     const pending = pendingAutoSendRef.current;
-    if (!pending || awaitingConversation || savedAttachments === null || (isStreaming && !pending.whileBusy)) return;
+    if (!pending || awaitingConversation || savedAttachments === null || (pending.whileBusy ? sessionIsLoading : isStreaming)) return;
     pendingAutoSendRef.current = null;
-    // They couldn't be read (the composer gets them before `savedAttachments` is set): the text waits for another Enter.
-    if (savedAttachments && !hasAttachedComposerChips(chatContext, null)) return;
+    // Newly revealed files, a failed read or a different destination need another Enter.
+    // A text-only Enter before the first chat opens still belongs to that first chat.
+    if (savedAttachments || hasAttachedComposerChips(chatContext, selectedText) || hasUnsentBrowserAttachments()) return;
+    if (pending.whileBusy && pending.scope !== accountScope) return;
+    if (pending.whileBusy && pending.conversationId !== null && pending.conversationId !== activeConversationId) return;
     if (composerMessageStore.getSnapshot() !== pending.text) return;
     if (!canSubmitDraft(submittable, pending.text)) return;
     void handleSend();
   }, [
     autoSendDraftReady,
+    sessionIsLoading,
+    accountScope,
+    activeConversationId,
     awaitingConversation,
     chatContext,
+    selectedText,
     savedAttachments,
     submittable,
     handleSend,
