@@ -405,7 +405,8 @@ function UserAskSecureInputBody({
     if (!using) setTyping(true);
   };
   const type = (id: string, next: string) => {
-    startTyping();
+    // A native field also reports its text, unchanged, while it is being set up: that isn't typing.
+    if (next !== (values[id] ?? "")) startTyping();
     setValues((current) => ({ ...current, [id]: next }));
   };
   const offersRemember = !using && canRemember && userAskOffersRemember(detail);
