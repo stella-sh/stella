@@ -187,6 +187,8 @@ export function useFullShellChat({
   useShowStellaRecordings();
   const composerContextRef = useRef({ chatContext, selectedText });
   composerContextRef.current = { chatContext, selectedText };
+  /** Whether the composer had attachments saved from before this start; null until that is read. */
+  const [savedAttachments, setSavedAttachments] = useState<boolean | null>(null);
   const activeConversationIdRef = useRef(activeConversationId);
   activeConversationIdRef.current = activeConversationId;
   const previousComposerConversationIdRef = useRef<string | null>(null);
@@ -285,8 +287,10 @@ export function useFullShellChat({
       if (cameFromAnother || kept) setMessage(joinDrafts(kept, written));
     }
     if (cameFromAnother) {
-      setChatContext(remembered?.chatContext ?? null);
-      setSelectedText(remembered?.selectedText ?? null);
+      // Until the kept attachments are read, clearing nothing would clear them.
+      const known = savedAttachments !== null || chatContext !== null;
+      if (known || remembered?.chatContext) setChatContext(remembered?.chatContext ?? null);
+      if (known || remembered?.selectedText) setSelectedText(remembered?.selectedText ?? null);
     } else if (remembered) {
       // Only what the draft really has: setting nothing here would clear the kept files before they've been read back.
       if (remembered.chatContext) setChatContext((current) => current ?? remembered.chatContext);
@@ -298,6 +302,7 @@ export function useFullShellChat({
     activeConversationId,
     chatContext,
     composerMessageStore,
+    savedAttachments,
     selectedText,
     setChatContext,
     setMessage,
@@ -760,8 +765,6 @@ export function useFullShellChat({
     // Changed since: all of it stays with that account.
     void putAbove("", typed === null ? handedOver : lastFrame.draft, keepForItsAccount);
   }, [accountScope, handedOver, keepForItsAccount, lastFrame, putAbove, sessionIsLoading]);
-  /** Whether the composer had attachments saved from before this start; null until that is read. */
-  const [savedAttachments, setSavedAttachments] = useState<boolean | null>(null);
   useEffect(() => {
     const settle = (attached: boolean) => setSavedAttachments((known) => known ?? attached);
     void Promise.resolve(window.desktop?.capture.getContext()).then(
