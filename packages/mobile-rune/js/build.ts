@@ -224,6 +224,8 @@ const mobilePlugin: BunPlugin = {
     // One React for everything (desktop-rune's), and the reconciler next to it.
     // STELLA_JS_PROFILE=1 builds React's profiling reconciler, which times each component (js/trace.ts reports it).
     if (process.env.STELLA_JS_PROFILE === "1") build.onResolve({ filter: /^react-reconciler$/ }, () => ({ path: resolveFrom("react-reconciler/cjs/react-reconciler.profiling.js", RUNE) }));
+    // Bun takes a file's JSX from React itself where it doesn't apply desktop-rune's tsconfig, and which files those are changes from build to build: the app's own files get the phone's runtime either way.
+    build.onResolve({ filter: /^react\/jsx-(dev-)?runtime$/ }, (a) => (a.importer.includes(`${path.sep}node_modules${path.sep}`) || path.dirname(a.importer) === JS ? undefined : { path: path.join(JS, a.path.replace(/^react\//, "") + ".ts") }));
     build.onResolve({ filter: /^(react|react-dom|react-reconciler)(\/.*)?$/ }, (a) => ({ path: resolveFrom(a.path, RUNE) }));
     // The phone's own files use the desktop's workspace packages (`@stella/views`, `@stella/contracts`), linked under desktop-rune.
     build.onResolve({ filter: /^@stella\// }, (a) => (a.importer.startsWith(MOBILE + path.sep) ? { path: resolveFrom(a.path, RUNE) } : undefined));
@@ -295,6 +297,8 @@ for (const locale of SUPPORTED_LOCALES) {
   if (locale !== DEFAULT_LOCALE) fs.copyFileSync(path.join(UI, "shared/i18n/locales", `${locale}.json`), path.join(assetDir, `locale-${locale}.json`));
 }
 const entry = result.outputs.find((o) => o.kind === "entry-point")!;
+// A text field made by React's own runtime skips js/secure-input.ts: on Android up to 1.3.0 it shows a password as plain text.
+if (/\.jsx(?:s|DEV)?\("input"/.test(fs.readFileSync(entry.path, "utf8"))) throw new Error("A text field in the phone bundle doesn't go through js/secure-input.ts (its JSX comes from React directly).");
 // The phone's Bun is js/bun-shim.ts: shared code reaching for a Bun built-in it lacks (master's
 // `Bun.markdown` did) throws mid-render on a real chat, so the bundle may only use what the shim
 // has, or reach for the rest optionally (`Bun.X?.…`).
