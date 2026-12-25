@@ -124,7 +124,8 @@ export const createComposerAttachmentsStore = (dataDir: string, log: (message: s
         wanted = kept;
         return kept;
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        // A damaged file holds nothing that could still be read.
+        if ((error as NodeJS.ErrnoException).code === "ENOENT" || error instanceof SyntaxError) return null;
         throw error;
       }
     },
