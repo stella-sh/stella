@@ -2341,7 +2341,9 @@
       },
       "readAloud": {
         "codeBlock": "(Codeblock)",
-        "link": "(Link)"
+        "link": "(Link)",
+        "failed": "Diese Antwort konnte nicht vorgelesen werden. Versuche es später erneut.",
+        "providerDeclined": "Der Sprachanbieter hat das Vorlesen dieser Antwort abgelehnt."
       }
     },
     "showStella": {

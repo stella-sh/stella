@@ -2349,7 +2349,9 @@
       },
       "readAloud": {
         "codeBlock": "(bloque de código)",
-        "link": "(enlace)"
+        "link": "(enlace)",
+        "failed": "Stella no pudo leer esta respuesta en voz alta. Inténtalo más tarde.",
+        "providerDeclined": "El proveedor de voz se negó a leer esta respuesta en voz alta."
       }
     },
     "showStella": {

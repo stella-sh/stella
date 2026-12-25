@@ -9,6 +9,7 @@
 // element). The app answers with `phone.tts` / `phone.media` events. Streaming is not offered
 // (`canStreamReadAloud`), so the whole clip is fetched and played.
 
+import { showReadAloudFailure } from "@/features/voice/services/read-aloud/read-aloud-failure";
 import { onPhoneEvent, phonePost } from "../../../../../../../ui/native/app";
 
 export type PlayOptions = { onEnded?: () => void };
@@ -44,7 +45,10 @@ const removeLater = (path: string) => {
 /** The current clip ended by itself (or the app stopped or couldn't play it): its caller hears it ended. */
 const finished = (c: Current, why?: string) => {
   if (current !== c) return;
-  if (why) console.warn(`[read-aloud] playback failed: ${why}`);
+  if (why) {
+    console.warn(`[read-aloud] playback failed: ${why}`);
+    showReadAloudFailure(false);
+  }
   current = null;
   if (!ios) phonePost({ cmd: "playback", op: "release", n: c.n });
   removeLater(c.path);
@@ -63,7 +67,7 @@ const listen = () => {
       if (!c || e.key !== c.key) return;
       if (e.kind === "playing") setPlaying(true);
       // Stopped by the app itself (dictation, a reply read in the car): over all the same.
-      else finished(c, e.kind === "failed" ? (e.message ?? "failed") : undefined);
+      else finished(c, e.kind === "failed" ? (e.message || "failed") : undefined);
     });
   } else {
     onPhoneEvent<MediaEvent>("media", (e) => {

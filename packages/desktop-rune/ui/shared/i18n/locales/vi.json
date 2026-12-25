@@ -2324,7 +2324,9 @@
       },
       "readAloud": {
         "codeBlock": "(khối mã)",
-        "link": "(liên kết)"
+        "link": "(liên kết)",
+        "failed": "Stella không thể đọc to câu trả lời này. Vui lòng thử lại sau.",
+        "providerDeclined": "Nhà cung cấp giọng nói đã từ chối đọc to câu trả lời này."
       }
     },
     "showStella": {

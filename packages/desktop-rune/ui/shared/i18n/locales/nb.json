@@ -2341,7 +2341,9 @@
       },
       "readAloud": {
         "codeBlock": "(kodeblokk)",
-        "link": "(lenke)"
+        "link": "(lenke)",
+        "failed": "Svaret kunne ikke leses opp. Prøv igjen senere.",
+        "providerDeclined": "Taleleverandøren avslo å lese dette svaret høyt."
       }
     },
     "showStella": {

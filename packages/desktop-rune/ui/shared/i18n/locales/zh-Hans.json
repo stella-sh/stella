@@ -2324,7 +2324,9 @@
       },
       "readAloud": {
         "codeBlock": "（代码块）",
-        "link": "（链接）"
+        "link": "（链接）",
+        "failed": "无法朗读这条回复。请稍后重试。",
+        "providerDeclined": "语音服务商拒绝朗读这条回复。"
       }
     },
     "showStella": {

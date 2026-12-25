@@ -2341,7 +2341,9 @@
       },
       "readAloud": {
         "codeBlock": "(codeblok)",
-        "link": "(link)"
+        "link": "(link)",
+        "failed": "Stella kon dit antwoord niet voorlezen. Probeer het later opnieuw.",
+        "providerDeclined": "De spraakprovider weigerde dit antwoord voor te lezen."
       }
     },
     "showStella": {

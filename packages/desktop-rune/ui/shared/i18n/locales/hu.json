@@ -2341,7 +2341,9 @@
       },
       "readAloud": {
         "codeBlock": "(kódblokk)",
-        "link": "(hivatkozás)"
+        "link": "(hivatkozás)",
+        "failed": "Nem sikerült felolvasni a választ. Próbáld újra később.",
+        "providerDeclined": "A beszédszolgáltató elutasította a válasz felolvasását."
       }
     },
     "showStella": {
