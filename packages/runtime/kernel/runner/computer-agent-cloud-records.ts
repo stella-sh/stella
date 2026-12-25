@@ -5,6 +5,7 @@ import type { AgentToolSnapshot } from "../tools/types.js";
 import { raceWithTimeoutError } from "./cloud-effect-runtime.js";
 import { createOutboxDrain, firstDue } from "./cloud-outbox.js";
 import { resolveJwtOwnerScope } from "@stella/node-shared/shared/jwt-owner-scope.js";
+import { currentWorkAccount, isOtherAccounts, OTHER_ACCOUNT_MESSAGE } from "../shared/work-accounts.js";
 
 const CLOUD_RECORD_TIMEOUT_MS = 30_000;
 const NO_AUTH_RETRY_MS = 4_000;
@@ -105,10 +106,10 @@ type ComputerAgentCloudRecordOptions = {
   store: ComputerAgentCloudOutboxStore;
   getAuthToken: () => string | null;
   backend: {
-    start: (args: Record<string, unknown>) => Promise<unknown>;
-    complete: (args: Record<string, unknown>) => Promise<unknown>;
-    cancel: (args: Record<string, unknown>) => Promise<unknown>;
-    get: (args: Record<string, unknown>) => Promise<unknown>;
+    start: (args: Record<string, unknown>, ownerScope: string) => Promise<unknown>;
+    complete: (args: Record<string, unknown>, ownerScope: string) => Promise<unknown>;
+    cancel: (args: Record<string, unknown>, ownerScope: string) => Promise<unknown>;
+    get: (args: Record<string, unknown>, ownerScope: string) => Promise<unknown>;
   };
   onTerminalUnrecorded?: (args: {
     threadId: string;
@@ -141,6 +142,17 @@ export const completeComputerThread = async (
 
 const snapshotStatus = (record: Record<string, unknown>): unknown =>
   record.agentStatus === "paused" ? "canceled" : record.status;
+
+/** Whether a scope of `resolveJwtOwnerScope` is this account's. */
+const scopeIsOf = (scope: string, account: string): boolean => {
+  try {
+    const at = scope.indexOf(":");
+    const named = JSON.parse(scope.slice(at + 1)) as unknown;
+    return Array.isArray(named) ? named[1] === account : typeof named === "string" && named.split("|").at(-1) === account;
+  } catch {
+    return false;
+  }
+};
 
 const parseSnapshot = (value: unknown): AgentToolSnapshot | null => {
   const record = asRecord(value);
@@ -344,6 +356,7 @@ export const createComputerAgentCloudRecords = (
     entry: ReturnType<
       ComputerAgentCloudOutboxStore["listComputerAgentCloudOutbox"]
     >[number],
+    ownerScope: string,
   ): Promise<void> => {
     if (entry.kind === "start") {
       const payload = parsePayload<ComputerAgentStartPayload>(
@@ -360,7 +373,7 @@ export const createComputerAgentCloudRecords = (
           ownerGeneration: entry.ownerGeneration,
           ...(payload.parentAgentId ? { parentThreadId: payload.parentAgentId } : {}),
           ...(payload.scheduled ? { scheduled: true as const } : {}),
-        }),
+        }, ownerScope),
       );
       if (asRecord(raw)?.threadId !== entry.threadId) {
         throw admissionError({
@@ -378,7 +391,7 @@ export const createComputerAgentCloudRecords = (
         entry.payloadJson,
       );
       await withTimeout(
-        completeComputerThread(options.backend.complete, {
+        completeComputerThread((args) => options.backend.complete(args, ownerScope), {
           threadId: entry.threadId,
           originDeviceId: options.deviceId,
           attemptGeneration: entry.attemptGeneration,
@@ -403,7 +416,7 @@ export const createComputerAgentCloudRecords = (
         attemptGeneration: entry.attemptGeneration,
         ownerGeneration: entry.ownerGeneration,
         ...(payload.reason ? { reason: payload.reason } : {}),
-      }),
+      }, ownerScope),
     );
   };
 
@@ -444,7 +457,7 @@ export const createComputerAgentCloudRecords = (
         continue;
       }
       try {
-        await deliver(entry);
+        await deliver(entry, ownerScope);
         if (outbox.stopped) return null;
         const ownerScopeAfterDelivery = currentOwnerScope();
         const authorityAfterDelivery =
@@ -543,19 +556,27 @@ export const createComputerAgentCloudRecords = (
     onError: (error) => console.warn("[computer-agent-cloud-records] drain failed", errorMessage(error)),
   });
 
-  const enqueue = async (args: {
+  const enqueue = async (given: {
     kind: "start" | "terminal" | "cancel";
     threadId: string;
     attemptGeneration: number;
     ownerGeneration: string;
     payload: unknown;
   }): Promise<void> => {
-    const authority = authorityForThread(
-      args.threadId,
-      args.ownerGeneration,
-      args.kind !== "cancel",
-    );
+    const account = currentWorkAccount();
     const ownerScope = currentOwnerScope() ?? lastKnownOwnerScope;
+    const others =
+      account !== undefined &&
+      (isOtherAccounts(options.getAuthToken(), account) ||
+        (currentOwnerScope() === null && ownerScope !== null && !scopeIsOf(ownerScope, account)));
+    // Under another account this only waits for its own to come back, with the generation it was recorded under.
+    const own = others ? options.store.getComputerAgentCloudThreadAuthority(given.threadId) : null;
+    const authority = others
+      ? own && scopeIsOf(own.ownerScope, account)
+        ? own
+        : null
+      : authorityForThread(given.threadId, given.ownerGeneration, given.kind !== "cancel");
+    const args = others && authority ? { ...given, ownerGeneration: authority.ownerGeneration } : given;
     if (!authority && args.kind === "terminal" && (args.payload as ComputerAgentTerminalPayload).fallback) {
       unrecorded({
         kind: "terminal",
@@ -566,10 +587,12 @@ export const createComputerAgentCloudRecords = (
       return;
     }
     if (!authority && (ownerScope || args.kind !== "start")) {
-      const message = `OWNER_DATA_GENERATION_STALE: ${args.kind} was rejected for a retired or mismatched computer-agent generation.`;
+      const message = others
+        ? OTHER_ACCOUNT_MESSAGE
+        : `OWNER_DATA_GENERATION_STALE: ${args.kind} was rejected for a retired or mismatched computer-agent generation.`;
       throw args.kind === "start"
         ? admissionError({
-            code: "OWNER_DATA_GENERATION_STALE",
+            code: others ? "COMPUTER_AGENT_START_REJECTED" : "OWNER_DATA_GENERATION_STALE",
             retryable: false,
             message,
           })
@@ -696,7 +719,7 @@ export const createComputerAgentCloudRecords = (
               threadId: agentId,
               originDeviceId: options.deviceId,
               ownerGeneration: authority.ownerGeneration,
-            }),
+            }, authority.ownerScope),
           ),
         );
       } catch (error) {

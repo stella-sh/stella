@@ -136,7 +136,7 @@ export type CloudTranscriptWriterOptions = {
   deviceId: string;
   store: RuntimeStore;
   brainLeases?: BrainLeaseView;
-  getAuthToken: () => string | null;
+  getAuthToken: (conversationId?: string) => string | null;
   getBaseUrl: () => Promise<string | null>;
   getOwnerGeneration?: () => Promise<string>;
   fetchImpl?: typeof fetch;
@@ -452,7 +452,7 @@ export const createCloudTranscriptWriter = (
     if (stopped) {
       throw new Error("Cloud transcript writer is stopped.");
     }
-    const token = options.getAuthToken();
+    const token = options.getAuthToken(conversationId);
     if (!token) throw new Error("Sign in to load cloud conversation history.");
     const baseUrl = await options.getBaseUrl();
     if (!baseUrl) {
@@ -503,7 +503,7 @@ export const createCloudTranscriptWriter = (
     conversationId: string,
     throughSeq: number,
   ): Promise<number | undefined> => {
-    const token = options.getAuthToken();
+    const token = options.getAuthToken(conversationId);
     const baseUrl = token ? await options.getBaseUrl() : null;
     if (!token || !baseUrl || stopped) return undefined;
     const response = await doFetch(
@@ -539,7 +539,7 @@ export const createCloudTranscriptWriter = (
     ack: CloudTranscriptBeginAck,
   ): Promise<number | undefined> => {
     if (ack.promptSeq !== undefined) return ack.promptSeq;
-    const token = options.getAuthToken();
+    const token = options.getAuthToken(conversationId);
     const baseUrl = token ? await options.getBaseUrl() : null;
     if (!token || !baseUrl || stopped) return undefined;
     const response = await doFetch(
@@ -628,7 +628,7 @@ export const createCloudTranscriptWriter = (
     body: string,
     renewal?: { freshConnection: boolean; signal: AbortSignal },
   ): Promise<Response | Extract<AttemptResult, { kind: "retry" }>> => {
-    const token = options.getAuthToken();
+    const token = options.getAuthToken(entry.conversationId);
     if (!token) return { kind: "retry", delayMs: NO_AUTH_RETRY_MS, reason: "signed_out" };
     const baseUrl = await options.getBaseUrl();
     if (!baseUrl) return { kind: "retry", delayMs: NO_AUTH_RETRY_MS, reason: "realtime_unconfigured" };

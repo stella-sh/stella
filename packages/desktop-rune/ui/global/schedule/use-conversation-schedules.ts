@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import type {
   LocalCronSchedule,
   LocalHeartbeatConfigRecord,
 } from "@stella/contracts/scheduling";
 import { useT } from "@/shared/i18n";
-import { useCloudScheduleRevision } from "./use-cloud-schedule-revision";
+import { useCloudScheduleRevision, useScheduleRows } from "./use-cloud-schedule-revision";
 
 export type ScheduleEntry =
   | {
@@ -76,7 +76,7 @@ export function useConversationSchedules(
   conversationId: string | null,
 ): ScheduleEntry[] {
   const t = useT();
-  const [entries, setEntries] = useState<ScheduleEntry[]>(EMPTY);
+  const [entries, setEntries] = useScheduleRows<ScheduleEntry[]>(EMPTY);
   const cloudRevision = useCloudScheduleRevision(Boolean(conversationId));
 
   useEffect(() => {
@@ -134,7 +134,7 @@ export function useConversationSchedules(
       cancelled = true;
       unsubscribe();
     };
-  }, [conversationId, t, cloudRevision]);
+  }, [conversationId, t, cloudRevision, setEntries]);
 
   return useMemo(() => (conversationId ? entries : EMPTY), [conversationId, entries]);
 }

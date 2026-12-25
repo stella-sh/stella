@@ -168,8 +168,10 @@ export const createRunnerContext = ({
         publishLinkedFiles(assistantPayloadText(payloadJson), conversationId);
       }
     },
-    getAuthToken: () =>
-      (context.state?.authToken ?? envAuthToken ?? "").trim() || null,
+    getAuthToken: (conversationId) => {
+      const token = (context.state?.authToken ?? envAuthToken ?? "").trim() || null;
+      return inWorkOf(conversationId, () => isOtherAccounts(token)) ? null : token;
+    },
     getBaseUrl: cloudRealtimeBaseUrl,
     getOwnerGeneration: getCloudOwnerGeneration,
     isResumableTurn: (localTurnId: string) => localTurnId.startsWith("pi:"),

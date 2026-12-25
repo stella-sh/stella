@@ -611,7 +611,7 @@ function RootChrome({ conversationId, confirmedConversationId }: {
       <DriveLocalOnlyNotifications />
       <SavedValuesNotifications />
       <ScheduleZoneReporter />
-      {platformCapabilities.phoneAccess ? <MobileActivityNotificationsBridge /> : null}
+      {platformCapabilities.phoneAccess ? <MobileActivityNotificationsBridge conversationId={conversationId} /> : null}
 
       <col id="content-area" grow={1} minW={0} h="full" {...stage}>
         <box absolute={{ left: 0, top: 0, right: 0 }} h={SHELL_TOPBAR_HEIGHT} windowDrag />

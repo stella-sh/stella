@@ -1,4 +1,5 @@
 import { REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
+import { currentWorkAccount } from "../../../kernel/shared/work-accounts.js";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { METHOD_NAMES } from "@stella/contracts/protocol";
@@ -98,6 +99,12 @@ export const make = (args: {
     return pending;
   };
 
+  /** Asked again after a lost connection, so the app is told whose work asks and checks that itself. */
+  const ofWork = <T extends object>(payload: T): T & { workAccount?: string } => {
+    const workAccount = currentWorkAccount();
+    return workAccount === undefined ? payload : { ...payload, workAccount };
+  };
+
   const runnerOptions: StellaHostRunnerOptions = {
     ...(args.activation ? { activation: args.activation } : {}),
     deviceId: config.deviceId,
@@ -110,21 +117,21 @@ export const make = (args: {
     askUser: (payload, signal) =>
       hostBus.requestUserAsk(
         METHOD_NAMES.HOST_ASK_USER_REQUEST,
-        payload,
+        ofWork(payload),
         signal,
       ),
     requestSecureInput: (payload, signal) =>
       hostBus
-        .requestUserAsk(METHOD_NAMES.HOST_SECURE_INPUT_REQUEST, payload, signal)
+        .requestUserAsk(METHOD_NAMES.HOST_SECURE_INPUT_REQUEST, ofWork(payload), signal)
         .finally(invalidateSecureValueFingerprints),
     useSecureValue: async (payload) =>
-      await hostBus.request(METHOD_NAMES.HOST_SECURE_VALUE_USE, payload, {
+      await hostBus.request(METHOD_NAMES.HOST_SECURE_VALUE_USE, ofWork(payload), {
         retryOnDisconnect: true,
       }),
     revealSecureValueForFill: async (payload) =>
       await hostBus.request(
         METHOD_NAMES.HOST_SECURE_VALUE_REVEAL_FOR_FILL,
-        payload,
+        ofWork(payload),
         { retryOnDisconnect: true },
       ),
     requestBrowserExtensionConnect: (payload, signal) =>
@@ -136,7 +143,7 @@ export const make = (args: {
     requestConnectorConnection: (payload, signal) =>
       hostBus.requestConnectCard(
         METHOD_NAMES.HOST_CONNECTOR_CONNECT_REQUEST,
-        payload as Record<string, unknown>,
+        ofWork(payload as Record<string, unknown>),
         signal,
       ),
     requestLinkedFileCopyPermission: async () => {
@@ -168,66 +175,66 @@ export const make = (args: {
       listCronJobs: async (options) =>
         await hostBus.request(
           METHOD_NAMES.INTERNAL_SCHEDULE_LIST_CRON_JOBS,
-          options,
+          ofWork(options ?? {}),
           { retryOnDisconnect: true },
         ),
       listHeartbeats: async () =>
         await hostBus.request(
           METHOD_NAMES.INTERNAL_SCHEDULE_LIST_HEARTBEATS,
-          undefined,
+          ofWork({}),
           { retryOnDisconnect: true },
         ),
       addCronJob: async (input) =>
         await hostBus.request(
           METHOD_NAMES.INTERNAL_SCHEDULE_ADD_CRON_JOB,
-          input,
+          ofWork(input),
           { retryOnDisconnect: true },
         ),
       updateCronJob: async (jobId, patch) =>
         await hostBus.request(
           METHOD_NAMES.INTERNAL_SCHEDULE_UPDATE_CRON_JOB,
-          {
+          ofWork({
             jobId,
             patch,
-          },
+          }),
           { retryOnDisconnect: true },
         ),
       removeCronJob: async (jobId) =>
         await hostBus.request(
           METHOD_NAMES.INTERNAL_SCHEDULE_REMOVE_CRON_JOB,
-          {
+          ofWork({
             jobId,
-          },
+          }),
           { retryOnDisconnect: true },
         ),
       runCronJob: async (jobId) =>
         await hostBus.request(
           METHOD_NAMES.INTERNAL_SCHEDULE_RUN_CRON_JOB,
-          {
+          ofWork({
             jobId,
-          },
+          }),
           { retryOnDisconnect: true },
         ),
       getHeartbeatConfig: async (conversationId) =>
         await hostBus.request(
           METHOD_NAMES.INTERNAL_SCHEDULE_GET_HEARTBEAT_CONFIG,
-          {
+          ofWork({
             conversationId,
-          },
+          }),
           { retryOnDisconnect: true },
         ),
       upsertHeartbeat: async (input) =>
         await hostBus.request(
           METHOD_NAMES.INTERNAL_SCHEDULE_UPSERT_HEARTBEAT,
-          input,
+          ofWork(input),
           { retryOnDisconnect: true },
         ),
       runHeartbeat: async (conversationId) =>
         await hostBus.request(
           METHOD_NAMES.INTERNAL_SCHEDULE_RUN_HEARTBEAT,
-          {
+          ofWork({
             conversationId,
-          },
+          }),
           { retryOnDisconnect: true },
         ),
     },

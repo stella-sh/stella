@@ -395,6 +395,8 @@ export type RuntimeAutomationTurnRequest = {
   userMessageEventId?: string;
   userAuthoredPrompt?: boolean;
   scheduled?: boolean;
+  /** Whose schedule it is; it doesn't run as another account's. */
+  workAccount?: string;
 };
 
 export type RuntimeAutomationTurnResult =
@@ -425,6 +427,7 @@ export type RuntimeLocalAgentRequest = {
   inputId?: string;
   ownPlan?: true;
   topTier?: true;
+  workAccount?: string;
 };
 
 export type RuntimeLocalAgentSteerRequest = {
@@ -440,6 +443,7 @@ export type RuntimeLocalAgentMessageRequest = {
   ownerGeneration: string;
   sender?: "user" | "starter" | "other";
   model?: string;
+  workAccount?: string;
 };
 
 export type RuntimeLocalAgentStopRequest = {
