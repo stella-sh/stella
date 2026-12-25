@@ -48,6 +48,10 @@ const sameView = (a: Seen, b: Seen) => {
 };
 const inFront = (shot: Shot, window: ScreenWindow, other: number | null | undefined) =>
   shot.windows.findIndex((w) => w.windowId === window.windowId) < shot.windows.findIndex((w) => w.windowId === other);
+/** For what they say with a task open: it is answered at once, and the task goes on in the next request. */
+const ASIDE = '(The task is paused while you reply. Your whole reply is one line: say <answer, or that you will do it>. Or ignore, if it was not for you. Only if they want the task to end, a second line: done. You will be told when to go on with the task; until then there is nothing to work out.)';
+const ASIDE_VERBS = new Set<string>(['title', 'say', 'ask', 'done', 'ignore', 'bye']);
+
 /** A step taken while the person was still talking, the words it was taken for, and when. */
 type Step = { line: string; text: string; at: number };
 type Ahead = {
@@ -1073,6 +1077,10 @@ export function createLiveSession(options: LiveSessionOptions) {
 
   async function work() {
     let note = '';
+    /** Their next words broke off her thinking before anything came of it. */
+    let broken = false;
+    /** The screen she was last sent. */
+    let shown = null as Seen | null;
     let running = false;
     let steps = 0;
     let still = 0;
@@ -1118,6 +1126,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       }
       const heard = inbox.splice(0);
       if (!heard.length && !running) break;
+      let aside = false;
       if (heard.length) {
         unmet.clear();
         taken.clear();
@@ -1126,7 +1135,10 @@ export function createLiveSession(options: LiveSessionOptions) {
         const words = cut
           ? `HEARD "${[lastSaid, ...heard.map((h) => h.text)].join(' ').slice(-600)}" (the last part only came now, straight after the rest: "${heard.map((h) => h.text).join(' ')}". Read it as one, and leave what you have already done for the first part)`
           : heard.map((h) => `${h.source === 'typed' ? 'TYPED' : 'HEARD'} "${h.text}"`).join('\n');
-        note = [note, words, running && state.title ? `(you were in the middle of: ${state.title})` : '', watching ? `(you were watching for: ${watching.until || 'a change'})` : ''].filter(Boolean).join('\n');
+        aside = !cut && (running || broken);
+        broken = false;
+        if (aside) running = true;
+        note = [note, words, aside ? ASIDE : '', watching ? `(you were watching for: ${watching.until || 'a change'})` : ''].filter(Boolean).join('\n');
         const said = heard.map((h) => h.text).join(' ');
         // One breath can arrive in two parts: "write to Sam … " and "and send it". The second is no word of its own.
         const sameBreath = heard[0]!.startedAt !== undefined && heard[0]!.startedAt - saidUntil < SAME_BREATH_MS;
@@ -1201,6 +1213,7 @@ export function createLiveSession(options: LiveSessionOptions) {
           view = ready.seen;
           answer = ready.answer();
           step = ready.step;
+          shown = view;
           signal.addEventListener('abort', () => ready.abort.abort(), { once: true });
         } else {
           ready?.abort.abort();
@@ -1213,8 +1226,10 @@ export function createLiveSession(options: LiveSessionOptions) {
           emit({ status: state.status === 'acting' ? 'acting' : 'thinking' });
           view = await current();
           signal.throwIfAborted();
-          step = brain!.step(note, view.scene, view.shot?.picture);
-          answer = brain!.answer(step, signal, used('decide'));
+          // With the screen in front of her again she would first think the whole task through. It is just above, and comes anew right after.
+          step = aside ? brain!.step(note, null, undefined) : brain!.step(note, view.scene, view.shot?.picture);
+          answer = brain!.answer(step, signal, used(aside ? 'reply' : 'decide'), aside);
+          if (!aside) shown = view;
           sent('decide', view);
         }
         // She is already deciding on the first change she saw. If the app goes on changing, that decision is dropped for one on the newer look.
@@ -1241,6 +1256,11 @@ export function createLiveSession(options: LiveSessionOptions) {
         for await (const { line, command, partial } of answer) {
           signal.throwIfAborted();
           firstMs ??= Math.round(performance.now() - began);
+          if (aside && !ASIDE_VERBS.has(command.verb)) {
+            // She does it right away. On the screen she knows that is good; any other needs a new look first.
+            if (!shown || !sameView(shown, view)) break;
+            aside = false;
+          }
           if (state.timing.respondMs === null && heardAt && command.verb !== 'ignore') emit({ timing: { ...state.timing, respondMs: Date.now() - heardAt } });
           if (fresh && command.verb !== 'ignore') {
             fresh = false;
@@ -1448,12 +1468,20 @@ export function createLiveSession(options: LiveSessionOptions) {
 
       if (inbox.length) {
         running = running || acted > 0;
+        broken = !acted && !lines.length;
         seen = acted ? null : seen;
         continue;
       }
       if (paused) {
         emit({ status: 'asking' });
         return;
+      }
+      if (aside && !ended) {
+        nudged = answered;
+        // Never silence: they are told she heard, whatever she made of it.
+        if (!answered && !ignored) say('say', 'Okay, on it.', true, true);
+        note = ignored ? 'Carry on.' : `Now go on with the task as it stands, with what they last said: "${lastSaid.slice(-300)}".${answered ? ' They have your answer to it.' : ''} If that ended it, or all of it is done: done.${watching ? ` You were watching for: ${watching.until || 'a change'}.` : ''}`;
+        continue;
       }
       const late = body().failed();
       // What was drawn is only known to be right once it has been seen.

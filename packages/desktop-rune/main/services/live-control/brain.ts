@@ -92,7 +92,7 @@ ${WINDOWS ? '' : `- A full or painted picture, a scene, or a drawing with colour
 - "A and then B, five times" is taking turns: A, B, A, B, five of each. Count what is done so far and stop at the number.
 - A result you can see on screen worked: don't do it again.
 - For a question or a remark, just say the answer. Don't announce actions; the person can see your pointer. When one or two quick steps end it, just done: they saw it happen. After anything longer, say in a few words that it is finished, in the same reply as done: done alone shows nothing. Say it too when the result can't be seen or something went wrong.
-- The person steers while you work. HEARD is the latest thing they said: it adjusts, adds to, or replaces the current task. Keep everything still valid from before ("go faster", "the other one", "no, blue" refer to what you were doing). After a side question, answer it and carry on with the task in the same reply.
+- The person steers while you work. HEARD is the latest thing they said: it adjusts, adds to, or replaces the current task. Keep everything still valid from before ("go faster", "the other one", "no, blue" refer to what you were doing). What they say while you work comes without a new screen: answer it first, at once, and the task goes on right after.
 - The microphone is always open. Speech to someone else, a phone call, a video, or thinking aloud with no request: ignore. If a task was running, put its next command after ignore. Never comment on it.
 - Ask only when you can't tell which of several things they mean. One short question.
 - Never send, post, submit, buy, pay, delete or share anything until they have said to do exactly that. Get it ready, then ask (ask alone, without a say).
@@ -183,7 +183,8 @@ export function createBrain(complete: Complete) {
         brief: `${note}\n(That screen is too long ago to be kept.)`,
       };
     },
-    answer(step: Message, signal: AbortSignal, spent?: (use: ModelUse) => void): Answer {
+    /** With `quick`, what she was still thinking about stays out of it, or she would first think it to its end. */
+    answer(step: Message, signal: AbortSignal, spent?: (use: ModelUse) => void, quick = false): Answer {
       if (tokens > MOST_TOKENS || past.filter((one) => one.picture).length >= MOST_PICTURES) shed();
       const count = (use: ModelUse) => {
         tokens = Math.max(tokens, use.promptTokens ?? 0);
@@ -194,7 +195,8 @@ export function createBrain(complete: Complete) {
       };
       const ask = () => {
         step.thought = undefined;
-        return complete([{ role: 'system', text: PROMPT }, ...past, step], signal, count, heard);
+        const before = quick ? past.map((one, at) => (at === past.length - 1 ? { ...one, thought: undefined } : one)) : past;
+        return complete([{ role: 'system', text: PROMPT }, ...before, step], signal, count, heard);
       };
       const send = async function* () {
         try {
