@@ -763,18 +763,20 @@ export function useFullShellChat({
   /** Whether the composer had attachments saved from before this start; null until that is read. */
   const [savedAttachments, setSavedAttachments] = useState<boolean | null>(null);
   useEffect(() => {
-    if (sessionIsLoading) return undefined;
     const settle = (attached: boolean) => setSavedAttachments((known) => known ?? attached);
-    // Attachments that can't be read must not hold a message for good.
-    const timer = setTimeout(() => settle(false), 5_000);
     void Promise.resolve(window.desktop?.capture.getContext()).then(
       (context) => settle(hasAttachedComposerChips(context ?? null, null)),
-      () => settle(false),
+      () => settle(true),
     );
+  }, []);
+  useEffect(() => {
+    if (sessionIsLoading) return undefined;
+    // Attachments that can't be read must not hold a message for good. There may be some, so it stays in the composer.
+    const timer = setTimeout(() => setSavedAttachments((known) => known ?? true), 5_000);
     return () => clearTimeout(timer);
   }, [sessionIsLoading]);
   useEffect(() => {
-    if (cloudSelectionUnconfirmed || !activeConversationId || savedAttachments === null) return;
+    if (sessionIsLoading || cloudSelectionUnconfirmed || !activeConversationId || savedAttachments === null) return;
     // Only what was sent before this waits for them: from here on, the composer shows what is attached.
     setSavedAttachments(false);
     const early = waitingMessages.filter((message) => message.atStart);
@@ -784,7 +786,7 @@ export function useFullShellChat({
     const back = early.filter((message) => savedAttachments || !waitsFor(message, activeConversationId));
     releaseWaitingMessages(accountScope, back);
     if (back.length) void putAbove(back.map((message) => message.text).join("\n\n"));
-  }, [accountScope, activeConversationId, cloudSelectionUnconfirmed, putAbove, savedAttachments, waitingMessages]);
+  }, [accountScope, activeConversationId, cloudSelectionUnconfirmed, putAbove, savedAttachments, sessionIsLoading, waitingMessages]);
   const flushingWaitingRef = useRef<string | null>(null);
   const flushedWaitingCountRef = useRef(0);
   const waitedForSignInRef = useRef(false);
@@ -1020,7 +1022,7 @@ export function useFullShellChat({
   const letWait = useCallback(
     (text: string, to: string | null, rest = "", scope = accountScope) => {
       const attached = hasAttachedComposerChips(chatContext, selectedText) || hasUnsentBrowserAttachments();
-      const queued = (storageMode === "cloud" || scope !== accountScope) && !attached && to ? addWaitingMessage(scope, to, text, awaitingConversation || savedAttachments === null) : null;
+      const queued = (storageMode === "cloud" || scope !== accountScope) && !attached && to ? addWaitingMessage(scope, to, text, awaitingConversation || savedAttachments !== false) : null;
       if (!queued) return false;
       if (previousComposerConversationIdRef.current === to) composerTabMemory.keepText(to!, rest);
       else if (text.startsWith(composerTabMemory.get(to!)?.message || "\0")) composerTabMemory.keepText(to!, "");
@@ -1087,8 +1089,8 @@ export function useFullShellChat({
         return;
       }
     }
-    if (awaitingConversation) {
-      // What can't wait there stays in the composer and goes out once the chat is open.
+    if (awaitingConversation || savedAttachments === null) {
+      // What can't wait there stays in the composer and goes out once the chat is open and its saved attachments are read.
       pendingAutoSendRef.current = { text: composerMessageStore.getSnapshot(), whileBusy: true };
       return;
     }
@@ -1165,6 +1167,7 @@ export function useFullShellChat({
     setMessage,
     setSelectedText,
     letWait,
+    savedAttachments,
     waitsHere,
   ]);
   const voiceSendsHere = sendMessage === sendWhenSignedIn && sendMessage !== keepDraft;
@@ -1275,14 +1278,18 @@ export function useFullShellChat({
   );
   useEffect(() => {
     const pending = pendingAutoSendRef.current;
-    if (!pending || awaitingConversation || (isStreaming && !pending.whileBusy)) return;
+    if (!pending || awaitingConversation || savedAttachments === null || (isStreaming && !pending.whileBusy)) return;
     pendingAutoSendRef.current = null;
+    // They couldn't be read (the composer gets them before `savedAttachments` is set): the text waits for another Enter.
+    if (savedAttachments && !hasAttachedComposerChips(chatContext, null)) return;
     if (composerMessageStore.getSnapshot() !== pending.text) return;
     if (!canSubmitDraft(submittable, pending.text)) return;
     void handleSend();
   }, [
     autoSendDraftReady,
     awaitingConversation,
+    chatContext,
+    savedAttachments,
     submittable,
     handleSend,
     isStreaming,
