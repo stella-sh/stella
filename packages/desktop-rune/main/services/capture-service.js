@@ -27,9 +27,11 @@ export class CaptureService {
             regionScreenshots: [],
         };
     }
-    /** What is attached, once what was kept has been read. */
+    /** What is attached, once what was kept has been read; fails if that couldn't be read and nothing is attached since. */
     async settledChatContext() {
-        await this.restoring?.catch(() => undefined);
+        await this.restoring?.catch((error) => {
+            if (!this.pendingChatContext) throw error;
+        });
         return this.pendingChatContext;
     }
     getChatContextSnapshot() {
@@ -42,6 +44,7 @@ export class CaptureService {
     }
     restoreAttachments() {
         this.restoring = this.readKeptAttachments();
+        this.restoring.catch((error) => console.warn("[capture] kept attachments couldn't be read:", error));
         return this.restoring;
     }
     async readKeptAttachments() {

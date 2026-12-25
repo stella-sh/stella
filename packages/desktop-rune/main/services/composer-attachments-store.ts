@@ -123,8 +123,9 @@ export const createComposerAttachmentsStore = (dataDir: string, log: (message: s
         written = kept;
         wanted = kept;
         return kept;
-      } catch {
-        return null;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw error;
       }
     },
     keep(context: ChatContext | null) {
