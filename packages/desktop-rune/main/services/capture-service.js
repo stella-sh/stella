@@ -45,8 +45,11 @@ export class CaptureService {
         return this.restoring;
     }
     async readKeptAttachments() {
+        const before = this.chatContextVersion;
         const kept = await this.options.attachments?.read();
         if (!kept || this.pendingChatContext) return;
+        // Cleared meanwhile, as when someone else signed in: what was kept must not come back.
+        if (this.chatContextVersion !== before) return this.options.attachments?.keep(null);
         this.setPendingChatContext({ ...this.emptyContext(), ...kept });
         this.broadcastChatContext();
     }
