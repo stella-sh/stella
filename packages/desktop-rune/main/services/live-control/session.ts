@@ -3,7 +3,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { LiveHeard, LiveMark, LiveRect, LiveState } from '@stella/contracts/desktop/live-control';
 import type { ListWindowsPayload, SnapshotDocument } from '@stella/node-shared/computer-use/mac-ax';
-import { createBrain, formOf, type Answer, type Complete, type ModelUse } from './brain.js';
+import { createBrain, TooMuch, formOf, type Answer, type Complete, type Message, type ModelUse } from './brain.js';
 import type { Command, Point, Target } from './commands.js';
 import { FireworksError } from './fireworks.js';
 import { realHands, windowHands, type Hands } from './hands.js';
@@ -54,6 +54,8 @@ type Ahead = {
   text: string;
   seen: Seen;
   abort: AbortController;
+  /** What was asked, as it was sent. */
+  step: Message;
   /** The answer from its first line, as often as it is asked for. */
   answer: () => Answer;
   /** The words so far are a whole request, not just a pause for breath. */
@@ -1167,6 +1169,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       const results: string[] = [];
       let view: Seen;
       let answer: Answer;
+      let step = null as Message | null;
       let waited = false;
       let pressed = false;
       const askNow = tries >= MAX_TRIES;
@@ -1197,6 +1200,7 @@ export function createLiveSession(options: LiveSessionOptions) {
           if (ready.told && first) note += doneAlready(first.line);
           view = ready.seen;
           answer = ready.answer();
+          step = ready.step;
           signal.addEventListener('abort', () => ready.abort.abort(), { once: true });
         } else {
           ready?.abort.abort();
@@ -1209,9 +1213,8 @@ export function createLiveSession(options: LiveSessionOptions) {
           emit({ status: state.status === 'acting' ? 'acting' : 'thinking' });
           view = await current();
           signal.throwIfAborted();
-          // A change of degree or of place in a row only shows next to how it was: one look alone had her press again.
-          const was = moving?.before.shot?.picture;
-          answer = brain!.answer(note, view.scene, view.shot?.picture, signal, was, used('decide'));
+          step = brain!.step(note, view.scene, view.shot?.picture);
+          answer = brain!.answer(step, signal, used('decide'));
           sent('decide', view);
         }
         // She is already deciding on the first change she saw. If the app goes on changing, that decision is dropped for one on the newer look.
@@ -1271,10 +1274,6 @@ export function createLiveSession(options: LiveSessionOptions) {
             continue;
           }
           lines.push(line);
-          if (command.verb === 'note') {
-            brain!.note(command.text);
-            continue;
-          }
           if (command.verb === 'title') {
             emit({ title: command.text });
             continue;
@@ -1407,8 +1406,8 @@ export function createLiveSession(options: LiveSessionOptions) {
             acted++;
             seen = null;
           } else {
-            emit({ status: 'ready', title: null, problem: error instanceof FireworksError || error instanceof LiveHelperError ? error.message : 'Something went wrong. Say it again.' });
-            brain!.remember(note, lines.join('\n'));
+            emit({ status: 'ready', title: null, problem: error instanceof FireworksError || error instanceof TooMuch || error instanceof LiveHelperError ? error.message : 'Something went wrong. Say it again.' });
+            brain!.remember(step ?? brain!.step(note, null, undefined), lines.join('\n'));
             return;
           }
         }
@@ -1431,11 +1430,9 @@ export function createLiveSession(options: LiveSessionOptions) {
         steps--;
         continue;
       }
-      // Looks that found nothing yet leave no trace in the conversation: a long watch would push the rest of it out.
-      const onlyWatched = waited && watching && note.startsWith('YOUR OWN LOOK') && lines.every((line) => /^(?:title|wait|look)\b/iu.test(line));
       // She thought and then sent nothing: remembered, it would read as if waiting had been the answer.
       const empty = !lines.length && !results.length && !inbox.length && !halted;
-      if (!onlyWatched && !empty) brain!.remember(note, lines.join('\n'));
+      if (!empty) brain!.remember(step ?? brain!.step(note, null, undefined), lines.join('\n'));
       options.trace?.({ what: 'answered', firstMs, lines, ...(results.length ? { results } : {}) });
       const askedNow = note;
       note = results.length ? `RESULT ${results.join('; ')}` : '';
@@ -1483,7 +1480,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       const acts = lines.filter((line) => STEP.test(line)).join('; ');
       const times = acts && !results.length ? (taken.get(acts) ?? 0) + 1 : 0;
       if (times) taken.set(acts, times);
-      const again = times > 2 ? `\nYou are going round in circles: that was the same step for the ${times === 3 ? '3rd' : `${times}th`} time. Unless they asked for it that often or each time moves things on, don't send it again. If you keep going somewhere to read something, write it down with note while it is in front of you, in the same reply that leaves; if it is in your notes or in front of you now, use it now. If it was meant to put something right, it does not: work out afresh what is wrong, or tell them what you can't get past.` : times > 1 ? `\nThat was the same step as before, for the ${times === 2 ? '2nd' : times === 3 ? '3rd' : `${times}th`} time. If they asked for it that often, or each time moves things on, go on. If it was meant to put something right, it does not: never send it again. Read what the screen says is still wrong, work it out afresh and do something different, or tell them what you can't get past. If you keep going back for something you read, note it this time.` : '';
+      const again = times > 2 ? `\nYou are going round in circles: that was the same step for the ${times === 3 ? '3rd' : `${times}th`} time. Unless they asked for it that often or each time moves things on, don't send it again. What you read there is still above: use it. If it was meant to put something right, it does not: work out afresh what is wrong, or tell them what you can't get past.` : times > 1 ? `\nThat was the same step as before, for the ${times === 2 ? '2nd' : times === 3 ? '3rd' : `${times}th`} time. If they asked for it that often, or each time moves things on, go on. If it was meant to put something right, it does not: never send it again. Read what the screen says is still wrong, work it out afresh and do something different, or tell them what you can't get past.` : '';
       if (waited && acts) {
         // The wait was for what this very step does, not for something to watch.
         running = true;
@@ -1767,7 +1764,8 @@ export function createLiveSession(options: LiveSessionOptions) {
         .then((view) => {
           if (signal.aborted || working || !brain) return;
           ahead?.abort.abort();
-          ahead = { text, seen: view, abort, sure, told: !!before, ran: null, running: null, taken: false, answer: replay(brain.answer(`HEARD "${text}"${before ? doneAlready(before.line) : ''}`, view.scene, view.shot?.picture, signal, undefined, used('ahead'))) };
+          const step = brain.step(`HEARD "${text}"${before ? doneAlready(before.line) : ''}`, view.scene, view.shot?.picture);
+          ahead = { text, step, seen: view, abort, sure, told: !!before, ran: null, running: null, taken: false, answer: replay(brain.answer(step, signal, used('ahead'))) };
           sent('ahead', view);
           if (sure) headStart(ahead);
         })
@@ -1789,7 +1787,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         granted = new Set();
         asked = new Set();
         emit({ status: 'ready', title: null, problem: null, reply: null });
-        if (busy) brain.remember(`HEARD "${text}"`, 'done');
+        if (busy) brain.remember(brain.step(`HEARD "${text}"`, null, undefined), 'done');
         return;
       }
       heardAt = heard.endedAt;

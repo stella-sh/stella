@@ -4,8 +4,6 @@
  */
 export type Command =
   | { verb: 'title'; text: string }
-  /** Something she read and will need once the screen has changed: only for herself. */
-  | { verb: 'note'; text: string }
   | { verb: 'say' | 'ask'; text: string }
   | { verb: 'click' | 'double' | 'right'; at: Target }
   | { verb: 'type'; at: number | null; text: string; replace: boolean }
@@ -111,8 +109,6 @@ export function parseCommand(line: string): Command | null {
       const times = /^x?(\d+)$/u.exec(words[1] ?? '');
       return words[0] ? { verb, key: words[0], times: Math.min(20, Math.max(1, Number(times?.[1] ?? 1))) } : null;
     }
-    case 'note':
-      return rest ? { verb, text: rest.slice(0, 600) } : null;
     case 'scroll': {
       // A control or a place, the way and how far, in whatever order they come.
       const place = /@\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)/u.exec(rest);

@@ -68,7 +68,7 @@ export const createLiveControlApi = (options: Options) => {
         const { text } = await runner.runOneShotCompletion({
           agentType: 'general',
           systemPrompt: system!.text,
-          userText: rest.map((m) => `${m.role === 'assistant' ? 'YOU ANSWERED' : 'THEN'}\n${m.text}`).join('\n\n'),
+          userText: rest.map((m, at) => `${m.role === 'assistant' ? 'YOU ANSWERED' : 'THEN'}\n${at < rest.length - 1 ? (m.brief ?? m.text) : m.text}`).join('\n\n'),
           requestId,
           reasoningEffort: 'low',
           maxOutputTokens: 500,

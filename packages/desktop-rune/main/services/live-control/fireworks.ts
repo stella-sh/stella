@@ -1,4 +1,4 @@
-import type { Complete, Message, ModelUse } from './brain.js';
+import { TooMuch, type Complete, type Message, type ModelUse } from './brain.js';
 
 const URL = 'https://api.fireworks.ai/inference/v1/chat/completions';
 const MODEL = 'accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast';
@@ -6,6 +6,8 @@ const EFFORT = 'low';
 const FIRST_BYTE_MS = 9_000;
 /** How long the first try gets before it is asked again. */
 const AGAIN_MS = 3_000;
+/** More for each picture in the conversation: with a hundred, the first word takes four to six seconds. */
+const PICTURE_MS = 100;
 /** As long as the model itself allows: how much she thinks is up to her, and is never cut short. */
 const MAX_TOKENS = 131_072;
 /** A connection this long without a single byte is dead. */
@@ -36,11 +38,11 @@ const refused = (status: number) =>
         : 'Fireworks isn’t answering. Try again in a moment.',
   );
 
-const wire = ({ role, text, picture, was }: Message) => ({
+const wire = ({ role, text, picture, thought }: Message) => ({
   role,
+  ...(role === 'assistant' && thought ? { reasoning_content: thought } : {}),
   content: picture
     ? [
-        ...(was ? [{ type: 'image_url', image_url: { url: was } }] : []),
         { type: 'image_url', image_url: { url: picture } },
         { type: 'text', text },
       ]
@@ -51,29 +53,30 @@ const wire = ({ role, text, picture, was }: Message) => ({
 export function fireworks(readKey: () => string | undefined): Complete {
   const affinity = crypto.randomUUID();
   /** A request that hangs is asked again soon: nearly every answer has begun long before that. */
-  async function* asked(messages: Message[], signal: AbortSignal, spent?: (use: ModelUse) => void): AsyncGenerator<string> {
+  async function* asked(messages: Message[], signal: AbortSignal, spent?: (use: ModelUse) => void, thinks?: (piece: string | null) => void): AsyncGenerator<string> {
     let begun = false;
     try {
-      for await (const piece of ask(messages, signal, AGAIN_MS, spent)) {
+      for await (const piece of ask(messages, signal, AGAIN_MS, spent, thinks)) {
         begun = true;
         yield piece;
       }
     } catch (error) {
       if (!(error instanceof Hung) || begun) throw error;
-      yield* ask(messages, signal, FIRST_BYTE_MS, spent);
+      thinks?.(null);
+      yield* ask(messages, signal, FIRST_BYTE_MS, spent, thinks);
     }
   }
   return asked;
 
-  async function* ask(messages: Message[], signal: AbortSignal, patience: number, spent?: (use: ModelUse) => void): AsyncGenerator<string> {
+  async function* ask(messages: Message[], signal: AbortSignal, patience: number, spent?: (use: ModelUse) => void, thinks?: (piece: string | null) => void): AsyncGenerator<string> {
     const key = readKey();
     if (!key) throw new FireworksError('Add a Fireworks key to use Live control.');
     const began = performance.now();
     const since = () => Math.round(performance.now() - began);
-    const use: ModelUse = { effort: EFFORT, firstTokenMs: null, firstWordMs: null, endMs: 0, thoughtChars: 0, thoughtTokens: null, answerTokens: null, promptTokens: null, cachedTokens: null, calls: null, finish: null, cut: null };
+    const use: ModelUse = { effort: EFFORT, firstTokenMs: null, firstWordMs: null, endMs: 0, thoughtChars: 0, thoughtTokens: null, answerTokens: null, promptTokens: null, pictures: messages.filter((one) => one.picture).length, cachedTokens: null, calls: null, finish: null, cut: null };
     const tell = () => spent?.({ ...use, endMs: use.endMs || since() });
     const slow = new AbortController();
-    const timer = setTimeout(() => slow.abort(), patience);
+    const timer = setTimeout(() => slow.abort(), patience + use.pictures * PICTURE_MS);
     let response: Response;
     try {
       response = await fetch(URL, {
@@ -100,9 +103,10 @@ export function fireworks(readKey: () => string | undefined): Complete {
       clearTimeout(timer);
     }
     if (!response.ok || !response.body) {
-      await response.body?.cancel().catch(() => undefined);
+      const why = await response.text().catch(() => '');
       use.cut = 'failed';
       tell();
+      if (response.status === 413 || (response.status === 400 && /image|token|context|length|large/iu.test(why))) throw new TooMuch(refused(response.status).message);
       throw refused(response.status);
     }
     const reader = response.body.getReader();
@@ -165,7 +169,9 @@ export function fireworks(readKey: () => string | undefined): Complete {
           one.given += call?.arguments ?? '';
         }
         if (choice?.finish_reason === 'length') use.cut = 'too long';
-        const thought = choice?.delta?.reasoning_content?.length ?? 0;
+        const thinking = choice?.delta?.reasoning_content ?? '';
+        if (thinking) thinks?.(thinking);
+        const thought = thinking.length;
         const piece = choice?.delta?.content ?? '';
         if (thought || piece) use.firstTokenMs ??= since();
         use.thoughtChars += thought;

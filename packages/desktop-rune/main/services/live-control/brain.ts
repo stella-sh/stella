@@ -1,9 +1,19 @@
 import { readCommands, type Command } from './commands.js';
 import type { Scene } from './scene.js';
 
-export type Message = { role: 'system' | 'user' | 'assistant'; text: string; picture?: string; /** How it looked before her last step. */ was?: string };
+export type Message = {
+  role: 'system' | 'user' | 'assistant';
+  text: string;
+  picture?: string;
+  /** What she thought before she answered. */
+  thought?: string;
+  /** The same without the screen, for when there is no more room for it. */
+  brief?: string;
+};
 /** A model call, as the text it streams. */
-export type Complete = (messages: Message[], signal: AbortSignal, spent?: (use: ModelUse) => void) => AsyncIterable<string>;
+export type Complete = (messages: Message[], signal: AbortSignal, spent?: (use: ModelUse) => void, /** Null when it starts over. */ thinks?: (piece: string | null) => void) => AsyncIterable<string>;
+/** The conversation is more than one request may hold. */
+export class TooMuch extends Error {}
 /** Where the time of one model call went, in milliseconds from when it was sent. Null is something that never came. */
 export type ModelUse = {
   effort: string;
@@ -15,6 +25,8 @@ export type ModelUse = {
   thoughtTokens: number | null;
   answerTokens: number | null;
   promptTokens: number | null;
+  /** Pictures in the whole conversation it was sent with. */
+  pictures: number;
   cachedTokens: number | null;
   /** What it sent as calls instead of as lines. */
   calls: string | null;
@@ -50,7 +62,6 @@ overlay @x,y @x,y …         a stroke of your own on top of the screen, in no a
 list <title> | <item> | …     keep a checklist on the screen;  tick <item number> ticks one off
 ink #rrggbb [large]           the colour or size your on-screen text and strokes use, when they ask for one: send it before the label or say it is for, then ink alone to go back
 clear                         remove your drawings
-note <text>                   keeps something for yourself, which they don't see: a word, a number, what you found out or already tried
 wait                          only when the app is visibly still loading
 wait <seconds> until <what>   look again by yourself: as soon as the screen has changed and settled, or after that long at most
 done                          the task is finished
@@ -72,7 +83,7 @@ ${WINDOWS ? '' : `- A full or painted picture, a scene, or a drawing with colour
 - The Stella app is an app like any other: its chat, music, apps and settings are yours to work when they mean it. "Quit yourself" and goodbyes mean this session: bye.
 - When those commands are all they asked for, end with done in the same reply: "next" is one click, then done. Do more only for a task that needs it.
 - An app that is not for you to work (one that keeps passwords): say so at once and what you can do instead. Don't press at it. When something could not be done, say that; never done.
-- You remember your own lines, never what was on an earlier screen. Before you leave a page, tab or app with something you need, note it: note the code is 4417. If you went there and it was not there, note that and look somewhere else.
+- Everything so far is above: every screen, what you did and what came of it. Use what you read there instead of going back for it. Only the newest SCREEN and picture are how it is now: numbers and places count there alone. Compare it with the one before to see what your step did.
 - Say or act on every HEARD that is for you, "hello?" too: a title alone does nothing.
 - Stay in the window they had in front when they asked. One you opened by mistake can stay; never close theirs to tidy up.
 - Say that something is finished only when the picture shows all of it. Once it does, stop there: no improving, resizing or tidying they did not ask for.
@@ -139,40 +150,70 @@ export function formOf(line: string): string | null {
   return form ? form.replace(/\s{2,}/gu, '  ').slice(0, 160) : null;
 }
 
-const HISTORY = 40;
-const NOTES = 12;
+/** The provider takes 120 pictures in one request, those of earlier steps included. */
+const MOST_PICTURES = 118;
+/** The model holds 1,048,576 tokens, its answer among them. */
+const MOST_TOKENS = 850_000;
 
 /**
- * The running conversation. Earlier turns and what was done stay; only the newest screen does, so the prompt grows
- * slowly and everything before it stays cached with the provider.
+ * The running conversation, as it was: what they said, every screen with its picture, her thinking, her commands and
+ * what came of them. It is only ever added to, so the provider has all but the newest step cached. When there is no
+ * more room, the older half of the screens goes at once; what was said and done in them stays.
  */
 export function createBrain(complete: Complete) {
   let past: Message[] = [];
-  /** What she noted for herself: in front of her at every step, not back where she wrote it. */
-  let notes: string[] = [];
+  let tokens = 0;
 
-  const messages = (note: string, scene: Scene | null, picture: string | undefined, was?: string): Message[] => [
-    { role: 'system', text: PROMPT },
-    ...past,
-    { role: 'user', text: scene ? `${note}${notes.length ? `\nYOUR NOTES (what you found out earlier; use it, don't go and look again)\n${notes.map((one) => `- ${one}`).join('\n')}` : ''}\nSCREEN${picture ? '' : ' (no picture this time: go by this list)'}\n${scene.text}${picture ? '\n(Places in the picture: 0-1000 across it and 0-1000 down it, never pixels. Write every one as @x,y.)' : ''}${picture && was ? '\n(Two pictures: the first is how it was before your last step, the second is how it is now. Compare them to see what your step did. Places are in the second.)' : ''}` : note, picture, was: picture && was },
-  ];
+  const shed = () => {
+    const screens = past.filter((one) => one.brief !== undefined);
+    const old = new Set(screens.slice(0, Math.ceil(screens.length / 2)));
+    past = past.map((one) => (old.has(one) ? { role: one.role, text: one.brief! } : one));
+    tokens = 0;
+    return old.size > 0;
+  };
 
   return {
-    answer(note: string, scene: Scene | null, picture: string | undefined, signal: AbortSignal, was?: string, spent?: (use: ModelUse) => void): Answer {
-      return readCommands(complete(messages(note, scene, picture, was), signal, spent));
+    /** One step, as it is sent and as it stays. */
+    step(note: string, scene: Scene | null, picture: string | undefined): Message {
+      if (!scene) return { role: 'user', text: note };
+      return {
+        role: 'user',
+        text: `${note}\nSCREEN${picture ? '' : ' (no picture this time: go by this list)'}\n${scene.text}${picture ? '\n(Places in the picture: 0-1000 across it and 0-1000 down it, never pixels. Write every one as @x,y.)' : ''}`,
+        picture,
+        brief: `${note}\n(That screen is too long ago to be kept.)`,
+      };
     },
-    /** What was said and done, without the screen it was said about. */
-    remember(note: string, answer: string) {
-      past.push({ role: 'user', text: note }, { role: 'assistant', text: answer || 'wait' });
-      // Dropping a batch at once keeps the cached prefix still between drops.
-      if (past.length > HISTORY * 2) past = past.slice(-HISTORY);
+    answer(step: Message, signal: AbortSignal, spent?: (use: ModelUse) => void): Answer {
+      if (tokens > MOST_TOKENS || past.filter((one) => one.picture).length >= MOST_PICTURES) shed();
+      const count = (use: ModelUse) => {
+        tokens = Math.max(tokens, use.promptTokens ?? 0);
+        spent?.(use);
+      };
+      const heard = (piece: string | null) => {
+        step.thought = piece === null ? undefined : (step.thought ?? '') + piece;
+      };
+      const ask = () => {
+        step.thought = undefined;
+        return complete([{ role: 'system', text: PROMPT }, ...past, step], signal, count, heard);
+      };
+      const send = async function* () {
+        try {
+          yield* ask();
+        } catch (error) {
+          // Refused for its size, before a word of an answer: once more with less.
+          if (!(error instanceof TooMuch) || !shed()) throw error;
+          yield* ask();
+        }
+      };
+      return readCommands(send());
     },
-    note(text: string) {
-      notes = [...notes.filter((one) => one !== text), text].slice(-NOTES);
+    /** Adds a step and what she did in it. */
+    remember({ thought, ...step }: Message, answer: string) {
+      past.push(step, { role: 'assistant', text: answer || 'wait', ...(thought ? { thought } : {}) });
     },
     forget() {
-      notes = [];
       past = [];
+      tokens = 0;
     },
   };
 }
