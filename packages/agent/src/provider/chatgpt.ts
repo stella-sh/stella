@@ -175,6 +175,8 @@ const planReceipt = async (model: Model<Api>, key: string | undefined, cloudPlan
   };
 };
 
+const CHATGPT_IDLE_MS = 120_000;
+
 const marked = <O extends { apiKey?: string; signal?: AbortSignal }>(
   model: Model<Api>,
   run: (options: O | undefined) => AssistantMessageEventStream,
@@ -183,14 +185,41 @@ const marked = <O extends { apiKey?: string; signal?: AbortSignal }>(
   signInProblem: (() => string | undefined) | undefined,
   cloudPlan: boolean,
 ): AssistantMessageEventStream => {
-  let receipt: Promise<PlanUsage | undefined> | undefined;
-  const inner = withRenewal(model, (attempt) => {
-    receipt = planReceipt(model, attempt?.apiKey, cloudPlan).catch(() => undefined);
-    return run(attempt);
-  }, options, renewKey, signInProblem);
   const out = createAssistantMessageEventStream();
+  const controller = new AbortController();
+  const signal = options?.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
+  let lastProgress = performance.now();
+  const checkProgress = () => {
+    const remaining = CHATGPT_IDLE_MS - (performance.now() - lastProgress);
+    if (remaining > 0) idle = setTimeout(checkProgress, Math.ceil(remaining));
+    else controller.abort(new Error("ChatGPT stream timeout: no progress for two minutes."));
+  };
+  let idle = setTimeout(checkProgress, CHATGPT_IDLE_MS);
+  const finishError = (error: unknown) => {
+    const reason = options?.signal?.aborted ? "aborted" : "error";
+    const message = markedError({ ...failed(model, error), stopReason: reason });
+    out.push({ type: "error", reason, error: message });
+    out.end(message);
+  };
+  // Settle the harness even when the transport never finishes its pending read after abort.
+  const interrupted = () => {
+    clearTimeout(idle);
+    finishError(signal.reason);
+  };
+  if (signal.aborted) {
+    interrupted();
+    return out;
+  }
+  signal.addEventListener("abort", interrupted, { once: true });
+  let receipt: Promise<PlanUsage | undefined> | undefined;
   void (async () => {
+    const inner = withRenewal(model, (attempt) => {
+      receipt = planReceipt(model, attempt?.apiKey, cloudPlan).catch(() => undefined);
+      return run(attempt);
+    }, { ...options, signal } as O, renewKey, signInProblem);
     for await (const event of inner) {
+      if (signal.aborted) return;
+      lastProgress = performance.now();
       const message = event.type === "done" ? event.message : event.type === "error" ? event.error : undefined;
       if (message && message.usage.totalTokens > 0) {
         const planUsage = await receipt;
@@ -199,10 +228,9 @@ const marked = <O extends { apiKey?: string; signal?: AbortSignal }>(
       out.push(event.type === "error" ? { ...event, error: markedError(event.error) } : event);
     }
     out.end(markedError(await inner.result()));
-  })().catch((error: unknown) => {
-    const message = markedError(failed(model, error));
-    out.push({ type: "error", reason: "error", error: message });
-    out.end(message);
+  })().catch(finishError).finally(() => {
+    clearTimeout(idle);
+    signal.removeEventListener("abort", interrupted);
   });
   return out;
 };

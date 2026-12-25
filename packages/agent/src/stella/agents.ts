@@ -1380,7 +1380,6 @@ export function stellaAgents(host: StellaAgentsHost) {
         let end: AgentRunEnd = {};
         const runStartedAt = Date.now();
         let submitted = false;
-        let ownSubmission: unknown;
         let switchesAtSubmit = 0;
         let placementChanged = false;
         try {
@@ -1443,7 +1442,6 @@ export function stellaAgents(host: StellaAgentsHost) {
             const submission = admitted === undefined ? undefined : await boundHarness?.submission(admitted, context);
             if (!submission) throw new Error(`Agent ${threadId}'s input was not admitted.`);
             submitted = true;
-            ownSubmission = submission.id;
             const own = await submission.wait(context);
             settled = own;
             if (own.status === "unanswered" && own.reason === OUTDATED_INPUT) {
@@ -1896,11 +1894,13 @@ export function stellaAgents(host: StellaAgentsHost) {
       .catch(() => undefined)
       .then(async () => {
         const agent = await store.snapshot(AgentDoc, agentConversationId, context);
-        if (runsOnAlready(agent, runsOn)) return undefined;
+        const already = runsOnAlready(agent, runsOn);
         const moved = !sameBaseModel(agent?.model, runsOn.model);
-        const cutsStep =
-          (await store.snapshot(LiveDoc, agentConversationId, context))?.run !== undefined &&
-          (onCliEngine(agent?.model) || onCliEngine(runsOn.model));
+        const live = await store.snapshot(LiveDoc, agentConversationId, context);
+        // Explicitly reselecting the model also asks for a fresh response. Don't replay a native tool mid-effect.
+        const generating = live?.generation !== undefined && !live.tools?.length;
+        const cutsStep = live?.run !== undefined && (generating || onCliEngine(agent?.model) || onCliEngine(runsOn.model));
+        if (already && !(interrupt && cutsStep)) return undefined;
         // Nobody asked for the running step to end: another model waits until it has, and a new reasoning or speed
         // setting is taken up between two steps.
         if (cutsStep && !interrupt && moved) return undefined;
@@ -1915,6 +1915,7 @@ export function stellaAgents(host: StellaAgentsHost) {
           }, context);
           await (await store.conversation(agentConversationId, context))?.abort(context);
         }
+        if (already) return { interrupted };
         const adopt = () =>
           store.commit(async (tx) => {
             await configure(tx, agentConversationId, {
@@ -3808,6 +3809,8 @@ export function stellaAgents(host: StellaAgentsHost) {
 
   const stopAgent = defineTool({
     name: "stop_agent",
+    // A later send_message in this same turn must see the completed stop, not join the run being canceled.
+    executionMode: "sequential",
     description:
       "Pause or stop an agent at once, with every agent it started, wherever they run. It sends no report; its conversation is kept, and a later send_message resumes it where it was. Processes it had running stop, and its files stay on the computer it ran on (a cloud workspace can lose its latest unsaved edits).",
     parameters: obj({
