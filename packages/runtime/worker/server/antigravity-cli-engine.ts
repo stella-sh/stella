@@ -115,6 +115,7 @@ const transportFor = (session: OpenSession, runtime: ReturnType<typeof createAnt
     stellaAgentShellEnvironment({
       stellaAppDir: appDir,
       stellaDataDir: dataDir(),
+      conversationId: ref.conversationId,
       ...(ref.threadId ? { agentId: ref.threadId } : {}),
     });
   return {

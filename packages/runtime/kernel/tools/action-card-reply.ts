@@ -80,7 +80,7 @@ export const actionCardReply = (
       ...(rule ? { savedRule: rule } : {}),
       ...(answer ? { userSaid: answer } : {}),
       cardRecord: record,
-      note: `${DECISION_NOTES[outcome](card)}${answer ? ` They said: "${answer}"` : ""}${rule ? ` They allowed this ${scope === "task" ? "for the rest of this task" : "from now on"} ("${rule}"): matching cards come back allowed without asking.` : ""}${follow}`,
+      note: `${(resolution.outcome === "canceled" && resolution.note) || DECISION_NOTES[outcome](card)}${answer ? ` They said: "${answer}"` : ""}${rule ? ` They allowed this ${scope === "task" ? "for the rest of this task" : "from now on"} ("${rule}"): matching cards come back allowed without asking.` : ""}${follow}`,
     },
     details: { cardRecord: record },
   };

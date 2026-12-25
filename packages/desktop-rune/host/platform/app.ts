@@ -293,13 +293,30 @@ class App extends EventEmitter {
     void engine()?.app.setBadge(label || null, count, description).catch((error: Error) => warnOnce("app.setBadge", `engine app.setBadge failed: ${error.message}`));
   }
 
+  /** The account record a last frame is kept for; null while none may be kept. */
+  private lastFrameAccount: { hash: string[]; exists: string[] } | null = null;
+  private lastFrameDropped = false;
+  private earlierLastFramesRemoved = false;
+
   keepLastFrame(witness: { hash: string[]; exists: string[] }) {
-    engine()?.command({ cmd: "lastFrame.config", ...witness });
+    this.lastFrameAccount = witness;
+    if (!this.earlierLastFramesRemoved) {
+      this.earlierLastFramesRemoved = true;
+      // Going back to an earlier version would show the message box as it was there, and Enter would send that text. This
+      // launch's own is already read; the engine writes a new one once the window is quiet.
+      this.removeLastFrames();
+    }
+    if (!this.lastFrameDropped) engine()?.command({ cmd: "lastFrame.config", ...witness });
   }
 
   forgetLastFrame() {
+    this.lastFrameAccount = null;
     engine()?.command({ cmd: "lastFrame.forget" });
-    // The engine names its file after the folder the app runs from, new with every update: it doesn't know the earlier ones.
+    this.removeLastFrames();
+  }
+
+  /** The engine names its file after the folder the app runs from, new with every update: it doesn't know the earlier ones. */
+  private removeLastFrames() {
     const dir = path.join(launcherRoot(), "last-frame");
     let names: string[] = [];
     try {
@@ -312,6 +329,17 @@ class App extends EventEmitter {
         console.warn("[app] couldn't remove an earlier last frame:", (error as Error).message);
       }
     }
+  }
+
+  /** Until `renewLastFrame`, no last frame is kept, also not at a quit: its message box would show another text. */
+  dropLastFrame() {
+    this.lastFrameDropped = true;
+    engine()?.command({ cmd: "lastFrame.forget" });
+  }
+
+  renewLastFrame() {
+    this.lastFrameDropped = false;
+    if (this.lastFrameAccount) this.keepLastFrame(this.lastFrameAccount);
   }
 
   getAppMetrics() {

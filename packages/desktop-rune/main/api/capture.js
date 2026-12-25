@@ -27,7 +27,7 @@ export const createCaptureApi = (options) => {
             onContext: subscribe(chatContextUpdated),
             onRegionCaptureFailed: subscribe(captureRegionFailed),
             /** @type {() => ChatContext | null | Promise<ChatContext | null>} */
-            getContext: () => options.captureService.getChatContextSnapshot(),
+            getContext: () => options.captureService.settledChatContext(),
             setContext: notify(
                 /** @type {(context: ChatContext | null) => unknown} */ ((context) => {
                     options.captureService.setPendingChatContext(context ?? null);

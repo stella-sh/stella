@@ -377,10 +377,12 @@ export const UserMessageRow = memo(
     if (channelEnvelope?.provider) chips.push({ key: "channel-provider", node: <ChannelBadge label={formatProvider(channelEnvelope.provider)} weight={600} /> });
     if (channelEnvelope && channelEnvelope.kind !== "message") chips.push({ key: "channel-kind", node: <ChannelBadge label={formatChannelKind(channelEnvelope.kind, t)} upper /> });
     if (channelEnvelope && reactionSummary) chips.push({ key: "channel-reaction", node: <ChannelBadge label={reactionSummary} /> });
-    const tiles: AttachmentTileItem[] = [...imageTiles, ...fileTiles];
-    pastedTexts.forEach((descriptor, index) => {
-      tiles.push({ key: `pasted-text-${index}`, node: <PastedTextTile text={descriptor.text ?? ""} preview={pastedTextPreview(descriptor)} label={t("app.chat.messageRow.pastedTextLabel")} /> });
-    });
+    // Text first: beside many files it must not end up behind the "+N" tile.
+    const textTiles: AttachmentTileItem[] = pastedTexts.map((descriptor, index) => ({
+      key: `pasted-text-${index}`,
+      node: <PastedTextTile text={descriptor.text ?? ""} preview={pastedTextPreview(descriptor)} label={t("app.chat.messageRow.pastedTextLabel")} />,
+    }));
+    const tiles: AttachmentTileItem[] = [...textTiles, ...imageTiles, ...fileTiles];
     const reaction = row.reaction;
     const freshReaction = Boolean(reaction && row.reactionAt && serverNow() - row.reactionAt < 10_000);
     const reactionEmoteName = reaction ? emoteShortcodeName(reaction) : null;

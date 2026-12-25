@@ -1,4 +1,6 @@
 import { ShellKeepers } from "./shell/keeper.js";
+import { namesDrive } from "../drive-sync/drive-access.js";
+import { inWorkOf, OTHER_ACCOUNT_MESSAGE, workOf } from "../shared/work-accounts.js";
 import { directCodeToolMessage } from "./code-call-guide.js";
 import { createHash } from "node:crypto";
 import { rm } from "node:fs/promises";
@@ -303,6 +305,8 @@ export const createToolHost = ({
     const leave = countNestedToolCall();
     return executeToolCall(toolName, toolArgs, context, signal, onUpdate).finally(leave);
   };
+  /** Throws while another account is signed in than the one whose work is running. */
+  const refuseOtherAccounts = () => void getCloudBackendAuth?.();
   const queryCodeHistory =
     codeHistoryQuery ??
     (async (
@@ -385,11 +389,16 @@ export const createToolHost = ({
         tools: async () => (await resolveClient()).tools(),
         callTool: async (name, args) =>
           (await resolveClient()).callTool(name, args),
+        // The services connected on this computer belong to whoever is signed in too.
         forCaller: (caller, run) =>
-          createLazyConnectClient(async () => {
-            const base = await resolveClient();
-            return base.forCaller?.(caller, run) ?? base;
-          }),
+          workOf(
+            caller.conversationId,
+            createLazyConnectClient(async () => {
+              const base = await resolveClient();
+              return base.forCaller?.(caller, run) ?? base;
+            }),
+            refuseOtherAccounts,
+          ),
       });
       const connectClient =
         codeConnectClient ?? createLazyConnectClient(loadConnectClient);
@@ -537,8 +546,9 @@ export const createToolHost = ({
                 return {
                   available: (context: ToolContext) =>
                     !context.agentId?.startsWith(MEMORY_MERGE_AGENT_PREFIX),
-                  call: (args: Record<string, unknown>, context: ToolContext) => {
-                    if (codeMemoryRequest) return codeMemoryRequest(args);
+                  call: async (args: Record<string, unknown>, context: ToolContext) => {
+                    if (codeMemoryRequest) return await codeMemoryRequest(args);
+                    inWorkOf(context.conversationId, refuseOtherAccounts);
                     const role =
                       context.agentType === AGENT_IDS.ORCHESTRATOR
                         ? "orchestrator"
@@ -552,7 +562,7 @@ export const createToolHost = ({
                       () => loadLocalPreferences(stellaDataDir).memoryEnabled,
                       role,
                     );
-                    return runMemoryRequest(diskMemory[role], args);
+                    return await runMemoryRequest(diskMemory[role], args);
                   },
                 };
               })(),
@@ -563,7 +573,7 @@ export const createToolHost = ({
             args.op === "read" && args.raw !== true
               ? historyReadOptions(args)
               : undefined;
-          const result = await queryCodeHistory(args, context);
+          const result = await inWorkOf(context.conversationId, () => queryCodeHistory(args, context));
           return view ? historyReadView(result, view, drawnPartsAsText) : result;
         },
         toolParameters: (name) => toolCatalog.get(name)?.parameters,
@@ -772,7 +782,27 @@ export const createToolHost = ({
     toolCatalog.set(tool.name, copyCallableMetadata(tool));
   }
 
-  const executeTool = async (
+  const executeTool = (
+    toolName: string,
+    toolArgs: Record<string, unknown>,
+    context: ToolContext,
+    signal?: AbortSignal,
+    onUpdate?: ToolHandlerExtras["onUpdate"],
+    onHeld?: ToolHandlerExtras["onHeld"],
+  ): Promise<ToolResult> =>
+    inWorkOf(context.conversationId, async () => {
+      try {
+        // The Drive folder holds the files of whoever is signed in. A GPU rental reads any refusal as a lost request.
+        if (toolName === "gpu" || namesDrive(toolArgs, stellaDataDir && path.join(stellaDataDir, "drive"), context.agentWorkingDirectory)) refuseOtherAccounts();
+      } catch (error) {
+        return { error: (error as Error).message };
+      }
+      const result = await runTool(toolName, toolArgs, context, signal, onUpdate, onHeld);
+      // A tool that could do without the sign-in keeps its result.
+      return result.error?.includes(OTHER_ACCOUNT_MESSAGE) ? { error: OTHER_ACCOUNT_MESSAGE } : result;
+    });
+
+  const runTool = async (
     toolName: string,
     toolArgs: Record<string, unknown>,
     context: ToolContext,
@@ -1081,7 +1111,7 @@ export const createToolHost = ({
       releaseShellExit(shellState, sessionId);
     },
     traceTask: (args: { conversationId: string; agentId: string } & TraceUpdate): void => {
-      void taskActivity.trace(args).catch(() => undefined);
+      void inWorkOf(args.conversationId, () => taskActivity.trace(args)).catch(() => undefined);
     },
     prepareCodeRuntime: (context: ToolContext): void => {
       void getNodeReplRegistry()

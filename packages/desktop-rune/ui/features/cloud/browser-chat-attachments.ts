@@ -20,6 +20,7 @@ import {
 } from "@/platform/backend/backend-client";
 import { getAuthSessionSnapshot } from "@/global/auth/services/auth-session";
 import { numberedDrivePath, uploadDriveFile } from "@stella/contracts/backend/drive-upload";
+import { TURN_ATTACHMENTS_MAX } from "@stella/contracts/turn-plane/turn-start";
 import type { CloudAttachment } from "./cloud-composer-store";
 import { sentPreviewHolds } from "./drive-attachment-previews";
 import {
@@ -30,7 +31,8 @@ import {
 import { fixed } from "@/theme";
 import { translateNow } from "@/shared/i18n";
 
-export const BROWSER_ATTACHMENT_MAX_FILES = 10;
+/** Each picture is decoded and made smaller before it goes, so only a few are at once. */
+const UPLOADS_AT_ONCE = 4;
 const BROWSER_IMAGE_SOURCE_MAX_BYTES = 100 * 1024 * 1024;
 
 export type BrowserAttachmentUpload = {
@@ -329,16 +331,20 @@ const uploadOne = async (upload: BrowserAttachmentUpload): Promise<void> => {
   } finally {
     running.delete(upload.id);
   }
-  if (epoch !== readBackendAccountEpoch()) resumeWaiting();
+  const parked = uploads.find((entry) => entry.id === upload.id)?.status === "pending";
+  if (!parked || epoch !== readBackendAccountEpoch()) startWaiting();
 };
 
-const resumeWaiting = (): void => {
+/** Starts what waits, a few at a time. Files past what one message takes stay picked and wait until they fit. */
+const startWaiting = (): void => {
   const live = readBackendAccountOwner();
   if (live === null) return;
+  let unsent = 0;
   for (const entry of uploads) {
-    if (entry.status === "pending" && !running.has(entry.id) && (entry.owner ?? live) === live) {
-      void uploadOne(entry);
-    }
+    if (running.size >= UPLOADS_AT_ONCE) return;
+    if ((entry.owner ?? live) !== live) continue;
+    if (entry.sentWith === null && ++unsent > TURN_ATTACHMENTS_MAX) continue;
+    if (entry.status === "pending" && !running.has(entry.id)) void uploadOne(entry);
   }
 };
 
@@ -449,16 +455,15 @@ subscribeBackendAccount(() => {
     if (entry && !isHere(entry)) request.abort();
   }
   notify();
-  resumeWaiting();
+  startWaiting();
 });
 
 if (typeof window !== "undefined") {
   window.addEventListener("online", () => {
     for (const entry of uploads) {
-      if (entry.status === "error" && entry.retryable) {
-        void uploadOne(entry);
-      }
+      if (entry.status === "error" && entry.retryable) replace(entry.id, { status: "pending", error: null });
     }
+    startWaiting();
   });
 }
 
@@ -469,12 +474,7 @@ export const browserAttachmentUploads = {
   },
   getSnapshot: () => here,
   add(files: readonly File[]) {
-    const room = Math.max(
-      0,
-      BROWSER_ATTACHMENT_MAX_FILES -
-        here.filter((entry) => entry.sentWith === null).length,
-    );
-    for (const file of files.slice(0, room)) {
+    for (const file of files) {
       const id = `upload-${crypto.randomUUID()}`;
       const error = rejectReason(file);
       const entry: BrowserAttachmentUpload = {
@@ -498,7 +498,6 @@ export const browserAttachmentUploads = {
       };
       uploads = [...uploads, entry];
       notify();
-      if (entry.status === "pending") void uploadOne(entry);
       if (
         attachmentContentType({ declared: file.type, name: file.name }).startsWith(
           "video/",
@@ -514,27 +513,26 @@ export const browserAttachmentUploads = {
         });
       }
     }
+    startWaiting();
   },
   retry(id: string) {
     const entry = uploads.find((upload) => upload.id === id);
     if (entry?.status !== "error" || rejectReason(entry.file)) return;
     replace(id, { status: "pending", error: null });
-    void uploadOne(entry);
+    startWaiting();
   },
   takeForMessage(clientMsgId: string): string[] {
     const taken = here.filter((entry) => entry.sentWith === null);
     if (taken.length === 0) return [];
     const takenIds = new Set(taken.map((entry) => entry.id));
     for (const entry of taken) {
-      if (entry.status === "error" && !rejectReason(entry.file)) {
-        replace(entry.id, { status: "pending", error: null });
-        void uploadOne(entry);
-      }
+      if (entry.status === "error" && !rejectReason(entry.file)) replace(entry.id, { status: "pending", error: null });
     }
     uploads = uploads.map((entry) =>
       takenIds.has(entry.id) ? { ...entry, sentWith: clientMsgId } : entry,
     );
     notify();
+    startWaiting();
     return taken.map((entry) => entry.id);
   },
   find: (id: string) => uploads.find((entry) => entry.id === id) ?? null,
@@ -544,6 +542,7 @@ export const browserAttachmentUploads = {
     if (entry) revokePreview(entry);
     uploads = uploads.filter((upload) => upload.id !== id);
     notify();
+    startWaiting();
   },
   release(ids: readonly string[]) {
     const released = new Set(ids);

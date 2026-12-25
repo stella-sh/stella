@@ -2,7 +2,9 @@ import { open } from "node:fs/promises";
 import type { Dispatch, SetStateAction } from "react";
 import type { ChatContext } from "@/shared/types/desktop";
 import { applyProcessedAttachments, attachFilesToContext } from "@/features/chat/lib/file-attach";
+import { isAccountScope } from "@/features/cloud/cloud-conversation-cache";
 import { platformCapabilities } from "@/platform/capabilities";
+import { readViewState } from "@/platform/view-state/view-state";
 import { attachmentContentType } from "@stella/contracts/attachment-content-type";
 import { bytesToBase64 } from "../host/base64";
 import { showToast } from "@/kit";
@@ -138,7 +140,7 @@ const PREVIEW_IMAGE_TYPES: ReadonlySet<string> = new Set(["image/png", "image/jp
 const nameOf = (filePath: string) => filePath.split(/[\\/]/).pop() ?? filePath;
 const isPreviewImage = (filePath: string) => PREVIEW_IMAGE_TYPES.has(attachmentContentType({ declared: "", name: nameOf(filePath) }));
 
-type Screenshot = { dataUrl: string; width: number; height: number; previewUrl?: string; filePath?: string; originalPath?: string };
+type Screenshot = { dataUrl: string; width: number; height: number; previewUrl?: string; filePath?: string; originalPath?: string; size?: number };
 
 const reportUnattachable = (folders: readonly string[], unreadable: readonly string[]) => {
   if (folders.length > 0) {
@@ -157,20 +159,34 @@ const reportUnattachable = (folders: readonly string[], unreadable: readonly str
   }
 };
 
+/** Whose message box it is: the scope the main message box was last emptied for (use-full-shell-chat). */
+const accountHere = (): string => {
+  const owner = readViewState("composer.owner");
+  return typeof owner === "string" ? owner.split("\0")[0]! : "";
+};
+
+/** Someone signed out or in since `account` attached something. Attached while signed out, it goes along at sign-in. */
+const hasLeft = (account: string): boolean => isAccountScope(account) && accountHere() !== account;
+
 export async function attachPathsToContext(paths: readonly string[], setChatContext: SetChatContext, options?: { inline?: readonly string[] }): Promise<void> {
   if (platformCapabilities.browserUploads) {
     await attachFilesToContext(paths.map((filePath) => fileFromPath(filePath)), setChatContext);
     return;
   }
+  const account = accountHere();
+  const setOwnContext: SetChatContext = (next) => {
+    if (!hasLeft(account)) setChatContext(next);
+  };
   const inline = new Set(options?.inline ?? []);
   const { kept, folders, unreadable } = await keepAttachedPaths(paths.filter((filePath) => !inline.has(filePath)));
+  if (hasLeft(account)) return;
   reportUnattachable(folders, unreadable);
   const originalOf = new Map(kept.flatMap((entry) => (entry.originalPath ? [[entry.path, entry.originalPath] as const] : [])));
   const usable = [...paths.filter((filePath) => inline.has(filePath)), ...kept.map((entry) => entry.path)];
   const asFile = (filePath: string) => fileFromPath(filePath, originalOf.get(filePath));
   const preview = globalThis.stella.host?.imagePreview;
   if (!preview) {
-    if (usable.length > 0) await attachFilesToContext(usable.map(asFile), setChatContext);
+    if (usable.length > 0) await attachFilesToContext(usable.map(asFile), setOwnContext);
     return;
   }
   const images = usable.filter(isPreviewImage);
@@ -180,15 +196,15 @@ export async function attachPathsToContext(paths: readonly string[], setChatCont
     const shown = await loadCachedPreview(originalPath ?? filePath, preview);
     if (!shown) return filePath;
     if (!inline.has(filePath)) {
-      return { dataUrl: shown.dataUrl, filePath, ...(originalPath ? { originalPath } : {}), width: shown.width, height: shown.height };
+      return { dataUrl: shown.dataUrl, filePath, ...(originalPath ? { originalPath } : {}), size: Bun.file(filePath).size, width: shown.width, height: shown.height };
     }
     const type = attachmentContentType({ declared: "", name: nameOf(filePath) });
     const bytes = bytesToBase64(new Uint8Array(await Bun.file(filePath).arrayBuffer()));
-    return { dataUrl: `data:${type};base64,${bytes}`, previewUrl: shown.dataUrl, width: shown.width, height: shown.height };
+    return { dataUrl: `data:${type};base64,${bytes}`, previewUrl: shown.dataUrl, size: Bun.file(filePath).size, width: shown.width, height: shown.height };
   });
   const screenshots = decoded.filter((entry): entry is Screenshot => typeof entry !== "string");
   const undecoded = decoded.filter((entry): entry is string => typeof entry === "string");
-  applyProcessedAttachments({ screenshots, files: [] }, setChatContext);
+  applyProcessedAttachments({ screenshots, files: [] }, setOwnContext);
   const files = [...undecoded, ...others];
-  if (files.length > 0) await attachFilesToContext(files.map(asFile), setChatContext);
+  if (files.length > 0) await attachFilesToContext(files.map(asFile), setOwnContext);
 }

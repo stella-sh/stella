@@ -82,6 +82,28 @@ const folderPrefixes = (folder: string): string[] => {
 const mentionsDrive = (text: string, folder: string, cwdInside: boolean): boolean =>
   cwdInside || text.includes(folder) || /STELLA_DRIVE|stella:\/\/drive\/|\.stella[\\/]drive/.test(text);
 
+/** Whether a tool call reads or writes in the Drive folder, as far as what it was given tells. */
+export const namesDrive = (args: Record<string, unknown>, fallbackFolder?: string, workingDirectory?: string): boolean => {
+  const folder = current?.folder ?? fallbackFolder;
+  if (!folder) return false;
+  // Text that is written somewhere, or told to a helper, may name the folder without going there.
+  const { content: _content, old_string: _old, new_string: _new, edits: _edits, prompt: _prompt, message: _message, title: _title, description: _about, source: _source, data: _data, ...used } = args;
+  const patch = typeof args.input === "string" && args.input.includes("*** Begin Patch") ? args.input : undefined;
+  if (patch !== undefined) delete used.input;
+  const { text, cwd } = textOf("", used);
+  const at = path.resolve(workingDirectory ?? "", cwd ?? "");
+  const files = [
+    ...[args.file_path, args.path, args.filePath].filter((value): value is string => typeof value === "string"),
+    ...[...(patch ?? "").matchAll(/^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm)].map((match) => match[1]!),
+  ];
+  const inside = (file: string) => `${file}${path.sep}`.toLowerCase().startsWith(`${folder}${path.sep}`.toLowerCase());
+  const home = process.env.HOME || process.env.USERPROFILE || "~";
+  return (
+    mentionsDrive([text, ...files].join("\n"), folder, (cwd !== undefined || workingDirectory !== undefined) && inside(at)) ||
+    files.some((file) => inside(path.resolve(at, file.trim().replace(/^~(?=[\\/]|$)/, home))))
+  );
+};
+
 /** Text variants a path may appear in: as written, with shell escapes undone, and with URL escapes undone. */
 const variants = (text: string): string[] => {
   const out = [text];

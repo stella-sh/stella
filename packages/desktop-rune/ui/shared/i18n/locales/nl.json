@@ -103,6 +103,8 @@
       "composer": {
         "add": "Toevoegen",
         "dictationError": "Dictee: {error}",
+        "tooManyFiles": "Je kunt maximaal {count} bestanden aan één bericht toevoegen.",
+        "driveFullPictures": "Je Drive is vol, dus Stella kan misschien niet elke afbeelding hier openen.",
         "stop": "Stoppen",
         "send": "Versturen",
         "dictate": "Dictee starten",
@@ -6891,7 +6893,7 @@
     },
     "deleted": "Bestand niet meer beschikbaar — {name} is verplaatst of verwijderd.",
     "goneFromHere": "{name} staat niet meer op deze computer. Het bestand is verplaatst of verwijderd.",
-    "notHere": "{name} staat niet op deze computer. Misschien staat het bestand op een van je andere computers.",
+    "notHere": "Stella heeft ‘{name}’ niet op deze computer. Zoek het bestand op de plek waar je het hebt opgeslagen, hier of op een van je andere computers.",
     "noPreview": "{name} staat op {device}. Stella kan van dit soort bestanden geen voorbeeld tonen, dus open het op {device}.",
     "couldntOpen": "Kan {name} niet openen.",
     "cloudWorkspace": "Dit bestand staat in Stella's cloudwerkruimte, niet op deze computer, dus er is geen lokaal bestand om te openen. Vraag Stella om het in je Drive te zetten."

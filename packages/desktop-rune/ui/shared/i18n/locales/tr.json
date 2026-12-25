@@ -103,6 +103,8 @@
       "composer": {
         "add": "Ekle",
         "dictationError": "Dikte: {error}",
+        "tooManyFiles": "Bir mesaja en fazla {count} dosya ekleyebilirsin.",
+        "driveFullPictures": "Drive'ın dolu, bu yüzden Stella buradaki her resmi açamayabilir.",
         "stop": "Durdur",
         "send": "Gönder",
         "dictate": "Dikteyi başlat",
@@ -6891,7 +6893,7 @@
     },
     "deleted": "Dosya artık kullanılamıyor — {name} taşınmış veya silinmiş.",
     "goneFromHere": "{name} artık bu bilgisayarda değil. Taşınmış veya silinmiş.",
-    "notHere": "{name} bu bilgisayarda değil. Başka bir bilgisayarında olabilir.",
+    "notHere": "Stella'da bu bilgisayarda “{name}” dosyası yok. Dosyayı kaydettiğin yerde ara; burada veya başka bir bilgisayarında olabilir.",
     "noPreview": "{name}, {device} üzerinde. Stella bu tür dosyaların önizlemesini gösteremiyor; dosyayı {device} üzerinde aç.",
     "couldntOpen": "{name} açılamadı.",
     "cloudWorkspace": "Bu dosya bu bilgisayarda değil, Stella'nın bulut çalışma alanında; bu yüzden açılacak yerel bir dosya yok. Stella'dan dosyayı Drive'ına koymasını iste."

@@ -360,6 +360,15 @@ export type DesktopChatsOptions = {
   tools?(conversationId: string): StellaToolHost;
   journal?(conversationId: string): DesktopJournal | undefined;
   account?(): string | null;
+  /** Whose sign-in the tools of a chat's work use, kept over a restart. `now` is null for a guest. */
+  workAccounts?: {
+    now(): string | null;
+    of(conversationId: string): string | undefined;
+    note(conversationId: string, account: string | undefined): void;
+    forget(conversationIds: readonly string[]): void;
+    /** The same calls, each made for this chat's work. */
+    bind<T extends object>(conversationId: string, calls: T): T;
+  };
   /** What the app database still holds of this chat that the account doesn't have. */
   waitsForAccount?(conversationId: string): "outbox" | "dead" | undefined;
   /** Nothing opens this local chat any more, and `to`, where it was copied, isn't on another server. */
@@ -643,6 +652,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       await withoutChats(activeFile, stringList, (ids) => ids.filter((id) => !gone.has(id)));
       await withoutChats(threadsFile, plainRecord, (index) => Object.fromEntries(Object.entries(index).filter(([, id]) => !gone.has(id))));
       await withoutChats(ownersFile, plainRecord, (index) => Object.fromEntries(Object.entries(index).filter(([id]) => !gone.has(id))));
+      options.workAccounts?.forget(conversationIds);
     },
     isCopyLeftOver: (conversationId, to) => options.isCopyLeftOver?.(conversationId, to) === true,
     gotBatches: (conversationId, to, batches) => options.gotBatches?.(conversationId, to, batches) === true,
@@ -719,6 +729,28 @@ export function desktopChats(options: DesktopChatsOptions) {
     const account = options.account?.() ?? null;
     if (!account || conversationId.startsWith("local_")) return false;
     return (await ownerIndex())[conversationId]?.owner === account;
+  };
+  /**
+   * Whose work it is that starts here now, before it does. An account's chat stays that account's. One kept on this
+   * computer only goes to whoever writes there, or to whoever is signed in when nothing is under way in it.
+   */
+  const noteWorkAccount = async (conversationId: string, byPerson: boolean) => {
+    const notes = options.workAccounts;
+    if (!notes) return;
+    const account = notes.now();
+    if (conversationId.startsWith("local_")) {
+      if (byPerson || !(await activeSet()).has(conversationId)) notes.note(conversationId, account ?? undefined);
+      return;
+    }
+    if (!account || notes.of(conversationId) === account) return;
+    const first = byPerson && notes.of(conversationId) === undefined && !(await otherAccountsChat(conversationId));
+    if (first || (await inAccountNow(conversationId))) notes.note(conversationId, account);
+  };
+  /** Another account is signed in than the one this chat's work belongs to. */
+  const othersWork = (conversationId: string): boolean => {
+    const account = options.workAccounts?.of(conversationId);
+    const now = options.workAccounts?.now() ?? null;
+    return account !== undefined && now !== null && now !== account;
   };
   /** Asks the account signed in now whether it has this chat, and notes the answer. Undefined when it didn't say, or nothing is stored there yet. */
   const askAccount = async (conversationId: string): Promise<boolean | undefined> => {
@@ -1940,7 +1972,8 @@ export function desktopChats(options: DesktopChatsOptions) {
   };
 
   const directoryFor = (conversationId: string): AgentDirectoryHost => {
-    const threads = conversationId.startsWith("local_") ? undefined : options.agentThreads;
+    const calls = conversationId.startsWith("local_") ? undefined : options.agentThreads;
+    const threads = calls && (options.workAccounts?.bind(conversationId, calls) ?? calls);
     /** The cloud answers for the account signed in now, whoever asks. Only a chat known to be that account's gets anything from it. */
     const cloudNow = async () => {
       const account = options.account?.() ?? null;
@@ -2646,10 +2679,24 @@ export function desktopChats(options: DesktopChatsOptions) {
               stellaHome: options.dataDir,
               backendUrl: options.siteAuth()?.baseUrl,
               signedIn: () => options.siteAuth() !== null,
-              ...(options.accountStanding ? { standing: options.accountStanding } : {}),
+              ...(options.accountStanding
+                ? {
+                    standing: async () => {
+                      const standing = await options.accountStanding!();
+                      return othersWork(conversationId) ? undefined : standing;
+                    },
+                  }
+                : {}),
               ...(options.memoryEnabled ? { memoryEnabled: options.memoryEnabled } : {}),
               destination,
-              ...(options.executionContext ? { executionContext: sharedExecutionContext } : {}),
+              ...(options.executionContext
+                ? {
+                    executionContext: async () => {
+                      const read = await sharedExecutionContext();
+                      return othersWork(conversationId) ? undefined : read;
+                    },
+                  }
+                : {}),
               placement: async () => await placementArrival(conversationId),
               locale: async () =>
                 opened && (await opened.harness.snapshot(LocaleDoc, opened.root.id, context))?.locale,
@@ -3689,6 +3736,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       }
       chat.refreshTools();
       await followLocale(chat, sent.locale);
+      await noteWorkAccount(conversationId, true);
       await markActive(conversationId, true);
       await caughtUp(chat);
       if (sent.followSender && (await transcriptHasPrompt(chat, requestId))) {
@@ -4156,6 +4204,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     await ensureModel((await chat.root.agent(context)).model);
     await modelsSettled(chat);
     chat.refreshTools();
+    if (!conversationId.startsWith("local_")) await noteWorkAccount(conversationId, false);
     await markActive(conversationId, true);
     return chat;
   };
@@ -4210,6 +4259,7 @@ export function desktopChats(options: DesktopChatsOptions) {
         await modelsSettled(chat);
         chat.refreshTools();
         await followLocale(chat, turn.locale);
+        await noteWorkAccount(conversationId, !turn.background && (turn.visible || turn.requestId.startsWith("voice:")));
         await markActive(conversationId, true);
         placement.chat = chat;
         const unswitched = turn.model
@@ -4553,6 +4603,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     },
   ): ReturnType<OpenStellaHarness["runPlacedAgent"]> => {
     placedIn.set(run.agentKey, conversationId);
+    await noteWorkAccount(conversationId, true);
     const placedRunKey = `placed:${run.runKey}`;
     let end = () => {};
     const placed = { runKey: run.runKey, cancel: new AbortController(), ended: new Promise<void>((resolve) => (end = resolve)) };

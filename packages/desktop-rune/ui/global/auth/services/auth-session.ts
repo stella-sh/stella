@@ -465,6 +465,8 @@ export const signOutAuthSession = async (options: SignOutOptions = {}) => {
     if (!window.desktop.system.signOutAuth) {
       throw new Error("Desktop sign-out is unavailable.");
     }
+    // A voice call ends first, while its chat is still the open one.
+    await window.desktop.ui.setState({ isVoiceRtcActive: false }).catch(() => undefined);
     await window.desktop.system.signOutAuth(options);
   }
   refreshVersion += 1;

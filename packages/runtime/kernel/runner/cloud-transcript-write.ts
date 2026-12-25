@@ -153,7 +153,7 @@ export type CloudTranscriptWriterOptions = {
     fields: Record<string, unknown>,
   ) => void;
   isResumableTurn?: (localTurnId: string) => boolean;
-  onAssistantRecords?: (payloadJsons: string[]) => void;
+  onAssistantRecords?: (payloadJsons: string[], conversationId: string) => void;
 };
 
 export type CloudTranscriptWriter = {
@@ -1589,7 +1589,7 @@ export const createCloudTranscriptWriter = (
           .map((record) => record.payloadJson);
         if (assistantPayloads.length > 0) {
           try {
-            options.onAssistantRecords(assistantPayloads);
+            options.onAssistantRecords(assistantPayloads, request.conversationId);
           } catch {}
         }
       }

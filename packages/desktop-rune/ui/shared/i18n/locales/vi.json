@@ -99,6 +99,8 @@
       "composer": {
         "add": "Thêm",
         "dictationError": "Đọc chính tả: {error}",
+        "tooManyFiles": "Bạn có thể đính kèm tối đa {count} tệp vào một tin nhắn.",
+        "driveFullPictures": "Drive của bạn đã đầy nên Stella có thể không mở được mọi hình ảnh ở đây.",
         "stop": "Dừng",
         "send": "Gửi",
         "dictate": "Bắt đầu đọc chính tả",
@@ -6799,7 +6801,7 @@
     },
     "deleted": "Tệp không còn khả dụng — {name} đã bị di chuyển hoặc xóa.",
     "goneFromHere": "{name} không còn trên máy tính này. Tệp đã bị di chuyển hoặc xóa.",
-    "notHere": "{name} không có trên máy tính này. Có thể tệp nằm trên một máy tính khác của bạn.",
+    "notHere": "Stella không có tệp “{name}” trên máy tính này. Hãy tìm ở nơi bạn đã lưu tệp, trên máy này hoặc trên một máy tính khác của bạn.",
     "noPreview": "{name} nằm trên {device}. Stella không xem trước được loại tệp này, nên hãy mở tệp trên {device}.",
     "couldntOpen": "Không mở được {name}.",
     "cloudWorkspace": "Tệp này nằm trong không gian làm việc trên đám mây của Stella, không phải trên máy tính này, nên không có tệp cục bộ nào để mở. Hãy yêu cầu Stella đưa nó vào Drive của bạn."

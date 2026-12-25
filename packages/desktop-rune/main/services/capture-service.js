@@ -9,6 +9,8 @@ const CAPTURE_OVERLAY_HIDE_DELAY_MS = 80;
 export class CaptureService {
     options;
     pendingChatContext = null;
+    /** @type {Promise<void> | null} */
+    restoring = null;
     chatContextVersion = 0;
     lastBroadcastChatContextVersion = -1;
     pendingRegionCaptureResolve = null;
@@ -25,6 +27,13 @@ export class CaptureService {
             regionScreenshots: [],
         };
     }
+    /** What is attached, once what was kept has been read; fails if that couldn't be read and nothing is attached since. */
+    async settledChatContext() {
+        await this.restoring?.catch((error) => {
+            if (!this.pendingChatContext) throw error;
+        });
+        return this.pendingChatContext;
+    }
     getChatContextSnapshot() {
         return this.pendingChatContext;
     }
@@ -33,9 +42,17 @@ export class CaptureService {
         this.chatContextVersion += 1;
         this.options.attachments?.keep(next);
     }
-    async restoreAttachments() {
+    restoreAttachments() {
+        this.restoring = this.readKeptAttachments();
+        this.restoring.catch((error) => console.warn("[capture] kept attachments couldn't be read:", error));
+        return this.restoring;
+    }
+    async readKeptAttachments() {
+        const before = this.chatContextVersion;
         const kept = await this.options.attachments?.read();
         if (!kept || this.pendingChatContext) return;
+        // Cleared meanwhile, as when someone else signed in: what was kept must not come back.
+        if (this.chatContextVersion !== before) return this.options.attachments?.keep(null);
         this.setPendingChatContext({ ...this.emptyContext(), ...kept });
         this.broadcastChatContext();
     }

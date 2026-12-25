@@ -36,6 +36,16 @@ export const readActiveCloudConversationIdCache = (
   return validConversationId(value) ? value : null;
 };
 
+/** The account and chat Stella last showed: what the launch's last frame is a picture of. */
+export const lastShownChat = () => {
+  const accountScope = lastAccountScope();
+  return { accountScope, conversationId: accountScope && readActiveCloudConversationIdCache(accountScope) };
+};
+
+/** What of `text` from the launch's last frame was surely typed at this start: what stands behind the saved draft of that
+ *  frame's account. Null if that can't be told: the frame can also show words that were deleted since. */
+export const typedNow = (draft: string, text: string) => (draft && text.startsWith(draft) ? text.slice(draft.length) : null);
+
 export const writeActiveCloudConversationIdCache = (
   accountScope: string,
   conversationId: string,

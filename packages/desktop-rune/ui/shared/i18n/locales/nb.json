@@ -103,6 +103,8 @@
       "composer": {
         "add": "Legg til",
         "dictationError": "Diktering: {error}",
+        "tooManyFiles": "Du kan legge ved opptil {count} filer i én melding.",
+        "driveFullPictures": "Drive-en din er full, så Stella kan kanskje ikke åpne alle bildene her.",
         "stop": "Stopp",
         "send": "Send",
         "dictate": "Start diktering",
@@ -6891,7 +6893,7 @@
     },
     "deleted": "Filen er ikke lenger tilgjengelig — {name} er flyttet eller slettet.",
     "goneFromHere": "{name} ligger ikke lenger på denne datamaskinen. Den er flyttet eller slettet.",
-    "notHere": "{name} ligger ikke på denne datamaskinen. Den kan ligge på en annen av datamaskinene dine.",
+    "notHere": "Stella har ikke «{name}» på denne datamaskinen. Se etter filen der du lagret den, her eller på en annen av datamaskinene dine.",
     "noPreview": "{name} ligger på {device}. Stella kan ikke forhåndsvise denne typen fil, så åpne den på {device}.",
     "couldntOpen": "Kunne ikke åpne {name}.",
     "cloudWorkspace": "Denne filen ligger i Stellas arbeidsområde i skyen, ikke på denne datamaskinen, så det finnes ingen lokal fil å åpne. Be Stella om å legge den i Drive-en din."

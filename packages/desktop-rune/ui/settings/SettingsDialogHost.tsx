@@ -1,4 +1,5 @@
 import { memo, useCallback } from "react";
+import { useComposerFocusOnClose } from "@/chat/composer-focus-return";
 import { openSignOutDialog } from "@/global/auth/SignOutDialog";
 import { settingsDialog, useSettingsDialogOpen } from "@/shell/settings-dialog-store";
 import { Dialog, DialogCloseButton } from "../kit";
@@ -9,6 +10,21 @@ const SettingsScreen = lazyScreen(() => import("./SettingsView"), (module) => mo
 
 export const SettingsDialogHost = memo(function SettingsDialogHost() {
   const open = useSettingsDialogOpen();
+  return (
+    <>
+      <ComposerFocusAfterSettings open={open} />
+      <SettingsDialog open={open} />
+    </>
+  );
+});
+
+/** On its own: it renders with every change in the composer, and stays when the dialog goes. */
+function ComposerFocusAfterSettings({ open }: { open: boolean }) {
+  useComposerFocusOnClose(open, { unlessHeldOutside: "settings-dialog" });
+  return null;
+}
+
+const SettingsDialog = memo(function SettingsDialog({ open }: { open: boolean }) {
   const { t, isRTL } = useI18n();
   const handleSignOut = useCallback(() => {
     settingsDialog.close();

@@ -37,7 +37,8 @@ import {
 import { isMicrophoneEnabled } from "@/features/voice/services/shared-microphone";
 import { showToast } from "@/kit";
 import { SIGN_IN_TOAST_ACTION } from "@/shared/lib/auth-cta";
-import { presentComposerNotice } from "@/features/chat/composer-notice-store";
+import { dismissComposerNotice, presentComposerNotice } from "@/features/chat/composer-notice-store";
+import { useDraftOwnerLeft } from "@/global/auth/hooks/use-draft-owner-left";
 import { useT } from "@/shared/i18n";
 
 export const DICTATION_TOGGLE_EVENT = "stella:dictation-toggle";
@@ -251,6 +252,14 @@ export const useDictation = ({
     });
   }, []);
 
+  // What was said for the last account's message box arrives in nobody's.
+  const ownersLeftRef = useRef(0);
+  useDraftOwnerLeft(() => {
+    ownersLeftRef.current += 1;
+    dismissComposerNotice(DICTATION_RETRY_NOTICE_ID);
+    cancel();
+  });
+
   useEffect(() => {
     if (state !== "transcribing") return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -285,8 +294,10 @@ export const useDictation = ({
         action: {
           label: t("features.dictation.voiceBubble.retry"),
           onClick: () => {
+            const ownersLeft = ownersLeftRef.current;
             void retry().then(
               (transcript) => {
+                if (ownersLeftRef.current !== ownersLeft) return;
                 const text = handsFree ? handsFreeMessage(transcript) : transcript.trim();
                 if (!text) return;
                 setMessageRef.current((current) => joinTranscriptOntoBase(current, text));
@@ -294,7 +305,7 @@ export const useDictation = ({
               },
               (err: Error) => {
                 console.warn("[dictation] retry failed:", err.message);
-                offerRetry(retry, handsFree);
+                if (ownersLeftRef.current === ownersLeft) offerRetry(retry, handsFree);
               },
             );
           },

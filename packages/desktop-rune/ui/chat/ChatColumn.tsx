@@ -393,6 +393,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
         focusRequestId={composer.focusRequestId}
         conversationId={conversationId}
         onSend={composer.onSend}
+        onEarlySend={composer.onEarlySend}
         onSendVoice={composer.onSendVoice}
         onStop={composer.onStop}
         isDragOver={isDragOver}

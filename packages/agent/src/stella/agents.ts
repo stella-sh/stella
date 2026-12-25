@@ -160,6 +160,8 @@ type AgentRecord = {
   paused?: true;
   stops?: number;
   steers?: Array<{ key: string; message: string }>;
+  /** Its placed run has looked for messages one last time. A later one would run a turn nobody ends, so it is refused and Stella's cloud gives it to the next run. */
+  closing?: true;
   carried?: { runKey: string; messages: string[]; settled?: true };
   moved?: true;
   away?: true;
@@ -1530,7 +1532,7 @@ export function stellaAgents(host: StellaAgentsHost) {
             return;
           }
           const ownSwitch =
-            settled?.status === "done" && settled.type === "input" ? await takeSwitch(runtime, agentConversationId, context) : undefined;
+            settled?.status === "done" && settled.type === "input" ? await takeSwitch(runtime, agentConversationId, { input: `agent-msg:${reporter.id}`, answer: Number(settled.answer) }, context) : undefined;
           if (ownSwitch && settled?.status === "done" && settled.type === "input") {
             const answered = settled.answer;
             for (const note of (await runtime.snapshot(StellaAgentDoc, agentConversationId, context))?.notes ?? []) {
@@ -1540,7 +1542,10 @@ export function stellaAgents(host: StellaAgentsHost) {
               await settleNotes(tx, agentConversationId);
               const agent = (await tx.doc(StellaAgentsDoc, runtime.conversationId)).agents[threadId];
               if (agent && !agent.reported.includes(answered)) agent.reported.push(answered);
-              await nextTurn(tx, runtime.conversationId, { threadId, conversationId: reporter.input.conversationId, message: ownSwitch.text, wake: true });
+              if (ownSwitch !== "taken") {
+                await switchTaken(tx, agentConversationId, `agent-msg:${reporter.id}`);
+                await nextTurn(tx, runtime.conversationId, { threadId, conversationId: reporter.input.conversationId, message: ownSwitch.text, wake: true });
+              }
               return { status: "terminal", outcome: { status: "completed", result: null } };
             }, context);
             return;
@@ -2019,16 +2024,33 @@ export function stellaAgents(host: StellaAgentsHost) {
   const takeSwitch = async (
     store: SwitchStore,
     agentConversationId: ConversationId,
+    /** The input asking and the turn that answered it. One turn can answer several inputs at once: only the first carries the brief on. */
+    by: { input: string; answer: number },
     context: Context,
-  ): Promise<{ text: string } | undefined> => {
-    const role = await store.snapshot(StellaAgentDoc, agentConversationId, context);
-    const pending = role?.switching;
-    if (!pending) return undefined;
+  ): Promise<{ text: string } | "taken" | undefined> => {
+    let took: "mine" | "other" | undefined;
     await store.commit(async (tx) => {
-      delete (await tx.doc(StellaAgentDoc, agentConversationId)).switching;
+      took = undefined;
+      const current = await tx.doc(StellaAgentDoc, agentConversationId);
+      const waiting = current.switching;
+      if (!waiting) return undefined;
+      if (current.done) {
+        delete current.switching;
+        return undefined;
+      }
+      if (waiting.taken && waiting.taken.input !== by.input) {
+        if (waiting.taken.answer === by.answer) took = "other";
+        return undefined;
+      }
+      waiting.taken = by;
+      took = "mine";
       return undefined;
     }, context);
-    if (role.done) return undefined;
+    if (!took) return undefined;
+    if (took === "other") return "taken";
+    const role = await store.snapshot(StellaAgentDoc, agentConversationId, context);
+    const pending = role?.switching;
+    if (!role || !pending) return undefined;
     try {
       await switchModel(store, agentConversationId, pending.runsOn, context);
       await store.commit(async (tx) => {
@@ -2040,6 +2062,12 @@ export function stellaAgents(host: StellaAgentsHost) {
     }
     noteOwnModel(agentConversationId, role.threadId, agentMoveModel(pending.runsOn.model, pending.runsOn.thinkingLevel), role.cloudModel);
     return { text: switchedAgentBrief(pending.label, pending.brief) };
+  };
+
+  /** Its brief is on its way, so the switch is over. Until then a restart finds it again under the same input. */
+  const switchTaken = async (tx: Tx, agentConversationId: ConversationId, input: string): Promise<void> => {
+    const role = await tx.doc(StellaAgentDoc, agentConversationId);
+    if (role.switching?.taken?.input === input) delete role.switching;
   };
 
   const runsHereAgain = (record: AgentRecord): void => {
@@ -4481,7 +4509,9 @@ export function stellaAgents(host: StellaAgentsHost) {
     for (let retry = 1; ; retry += 1) {
       await harness.commit(async (tx) => {
         const role = await tx.doc(StellaAgentDoc, agent.id);
+        const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
         if (role.waiting) delete role.waiting;
+        if (current?.closing) delete current.closing;
         return undefined;
       }, context);
       await switchSettled(agent.id);
@@ -4530,9 +4560,12 @@ export function stellaAgents(host: StellaAgentsHost) {
         }
         const waited = new Set<string>();
         while (!handedOver && settled.status === "done" && settled.type === "input" && !args.signal?.aborted) {
-          const steer = (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId]?.steers?.find(
-            (candidate) => !waited.has(candidate.key),
-          );
+          const steer = await harness.commit(async (tx) => {
+            const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
+            const next = current?.steers?.find((candidate) => !waited.has(candidate.key));
+            if (current && !next) current.closing = true;
+            return next ? { key: next.key, message: next.message } : undefined;
+          }, context);
           if (!steer) break;
           waited.add(steer.key);
           const late = await agent.submit({ type: "input", content: steer.message, whenBusy: "steer", requestId: `steer:${steer.key}` }, context);
@@ -4562,6 +4595,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         // Which of Stella's cloud's inputs this run read, by id and where each landed, before the steers are cleared.
         const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
         if (!current) return undefined;
+        current.closing = true;
         const read: Array<[string, number]> = [];
         const initial = args.inputId ? (await tx.submissionByRequest(agent.id, requestId))?.entry : undefined;
         if (args.inputId && initial !== undefined) read.push([args.inputId, Number(initial)]);
@@ -4645,9 +4679,13 @@ export function stellaAgents(host: StellaAgentsHost) {
         requestId = `placed:${args.runKey}:stayed:${retry}`;
         continue;
       }
-      const ownSwitch = await takeSwitch(harness, agent.id, context);
-      if (ownSwitch) await settle();
-      if (ownSwitch) {
+      const ownSwitch = await takeSwitch(harness, agent.id, { input: requestId, answer: Number(settled.answer) }, context);
+      if (ownSwitch && ownSwitch !== "taken") {
+        await settle();
+        await harness.commit(async (tx) => {
+          await switchTaken(tx, agent.id, requestId);
+          return undefined;
+        }, context);
         content = ownSwitch.text;
         requestId = `placed:${args.runKey}:switched:${retry}`;
         continue;
@@ -4774,6 +4812,8 @@ export function stellaAgents(host: StellaAgentsHost) {
     const answered = await harness.commit(async (tx) => {
       const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
       if (!current || current.steers?.some((steer) => steer.key === args.key)) return false;
+      // Sent again after this run already read it: it counts as delivered, or the next run would answer it a second time.
+      if (current.closing) return (await tx.submissionByRequest(record!.conversationId as ConversationId, `steer:${args.key}`)) !== undefined || ("closing" as const);
       await noteReportInput(tx, record!.conversationId as ConversationId, args.key, args.message);
       if (await takeStellaReply(tx, record!.conversationId as ConversationId, args.message)) return true;
       const about = parseAgentReportId(args.key)?.threadId;
@@ -4781,6 +4821,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       current.steers = [...(current.steers ?? []), { key: args.key, message: args.message }];
       return false;
     }, context);
+    if (answered === "closing") return false;
     if (answered) return true;
     await agent.submit({ type: "input", content: args.message, whenBusy: "steer", requestId: `steer:${args.key}` }, context);
     return true;

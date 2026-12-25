@@ -12,6 +12,7 @@ import { isStellaShellShim, isStellaShellShimDir, powerShellShimFallback } from 
 import { fetchMissingRipgrep, stellaCliToolsDir } from "../ripgrep.js";
 import { withHeavyShimPath } from "./heavy-lease.js";
 import { bunExecutable } from "../../shared/bun-executable.js";
+import { inWorkOf, OtherAccountError } from "../../shared/work-accounts.js";
 import { agentGitConfigEnvironment } from "./git-config-env.js";
 import { applyBundledGitRuntimeEnv } from "@stella/node-shared/app-source/git-env.js";
 import { GIT_GUARD_SOURCE_PREFIX } from "./git-guard.js";
@@ -631,6 +632,16 @@ export const resolveToolProcessIdentity = (
   return { ...identity, home };
 };
 
+/** Another account's sign-in is left out of a shell; Stella's commands say so once they are used. */
+const shellSignIn = (state: ShellState, context: ToolContext | undefined) => {
+  try {
+    return inWorkOf(context?.conversationId, () => state.getCloudBackendAuth?.());
+  } catch (error) {
+    if (error instanceof OtherAccountError) return null;
+    throw error;
+  }
+};
+
 const resolveStellaShellEnvOverrides = (
   state: ShellState,
   cwd: string,
@@ -690,7 +701,7 @@ const resolveStellaShellEnvOverrides = (
   }
 
   if (command === undefined || shouldUseStellaMedia(command)) {
-    const backendAuth = state.getCloudBackendAuth?.();
+    const backendAuth = shellSignIn(state, context);
     if (backendAuth) {
       envOverrides.STELLA_MEDIA_BASE_URL = backendAuth.baseUrl;
       envOverrides.STELLA_MEDIA_AUTH_TOKEN = backendAuth.authToken;
@@ -701,7 +712,7 @@ const resolveStellaShellEnvOverrides = (
   }
 
   if (command === undefined || shouldUseStellaXApi(command)) {
-    const backendAuth = state.getCloudBackendAuth?.();
+    const backendAuth = shellSignIn(state, context);
     if (backendAuth) {
       envOverrides.STELLA_X_API_BASE_URL = backendAuth.baseUrl;
       envOverrides.STELLA_X_API_AUTH_TOKEN = backendAuth.authToken;

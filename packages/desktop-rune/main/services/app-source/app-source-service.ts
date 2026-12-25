@@ -5410,6 +5410,9 @@ export class AppSourceService {
         });
         if (!cleared) return this.announceLater();
       }
+    } catch (error) {
+      // What's owed is kept in the checkout; without one yet (a new install, a source that couldn't be fetched) nothing is.
+      this.options.log("app-source.announce-failed", { message: errorMessage(error) });
     } finally {
       this.announcing = false;
     }
@@ -5999,7 +6002,12 @@ export class AppSourceService {
     const before = this.accountAutoUpdate;
     this.accountAutoUpdate = value;
     if (value !== null) {
-      if (value !== before) void this.followAutoUpdate(value);
+      if (value !== before) {
+        // There may be no checkout yet to keep it in; it holds for this run, and the account sends it again at the next start.
+        void this.followAutoUpdate(value).catch((error: unknown) =>
+          this.options.log("app-source.auto-update-follow-failed", { message: errorMessage(error) }),
+        );
+      }
       return;
     }
     if (this.autoUpdateSeeded) return;

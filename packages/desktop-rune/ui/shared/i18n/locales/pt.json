@@ -107,6 +107,8 @@
       "composer": {
         "add": "Adicionar",
         "dictationError": "Ditado: {error}",
+        "tooManyFiles": "Você pode anexar até {count} arquivos a uma mensagem.",
+        "driveFullPictures": "Seu Drive está cheio, então a Stella talvez não consiga abrir todas as imagens.",
         "stop": "Parar",
         "send": "Enviar",
         "dictate": "Começar a ditar",
@@ -6959,7 +6961,7 @@
     },
     "deleted": "Arquivo não está mais disponível — {name} foi movido ou excluído.",
     "goneFromHere": "{name} não está mais neste computador. Foi movido ou excluído.",
-    "notHere": "{name} não está neste computador. Pode estar em outro dos seus computadores.",
+    "notHere": "A Stella não tem “{name}” neste computador. Procure onde você salvou o arquivo, aqui ou em outro dos seus computadores.",
     "noPreview": "{name} está em {device}. A Stella não consegue mostrar uma prévia deste tipo de arquivo, então abra-o em {device}.",
     "couldntOpen": "Não foi possível abrir {name}.",
     "cloudWorkspace": "Este arquivo fica no espaço de trabalho da Stella na nuvem, não neste computador, então não há arquivo local para abrir. Peça à Stella para colocá-lo no seu Drive."

@@ -59,6 +59,7 @@ import {
 import { raceWithTimeoutError } from "./cloud-effect-runtime.js";
 import { BackendRequestError } from "@stella/contracts/backend/client";
 import { readLocalOwnerEndpoint } from "../local-owner-endpoint.js";
+import { inWorkOf, openWorkAccounts, OtherAccountError, isOtherAccounts, signInForWork } from "../shared/work-accounts.js";
 
 const AGENT_MESSAGE_TIMEOUT_MS = 15_000;
 const AGENT_SPAWN_TIMEOUT_MS = 30_000;
@@ -93,7 +94,21 @@ export const createRunnerContext = ({
 }: StellaHostRunnerOptions): RunnerContext => {
   const envAuthToken = process.env.STELLA_LLM_PROXY_TOKEN ?? null;
 
+  openWorkAccounts(stellaDataDir);
   const context = {} as RunnerContext;
+  /** What a tool asks of the app itself, which uses the sign-in of now: another account's work doesn't get to it. */
+  const ownWork = <F extends (...args: never[]) => Promise<unknown>>(call: F, answered = false): F =>
+    (async (...args: unknown[]) => {
+      const check = () => {
+        if (isOtherAccounts(context.state?.authToken ?? envAuthToken)) throw new OtherAccountError();
+      };
+      check();
+      const result = await (call as unknown as (...args: unknown[]) => Promise<unknown>)(...args);
+      // What a person answered counts only from the account the work belongs to.
+      const { outcome } = (result ?? {}) as { outcome?: unknown };
+      if (answered && (outcome === "answered" || outcome === "declined")) check();
+      return result;
+    }) as unknown as F;
   const hookEmitter = new HookEmitter();
   const backend = createBackendSession(
     () => context.state,
@@ -136,15 +151,21 @@ export const createRunnerContext = ({
     },
   });
 
+  /** Copies and records what a chat's reply links, only for the account the chat's work belongs to. */
+  const publishLinkedFiles = (text: string, conversationId: string): void =>
+    inWorkOf(conversationId, () => {
+      if (!isOtherAccounts(context.state?.authToken ?? envAuthToken)) linkedFilePublisher.publishText(text);
+    });
+
   const brainLeases = createBrainLeaseView(deviceId);
   const cloudTranscriptLogger = createRuntimeLogger("cloud-transcript");
   const cloudTranscript = createCloudTranscriptWriter({
     deviceId,
     store: runtimeStore,
     brainLeases,
-    onAssistantRecords: (payloadJsons: string[]) => {
+    onAssistantRecords: (payloadJsons: string[], conversationId: string) => {
       for (const payloadJson of payloadJsons) {
-        linkedFilePublisher.publishText(assistantPayloadText(payloadJson));
+        publishLinkedFiles(assistantPayloadText(payloadJson), conversationId);
       }
     },
     getAuthToken: () =>
@@ -257,7 +278,7 @@ export const createRunnerContext = ({
     }
     const sanitized = `stop:${requestId}`.replace(/[^A-Za-z0-9._:-]/g, "_");
     return await raceWithTimeoutError(
-      (async () => backend.require().call("agentThreads.stop", {
+      (async () => backend.forWork().call("agentThreads.stop", {
         ownerGeneration: await getCloudOwnerGeneration(),
         conversationId,
         threadId,
@@ -321,7 +342,7 @@ export const createRunnerContext = ({
         throw new Error("Sign in to Stella to run agents in the cloud.");
       }
       const started = await raceWithTimeoutError(
-        (async () => backend.require().call("agentThreads.spawnFromDesktop", {
+        (async () => backend.forWork().call("agentThreads.spawnFromDesktop", {
           ownerGeneration: await getCloudOwnerGeneration(),
           clientMsgId: requestId,
           description,
@@ -349,7 +370,7 @@ export const createRunnerContext = ({
         throw new Error("Sign in to Stella to run agents on your other computers.");
       }
       const started = await raceWithTimeoutError(
-        (async () => backend.require().call("agentThreads.spawnFromDesktop", {
+        (async () => backend.forWork().call("agentThreads.spawnFromDesktop", {
           ownerGeneration: await getCloudOwnerGeneration(),
           clientMsgId: requestId,
           conversationId,
@@ -371,7 +392,7 @@ export const createRunnerContext = ({
         throw new Error("Sign in to Stella to message agents running in the cloud.");
       }
       const delivery = await raceWithTimeoutError(
-        (async () => backend.require().call("agentThreads.message", {
+        (async () => backend.forWork().call("agentThreads.message", {
           ownerGeneration: await getCloudOwnerGeneration(),
           messageId: requestId,
           to: threadId,
@@ -401,15 +422,17 @@ export const createRunnerContext = ({
     cliBridgeSocketPath,
     ...(requestMedia ? { requestMedia } : {}),
     ...(requestXApi ? { requestXApi } : {}),
-    askUser,
-    requestSecureInput,
-    useSecureValue,
-    revealSecureValueForFill,
+    askUser: askUser && ownWork(askUser, true),
+    requestSecureInput: requestSecureInput && ownWork(requestSecureInput, true),
+    useSecureValue: useSecureValue && ownWork(useSecureValue),
+    revealSecureValueForFill: revealSecureValueForFill && ownWork(revealSecureValueForFill),
     ...(requestBrowserExtensionConnect
       ? { requestBrowserExtensionConnect }
       : {}),
-    ...(requestConnectorConnection ? { requestConnectorConnection } : {}),
-    scheduleApi,
+    ...(requestConnectorConnection ? { requestConnectorConnection: ownWork(requestConnectorConnection) } : {}),
+    scheduleApi:
+      scheduleApi &&
+      (Object.fromEntries(Object.entries(scheduleApi).map(([name, call]) => [name, ownWork(call)])) as typeof scheduleApi),
     webSearch: async (query, searchOptions) => {
       const handler = context.state?.webSearch;
       if (!handler) {
@@ -435,19 +458,19 @@ export const createRunnerContext = ({
     getCloudBackendAuth: () => {
       const baseUrl = context.state?.backendUrl?.trim();
       const authToken = (context.state?.authToken ?? envAuthToken ?? "").trim();
-      return baseUrl && authToken ? { baseUrl, authToken } : null;
+      return signInForWork(baseUrl && authToken ? { baseUrl, authToken } : null);
     },
     getOwnerBackendAuth: () => {
       const baseUrl = context.state?.backendUrl?.trim();
       const authToken = (context.state?.authToken ?? envAuthToken ?? "").trim();
-      if (baseUrl && authToken) return { baseUrl, authToken };
+      if (baseUrl && authToken) return signInForWork({ baseUrl, authToken });
       const local = readLocalOwnerEndpoint(stellaDataDir);
       return local ? { baseUrl: local.baseUrl, authToken: local.token } : null;
     },
     getStellaSiteAuth: () => {
       const baseUrl = context.state?.backendUrl?.trim();
       const authToken = (context.state?.authToken ?? envAuthToken ?? "").trim();
-      return baseUrl && authToken ? { baseUrl, authToken } : null;
+      return signInForWork(baseUrl && authToken ? { baseUrl, authToken } : null);
     },
   });
 
@@ -481,6 +504,7 @@ export const createRunnerContext = ({
     piCloudAgentThreads,
     cloudOwnerGeneration: getCloudOwnerGeneration,
     linkedFilePublisher,
+    publishLinkedFiles,
     loadExecutionContext: async () => {
       const {
         loadAlwaysOn,

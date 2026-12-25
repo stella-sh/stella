@@ -103,6 +103,8 @@
       "composer": {
         "add": "Hozzáadás",
         "dictationError": "Diktálás: {error}",
+        "tooManyFiles": "Egy üzenethez legfeljebb {count} fájlt csatolhatsz.",
+        "driveFullPictures": "A Drive-od megtelt, ezért lehet, hogy Stella nem tudja megnyitni az összes képet.",
         "stop": "Leállítás",
         "send": "Küldés",
         "dictate": "Diktálás indítása",
@@ -6891,7 +6893,7 @@
     },
     "deleted": "A fájl már nem érhető el — a(z) {name} át lett helyezve vagy törölve lett.",
     "goneFromHere": "A(z) {name} már nincs ezen a számítógépen. Át lett helyezve vagy törölve lett.",
-    "notHere": "A(z) {name} nincs ezen a számítógépen. Lehet, hogy egy másik számítógépeden van.",
+    "notHere": "A Stellának nincs meg a(z) „{name}” fájl ezen a számítógépen. Keresd ott, ahová mentetted, itt vagy egy másik számítógépeden.",
     "noPreview": "A(z) {name} itt található: {device}. A Stella az ilyen típusú fájlokról nem tud előnézetet mutatni, ezért ott nyisd meg: {device}.",
     "couldntOpen": "Nem sikerült megnyitni: {name}.",
     "cloudWorkspace": "Ez a fájl a Stella felhőalapú munkaterületén van, nem ezen a számítógépen, ezért nincs megnyitható helyi fájl. Kérd meg a Stellát, hogy tegye a Drive-odba."

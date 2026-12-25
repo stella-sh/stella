@@ -103,6 +103,8 @@
       "composer": {
         "add": "Hinzufügen",
         "dictationError": "Diktat: {error}",
+        "tooManyFiles": "Du kannst einer Nachricht bis zu {count} Dateien anhängen.",
+        "driveFullPictures": "Dein Drive ist voll, deshalb kann Stella hier vielleicht nicht jedes Bild öffnen.",
         "stop": "Stopp",
         "send": "Senden",
         "dictate": "Diktat starten",
@@ -6891,7 +6893,7 @@
     },
     "deleted": "Datei nicht mehr verfügbar — {name} wurde verschoben oder gelöscht.",
     "goneFromHere": "{name} ist nicht mehr auf diesem Computer. Die Datei wurde verschoben oder gelöscht.",
-    "notHere": "{name} ist nicht auf diesem Computer. Die Datei liegt vielleicht auf einem deiner anderen Computer.",
+    "notHere": "Stella hat „{name}“ nicht auf diesem Computer. Schau dort nach, wo du die Datei gespeichert hast, hier oder auf einem deiner anderen Computer.",
     "noPreview": "{name} liegt auf {device}. Stella kann für diesen Dateityp keine Vorschau anzeigen, öffne die Datei also auf {device}.",
     "couldntOpen": "{name} konnte nicht geöffnet werden.",
     "cloudWorkspace": "Diese Datei liegt in Stellas Cloud-Arbeitsbereich, nicht auf diesem Computer, daher gibt es keine lokale Datei zum Öffnen. Bitte Stella, sie in dein Drive zu legen."

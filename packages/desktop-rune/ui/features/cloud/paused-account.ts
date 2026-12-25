@@ -40,7 +40,8 @@ export const forgetOwnerResume = (accountScope: string): void => {
   uiState.removeItem(scopeKey(ACTIVE_CONVERSATION_PREFIX, accountScope));
 };
 
-export type WaitingMessage = { id: string; text: string; createdAtMs: number; conversationId?: string };
+/** `atStart`: sent before its chat was open, so it goes out only once the composer's saved attachments are read. */
+export type WaitingMessage = { id: string; text: string; createdAtMs: number; conversationId?: string; atStart?: true };
 
 const EMPTY: readonly WaitingMessage[] = Object.freeze([]);
 const snapshots = new Map<string, readonly WaitingMessage[]>();
@@ -103,16 +104,18 @@ export const addWaitingMessage = (
   accountScope: string,
   conversationId: string,
   text: string,
-): boolean => {
+  atStart = false,
+): string | null => {
   const trimmed = text.trim();
-  if (!isAccountScope(accountScope) || !conversationId || !trimmed || trimmed.length > MAX_WAITING_TEXT) return false;
+  if (!isAccountScope(accountScope) || !conversationId || !trimmed || trimmed.length > MAX_WAITING_TEXT) return null;
   const current = waitingMessages(accountScope);
-  if (current.length >= MAX_WAITING) return false;
+  if (current.length >= MAX_WAITING) return null;
+  const id = crypto.randomUUID();
   writeWaiting(accountScope, [
     ...current,
-    { id: crypto.randomUUID(), text: trimmed, createdAtMs: Date.now(), conversationId },
+    { id, text: trimmed, createdAtMs: Date.now(), conversationId, ...(atStart && { atStart }) },
   ]);
-  return true;
+  return id;
 };
 
 export const waitsFor = (message: WaitingMessage, conversationId: string | null): boolean =>
@@ -122,6 +125,32 @@ export const removeWaitingMessage = (accountScope: string, id: string): void => 
   const current = waitingMessages(accountScope);
   const next = current.filter((message) => message.id !== id);
   if (next.length !== current.length) writeWaiting(accountScope, next);
+};
+
+/** A chat no message can wait for: with `atStart`, what waits for it goes back into its account's composer instead of out. */
+export const FOR_COMPOSER = "composer";
+
+/** Puts `text`, and with `allFromStart` what was sent at the start, behind what already waits for this account's composer: one
+ *  entry in all. False if it couldn't be saved. */
+export const keepForComposer = (accountScope: string, text: string, allFromStart = false): boolean => {
+  const current = waitingMessages(accountScope);
+  const moves = (message: WaitingMessage) => message.conversationId === FOR_COMPOSER || (allFromStart && message.atStart === true);
+  const texts = [...current.filter(moves).map((message) => message.text), text].filter(Boolean);
+  if (!text && current.filter(moves).every((message) => message.conversationId === FOR_COMPOSER)) return true;
+  const entry: WaitingMessage = { id: crypto.randomUUID(), text: texts.join("\n\n"), createdAtMs: Date.now(), conversationId: FOR_COMPOSER, atStart: true };
+  try {
+    writeWaiting(accountScope, [...current.filter((message) => !moves(message)), entry]);
+  } catch {
+    snapshots.clear();
+  }
+  return waitingMessages(accountScope).some((message) => message.id === entry.id);
+};
+
+/** The saved attachments are read: takes `back` off the list and lets the others go out. */
+export const releaseWaitingMessages = (accountScope: string, back: readonly WaitingMessage[]): void => {
+  const taken = new Set(back.map((message) => message.id));
+  const kept = waitingMessages(accountScope).filter((message) => !taken.has(message.id));
+  writeWaiting(accountScope, kept.map(({ atStart: _, ...message }) => message));
 };
 
 export const useWaitingMessages = (accountScope: string | null) =>

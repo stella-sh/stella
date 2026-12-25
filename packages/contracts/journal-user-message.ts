@@ -2,6 +2,7 @@ import { readViewAction, type ViewAction } from "./backend/views.js";
 import { ATTACHED_FILES_ONLY_PROMPT, splitAttachmentPreamble } from "./chat-attachments.js";
 import { messageText } from "./conversation-protocol.js";
 import { LONG_TYPED_TEXT_PROMPT, PASTED_TEXT_ONLY_PROMPT, QUOTED_TEXT_ONLY_PROMPT } from "./pasted-text.js";
+import { TURN_PROMPT_MAX_CHARS } from "./turn-plane/turn-start.js";
 
 export type JournalPastedText = { lines: number; chars: number; text?: string };
 
@@ -59,8 +60,16 @@ const turnAttachmentPaths = (payload: Record<string, unknown>): string[] => {
 const nonEmpty = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() ? value : undefined;
 
+/** The user's own long text, whole, when it was sent as the message's last paste. */
+const typedTextOf = (payload: Record<string, unknown>, prompt: string): string | undefined => {
+  if (prompt !== LONG_TYPED_TEXT_PROMPT) return undefined;
+  const pasted = asRecord(payload.metadata)?.pastedTexts;
+  return Array.isArray(pasted) ? nonEmpty(pasted.at(-1)) : undefined;
+};
+
 const displayContextOf = (
   payload: Record<string, unknown>,
+  typed?: string,
 ): JournalUserDisplayContext | undefined => {
   const context = asRecord(asRecord(payload.metadata)?.context);
   if (!context) return undefined;
@@ -77,6 +86,8 @@ const displayContextOf = (
           }]
         : [];
     });
+  const own = typed ? pastedTexts.pop() : undefined;
+  if (own && typed && typed.length > TURN_PROMPT_MAX_CHARS) pastedTexts.push({ ...own, text: typed });
   const appSelectionLabels = Array.isArray(context.appSelectionLabels)
     ? context.appSelectionLabels.filter((label): label is string => Boolean(nonEmpty(label)))
     : [];
@@ -121,7 +132,8 @@ export const journalUserMessage = (
   const prompt = splitAttachmentPreamble(messageText(payload));
   const storedDisplayText = asRecord(payload.metadata)?.displayText;
   const displayText = typeof storedDisplayText === "string" ? storedDisplayText : undefined;
-  const displayContext = displayContextOf(payload);
+  const typed = typedTextOf(payload, prompt.text);
+  const displayContext = displayContextOf(payload, typed);
   const drivePaths = [...new Set([...turnAttachmentPaths(payload), ...prompt.paths])];
   const blocks = blocksOf(payload);
   const inlineImages = blocks.flatMap((block) =>
@@ -138,6 +150,7 @@ export const journalUserMessage = (
     prompt.text.trim() === ATTACHED_FILES_ONLY_PROMPT;
   const text =
     displayText ??
+    (typed && typed.length <= TURN_PROMPT_MAX_CHARS ? typed : undefined) ??
     (((prompt.text === PASTED_TEXT_ONLY_PROMPT || prompt.text === LONG_TYPED_TEXT_PROMPT) && displayContext?.pastedTexts?.length) ||
     (prompt.text === QUOTED_TEXT_ONLY_PROMPT && displayContext?.quotedText) ||
     attachmentsOnly

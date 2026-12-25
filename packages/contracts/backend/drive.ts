@@ -166,6 +166,10 @@ export type DriveCalls = {
     args: { path: string };
     result: DriveFileUrl;
   };
+  "drive.usage": {
+    args: Record<string, never>;
+    result: { fileCount: number; totalBytes: number; quota: { totalBytes: number; maxFileBytes: number } };
+  };
   "drive.fileUrls": {
     args: { paths: string[] };
     result: { files: Record<string, DriveFileUrl | null> };

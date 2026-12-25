@@ -123,8 +123,10 @@ export const createComposerAttachmentsStore = (dataDir: string, log: (message: s
         written = kept;
         wanted = kept;
         return kept;
-      } catch {
-        return null;
+      } catch (error) {
+        // A damaged file holds nothing that could still be read.
+        if ((error as NodeJS.ErrnoException).code === "ENOENT" || error instanceof SyntaxError) return null;
+        throw error;
       }
     },
     keep(context: ChatContext | null) {

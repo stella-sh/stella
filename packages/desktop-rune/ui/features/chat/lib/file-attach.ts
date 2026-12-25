@@ -14,6 +14,7 @@ type AttachedScreenshot = {
   previewUrl?: string;
   filePath?: string;
   originalPath?: string;
+  size?: number;
 };
 
 type AttachedFile = ChatContextFile;
@@ -107,7 +108,7 @@ async function processPathBackedImage(
     bitmap.close();
     if (!previewUrl) return null;
     const originalPath = originalPathForFile(file);
-    return { dataUrl: previewUrl, previewUrl, filePath, ...(originalPath ? { originalPath } : {}), width, height };
+    return { dataUrl: previewUrl, previewUrl, filePath, ...(originalPath ? { originalPath } : {}), size: file.size, width, height };
   } catch {
     return null;
   }
@@ -165,7 +166,7 @@ async function processInputFiles(
       if (pathForFile(file)) return await asFile(file);
       const typed = withEffectiveType(file);
       const dataUrl = await readFileAsDataUrl(typed);
-      return { dataUrl, ...(await decodeImageAttachment(typed, dataUrl)) };
+      return { dataUrl, size: file.size, ...(await decodeImageAttachment(typed, dataUrl)) };
     }),
   );
 

@@ -80,6 +80,7 @@ export type ComposerTextareaProps = {
   keysPass?: string[];
   onInput?: (value: string) => void;
   onSubmit?: (value: string) => void;
+  onEarlySubmit?: (value: string, sent: boolean, now?: string) => void;
   onSelection?: (sel: { start: number; end: number }) => void;
   onPaste?: (p: { files: string[]; image: string | null; text: string }) => void;
   onKey?: (e: InputKeyEvent) => void;

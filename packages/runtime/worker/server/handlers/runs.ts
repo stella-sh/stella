@@ -195,7 +195,7 @@ export const runsHandlers: WorkerRpcHandlers = {
     if (result.status === "ok" && result.finalText) {
       await session.runner
         .ensureInitialized()
-        .then((runner) => runner.publishLinkedFiles(result.finalText))
+        .then((runner) => runner.publishLinkedFiles(result.finalText, payload.conversationId))
         .catch(() => undefined);
     }
     if (result.status === "moved") {

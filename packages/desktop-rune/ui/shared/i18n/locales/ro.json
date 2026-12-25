@@ -107,6 +107,8 @@
       "composer": {
         "add": "Adaugă",
         "dictationError": "Dictare: {error}",
+        "tooManyFiles": "Poți atașa cel mult {count} de fișiere la un mesaj.",
+        "driveFullPictures": "Drive-ul tău este plin, așa că Stella s-ar putea să nu poată deschide toate imaginile.",
         "stop": "Oprește",
         "send": "Trimite",
         "dictate": "Pornește dictarea",
@@ -6983,7 +6985,7 @@
     },
     "deleted": "Fișierul nu mai este disponibil — {name} a fost mutat sau șters.",
     "goneFromHere": "{name} nu mai este pe acest computer. A fost mutat sau șters.",
-    "notHere": "{name} nu este pe acest computer. S-ar putea să fie pe alt computer de-al tău.",
+    "notHere": "Stella nu are fișierul „{name}” pe acest computer. Caută-l acolo unde l-ai salvat, aici sau pe alt computer de-al tău.",
     "noPreview": "{name} se află pe {device}. Stella nu poate previzualiza acest tip de fișier, așa că deschide-l pe {device}.",
     "couldntOpen": "Nu s-a putut deschide {name}.",
     "cloudWorkspace": "Acest fișier se află în spațiul de lucru cloud al Stellei, nu pe acest computer, deci nu există un fișier local de deschis. Cere-i Stellei să-l pună în Drive-ul tău."

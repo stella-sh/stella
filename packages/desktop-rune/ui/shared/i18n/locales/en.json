@@ -103,6 +103,8 @@
       "composer": {
         "add": "Add",
         "dictationError": "Dictation: {error}",
+        "tooManyFiles": "You can attach up to {count} files to one message.",
+        "driveFullPictures": "Your Drive is full, so Stella may not be able to open every picture here.",
         "stop": "Stop",
         "send": "Send",
         "dictate": "Start dictation",
@@ -6891,7 +6893,7 @@
     },
     "deleted": "File no longer available — {name} was moved or deleted.",
     "goneFromHere": "{name} is no longer on this computer. It was moved or deleted.",
-    "notHere": "{name} isn't on this computer. It may be on another of your computers.",
+    "notHere": "Stella doesn't have “{name}” on this computer. Look for it where you saved it, here or on another of your computers.",
     "noPreview": "{name} is on {device}. Stella can't preview this kind of file, so open it on {device}.",
     "couldntOpen": "Couldn't open {name}.",
     "cloudWorkspace": "This file lives in Stella's cloud workspace, not on this computer, so there is no local file to open. Ask Stella to put it in your Drive."

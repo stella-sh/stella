@@ -99,6 +99,8 @@
       "composer": {
         "add": "追加",
         "dictationError": "音声入力: {error}",
+        "tooManyFiles": "1 件のメッセージに添付できるファイルは {count} 個までです。",
+        "driveFullPictures": "Drive がいっぱいのため、Stella が一部の画像を開けないことがあります。",
         "stop": "停止",
         "send": "送信",
         "dictate": "音声入力を開始",
@@ -6799,7 +6801,7 @@
     },
     "deleted": "ファイルは利用できなくなりました — {name} は移動または削除されました。",
     "goneFromHere": "{name} はこのコンピュータにはもうありません。移動または削除されました。",
-    "notHere": "{name} はこのコンピュータにありません。ほかのコンピュータにある可能性があります。",
+    "notHere": "このコンピュータの Stella には「{name}」がありません。このコンピュータかほかのコンピュータで、保存した場所を探してください。",
     "noPreview": "{name} は {device} にあります。Stella ではこの種類のファイルをプレビューできないため、{device} で開いてください。",
     "couldntOpen": "{name} を開けませんでした。",
     "cloudWorkspace": "このファイルはこのコンピュータではなく Stella のクラウドワークスペースにあるため、開けるローカルファイルがありません。Stella に Drive へ入れるよう頼んでください。"

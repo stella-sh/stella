@@ -562,6 +562,7 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
       const published =
         task && options.publish
           ? await options.publish({ filePath, slug, title, source, ...(args.data !== undefined ? { data: args.data } : {}), createdAt, ...(kind ? { kind } : {}) }, context)
+              .catch((error: unknown) => ({ error: error instanceof Error ? error.message : String(error) }))
           : null;
       if (!task && !shown && options.index) {
         void options.index({ filePath, slug, title, source, ...(args.data !== undefined ? { data: args.data } : {}), createdAt, ...(kind ? { kind } : {}) }, context).catch((error: unknown) => {
