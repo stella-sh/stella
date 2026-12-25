@@ -218,6 +218,124 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-24",
+    at: "2026-12-25T01:06:49.884Z",
+    release: 145,
+    title: "An unsent message keeps its files",
+    summary: "Files you attached to a message you hadn't sent yet are still there after you restart Stella. If you start typing while Stella is still opening, your saved draft now stays in the message box. You can attach up to 32 files to one message.",
+    tags: ["Fixes"],
+    translations: {
+      ar: {
+        title: "الرسالة غير المرسلة تحتفظ بملفاتها",
+        summary: "الملفات التي أرفقتها برسالة لم ترسلها بعد تبقى في مكانها بعد إعادة تشغيل Stella. إذا بدأت الكتابة بينما لا تزال Stella قيد الفتح، تبقى مسودتك المحفوظة الآن في مربع الرسالة. يمكنك إرفاق ما يصل إلى 32 ملفًا برسالة واحدة.",
+      },
+      cs: {
+        title: "Neodeslaná zpráva si ponechá své soubory",
+        summary: "Soubory připojené ke zprávě, kterou jste ještě neodeslali, zůstanou na místě i po restartování Stelly. Když začnete psát, zatímco se Stella ještě otevírá, váš uložený koncept teď zůstane v poli pro zprávu. K jedné zprávě můžete připojit až 32 souborů.",
+      },
+      da: {
+        title: "En besked, der ikke er sendt, beholder sine filer",
+        summary: "Filer, du har vedhæftet til en besked, du ikke har sendt endnu, er der stadig, når du har genstartet Stella. Hvis du begynder at skrive, mens Stella stadig er ved at åbne, bliver din gemte kladde nu i beskedfeltet. Du kan vedhæfte op til 32 filer til én besked.",
+      },
+      de: {
+        title: "Eine nicht gesendete Nachricht behält ihre Dateien",
+        summary: "Dateien, die du an eine noch nicht gesendete Nachricht angehängt hast, sind nach einem Neustart von Stella noch da. Wenn du zu tippen beginnst, während Stella noch startet, bleibt dein gespeicherter Entwurf jetzt im Nachrichtenfeld. Du kannst bis zu 32 Dateien an eine Nachricht anhängen.",
+      },
+      el: {
+        title: "Ένα μήνυμα που δεν έχει σταλεί κρατά τα αρχεία του",
+        summary: "Τα αρχεία που επισυνάψατε σε ένα μήνυμα που δεν είχατε στείλει ακόμη παραμένουν εκεί μετά την επανεκκίνηση της Stella. Αν αρχίσετε να γράφετε ενώ η Stella ανοίγει ακόμη, το αποθηκευμένο πρόχειρό σας μένει πλέον στο πλαίσιο μηνύματος. Μπορείτε να επισυνάψετε έως 32 αρχεία σε ένα μήνυμα.",
+      },
+      es: {
+        title: "Un mensaje sin enviar conserva sus archivos",
+        summary: "Los archivos que adjuntaste a un mensaje que aún no habías enviado siguen ahí después de reiniciar Stella. Si empiezas a escribir mientras Stella todavía se está abriendo, tu borrador guardado ahora se queda en el cuadro de mensaje. Puedes adjuntar hasta 32 archivos a un mensaje.",
+      },
+      fi: {
+        title: "Lähettämätön viesti säilyttää tiedostonsa",
+        summary: "Tiedostot, jotka olet liittänyt vielä lähettämättömään viestiin, ovat tallella, kun olet käynnistänyt Stellan uudelleen. Jos alat kirjoittaa Stellan vielä avautuessa, tallennettu luonnoksesi pysyy nyt viestikentässä. Voit liittää yhteen viestiin enintään 32 tiedostoa.",
+      },
+      fr: {
+        title: "Un message non envoyé garde ses fichiers",
+        summary: "Les fichiers que vous avez joints à un message pas encore envoyé sont toujours là après le redémarrage de Stella. Si vous commencez à écrire alors que Stella est encore en train de s’ouvrir, votre brouillon enregistré reste désormais dans la zone de message. Vous pouvez joindre jusqu’à 32 fichiers à un message.",
+      },
+      he: {
+        title: "הודעה שלא נשלחה שומרת על הקבצים שלה",
+        summary: "קבצים שצירפת להודעה שעוד לא שלחת נשארים במקומם גם אחרי הפעלה מחדש של Stella. אם מתחילים להקליד בזמן ש-Stella עדיין נפתחת, הטיוטה השמורה שלך נשארת עכשיו בתיבת ההודעה. אפשר לצרף עד 32 קבצים להודעה אחת.",
+      },
+      hi: {
+        title: "न भेजे गए संदेश की फ़ाइलें बनी रहती हैं",
+        summary: "जो संदेश आपने अभी तक नहीं भेजा था, उसमें अटैच की गई फ़ाइलें Stella को पुनः आरंभ करने के बाद भी वहीं रहती हैं। अगर आप Stella के खुलते समय ही टाइप करना शुरू कर दें, तो आपका सहेजा गया ड्राफ़्ट अब संदेश बॉक्स में बना रहता है। आप एक संदेश में 32 फ़ाइलें तक अटैच कर सकते हैं।",
+      },
+      hu: {
+        title: "Az el nem küldött üzenet megőrzi a fájljait",
+        summary: "A még el nem küldött üzenethez csatolt fájljaid a Stella újraindítása után is megmaradnak. Ha gépelni kezdesz, miközben a Stella még nyílik, a mentett piszkozatod mostantól az üzenetmezőben marad. Egy üzenethez legfeljebb 32 fájlt csatolhatsz.",
+      },
+      id: {
+        title: "Pesan yang belum terkirim tetap menyimpan filenya",
+        summary: "File yang Anda lampirkan ke pesan yang belum Anda kirim tetap ada setelah Anda memulai ulang Stella. Jika Anda mulai mengetik saat Stella masih dibuka, draf Anda yang tersimpan kini tetap ada di kotak pesan. Anda bisa melampirkan hingga 32 file ke satu pesan.",
+      },
+      it: {
+        title: "Un messaggio non inviato conserva i suoi file",
+        summary: "I file che hai allegato a un messaggio non ancora inviato sono ancora lì dopo il riavvio di Stella. Se inizi a scrivere mentre Stella si sta ancora aprendo, la bozza salvata ora resta nella casella del messaggio. Puoi allegare fino a 32 file a un messaggio.",
+      },
+      ja: {
+        title: "未送信のメッセージに添付したファイルが残るように",
+        summary: "まだ送信していないメッセージに添付したファイルは、Stella を再起動した後もそのまま残ります。Stella の起動が終わる前に入力を始めても、保存済みの下書きがメッセージ欄に残るようになりました。1 件のメッセージに最大 32 個のファイルを添付できます。",
+      },
+      ko: {
+        title: "보내지 않은 메시지의 파일이 그대로 유지",
+        summary: "아직 보내지 않은 메시지에 첨부한 파일은 Stella를 재시작한 후에도 그대로 남아 있습니다. Stella가 아직 열리는 중에 입력을 시작해도 이제 저장된 초안이 메시지 입력창에 남습니다. 메시지 하나에 파일을 최대 32개까지 첨부할 수 있습니다.",
+      },
+      nb: {
+        title: "En melding som ikke er sendt, beholder filene sine",
+        summary: "Filer du har lagt ved i en melding du ikke har sendt ennå, er der fortsatt etter at du har startet Stella på nytt. Hvis du begynner å skrive mens Stella fortsatt åpnes, blir det lagrede utkastet ditt nå stående i meldingsfeltet. Du kan legge ved opptil 32 filer i én melding.",
+      },
+      nl: {
+        title: "Een niet-verstuurd bericht behoudt zijn bestanden",
+        summary: "Bestanden die je hebt toegevoegd aan een bericht dat je nog niet had verstuurd, zijn er nog nadat je Stella opnieuw hebt gestart. Als je begint te typen terwijl Stella nog wordt geopend, blijft je opgeslagen concept nu in het berichtvak staan. Je kunt maximaal 32 bestanden aan één bericht toevoegen.",
+      },
+      pl: {
+        title: "Niewysłana wiadomość zachowuje swoje pliki",
+        summary: "Pliki dołączone do wiadomości, która nie została jeszcze wysłana, są nadal na miejscu po ponownym uruchomieniu Stelli. Jeśli zaczniesz pisać, gdy Stella jeszcze się otwiera, zapisany szkic zostaje teraz w polu wiadomości. Do jednej wiadomości możesz dołączyć maksymalnie 32 pliki.",
+      },
+      pt: {
+        title: "Uma mensagem não enviada mantém seus arquivos",
+        summary: "Os arquivos que você anexou a uma mensagem ainda não enviada continuam lá depois que você reinicia a Stella. Se você começar a digitar enquanto a Stella ainda está abrindo, seu rascunho salvo agora fica na caixa de mensagem. Você pode anexar até 32 arquivos a uma mensagem.",
+      },
+      ro: {
+        title: "Un mesaj netrimis își păstrează fișierele",
+        summary: "Fișierele pe care le-ai atașat la un mesaj pe care nu îl trimiseseși încă sunt tot acolo după ce repornești Stella. Dacă începi să scrii în timp ce Stella încă se deschide, ciorna ta salvată rămâne acum în caseta de mesaj. Poți atașa până la 32 de fișiere la un mesaj.",
+      },
+      ru: {
+        title: "Неотправленное сообщение сохраняет свои файлы",
+        summary: "Файлы, которые вы прикрепили к ещё не отправленному сообщению, остаются на месте после перезапуска Stella. Если начать печатать, пока Stella ещё открывается, сохранённый черновик теперь остаётся в поле сообщения. К одному сообщению можно прикрепить до 32 файлов.",
+      },
+      sv: {
+        title: "Ett meddelande som inte har skickats behåller sina filer",
+        summary: "Filer som du har bifogat i ett meddelande som du inte har skickat än finns kvar när du har startat om Stella. Om du börjar skriva medan Stella fortfarande öppnas stannar ditt sparade utkast nu kvar i meddelanderutan. Du kan bifoga upp till 32 filer i ett meddelande.",
+      },
+      th: {
+        title: "ข้อความที่ยังไม่ได้ส่งยังเก็บไฟล์แนบไว้",
+        summary: "ไฟล์ที่คุณแนบไว้กับข้อความที่ยังไม่ได้ส่งจะยังอยู่หลังจากคุณรีสตาร์ท Stella หากคุณเริ่มพิมพ์ขณะที่ Stella ยังเปิดไม่เสร็จ ตอนนี้ฉบับร่างที่บันทึกไว้ของคุณจะยังอยู่ในช่องข้อความ คุณแนบไฟล์ได้สูงสุด 32 ไฟล์ต่อหนึ่งข้อความ",
+      },
+      tr: {
+        title: "Gönderilmemiş mesaj dosyalarını koruyor",
+        summary: "Henüz göndermediğiniz bir mesaja eklediğiniz dosyalar, Stella’yı yeniden başlattıktan sonra da yerinde duruyor. Stella hâlâ açılırken yazmaya başlarsanız kayıtlı taslağınız artık mesaj kutusunda kalıyor. Bir mesaja en fazla 32 dosya ekleyebilirsiniz.",
+      },
+      vi: {
+        title: "Tin nhắn chưa gửi vẫn giữ các tệp đính kèm",
+        summary: "Các tệp bạn đã đính kèm vào tin nhắn chưa gửi vẫn còn đó sau khi bạn khởi động lại Stella. Nếu bạn bắt đầu gõ khi Stella vẫn đang mở, bản nháp đã lưu của bạn giờ vẫn nằm trong ô tin nhắn. Bạn có thể đính kèm tối đa 32 tệp vào một tin nhắn.",
+      },
+      "zh-Hans": {
+        title: "未发送的消息会保留其中的文件",
+        summary: "你在尚未发送的消息中附加的文件，在重启 Stella 后仍会保留。如果你在 Stella 还在打开时就开始输入，已保存的草稿现在会留在消息框里。一条消息最多可附加 32 个文件。",
+      },
+      "zh-Hant": {
+        title: "未傳送的訊息會保留其中的檔案",
+        summary: "你在尚未傳送的訊息中附加的檔案，在重新啟動 Stella 後仍會保留。如果你在 Stella 還在開啟時就開始輸入，已儲存的草稿現在會留在訊息框裡。一則訊息最多可附加 32 個檔案。",
+      },
+    },
+  },
+  {
+    date: "2026-12-24",
     at: "2026-12-24T19:57:20.765Z",
     release: 142,
     title: "Easier to use your saved logins on another computer",
