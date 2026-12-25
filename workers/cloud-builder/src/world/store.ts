@@ -103,7 +103,7 @@ type TarEntryRow = EntryRow & {
   blob_r2_key: string | null;
   pack_offset: number | null;
 };
-type TarPackLookupRow = { path: string; kind: EntryRow["kind"]; mode: number; mtime: number; key: string | null };
+type TarPackLookupRow = { path: string; kind: EntryRow["kind"]; mode: number; mtime: number; node_id: number; key: string | null };
 type ForkRow = {
   fork_id: string;
   kind: string;
@@ -2752,7 +2752,7 @@ export class WorldSqlStore implements WorldToolFileApi {
   /** The folders of these paths, and the packs that hold their files, for one step along them. */
   private tarPackLookup(manifestId: string, cursor: string, before: string | null, includeCursor: boolean): TarPackLookupRow[] {
     return this.sql.exec<TarPackLookupRow>(
-      `SELECT ${DIRENT_PATH_EXPR} AS path, n.kind, n.mode, n.mtime, CASE WHEN b.pack_offset IS NULL THEN NULL ELSE b.r2_key END AS key
+      `SELECT ${DIRENT_PATH_EXPR} AS path, n.kind, n.mode, n.mtime, n.node_id, CASE WHEN b.pack_offset IS NULL THEN NULL ELSE b.r2_key END AS key
          FROM world_dirents d
          JOIN world_nodes n ON n.node_id = d.node_id
          LEFT JOIN world_blobs b ON b.sha256 = n.blob_sha256
@@ -2764,22 +2764,24 @@ export class WorldSqlStore implements WorldToolFileApi {
   }
 
   /**
-   * The files of these paths that lie in one pack, in the order they lie there. The plus signs keep SQLite from the
-   * index on paths: it would go through all of them for every file, instead of straight from the file to its path.
+   * The files of these paths that lie in one pack, in the order they lie there. It starts from the nodes the paths had
+   * when they were looked up: from the pack's contents it would go through the same file in every other save. A path
+   * saved since then has a new node and comes with the changes. The plus signs keep SQLite from the index on paths: it
+   * would go through all of them for every file, instead of straight from the file to its path.
    */
-  private tarPackRows(manifestId: string, key: string, ranges: readonly { from: string; to: string | null }[]): TarEntryRow[] {
+  private tarPackRows(manifestId: string, key: string, nodes: readonly number[], ranges: readonly { from: string; to: string | null }[]): TarEntryRow[] {
     return this.sql.exec<TarEntryRow>(
       `SELECT ${DIRENT_PATH_EXPR} AS path,
               n.node_id, n.kind, n.mode, n.mtime, n.size, n.blob_sha256, n.target,
               b.storage AS blob_storage, b.r2_key AS blob_r2_key, b.pack_offset
-         FROM json_each((SELECT members FROM world_packs WHERE key = ?)) m
-         CROSS JOIN world_blobs b ON b.sha256 = m.value
-         CROSS JOIN world_nodes n ON n.blob_sha256 = b.sha256
+         FROM (SELECT DISTINCT value AS node_id FROM json_each(?)) m
+         CROSS JOIN world_nodes n ON n.node_id = m.node_id
+         CROSS JOIN world_blobs b ON b.sha256 = n.blob_sha256
          CROSS JOIN world_dirents d ON d.node_id = n.node_id
         WHERE b.r2_key = ? AND b.pack_offset IS NOT NULL AND n.kind = 'file' AND +d.manifest_id = ?
           AND (${ranges.map(({ to }) => `(+(${DIRENT_PATH_EXPR}) >= ?${to === null ? "" : ` AND +(${DIRENT_PATH_EXPR}) < ?`})`).join(" OR ")})
         ORDER BY b.pack_offset, path`,
-      key, key, manifestId, ...ranges.flatMap(({ from, to }) => to === null ? [from] : [from, to]),
+      JSON.stringify(nodes), key, manifestId, ...ranges.flatMap(({ from, to }) => to === null ? [from] : [from, to]),
     ).toArray();
   }
 
@@ -4359,14 +4361,16 @@ export class WorldSqlStore implements WorldToolFileApi {
       const sent = (row: TarEntryRow): boolean =>
         row.pack_offset !== null && sentPacks.has(row.blob_r2_key!) && !inClosedFolder(row.path);
       if (!snapshot) {
-        const packs = new Set<string>();
+        const packs = new Map<string, number[]>();
         let packedFiles = 0;
         for (const range of ranges) {
           for (let cursor = range.from, first = true; ; first = false) {
             const step = yield* meanwhile(readPage(async () => store.tarPackLookup(exportedManifestId, cursor, range.to, first)));
-            for (const { path, kind, mode, mtime, key } of step) {
+            for (const { path, kind, mode, mtime, node_id, key } of step) {
               if (key !== null) {
-                packs.add(key);
+                const nodes = packs.get(key);
+                if (nodes) nodes.push(node_id);
+                else packs.set(key, [node_id]);
                 packedFiles += 1;
               }
               const local = view ? localViewPath(view, path) : path;
@@ -4383,7 +4387,7 @@ export class WorldSqlStore implements WorldToolFileApi {
           }
         }
         if (packedFiles >= PACK_ORDER_MIN_FILES) {
-          const left = [...packs].sort();
+          const left = [...packs.keys()].sort();
           inPackOrder = true;
           while (left.length > 0) {
             const rows = yield* meanwhile(readPage(async () => {
@@ -4399,9 +4403,10 @@ export class WorldSqlStore implements WorldToolFileApi {
                 }
                 const [key] = left.splice(at, 1);
                 lease.objects.add(key!);
-                const wanted = store.tarPackRows(exportedManifestId, key!, ranges).filter((row) => !inClosedFolder(row.path));
+                const wanted = store.tarPackRows(exportedManifestId, key!, packs.get(key!)!, ranges).filter((row) => !inClosedFolder(row.path));
                 if (wanted.length > 0) bytes += wanted.at(-1)!.pack_offset! + wanted.at(-1)!.size - wanted[0]!.pack_offset!;
                 for (const row of wanted) page.push(row);
+                packs.delete(key!);
               }
               return page;
             }));
