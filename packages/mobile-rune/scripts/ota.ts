@@ -42,6 +42,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { bundleDigest, bundleFiles, type BundleInfo, nativeAbi as abiOf, nativeInputs, PLATFORMS, type Platform, REPO } from "./native-abi";
+import { textFieldProblem } from "../js/text-fields";
 
 const MOBILE = path.resolve(import.meta.dir, "..");
 const BUCKET = process.env.R2_BUCKET || "stella-files";
@@ -225,6 +226,9 @@ const publish = async () => {
         const other = channel === "production" ? "stella-v2-cloud-builder-dev" : "stella-v2-cloud-builder-prod";
         if (!text.includes(want) || text.includes(other)) fail(`the bundle doesn't talk to the ${channel} backend only`);
       }
+      // A --js dir too: it may come from a build that didn't check.
+      const fieldProblem = textFieldProblem(fs.readFileSync(path.join(jsDir, "app.js"), "utf8"));
+      if (fieldProblem) fail(`the bundle would show passwords as plain text on Android up to 1.3.0: ${fieldProblem}`);
       const info = readBundleInfo(jsDir);
       const files = bundleFiles(jsDir);
       const bundleId = bundleDigest(files);

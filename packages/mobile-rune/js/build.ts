@@ -6,6 +6,7 @@
 //   bun packages/mobile-rune/js/build.ts [--out DIR] [--no-minify] [--backend dev|prod|URL]
 
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "../../contracts/locales";
+import { textFieldProblem } from "./text-fields";
 import type { BunPlugin } from "bun";
 import fs from "node:fs";
 import path from "node:path";
@@ -297,8 +298,8 @@ for (const locale of SUPPORTED_LOCALES) {
   if (locale !== DEFAULT_LOCALE) fs.copyFileSync(path.join(UI, "shared/i18n/locales", `${locale}.json`), path.join(assetDir, `locale-${locale}.json`));
 }
 const entry = result.outputs.find((o) => o.kind === "entry-point")!;
-// A text field made by React's own runtime skips js/secure-input.ts: on Android up to 1.3.0 it shows a password as plain text.
-if (/\.jsx(?:s|DEV)?\("input"/.test(fs.readFileSync(entry.path, "utf8"))) throw new Error("A text field in the phone bundle doesn't go through js/secure-input.ts (its JSX comes from React directly).");
+const fieldProblem = textFieldProblem(fs.readFileSync(entry.path, "utf8"));
+if (fieldProblem) throw new Error(`The phone bundle would show passwords as plain text on Android up to 1.3.0: ${fieldProblem}.`);
 // The phone's Bun is js/bun-shim.ts: shared code reaching for a Bun built-in it lacks (master's
 // `Bun.markdown` did) throws mid-render on a real chat, so the bundle may only use what the shim
 // has, or reach for the rest optionally (`Bun.X?.…`).
