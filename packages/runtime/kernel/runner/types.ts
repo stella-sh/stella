@@ -413,7 +413,10 @@ export type RunnerPublicApi = {
   signInAlert: (
     args: Omit<DeviceCalls["phone.notifySignIn"]["args"], "deviceId">,
   ) => Promise<DeviceCalls["phone.notifySignIn"]["result"]>;
-safeguards: {
+  notifyActivity: (
+    args: DeviceCalls["phone.notifyActivity"]["args"],
+  ) => Promise<DeviceCalls["phone.notifyActivity"]["result"]>;
+  safeguards: {
     resolve: (
       args: AgentThreadCalls["safeguards.resolve"]["args"],
     ) => Promise<AgentThreadCalls["safeguards.resolve"]["result"]>;

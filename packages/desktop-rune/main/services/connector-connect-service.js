@@ -5,6 +5,7 @@ import { runIntegrationFlow } from "./integration-flows.js";
 import { PendingRequestStore } from "./pending-request-store.js";
 import { connectorConnectRequest, connectorConnectUpdate } from "../api/events.js";
 import { t } from "./i18n-service.js";
+import { accountOf, OTHER_ACCOUNT_MESSAGE } from "./work-account.js";
 // Under Claude Code's 5-minute MCP tool idle timeout so the card always
 // resolves (and disappears) before the agent-side wait gives up.
 const CARD_TIMEOUT_MS = 4.5 * 60 * 1000;
@@ -19,13 +20,24 @@ export class ConnectorConnectService {
     constructor(options) {
         this.options = options;
     }
+    /** The sign-in of now, only while it is the one of the account that asked. */
+    signInOf(account) {
+        return async () => {
+            const token = await this.options.getAuthToken();
+            if (account && accountOf(token) && accountOf(token) !== account) {
+                throw new Error(OTHER_ACCOUNT_MESSAGE);
+            }
+            return token;
+        };
+    }
     async requestConnection(payload) {
         const stellaAppDir = this.options.getStellaAppDir();
         if (!stellaAppDir) {
             return { ok: false, reason: "unsupported" };
         }
+        const account = payload.workAccount ?? accountOf(await this.options.getAuthToken());
         const offer = await runIntegrationFlow("describeConnectorOffer", {
-            getAuthToken: this.options.getAuthToken,
+            getAuthToken: this.signInOf(account),
             getBackendUrl: this.options.getBackendUrl,
         }, { id: payload.id.trim().toLowerCase(), addAccount: payload.addAccount === true });
         if (!offer?.ok) {
@@ -45,6 +57,7 @@ export class ConnectorConnectService {
             id: entry.id,
             name: entry.name,
             kind: "integration",
+            account,
             state: "pending",
             ...(payload.offerId ? { offerId: payload.offerId } : {}),
             ...(payload.addAccount === true ? { addAccount: true } : {}),
@@ -195,7 +208,7 @@ export class ConnectorConnectService {
         }
         const credentialService = this.options.connectorCredentialService;
         const flowOptions = {
-            getAuthToken: this.options.getAuthToken,
+            getAuthToken: this.signInOf(meta.account),
             getBackendUrl: this.options.getBackendUrl,
             abortSignal: meta.oauthAbort.signal,
             requestPreregisteredOAuth: (payload) => credentialService.requestPreregisteredOAuth({

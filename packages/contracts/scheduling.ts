@@ -161,6 +161,8 @@ export type LocalHeartbeatConfigRecord = {
 }
 
 export type ScheduledConversationEvent = {
+  /** Private on-disk field, omitted when returning events to a window. */
+  account?: string
   _id: string
   conversationId: string
   timestamp: number

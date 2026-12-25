@@ -80,6 +80,7 @@ export const runsHandlers: WorkerRpcHandlers = {
       scheduled?: boolean;
       handoff?: boolean;
       hidden?: boolean;
+      workAccount?: string;
       model?: string;
       failover?: boolean;
       brainEpoch?: number;
@@ -122,6 +123,7 @@ export const runsHandlers: WorkerRpcHandlers = {
         visible: automation.userAuthoredPrompt === true,
         background: automation.userAuthoredPrompt !== true,
         ...(automation.rejectIfBusy ? { rejectIfBusy: true } : {}),
+        ...(automation.workAccount ? { workAccount: automation.workAccount } : {}),
       },
     );
   },
@@ -257,6 +259,7 @@ export const runsHandlers: WorkerRpcHandlers = {
       ...message,
       ...(sender ? { sender } : {}),
       ...(payload.model ? { model: payload.model } : {}),
+      ...(payload.workAccount ? { workAccount: payload.workAccount } : {}),
     });
     if (
       outcome === "not_found" &&
@@ -380,6 +383,7 @@ export const runsHandlers: WorkerRpcHandlers = {
         ...(payload.ownPlan ? { ownPlan: true as const } : {}),
         ...(payload.ownPlan && payload.topTier ? { topTier: true as const } : {}),
         ...(payload.scheduled ? { scheduled: true as const } : {}),
+        ...(payload.workAccount ? { workAccount: payload.workAccount } : {}),
         ...(payload.requestedModel ? { requestedModel: payload.requestedModel } : {}),
       },
     );

@@ -224,6 +224,16 @@ export type PiChatRequest =
   | { op: "files"; conversationId: string }
   | { op: "journal"; conversationId: string }
   | { op: "safeguard"; conversationId: string; action: SafeguardAction }
+  /** The window saw a task of `account` start or end, for the phone. */
+  | {
+      op: "activity";
+      conversationId: string;
+      account: string;
+      kind: import("./backend/devices.js").ActivityNotificationKind;
+      taskId: string;
+      startedAt: number;
+      title?: string;
+    }
   | { op: "resumeUsageLimit"; conversationId: string; choice?: import("./claude-usage-limit.js").UsageLimitChoice }
   | {
       op: "brain";

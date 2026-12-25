@@ -1,3 +1,4 @@
+import { useScheduleRows } from "./use-cloud-schedule-revision";
 import { useScheduleDetailsDialog } from "./schedule-details-dialog.styles";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import type {
@@ -110,12 +111,14 @@ const heartbeatToRow = (
   conversationId: record.conversationId,
 });
 
+const NO_ROWS: DialogRow[] = [];
+
 function useResolvedRows(
   affectedRefs: ReadonlyArray<ScheduleToolAffectedRef>,
   open: boolean,
 ): { rows: DialogRow[]; refreshTick: number; bumpRefresh: () => void } {
   const t = useT();
-  const [rows, setRows] = useState<DialogRow[]>([]);
+  const [rows, setRows] = useScheduleRows(NO_ROWS);
   const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
@@ -160,7 +163,7 @@ function useResolvedRows(
       cancelled = true;
       unsubscribe();
     };
-  }, [open, affectedRefs, refreshTick, t]);
+  }, [open, affectedRefs, refreshTick, t, setRows]);
 
   const bumpRefresh = useCallback(() => setRefreshTick((tick) => tick + 1), []);
   return { rows, refreshTick, bumpRefresh };

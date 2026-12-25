@@ -133,6 +133,7 @@ import type {
 } from "@stella/contracts/pi-chat";
 import type { InprocWorkerAttach } from "./inproc-connection.js";
 import { appServiceCalls } from "./app-services/index.js";
+import { accountOfToken, currentWorkAccount, inWorkAs, isOtherAccounts, OTHER_ACCOUNT_MESSAGE, OtherAccountError } from "../kernel/shared/work-accounts.js";
 import { republishLentAi, setLentAiFront } from "../kernel/shared/lent-ai-endpoint.js";
 import {
   restartReason,
@@ -150,6 +151,11 @@ import type {
 type HostHandler = (...args: any[]) => any;
 
 const DRIVE_KEEP_CONFIG_WAIT_MS = 3_000;
+const forWorkOfNow = <T extends object>(payload: T): T & { workAccount?: string } => {
+  const workAccount = currentWorkAccount();
+  return workAccount === undefined ? payload : { ...payload, workAccount };
+};
+
 const placementPrincipal = (backendUrl: string | null, authToken: string | null): string | null => {
   const subject = tokenSubject(authToken);
   if (!backendUrl || !subject) return null;
@@ -209,6 +215,7 @@ type PlacedChatPayload = RuntimeChatPayload & {
   handoff?: boolean;
   idempotencyKey?: string;
   handoffModel?: string;
+  workAccount?: string;
 };
 type PlacedChatTarget =
   | { mode: "cloud" }
@@ -754,10 +761,15 @@ export class StellaRuntimeHost {
     this.disposeHostBackendClient();
     this.hostBackendClient = leaseBackendClient({
       baseUrl,
-      getToken: async (options) =>
-        options?.force
+      getToken: async (options) => {
+        const token = options?.force
           ? await this.forceHostAuthToken()
-          : this.getConfiguredHostAuthToken() || null,
+          : this.getConfiguredHostAuthToken() || null;
+        if (isOtherAccounts(token)) {
+          throw new BackendRequestError({ code: "UNAUTHENTICATED", message: OTHER_ACCOUNT_MESSAGE, retryable: false, reason: "account_changed" });
+        }
+        return token;
+      },
     });
     this.hostBackendClientUrl = baseUrl;
     return this.hostBackendClient.client;
@@ -776,11 +788,21 @@ export class StellaRuntimeHost {
       });
     });
   }
-  /** Signed in without a token yet, as without a connection, who it is isn't known, and nothing changes. */
+  private scheduleAccount(): string | null | undefined {
+    if (this.configCache.hasConnectedAccount === false) return null;
+    return accountOfToken(this.getConfiguredHostAuthToken()) ?? undefined;
+  }
   private tellSchedulerAccount() {
-    const { hasConnectedAccount } = this.configCache;
-    const account = hasConnectedAccount ? tokenSubject(this.getConfiguredHostAuthToken()) : null;
-    if (account || hasConnectedAccount === false) this.schedulerService?.setAccount(account);
+    this.schedulerService?.setAccount(this.scheduleAccount());
+  }
+  /** A switch while waiting for the scheduler or cloud must not give the new person the previous list or reply. */
+  private async asScheduleOwner<T>(run: () => Promise<T>): Promise<T> {
+    const account = this.scheduleAccount();
+    const caller = currentWorkAccount();
+    if (caller !== undefined && caller !== account) throw new OtherAccountError();
+    const answer = await inWorkAs(account ?? undefined, run);
+    if (account !== this.scheduleAccount()) throw new OtherAccountError();
+    return answer;
   }
   private movingSchedules: Promise<void> = Promise.resolve();
   private readonly refusedSchedules = new Set<string>();
@@ -794,7 +816,7 @@ export class StellaRuntimeHost {
           const scheduler = this.schedulerService;
           const key = this.hostAccountServicesKey;
           const there = () => this.hostAccountServicesKey === key && this.schedulerService === scheduler && this.configCache.cloudSyncEnabled === true;
-          const account = tokenSubject(this.getConfiguredHostAuthToken());
+          const account = this.scheduleAccount();
           if (!scheduler || !key || !account || !there()) return;
           const conversationIds = scheduler.chatsWithSchedules();
           if (conversationIds.length === 0 || (justCopied && !conversationIds.includes(justCopied))) return;
@@ -806,7 +828,8 @@ export class StellaRuntimeHost {
           if (justCopied && !copied[justCopied]) continue;
           if (Object.keys(copied).length === 0) return;
           const { moveSchedules } = await import("./move-schedules.js");
-          return await moveSchedules(scheduler, await this.getCloudSchedulesAsync(), copied, account, this.refusedSchedules, there);
+          const cloud = await this.getCloudSchedulesAsync();
+          return await inWorkAs(account, () => moveSchedules(scheduler, cloud, copied, account, this.refusedSchedules, there));
         }
       })
       .catch((error) => console.warn("[schedules] couldn't move this computer's schedules to the account", error));
@@ -870,7 +893,8 @@ export class StellaRuntimeHost {
   async syncHostExecutionPlacement() {
     this.hostExecutionPlacementSyncing += 1;
     const operation = this.hostExecutionPlacementSyncQueue.then(() =>
-      this.syncHostExecutionPlacementNow(),
+      // What it starts outlives the work that may have asked for it.
+      inWorkAs(undefined, () => this.syncHostExecutionPlacementNow()),
     );
     this.hostExecutionPlacementSyncQueue = operation.then(
       () => undefined,
@@ -2085,6 +2109,7 @@ export class StellaRuntimeHost {
       kind: "chat",
       subject: "portable",
       conversationId: payload.conversationId,
+      ...(payload.workAccount ? { workAccount: payload.workAccount } : {}),
       requiredCapabilities: [
         "chat",
         ...(attachments.length ? ["attachments" as const] : []),
@@ -2163,6 +2188,7 @@ export class StellaRuntimeHost {
           prompt?: unknown;
           model?: unknown;
           brain?: unknown;
+          workAccount?: unknown;
         }
       | null
       | undefined,
@@ -2236,6 +2262,7 @@ export class StellaRuntimeHost {
       storageMode: "cloud",
       handoff: true,
       ...(handoffModel ? { handoffModel } : {}),
+      ...(typeof params?.workAccount === "string" ? { workAccount: params.workAccount } : {}),
     };
     const previous = this.pendingDestinationHandoffs.get(conversationId);
     if (previous) previous.canceled = true;
@@ -2263,6 +2290,7 @@ export class StellaRuntimeHost {
           target?: { mode?: unknown; deviceId?: unknown } | null;
           prompt?: unknown;
           id?: unknown;
+          workAccount?: unknown;
         }
       | null
       | undefined,
@@ -2303,6 +2331,7 @@ export class StellaRuntimeHost {
           userMessageEventId: id,
           storageMode: "cloud",
           handoff: true,
+          ...(typeof params?.workAccount === "string" ? { workAccount: params.workAccount } : {}),
         },
         target,
       );
@@ -2738,6 +2767,7 @@ export class StellaRuntimeHost {
     messageId: string;
     text: string;
     model?: string;
+    workAccount?: string;
   }): Promise<AgentMessageDeviceOutcome> {
     const result = await this.requestWorker<{
       outcome?: AgentMessageDeviceOutcome;
@@ -2915,6 +2945,9 @@ export class StellaRuntimeHost {
     return this.cloudSchedules;
   }
   async listCronJobs(options?: { jobId?: string }) {
+    return await this.asScheduleOwner(() => this.listCronJobsForAccount(options));
+  }
+  private async listCronJobsForAccount(options?: { jobId?: string }) {
     const scheduler = this.options.disableLocalScheduler
       ? null
       : await this.ensureSchedulerAsync().catch(() => null);
@@ -2932,12 +2965,15 @@ export class StellaRuntimeHost {
     }
     return [...cloud, ...local];
   }
-  async listCronJobsForWake(): Promise<{ jobs: LocalCronJobRecord[]; complete: boolean }> {
+  async listCronJobsForWake(threadId?: string): Promise<{ jobs: LocalCronJobRecord[]; complete: boolean }> {
+    return await this.asScheduleOwner(() => this.readWakeJobs(threadId));
+  }
+  private async readWakeJobs(threadId?: string): Promise<{ jobs: LocalCronJobRecord[]; complete: boolean }> {
     const localEnabled = !this.options.disableLocalScheduler;
     const scheduler = localEnabled
       ? await this.ensureSchedulerAsync().catch(() => null)
       : null;
-    const localComplete = !localEnabled || scheduler !== null;
+    const localComplete = !localEnabled || (scheduler !== null && !scheduler.hasHeldWakers(threadId));
     const local = scheduler?.listCronJobs() ?? [];
     const signedIn = Boolean(this.configCache.hasConnectedAccount);
     if (signedIn && !this.getConfiguredHostAuthToken()) return { jobs: local, complete: false };
@@ -2952,6 +2988,9 @@ export class StellaRuntimeHost {
     }
   }
   async addCronJob(input: LocalCronJobCreateInput) {
+    return await this.asScheduleOwner(() => this.addCronJobForAccount(input));
+  }
+  private async addCronJobForAccount(input: LocalCronJobCreateInput) {
     const { isCloudSchedulePayload } = await import("./cloud-schedules.js");
     if (isCloudSchedulePayload(input.payload)) {
       const signedIn = this.configCache.hasConnectedAccount;
@@ -2984,15 +3023,24 @@ export class StellaRuntimeHost {
     return (await this.ensureSchedulerAsync()).addCronJob(input);
   }
   async listHeartbeats() {
+    return await this.asScheduleOwner(() => this.listHeartbeatsForAccount());
+  }
+  private async listHeartbeatsForAccount() {
     return (await this.ensureSchedulerAsync()).listHeartbeats();
   }
   async runCronJob(jobId: string) {
+    return await this.asScheduleOwner(() => this.runCronJobForAccount(jobId));
+  }
+  private async runCronJobForAccount(jobId: string) {
     if (isCloudScheduleId(jobId)) {
       return await (await this.getCloudSchedulesAsync()).runNow(jobId);
     }
     return (await this.ensureSchedulerAsync()).runCronJob(jobId);
   }
   async removeCronJob(jobId: string) {
+    return await this.asScheduleOwner(() => this.removeCronJobForAccount(jobId));
+  }
+  private async removeCronJobForAccount(jobId: string) {
     if (isCloudScheduleId(jobId)) {
       return await (await this.getCloudSchedulesAsync()).remove(jobId);
     }
@@ -3003,6 +3051,9 @@ export class StellaRuntimeHost {
     return removed;
   }
   async updateCronJob(jobId: string, patch: LocalCronJobUpdatePatch) {
+    return await this.asScheduleOwner(() => this.updateCronJobForAccount(jobId, patch));
+  }
+  private async updateCronJobForAccount(jobId: string, patch: LocalCronJobUpdatePatch) {
     if (isCloudScheduleId(jobId)) {
       return await (await this.getCloudSchedulesAsync()).update(jobId, patch);
     }
@@ -3029,12 +3080,24 @@ export class StellaRuntimeHost {
     }).catch(() => undefined);
   }
   async upsertHeartbeat(input: LocalHeartbeatUpsertInput) {
+    return await this.asScheduleOwner(() => this.upsertHeartbeatForAccount(input));
+  }
+  private async upsertHeartbeatForAccount(input: LocalHeartbeatUpsertInput) {
     return (await this.ensureSchedulerAsync()).upsertHeartbeat(input);
   }
   async runHeartbeat(conversationId: string) {
+    return await this.asScheduleOwner(() => this.runHeartbeatForAccount(conversationId));
+  }
+  private async runHeartbeatForAccount(conversationId: string) {
     return (await this.ensureSchedulerAsync()).runHeartbeat(conversationId);
   }
   async listConversationEvents(payload: {
+    conversationId: string;
+    maxItems?: number;
+  }) {
+    return await this.asScheduleOwner(() => this.listConversationEventsForAccount(payload));
+  }
+  private async listConversationEventsForAccount(payload: {
     conversationId: string;
     maxItems?: number;
   }) {
@@ -3200,7 +3263,7 @@ export class StellaRuntimeHost {
               import("../kernel/shared/schedule-scripts.js"),
             ]);
             return createScheduleScriptAuthEnv(
-              auth,
+              isOtherAccounts(auth?.authToken) ? null : auth,
               this.getConfiguredHostBackendUrl(),
             );
           },
@@ -3209,7 +3272,7 @@ export class StellaRuntimeHost {
               runAutomationTurn: async (payload) =>
                 await this.requestWorker<RuntimeAutomationTurnResult>(
                   METHOD_NAMES.INTERNAL_WORKER_RUN_AUTOMATION,
-                  payload,
+                  forWorkOfNow(payload),
                   {
                     ensureWorker: true,
                     recordActivity: true,
@@ -3224,15 +3287,17 @@ export class StellaRuntimeHost {
                 await client.call("schedules.tellStella", { conversationId, noteId, text });
               },
               startAgent: async ({ conversationId, key, description, prompt, model }) =>
-                await this.createBackgroundAgent({
-                  conversationId,
-                  threadId: key,
-                  description,
-                  prompt,
-                  scheduled: true,
-                  ...(model ? { requestedModel: model } : {}),
-                }),
-              messageAgent: (message) => this.messageAgent(message),
+                await this.createBackgroundAgent(
+                  forWorkOfNow({
+                    conversationId,
+                    threadId: key,
+                    description,
+                    prompt,
+                    scheduled: true,
+                    ...(model ? { requestedModel: model } : {}),
+                  }),
+                ),
+              messageAgent: (message) => this.messageAgent(forWorkOfNow(message)),
             }),
           },
           ...(showNotificationHandler
@@ -3474,6 +3539,20 @@ export class StellaRuntimeHost {
     };
   }
   registerHostHandlers(peer: WorkerPeerRegistrar) {
+    /** A request a chat's work makes names its account, and is served only while nobody else is signed in. */
+    const forWork = (method: string, handler: WorkerRequestHandler) =>
+      peer.registerRequestHandler(method, async (params) => {
+        const workAccount = typeof params?.workAccount === "string" ? params.workAccount : undefined;
+        if (isOtherAccounts(this.getConfiguredHostAuthToken(), workAccount)) throw new OtherAccountError();
+        return await inWorkAs(workAccount, () => handler(params));
+      });
+    const forSchedules = (method: string, handler: WorkerRequestHandler) =>
+      forWork(method, async (params) => {
+        const { workAccount, ...own } = (params ?? {}) as { workAccount?: string };
+        const answer = await handler(own);
+        if (workAccount && isOtherAccounts(this.getConfiguredHostAuthToken())) throw new OtherAccountError();
+        return answer;
+      });
     peer.registerRequestHandler(
       METHOD_NAMES.HOST_DEVICE_IDENTITY_GET,
       async () => {
@@ -3524,7 +3603,7 @@ export class StellaRuntimeHost {
         params?.hybrid === true ? { hybrid: true } : undefined,
       );
     });
-    peer.registerRequestHandler(
+    forWork(
       METHOD_NAMES.HOST_ASK_USER_REQUEST,
       async (params) => {
         return await this.options.hostHandlers.askUser(params);
@@ -3537,19 +3616,19 @@ export class StellaRuntimeHost {
         return await this.options.hostHandlers.cancelUserAsk(params);
       },
     );
-    peer.registerRequestHandler(
+    forWork(
       METHOD_NAMES.HOST_SECURE_INPUT_REQUEST,
       async (params) => {
         return await this.options.hostHandlers.requestSecureInput(params);
       },
     );
-    peer.registerRequestHandler(
+    forWork(
       METHOD_NAMES.HOST_SECURE_VALUE_USE,
       async (params) => {
         return await this.options.hostHandlers.useSecureValue(params);
       },
     );
-    peer.registerRequestHandler(
+    forWork(
       METHOD_NAMES.HOST_SECURE_VALUE_REVEAL_FOR_FILL,
       async (params) => {
         if (!this.options.hostHandlers.revealSecureValueForFill) {
@@ -3613,7 +3692,7 @@ export class StellaRuntimeHost {
         return await this.placePiBrainNote(params);
       },
     );
-    peer.registerRequestHandler(
+    forWork(
       METHOD_NAMES.HOST_CONNECTOR_CONNECT_REQUEST,
       async (params) => {
         if (!this.options.hostHandlers.requestConnectorConnection) {
@@ -3707,47 +3786,47 @@ export class StellaRuntimeHost {
       await this.options.hostHandlers.focusWindow?.();
       return { ok: true };
     });
-    peer.registerRequestHandler(
+    forSchedules(
       METHOD_NAMES.INTERNAL_SCHEDULE_LIST_CRON_JOBS,
       async (params) => await this.listCronJobs(params && typeof params === "object" ? (params as { jobId?: string }) : undefined),
     );
-    peer.registerRequestHandler(
+    forSchedules(
       METHOD_NAMES.INTERNAL_SCHEDULE_LIST_WAKE_JOBS,
-      async () => await this.listCronJobsForWake(),
+      async (params) => await this.listCronJobsForWake(params?.threadId),
     );
-    peer.registerRequestHandler(
+    forSchedules(
       METHOD_NAMES.INTERNAL_SCHEDULE_LIST_HEARTBEATS,
       async () => await this.listHeartbeats(),
     );
-    peer.registerRequestHandler(
+    forSchedules(
       METHOD_NAMES.INTERNAL_SCHEDULE_ADD_CRON_JOB,
       async (params) => await this.addCronJob(params),
     );
-    peer.registerRequestHandler(
+    forSchedules(
       METHOD_NAMES.INTERNAL_SCHEDULE_UPDATE_CRON_JOB,
       async (params) => {
         const payload = params;
         return await this.updateCronJob(payload.jobId, payload.patch);
       },
     );
-    peer.registerRequestHandler(
+    forSchedules(
       METHOD_NAMES.INTERNAL_SCHEDULE_REMOVE_CRON_JOB,
       async (params) => await this.removeCronJob(params.jobId),
     );
-    peer.registerRequestHandler(
+    forSchedules(
       METHOD_NAMES.INTERNAL_SCHEDULE_RUN_CRON_JOB,
       async (params) => await this.runCronJob(params.jobId),
     );
-    peer.registerRequestHandler(
+    forSchedules(
       METHOD_NAMES.INTERNAL_SCHEDULE_GET_HEARTBEAT_CONFIG,
       async (params) =>
         await (await this.ensureSchedulerAsync()).getHeartbeatConfig(params.conversationId),
     );
-    peer.registerRequestHandler(
+    forSchedules(
       METHOD_NAMES.INTERNAL_SCHEDULE_UPSERT_HEARTBEAT,
       async (params) => await (await this.ensureSchedulerAsync()).upsertHeartbeat(params),
     );
-    peer.registerRequestHandler(
+    forSchedules(
       METHOD_NAMES.INTERNAL_SCHEDULE_RUN_HEARTBEAT,
       async (params) =>
         await (await this.ensureSchedulerAsync()).runHeartbeat(params.conversationId),

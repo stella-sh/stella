@@ -8,6 +8,7 @@ import { randomInt, randomUUID } from "crypto";
 import fs from "fs";
 import path from "path";
 import { spawn } from "node:child_process";
+import { BackendClient } from "@stella/contracts/backend/client";
 import { leaseBackendClient } from "@stella/contracts/backend/shared-client";
 import { redactSensitiveText } from "@stella/contracts/sensitive-data";
 import {
@@ -54,6 +55,7 @@ import {
   userAskShowsOn,
 } from "@stella/contracts/user-ask";
 import { protectValue } from "@stella/node-shared/shared/protected-storage";
+import { accountOf, OTHER_ACCOUNT_MESSAGE } from "./work-account.js";
 import { readPrivateJsonValueSync, writePrivateFileSync } from "@stella/node-shared/shared/private-fs";
 import { showStellaNotification } from "./notification-service.js";
 import { PendingRequestStore } from "./pending-request-store.js";
@@ -314,15 +316,6 @@ const cloudPublishSettled = (response) => Boolean(response &&
             response.status !== 408 &&
             response.status !== 429)));
 /** The account a token is for. Null for a guest, and without one. */
-const accountOf = (token) => {
-    try {
-        const claims = JSON.parse(Buffer.from(token?.split(".")[1] ?? "", "base64url").toString("utf8"));
-        return typeof claims.sub === "string" && claims.sub && claims.anon !== true ? claims.sub : null;
-    }
-    catch {
-        return null;
-    }
-};
 const OTHER_ACCOUNT_NOTE = "Stella closed this question because another Stella account signed in on this computer. Nobody answered it: it is neither a yes nor a no. Don't act as if it was answered; ask again once the account this work belongs to is signed in.";
 export class UserAskService {
     options;
@@ -776,19 +769,25 @@ export class UserAskService {
         userAskCardResult.broadcast(this.options.getAllWindows(), { cardId, result });
         const known = this.listCardRecords().find((entry) => entry.record.cardId === cardId);
         if (known) {
-            this.publishCardRecord(known.conversationId, { ...known.record, result });
+            this.publishCardRecord(known.conversationId, { ...known.record, result }, known.account);
         }
     }
     /** The conversation keeps answered cards too, so the record shows on the user's other devices. */
-    publishCardRecord(conversationId, record) {
-        const client = this.ensureBackendClient();
-        if (!client) {
-            return;
-        }
-        // Older backends don't know this call, and a chat only on this computer has nowhere to keep it: the local record stands.
-        void Promise.resolve()
-            .then(() => client.call("conversations.publishActionCard", { conversationId, record }))
-            .catch((error) => this.options.log?.("user_ask_card_publish_failed", { message: error instanceof Error ? error.message : String(error) }));
+    publishCardRecord(conversationId, record, account) {
+        const baseUrl = this.options.getBackendUrl?.();
+        if (!baseUrl || !account) return;
+        // This outlives the question. Check the actual sign-in on every attempt, including a retry after refresh.
+        const client = new BackendClient({
+            baseUrl,
+            getToken: async (options) => {
+                const token = await this.options.getAuthToken?.(options);
+                if (accountOf(token) !== account) throw new Error(OTHER_ACCOUNT_MESSAGE);
+                return token ?? null;
+            },
+        });
+        void client.call("conversations.publishActionCard", { conversationId, record })
+            .catch((error) => this.options.log?.("user_ask_card_publish_failed", { message: error instanceof Error ? error.message : String(error) }))
+            .finally(() => client.dispose());
     }
     cardRecordsPath() {
         return path.join(this.options.getStellaAppDir() ?? process.cwd(), CARD_RECORDS_FILE);
@@ -806,22 +805,23 @@ export class UserAskService {
         return this.cardRecords;
     }
     /** An answered card's record, kept here because the task that asked writes its events to its own thread. */
-    noteCardRecord(conversationId, record) {
+    noteCardRecord(conversationId, record, account) {
         if (typeof conversationId !== "string" || !conversationId || !isActionCardRecord(record)) {
             return;
         }
-        this.cardRecords = [...this.listCardRecords().filter((entry) => entry.record.cardId !== record.cardId), { conversationId, record }].slice(-CARD_RECORDS_LIMIT);
+        this.cardRecords = [...this.listCardRecords().filter((entry) => entry.record.cardId !== record.cardId), { conversationId, record, account }].slice(-CARD_RECORDS_LIMIT);
         try {
             fs.mkdirSync(path.dirname(this.cardRecordsPath()), { recursive: true });
             fs.writeFileSync(this.cardRecordsPath(), JSON.stringify({ version: 1, records: this.cardRecords }));
         }
         catch { }
         userAskCardRecord.broadcast(this.options.getAllWindows(), { conversationId, record });
-        this.publishCardRecord(conversationId, record);
+        this.publishCardRecord(conversationId, record, account);
     }
     async askUser(request) {
+        if (this.fromAnotherAccount(request)) return this.stoppedBeforeAsking(OTHER_ACCOUNT_NOTE);
         if (request?.cardRecord) {
-            this.noteCardRecord(request.conversationId, request.cardRecord);
+            this.noteCardRecord(request.conversationId, request.cardRecord, request.workAccount ?? this.account);
             return { outcome: "canceled", askId: "", at: serverNow(), note: "" };
         }
         if (request?.cardResult) {
@@ -922,13 +922,20 @@ export class UserAskService {
             saveContext: save ? { ...save, replaceId, ...(prefill ? { prefill } : {}) } : null,
         });
     }
+    /** Another account is signed in than the one whose work asks (runtime work-accounts.ts). */
+    fromAnotherAccount(request) {
+        return Boolean(request?.workAccount && this.account && request.workAccount !== this.account);
+    }
     async whilePreAsking(request, run) {
         const toolCallId = typeof request.toolCallId === "string" ? request.toolCallId : "";
         const entry = {
             conversationId: typeof request.conversationId === "string" ? request.conversationId : "",
             controller: new AbortController(),
-            account: this.account,
+            account: request.workAccount ?? this.account,
         };
+        if (this.fromAnotherAccount(request)) {
+            entry.controller.abort(OTHER_ACCOUNT_NOTE);
+        }
         const key = toolCallId || randomUUID();
         this.preAsks.set(key, entry);
         try {
@@ -1253,6 +1260,9 @@ export class UserAskService {
         return { values: kept, handles, asHandles, ...(freshUntil ? { freshUntil } : {}) };
     }
     async open({ request, blocking, timeoutMs, kind, detail, saveContext = null }) {
+        if (this.fromAnotherAccount(request)) {
+            return this.stoppedBeforeAsking(OTHER_ACCOUNT_NOTE);
+        }
         const askId = randomUUID();
         const createdAt = serverNow();
         const made = kind === "secure_input" ? createUserAskRecipientKey() : null;
@@ -1281,7 +1291,7 @@ export class UserAskService {
         const present = this.userAtWindow();
         const record = {
             ask,
-            account: this.account,
+            account: request.workAccount ?? this.account,
             seal,
             saveContext,
             timeoutTimer: null,
@@ -1719,6 +1729,9 @@ export class UserAskService {
             return { ok: false, error: "That is not a secure value handle." };
         }
         const resolved = await this.resolveHandle(handle, request);
+        if (this.fromAnotherAccount(request)) {
+            return { ok: false, error: OTHER_ACCOUNT_MESSAGE };
+        }
         if (!resolved.ok) {
             return { ok: false, error: await this.missingHandleMessage(handle, resolved.reason) };
         }
@@ -1816,6 +1829,9 @@ export class UserAskService {
             };
         }
         const resolved = await this.resolveHandle(handle, request);
+        if (this.fromAnotherAccount(request)) {
+            return { handle, target: target?.kind ?? "command", usedAt, detail: OTHER_ACCOUNT_MESSAGE, ok: false };
+        }
         if (!resolved.ok) {
             return {
                 handle,
@@ -1988,12 +2004,14 @@ export class UserAskService {
     }
     async tellCloudUserAway(askId) {
         const path = `${CLOUD_ASKS_PATH}/${encodeURIComponent(askId)}/escalate`;
+        const account = this.asks.get(askId)?.account;
         const response = await this.cloudRequest(path, {
             method: "POST",
+            account,
             body: JSON.stringify({ away: true }),
         });
         if (response?.status === 400) {
-            await this.cloudRequest(path, { method: "POST", body: JSON.stringify({ level: 3 }) });
+            await this.cloudRequest(path, { method: "POST", account, body: JSON.stringify({ level: 3 }) });
         }
     }
     async cloudRequest(pathname, init) {
@@ -2006,7 +2024,10 @@ export class UserAskService {
             if (!token) {
                 return null;
             }
-            const { deviceId: requestedDeviceId, ...requestInit } = init ?? {};
+            const { deviceId: requestedDeviceId, account, ...requestInit } = init ?? {};
+            if (account && accountOf(token) && accountOf(token) !== account) {
+                return null;
+            }
             const deviceId = requestedDeviceId || this.options.getDeviceId() || "";
             return await fetch(`${backendUrl.replace(/\/$/, "")}${pathname}`, {
                 ...requestInit,
@@ -2161,7 +2182,7 @@ export class UserAskService {
         if (entry.op === "close" && outbox.get(askId)?.op === "open") {
             entry = { ...entry, ask: outbox.get(askId).ask };
         }
-        outbox.set(askId, { ...entry, account: outbox.get(askId)?.account ?? this.account, queuedAt: Date.now() });
+        outbox.set(askId, { ...entry, account: outbox.get(askId)?.account ?? this.asks.get(askId)?.account ?? this.account, queuedAt: Date.now() });
         if (entry.op === "close") {
             this.saveCloudOutbox();
         }
@@ -2251,7 +2272,7 @@ export class UserAskService {
     }
     async sendCloudPublish(askId, entry) {
         if (entry.op === "open" || entry.ask) {
-            const opened = await this.sendAskOpen(entry.ask);
+            const opened = await this.sendAskOpen(entry.ask, entry.account);
             if (!opened) {
                 return false;
             }
@@ -2261,11 +2282,12 @@ export class UserAskService {
         }
         const response = await this.cloudRequest(`${CLOUD_ASKS_PATH}/${encodeURIComponent(askId)}/cancel`, {
             method: "POST",
+            account: entry.account,
             body: JSON.stringify({ state: entry.state, ...(entry.reason ? { reason: entry.reason } : {}) }),
         });
         return cloudPublishSettled(response);
     }
-    async sendAskOpen(ask) {
+    async sendAskOpen(ask, account) {
         // A computer-bound card is published as "present": the cloud never pushes it, and this computer never
         // reports the user away for it (userLeft). An older cloud refuses its detail field: send it without.
         const bound = userAskComputerBound(ask.detail);
@@ -2273,18 +2295,19 @@ export class UserAskService {
         if (bound) {
             this.options.log?.("user_ask_push", { askId: ask.askId, reason: "open", outcome: "computer_bound" });
         }
-        let response = await this.postAskOpen(ask, present);
+        let response = await this.postAskOpen(ask, present, account);
         if ((bound || userAskCardOf(ask.detail)) && response?.status === 400) {
-            response = await this.postAskOpen({ ...ask, detail: userAskDetailForOlderBackend(ask.detail) }, present);
+            response = await this.postAskOpen({ ...ask, detail: userAskDetailForOlderBackend(ask.detail) }, present, account);
         }
         if (present && !bound && response?.status === 400) {
-            return cloudPublishSettled(await this.postAskOpen(ask, false));
+            return cloudPublishSettled(await this.postAskOpen(ask, false, account));
         }
         return cloudPublishSettled(response);
     }
-    async postAskOpen(ask, present) {
+    async postAskOpen(ask, present, account) {
         return await this.cloudRequest(CLOUD_ASKS_PATH, {
             method: "POST",
+            account,
             body: JSON.stringify({
                 askId: ask.askId,
                 kind: ask.kind,

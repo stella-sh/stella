@@ -5,6 +5,7 @@ import path from 'path'
 import { Cron } from 'croner'
 import { instantOfWallClock, nextCronRunAfter, wallClockOf } from '@stella/contracts/cron-next'
 import { deviceTimeZone } from '@stella/contracts/schedule-zone'
+import { currentWorkAccount, inWorkAs, OtherAccountError } from './shared/work-accounts.js'
 import { z } from 'zod'
 import {
   Cause,
@@ -176,7 +177,7 @@ type LocalSchedulerState = {
   cronJobs: LocalCronJobRecord[]
   heartbeats: LocalHeartbeatConfigRecord[]
   generatedEvents: Record<string, ScheduledConversationEvent[]>
-  /** Who was last known to be signed in, null for nobody, for a start without a connection. */
+  /** Current verified owner. Ignore a saved value until the host confirms who is signed in. */
   account?: string | null
 }
 
@@ -1081,6 +1082,8 @@ export class LocalSchedulerService {
     this.started = true
     this.serviceScope = Scope.makeUnsafe()
     this.state = this.readState()
+    // A previous sign-in on disk is not evidence of who started this session.
+    this.state.account = undefined
     if (!fs.existsSync(this.statePath) || this.damage) {
       this.persistState()
     }
@@ -1172,11 +1175,31 @@ export class LocalSchedulerService {
     }
   }
 
+  /** Ownership is independent of the chat: another person may now be using the same local chat.
+   * Jobs made signed out, with no owner, keep the computer's existing behavior. */
+  private canAccess(entry: { account?: string }): boolean {
+    const caller = currentWorkAccount()
+    return (caller === undefined || caller === this.state.account) &&
+      (entry.account === undefined || entry.account === this.state.account)
+  }
+
+  private ownerForNewSchedule(): string | undefined {
+    if (this.state.account === undefined || !this.canAccess({})) throw new OtherAccountError()
+    return this.state.account ?? undefined
+  }
+
   getSnapshot(): LocalSchedulerSnapshot {
     return {
-      cronJobs: sortByUpdatedDesc(this.state.cronJobs).map(shownCronJob),
-      heartbeats: sortByUpdatedDesc(this.state.heartbeats).map(shownHeartbeat),
+      cronJobs: sortByUpdatedDesc(this.state.cronJobs.filter((entry) => this.canAccess(entry))).map(shownCronJob),
+      heartbeats: sortByUpdatedDesc(this.state.heartbeats.filter((entry) => this.canAccess(entry))).map(shownHeartbeat),
     }
+  }
+
+  /** A partial list is not proof that a task lost its last wake source. */
+  hasHeldWakers(threadId?: string): boolean {
+    return this.state.cronJobs.some((job) => job.held && job.enabled &&
+      (job.payload.kind === 'task' || job.payload.kind === 'watch') && job.payload.threadId &&
+      (!threadId || job.payload.threadId === threadId))
   }
 
   listCronJobs() {
@@ -1191,7 +1214,7 @@ export class LocalSchedulerService {
     const match = this.state.heartbeats.find(
       (config) => config.conversationId === conversationId,
     )
-    return match ? shownHeartbeat(match) : null
+    return match && this.canAccess(match) ? shownHeartbeat(match) : null
   }
 
   addCronJob(input: LocalCronJobCreateInput) {
@@ -1208,9 +1231,11 @@ export class LocalSchedulerService {
       throw new Error(`You already have ${SCHEDULES_MAX} schedules on this computer. Remove one before adding another.`)
     }
 
+    const account = this.ownerForNewSchedule()
     const job: LocalCronJobRecord = {
       id: `cron:${crypto.randomUUID()}`,
       conversationId,
+      ...(account !== undefined ? { account } : {}),
       name,
       ...(asTrimmedString(input.description)
         ? { description: asTrimmedString(input.description) }
@@ -1237,9 +1262,7 @@ export class LocalSchedulerService {
 
   updateCronJob(jobId: string, patch: LocalCronJobUpdatePatch) {
     const job = this.state.cronJobs.find((entry) => entry.id === jobId)
-    if (!job) {
-      return null
-    }
+    if (!job || !this.canAccess(job)) return null
     const spentBefore = isSpentOneShot(job) ? structuredClone(job) : null
 
     const nextPayload =
@@ -1279,7 +1302,6 @@ export class LocalSchedulerService {
     const payloadChanged = patch.payload !== undefined && JSON.stringify(nextPayload) !== JSON.stringify(job.payload)
     if (!inFlight) this.settleWatchCheckpointQuietly(job)
     if (job.move?.asked) job.move.asked.changed = true
-    if (patch.conversationId !== undefined && patch.conversationId.trim() !== job.conversationId) delete job.account
     job.name = patch.name !== undefined ? ensureName(patch.name) : job.name
     job.conversationId =
       patch.conversationId !== undefined
@@ -1342,9 +1364,7 @@ export class LocalSchedulerService {
 
   removeCronJob(jobId: string) {
     const index = this.state.cronJobs.findIndex((entry) => entry.id === jobId)
-    if (index < 0) {
-      return false
-    }
+    if (index < 0 || !this.canAccess(this.state.cronJobs[index]!)) return false
     const removed = this.state.cronJobs[index]
     this.state.cronJobs.splice(index, 1)
     const removedScript = payloadScriptPath(removed.payload)
@@ -1361,8 +1381,12 @@ export class LocalSchedulerService {
 
   /** These chats are gone from this computer: what already came in them goes from here too, never a schedule still to run. */
   forgetReminders(conversationIds: readonly string[]) {
-    for (const id of conversationIds) delete this.state.generatedEvents[id]
-    this.state.cronJobs = this.state.cronJobs.filter((job) => !(isSpentOneShot(job) && conversationIds.includes(job.conversationId)))
+    for (const id of conversationIds) {
+      const kept = this.state.generatedEvents[id]?.filter((event) => !this.canReadEvent(event))
+      if (kept?.length) this.state.generatedEvents[id] = kept
+      else delete this.state.generatedEvents[id]
+    }
+    this.state.cronJobs = this.state.cronJobs.filter((job) => !(this.canAccess(job) && isSpentOneShot(job) && conversationIds.includes(job.conversationId)))
     this.afterMutation()
     this.keepLastGood(this.state)
   }
@@ -1378,8 +1402,8 @@ export class LocalSchedulerService {
     return Math.max(cronDueAt(job), this.heldUntil.get(job.id) ?? 0)
   }
 
-  /** Who is signed in now, or null for nobody. Not called while that isn't known, as at a start without a connection. */
-  setAccount(account: string | null) {
+  /** null: signed out. undefined: waiting for the first confirmed identity. */
+  setAccount(account: string | null | undefined) {
     const known = this.state.account === account
     this.state.account = account
     if (this.settleHeld() || !known) this.afterMutation()
@@ -1391,7 +1415,8 @@ export class LocalSchedulerService {
 
   /**
    * Whose chat each schedule reports to, from what the account said about the chat, and whether it waits for them. Noted
-   * here too, as that can be forgotten. A chat only on this computer, or never answered for, is nobody's. Until it was
+   * here too, as that can be forgotten. One made in a chat only on this computer is the account's whose work made it;
+   * otherwise that chat, like one never answered for, is nobody's. Until it was
    * said once who is signed in, all that are somebody's wait.
    */
   private settleHeld(): boolean {
@@ -1423,7 +1448,7 @@ export class LocalSchedulerService {
 
   /** The chats kept on this computer that a schedule reports to, or did before it was to move. */
   chatsWithSchedules(): string[] {
-    const jobs = this.state.cronJobs.filter((job) => !isSpentOneShot(job))
+    const jobs = this.state.cronJobs.filter((job) => this.canAccess(job) && !isSpentOneShot(job))
     return [...new Set(jobs.map((job) => job.move?.from ?? job.conversationId).filter((id) => id.startsWith('local_')))]
   }
 
@@ -1433,8 +1458,10 @@ export class LocalSchedulerService {
    * the account could only take running. One that belongs to a task of the old chat stays with it.
    */
   followCopiedChats(copied: Record<string, string>, account: string): string[] {
+    if (account !== this.state.account) return []
     let changed = false
     for (const job of this.state.cronJobs) {
+      if (!this.canAccess(job)) continue
       const to = copied[job.conversationId]
       const { payload } = job
       if (!to || isSpentOneShot(job) || ((payload.kind === 'task' || payload.kind === 'watch') && payload.threadId)) continue
@@ -1447,14 +1474,14 @@ export class LocalSchedulerService {
     }
     if (changed) this.afterMutation()
     return this.state.cronJobs
-      .filter((job) => job.move && job.enabled && copied[job.move.from] === job.move.to)
+      .filter((job) => this.canAccess(job) && job.move && job.enabled && copied[job.move.from] === job.move.to)
       .map((job) => job.id)
   }
 
   /** What to ask the account for, noted before it is sent. Null while it's running or about to. */
   startMove(jobId: string, argsOf: (job: LocalCronJobRecord) => Record<string, unknown>) {
     const job = this.state.cronJobs.find((entry) => entry.id === jobId)
-    if (!job?.move || job.runningAtMs !== undefined) return null
+    if (!job?.move || !this.canAccess(job) || job.runningAtMs !== undefined) return null
     const earlier = job.move.asked
     if (!earlier && (job.occurrence || job.nextRunAtMs < Date.now() + MOVE_CLEAR_MS)) return null
     this.waitForAccount(job)
@@ -1469,8 +1496,10 @@ export class LocalSchedulerService {
    * account had it still happens here, once. False when it was changed or removed here meanwhile: then the account's goes.
    */
   endMove(jobId: string, answer: { made: 'before' | 'now'; again: boolean; updatedAt: number } | 'refused' | 'unknown'): boolean {
-    this.heldUntil.delete(jobId)
     const job = this.state.cronJobs.find((entry) => entry.id === jobId)
+    // A late reply must not remove the held job or issue a compensating delete as a different account.
+    if (job && !this.canAccess(job)) return true
+    this.heldUntil.delete(jobId)
     if (answer === 'unknown' || answer === 'refused') {
       if (answer === 'refused' && job?.move) delete job.move.asked
       this.afterMutation()
@@ -1493,9 +1522,7 @@ export class LocalSchedulerService {
 
   runCronJob(jobId: string) {
     const job = this.state.cronJobs.find((entry) => entry.id === jobId)
-    if (!job) {
-      return null
-    }
+    if (!job || !this.canAccess(job)) return null
     const now = Date.now()
     if (job.occurrence) {
       if (job.runningAtMs === undefined) {
@@ -1543,6 +1570,7 @@ export class LocalSchedulerService {
       (entry) => entry.conversationId === conversationId,
     )
     if (existing) {
+      if (!this.canAccess(existing)) throw new OtherAccountError()
       existing.enabled =
         input.enabled !== undefined ? Boolean(input.enabled) : existing.enabled
       existing.intervalMs = intervalMs
@@ -1576,6 +1604,7 @@ export class LocalSchedulerService {
     }
 
     const record: LocalHeartbeatConfigRecord = {
+      account: this.ownerForNewSchedule(),
       id: `heartbeat:${crypto.randomUUID()}`,
       conversationId,
       enabled: input.enabled !== false,
@@ -1600,9 +1629,7 @@ export class LocalSchedulerService {
     const config = this.state.heartbeats.find(
       (entry) => entry.conversationId === conversationId,
     )
-    if (!config) {
-      return null
-    }
+    if (!config || !this.canAccess(config)) return null
     config.nextRunAtMs = Date.now()
     config.updatedAt = Date.now()
     delete config.retry
@@ -1610,8 +1637,16 @@ export class LocalSchedulerService {
     return shownHeartbeat(config)
   }
 
+  private canReadEvent(event: ScheduledConversationEvent): boolean {
+    const id = event.payload.cronJobId
+    const account = event.account ?? (typeof id === 'string' ? this.state.cronJobs.find((job) => job.id === id)?.account : undefined)
+    return this.canAccess({ account })
+  }
+
   listConversationEvents(conversationId: string, maxItems = 200) {
-    const events = this.state.generatedEvents[conversationId] ?? []
+    const events = (this.state.generatedEvents[conversationId] ?? [])
+      .filter((event) => this.canReadEvent(event))
+      .map(({ account: _owner, ...event }) => event)
     const normalizedMax = Math.max(1, maxItems)
     if (events.length <= normalizedMax) {
       return events.map(cloneGeneratedEvent)
@@ -2614,8 +2649,8 @@ export class LocalSchedulerService {
   ): Promise<'done' | 'busy'> {
     try {
       return dueItem.kind === 'cron'
-        ? await this.executeCronJob(dueItem.record, runner)
-        : await this.executeHeartbeat(dueItem.record, runner!)
+        ? await inWorkAs(dueItem.record.account, () => this.executeCronJob(dueItem.record, runner))
+        : await inWorkAs(dueItem.record.account, () => this.executeHeartbeat(dueItem.record, runner!))
     } catch (error) {
       console.error('[local-scheduler] a scheduled run failed unexpectedly', dueItem.record.id, error)
       const record =
@@ -2640,7 +2675,9 @@ export class LocalSchedulerService {
     payload: Record<string, unknown>,
   ) {
     const bucket = this.state.generatedEvents[conversationId] ?? []
+    const owner = this.state.cronJobs.find((job) => job.id === payload.cronJobId)?.account
     bucket.push({
+      ...(owner ? { account: owner } : {}),
       _id: `schedule:${crypto.randomUUID()}`,
       conversationId,
       timestamp: Date.now(),
@@ -2720,7 +2757,7 @@ export class LocalSchedulerService {
     const claimed: Array<{ active: LocalCronJobRecord; scriptPath: string; startedAt: number; occurrence: LocalCronOccurrence }> = []
     for (const candidate of batch) {
       const active = this.state.cronJobs.find((entry) => entry.id === candidate.id)
-      if (!active || !active.enabled || active.runningAtMs !== undefined) continue
+      if (!active || active.held || !active.enabled || active.runningAtMs !== undefined) continue
       if (active.payload.kind !== 'watch' || !active.payload.scriptPath || eventSourceOf(active) || active.pendingEscalation) {
         continue
       }
@@ -2743,7 +2780,8 @@ export class LocalSchedulerService {
     const checked = await Promise.all(
       claimed.map(async (entry) => {
         try {
-          return { entry, found: await this.checkScriptWatch(entry.active, entry.scriptPath, entry.startedAt, entry.occurrence) }
+          return { entry, found: await inWorkAs(entry.active.account, () =>
+            this.checkScriptWatch(entry.active, entry.scriptPath, entry.startedAt, entry.occurrence)) }
         } catch (error) {
           this.retryAfterNoAnswer(entry.active, runner, entry.startedAt, entry.occurrence, error)
           return { entry, found: null }
@@ -2754,7 +2792,8 @@ export class LocalSchedulerService {
     for (const { entry, found } of checked) {
       if (!found || !this.state.cronJobs.includes(entry.active)) continue
       try {
-        const delivered = await this.deliverWatchEscalation(entry.active, runner, entry.startedAt, entry.occurrence, found)
+        const delivered = await inWorkAs(entry.active.account, () =>
+          this.deliverWatchEscalation(entry.active, runner, entry.startedAt, entry.occurrence, found))
         if (delivered === 'busy') overall = 'busy'
       } catch (error) {
         this.retryAfterNoAnswer(entry.active, runner, entry.startedAt, entry.occurrence, error)
@@ -2768,7 +2807,7 @@ export class LocalSchedulerService {
     runner: LocalSchedulerRunner,
   ): Promise<'done' | 'busy'> {
     const active = this.state.cronJobs.find((entry) => entry.id === job.id)
-    if (!active || !active.enabled) {
+    if (!active || active.held || !active.enabled) {
       return 'done'
     }
 
@@ -3682,7 +3721,7 @@ export class LocalSchedulerService {
     runner: NonNullable<LocalSchedulerRunner>,
   ): Promise<'done' | 'busy'> {
     const active = this.state.heartbeats.find((entry) => entry.id === config.id)
-    if (!active || !active.enabled) {
+    if (!active || active.held || !active.enabled) {
       return 'done'
     }
 

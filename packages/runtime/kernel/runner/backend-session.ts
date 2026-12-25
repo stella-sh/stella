@@ -9,7 +9,7 @@ import {
 } from "@stella/contracts/backend/shared-client";
 import type { OwnerIdentity } from "@stella/contracts/backend/conversations";
 import { raceWithTimeoutError } from "./cloud-effect-runtime.js";
-import { currentWorkAccount, isOtherAccounts, OTHER_ACCOUNT_MESSAGE } from "../shared/work-accounts.js";
+import { currentWorkAccount, currentWorkChat, isOtherAccounts, OTHER_ACCOUNT_MESSAGE, workAccountOf } from "../shared/work-accounts.js";
 
 const OWNER_IDENTITY_TIMEOUT_MS = 15_000;
 const OWNER_IDENTITY_AUTH_BACKOFF_BASE_MS = 10_000;
@@ -160,16 +160,18 @@ export const createBackendSession = (
   /** The client for what a chat's work asks: it takes the sign-in only from the account the work belongs to. */
   const forWork = (): BackendClient => {
     const account = currentWorkAccount();
+    const chat = currentWorkChat();
     const url = getState().backendUrl;
-    if (account === undefined || !url) return requireClient();
-    const key = `${url}\0${account}`;
+    if ((account === undefined && chat === undefined) || !url) return requireClient();
+    const key = `${url}\0${account ?? `chat:${chat}`}`;
     const known = workClients.get(key);
     if (known) return known;
     const client = new BackendClient({
       baseUrl: url,
       getToken: async (options) => {
         const token = options?.force ? await forceToken().catch(() => cachedToken()) : cachedToken();
-        if (isOtherAccounts(token, account)) {
+        // Work started signed out gets its account while it runs, so that is looked up with each token.
+        if (isOtherAccounts(token, account ?? workAccountOf(chat!))) {
           throw new BackendRequestError({
             code: "UNAUTHENTICATED",
             message: OTHER_ACCOUNT_MESSAGE,

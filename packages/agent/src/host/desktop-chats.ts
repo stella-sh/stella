@@ -199,6 +199,7 @@ import type { ClaudeCodeEngine, ClaudeCodeStatus } from "../engine/claude-code.t
 import { ANTIGRAVITY_CLI_ENGINE_EXTENSION, ANTIGRAVITY_CLI_PROVIDER_ID, CLAUDE_CODE_PROVIDER_ID, engineExtensionChange, onAntigravityCli, onClaudeCode, onCliEngine, sameBaseModel } from "../engine/selection.ts";
 import { agentLogDeviceHolder, type AgentLogCalls } from "@stella/contracts/backend/agent-logs";
 import type { AgentThreadCalls } from "@stella/contracts/backend/agent-threads";
+import type { ActivityNotificationKind } from "@stella/contracts/backend/devices";
 import { agentLogSync, importAgentLog, type AgentLogTransport } from "../stella/agent-log-sync.ts";
 import { agentMoveModel } from "../stella/agent-move-model.ts";
 import { asksForSwitch, moveEnds, movedAgentBrief, switchedBrainBrief, type AgentMove } from "../stella/execution.ts";
@@ -227,6 +228,7 @@ const WATCH_AGAIN_MS = 5_000;
 const SCRUB_RETRY_MS = 10 * 60_000;
 const SCRUB_RETRY_MAX_MS = 24 * 60 * 60_000;
 const IDLE_CHECK_MS = 30_000;
+const NOTICE_SIGN_IN_WAIT_MS = 10_000;
 const NOTES_REBUILD_ATTEMPTS = 2;
 const MODELS_READY_WAIT_MS = 30_000;
 const PLACED_MODELS_WAIT_MS = 120_000;
@@ -362,6 +364,17 @@ export type DesktopChatsOptions = {
     now(): string | null;
     of(conversationId: string): string | undefined;
     note(conversationId: string, account: string | undefined): void;
+    /** Work is under way here that nobody is signed in for: the next account to sign in is the one it belongs to. */
+    waits(conversationId: string, waits: boolean): void;
+    /** It got its account that way. */
+    claimed(conversationId: string): boolean;
+    /** When the chat's work last went from one account to another. */
+    since(conversationId: string): number;
+    commandsRunning(conversationId: string): boolean;
+    refused(): Error;
+    /** Whether this sign-in is another account's than the one whose work runs. */
+    others(token: string | undefined): boolean;
+    run<T>(conversationId: string, call: () => T): T;
     forget(conversationIds: readonly string[]): void;
     /** The same calls, each made for this chat's work. */
     bind<T extends object>(conversationId: string, calls: T): T;
@@ -395,6 +408,7 @@ export type DesktopChatsOptions = {
     args: Omit<AgentThreadCalls["agentThreads.handoff"]["args"], "ownerGeneration" | "fromDeviceId">,
   ): Promise<{ where: string }>;
   agentSettleMove?(
+    conversationId: string,
     args: Omit<AgentThreadCalls["agentThreads.settleMove"]["args"], "ownerGeneration">,
   ): Promise<AgentThreadCalls["agentThreads.settleMove"]["result"]>;
   flushClaudeSessions?(): Promise<void>;
@@ -464,6 +478,7 @@ export type DesktopChatsOptions = {
     tasks: number;
     reply: boolean;
   }): Promise<unknown>;
+  notifyActivity?(account: string, args: { kind: ActivityNotificationKind; taskId: string; title?: string }): Promise<void>;
   safeguards?: {
     resolve(args: { conversationId: string; action: SafeguardAction; requestId: string }): Promise<unknown>;
   };
@@ -727,21 +742,73 @@ export function desktopChats(options: DesktopChatsOptions) {
     if (!account || conversationId.startsWith("local_")) return false;
     return (await ownerIndex())[conversationId]?.owner === account;
   };
+  /** Input taken up here that isn't placed in the chat yet. `serial` moves whenever some was. */
+  const entering = new Map<string, { open: number; serial: number }>();
+  const enteringIn = (conversationId: string) => {
+    const entry = entering.get(conversationId) ?? { open: 0, serial: 0 };
+    entering.set(conversationId, entry);
+    return entry;
+  };
+  /** Something started in this chat hasn't ended, or what it left to send hasn't gone out. */
+  const workUnderWay = async (conversationId: string, chat: Chat): Promise<boolean> => {
+    const { tasks, submissions } = await chat.harness.inspect(context);
+    if (tasks.length > 0 || submissions.length > 0) return true;
+    if ((await chat.agentRecords(context)).some(({ status }) => status === "running" || status === "waiting")) return true;
+    return (
+      enteringIn(conversationId).open > 0 ||
+      chat.agentLog?.hasPendingWork() === true ||
+      options.workAccounts?.commandsRunning(conversationId) === true
+    );
+  };
   /**
-   * Whose work it is that starts here now, before it does. An account's chat stays that account's. One kept on this
-   * computer only goes to whoever writes there, or to whoever is signed in when nothing is under way in it.
+   * Whose work it is that starts here now, before it does. What is under way keeps its account until it has ended, and
+   * nobody else's input joins it. An account's chat stays that account's; one kept on this computer only goes to whoever
+   * writes there next. `expected` is whose input this is, where that came with it. Returns what to call once the input is placed.
    */
-  const noteWorkAccount = async (conversationId: string, byPerson: boolean) => {
+  const takeUpWork = async (conversationId: string, chat: Chat, by: "person" | "stella", expected?: string): Promise<() => void> => {
     const notes = options.workAccounts;
-    if (!notes) return;
-    const account = notes.now();
-    if (conversationId.startsWith("local_")) {
-      if (byPerson || !(await activeSet()).has(conversationId)) notes.note(conversationId, account ?? undefined);
-      return;
+    if (!notes) return () => undefined;
+    const local = conversationId.startsWith("local_");
+    const entry = enteringIn(conversationId);
+    for (;;) {
+      const signedIn = notes.now();
+      const held = notes.of(conversationId);
+      const { serial } = entry;
+      if (expected !== undefined && signedIn !== null && signedIn !== expected) throw notes.refused();
+      const account = signedIn ?? expected ?? null;
+      const underWay = held !== undefined && held !== account && (await workUnderWay(conversationId, chat));
+      const here = !local && (await inAccountNow(conversationId));
+      const others = !local && (await otherAccountsChat(conversationId));
+      const owner = local ? undefined : (await ownerIndex())[conversationId]?.owner;
+      if (notes.now() !== signedIn || notes.of(conversationId) !== held || entry.serial !== serial) continue;
+      if (held !== undefined && account !== null && held !== account && underWay) {
+        if (by === "person" || expected !== undefined) throw notes.refused();
+      } else if (local) {
+        if (!underWay && (held === undefined || by === "person" || expected !== undefined)) notes.note(conversationId, account ?? undefined);
+      } else if (account === null) {
+        if (held === undefined && owner !== undefined) notes.note(conversationId, owner);
+      } else if (held !== account) {
+        const first = by === "person" && !others && (held === undefined || notes.claimed(conversationId));
+        if (first || here) notes.note(conversationId, account);
+      }
+      if (account === null) notes.waits(conversationId, true);
+      entry.open += 1;
+      let placed = false;
+      return () => {
+        if (placed) return;
+        placed = true;
+        entry.open -= 1;
+        entry.serial += 1;
+      };
     }
-    if (!account || notes.of(conversationId) === account) return;
-    const first = byPerson && notes.of(conversationId) === undefined && !(await otherAccountsChat(conversationId));
-    if (first || (await inAccountNow(conversationId))) notes.note(conversationId, account);
+  };
+  /** The next account to sign in gets nothing from a chat where all that was started has ended. */
+  const settleWaitingWork = async (conversationId: string, chat: Chat): Promise<void> => {
+    if (options.workAccounts?.of(conversationId) !== undefined) return;
+    const entry = enteringIn(conversationId);
+    const { serial } = entry;
+    if (await workUnderWay(conversationId, chat)) return;
+    if (entry.open === 0 && entry.serial === serial) options.workAccounts?.waits(conversationId, false);
   };
   /** Another account is signed in than the one this chat's work belongs to. */
   const othersWork = (conversationId: string): boolean => {
@@ -1231,11 +1298,16 @@ export function desktopChats(options: DesktopChatsOptions) {
     if (!signInWouldHelp) return;
     let tasks = 0;
     let reply = false;
-    for (const held of loginHeldSince.values()) {
+    for (const [conversationId, held] of loginHeldSince) {
+      if (othersWork(conversationId)) continue;
       for (const threadId of held.keys()) {
         if (threadId === "") reply = true;
         else tasks += 1;
       }
+    }
+    if (tasks === 0 && !reply) {
+      armSignInAlert(5 * 60_000);
+      return;
     }
     signInAlert.sent = true;
     console.info(`[desktop-chats] claude sign-in alert ${JSON.stringify({ tasks, reply })}`);
@@ -1456,6 +1528,23 @@ export function desktopChats(options: DesktopChatsOptions) {
   let gateway: Promise<{ access: StellaGatewayAccess; gatewayOrigin: string }> | undefined;
   const specsByAlias = new Map<string, Promise<StellaModelSpec[]>>();
 
+  /** A chat's work asks its models only with its own account's sign-in. */
+  const ownSignIn = (token: string | undefined): string | undefined => {
+    if (options.workAccounts?.others(token)) throw options.workAccounts.refused();
+    return token;
+  };
+  const modelsForWorkOf = (conversationId: string, all: typeof models): typeof models =>
+    new Proxy(all, {
+      get(target, key, receiver) {
+        const value = Reflect.get(target, key, receiver);
+        if (typeof value !== "function") return value;
+        return (...args: unknown[]) => {
+          const call = () => value.apply(target, args);
+          return options.workAccounts ? options.workAccounts.run(conversationId, call) : call();
+        };
+      },
+    });
+
   const ensureGateway = () =>
     (gateway ??= (async () => {
       if (standInActive()) return { access: standInGatewayAccess(), gatewayOrigin: STAND_IN_GATEWAY_ORIGIN };
@@ -1476,9 +1565,9 @@ export function desktopChats(options: DesktopChatsOptions) {
       if (!gatewayOrigin) throw new Error("Stella's model catalog names no gateway.");
       const access = desktopGatewayAccess({
         gatewayOrigin,
-        getAuthToken: () => options.siteAuth()?.authToken,
+        getAuthToken: () => ownSignIn(options.siteAuth()?.authToken),
         ...(options.refreshAuthToken
-          ? { refreshAuthToken: async () => (await options.refreshAuthToken?.()) ?? undefined }
+          ? { refreshAuthToken: async () => ownSignIn((await options.refreshAuthToken?.()) ?? undefined) }
           : {}),
         getDeviceSigner: options.getDeviceSigner,
         trialBackendUrl: () => (options.siteAuth() ? null : (options.trialSite?.()?.baseUrl ?? null)),
@@ -2533,7 +2622,7 @@ export function desktopChats(options: DesktopChatsOptions) {
         storageRef = storage;
         const devices = options.devices?.(conversationId);
         const brain = options.brain?.(conversationId);
-        const agentLogs = options.agentLogs;
+        const agentLogs = options.agentLogs && (options.workAccounts?.bind(conversationId, options.agentLogs) ?? options.agentLogs);
         const agentLogTransport: AgentLogTransport | undefined =
           !conversationId.startsWith("local_") && agentLogs && options.deviceId
             ? (() => {
@@ -2606,7 +2695,7 @@ export function desktopChats(options: DesktopChatsOptions) {
         const settleHandoff = options.agentSettleMove;
         const settleMove =
           moveAgent && settleHandoff
-            ? async (move: Pick<AgentMove, "threadId" | "key">) => await settleHandoff({ moveId: handoffIdOf(move), threadId: move.threadId })
+            ? async (move: Pick<AgentMove, "threadId" | "key">) => await settleHandoff(conversationId, { moveId: handoffIdOf(move), threadId: move.threadId })
             : undefined;
         const turnEnded = async () => {
           const deadline = performance.now() + BRAIN_HANDOFF_WAIT_MS;
@@ -2668,7 +2757,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           await openStellaHarness(
           {
             storage,
-            models,
+            models: modelsForWorkOf(conversationId, models),
             ...(options.simulateSafeguardBlocks ? { simulateSafeguardBlocks: true } : {}),
             ...(options.handoffAtTokens !== undefined ? { handoffAtTokens: options.handoffAtTokens } : {}),
             sources: desktopContextSources({
@@ -3122,6 +3211,7 @@ export function desktopChats(options: DesktopChatsOptions) {
               inspection.tasks.length > 0 || inspection.submissions.length > 0 || awaitingCloud,
             );
             await scrubWhenIdle(conversationId);
+            if (opened) await settleWaitingWork(conversationId, opened);
             const watched = Boolean(opened?.watchers);
             if ((!watched && awaitingCloud) || (watched && (shared?.remoteTurns().length ?? 0) > 0)) {
               await shared?.importNow();
@@ -3732,30 +3822,34 @@ export function desktopChats(options: DesktopChatsOptions) {
       }
       chat.refreshTools();
       await followLocale(chat, sent.locale);
-      await noteWorkAccount(conversationId, true);
-      await markActive(conversationId, true);
-      await caughtUp(chat);
-      if (sent.followSender && (await transcriptHasPrompt(chat, requestId))) {
-        return { submissionId: null, alreadyAnswered: true };
+      const placed = await takeUpWork(conversationId, chat, "person");
+      try {
+        await markActive(conversationId, true);
+        await caughtUp(chat);
+        if (sent.followSender && (await transcriptHasPrompt(chat, requestId))) {
+          return { submissionId: null, alreadyAnswered: true };
+        }
+        await afterStop(chat.harness, chat.root, context);
+        const known = await submissionOf(chat, requestId);
+        if (known?.type === "input" && withdrawnInput(known)) {
+          if (sent.tellUnplaced) tellUnplaced(conversationId, requestId, known);
+          return { submissionId: null, withdrawn: true as const };
+        }
+        if (known) {
+          void tellSendResult(conversationId, chat, known).catch(options.report);
+          return { submissionId: known.id, replayed: true as const };
+        }
+        const input = await withQueuedPlace(chat, await withClockStamp(chat.root, content, sent.timezone));
+        // A Stop (or any abort) of the run this message waits behind keeps it queued, and the run after answers it:
+        // the default ("withdraw") settled it unanswered without a word, so the sender saw it as sent forever.
+        const submission = await chat.root.submit(
+          { type: "input", content: input, requestId, whenBusy: "steer", onAbort: "keep" },
+          context,
+        );
+        return { submissionId: submission.id };
+      } finally {
+        placed();
       }
-      await afterStop(chat.harness, chat.root, context);
-      const known = await submissionOf(chat, requestId);
-      if (known?.type === "input" && withdrawnInput(known)) {
-        if (sent.tellUnplaced) tellUnplaced(conversationId, requestId, known);
-        return { submissionId: null, withdrawn: true as const };
-      }
-      if (known) {
-        void tellSendResult(conversationId, chat, known).catch(options.report);
-        return { submissionId: known.id, replayed: true as const };
-      }
-      const input = await withQueuedPlace(chat, await withClockStamp(chat.root, content, sent.timezone));
-      // A Stop (or any abort) of the run this message waits behind keeps it queued, and the run after answers it:
-      // the default ("withdraw") settled it unanswered without a word, so the sender saw it as sent forever.
-      const submission = await chat.root.submit(
-        { type: "input", content: input, requestId, whenBusy: "steer", onAbort: "keep" },
-        context,
-      );
-      return { submissionId: submission.id };
     });
   };
 
@@ -4195,7 +4289,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     await ensureModel((await chat.root.agent(context)).model);
     await modelsSettled(chat);
     chat.refreshTools();
-    if (!conversationId.startsWith("local_")) await noteWorkAccount(conversationId, false);
+    if (!conversationId.startsWith("local_")) (await takeUpWork(conversationId, chat, "stella"))();
     await markActive(conversationId, true);
     return chat;
   };
@@ -4227,6 +4321,8 @@ export function desktopChats(options: DesktopChatsOptions) {
       observe?: (events: PiChatEvent[]) => void;
       background?: boolean;
       locale?: string;
+      /** Whose schedule this is. */
+      workAccount?: string;
     },
   ): Promise<
     | { status: "ok"; finalText: string }
@@ -4244,13 +4340,19 @@ export function desktopChats(options: DesktopChatsOptions) {
     }
     const placement: Placement = {};
     if (placementRunId) placements.set(placementRunId, placement);
+    let placed = () => {};
     try {
       const chat = await open(conversationId);
       return await pinChat(chat, async () => {
         await modelsSettled(chat);
         chat.refreshTools();
         await followLocale(chat, turn.locale);
-        await noteWorkAccount(conversationId, !turn.background && (turn.visible || turn.requestId.startsWith("voice:")));
+        const byPerson = !turn.background && (turn.visible || turn.requestId.startsWith("voice:"));
+        const refused = await takeUpWork(conversationId, chat, byPerson ? "person" : "stella", turn.workAccount).then(
+          (release) => void (placed = release),
+          (error: unknown) => (error instanceof Error ? error.message : String(error)),
+        );
+        if (refused !== undefined) return { status: "error" as const, finalText: "" as const, error: refused };
         await markActive(conversationId, true);
         placement.chat = chat;
         const unswitched = turn.model
@@ -4271,6 +4373,7 @@ export function desktopChats(options: DesktopChatsOptions) {
         }
       });
     } finally {
+      placed();
       if (placementRunId && placements.get(placementRunId) === placement) placements.delete(placementRunId);
     }
   };
@@ -4506,18 +4609,23 @@ export function desktopChats(options: DesktopChatsOptions) {
 
   const startAgent = async (
     conversationId: string,
-    agent: { key: string; threadId?: string; description: string; prompt: string; ownPlan?: true; topTier?: true; scheduled?: true; requestedModel?: string },
+    agent: { key: string; threadId?: string; description: string; prompt: string; ownPlan?: true; topTier?: true; scheduled?: true; requestedModel?: string; workAccount?: string },
   ): Promise<{ threadId: string }> => {
-    const { ownPlan, topTier, ...start } = agent;
+    const { ownPlan, topTier, workAccount, ...start } = agent;
     if (topTier && !(await options.alwaysOn?.().catch(() => false))) throw new OwnPlanRefused("Always-on Stella is off.");
     const plan = topTier ? await topTierModel() : ownPlan ? await ownPlanModel() : undefined;
     if (plan && "refused" in plan) throw new OwnPlanRefused(plan.refused);
     const chat = await ready(conversationId);
-    const { threadId } = await chat.startAgent(
-      { ...start, ...(plan ? { model: plan.model, thinkingLevel: plan.thinkingLevel } : {}) },
-      context,
-    );
-    return { threadId };
+    const placed = await takeUpWork(conversationId, chat, "stella", workAccount);
+    try {
+      const { threadId } = await chat.startAgent(
+        { ...start, ...(plan ? { model: plan.model, thinkingLevel: plan.thinkingLevel } : {}) },
+        context,
+      );
+      return { threadId };
+    } finally {
+      placed();
+    }
   };
 
   const ownPlanProblem = async (): Promise<string | undefined> => {
@@ -4579,12 +4687,32 @@ export function desktopChats(options: DesktopChatsOptions) {
     };
   };
 
+  /** Tells the phone about a task of the account that was signed in when it was seen, and of nobody else. */
+  const notifyActivity = async (request: Extract<PiChatRequest, { op: "activity" }>): Promise<{ ok: boolean }> => {
+    const notes = options.workAccounts;
+    const { conversationId, account, startedAt, kind, taskId, title } = request;
+    if (!notes || !options.notifyActivity) return { ok: false };
+    for (let waited = 0; notes.now() === null && waited < NOTICE_SIGN_IN_WAIT_MS; waited += 250) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    const owner = notes.of(conversationId);
+    if (notes.now() !== account || (owner !== undefined && owner !== account)) return { ok: false };
+    if (conversationId.startsWith("local_") && startedAt < notes.since(conversationId)) return { ok: false };
+    await options.notifyActivity(account, { kind, taskId, ...(title ? { title } : {}) });
+    return { ok: true };
+  };
+
   const messageAgent = async (
     conversationId: string,
     message: { key: string; threadId: string; message: string },
   ): Promise<void> => {
     const chat = await ready(conversationId);
-    await chat.messageAgent(message, context);
+    const placed = await takeUpWork(conversationId, chat, "person");
+    try {
+      await chat.messageAgent(message, context);
+    } finally {
+      placed();
+    }
   };
 
   const runPlacedAgent = async (
@@ -4594,7 +4722,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     },
   ): ReturnType<OpenStellaHarness["runPlacedAgent"]> => {
     placedIn.set(run.agentKey, conversationId);
-    await noteWorkAccount(conversationId, true);
+    const taken = await takeUpWork(conversationId, await open(conversationId), "person");
     const placedRunKey = `placed:${run.runKey}`;
     let end = () => {};
     const placed = { runKey: run.runKey, cancel: new AbortController(), ended: new Promise<void>((resolve) => (end = resolve)) };
@@ -4681,6 +4809,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       if (run.threadId) runEnded(run.threadId, placedRunKey);
       signal?.removeEventListener("abort", stop);
       if (placedRuns.get(run.agentKey) === placed) placedRuns.delete(run.agentKey);
+      taken();
       end();
     }
   };
@@ -4790,6 +4919,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       messageId: string,
       sender?: AgentInputSender,
       model?: string,
+      workAccount?: string,
     ): Promise<"steered" | "resumed" | "queued" | "not_found"> {
       const conversationId = await chatOfTask(threadId);
       if (!conversationId || !text.trim()) return "not_found";
@@ -4800,18 +4930,23 @@ export function desktopChats(options: DesktopChatsOptions) {
       const report = parseAgentReportId(messageId);
       const automatic = !report && (isAutomaticInputId(messageId) || sender === "other");
       const wake = automatic && isOwnWakeId(messageId);
-      await chat.messageAgent(
-        {
-          key: `device:${messageId.trim() || crypto.randomUUID()}`,
-          threadId,
-          message: text,
-          fromOrchestrator: true,
-          ...(report ? { report: true as const, reportFrom: report.threadId } : {}),
-          ...(wake ? { wake: true as const } : automatic ? { note: true as const } : {}),
-          ...(model ? { model } : {}),
-        },
-        context,
-      );
+      const placed = await takeUpWork(conversationId, chat, sender === "user" ? "person" : "stella", workAccount);
+      try {
+        await chat.messageAgent(
+          {
+            key: `device:${messageId.trim() || crypto.randomUUID()}`,
+            threadId,
+            message: text,
+            fromOrchestrator: true,
+            ...(report ? { report: true as const, reportFrom: report.threadId } : {}),
+            ...(wake ? { wake: true as const } : automatic ? { note: true as const } : {}),
+            ...(model ? { model } : {}),
+          },
+          context,
+        );
+      } finally {
+        placed();
+      }
       const action = agentInputAction(
         record.status === "running" ? "running" : record.stopped ? "stopped" : "ended",
         sender === "other" ? "other" : agentInputSender({ id: messageId, byStarter: true }),
@@ -5162,6 +5297,8 @@ export function desktopChats(options: DesktopChatsOptions) {
           return moveBrain(request.conversationId, request.target);
         case "importLocal":
           return importLocal(request.conversationId, request.fromConversationId);
+        case "activity":
+          return await notifyActivity(request);
         case "welcome":
           return welcome(request.conversationId, request.guide);
       }

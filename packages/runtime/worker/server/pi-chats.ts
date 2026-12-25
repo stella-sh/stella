@@ -78,7 +78,22 @@ import { maybeCleanDisk, watchDisk, type DiskCleanupHost, type TaskStatus } from
 import type { LocalChatEventRecord } from "@stella/node-shared/storage/shared.js";
 import type { OpenSession } from "./sessions.js";
 import { tokenSubject } from "../../kernel/runner/backend-session.js";
-import { accountOfToken, forgetWorkAccounts, inWorkOf, noteWorkAccount, signInForWork, workAccountOf, workOf } from "../../kernel/shared/work-accounts.js";
+import {
+  accountOfToken,
+  currentWorkAccount,
+  forgetWorkAccounts,
+  inWorkAs,
+  inWorkOf,
+  isOtherAccounts,
+  noteWorkAccount,
+  noteWorkWaits,
+  OtherAccountError,
+  signInForWork,
+  workAccountOf,
+  workAccountSince,
+  workOf,
+  workWasClaimed,
+} from "../../kernel/shared/work-accounts.js";
 import { DESKTOP_SERVER_ID_PATTERN } from "@stella/contracts/desktop/auth-storage";
 import { CHAT_SERVERS_UNREAD_ENV, DESKTOP_HOSTED_SERVER_ID, UNKNOWN_SERVER } from "@stella/contracts/desktop/self-host";
 
@@ -963,7 +978,7 @@ export const piChatsFor = (
         note: async (args) => {
           const runner = session.runnerCell.get();
           if (!runner?.getStellaSiteAuth()) return;
-          await runner.usageLimits.note(args);
+          await inWorkOf(args.conversationId, () => runner.usageLimits.note(args));
         },
         resume: async (args) => {
           const runner = session.runnerCell.get();
@@ -973,8 +988,13 @@ export const piChatsFor = (
       },
       signInAlert: async (args) => {
         const runner = session.runnerCell.get();
-        if (!runner?.getStellaSiteAuth()) return;
-        await runner.signInAlert(args);
+        const auth = runner?.getStellaSiteAuth();
+        if (!runner || !auth) return;
+        await inWorkAs(accountOfToken(auth.authToken) ?? undefined, () => runner.signInAlert(args));
+      },
+      notifyActivity: async (account, args) => {
+        const runner = session.runnerCell.get();
+        if (runner) await inWorkAs(account, () => runner.notifyActivity(args));
       },
       simulateSafeguardBlocks: process.env.STELLA_DEV_HARNESS === "1",
       ...(handoffAtTokens !== undefined ? { handoffAtTokens } : {}),
@@ -982,7 +1002,7 @@ export const piChatsFor = (
         resolve: async (args) => {
           const runner = session.runnerCell.get();
           if (!runner?.getStellaSiteAuth()) throw new Error("Sign in to Stella to change this conversation.");
-          return await runner.safeguards.resolve(args);
+          return await inWorkOf(args.conversationId, () => runner.safeguards.resolve(args));
         },
       },
       setStellaModel: (pick) => {
@@ -1006,10 +1026,10 @@ export const piChatsFor = (
         if (!runner?.getStellaSiteAuth()) throw new Error("Sign in to Stella to move agents to your other computers.");
         return await inWorkOf(args.conversationId, () => runner.agentThreads.handoff(args));
       },
-      agentSettleMove: async (args) => {
+      agentSettleMove: async (conversationId, args) => {
         const runner = session.runnerCell.get();
         if (!runner?.getStellaSiteAuth()) throw new Error("Sign in to Stella to settle an agent's move.");
-        return await runner.agentThreads.settleMove(args);
+        return await inWorkOf(conversationId, () => runner.agentThreads.settleMove(args));
       },
       flushClaudeSessions: async () => {
         await session.runnerCell.get()?.flushClaudeSessionSync(15_000);
@@ -1022,6 +1042,14 @@ export const piChatsFor = (
         now: () => accountOfToken(session.runnerCell.get()?.getStellaSiteAuth()?.authToken),
         of: workAccountOf,
         note: noteWorkAccount,
+        waits: noteWorkWaits,
+        claimed: workWasClaimed,
+        since: workAccountSince,
+        commandsRunning: (conversationId) =>
+          session.runnerCell.get()?.runningTaskShells().some((shell) => shell.conversationId === conversationId) === true,
+        refused: () => new OtherAccountError(),
+        others: (token) => isOtherAccounts(token),
+        run: inWorkOf,
         forget: forgetWorkAccounts,
         bind: workOf,
       },
@@ -1102,16 +1130,19 @@ export const piChatsFor = (
         void (async () => {
           const runner = session.runnerCell.get();
           if (!runner) return;
-          await runner.computerAgents.start({
-            agentId: agent.threadId,
-            conversationId: agent.conversationId,
-            description: agent.description,
-            agentType: "general",
-            attemptGeneration: agent.attempt,
-            ownerGeneration: await runner.cloudJournal.ownerGeneration(),
-            ...(agent.parentThreadId ? { parentAgentId: agent.parentThreadId } : {}),
-            ...(agent.scheduled ? { scheduled: true as const } : {}),
-          });
+          const ownerGeneration = await runner.cloudJournal.ownerGeneration();
+          await inWorkOf(agent.conversationId, () =>
+            runner.computerAgents.start({
+              agentId: agent.threadId,
+              conversationId: agent.conversationId,
+              description: agent.description,
+              agentType: "general",
+              attemptGeneration: agent.attempt,
+              ownerGeneration,
+              ...(agent.parentThreadId ? { parentAgentId: agent.parentThreadId } : {}),
+              ...(agent.scheduled ? { scheduled: true as const } : {}),
+            }),
+          );
         })().catch((error) => console.warn("[pi-chat] computer thread start failed", error));
       },
       agentRecord: (record) => {
@@ -1128,12 +1159,15 @@ export const piChatsFor = (
         void (async () => {
           const runner = session.runnerCell.get();
           if (!runner) return;
-          await runner.computerAgents.complete({
-            agentId: record.threadId,
-            attemptGeneration: record.attempt,
-            ownerGeneration: await ownerGenerationOf(runner, record.kind === "finished"),
-            ...computerAgentEnd(record),
-          });
+          const ownerGeneration = await ownerGenerationOf(runner, record.kind === "finished");
+          await inWorkOf(record.conversationId, () =>
+            runner.computerAgents.complete({
+              agentId: record.threadId,
+              attemptGeneration: record.attempt,
+              ownerGeneration,
+              ...computerAgentEnd(record),
+            }),
+          );
         })().catch((error) => console.warn(`[pi-chat] computer thread ${record.kind} record failed`, error));
       },      localLog: (conversationId) =>
         conversationId.startsWith("local_") ? piLocalLog(session, conversationId) : undefined,
@@ -1399,7 +1433,7 @@ const taskWakeSources = async (session: OpenSession, hostBus: HostBus.Interface,
   for (const task of claudeCodeBackgroundOf(threadId)) {
     found.push(`your ${/monitor/i.test(task.kind ?? "") ? "monitor" : "background command"} "${clip(task.description)}"`);
   }
-  const listed = await listWakeJobs(hostBus);
+  const listed = await listWakeJobs(hostBus, threadId);
   let aimed = false;
   for (const job of listed?.jobs ?? []) {
     const payload = job.payload;
@@ -1419,7 +1453,7 @@ const taskStartedWakeSince = async (session: OpenSession, hostBus: HostBus.Inter
   if (runner?.runningTaskShells().some((shell) => shell.background && shell.agentId === threadId && shell.startedAt >= since)) return true;
   if (runner?.backgroundExits.untold(threadId).some((shell) => shell.startedAt >= since)) return true;
   if (claudeCodeBackgroundStartedSince(threadId, since)) return true;
-  const listed = await listWakeJobs(hostBus);
+  const listed = await listWakeJobs(hostBus, threadId);
   return (listed?.jobs ?? []).some(
     (job) =>
       job.enabled &&
@@ -1429,9 +1463,9 @@ const taskStartedWakeSince = async (session: OpenSession, hostBus: HostBus.Inter
   );
 };
 
-const listWakeJobs = async (hostBus: HostBus.Interface): Promise<{ jobs: LocalCronJobRecord[]; complete: boolean } | undefined> =>
+const listWakeJobs = async (hostBus: HostBus.Interface, threadId?: string): Promise<{ jobs: LocalCronJobRecord[]; complete: boolean } | undefined> =>
   (await hostBus
-    .request(METHOD_NAMES.INTERNAL_SCHEDULE_LIST_WAKE_JOBS, undefined, { timeoutMs: WAKE_SOURCE_LIST_MS })
+    .request(METHOD_NAMES.INTERNAL_SCHEDULE_LIST_WAKE_JOBS, { threadId, workAccount: currentWorkAccount() }, { timeoutMs: WAKE_SOURCE_LIST_MS })
     .catch(() => undefined)) as { jobs: LocalCronJobRecord[]; complete: boolean } | undefined;
 
 const RECHECK_EVERY_MS = 60_000;
@@ -1783,9 +1817,9 @@ export const piPlacedChat = async (
 export const piDeliverAgentMessage = async (
   session: OpenSession,
   hostBus: HostBus.Interface,
-  message: { threadId: string; text: string; messageId: string; sender?: "user" | "starter" | "other"; model?: string },
+  message: { threadId: string; text: string; messageId: string; sender?: "user" | "starter" | "other"; model?: string; workAccount?: string },
 ) =>
-  (await piChatsFor(session, hostBus)).deliverAgentMessage(message.threadId, message.text, message.messageId, message.sender, message.model);
+  (await piChatsFor(session, hostBus)).deliverAgentMessage(message.threadId, message.text, message.messageId, message.sender, message.model, message.workAccount);
 
 export const piStopAgent = async (session: OpenSession, hostBus: HostBus.Interface, threadId: string, stopKey?: string) =>
   await (await piChatsFor(session, hostBus)).stopAgent(threadId, stopKey);

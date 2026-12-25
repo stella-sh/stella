@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef } from "react";
-import { backendClient } from "@/platform/backend/backend-client";
 import { type TaskItem } from "@/features/chat/lib/event-transforms";
 import { useChatRuntime } from "@/context/use-chat-runtime";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
@@ -13,6 +12,7 @@ export type ActivityNotification = {
   kind: ActivityNotificationKind;
   taskId: string;
   title: string;
+  startedAt: number;
 };
 
 export type TaskNotificationRecord = {
@@ -110,7 +110,12 @@ export function collectActivityNotifications(
       record.observedRunning = true;
       if (record.eligibleForStartedNotification && !record.startedNotified) {
         record.startedNotified = true;
-        kinds.push({ kind: "started", taskId: task.id, title: task.description.trim() });
+        kinds.push({
+          kind: "started",
+          taskId: task.id,
+          title: task.description.trim(),
+          startedAt: task.startedAtMs,
+        });
       }
       continue;
     }
@@ -130,6 +135,7 @@ export function collectActivityNotifications(
         kind: task.status === "completed" ? "completed" : "failed",
         taskId: task.id,
         title: task.description.trim(),
+        startedAt: task.startedAtMs,
       });
     }
   }
@@ -142,8 +148,13 @@ export function collectActivityNotifications(
   return kinds;
 }
 
-export function MobileActivityNotificationsBridge() {
-  const { hasConnectedAccount } = useAuthSessionState();
+export function MobileActivityNotificationsBridge({
+  conversationId,
+}: {
+  conversationId: string | null;
+}) {
+  const { hasConnectedAccount, user } = useAuthSessionState();
+  const account = hasConnectedAccount ? (user?.id ?? null) : null;
   const chat = useChatRuntime();
   const mountedAtMsRef = useRef(Date.now());
   const recordsRef = useRef<Map<string, TaskNotificationRecord>>(new Map());
@@ -154,23 +165,28 @@ export function MobileActivityNotificationsBridge() {
   );
 
   useEffect(() => {
-    const send = (notification: ActivityNotification) => {
-      const { kind, taskId, title } = notification;
-      void backendClient
-        .call("phone.notifyActivity", { kind, taskId, ...(title ? { title } : {}) })
-        .catch((error: unknown) => {
-          if ((error as { code?: unknown } | null)?.code !== "BAD_REQUEST") throw error;
-          return backendClient.call("phone.notifyActivity", { kind });
-        })
-        .catch((error) => {
-          console.warn("[mobile-activity] Failed to send notification:", error);
-        });
-    };
-
-    if (!hasConnectedAccount) {
+    if (!account) {
       recordsRef.current.clear();
       return;
     }
+    if (!conversationId) return;
+
+    // Sent by the runtime, which knows whose work a task is.
+    const send = ({ kind, taskId, title, startedAt }: ActivityNotification) => {
+      void window.desktop?.piChat
+        ?.request({
+          op: "activity",
+          conversationId,
+          account,
+          kind,
+          taskId,
+          startedAt,
+          ...(title ? { title } : {}),
+        })
+        .catch((error: unknown) => {
+          console.warn("[mobile-activity] Failed to send notification:", error);
+        });
+    };
 
     const notifications = collectActivityNotifications(
       allTasks,
@@ -180,7 +196,7 @@ export function MobileActivityNotificationsBridge() {
     for (const notification of notifications) {
       send(notification);
     }
-  }, [allTasks, hasConnectedAccount]);
+  }, [allTasks, account, conversationId]);
 
   return null;
 }

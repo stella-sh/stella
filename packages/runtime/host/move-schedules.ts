@@ -39,9 +39,12 @@ export const moveSchedules = async (
         again && Date.now() - asked.atMs > REQUEST_KNOWN_MS
           ? (await cloud.list()).find((job) => job.conversationId === asked.args.conversationId && job.name === asked.args.description && job.createdAt >= asked.atMs - 60_000)
           : undefined;
+      if (!stillThere()) return;
       const made = known ?? (await cloud.move(asked.args));
+      if (!stillThere()) return;
       if (!scheduler.endMove(jobId, { made: made.createdAt < sentAt - CLOCK_SLACK_MS ? "before" : "now", again, updatedAt })) await cloud.remove(made.id);
     } catch (error) {
+      if (!stillThere()) return;
       if (error instanceof BackendRequestError && error.code === "CONFLICT") {
         // Known, though it reads otherwise by now: the account's time zone has changed since.
         scheduler.endMove(jobId, { made: "before", again, updatedAt });

@@ -18,6 +18,7 @@ import {
 } from "@stella/contracts/backend/protocol";
 import { isRuntimeUnavailableError, RpcTimeoutError } from "@stella/contracts/protocol/rpc-peer";
 import WebSocket from "ws";
+import { isOtherAccounts, OtherAccountError } from "../kernel/shared/work-accounts.js";
 import {
   DEVICE_PRESENCE_PING_INTERVAL_MS,
   DEVICE_PRESENCE_PROOF_PREFIX,
@@ -114,6 +115,8 @@ export type ExecutionPlacementDesktopSubmit = {
   requestedExecutorDeviceId?: string;
   requiredCapabilities: PlacementCapability[];
   payload: DispatchPayload;
+  /** Whose running work this is sent for: it never leaves with another account's sign-in. */
+  workAccount?: string;
 };
 
 export type ExecutionPlacementAvailability = DeviceAvailability;
@@ -613,7 +616,7 @@ export class ExecutionPlacementBridge {
 
   private async ownerGateRequest(
     path: string,
-    init: { method: "GET" | "POST"; body?: unknown; timeoutMs?: number },
+    init: { method: "GET" | "POST"; body?: unknown; timeoutMs?: number; workAccount?: string },
   ): Promise<Response> {
     const origin = this.requireOwnerGate();
     const token = this.options.getAuthToken?.()?.trim();
@@ -625,6 +628,7 @@ export class ExecutionPlacementBridge {
         retryable: true,
       });
     }
+    if (isOtherAccounts(token, init.workAccount)) throw new OtherAccountError();
     return await this.fetchImpl(`${origin}${path}`, {
       method: init.method,
       headers: {
@@ -703,10 +707,11 @@ export class ExecutionPlacementBridge {
       const response = await this.ownerGateRequest(DISPATCH_SUBMIT_PATH, {
         method: "POST",
         body,
+        workAccount: args.workAccount,
       });
       if (!response.ok) await this.throwRouteError(response);
       return parseDispatch(parseRecord(await response.json()).dispatch);
-    })().catch((error: unknown) => this.claimUnansweredSubmit(body, error));
+    })().catch((error: unknown) => this.claimUnansweredSubmit({ ...body, workAccount: args.workAccount }, error));
     getFileLogger()?.process("chat.dispatch-response", {
       originUserMessageId: args.payload.userMessageEventId,
       dispatchId: dispatch.dispatchId,
@@ -724,9 +729,10 @@ export class ExecutionPlacementBridge {
    * then on. Throws the submit's error when this computer is the one to answer, also when nobody can be asked.
    */
   private async claimUnansweredSubmit(
-    submit: { idempotencyKey: string; conversationId: string },
+    submit: { idempotencyKey: string; conversationId: string; workAccount?: string },
     error: unknown,
   ): Promise<DispatchSummary> {
+    if (error instanceof OtherAccountError) throw error;
     if (error instanceof PlacementRouteError && (error.status === 0 || !error.retryable)) throw error;
     let taken: DispatchSummary | undefined;
     for (let tries = 0; tries < CLAIM_TRIES && !taken; tries += 1) {
@@ -742,18 +748,19 @@ export class ExecutionPlacementBridge {
     throw error;
   }
 
-  private async claimDispatchKey(submit: { idempotencyKey: string; conversationId: string }): Promise<DispatchSummary> {
+  private async claimDispatchKey(submit: { idempotencyKey: string; conversationId: string; workAccount?: string }): Promise<DispatchSummary> {
     const response = await this.ownerGateRequest(dispatchKeyWithdrawPath(submit.idempotencyKey), {
       method: "POST",
       body: { protocol: PLACEMENT_PROTOCOL, conversationId: submit.conversationId },
       timeoutMs: CLAIM_TIMEOUT_MS,
+      workAccount: submit.workAccount,
     });
     if (!response.ok) await this.throwRouteError(response);
     return parseDispatch(parseRecord(await response.json()).dispatch);
   }
 
   /** This computer answers a message without having been able to ask, so a copy the cloud took is stopped once it can. */
-  private async claimLate(submit: { idempotencyKey: string; conversationId: string }): Promise<void> {
+  private async claimLate(submit: { idempotencyKey: string; conversationId: string; workAccount?: string }): Promise<void> {
     for (const delay of LATE_CLAIM_DELAYS_MS) {
       await sleepMs(delay);
       if (this.stopped) return;

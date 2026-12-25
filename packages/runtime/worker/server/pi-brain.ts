@@ -3,7 +3,7 @@ import { BackendClient } from "@stella/contracts/backend/client";
 import { ConversationGoneError, conversationGoneStatus } from "@stella/contracts/conversation-gone";
 import { METHOD_NAMES } from "@stella/contracts/protocol";
 import { piBrainPath, type PiBrainRecord, type PiBrainResponse } from "@stella/contracts/turn-plane/pi-brain";
-import { inWorkOf, signInForWork } from "../../kernel/shared/work-accounts.js";
+import { inWorkOf, signInForWork, workAccountOf } from "../../kernel/shared/work-accounts.js";
 import type * as HostBus from "./host-bus.js";
 import type { OpenSession } from "./sessions.js";
 
@@ -15,8 +15,9 @@ export const brainFor = (
   conversationId: string,
 ): DesktopBrain | undefined => {
   if (conversationId.startsWith("local_")) return undefined;
+  const ownAuth = () => inWorkOf(conversationId, () => signInForWork(session.runnerCell.get()?.getStellaSiteAuth() ?? null));
   const call = async (init?: RequestInit): Promise<PiBrainRecord | null> => {
-    const auth = session.runnerCell.get()?.getStellaSiteAuth();
+    const auth = ownAuth();
     if (!auth) throw new Error("Sign in to Stella to move Stella between this computer and the cloud.");
     const response = await fetch(`${auth.baseUrl.replace(/\/+$/, "")}${piBrainPath(conversationId)}`, {
       ...init,
@@ -45,6 +46,7 @@ export const brainFor = (
       return record;
     },
     handOff: async (host, brief, model) => {
+      ownAuth();
       const result = (await hostBus.request(
         METHOD_NAMES.HOST_EXECUTION_DESTINATION_SWITCH,
         {
@@ -53,18 +55,20 @@ export const brainFor = (
           prompt: brief,
           ...(model ? { model } : {}),
           brain: true,
+          workAccount: workAccountOf(conversationId),
         },
         { retryOnDisconnect: true },
       )) as { ok?: boolean; error?: string } | null;
       if (!result?.ok) throw new Error(result?.error ?? "Stella's brief could not be handed on.");
     },
     setHome: async (deviceId) => {
-      const auth = inWorkOf(conversationId, () => signInForWork(session.runnerCell.get()?.getStellaSiteAuth() ?? null));
+      const auth = ownAuth();
       if (!auth) throw new Error("Sign in to Stella to choose where Stella runs.");
       const client = new BackendClient({ baseUrl: auth.baseUrl, getToken: async () => auth.authToken });
       await client.call("devices.setBrainHome", { deviceId });
     },
     note: async (host, note) => {
+      ownAuth();
       const result = (await hostBus.request(
         METHOD_NAMES.HOST_PI_BRAIN_NOTE,
         {
@@ -72,6 +76,7 @@ export const brainFor = (
           target: host.host === "cloud" ? { mode: "cloud" } : { mode: "device", deviceId: host.deviceId },
           prompt: note.text,
           id: note.id,
+          workAccount: workAccountOf(conversationId),
         },
         { retryOnDisconnect: true },
       )) as { ok?: boolean; unavailable?: boolean; error?: string } | null;

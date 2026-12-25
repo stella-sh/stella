@@ -188,7 +188,7 @@ export const cloudJournalFor = (
   const liveFrame = (operation: "tool" | "hold", update: { localTurnId: string; leaseToken: string }) => {
     liveFrames = liveFrames
       .then(async () => {
-        const auth = runner().getStellaSiteAuth();
+        const auth = ownAuth();
         if (!auth) return;
         const response = await fetch(
           `${auth.baseUrl.replace(/\/+$/, "")}/conversations/${encodeURIComponent(conversationId)}/local-turns/${operation}`,
@@ -208,6 +208,14 @@ export const cloudJournalFor = (
     if (!current) throw new Error("Stella's runtime is restarting.");
     return current;
   };
+  const ownAuth = () => inWorkOf(conversationId, () => signInForWork(runner().getStellaSiteAuth()));
+  /** Checked again once it is read, so what is kept for the chat never names another account's data. */
+  const ownGeneration = async () => {
+    ownAuth();
+    const generation = await runner().cloudJournal.ownerGeneration();
+    ownAuth();
+    return generation;
+  };
   return {
     deviceId,
     start: async () => {
@@ -219,10 +227,11 @@ export const cloudJournalFor = (
       };
     },
     publishCheckpoint: async ({ summary, firstKept, erasedEpoch }) => {
-      const auth = runner().getStellaSiteAuth();
+      const expectedOwnerGeneration = await ownGeneration();
+      const auth = ownAuth();
       if (!auth) throw new Error("Sign in to sync this conversation.");
       const body: JournalCheckpointPublish = {
-        expectedOwnerGeneration: await runner().cloudJournal.ownerGeneration(),
+        expectedOwnerGeneration,
         deviceId,
         summary,
         firstKept,
@@ -242,7 +251,7 @@ export const cloudJournalFor = (
       }
     },
     read: async (afterSeq) => {
-      const auth = runner().getStellaSiteAuth();
+      const auth = ownAuth();
       if (!auth) throw new Error("Sign in to sync this conversation.");
       const response = await fetch(
         `${auth.baseUrl.replace(/\/+$/, "")}/conversations/${encodeURIComponent(conversationId)}/history/query`,
@@ -276,7 +285,7 @@ export const cloudJournalFor = (
       return { records: body.records ?? [], complete: body.complete !== false, ...(erased ? { erased } : {}) };
     },
     image: async (ref) => {
-      const auth = runner().getStellaSiteAuth();
+      const auth = ownAuth();
       if (!auth) throw new Error("Sign in to sync this conversation.");
       const response = await fetch(
         `${auth.baseUrl.replace(/\/+$/, "")}/conversations/${encodeURIComponent(conversationId)}/history/query`,
@@ -296,7 +305,7 @@ export const cloudJournalFor = (
       throw new Error(body?.error ?? `The conversation's image did not load (${response.status}).`);
     },
     usageLimitHolds: async () => {
-      const auth = runner().getStellaSiteAuth();
+      const auth = ownAuth();
       if (!auth) throw new Error("Sign in to sync this conversation.");
       const response = await fetch(
         `${auth.baseUrl.replace(/\/+$/, "")}/conversations/${encodeURIComponent(conversationId)}/history/query`,
@@ -325,7 +334,7 @@ export const cloudJournalFor = (
       turnId.startsWith(`voice:${deviceId}:pi:`),
     begin: async (turn) => {
       const ownerGeneration =
-        turn.ownerGeneration ?? (await runner().cloudJournal.ownerGeneration());
+        turn.ownerGeneration ?? (await ownGeneration());
       const ack = await runner().cloudJournal.begin({
         conversationId,
         ownerGeneration,
@@ -359,7 +368,6 @@ export const cloudJournalFor = (
     finishOutcome: (localTurnId) => runner().cloudJournal.finishOutcome(conversationId, localTurnId),
     relay: async (message) => {
       const { clientMsgId } = message;
-      const ownAuth = () => inWorkOf(conversationId, () => signInForWork(runner().getStellaSiteAuth()));
       const auth = ownAuth();
       if (!auth) throw new Error("Sign in to send this message on to where Stella runs.");
       let uploads = relayUploads.get(clientMsgId);
@@ -428,6 +436,7 @@ export const cloudJournalFor = (
     appendHistory: async ({ appendId, records }) => {
       await runner().cloudJournal.append({
         conversationId,
+        ownerGeneration: await ownGeneration(),
         appendId,
         records: records.map((record) => ({ kind: "message", ...record })),
         source: "import",
@@ -436,6 +445,7 @@ export const cloudJournalFor = (
     appendNote: async ({ appendId, payloadJson }) => {
       await runner().cloudJournal.append({
         conversationId,
+        ownerGeneration: await ownGeneration(),
         appendId,
         records: [{ kind: "message", role: "user", payloadJson, hidden: true }],
         source: "note",
@@ -444,6 +454,7 @@ export const cloudJournalFor = (
     appendVoice: async (said) => {
       await runner().cloudJournal.append({
         conversationId,
+        ownerGeneration: await ownGeneration(),
         appendId: said.appendId,
         records: [
           {

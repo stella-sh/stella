@@ -12,7 +12,7 @@ import {
   resolveAgentModelRoute,
 } from "./runner/context.js";
 import type { WebSearchResult } from "@stella/contracts/backend/search";
-import { isOtherAccounts, OtherAccountError } from "./shared/work-accounts.js";
+import { accountOfToken, claimWaitingWork, isOtherAccounts, OtherAccountError } from "./shared/work-accounts.js";
 import { forkDelayedCall, raceWithTimeoutError } from "./runner/cloud-effect-runtime.js";
 import { scheduleRemotePromptRevalidation } from "./prompts/remote-prompts.js";
 import { createRunnerPiTools } from "./runner/pi-tools.js";
@@ -227,6 +227,7 @@ export const createStellaHostRunner = (
     const prev = context.state.authToken?.trim() || null;
     const next = value?.trim() || null;
     if (next === prev) return;
+    claimWaitingWork(accountOfToken(next));
     context.state.authToken = value;
     context.backend.noteAuthToken();
     driveSync.nudge();
@@ -295,19 +296,20 @@ export const createStellaHostRunner = (
   }
   context.state.webSearch = webSearch;
 
+  const backendOf = (ownerScope: string) => context.backend.fencedClient(ownerScope, resolveJwtOwnerScope) ?? context.backend.require();
   const computerAgentCloudRecords = createComputerAgentCloudRecords({
     deviceId: context.deviceId,
     store: context.runtimeStore,
     getAuthToken: () => context.state.authToken?.trim() || null,
     backend: {
-      start: async (args) =>
-        await sendNewerFields(args as { scheduled?: true }, async (sent) => await context.backend.require().call("computerThreads.start", sent as never)),
-      complete: async (args) =>
-        await context.backend.require().call("computerThreads.complete", args as never),
-      cancel: async (args) =>
-        await context.backend.require().call("computerThreads.cancel", args as never),
-      get: async (args) =>
-        await context.backend.require().call("computerThreads.get", args as never),
+      start: async (args, ownerScope) =>
+        await sendNewerFields(args as { scheduled?: true }, async (sent) => await backendOf(ownerScope).call("computerThreads.start", sent as never)),
+      complete: async (args, ownerScope) =>
+        await backendOf(ownerScope).call("computerThreads.complete", args as never),
+      cancel: async (args, ownerScope) =>
+        await backendOf(ownerScope).call("computerThreads.cancel", args as never),
+      get: async (args, ownerScope) =>
+        await backendOf(ownerScope).call("computerThreads.get", args as never),
     },
     onTerminalUnrecorded: (unrecorded) => {
       const note = {
@@ -623,7 +625,7 @@ export const createStellaHostRunner = (
     },
     usageLimits: {
       note: async (args) =>
-        await context.backend.require().call("usageLimits.note", {
+        await context.backend.forWork().call("usageLimits.note", {
           ...args,
           ownerGeneration: await context.cloudOwnerGeneration(),
           originDeviceId: context.deviceId,
@@ -631,9 +633,19 @@ export const createStellaHostRunner = (
       resume: async (args) => await context.backend.require().call("usageLimits.resume", args),
     },
     signInAlert: async (args) =>
-      await context.backend.require().call("phone.notifySignIn", { ...args, deviceId: context.deviceId }),
+      await context.backend.forWork().call("phone.notifySignIn", { ...args, deviceId: context.deviceId }),
+    notifyActivity: async ({ title, ...args }) => {
+      const phone = context.backend.forWork();
+      try {
+        return await phone.call("phone.notifyActivity", { ...args, ...(title ? { title } : {}) });
+      } catch (error) {
+        // An older cloud takes the kind alone.
+        if ((error as { code?: unknown } | null)?.code !== "BAD_REQUEST") throw error;
+        return await phone.call("phone.notifyActivity", { kind: args.kind });
+      }
+    },
     safeguards: {
-      resolve: async (args) => await context.backend.require().call("safeguards.resolve", args),
+      resolve: async (args) => await context.backend.forWork().call("safeguards.resolve", args),
     },
     agentThreads: {
       directory: async (conversationId, threadIds) =>
@@ -739,20 +751,20 @@ export const createStellaHostRunner = (
         );
       },
       settleMove: async (args) =>
-        await context.backend.require().call("agentThreads.settleMove", {
+        await context.backend.forWork().call("agentThreads.settleMove", {
           ...args,
           ownerGeneration: await context.cloudOwnerGeneration(),
         }),
       noteModel: async (args) =>
-        await context.backend.require().call("agentThreads.noteModel", {
+        await context.backend.forWork().call("agentThreads.noteModel", {
           ...args,
           deviceId: context.deviceId,
           ownerGeneration: await context.cloudOwnerGeneration(),
         }),
     },
     agentLogs: {
-      append: async (args) => await context.backend.require().call("agentLogs.append", args),
-      read: async (args) => await context.backend.require().call("agentLogs.read", args),
+      append: async (args) => await context.backend.forWork().call("agentLogs.append", args),
+      read: async (args) => await context.backend.forWork().call("agentLogs.read", args),
     },
     driveKeepState: async (paths) => {
       ensureDriveSyncStarted();
