@@ -2375,7 +2375,9 @@
       },
       "readAloud": {
         "codeBlock": "(blok kodu)",
-        "link": "(link)"
+        "link": "(link)",
+        "failed": "Nie udało się odczytać tej odpowiedzi na głos. Spróbuj ponownie później.",
+        "providerDeclined": "Dostawca mowy odmówił odczytania tej odpowiedzi na głos."
       }
     },
     "showStella": {

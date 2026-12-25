@@ -2341,7 +2341,9 @@
       },
       "readAloud": {
         "codeBlock": "(koodilohko)",
-        "link": "(linkki)"
+        "link": "(linkki)",
+        "failed": "Vastausta ei voitu lukea ääneen. Yritä myöhemmin uudelleen.",
+        "providerDeclined": "Puhepalvelu kieltäytyi lukemasta tätä vastausta ääneen."
       }
     },
     "showStella": {

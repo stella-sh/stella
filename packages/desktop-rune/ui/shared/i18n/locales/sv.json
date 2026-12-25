@@ -2341,7 +2341,9 @@
       },
       "readAloud": {
         "codeBlock": "(kodblock)",
-        "link": "(länk)"
+        "link": "(länk)",
+        "failed": "Det gick inte att läsa upp svaret. Försök igen senare.",
+        "providerDeclined": "Talleverantören avböjde att läsa upp det här svaret."
       }
     },
     "showStella": {

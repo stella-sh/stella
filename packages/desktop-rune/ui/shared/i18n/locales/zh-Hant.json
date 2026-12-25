@@ -2324,7 +2324,9 @@
       },
       "readAloud": {
         "codeBlock": "（程式碼區塊）",
-        "link": "（連結）"
+        "link": "（連結）",
+        "failed": "無法朗讀這則回覆。請稍後再試。",
+        "providerDeclined": "語音服務商拒絕朗讀這則回覆。"
       }
     },
     "showStella": {

@@ -2324,7 +2324,9 @@
       },
       "readAloud": {
         "codeBlock": "(blok kode)",
-        "link": "(tautan)"
+        "link": "(tautan)",
+        "failed": "Stella tidak dapat membacakan jawaban ini. Coba lagi nanti.",
+        "providerDeclined": "Penyedia suara menolak membacakan balasan ini."
       }
     },
     "showStella": {

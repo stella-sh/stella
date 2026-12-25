@@ -2358,7 +2358,9 @@
       },
       "readAloud": {
         "codeBlock": "(bloc de cod)",
-        "link": "(link)"
+        "link": "(link)",
+        "failed": "Răspunsul nu a putut fi citit cu voce tare. Încearcă din nou mai târziu.",
+        "providerDeclined": "Furnizorul de voce a refuzat să citească acest răspuns cu voce tare."
       }
     },
     "showStella": {

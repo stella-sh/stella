@@ -2343,7 +2343,9 @@
       },
       "readAloud": {
         "codeBlock": "(code block)",
-        "link": "(link)"
+        "link": "(link)",
+        "failed": "Stella couldn’t read this reply aloud. Try again later.",
+        "providerDeclined": "The speech provider declined to read this reply aloud."
       }
     },
     "showStella": {
