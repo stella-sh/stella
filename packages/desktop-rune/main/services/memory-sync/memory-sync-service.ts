@@ -195,6 +195,24 @@ const sentBases = (
   here: string | null,
   there: string | null,
 ): SyncBasis[] => {
+  // After a lost reply, the account can still hold exactly the last shared version. For a plain
+  // update, retry the live local file against that same CAS precondition. Treating the upload as
+  // possibly committed here would install the old account file while a model rebuilt our edits.
+  // This also gives local edits priority over an indistinguishable return to the exact base bytes.
+  if (
+    !sent.acked &&
+    !sent.previous &&
+    sent.mine !== null &&
+    sent.wrote === sent.mine &&
+    there !== sent.cloud &&
+    pair &&
+    there === pair.cloud &&
+    there === sent.expect &&
+    here !== null &&
+    here !== pair.local
+  ) {
+    return [basisOf(pair)];
+  }
   const unique = (bases: SyncBasis[]) =>
     bases.filter((basis, index) => bases.findIndex((other) => JSON.stringify(other) === JSON.stringify(basis)) === index);
   return unique(sentBasesOf(sent, pair, here, there));
