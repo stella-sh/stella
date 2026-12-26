@@ -17,11 +17,15 @@ import f20 from "../../../packages/home-seed/skills/stella-views/GAME.md" with {
 import f19 from "../../../packages/home-seed/skills/stella-views/HTML.md" with { type: "text" };
 import f18 from "../../../packages/home-seed/skills/stella-views/RUNE.md" with { type: "text" };
 import f16 from "../../../packages/home-seed/skills/visual-craft/SKILL.md" with { type: "text" };
+import bakuWindows from "../../../packages/home-seed/skills/baku/windows.mjs" with { type: "text" };
+import bakuDaemon from "../../../packages/home-seed/skills/baku/Daemon.cs" with { type: "text" };
 import f17 from "../../../packages/home-seed/skills/baku/SKILL.md" with { type: "text" };
 
 export const BUNDLED_SKILL_FILES = {
   "baku": {
     "SKILL.md": f17,
+    "windows.mjs": bakuWindows,
+    "Daemon.cs": bakuDaemon,
   },
   "show-me": {
     "SKILL.md": f2,

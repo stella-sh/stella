@@ -217,7 +217,7 @@ Products, flights, hotels and bookings can appear as cards with prices, times an
 
 ## 3D games and Blender
 - Ask for a 3D scene or game and play it inside Stella. On Mac, Stella runs WebGL 2 pages, including Three.js, directly on the graphics chip. Stella can save a larger game as one HTML file in Drive for you to open on your computer.
-- Stella can make, edit, animate and render Blender scenes. On Apple silicon Macs and x64 Linux she can set up Baku to run Blender in the background. She uses regular Blender for Python scripts, add-ons and interactive work.
+- Stella can make, edit, animate and render Blender scenes. On Windows x64, Apple silicon Macs and glibc Linux x64 she can set up Baku to run Blender in the background. She uses regular Blender for Python scripts, add-ons and interactive work.
 
 ## Images, video, music, speech and 3D
 Ask in plain words ("make a 10-second clip of…", "turn this photo into a 3D model") and Stella picks the model. Generation comes with every paid plan and uses its usage budget. Video always has sound. Current models:
