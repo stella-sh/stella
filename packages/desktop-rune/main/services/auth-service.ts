@@ -317,7 +317,6 @@ type AuthServiceOptions = {
   onSessionInvalidated?: () => void;
   /** An account signed in here, or its name changed. */
   onAccountRemembered?: (userId: string) => void;
-  onAccountSignedOut?: (userId: string) => void;
   onBrowserSignInResult?: (result: BrowserSignInResult) => void;
 };
 
@@ -1107,7 +1106,6 @@ export class AuthService {
     this.stopAuthRefreshLoop();
     this.options.runnerTarget.getRunner()?.forgetEnteredValues();
     const hint = this.readAccountHint();
-    if (hint && !hint.signedOut) this.options.onAccountSignedOut?.(hint.userId);
     try {
       this.writeAccountHint(
         options.forgetAccount || !hint ? null : { ...hint, signedOut: true },

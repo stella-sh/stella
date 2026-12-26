@@ -726,7 +726,7 @@ export const createSystemApi = (options) => {
             signOutAuth: async (payload) => {
                 const forgetAccount = payload?.forgetAccount === true;
                 const account = tokenSubject(options.authService.getCachedAuthToken()) ?? options.authService.readAccountHint()?.userId ?? null;
-                await options.pauseAccountWork().catch((/** @type {unknown} */ error) => console.warn("[auth] Couldn't pause what runs for the account.", error));
+                await options.pauseAccountWork(account).catch((/** @type {unknown} */ error) => console.warn("[auth] Couldn't pause what runs for the account.", error));
                 let removing = false;
                 try {
                     const result = await options.authService.signOut({ forgetAccount });

@@ -23,7 +23,7 @@ import {
 } from "../../observability/runtime-telemetry.js";
 import { forkDelayed, sleepMs } from "../effect-runtime.js";
 import { shellOwners } from "../../kernel/shared/shell-owners.js";
-import { closeSignedOutPeriod, readSignedOutPeriod } from "@stella/node-shared/storage/account-change.js";
+import { closeSignedOutPeriod, endSignedOutPeriod, readSignedOutPeriod } from "@stella/node-shared/storage/account-change.js";
 import { othersTasks } from "../../kernel/shared/task-processes.js";
 import { ProtocolMismatchError } from "./errors.js";
 import type * as HostBus from "./host-bus.js";
@@ -126,13 +126,20 @@ const endOthers = async (session: OpenSession): Promise<boolean> => {
   if (!account) return false;
   // Without any of these there is nothing to end or to keep for its account, and no reason to load the chats this early.
   const left =
-    runner?.runningTaskShells().length ||
+    runner?.runningTaskShells().some((shell) => typeof shell.account === "string" && shell.account !== account) ||
     existsSync(path.join(stellaDataDirPath, "agent", "left-scripts.json")) ||
     othersTasks(stellaDataDirPath, account).length > 0 ||
     (await runner?.untoldTaskExits())?.some((exit) => typeof exit.account === "string" && exit.account !== account);
-  if (!left) return false;
-  runner?.noteOthersRan();
-  return (await (await loadPiChats()).endOthersCommands(session)).left;
+  if (left) {
+    runner?.noteOthersRan();
+    if ((await (await loadPiChats()).endOthersCommands(session)).left) return true;
+  }
+  // Sign-in starts the stop; only its completion ends the interval in which
+  // commands of the previous account could still write into the local Drive.
+  if (session.runnerCell.get() === runner && session.config.get().account === account) {
+    endSignedOutPeriod(stellaDataDirPath, account);
+  }
+  return false;
 };
 
 /** The Drive stays closed until what another account left running has really ended; it is tried until then. */

@@ -1,4 +1,3 @@
-import { tokenSubject } from "./runner/backend-session.js";
 import { sendNewerFields } from "@stella/contracts/scheduled-runs";
 import { computerOnlyProviderOf } from "@stella/contracts/backend/providers";
 import { BackendRequestError } from "@stella/contracts/backend/client";
@@ -193,7 +192,7 @@ export const createStellaHostRunner = (
           deviceName: hostname().trim() || context.deviceId,
           deviceId: context.deviceId,
           ownerScopeOf: resolveJwtOwnerScope,
-          accountOf: tokenSubject,
+          accountOf: accountOfToken,
           account: () => account ?? undefined,
           held: () => driveHolds > 0,
           othersRan: () => othersRan,
@@ -240,7 +239,7 @@ export const createStellaHostRunner = (
     account ??= value ?? null;
   };
   const setAuthToken = (value: string | null) => {
-    const subject = tokenSubject(value?.trim() || null);
+    const subject = accountOfToken(value);
     if (account && subject && subject !== account) return;
     account ??= subject;
     if (process.env.STELLA_LLM_PROXY_TOKEN) return;

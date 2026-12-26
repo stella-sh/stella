@@ -794,7 +794,14 @@ export function desktopChats(options: DesktopChatsOptions) {
         readAgain.unref?.();
       }
     }
-    return localWork.has(conversationId) ? localWork.get(conversationId) : null;
+    if (!localWork.has(conversationId)) return null;
+    // Release 147 already recorded the account of running work, but had no local-work
+    // notes. Only import that owner for an active chat, never for an old idle one.
+    if (localWork.get(conversationId) === "" && activeNow.has(conversationId)) {
+      const owner = options.workAccounts?.of(conversationId);
+      if (owner) await noteLocalWork(conversationId, owner);
+    }
+    return localWork.get(conversationId);
   };
   const saveLocalWork = async (conversationId: string, tries = 0): Promise<void> => {
     const file = localWorkFile(conversationId);
@@ -5371,7 +5378,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     },
     /** Not a chat that waits for its account: that may take days. `ofAccount`: only what a sign-out would pause. */
     busy(ofAccount = false): boolean {
-      return [...activeNow].some((id) => !leftForAccount.has(id) && !(ofAccount && localWork.get(id) === ""));
+      return [...activeNow].some((id) => !leftForAccount.has(id) && !(ofAccount && localWork.get(id) === "" && !options.workAccounts?.of(id)));
     },
     waitsForItsAccount,
     async updateActivity(): Promise<"answering" | "working" | "ready"> {

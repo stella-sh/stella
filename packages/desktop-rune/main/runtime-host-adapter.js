@@ -2,7 +2,7 @@ import { AGENT_STREAM_EVENT_TYPES, isTaskLifecycleEventType, isTaskLifecycleTerm
 import { RemoteRuntimeHost } from "@stella/runtime/host/remote";
 import { createRuntimeUnavailableError } from "@stella/contracts/protocol/rpc-peer";
 import { readConfiguredBackendUrl } from "@stella/contracts/stella-api";
-import { tokenSubject } from "./services/engine-account-access.js";
+import { accountOf } from "./services/work-account.js";
 
 /** Longer isn't waited for the runtime of the account before: a sign-in goes on whatever it does. */
 const LEAVE_DRIVE_MS = 2_000;
@@ -111,7 +111,7 @@ export class RuntimeHostAdapter {
      * signed out.
      */
     accountHere() {
-        const signedIn = tokenSubject(this.pendingConfig.authToken ?? null);
+        const signedIn = accountOf(this.pendingConfig.authToken ?? null);
         if (signedIn) return signedIn;
         const note = this.accountNote?.();
         if (note) return note.signedOut ? null : note.userId;

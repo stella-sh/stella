@@ -1222,7 +1222,7 @@ export const piChatsFor = (
       goesOn: () => void resumePiChats(session, hostBus, true).catch((error) => console.warn("[pi-chat] what waited in a private chat didn't go on:", (error as Error).message)),
       signedInAs: () => {
         const auth = session.runnerCell.get()?.getStellaSiteAuth();
-        if (auth) return tokenSubject(auth.authToken);
+        if (auth) return accountOfToken(auth.authToken);
         return session.config.get().account;
       },
       signInPending: () => !session.runnerCell.get()?.getStellaSiteAuth() && session.config.get().account === undefined,
@@ -1375,7 +1375,7 @@ const workWaits = (session: OpenSession, conversationId: string): boolean => {
   const account = workAccountOf(conversationId);
   if (account === undefined) return false;
   const auth = session.runnerCell.get()?.getStellaSiteAuth();
-  return (auth ? tokenSubject(auth.authToken) : session.config.get().account) !== account;
+  return (auth ? accountOfToken(auth.authToken) : session.config.get().account) !== account;
 };
 
 export const piBackgroundExitTarget = (
@@ -1524,7 +1524,7 @@ const tellTasksOfStoppedShells = async (
   }
   // What belongs to an account waits in the record until that account is signed in.
   const auth = session.runnerCell.get()?.getStellaSiteAuth();
-  const here = auth ? tokenSubject(auth.authToken) : session.config.get().account;
+  const here = auth ? accountOfToken(auth.authToken) : session.config.get().account;
   const tellable = (item: { account?: string | null }) => typeof item.account !== "string" || item.account === here;
   saved.shells = saved.shells?.filter(tellable);
   saved.ended = saved.ended?.filter(tellable);

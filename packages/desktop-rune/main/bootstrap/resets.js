@@ -4,7 +4,7 @@ import path from "path";
 import { chatsWithUnsentMessages } from "@stella/contracts/unsent-messages";
 import { forgetChatsOf } from "@stella/node-shared/storage/forget-chats";
 import { forgetOwnerGeneration } from "@stella/node-shared/storage/owner-generations";
-import { noteAccountChange } from "@stella/node-shared/storage/account-change";
+import { noteAccountChange, openSignedOutPeriod } from "@stella/node-shared/storage/account-change";
 import { closeHardResetParticipants, reopenHardResetParticipants } from "./hard-reset-participants.js";
 import { SIGNED_OUT_NOTE } from "../services/user-ask-service.js";
 import { forgetStellaDeviceIdentity } from "./host-runner.js";
@@ -66,6 +66,7 @@ export const createBootstrapResetFlows = (context, options) => {
             const runner = context.lifecycle.getRunner();
             const account = runner?.accountHere();
             const dataDir = context.state.stellaDataDirPath ?? context.config.stellaDataDirPath;
+            if (account === null && runner?.account) openSignedOutPeriod(dataDir, runner.account);
             if (account) {
                 noteAccountChange(dataDir, account);
                 if (!(await runner.leaveDrive().catch(() => false))) console.warn("[auth] The Drive folder of the account before is put away by the next runtime.");
@@ -78,7 +79,14 @@ export const createBootstrapResetFlows = (context, options) => {
      * Before the account is signed out: what runs for it pauses, with its own sign-in still there for what is finished.
      * It goes on once the account is back (desktop-chats.ts), and the runtime that starts next works for nobody else.
      */
-    pauseAccountWork: () => inTurn(stop),
+    pauseAccountWork: (leaving) => inTurn(async () => {
+        // The runtime knows the account even if its cached sign-in hint was lost. Protect
+        // files written by its commands from the moment the handoff begins.
+        const runner = context.lifecycle.getRunner();
+        const account = runner?.account ?? leaving;
+        if (account) openSignedOutPeriod(context.state.stellaDataDirPath ?? context.config.stellaDataDirPath, account);
+        await stop();
+    }),
     isWorking: async () => (await context.lifecycle.getRunner()?.accountBusy()) === true,
     startRuntime: (options = {}) => {
         if (options.afterRemoval) setTimeout(() => void inTurn(start).catch(() => { }), REMOVAL_WAIT_MS).unref?.();

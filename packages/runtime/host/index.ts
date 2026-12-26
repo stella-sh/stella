@@ -795,7 +795,7 @@ export class StellaRuntimeHost {
   /** Whose sign-in it is, null for nobody, undefined while that isn't known. */
   private accountHere(): string | null | undefined {
     const { account, hasConnectedAccount } = this.configCache;
-    return tokenSubject(this.getConfiguredHostAuthToken()) ?? (account === undefined && hasConnectedAccount === false ? null : account);
+    return accountOfToken(this.getConfiguredHostAuthToken()) ?? (account === undefined && hasConnectedAccount === false ? null : account);
   }
   private tellSchedulerAccount() {
     this.schedulerService?.setAccount(this.scheduleAccount());
