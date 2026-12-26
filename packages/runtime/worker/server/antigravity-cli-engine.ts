@@ -11,6 +11,7 @@ import type {
   ClaudeCodeTransport,
 } from "@stella/agent/engine/claude-code";
 import { resolveAgentWorkingDirectory } from "../../kernel/agent-runtime/shared.js";
+import { driveOpenForEngine } from "../../kernel/drive-sync/drive-access.js";
 import {
   antigravityCliProblem,
   createAntigravityCliRuntime,
@@ -127,6 +128,8 @@ const transportFor = (session: OpenSession, runtime: ReturnType<typeof createAnt
     },
     runTurn: async (spec) => {
       const ref = spec.session;
+      // It always has a shell and file tools of its own.
+      await driveOpenForEngine(spec.signal);
       const cwd = cwdOf(ref);
       await mkdir(cwd, { recursive: true }).catch(() => undefined);
       return await runtime.runTurn({

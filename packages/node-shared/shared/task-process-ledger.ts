@@ -6,6 +6,8 @@ export const TASK_PROCESS_LEDGER_ENV = "STELLA_TASK_PROCESS_LEDGER";
 export const LEDGER_DIRECTORY = "task-processes";
 /** In a task's ledger: written when the task finishes, fails or is stopped, so other tasks' shells can tell it ended. */
 export const TASK_ENDED_MARK = "ended";
+/** In a task's ledger: the account it last started something for. */
+export const TASK_ACCOUNT_NOTE = "account";
 
 export const taskProcessOwnerName = (owner: string) => owner.replace(/[^A-Za-z0-9_.-]/g, "_");
 

@@ -158,8 +158,9 @@ import { BunSqliteDatabase, openBunSqliteStorage } from "../storage/bun-sqlite.t
 import { scrubAgentThreads, scrubFound } from "../storage/agent-thread-scrub.ts";
 import { takeWriterLock } from "../storage/writer-lock.ts";
 import { historyIndexes } from "../storage/history-index.ts";
+import { chatFileStem, localWorkDir } from "@stella/node-shared/storage/chat-files";
 import { readForgottenChats, writeForgottenChats } from "@stella/node-shared/storage/forget-chats";
-import { plainRecord, readJsonFile, stringList, writeJsonFile } from "../storage/json-file.ts";
+import { plainRecord, readJsonFile, readTextFile, UNREAD_RETRY_MS, writeJsonFile, writeTextFile } from "../storage/json-file.ts";
 import { PLAN_READINGS_FILE } from "@stella/contracts/plan-usage";
 import { planReadings } from "./plan-readings.ts";
 import { copiedMessage, type AccountCopy, type CopiedMessage } from "../storage/account-copy.ts";
@@ -189,7 +190,7 @@ import { desktopGatewayAccess, resolveStellaModels } from "./desktop-gateway.ts"
 import { desktopContextSources, desktopPresenceSource } from "./desktop-sources.ts";
 import { presenceAwayLine } from "@stella/contracts/backend/presence";
 import { wrapSystemReminder } from "@stella/contracts/system-reminders";
-import { afterStop, stopPromptTurn, stopStella, stopTurn } from "../stella/stop.ts";
+import { afterStop, endUnfinished, stopPromptTurn, stopStella, stopTurn } from "../stella/stop.ts";
 import {
   watchConversationEvents,
   type ConversationEvents,
@@ -229,6 +230,12 @@ const SCRUB_RETRY_MS = 10 * 60_000;
 const SCRUB_RETRY_MAX_MS = 24 * 60 * 60_000;
 const IDLE_CHECK_MS = 30_000;
 const NOTICE_SIGN_IN_WAIT_MS = 10_000;
+/** What was let through on its own, not while its chat was held, gets this long to be in the chat's store. */
+const BEGINS_MS = 2 * IDLE_CHECK_MS;
+/** Stands for an account that wasn't known. Nobody is it, so the work waits until someone writes. */
+const UNKNOWN_ACCOUNT = "?";
+/** How long until a file that says whose work it is, and couldn't be read, is read again. */
+const UNREAD_AGAIN_MS = 30_000;
 const NOTES_REBUILD_ATTEMPTS = 2;
 const MODELS_READY_WAIT_MS = 30_000;
 const PLACED_MODELS_WAIT_MS = 120_000;
@@ -381,6 +388,12 @@ export type DesktopChatsOptions = {
     /** The same calls, each made for this chat's work. */
     bind<T extends object>(conversationId: string, calls: T): T;
   };
+  /** Who is signed in, null for nobody, also while there is no token, as without a connection. Undefined: not known. */
+  signedInAs?(): string | null | undefined;
+  /** Somebody may be signed in, and who isn't known yet. */
+  signInPending?(): boolean;
+  /** A chat that waited goes on now, so what was left for it is due: `resumeActive(true)` and the stopped commands. */
+  goesOn?(): void;
   /** What the app database still holds of this chat that the account doesn't have. */
   waitsForAccount?(conversationId: string): "outbox" | "dead" | undefined;
   /** Nothing opens this local chat any more, and `to`, where it was copied, isn't on another server. */
@@ -518,6 +531,8 @@ type DeliveredReport = { requestId: string; text: string; agentReport?: AgentRep
 type VoiceHistoryItem = { role: "user" | "assistant"; content: string; timestamp: number };
 
 type Chat = {
+  /** Opened while its account isn't signed in: it can be read, and nothing in it runs. */
+  paused: boolean;
   harness: Harness;
   root: Conversation;
   refreshTools(): void;
@@ -560,6 +575,23 @@ const context = BACKGROUND_CONTEXT;
 
 const AGENTS_CHANGED_MS = 250;
 
+/** Submitting, waiting and stopping all start a store's tasks, so a paused chat refuses them, for its helpers too. */
+const startNothing = (harness: Harness, root: Conversation): void => {
+  const refuse = async (): Promise<never> => {
+    throw new Error("This chat waits until its account is signed in.");
+  };
+  const still = <T extends Conversation | undefined>(conversation: T): T =>
+    conversation && Object.assign(conversation, { submit: refuse, admit: refuse, compact: refuse, reset: refuse, abort: refuse, waitForIdle: refuse });
+  const conversation = harness.conversation.bind(harness);
+  Object.assign(harness, {
+    signal: refuse,
+    waitForTask: refuse,
+    waitForIdle: refuse,
+    conversation: async (...args: Parameters<typeof conversation>) => still(await conversation(...args)),
+  });
+  still(root);
+};
+
 const CLOUD_THREAD_ENGINE = "cloud-thread";
 
 const LocaleDoc = defineDoc<{ locale?: string }>({
@@ -582,11 +614,16 @@ const AccountCopyDoc = defineDoc<AccountCopy>({
   checkpointWhen: boundedReplay,
 });
 
-const fileName = (conversationId: string): string => {
-  const safe = conversationId.replace(/[^A-Za-z0-9_.-]/g, "_");
-  if (!safe || safe.startsWith(".")) throw new Error(`Invalid conversation id: ${conversationId}`);
-  return `${safe}.sqlite`;
-};
+const fileName = (conversationId: string): string => `${chatFileStem(conversationId)}.sqlite`;
+
+/** A chat with work under way, with its account only while that isn't in a file of its own. */
+type ActiveEntry = string | { id: string; account: string };
+const activeList = (value: unknown): ActiveEntry[] | undefined =>
+  Array.isArray(value)
+    ? value.filter(
+        (entry): entry is ActiveEntry => typeof entry === "string" || (typeof entry?.id === "string" && typeof entry.account === "string"),
+      )
+    : undefined;
 
 const git = (cwd: string, args: string[]): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -649,6 +686,11 @@ export function desktopChats(options: DesktopChatsOptions) {
   });
 
   const activeFile = path.join(directory, "active.json");
+  /**
+   * Whose work is under way in a chat kept on this computer only: the account, in a file of the chat's own, so that
+   * noting it never depends on reading the others. Work begun with nobody signed in has none.
+   */
+  const localWorkFile = (conversationId: string) => path.join(localWorkDir(options.dataDir), chatFileStem(conversationId));
   const threadsFile = path.join(directory, "threads.json");
   const ownersFile = path.join(directory, "owners.json");
   const withoutChats = async <T>(file: string, shape: (value: unknown) => T | undefined, drop: (held: T) => unknown) => {
@@ -663,10 +705,11 @@ export function desktopChats(options: DesktopChatsOptions) {
     dropped: async (conversationIds) => {
       if (conversationIds.length === 0) return;
       const gone = new Set<unknown>(conversationIds);
-      await withoutChats(activeFile, stringList, (ids) => ids.filter((id) => !gone.has(id)));
+      await withoutChats(activeFile, activeList, (entries) => entries.filter((entry) => !gone.has(typeof entry === "string" ? entry : entry.id)));
       await withoutChats(threadsFile, plainRecord, (index) => Object.fromEntries(Object.entries(index).filter(([, id]) => !gone.has(id))));
       await withoutChats(ownersFile, plainRecord, (index) => Object.fromEntries(Object.entries(index).filter(([id]) => !gone.has(id))));
       options.workAccounts?.forget(conversationIds);
+      for (const conversationId of conversationIds) await rm(localWorkFile(conversationId), { force: true }).catch(options.report);
     },
     isCopyLeftOver: (conversationId, to) => options.isCopyLeftOver?.(conversationId, to) === true,
     gotBatches: (conversationId, to, batches) => options.gotBatches?.(conversationId, to, batches) === true,
@@ -679,18 +722,171 @@ export function desktopChats(options: DesktopChatsOptions) {
   let active: Promise<Set<string>> | undefined;
   let activeNow: ReadonlySet<string> = new Set();
   let saving = Promise.resolve();
+  /**
+   * What the files in `local-work` say, "" for nobody, undefined for work begun just now while it isn't known who is
+   * signed in. One that couldn't be read isn't here.
+   */
+  const localWork = new Map<string, string | undefined>();
+  const accountNow = (): string | undefined => (options.signInPending?.() ? undefined : (options.signedInAs?.() ?? ""));
+  /** Noted, but not in their files yet. Until then the list of active chats says whose work it is. */
+  const unsavedWork = new Set<string>();
+  let listNamesWork = false;
+  let listWasRead = false;
+  let listUnsaved = false;
+  const readActive = (value: unknown) => {
+    const entries = activeList(value);
+    listWasRead = entries !== undefined;
+    return entries;
+  };
+  const localNotes = () => readdir(localWorkDir(options.dataDir)).catch((): string[] => []);
+  /** Unread or damaged, the list would be written over without them, and their notes taken for ones left behind. */
+  const notedChats = async () => (await localNotes()).filter((name) => existsSync(path.join(directory, `${name}.sqlite`)));
   const activeSet = () =>
-    (active ??= swept.then(() => readJsonFile(activeFile, stringList, (): string[] => [], options.report)).then(
-      (ids) => (activeNow = new Set(ids)),
-    ));
+    (active ??= swept.then(async () => {
+      const entries = await readJsonFile(activeFile, readActive, (): ActiveEntry[] => [], options.report);
+      return listWasRead ? entries : await notedChats();
+    }).then((entries) => {
+      for (const entry of entries) {
+        if (typeof entry === "string") continue;
+        listNamesWork = true;
+        localWork.set(entry.id, entry.account);
+        unsavedWork.add(entry.id);
+        void saveLocalWork(entry.id);
+      }
+      return (activeNow = new Set(entries.map((entry) => (typeof entry === "string" ? entry : entry.id))));
+    }));
+  /** The error if it couldn't be written. */
+  const saveActive = async (): Promise<unknown> => {
+    const list = [...(await activeSet())].map((id): ActiveEntry => (unsavedWork.has(id) ? { id, account: localWork.get(id) ?? UNKNOWN_ACCOUNT } : id));
+    listNamesWork = list.some((entry) => typeof entry !== "string");
+    let failed: unknown;
+    saving = saving
+      .then(() => writeJsonFile(activeFile, list))
+      .catch((error: unknown) => {
+        failed = error;
+        options.report(error);
+      });
+    await saving;
+    listUnsaved = failed !== undefined;
+    return failed;
+  };
+  const unreadReported = new Set<string>();
+  const reportUnread = (file: string, error: unknown) => {
+    if (unreadReported.has(file)) return;
+    unreadReported.add(file);
+    options.report(error);
+  };
+  let readAgain: ReturnType<typeof setTimeout> | undefined;
+  /** Null when it can't be told: that work waits, and is looked at again. */
+  const localWorkOf = async (conversationId: string): Promise<string | undefined | null> => {
+    await activeSet();
+    if (!localWork.has(conversationId)) {
+      try {
+        const account = await readTextFile(localWorkFile(conversationId));
+        // Written whole, so an empty one is damaged. It waits until someone writes in the chat.
+        if (account !== "" && !localWork.has(conversationId)) localWork.set(conversationId, account ?? "");
+      } catch (error) {
+        reportUnread(localWorkFile(conversationId), error);
+        readAgain ??= setTimeout(() => {
+          readAgain = undefined;
+          options.goesOn?.();
+        }, UNREAD_AGAIN_MS);
+        readAgain.unref?.();
+      }
+    }
+    return localWork.has(conversationId) ? localWork.get(conversationId) : null;
+  };
+  const saveLocalWork = async (conversationId: string, tries = 0): Promise<void> => {
+    const file = localWorkFile(conversationId);
+    const account = localWork.get(conversationId);
+    saving = saving
+      .then(() => (account === "" ? rm(file, { force: true }) : writeTextFile(file, account ?? UNKNOWN_ACCOUNT)))
+      .then(
+        () => {
+          if (localWork.get(conversationId) !== account) return;
+          unsavedWork.delete(conversationId);
+          // Left there, it would name the wrong account once someone else takes the chat on.
+          if (listNamesWork) void saveActive();
+        },
+        (error: unknown) => {
+          if (tries === 0) {
+            options.report(error);
+            void saveActive();
+          }
+          const again = setTimeout(() => {
+            if (unsavedWork.has(conversationId)) void saveLocalWork(conversationId, tries + 1);
+          }, Math.min(500 * 2 ** tries, UNREAD_AGAIN_MS));
+          again.unref?.();
+        },
+      );
+    await saving;
+  };
+  const noteLocalWork = async (conversationId: string, account: string | undefined) => {
+    if (localWork.has(conversationId) && localWork.get(conversationId) === account) return;
+    localWork.set(conversationId, account);
+    unsavedWork.add(conversationId);
+    await saveLocalWork(conversationId);
+  };
+  /** The note of a chat with nothing under way, or that is gone, and what a write that was cut off left. */
+  const clearLeftNotes = async () => {
+    const notes = await localNotes();
+    // With all chats that have a note, if the list itself couldn't be read.
+    const ids = await activeSet();
+    // Also what began since then: that is in the list or, just before it, in `localWork`.
+    const kept = new Set([...ids, ...localWork.keys()].map(chatFileStem));
+    for (const name of notes) {
+      if (!kept.has(name) || !existsSync(path.join(directory, `${name}.sqlite`))) {
+        await rm(path.join(localWorkDir(options.dataDir), name), { force: true }).catch(options.report);
+      }
+    }
+  };
   const markActive = async (conversationId: string, busy: boolean) => {
     const ids = await activeSet();
-    if (ids.has(conversationId) === busy) return;
+    if (busy && localWork.has(conversationId) && localWork.get(conversationId) === undefined) await noteLocalWork(conversationId, accountNow());
+    if (ids.has(conversationId) === busy) {
+      if (listUnsaved) await saveActive();
+      return;
+    }
+    if (conversationId.startsWith("local_")) await noteLocalWork(conversationId, busy ? accountNow() : "");
     if (busy) ids.add(conversationId);
     else ids.delete(conversationId);
-    const list = [...ids];
-    saving = saving.then(() => writeJsonFile(activeFile, list)).catch((error: unknown) => options.report(error));
-    await saving;
+    await saveActive();
+  };
+  const beginning = new Map<string, Promise<void>>();
+  const begunAt = new Map<string, number>();
+  /**
+   * Before anything new starts in a chat. In one kept on this computer only, all of its work is from now on whoever's is
+   * signed in, also what was begun there with nobody signed in. If that couldn't be written down, the work would go on
+   * with the next person, so it doesn't start.
+   */
+  const beginWork = async (conversationId: string): Promise<void> => {
+    if (!conversationId.startsWith("local_")) return await markActive(conversationId, true);
+    // One after the other: what a refused one puts back mustn't undo what another one began meanwhile.
+    const mine = (beginning.get(conversationId) ?? Promise.resolve()).then(() => beginLocalWork(conversationId));
+    const settled = mine.catch(() => undefined);
+    beginning.set(conversationId, settled);
+    await settled;
+    if (beginning.get(conversationId) === settled) beginning.delete(conversationId);
+    await mine;
+    begunAt.set(conversationId, steadyNow());
+  };
+  const beginLocalWork = async (conversationId: string): Promise<void> => {
+    // Paused, it refuses what comes next. Only someone writing there changes whose it is, and `submit` notes that.
+    if (await waitsForItsAccount(conversationId)) return;
+    const ids = await activeSet();
+    const before = { active: ids.has(conversationId), account: localWork.get(conversationId) };
+    await noteLocalWork(conversationId, accountNow());
+    await markActive(conversationId, true);
+    for (const wait of [0, ...UNREAD_RETRY_MS]) {
+      if (localWork.get(conversationId) === "" || !(unsavedWork.has(conversationId) || listUnsaved)) return;
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+      if (!(await saveActive())) return;
+    }
+    // Nothing started, so the chat is what it was: a sign-out would ask about work that isn't there.
+    if (!before.active) ids.delete(conversationId);
+    await noteLocalWork(conversationId, before.account);
+    // SEND_NOT_SENT: shown as not sent, with "Retry".
+    throw new Error("Not sent.");
   };
   let threads: Promise<Record<string, string>> | undefined;
   const threadIndex = () =>
@@ -718,11 +914,15 @@ export function desktopChats(options: DesktopChatsOptions) {
         ownersFile,
         (value) => plainRecord(value) as Record<string, ChatOwner> | undefined,
         (): Record<string, ChatOwner> => ({}),
-        options.report,
+        (error) => reportUnread(ownersFile, error),
+        () => (owners = undefined),
       ),
     ));
   const noteChatOwner = async (conversationId: string, next: (current: ChatOwner) => ChatOwner) => {
-    const index = await ownerIndex();
+    const reading = ownerIndex();
+    const index = await reading;
+    // Unread, it would be replaced by this one alone. The account is asked again.
+    if (reading !== owners) return;
     const before = JSON.stringify(index[conversationId] ?? {});
     index[conversationId] = next(index[conversationId] ?? {});
     if (JSON.stringify(index[conversationId]) === before) return;
@@ -840,6 +1040,22 @@ export function desktopChats(options: DesktopChatsOptions) {
     // Started without a connection, nobody is known to be signed in yet: then the chats of one account still find each other.
     return owner !== undefined && owner === index[to]?.owner && owner === (options.account?.() ?? owner);
   };
+  /**
+   * An account's chat while someone else is signed in, or nobody: what was under way in it goes on once they are back.
+   * A chat kept on this computer only is nobody's: it waits while an account's work in it isn't done, or until someone
+   * writes there.
+   */
+  const waitsForItsAccount = async (conversationId: string): Promise<boolean> => {
+    const now = options.signedInAs?.();
+    if (conversationId.startsWith("local_")) {
+      const account = await localWorkOf(conversationId);
+      return account === null || (Boolean(account) && now !== account);
+    }
+    const owner = (await ownerIndex())[conversationId]?.owner ?? options.workAccounts?.of(conversationId);
+    return owner !== undefined && now !== owner;
+  };
+  /** Chats with work under way that `resumeActive` left for their account. */
+  const leftForAccount = new Set<string>();
   /** A window may still follow a chat that was removed. Only its account, signed in again, opens it, and then it stays. */
   const reopenForgotten = async (conversationId: string): Promise<void> => {
     const { gone, left } = await swept;
@@ -1573,6 +1789,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           : {}),
         getDeviceSigner: options.getDeviceSigner,
         trialBackendUrl: () => (options.siteAuth() ? null : (options.trialSite?.()?.baseUrl ?? null)),
+        signInMissing: () => !options.siteAuth() && Boolean(options.signedInAs?.()),
       });
       return { access, gatewayOrigin };
     })().catch((error: unknown) => {
@@ -2404,6 +2621,7 @@ export function desktopChats(options: DesktopChatsOptions) {
   };
   const isResting = async (conversationId: string): Promise<boolean> => {
     const chat = await chats.get(conversationId)?.catch(() => undefined);
+    if (chat?.paused) return chat.admissionPins === 0;
     return !chat || !(chat.admissionPins > 0 || activeNow.has(conversationId) || (await isWorking(chat)) || chat.admissionPins > 0);
   };
 
@@ -2470,7 +2688,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     }
     reopened.watchers += watchers;
     const stream = await attach(conversationId, reopened);
-    options.emit({ conversationId, events: eventsForClients([stream.snapshot]) });
+    options.emit({ conversationId, events: eventsForClients([stream.snapshot], reopened) });
   };
 
   /** Takes what `job` found out of a chat's store, closing it only for short rounds. False when the chat is in use. */
@@ -2588,7 +2806,19 @@ export function desktopChats(options: DesktopChatsOptions) {
       scrubbing = false;
     }
   };
-  const open = (conversationId: string): Promise<Chat> => {
+  const goingOn = new Map<string, Promise<void>>();
+  const open = async (conversationId: string): Promise<Chat> => {
+    const chat = await openAsItIs(conversationId);
+    if (!chat.paused || (await waitsForItsAccount(conversationId))) return chat;
+    // Its account is back: opened anew, with its journal and log, for whoever is watching it too.
+    const current = await chats.get(conversationId)?.catch(() => undefined);
+    if (current !== chat && !goingOn.has(conversationId)) return await openAsItIs(conversationId);
+    const again = goingOn.get(conversationId) ?? whileClosed(conversationId, async () => undefined).finally(() => goingOn.delete(conversationId));
+    goingOn.set(conversationId, again);
+    await again;
+    return await openAsItIs(conversationId);
+  };
+  const openAsItIs = (conversationId: string): Promise<Chat> => {
     let chat = chats.get(conversationId);
     if (!chat && options.onOtherServer?.(conversationId)) {
       // Whatever it does next (a waiting send, an unfinished task) would take its messages to this server.
@@ -2619,6 +2849,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       chat = (async () => {
         await previous;
         await reopenForgotten(conversationId);
+        let paused = await waitsForItsAccount(conversationId);
         await mkdir(directory, { recursive: true });
         const file = path.join(directory, fileName(conversationId));
         const storage = await openBunSqliteStorage(file);
@@ -2627,7 +2858,7 @@ export function desktopChats(options: DesktopChatsOptions) {
         const brain = options.brain?.(conversationId);
         const agentLogs = options.agentLogs && (options.workAccounts?.bind(conversationId, options.agentLogs) ?? options.agentLogs);
         const agentLogTransport: AgentLogTransport | undefined =
-          !conversationId.startsWith("local_") && agentLogs && options.deviceId
+          !paused && !conversationId.startsWith("local_") && agentLogs && options.deviceId
             ? (() => {
                 const holder = agentLogDeviceHolder(options.deviceId);
                 let cwdRefused = false;
@@ -3103,8 +3334,21 @@ export function desktopChats(options: DesktopChatsOptions) {
                 ...[...aliases].map((alias) => waitForProvider(alias)),
                 ...accountRefs.map((ref) => ensureModel(ref).catch((error: unknown) => options.report(error))),
               ]).then(() => undefined);
-        void modelsReady.then(() => harness.resume());
-        if (options.agentRecord && !conversationId.startsWith("local_")) {
+        if (paused && conversationId.startsWith("local_")) {
+          // It was done just before the sign-out, so the chat is anyone's again.
+          const { tasks, submissions } = await harness.inspect(context);
+          paused = tasks.length > 0 || submissions.length > 0;
+          if (!paused) {
+            leftForAccount.delete(conversationId);
+            await markActive(conversationId, false);
+            await noteLocalWork(conversationId, "");
+          }
+        }
+        if (paused) {
+          leftForAccount.add(conversationId);
+          startNothing(harness, root);
+        } else void modelsReady.then(() => harness.resume());
+        if (!paused && options.agentRecord && !conversationId.startsWith("local_")) {
           const { agentRecord } = options;
           void settleFinishedWaits(context)
             .then((settled) => {
@@ -3112,7 +3356,7 @@ export function desktopChats(options: DesktopChatsOptions) {
             })
             .catch((error: unknown) => options.report(error));
         }
-        const journal = (await otherAccountsChat(conversationId)) ? undefined : options.journal?.(conversationId);
+        const journal = paused || (await otherAccountsChat(conversationId)) ? undefined : options.journal?.(conversationId);
         let historyFill: Promise<void> | undefined;
         if (journal?.appendHistory && journal.takeFresh?.()) {
           // A fresh journal is filled from the whole history once. Legacy rows still waiting on the background import
@@ -3197,6 +3441,7 @@ export function desktopChats(options: DesktopChatsOptions) {
             }
           : undefined;
         const idleCheck = setInterval(() => {
+          if (paused) return;
           void (async () => {
             const inspection = await harness.inspect(context);
             let awaitingCloud = false;
@@ -3209,10 +3454,10 @@ export function desktopChats(options: DesktopChatsOptions) {
                 );
               }
             }
-            await markActive(
-              conversationId,
-              inspection.tasks.length > 0 || inspection.submissions.length > 0 || awaitingCloud,
-            );
+            const busy = inspection.tasks.length > 0 || inspection.submissions.length > 0 || awaitingCloud;
+            // What was only just let through may not have reached the chat's store yet.
+            const beginsNow = (opened?.admissionPins ?? 0) > 0 || steadyNow() - (begunAt.get(conversationId) ?? -Infinity) < BEGINS_MS;
+            if (busy || !beginsNow) await markActive(conversationId, busy);
             await scrubWhenIdle(conversationId);
             if (opened) await settleWaitingWork(conversationId, opened);
             const watched = Boolean(opened?.watchers);
@@ -3318,9 +3563,10 @@ export function desktopChats(options: DesktopChatsOptions) {
           const reopened = await open(conversationId);
           reopened.watchers += watchers;
           const stream = await attach(conversationId, reopened);
-          options.emit({ conversationId, events: eventsForClients([stream.snapshot]) });
+          options.emit({ conversationId, events: eventsForClients([stream.snapshot], reopened) });
         }).catch((error: unknown) => options.report(error));
         opened = {
+          paused,
           harness,
           root,
           modelsReady,
@@ -3366,7 +3612,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       });
       generation = chat;
       chats.set(conversationId, chat);
-      void chat.then((opened) => followQueue(conversationId, opened), () => undefined);
+      void chat.then((opened) => !opened.paused && followQueue(conversationId, opened), () => undefined);
       void evictIdleChats(conversationId);
     } else {
       void chat.then((opened) => {
@@ -3462,11 +3708,14 @@ export function desktopChats(options: DesktopChatsOptions) {
     return { entries, hasOlder: page.next !== undefined || trimmed };
   };
 
-  const eventsForClients = (events: readonly PiChatEvent[]): PiChatEvent[] =>
+  const eventsForClients = (events: readonly PiChatEvent[], chat: Chat): PiChatEvent[] =>
     piEventsForClients(
-      events.map((event) =>
-        event.type === "snapshot" ? { ...event, entries: piEntriesForClients(event.entries, CLIENT_PAGE_BYTES).entries } : event,
-      ),
+      events.map((event) => {
+        if (event.type !== "snapshot") return event;
+        const entries = piEntriesForClients(event.entries, CLIENT_PAGE_BYTES).entries;
+        // What waits for its account isn't being worked on, and there is nothing to stop.
+        return chat.paused ? { type: "snapshot", entries, tools: [], inbox: event.inbox } : { ...event, entries };
+      }),
     );
 
   const attach = async (conversationId: string, chat: Chat, window?: ConversationWindow): Promise<ConversationEvents> => {
@@ -3475,10 +3724,10 @@ export function desktopChats(options: DesktopChatsOptions) {
     chat.stream = stream;
     stream.start(async (events) => {
       if (chat.stream !== stream) return;
-      options.emit({ conversationId, events: eventsForClients(events) });
+      options.emit({ conversationId, events: eventsForClients(events, chat) });
     });
     if (previous) {
-      options.emit({ conversationId, events: eventsForClients([stream.snapshot]) });
+      options.emit({ conversationId, events: eventsForClients([stream.snapshot], chat) });
       await previous.stop().catch(() => undefined);
     }
     return stream;
@@ -3508,7 +3757,7 @@ export function desktopChats(options: DesktopChatsOptions) {
             const { entries } = await history(chat);
             options.emit({
               conversationId,
-              events: eventsForClients([{ ...stream.snapshot, entries: mergePiEntries(entries, stream.snapshot.entries) }]),
+              events: eventsForClients([{ ...stream.snapshot, entries: mergePiEntries(entries, stream.snapshot.entries) }], chat),
             });
           }
         };
@@ -3529,7 +3778,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       }
       const stream = await attach(conversationId, chat, { min: 8, max: 24 });
       const { entries, hasOlder } = await history(chat);
-      const [snapshot] = eventsForClients([stream.snapshot]) as [PiChatWatchResult["snapshot"]];
+      const [snapshot] = eventsForClients([stream.snapshot], chat) as [PiChatWatchResult["snapshot"]];
       const held = usageLimitEvent(conversationId);
       if (held) options.emit({ conversationId, events: [held] });
       const waiting = loginHoldEvent(conversationId);
@@ -3812,6 +4061,17 @@ export function desktopChats(options: DesktopChatsOptions) {
       const refused = await failOverHere(conversationId);
       if (refused) throw Object.assign(new Error(elsewhere(refused)), { code: PI_BRAIN_ELSEWHERE_CODE });
     }
+    if (await waitsForItsAccount(conversationId)) {
+      // A new message from a different signed-in account can start fresh in a private chat,
+      // never continue the previous work (including while nobody is signed in).
+      const account = options.signedInAs?.();
+      if (!conversationId.startsWith("local_") || !account) throw new Error("Sign back in to the account that started this work to continue it.");
+      const left = await openAsItIs(conversationId);
+      if (left.paused) await endUnfinished(left.harness, left.root, context, "account-change");
+      await noteLocalWork(conversationId, account);
+      options.workAccounts?.note(conversationId, account);
+      options.goesOn?.();
+    }
     const chat = await open(conversationId);
     return await pinChat(chat, async () => {
       const stopped = new AbortController();
@@ -3827,7 +4087,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       await followLocale(chat, sent.locale);
       const placed = await takeUpWork(conversationId, chat, "person");
       try {
-        await markActive(conversationId, true);
+        await beginWork(conversationId);
         await caughtUp(chat);
         if (sent.followSender && (await transcriptHasPrompt(chat, requestId))) {
           return { submissionId: null, alreadyAnswered: true };
@@ -3853,7 +4113,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       } finally {
         placed();
       }
-    });
+    }).finally(() => begunAt.delete(conversationId));
   };
 
   const submissionOf = (chat: Chat, requestId: string): Promise<SubmissionRecord | undefined> =>
@@ -4208,8 +4468,13 @@ export function desktopChats(options: DesktopChatsOptions) {
       return;
     }
     if (!record.own) return;
-    await markActive(conversationId, true);
-    await continueOnModel(chat, card);
+    // The journal calls this during open, before there is a Chat to pin.
+    await beginWork(conversationId);
+    try {
+      await continueOnModel(chat, card);
+    } finally {
+      begunAt.delete(conversationId);
+    }
   };
 
   const resolveSafeguard = async (conversationId: string, action: SafeguardAction): Promise<{ ok: true }> => {
@@ -4240,8 +4505,12 @@ export function desktopChats(options: DesktopChatsOptions) {
     await noteSafeguard(conversationId, chat, [
       { e: "card", card: { ...base, state: "switched", turnId: block.turnId, ...block.switchTo } },
     ]);
-    await markActive(conversationId, true);
-    await continueOnModel(chat, { requestId, ...block.switchTo });
+    const { switchTo } = block;
+    await pinChat(chat, async () => {
+      await beginWork(conversationId);
+      await continueOnModel(chat, { requestId, ...switchTo });
+    });
+    begunAt.delete(conversationId);
     return { ok: true };
   };
 
@@ -4293,7 +4562,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     await modelsSettled(chat);
     chat.refreshTools();
     if (!conversationId.startsWith("local_")) (await takeUpWork(conversationId, chat, "stella"))();
-    await markActive(conversationId, true);
+    await beginWork(conversationId);
     return chat;
   };
 
@@ -4356,7 +4625,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           (error: unknown) => (error instanceof Error ? error.message : String(error)),
         );
         if (refused !== undefined) return { status: "error" as const, finalText: "" as const, error: refused };
-        await markActive(conversationId, true);
+        await beginWork(conversationId);
         placement.chat = chat;
         const unswitched = turn.model
           ? await pickStellaModel(conversationId, turn.model).then(
@@ -4377,6 +4646,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       });
     } finally {
       placed();
+      begunAt.delete(conversationId);
       if (placementRunId && placements.get(placementRunId) === placement) placements.delete(placementRunId);
     }
   };
@@ -4482,7 +4752,16 @@ export function desktopChats(options: DesktopChatsOptions) {
       voiceSession?: { durationMs: number };
     },
   ): Promise<void> => {
+    // No longer here, and a line that comes late doesn't bring it back, unless its account still has it.
+    if (await chatGone(conversationId)) {
+      if (conversationId.startsWith("local_")) return;
+      const inAccount = await askAccount(conversationId);
+      if (inAccount === false) return;
+      const journal = options.journal?.(conversationId);
+      if (inAccount === undefined && journal && !journal.soleWriter) throw new Error("The account hasn't said yet whether it still has this chat.");
+    }
     const chat = await open(conversationId);
+    (await takeUpWork(conversationId, chat, "person"))();
     const timestamp = said.timestamp ?? Date.now();
     const marks = { source: "voice" as const, ...(said.voiceSession ? { voiceSession: said.voiceSession } : {}) };
     const message =
@@ -4679,7 +4958,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     const pausedBy = (threadId: string): LocalAgentPause | undefined =>
       usageLimitPaused(conversationId, threadId)
         ? "usage-limit"
-        : claudeSignInHeld(conversationId, threadId)
+        : chat.paused || claudeSignInHeld(conversationId, threadId)
           ? "sign-in"
           : undefined;
     return {
@@ -4887,6 +5166,50 @@ export function desktopChats(options: DesktopChatsOptions) {
     return true;
   };
 
+  let resuming: Promise<unknown> = Promise.resolve();
+  const resumeChats = async (left: boolean): Promise<ResumedChat[]> => {
+    const resumed: ResumedChat[] = [];
+    if (!left) await clearLeftNotes();
+    // Read at every start, as a damaged one is put aside then. The schedules read it too and wait until they can.
+    await ownerIndex();
+    const ids = left ? [...leftForAccount] : [...(await activeSet())];
+    const cloud = (id: string) => !id.startsWith("local_");
+    // Only of chats with work under way, and all at once.
+    await Promise.all(ids.filter((id) => !cloud(id)).map(localWorkOf));
+    let waitedForAccount = false;
+    for (const conversationId of [...ids.filter((id) => !cloud(id)), ...ids.filter(cloud)]) {
+      if (cloud(conversationId) && !waitedForAccount) {
+        waitedForAccount = true;
+        for (let waited = 0; !options.account?.() && waited < ACCOUNT_WAIT_MS; waited += 500) {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+      }
+      // Back on the list only if it still waits. Any other chat counts as busy again as soon as something opens it.
+      leftForAccount.delete(conversationId);
+      if (cloud(conversationId)) {
+        const known = (await ownerIndex())[conversationId];
+        if (known?.owner === undefined && (await askAccount(conversationId)) === false) continue;
+      }
+      // Also one whose account isn't known: signed out, it would go on with the free trial.
+      if ((await waitsForItsAccount(conversationId)) || (cloud(conversationId) && options.signedInAs?.() === null)) {
+        leftForAccount.add(conversationId);
+        continue;
+      }
+      if (await otherAccountsChat(conversationId).catch(() => false)) continue;
+      const chat = await open(conversationId).catch((error: unknown) => {
+        options.report(error);
+        return undefined;
+      });
+      if (!chat) continue;
+      const agents = await tasksRunningHere(chat).catch((error: unknown) => {
+        options.report(error);
+        return [];
+      });
+      if (agents.length > 0) resumed.push({ conversationId, agents });
+    }
+    return resumed;
+  };
+
   const older = async (conversationId: string, beforeEntryId: number): Promise<PiChatOlderResult> =>
     history(await open(conversationId), beforeEntryId);
 
@@ -5046,9 +5369,11 @@ export function desktopChats(options: DesktopChatsOptions) {
         ...(record.error ? { error: record.error } : {}),
       };
     },
-    busy(): boolean {
-      return activeNow.size > 0;
+    /** Not a chat that waits for its account: that may take days. `ofAccount`: only what a sign-out would pause. */
+    busy(ofAccount = false): boolean {
+      return [...activeNow].some((id) => !leftForAccount.has(id) && !(ofAccount && localWork.get(id) === ""));
     },
+    waitsForItsAccount,
     async updateActivity(): Promise<"answering" | "working" | "ready"> {
       let working = false;
       for (const pending of chats.values()) {
@@ -5081,34 +5406,12 @@ export function desktopChats(options: DesktopChatsOptions) {
       const { left, unsent, attached } = await swept;
       return { left: [...left], unsent, attached };
     },
-    async resumeActive(): Promise<ResumedChat[]> {
-      const resumed: ResumedChat[] = [];
-      const ids = [...(await activeSet())];
-      const cloud = (id: string) => !id.startsWith("local_");
-      let waitedForAccount = false;
-      for (const conversationId of [...ids.filter((id) => !cloud(id)), ...ids.filter(cloud)]) {
-        if (cloud(conversationId)) {
-          if (!waitedForAccount) {
-            waitedForAccount = true;
-            for (let waited = 0; !options.account?.() && waited < ACCOUNT_WAIT_MS; waited += 500) {
-              await new Promise((resolve) => setTimeout(resolve, 500));
-            }
-          }
-          if (!(await ownerIndex())[conversationId] && (await askAccount(conversationId)) === false) continue;
-        }
-        if (await otherAccountsChat(conversationId).catch(() => false)) continue;
-        const chat = await open(conversationId).catch((error: unknown) => {
-          options.report(error);
-          return undefined;
-        });
-        if (!chat) continue;
-        const agents = await tasksRunningHere(chat).catch((error: unknown) => {
-          options.report(error);
-          return [];
-        });
-        if (agents.length > 0) resumed.push({ conversationId, agents });
-      }
-      return resumed;
+    /** `left`: only what an earlier call left for an account, now that one is signed in. */
+    resumeActive(left = false): Promise<ResumedChat[]> {
+      // One after the other: the start may still be waiting for the sign-in that asks again, and each chat is told once.
+      const done = resuming.then(() => resumeChats(left));
+      resuming = done.catch(() => undefined);
+      return done;
     },
     async noteStellaUpdates(): Promise<boolean> {
       const updates = await stellaUpdates.news();
@@ -5224,6 +5527,8 @@ export function desktopChats(options: DesktopChatsOptions) {
           return submit(request.conversationId, request.requestId, request.text, { tellUnplaced: true });
         case "abort": {
           for (const waiting of waitingSends.get(request.conversationId) ?? []) waiting.abort(new Error("Stopped."));
+          // Nothing runs in it now, and its work can't be stopped before it goes on: a "stopped" reply would be untrue.
+          if (await waitsForItsAccount(request.conversationId)) return { ok: false };
           const chat = await open(request.conversationId);
           await modelsSettled(chat);
           if (request.localTurnId !== undefined) {
@@ -5397,6 +5702,11 @@ export function desktopChats(options: DesktopChatsOptions) {
       }
       await Promise.all(sealed);
       await saving;
+      // A sign-out ends this process, and the next one has to find whose work it was.
+      for (let tries = 1; unsavedWork.size > 0 && tries <= 10; tries += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await Promise.all([...unsavedWork].map((conversationId) => saveLocalWork(conversationId, tries)));
+      }
       if (retiringChats.size > 0) {
         await Promise.allSettled([...retiringChats.values()]);
       }

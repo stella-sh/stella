@@ -28,7 +28,7 @@ const stoppedReply = (model: { provider?: string; modelId?: string } | undefined
   timestamp: Date.now(),
 });
 
-export async function stopStella(harness: Harness, root: Conversation, context: Context, cause: StepCutCause = "user-stop"): Promise<void> {
+const noteStopped = async (harness: Harness, root: Conversation, context: Context, cause: StepCutCause): Promise<void> => {
   const { model } = await root.agent(context);
   await harness.commit(async (tx) => {
     const live = await tx.doc(LiveDoc, root.id);
@@ -38,7 +38,22 @@ export async function stopStella(harness: Harness, root: Conversation, context: 
     await tx.appendEntry(root.id, { kind: AssistantEntry.kind, model: [stoppedReply(model)] });
     return undefined;
   }, context);
+};
+
+export async function stopStella(harness: Harness, root: Conversation, context: Context, cause: StepCutCause = "user-stop"): Promise<void> {
+  await noteStopped(harness, root, context, cause);
   await root.abort(context);
+}
+
+/**
+ * Ends all that is under way or waiting in a chat that isn't running, without starting any of it: `abort` on a
+ * conversation would let it go on until its mark is written. What is marked ends when the chat goes on.
+ */
+export async function endUnfinished(harness: Harness, root: Conversation, context: Context, cause: StepCutCause): Promise<void> {
+  const { tasks, submissions } = await harness.inspect(context);
+  for (const { id, status } of submissions) if (status === "queued") await harness.abortSubmission(id, context);
+  await noteStopped(harness, root, context, cause);
+  for (const { record } of tasks) await harness.abortTask(record.id, context);
 }
 
 const TURN_SCAN_PAGE = 200;

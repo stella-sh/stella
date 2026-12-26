@@ -2702,7 +2702,8 @@
       "remove": "Odebrat chat i z tohoto počítače",
       "removeNote": "Pro sdílený nebo zapůjčený počítač. Po přihlášení se znovu stáhne. Chaty uložené jen v tomto počítači tu zůstanou.",
       "someStayed": "Jste odhlášeni, ale část vašeho chatu je stále v tomto počítači. Buď není celý uložený ve vašem účtu, nebo ho nebylo možné odebrat.",
-      "title": "Odhlásit se z tohoto počítače?"
+      "title": "Odhlásit se z tohoto počítače?",
+      "working": "Stella ještě na něčem pracuje. Práce se tu pozastaví a bude pokračovat, až se znovu přihlásíte. Přerušený krok možná začne znovu od začátku."
     },
     "signedOut": {
       "body": "Váš chat je ve vašem účtu, na tomto počítači skrytý.",
@@ -5512,6 +5513,9 @@
       "emptyTitle": "Zatím žádné soubory",
       "emptyBody": "Tady se zobrazují soubory od Stelly.",
       "recentlyDeleted": "Nedávno smazané",
+      "driveWaiting": "Váš Drive ještě není otevřený, protože se stále dokončuje něco z doby před vaším přihlášením.",
+      "driveSetAside": "Některé soubory vytvořené během změny účtu byly odloženy stranou a nejsou ve vašem Drive.",
+      "driveSetAsideEarlier": "Některé soubory vytvořené na tomto počítači před vaším přihlášením byly odloženy stranou a nejsou ve vašem Drive.",
       "copies": {
         "title": "Automatické kopie",
         "about": "Stella ukládá kopie souborů odkazovaných v odpovědích a zobrazeních, abyste je mohli otevřít na jiných zařízeních.",

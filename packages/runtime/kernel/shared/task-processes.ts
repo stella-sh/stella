@@ -26,6 +26,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   renameSync,
   rmSync,
   statSync,
@@ -36,6 +37,7 @@ import * as Effect from "effect/Effect";
 import { readProcessIdentity, type RecordedProcess, signalRecordedProcess } from "@stella/node-shared/shared/process-identity.js";
 import {
   LEDGER_DIRECTORY,
+  TASK_ACCOUNT_NOTE,
   TASK_ENDED_MARK,
   TASK_PROCESS_LEDGER_ENV,
   TASK_PROCESS_OWNER_ENV,
@@ -101,13 +103,35 @@ const writeHook = (stellaDataDir: string, name: string, contents: string) => {
   return file;
 };
 
+type TaskAccount = { account: string; agentId: string };
+const noteTaskAccount = (ledger: string, account: string, agentId: string) => {
+  try {
+    if (taskAccount(ledger)?.account === account) return;
+    mkdirSync(ledger, { recursive: true });
+    writeFileSync(path.join(ledger, TASK_ACCOUNT_NOTE), JSON.stringify({ account, agentId } satisfies TaskAccount), { mode: 0o600 });
+  } catch (error) {
+    console.warn("[task-processes] whose a task is could not be noted:", (error as Error).message);
+  }
+};
+const taskAccount = (ledger: string): TaskAccount | undefined => {
+  try {
+    const note = JSON.parse(readFileSync(path.join(ledger, TASK_ACCOUNT_NOTE), "utf8")) as Partial<TaskAccount> | null;
+    return typeof note?.account === "string" && typeof note.agentId === "string" ? { account: note.account, agentId: note.agentId } : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** `account`: whose work it is. For nobody's, an earlier note stays: what ran before may still. */
 export const taskProcessEnvironment = (
   stellaDataDir: string,
   owner: string,
   inherited: NodeJS.ProcessEnv = process.env,
+  account?: string | null,
 ): Record<string, string> => {
   const name = ownerName(owner);
   const env: Record<string, string> = { [TASK_PROCESS_OWNER_ENV]: name };
+  if (account) noteTaskAccount(taskProcessLedgerDir(stellaDataDir, owner), account, owner);
   if (process.platform === "win32") return env;
   try {
     const ledger = taskProcessLedgerDir(stellaDataDir, owner);
@@ -367,10 +391,71 @@ const descendantsOf = (rows: readonly ProcessRow[], roots: Iterable<number>) => 
 
 type Targets = { pids: Map<number, string | null>; groups: Map<number, string | null> };
 
-const collectPosix = async (owner: string, ledger: string | undefined): Promise<Targets | null> => {
+/**
+ * Those of `pids` that have a window open: a browser or an editor a task started, which people go on using. Linux: a
+ * connection to the display. macOS: an app in the foreground list. Windows: a window of its own, not a console's.
+ */
+const withWindow = async (rows: readonly ProcessRow[], pids: Iterable<number>): Promise<Set<number>> => {
+  const asked = new Set(pids);
+  const found = new Set<number>();
+  if (asked.size === 0) return found;
+  if (process.platform === "linux") {
+    const clients = new Set<string>();
+    for (const line of ((await run("ss", ["-xH"])) ?? "").split("\n")) {
+      const match = /(\S+)\s+\d+\s+\S+\s+(\d+)\s*$/.exec(line);
+      if (match && /(?:\/wayland-[^/]*|\.X11-unix\/X\d+)$/.test(match[1]!)) clients.add(`socket:[${match[2]}]`);
+    }
+    if (clients.size === 0) return found;
+    for (const pid of asked) {
+      try {
+        for (const fd of readdirSync(`/proc/${pid}/fd`)) {
+          let target = "";
+          try {
+            target = readlinkSync(`/proc/${pid}/fd/${fd}`);
+          } catch {}
+          if (!clients.has(target)) continue;
+          found.add(pid);
+          break;
+        }
+      } catch {}
+    }
+    return found;
+  }
+  const listed =
+    process.platform === "darwin"
+      ? [...((await run("lsappinfo", ["list"])) ?? "").matchAll(/\bpid\s*=\s*(\d+)\s+type="Foreground"/g)].map((match) => Number(match[1]))
+      : ((await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.Id }"])) ?? "")
+          .split(/\s+/)
+          .map(Number)
+          .filter((pid) => !rows.some((row) => row.ppid === pid && row.name !== undefined && CONSOLE_HOSTS.has(row.name)));
+  for (const pid of listed) {
+    const name = rows.find((row) => row.pid === pid)?.name;
+    if (asked.has(pid) && !(name !== undefined && CONSOLES.has(name))) found.add(pid);
+  }
+  return found;
+};
+const CONSOLE_HOSTS = new Set(["conhost.exe", "openconsole.exe"]);
+const CONSOLES = new Set(["cmd.exe", "powershell.exe", "pwsh.exe", ...CONSOLE_HOSTS]);
+/** With everything they started themselves. */
+const windowed = async (rows: readonly ProcessRow[], pids: Iterable<number>): Promise<Set<number>> => {
+  const roots = await withWindow(rows, pids);
+  return new Set([...roots, ...descendantsOf(rows, roots)]);
+};
+
+const collectPosix = async (owner: string, ledger: string | undefined, goesOn = false): Promise<Targets | null> => {
   const rows = await listPosix();
   if (!rows) return null;
   const kept = protectedPids(rows);
+  const marked = await markedPids(owner, rows);
+  if (goesOn) {
+    const mine = new Set(marked);
+    for (const entry of ledger ? readLedger(ledger) : []) {
+      if (entryHolds(entry, rows, true).length === 0) continue;
+      for (const row of rows) if (row.pgid === entry.pgid) mine.add(row.pid);
+    }
+    for (const pid of descendantsOf(rows, [...mine])) mine.add(pid);
+    for (const pid of await windowed(rows, mine)) kept.add(pid);
+  }
   const ownGroup = rows.find((row) => row.pid === process.pid)?.pgid;
   const pids = new Map<number, string | null>();
   const groups = new Map<number, string | null>();
@@ -379,9 +464,14 @@ const collectPosix = async (owner: string, ledger: string | undefined): Promise<
   };
   const addGroup = (pgid: number) => {
     if (pgid <= 1 || pgid === ownGroup || kept.has(pgid) || groups.has(pgid)) return;
+    if (goesOn && rows.some((row) => row.pgid === pgid && kept.has(row.pid))) {
+      // Shared with something that stays: the others one by one.
+      for (const row of rows) if (row.pgid === pgid && !kept.has(row.pid)) addPid(row.pid);
+      return;
+    }
     groups.set(pgid, rows.some((row) => row.pid === pgid) ? readProcessIdentity(pgid) : null);
   };
-  for (const pid of await markedPids(owner, rows)) {
+  for (const pid of marked) {
     if (kept.has(pid)) continue;
     addPid(pid);
     const row = rows.find((candidate) => candidate.pid === pid);
@@ -445,8 +535,8 @@ const merge = (into: Targets, from: Targets | null) => {
   for (const [pgid, identity] of from.groups) if (!into.groups.has(pgid)) into.groups.set(pgid, identity);
 };
 
-const endPosix = async (owner: string, ledger: string | undefined): Promise<number> => {
-  const targets = await collectPosix(owner, ledger);
+const endPosix = async (owner: string, ledger: string | undefined, goesOn = false): Promise<number> => {
+  const targets = await collectPosix(owner, ledger, goesOn);
   if (!targets || (targets.pids.size === 0 && targets.groups.size === 0)) return 0;
   const reason = `stopping task ${owner}: a process it started`;
   const all = (name: NodeJS.Signals) => {
@@ -462,12 +552,12 @@ const endPosix = async (owner: string, ledger: string | undefined): Promise<numb
   // Frozen first, so nothing forks (and escapes with setsid) between the
   // snapshot and the signal; a second snapshot takes what forked before.
   all("SIGSTOP");
-  merge(targets, await collectPosix(owner, ledger));
+  merge(targets, await collectPosix(owner, ledger, goesOn));
   all("SIGSTOP");
   all("SIGTERM");
   all("SIGCONT");
   if (!(await waitGone(targets, GRACE_MS))) {
-    merge(targets, await collectPosix(owner, ledger));
+    merge(targets, await collectPosix(owner, ledger, goesOn));
     all("SIGKILL");
     await waitGone(targets, KILL_CONFIRM_MS);
   }
@@ -477,10 +567,10 @@ const endPosix = async (owner: string, ledger: string | undefined): Promise<numb
   return targets.pids.size;
 };
 
-const endWindows = async (ledger: string | undefined): Promise<number> => {
-  if (!ledger) return 0;
+/** What a task's ledger proves is its own, by process id, with when each started. Null when it can't be told. */
+const collectWindows = async (ledger: string, goesOn = false): Promise<Map<number, ProcessRow> | null> => {
   const rows = await listWindows();
-  if (!rows) return 0;
+  if (!rows) return null;
   const kept = protectedPids(rows);
   const roots = new Set<number>();
   const orphans = new Set<number>();
@@ -500,26 +590,125 @@ const endWindows = async (ledger: string | undefined): Promise<number> => {
   }
   const targets = new Set<number>([...roots, ...orphans, ...descendantsOf(rows, [...roots, ...orphans])]);
   for (const pid of kept) targets.delete(pid);
-  if (targets.size === 0) return 0;
+  if (goesOn) for (const pid of await windowed(rows, targets)) targets.delete(pid);
+  return new Map(rows.filter((row) => targets.has(row.pid)).map((row) => [row.pid, row]));
+};
+
+/**
+ * Windows: ends a process that was running when it was noted, with what it started. One that began later only has its
+ * number. Returns whether it still runs.
+ */
+export const endNotedWindows = async (pid: number, notedAt: number): Promise<boolean> => {
+  const holds = (rows: readonly ProcessRow[]) => rows.find((row) => row.pid === pid && row.startedMs <= notedAt);
+  const rows = await listWindows();
+  if (!rows) return true;
+  if (!holds(rows)) return false;
+  const pids = new Set([pid, ...descendantsOf(rows, [pid])]);
+  await endChosenWindows(new Map(rows.filter((row) => pids.has(row.pid)).map((row) => [row.pid, row])));
+  const now = await listWindows();
+  return !now || holds(now) !== undefined;
+};
+
+const endWindows = async (ledger: string | undefined, goesOn = false): Promise<number> => {
+  const chosen = ledger ? await collectWindows(ledger, goesOn) : null;
+  return chosen ? await endChosenWindows(chosen) : 0;
+};
+
+const endChosenWindows = async (chosen: ReadonlyMap<number, ProcessRow>): Promise<number> => {
+  if (chosen.size === 0) return 0;
   // taskkill names a process only by id: kill only those still the process that was chosen (same creation time).
-  const chosen = new Map(rows.filter((row) => targets.has(row.pid)).map((row) => [row.pid, row.startedMs]));
   const now = await listWindows();
   if (!now) return 0;
-  const still = now.filter((row) => chosen.has(row.pid) && chosen.get(row.pid) === row.startedMs).map((row) => row.pid);
+  const still = now.filter((row) => chosen.get(row.pid)?.startedMs === row.startedMs).map((row) => row.pid);
   await Promise.all(still.map((pid) => run("taskkill", ["/F", "/PID", String(pid)])));
   return still.length;
 };
 
-export const endTaskProcesses = async (args: { owner: string; stellaDataDir?: string }): Promise<number> => {
+/** The tasks that started something for another account than `here`, by the name of their ledger. */
+export const othersTasks = (stellaDataDir: string, here: string): Array<TaskAccount & { ledger: string }> => {
+  const root = path.join(path.resolve(stellaDataDir), LEDGER_DIRECTORY);
+  try {
+    return readdirSync(root).flatMap((name) => {
+      const ledger = path.join(root, name);
+      const note = taskAccount(ledger);
+      return note && note.account !== here ? [{ ...note, ledger }] : [];
+    });
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Those of them that may still have something running, from one look at all processes (an account has hundreds of
+ * tasks). The note of the others goes. Without that look there is no telling, now or later: none.
+ */
+const othersRunning = async (stellaDataDir: string, here: string): Promise<Array<TaskAccount & { ledger: string }>> => {
+  const tasks = othersTasks(stellaDataDir, here);
+  if (tasks.length === 0) return [];
+  const rows = await (process.platform === "win32" ? listWindows() : listPosix());
+  if (!rows) console.warn("[task-processes] what another account's tasks left running can't be looked up here");
+  const marked = new Set(ownerEnvironments(rows ?? []).values());
+  return tasks.filter(({ ledger }) => {
+    const runs =
+      rows !== null &&
+      (marked.has(path.basename(ledger)) ||
+        readLedger(ledger).some((entry) =>
+          process.platform === "win32" ? rows.some((row) => row.pid === entry.pgid || row.ppid === entry.pgid) : entryHolds(entry, rows, true).length > 0,
+        ));
+    if (!runs) rmSync(path.join(ledger, TASK_ACCOUNT_NOTE), { force: true });
+    return runs;
+  });
+};
+
+export type OthersProcess = TaskAccount & { pid: number; command: string; startedAt: number };
+
+/** What those tasks left running on its own (`nohup … &`, a server), without what it started itself in turn. */
+export const othersProcesses = async (stellaDataDir: string, here: string): Promise<OthersProcess[]> => {
+  const found: OthersProcess[] = [];
+  for (const { ledger, account, agentId } of await othersRunning(stellaDataDir, here)) {
+    if (process.platform === "win32") {
+      const mine = await collectWindows(ledger, true);
+      for (const row of mine?.values() ?? []) {
+        if (!mine!.has(row.ppid)) found.push({ account, agentId, pid: row.pid, command: row.name ?? "unknown", startedAt: row.startedMs });
+      }
+      continue;
+    }
+    const pids = [...((await collectPosix(agentId, ledger, true))?.pids.keys() ?? [])];
+    if (pids.length === 0) continue;
+    const [rows, commands] = await Promise.all([listPosix(), run("ps", ["-ww", "-o", "pid=", "-o", "command=", "-p", pids.join(",")])]);
+    const mine = (rows ?? []).filter((row) => pids.includes(row.pid));
+    for (const line of (commands ?? "").split("\n")) {
+      const match = /^\s*(\d+) (.*)$/.exec(line);
+      const row = match ? mine.find((one) => one.pid === Number(match[1])) : undefined;
+      if (row && !pids.includes(row.ppid)) found.push({ account, agentId, pid: row.pid, command: match![2]!.trim().slice(0, 300), startedAt: row.startedMs });
+    }
+  }
+  return found;
+};
+
+/** Ends it. The note of whose a task is goes once nothing of it runs any more; returns how many tasks still have some. */
+export const endOthersProcesses = async (stellaDataDir: string, here: string): Promise<number> => {
+  let left = 0;
+  for (const { ledger, agentId } of await othersRunning(stellaDataDir, here)) {
+    await endTaskProcesses({ owner: agentId, stellaDataDir, goesOn: true });
+    const still = await (process.platform === "win32" ? collectWindows(ledger, true) : collectPosix(agentId, ledger, true).then((targets) => targets?.pids)).catch(() => null);
+    if (still?.size === 0) rmSync(path.join(ledger, TASK_ACCOUNT_NOTE), { force: true });
+    else left += 1;
+  }
+  return left;
+};
+
+/** `goesOn`: the task itself isn't over, only what it left running. A program with windows of its own stays then. */
+export const endTaskProcesses = async (args: { owner: string; stellaDataDir?: string; goesOn?: boolean }): Promise<number> => {
   const ledger = args.stellaDataDir ? taskProcessLedgerDir(args.stellaDataDir, args.owner) : undefined;
-  if (ledger) {
+  if (ledger && !args.goesOn) {
     try {
       mkdirSync(ledger, { recursive: true });
       writeFileSync(path.join(ledger, TASK_ENDED_MARK), "");
     } catch {}
   }
   try {
-    return process.platform === "win32" ? await endWindows(ledger) : await endPosix(args.owner, ledger);
+    return process.platform === "win32" ? await endWindows(ledger, args.goesOn) : await endPosix(args.owner, ledger, args.goesOn);
   } catch {
     return 0;
   }
@@ -575,7 +764,7 @@ export const pruneTaskProcessLedgers = async (stellaDataDir: string): Promise<vo
       if (!live.has(entry.pgid)) forgetEntry(ledger, entry.pgid);
     }
     try {
-      if (readdirSync(ledger).every((name) => name === TASK_ENDED_MARK) && Date.now() - statSync(ledger).mtimeMs > EMPTY_LEDGER_KEEP_MS) {
+      if (readdirSync(ledger).every((name) => name === TASK_ENDED_MARK || name === TASK_ACCOUNT_NOTE) && Date.now() - statSync(ledger).mtimeMs > EMPTY_LEDGER_KEEP_MS) {
         rmSync(ledger, { recursive: true, force: true });
       }
     } catch {}

@@ -47,6 +47,7 @@ export interface Interface {
   readonly joined: () => Promise<RuntimeRunner>;
   readonly ensureInitialized: () => Promise<RuntimeRunner>;
   readonly awaitBuildSettled: () => Promise<RuntimeRunner | null>;
+  readonly openDrive: () => void;
   readonly readyError: () => string | null;
 }
 
@@ -59,7 +60,10 @@ export const make = (args: {
   runnerCell: RunnerCell.Interface;
   runnerModule: RunnerModule.Interface;
   addFinalizer: (finalizer: SessionStorage.SessionFinalizer) => void;
+  /** Whether commands from before this worker may still run. They may be another account's, so the Drive waits. */
+  commandsLeft: () => boolean;
 }): Interface => {
+  let openDrive = () => {};
   const {
     hostBus,
     config,
@@ -264,6 +268,8 @@ export const make = (args: {
     const runner = createStellaHostRunner(runnerOptions);
     const cfg = config.get();
     runner.setBackendUrl(cfg.backendUrl ?? null);
+    runner.setAccount(cfg.account);
+    if (args.commandsLeft()) openDrive = runner.holdDrive();
     runner.setAuthToken(cfg.authToken);
     runner.setHasConnectedAccount(cfg.hasConnectedAccount);
     runner.setCloudSyncEnabled(cfg.cloudSyncEnabled);
@@ -318,6 +324,7 @@ export const make = (args: {
     joined,
     ensureInitialized,
     awaitBuildSettled: () => settled,
+    openDrive: () => openDrive(),
     readyError: () => runnerReadyError,
   };
 };

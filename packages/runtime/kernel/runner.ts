@@ -1,9 +1,11 @@
+import { tokenSubject } from "./runner/backend-session.js";
 import { sendNewerFields } from "@stella/contracts/scheduled-runs";
 import { computerOnlyProviderOf } from "@stella/contracts/backend/providers";
 import { BackendRequestError } from "@stella/contracts/backend/client";
 import { readAgentMessageDelivery, readAgentStopResult } from "@stella/contracts/backend/agent-threads";
 import { takeEndedCommands, writeBackgroundExitLog } from "./runner/background-exit-wake.js";
 import { redactSecureValues } from "./shared/secure-value-redaction.js";
+import { driveStarting, setDriveAccess } from "./drive-sync/drive-access.js";
 import { driveOpenFolder, serveDriveOpens } from "./drive-sync/drive-open.js";
 import {
   createRunnerContext,
@@ -157,7 +159,13 @@ export const createStellaHostRunner = (
   let driveSyncHandle: import("./drive-sync/drive-sync.js").DriveSync | null = null;
   let driveSyncStartPromise: Promise<void> | null = null;
   let driveOpens: { stop: () => Promise<void> } | null = null;
+  // This process works for one account. Another one's sign-in is for the process that replaces it (see `accountLeft` in
+  // the app's runtime-host-adapter.js), so what still runs here never goes out with it, nor with the free trial.
+  let account: string | null = null;
+  let driveHolds = 0;
+  let othersRan = false;
   const resolveDriveAuth = () => {
+    if (driveHolds > 0) return null;
     const baseUrl = context.state?.backendUrl?.trim();
     const authToken = context.state?.authToken?.trim();
     if (baseUrl && authToken) {
@@ -165,9 +173,9 @@ export const createStellaHostRunner = (
       return scope ? { baseUrl, authToken, owner: `${baseUrl}\0${scope}` } : null;
     }
     // Signed in, but the sign-in isn't confirmed (offline, or still starting): the folder stays the account's, with
-    // nothing synced until it is. Only a real sign-out (no connected account) hands it to the signed-out local Drive,
+    // nothing synced until it is. Only a real sign-out hands it to the signed-out local Drive,
     // which parks the account's folder; an account switch shows up as a token for another owner.
-    if (context.state.hasConnectedAccount === true) return null;
+    if (account || context.state.hasConnectedAccount === true) return null;
     const local = readLocalOwnerEndpoint(context.stellaDataDir);
     return local ? { baseUrl: local.baseUrl, authToken: local.token, owner: "local" } : null;
   };
@@ -175,22 +183,27 @@ export const createStellaHostRunner = (
     if (staged || driveSyncStopped || driveSyncHandle || driveSyncStartPromise) return;
     // A signed-in account's sync starts even before its sign-in is confirmed, so its folder works offline: files kept
     // here open, and one kept online only is reported as needing a connection.
-    if (!resolveDriveAuth() && context.state.hasConnectedAccount !== true) return;
-    driveSyncStartPromise = Promise.all([import("./drive-sync/drive-sync.js"), import("./drive-sync/drive-access.js")])
-      .then(async ([{ startDriveSync }, { setDriveAccess }]) => {
+    if (!resolveDriveAuth() && !account && context.state.hasConnectedAccount !== true) return;
+    driveStarting(true);
+    driveSyncStartPromise = import("./drive-sync/drive-sync.js")
+      .then(async ({ startDriveSync }) => {
         if (driveSyncStopped) return;
         const sync = startDriveSync({
           stellaDataDir: context.stellaDataDir,
           deviceName: hostname().trim() || context.deviceId,
           deviceId: context.deviceId,
           ownerScopeOf: resolveJwtOwnerScope,
+          accountOf: tokenSubject,
+          account: () => account ?? undefined,
+          held: () => driveHolds > 0,
+          othersRan: () => othersRan,
           getAuth: resolveDriveAuth,
           // STELLA_DRIVE_KEEP_ALL=1 keeps every Drive file downloaded on this computer.
           onDemand: process.env.STELLA_DRIVE_KEEP_ALL !== "1",
           onLog: (event, fields) => console.warn(`[drive-sync] ${event}`, fields),
         });
         driveSyncHandle = sync;
-        const access = { folder: sync.folder, drive: sync };
+        const access = { folder: sync.folder, drive: sync, isOpen: sync.isOpen, isBlocked: sync.isBlocked };
         setDriveAccess(access);
         driveOpens = await serveDriveOpens(access, driveOpenFolder(context.stellaDataDir)).catch((error: unknown) => {
           console.warn("[drive-open] not serving:", error instanceof Error ? error.message : String(error));
@@ -199,6 +212,7 @@ export const createStellaHostRunner = (
       })
       .catch((error: unknown) => {
         driveSyncStartPromise = null;
+        driveStarting(false);
         console.warn("[drive-sync] lazy start failed:", error instanceof Error ? error.message : String(error));
       });
   };
@@ -213,7 +227,7 @@ export const createStellaHostRunner = (
     stop: async () => {
       driveSyncStopped = true;
       await driveSyncStartPromise?.catch(() => undefined);
-      if (driveSyncHandle) (await import("./drive-sync/drive-access.js")).setDriveAccess(null);
+      if (driveSyncHandle) setDriveAccess(null);
       await driveOpens?.stop();
       await driveSyncHandle?.stop();
     },
@@ -222,7 +236,13 @@ export const createStellaHostRunner = (
   let restartReportInbox = () => {};
   let resumeComputerAgentCloudRecords = () => {};
   let resumeClaudeSessionSync = () => {};
+  const setAccount = (value: string | null | undefined) => {
+    account ??= value ?? null;
+  };
   const setAuthToken = (value: string | null) => {
+    const subject = tokenSubject(value?.trim() || null);
+    if (account && subject && subject !== account) return;
+    account ??= subject;
     if (process.env.STELLA_LLM_PROXY_TOKEN) return;
     const prev = context.state.authToken?.trim() || null;
     const next = value?.trim() || null;
@@ -250,7 +270,7 @@ export const createStellaHostRunner = (
     searchOptions?: { category?: string },
   ): Promise<WebSearchResult> => {
     try {
-      const trialBackendUrl = context.state.authToken?.trim() ? null : context.state.backendUrl?.trim();
+      const trialBackendUrl = account || context.state.authToken?.trim() ? null : context.state.backendUrl?.trim();
       if (trialBackendUrl && context.getDeviceSigner) {
         const { trialWebSearch } = await import("./trial-web-search.js");
         return await trialWebSearch({
@@ -459,6 +479,29 @@ export const createStellaHostRunner = (
       computerAgentCloudRecords.resume();
       claudeSessionSync.resume();
     },
+    setAccount,
+    /** Another account's commands still ran when this one came (see drive-sync's sortOut). */
+    noteOthersRan: () => {
+      othersRan = true;
+    },
+    /** Another account just signed in: this one's Drive folder goes to its place before anything else happens. */
+    leaveDrive: async (busy: boolean): Promise<boolean> => {
+      driveSyncStopped = true;
+      await driveSyncStartPromise?.catch(() => undefined);
+      return (await driveSyncHandle?.leave(busy)) ?? false;
+    },
+    holdDrive: () => {
+      driveHolds += 1;
+      let held = true;
+      // Whoever's folder stands there is put aside right away.
+      driveSync.nudge();
+      return () => {
+        if (!held) return;
+        held = false;
+        driveHolds -= 1;
+        driveSync.nudge();
+      };
+    },
     setAuthToken,
     setHasConnectedAccount,
     setCloudSyncEnabled: (enabled) => {
@@ -479,6 +522,18 @@ export const createStellaHostRunner = (
     backgroundExits: {
       arm: (args) => context.state.backgroundExitWake?.arm(args) ?? [],
       disarm: (owner) => context.state.backgroundExitWake?.disarm(owner),
+      stop: async (sessionIds) => {
+        await Promise.all(sessionIds.map((sessionId) => context.toolHost.stopTaskShell(sessionId)));
+      },
+      settle: (sessionIds) => {
+        // One a wake claimed and never acknowledged is listed too. One still running isn't: its exit is still to be told.
+        const ended = new Set(context.toolHost.listUntoldTaskExits().map((exit) => exit.sessionId));
+        for (const sessionId of sessionIds) {
+          if (!ended.has(sessionId)) continue;
+          context.toolHost.claimShellExit(sessionId);
+          context.toolHost.ackShellExit(sessionId);
+        }
+      },
       untold: (agentId) => context.toolHost.listUntoldTaskShells(agentId),
       takeEnded: async (agentId) =>
         await takeEndedCommands(context.toolHost, agentId, (sessionId, contents) =>
@@ -511,7 +566,7 @@ export const createStellaHostRunner = (
     },
     getStellaTrialSite: () => {
       const baseUrl = context.state.backendUrl?.trim();
-      return baseUrl && !context.state.authToken?.trim() ? { baseUrl } : null;
+      return baseUrl && !account && !context.state.authToken?.trim() ? { baseUrl } : null;
     },
     pushedDevices: () =>
       context.state.authToken?.trim() ? pushedDevices(context.backend.client()) : undefined,
@@ -595,7 +650,7 @@ export const createStellaHostRunner = (
       history: (conversationId) => context.cloudTranscript.history(conversationId),
       priorTurnPromptSeq: (conversationId, throughSeq) =>
         context.cloudTranscript.priorTurnPromptSeq(conversationId, throughSeq),
-      ownerGeneration: () => context.cloudOwnerGeneration(),
+      ownerGeneration: (conversationId) => context.cloudOwnerGeneration(conversationId),
     },
     computerAgents: {
       start: (args) => computerAgentCloudRecords.create(args),
@@ -789,6 +844,13 @@ export const createStellaHostRunner = (
       }
       return await sync.ensureLocal(paths);
     },
+    /** Once a sync pass that begins now is through, or after a while. */
+    driveSettled: async () => {
+      driveSync.nudge();
+      await driveSyncStartPromise?.catch(() => undefined);
+      await withDeadline({ label: "Drive sync pass", timeoutMs: DRIVE_PASS_WAIT_MS }, async () => await driveSyncHandle?.idle()).catch(() => undefined);
+    },
+    driveNotices: (close) => driveSyncHandle?.notices(close) ?? { waiting: false, setAside: [] },
     driveSetKept: async (paths, kept) => {
       const sync = driveSyncHandle;
       if (!sync) throw new Error("Stella Drive isn't syncing on this computer yet.");

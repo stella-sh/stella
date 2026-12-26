@@ -2660,7 +2660,8 @@
       "remove": "Je chat ook van deze computer verwijderen",
       "removeNote": "Voor een gedeelde of geleende computer. Bij opnieuw aanmelden wordt hij weer gedownload. Chats die alleen op deze computer staan, blijven hier.",
       "someStayed": "Je bent afgemeld, maar een deel van je chat staat nog op deze computer. Niet alles is in je account opgeslagen of het kon niet worden verwijderd.",
-      "title": "Afmelden op deze computer?"
+      "title": "Afmelden op deze computer?",
+      "working": "Stella is nog ergens mee bezig. Dat wordt hier gepauzeerd en gaat verder als je je weer aanmeldt. Een stap die wordt afgebroken, begint mogelijk opnieuw."
     },
     "signedOut": {
       "body": "Je chat staat in je account en is op deze computer verborgen.",
@@ -5418,6 +5419,9 @@
       "emptyTitle": "Nog geen bestanden",
       "emptyBody": "Bestanden van Stella verschijnen hier.",
       "recentlyDeleted": "Onlangs verwijderd",
+      "driveWaiting": "Je Drive is nog niet open omdat iets van voor je aanmelding nog wordt afgerond.",
+      "driveSetAside": "Sommige bestanden die tijdens het wisselen van account zijn gemaakt, zijn apart gezet en staan niet in je Drive.",
+      "driveSetAsideEarlier": "Sommige bestanden die vóór je aanmelding op deze computer zijn gemaakt, zijn apart gezet en staan niet in je Drive.",
       "copies": {
         "title": "Automatische kopieën",
         "about": "Stella bewaart kopieën van bestanden waarnaar in antwoorden en weergaven wordt gelinkt, zodat je ze op andere apparaten kunt openen.",

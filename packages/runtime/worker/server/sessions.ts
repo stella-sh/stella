@@ -14,13 +14,17 @@ import {
   type BootOutcome,
 } from "../../observability/boot-timing.js";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger.js";
+import { chatsNeedStart } from "@stella/node-shared/storage/chat-files.js";
 import { forgetChatsFile } from "@stella/node-shared/storage/forget-chats.js";
 import {
   configureRuntimeTelemetry,
   recordRuntimeTelemetry,
   updateRuntimeTelemetryAuth,
 } from "../../observability/runtime-telemetry.js";
-import { forkDelayed } from "../effect-runtime.js";
+import { forkDelayed, sleepMs } from "../effect-runtime.js";
+import { shellOwners } from "../../kernel/shared/shell-owners.js";
+import { closeSignedOutPeriod, readSignedOutPeriod } from "@stella/node-shared/storage/account-change.js";
+import { othersTasks } from "../../kernel/shared/task-processes.js";
 import { ProtocolMismatchError } from "./errors.js";
 import type * as HostBus from "./host-bus.js";
 import type * as ModelCatalog from "./model-catalog.js";
@@ -79,8 +83,8 @@ const loadPiChats = (): Promise<PiChatsModule> => {
   return piChatsPromise;
 };
 
-export const isPiChatsBusy = (session: OpenSession): boolean =>
-  piChatsLoaded ? piChatsLoaded.piChatsBusy(session) : false;
+export const isPiChatsBusy = (session: OpenSession, ofAccount = false): boolean =>
+  piChatsLoaded ? piChatsLoaded.piChatsBusy(session, ofAccount) : false;
 
 export const isPiChatsReplying = async (session: OpenSession): Promise<boolean> =>
   piChatsLoaded ? await piChatsLoaded.piChatsReplying(session) : false;
@@ -111,13 +115,68 @@ const hasPendingTaskShellLedgers = (dataDir: string): boolean => {
   return false;
 };
 
+const OTHERS_COMMANDS_END_MS = 10_000;
+const OTHERS_AGAIN_MS = 2_000;
+const SIGNED_OUT_LOOK_MS = 10_000;
+
+/** Returns whether some of it still runs. */
+const endOthers = async (session: OpenSession): Promise<boolean> => {
+  const { account, stellaDataDirPath } = session.config.get();
+  const runner = session.runnerCell.get();
+  if (!account) return false;
+  // Without any of these there is nothing to end or to keep for its account, and no reason to load the chats this early.
+  const left =
+    runner?.runningTaskShells().length ||
+    existsSync(path.join(stellaDataDirPath, "agent", "left-scripts.json")) ||
+    othersTasks(stellaDataDirPath, account).length > 0 ||
+    (await runner?.untoldTaskExits())?.some((exit) => typeof exit.account === "string" && exit.account !== account);
+  if (!left) return false;
+  runner?.noteOthersRan();
+  return (await (await loadPiChats()).endOthersCommands(session)).left;
+};
+
+/** The Drive stays closed until what another account left running has really ended; it is tried until then. */
+const openDriveAfter = async (open: () => void, ending: () => Promise<boolean>, closed: () => boolean): Promise<void> => {
+  const late = forkDelayed(OTHERS_COMMANDS_END_MS, () =>
+    console.warn("[runtime-worker] another account's commands haven't ended yet; the Drive stays closed until they have"),
+  );
+  while (!closed()) {
+    const left = await ending().catch((error: unknown) => {
+      console.warn("[runtime-worker] ending another account's commands failed:", (error as Error).message);
+      return true;
+    });
+    if (!left) break;
+    await sleepMs(OTHERS_AGAIN_MS);
+  }
+  late.cancel();
+  open();
+};
+
+/** Signed out: until when what appears in the Drive can still be the account's (see account-change.ts). */
+const followSignedOutPeriod = async (session: OpenSession, closed: () => boolean): Promise<void> => {
+  const { stellaDataDirPath } = session.config.get();
+  const open = () => {
+    const period = readSignedOutPeriod(stellaDataDirPath);
+    return period !== null && period.until === undefined && !closed() && !session.config.get().account;
+  };
+  while (open()) {
+    if (!(await (await loadPiChats()).accountsStillRun(session).catch(() => true))) {
+      // What the last one wrote reaches the store first, so it is in there with a time before the end.
+      await session.runnerCell.get()?.driveSettled();
+      if (open()) closeSignedOutPeriod(stellaDataDirPath);
+      return;
+    }
+    await sleepMs(SIGNED_OUT_LOOK_MS);
+  }
+};
+
 const needsPiChatsAtBoot = (dataDir: string, hasAuthToken: boolean): boolean =>
   hasAuthToken ||
   existsSync(forgetChatsFile(dataDir)) ||
   existsSync(path.join(dataDir, "agent", "stopped-shells.json")) ||
   existsSync(path.join(dataDir, "agent", "claude-code-background.json")) ||
   existsSync(path.join(dataDir, "state", "stella-updates.json")) ||
-  hasNonEmptyJsonArray(path.join(dataDir, "agent", "active.json")) ||
+  chatsNeedStart(dataDir) ||
   hasNonEmptyJsonArray(path.join(dataDir, "agent", "teammate-waits.json"));
 
 const BOOT_PROBE_INTERVAL_MS = 25;
@@ -277,24 +336,38 @@ export const make = (deps: {
   const withSessionLock = makeAsyncMutex();
 
   let currentSession: OpenSession | null = null;
+  shellOwners.account = () => currentSession?.config.get().account;
   let pendingConfigPatch: Partial<WorkerInitializationState> | null = null;
 
   const applyConfigPatch = (
     session: OpenSession,
     patch: Partial<WorkerInitializationState>,
   ) => {
+    const before = session.config.get();
+    const signedIn = (Boolean(patch.authToken) && !before.authToken) || (Boolean(patch.account) && before.account === undefined);
     session.config.patch(patch);
     const runner = session.runnerCell.get();
     if (patch.backendUrl !== undefined) {
       runner?.setBackendUrl(patch.backendUrl);
+    }
+    if (patch.account !== undefined) runner?.setAccount(patch.account);
+    // Started for nobody, it may hold what the account signed in before had left running.
+    if (runner && patch.account && patch.account !== before.account) {
+      void openDriveAfter(runner.holdDrive(), () => endOthers(session), () => session.runnerCell.get() !== runner);
+    }
+    if (signedIn && !patch.authToken && runner && !deps.activation?.()) {
+      void loadPiChats()
+        .then(({ resumePiChats }) => resumePiChats(session, hostBus, true))
+        .catch((error) => console.warn("[runtime-worker] what waited for this account didn't go on:", (error as Error).message));
     }
     if (patch.authToken !== undefined) {
       runner?.setAuthToken(patch.authToken);
       updateRuntimeTelemetryAuth(patch.authToken);
       if (patch.authToken && runner && !deps.activation?.()) {
         void loadPiChats()
-          .then(({ reconcileComputerAgents, watchStellaUpdates }) => {
+          .then(({ reconcileComputerAgents, resumePiChats, watchStellaUpdates }) => {
             watchStellaUpdates(session, hostBus);
+            if (signedIn) void resumePiChats(session, hostBus, true).catch((error) => console.warn("[runtime-worker] what waited for this account didn't go on:", (error as Error).message));
             return reconcileComputerAgents(session, hostBus);
           })
           .catch((error) => {
@@ -480,6 +553,10 @@ export const make = (deps: {
               runnerGate,
             ),
             addFinalizer,
+            commandsLeft: () =>
+              hasPendingTaskShellLedgers(init.stellaDataDirPath) ||
+              existsSync(path.join(init.stellaDataDirPath, "agent", "left-scripts.json")) ||
+              (Boolean(init.account) && othersTasks(init.stellaDataDirPath, init.account!).length > 0),
           }),
         );
         addFinalizer((succeeded) => {
@@ -586,8 +663,11 @@ export const make = (deps: {
                     .deliver(args),
               });
               if (builtRunner) {
+                let tracked: Promise<void> = Promise.resolve();
+                const replaced = () => session.runnerCell.get() !== builtRunner;
+                if (!init.account) void Promise.resolve().then(() => tracked).then(() => followSignedOutPeriod(session, replaced));
                 if (hasPendingTaskShellLedgers(init.stellaDataDirPath)) {
-                  await loadPiChats()
+                  tracked = loadPiChats()
                     .then((piChats) => {
                       if (currentSession === session) {
                         return piChats.trackTaskShells(session, builtRunner);
@@ -599,7 +679,9 @@ export const make = (deps: {
                         (error as Error).message,
                       );
                     });
+                  void openDriveAfter(session.runner.openDrive, () => tracked.then(() => endOthers(session)), replaced);
                 } else {
+                  void openDriveAfter(session.runner.openDrive, () => endOthers(session), replaced);
                   let armed = false;
                   builtRunner.onTaskShellsChanged(() => {
                     if (armed) return;
@@ -618,6 +700,7 @@ export const make = (deps: {
                       });
                   });
                 }
+                await tracked;
               }
               if (builtRunner && currentSession === session) {
                 catalog.scheduleWarm(() => session.runnerCell.get());

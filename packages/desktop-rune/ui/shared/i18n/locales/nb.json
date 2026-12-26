@@ -2660,7 +2660,8 @@
       "remove": "Fjern også chatten fra denne datamaskinen",
       "removeNote": "For en delt eller lånt datamaskin. Den lastes ned igjen når du logger inn. Chatter som bare er lagret på denne datamaskinen, blir værende her.",
       "someStayed": "Du er logget ut, men noe av chatten din er fortsatt på denne datamaskinen. Enten er ikke alt lagret i kontoen din, eller så kunne det ikke fjernes.",
-      "title": "Logge ut av denne datamaskinen?"
+      "title": "Logge ut av denne datamaskinen?",
+      "working": "Stella jobber fortsatt med noe. Det settes på pause her og fortsetter når du logger inn igjen. Et trinn som blir avbrutt, kan starte på nytt."
     },
     "signedOut": {
       "body": "Chatten din er i kontoen din og skjult på denne datamaskinen.",
@@ -5418,6 +5419,9 @@
       "emptyTitle": "Ingen filer ennå",
       "emptyBody": "Filer fra Stella vises her.",
       "recentlyDeleted": "Nylig slettet",
+      "driveWaiting": "Drive er ikke åpen ennå fordi noe fra før du logget på, fortsatt holder på å bli ferdig.",
+      "driveSetAside": "Noen filer som ble laget mens kontoen ble byttet, er lagt til side og er ikke i Drive.",
+      "driveSetAsideEarlier": "Noen filer som ble laget på denne datamaskinen før du logget på, er lagt til side og er ikke i Drive.",
       "copies": {
         "title": "Automatiske kopier",
         "about": "Stella lagrer kopier av filer som det lenkes til i svar og visninger, slik at du kan åpne dem på andre enheter.",

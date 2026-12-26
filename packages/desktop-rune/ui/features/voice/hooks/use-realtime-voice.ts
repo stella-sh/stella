@@ -71,6 +71,8 @@ export class VoiceSessionManager {
   private restartRequested = false;
   private restartInFlight = false;
   private activeVoiceStartedAt: number | null = null;
+  /** The session the visible one began in. */
+  private activeVoiceSessionId: string | null = null;
   private lastActivityAt = steadyNow();
   private quietTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -274,17 +276,17 @@ export class VoiceSessionManager {
   }
 
   private persistVoiceTranscript(
+    sessionId: string,
     role: "user" | "assistant",
     text: string,
     uiVisibility: "visible" | "hidden",
     voiceSession?: { durationMs: number },
   ): void {
     const cid = this.deps.conversationIdRef.current;
-    if (!cid) return;
-
     try {
       window.desktop?.voice.persistTranscript?.({
         conversationId: cid,
+        sessionId,
         role,
         text,
         uiVisibility,
@@ -299,24 +301,30 @@ export class VoiceSessionManager {
   }
 
   private persistHiddenVoiceTranscript(
+    sessionId: string,
     role: "user" | "assistant",
     text: string,
   ): void {
-    this.persistVoiceTranscript(role, text, "hidden");
+    this.persistVoiceTranscript(sessionId, role, text, "hidden");
   }
 
   private beginVisibleVoiceSession(now = steadyNow()): void {
     if (this.activeVoiceStartedAt !== null) return;
     this.activeVoiceStartedAt = now;
+    this.activeVoiceSessionId = this.sessionRef.current?.id ?? null;
   }
 
   private endVisibleVoiceSession(now = steadyNow()): void {
     const startedAt = this.activeVoiceStartedAt;
     if (startedAt === null) return;
     this.activeVoiceStartedAt = null;
+    const sessionId = this.activeVoiceSessionId;
+    this.activeVoiceSessionId = null;
+    if (sessionId === null) return;
     const durationMs = Math.max(0, now - startedAt);
     const duration = formatVoiceSessionDuration(durationMs);
     this.persistVoiceTranscript(
+      sessionId,
       "assistant",
       ["Voice session", "", `Duration: ${duration}`].join("\n"),
       "visible",
@@ -407,6 +415,7 @@ export class VoiceSessionManager {
 
       if (shouldPersistVoiceTranscriptToHistory(event)) {
         this.persistHiddenVoiceTranscript(
+          session.id,
           event.type === "user-transcript" ? "user" : "assistant",
           event.text,
         );
@@ -452,6 +461,7 @@ export class VoiceSessionManager {
     }
 
     const session = new RealtimeVoiceSession();
+    if (this.activeVoiceStartedAt !== null) this.activeVoiceSessionId ??= session.id;
     session.setInputActive(this.deps.inputActiveRef.current);
     try {
       await session.connect(targetConversationId);

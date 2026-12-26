@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { createReadStream, existsSync } from "node:fs";
 import { lstat, mkdir, open, readdir, readFile, readlink, realpath, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -15,6 +16,7 @@ import {
   type AttachedCopy,
 } from "@stella/node-shared/storage/attached-copies";
 import type { LeavingCopy } from "@stella/node-shared/storage/forget-chats";
+import { DRIVE_TRANSFERS_ROOT } from "@stella/contracts/drive-hidden-paths";
 import { latestStates, openChatFile } from "./account-copy.ts";
 
 const QUOTED = String.raw`("(?:[^"\\]|\\.)*")`;
@@ -77,11 +79,42 @@ const hasNoSmaller = async (dataDir: string, copies: readonly string[], sent: st
 };
 
 /**
+ * This account's Drive has exactly this content: drive-sync.ts notes a file's checksum only once the server confirmed it.
+ * That it lies in the Drive folder says nothing yet. What is in `.transfers` expires.
+ */
+const isInDriveOf = async (dataDir: string, account: string | undefined, copies: readonly string[]): Promise<boolean> => {
+  const state = path.join(dataDir, "state", "drive-sync", "state.sqlite");
+  if (!account || !existsSync(state)) return false;
+  // A copy Stella made smaller goes with the one it was made from.
+  const taken = copies.filter((copy) => copy.startsWith("attached/"));
+  const files = (await Promise.all((taken.length > 0 ? taken : copies).map((copy) => fileOf(dataDir, copy)))).filter((file) => file !== undefined);
+  if (files.length === 0) return false;
+  const db = new Database(state, { readwrite: true, create: false });
+  try {
+    db.run("PRAGMA query_only = ON");
+    const ofSize = db.query<{ sha256: string }, [string, number, string]>(
+      "SELECT sha256 FROM base JOIN meta ON meta.key = 'account:' || base.owner WHERE meta.value = ? AND size = ? AND sha256 != '' AND path NOT LIKE ?",
+    );
+    for (const file of files) {
+      const there = ofSize.all(account, (await stat(file)).size, `${DRIVE_TRANSFERS_ROOT}/%`);
+      if (there.length === 0) return false;
+      const hash = createHash("sha256");
+      for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
+      const here = hash.digest("hex");
+      if (!there.some(({ sha256 }) => sha256 === here)) return false;
+    }
+    return true;
+  } finally {
+    db.close();
+  }
+};
+
+/**
  * The copies that belong to a chat, read from its file and from the note beside them, before the file goes. Its account
  * confirmed every message in it by then, but not that it stored the pictures: that takes the message's number there. Of a
  * picture it got at most what the message shows, of a file only the name.
  */
-export const copiesOfChat = async (dataDir: string, conversationId: string, chatFile: string): Promise<LeavingCopy[]> => {
+export const copiesOfChat = async (dataDir: string, conversationId: string, chatFile: string, account?: string): Promise<LeavingCopy[]> => {
   const own = chatCopiesName(conversationId);
   const found: Array<LeavingCopy & { sent?: string }> = await readAttachedCopies(dataDir, own);
   const add = (copy: string, said: { from?: string; sent?: string; sentAt?: number } = {}) => {
@@ -134,7 +167,10 @@ export const copiesOfChat = async (dataDir: string, conversationId: string, chat
   for (const name of await readdir(path.join(attachedCopiesDir(dataDir), own)).catch(() => [] as string[])) if (!isNotACopy(name)) add(`${own}/${name}`);
   const leaving: LeavingCopy[] = [];
   // One that can't be read just now can't be compared, and that is no reason to give up the others.
-  for (const { sent, ...copy } of found) leaving.push({ ...copy, ...((await hasNoSmaller(dataDir, copy.copies, sent).catch(() => false)) ? { has: true as const } : {}) });
+  for (const { sent, ...copy } of found) {
+    const has = (await hasNoSmaller(dataDir, copy.copies, sent).catch(() => false)) || (await isInDriveOf(dataDir, account, copy.copies).catch(() => false));
+    leaving.push({ ...copy, ...(has ? { has: true as const } : {}) });
+  }
   return leaving;
 };
 
@@ -224,8 +260,8 @@ const sameContent = async (left: string, right: string): Promise<boolean> => {
 };
 
 /**
- * Whether deleting these copies of one attachment loses nothing for good: the account has the picture, or the file it was
- * attached from is still in its place with the same content. A copy Stella made smaller goes with the one it was made from.
+ * Whether deleting these copies of one attachment loses nothing for good: the account has it, or the file it was attached
+ * from is still in its place with the same content. A copy Stella made smaller goes with the one it was made from.
  */
 const nothingIsLost = async (dataDir: string, { copies, from, has }: LeavingCopy): Promise<boolean> => {
   if (has) return true;

@@ -1,6 +1,7 @@
 import path from "path";
 import { LENT_AI_FILE_ENV, LENT_AI_FILE_PARTS } from "@stella/contracts/lent-ai";
 import { resolveSourceAppDir, RUNNING_APP_DIR_ENV } from "@stella/node-shared/shared/prebuilt-release.js";
+import { shellOwners } from "../shared/shell-owners.js";
 import { taskProcessEnvironment } from "../shared/task-processes.js";
 import { WORK_CHAT_ENV } from "../shared/work-accounts.js";
 import { hostRendersViews } from "./views-env.js";
@@ -37,7 +38,7 @@ export const stellaAgentShellEnvironment = (context: {
   if (context.agentId) {
     env.STELLA_AGENT_ID = context.agentId;
     if (context.stellaDataDir) {
-      Object.assign(env, taskProcessEnvironment(context.stellaDataDir, context.agentId));
+      Object.assign(env, taskProcessEnvironment(context.stellaDataDir, context.agentId, process.env, shellOwners.account?.()));
     }
   }
   Object.assign(env, agentGitConfigEnvironment({ ...process.env, ...env }));

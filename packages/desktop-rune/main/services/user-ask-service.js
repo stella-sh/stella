@@ -316,6 +316,7 @@ const cloudPublishSettled = (response) => Boolean(response &&
             response.status !== 408 &&
             response.status !== 429)));
 /** The account a token is for. Null for a guest, and without one. */
+export const SIGNED_OUT_NOTE = "Stella closed this question because the account this work belongs to was signed out on this computer. Nobody answered it: it is neither a yes nor a no. Don't act as if it was answered; ask again once that account is signed in.";
 const OTHER_ACCOUNT_NOTE = "Stella closed this question because another Stella account signed in on this computer. Nobody answered it: it is neither a yes nor a no. Don't act as if it was answered; ask again once the account this work belongs to is signed in.";
 export class UserAskService {
     options;
@@ -871,7 +872,7 @@ export class UserAskService {
                             const again = await this.saved.findCandidates(save.service, save.account);
                             found = await this.findSaved(save, fields, again.exact.length > 0 ? again.exact : again.close, request);
                         }
-                        return signal.aborted && (signal.reason === OTHER_ACCOUNT_NOTE ? OTHER_ACCOUNT_NOTE : true);
+                        return signal.aborted && (typeof signal.reason === "string" ? signal.reason : true);
                     });
                     if (stopped) {
                         return this.stoppedBeforeAsking(stopped === true ? undefined : stopped);
@@ -1451,9 +1452,10 @@ export class UserAskService {
             this.saveCloudOutbox();
         }
     }
-    cancelAll() {
+    /** @param {string} [note] What the task that asked reads instead of an answer. */
+    cancelAll(note) {
         for (const preAsk of this.preAsks.values()) {
-            preAsk.controller.abort();
+            preAsk.controller.abort(note);
         }
         this.preAsks.clear();
         for (const askId of [...this.asks.keys()]) {
@@ -1464,7 +1466,7 @@ export class UserAskService {
                     outcome: "canceled",
                     askId,
                     at: serverNow(),
-                    note: "Stella was reset before the user answered.",
+                    note: note ?? "Stella was reset before the user answered.",
                 });
             }
         }

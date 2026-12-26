@@ -1,9 +1,11 @@
-import type { DriveKeepSnapshot } from "@stella/contracts/drive-keep";
+import type { DriveKeepSnapshot, DriveNotices } from "@stella/contracts/drive-keep";
+import { shell } from "../../host/platform/index.ts";
 import { waitForConnectedRunner } from "./runtime-availability.js";
 
 type DriveKeepRunner = {
   driveKeepState(paths: string[]): Promise<DriveKeepSnapshot>;
   driveSetKept(paths: string[], kept: boolean): Promise<{ ok: boolean }>;
+  driveNotices(close?: number): Promise<DriveNotices>;
 };
 
 export type DriveKeepApiOptions = {
@@ -14,6 +16,8 @@ export type DriveKeepApiOptions = {
 const NOT_SYNCING: DriveKeepSnapshot = { onDemand: false, states: [] };
 /** The runtime isn't up yet (starting, waking or restarting): the Files page asks again until it answers. */
 const NOT_YET: DriveKeepSnapshot = { onDemand: false, states: [], pending: true };
+
+const NO_NOTICES: DriveNotices = { waiting: false, setAside: [] };
 
 const drivePaths = (paths: unknown): string[] =>
   Array.isArray(paths) ? paths.filter((path): path is string => typeof path === "string" && path.length > 0) : [];
@@ -36,6 +40,19 @@ export const createDriveKeepApi = (options: DriveKeepApiOptions) => {
         } catch {
           return NOT_YET;
         }
+      },
+      /** `close`: the files set aside at that time were read about. */
+      notices: async (close?: number): Promise<DriveNotices> => {
+        try {
+          return await (await runner(3_000)).driveNotices(typeof close === "number" ? close : undefined);
+        } catch {
+          return NO_NOTICES;
+        }
+      },
+      /** The path comes from the Drive's own records, never from the window. */
+      showSetAside: async (at: number): Promise<void> => {
+        const kept = (await (await runner(3_000)).driveNotices()).setAside.find((one) => one.at === at);
+        if (kept?.folder) await shell.openPath(kept.folder);
       },
       setKept: async (paths: string[], kept: boolean): Promise<{ ok: boolean }> => {
         const given = drivePaths(paths);

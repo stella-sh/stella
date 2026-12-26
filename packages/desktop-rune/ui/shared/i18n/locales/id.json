@@ -2639,7 +2639,8 @@
       "remove": "Hapus juga obrolan dari komputer ini",
       "removeNote": "Untuk komputer bersama atau pinjaman. Saat masuk lagi, obrolan diunduh ulang. Obrolan yang hanya disimpan di komputer ini tetap di sini.",
       "someStayed": "Kamu sudah keluar, tetapi sebagian obrolanmu masih ada di komputer ini. Obrolan itu belum semuanya tersimpan di akunmu, atau tidak bisa dihapus.",
-      "title": "Keluar dari komputer ini?"
+      "title": "Keluar dari komputer ini?",
+      "working": "Stella masih mengerjakan sesuatu. Pekerjaan itu dijeda di sini dan berlanjut saat kamu masuk lagi. Langkah yang terputus mungkin dimulai dari awal."
     },
     "signedOut": {
       "body": "Obrolanmu ada di akunmu, tersembunyi di komputer ini.",
@@ -5371,6 +5372,9 @@
       "emptyTitle": "Belum ada file",
       "emptyBody": "File dari Stella muncul di sini.",
       "recentlyDeleted": "Baru dihapus",
+      "driveWaiting": "Drive Anda belum terbuka karena sesuatu dari sebelum Anda masuk masih diselesaikan.",
+      "driveSetAside": "Beberapa file yang dibuat saat akun sedang berganti telah disisihkan dan tidak ada di Drive Anda.",
+      "driveSetAsideEarlier": "Beberapa file yang dibuat di komputer ini sebelum Anda masuk telah disisihkan dan tidak ada di Drive Anda.",
       "copies": {
         "title": "Salinan otomatis",
         "about": "Stella menyimpan salinan file yang ditautkan dalam balasan dan tampilan agar Anda dapat membukanya di perangkat lain.",

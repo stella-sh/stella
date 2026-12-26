@@ -59,6 +59,11 @@ export function SignOutDialog() {
   useEffect(() => {
     if (hasConnectedAccount) dismissToast(someStayed);
   }, [hasConnectedAccount]);
+  const [working, setWorking] = useState(false);
+  useEffect(() => {
+    if (!isOpen) return setWorking(false);
+    void window.desktop?.system.isWorking().then(setWorking, () => undefined);
+  }, [isOpen]);
   if (!isOpen) return null;
   const close = () => {
     if (busy) return;
@@ -88,6 +93,7 @@ export function SignOutDialog() {
           <text w="full" {...s.signOutChoice_signOutChoiceText}>
             {t("global.signOut.body")}
           </text>
+          {working ? <text w="full" {...s.signOutChoice_signOutChoiceText}>{t("global.signOut.working")}</text> : null}
           <row {...s.signOutChoiceCheck} onPress={busy ? undefined : () => setRemove(!remove)}>
             <box {...s.signOutChoiceCheck_input} shrink={false}>
               <Checkbox id="sign-out-remove" checked={remove} disabled={busy} onCheckedChange={setRemove} label={t("global.signOut.remove")} hideLabel />

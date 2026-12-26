@@ -2660,7 +2660,8 @@
       "remove": "Sohbeti bu bilgisayardan da kaldır",
       "removeNote": "Ortak veya ödünç alınmış bir bilgisayar için. Tekrar oturum açınca yeniden indirilir. Yalnızca bu bilgisayarda tutulan sohbetler burada kalır.",
       "someStayed": "Oturumun kapatıldı, ancak sohbetinin bir kısmı hâlâ bu bilgisayarda. Tamamı hesabına kaydedilmemiş ya da kaldırılamamış.",
-      "title": "Bu bilgisayarda oturum kapatılsın mı?"
+      "title": "Bu bilgisayarda oturum kapatılsın mı?",
+      "working": "Stella hâlâ bir şey üzerinde çalışıyor. Bu iş burada duraklar ve tekrar oturum açtığında devam eder. Yarıda kesilen bir adım baştan başlayabilir."
     },
     "signedOut": {
       "body": "Sohbetin hesabında, bu bilgisayarda gizli.",
@@ -5418,6 +5419,9 @@
       "emptyTitle": "Henüz dosya yok",
       "emptyBody": "Stella'dan gelen dosyalar burada görünür.",
       "recentlyDeleted": "Son silinenler",
+      "driveWaiting": "Drive'ınız henüz açık değil, çünkü siz oturum açmadan önce başlayan bir şey hâlâ tamamlanıyor.",
+      "driveSetAside": "Hesap değişirken oluşturulan bazı dosyalar ayrı bir yere kondu ve Drive'ınızda değil.",
+      "driveSetAsideEarlier": "Siz oturum açmadan önce bu bilgisayarda oluşturulan bazı dosyalar ayrı bir yere kondu ve Drive'ınızda değil.",
       "copies": {
         "title": "Otomatik kopyalar",
         "about": "Stella, diğer cihazlarda açabilmeniz için yanıtlarda ve görünümlerde bağlantısı verilen dosyaların kopyalarını kaydeder.",

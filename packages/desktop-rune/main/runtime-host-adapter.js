@@ -2,7 +2,10 @@ import { AGENT_STREAM_EVENT_TYPES, isTaskLifecycleEventType, isTaskLifecycleTerm
 import { RemoteRuntimeHost } from "@stella/runtime/host/remote";
 import { createRuntimeUnavailableError } from "@stella/contracts/protocol/rpc-peer";
 import { readConfiguredBackendUrl } from "@stella/contracts/stella-api";
+import { tokenSubject } from "./services/engine-account-access.js";
 
+/** Longer isn't waited for the runtime of the account before: a sign-in goes on whatever it does. */
+const LEAVE_DRIVE_MS = 2_000;
 const isRunTerminalEvent = (type) => type === AGENT_STREAM_EVENT_TYPES.RUN_FINISHED;
 export class RuntimeHostAdapter {
     host;
@@ -15,9 +18,14 @@ export class RuntimeHostAdapter {
     pendingConfig = { cloudSyncEnabled: true };
     queuedConfigPatch = {};
     configFlushQueued = false;
+    /** Whose sign-in the runtime got. */
+    account = null;
+    leaving = false;
     availabilityListeners = new Set();
     constructor(options) {
         this.onAuthTokenChanged = options.onAuthTokenChanged;
+        this.onAccountLeft = options.onAccountLeft;
+        this.accountNote = options.accountNote;
         this.localChatServers = options.localChatServers;
         this.host = new RemoteRuntimeHost(options);
         this.host.on("runtime-connected", () => {
@@ -97,7 +105,30 @@ export class RuntimeHostAdapter {
             this.availabilityListeners.delete(listener);
         };
     }
+    /**
+     * Whose sign-in it is, null for nobody, undefined while that isn't known. Without a token it is what the app noted at
+     * the sign-in: without a connection, or once the server ended the session, it is still that account's until it is
+     * signed out.
+     */
+    accountHere() {
+        const signedIn = tokenSubject(this.pendingConfig.authToken ?? null);
+        if (signedIn) return signedIn;
+        const note = this.accountNote?.();
+        if (note) return note.signedOut ? null : note.userId;
+        return this.pendingConfig.hasConnectedAccount === false ? null : undefined;
+    }
+    /** The account the runtime works for is signed out, or another one is signed in. */
+    accountLeft() {
+        const next = this.accountHere();
+        const left = this.account !== null && next !== undefined && next !== this.account;
+        if (!left && next) {
+            this.account = next;
+        }
+        return left;
+    }
     async start() {
+        this.accountLeft();
+        this.pendingConfig.account = this.accountHere();
         await this.host.start();
         this.started = true;
         if (Object.keys(this.pendingConfig).length > 0) {
@@ -180,6 +211,14 @@ export class RuntimeHostAdapter {
         const health = await this.host.health().catch(() => null);
         return health?.replying === true;
     }
+    /** An answer, a task or a helper is under way in a chat of the account. */
+    async accountBusy() {
+        if (!this.started) {
+            return false;
+        }
+        const health = await this.host.health().catch(() => null);
+        return health?.accountBusy === true;
+    }
     async answering() {
         if (!this.started) {
             return false;
@@ -210,6 +249,17 @@ export class RuntimeHostAdapter {
             }
             const nextPatch = this.queuedConfigPatch;
             this.queuedConfigPatch = {};
+            // What runs there is that account's, so this runtime never gets another sign-in: a new one starts with it.
+            if (this.accountLeft()) {
+                if (!this.leaving) this.onAccountLeft?.();
+                this.leaving = true;
+                return;
+            }
+            const account = this.accountHere();
+            if (account !== this.pendingConfig.account) {
+                this.pendingConfig.account = account;
+                nextPatch.account = account;
+            }
             if (Object.keys(nextPatch).length === 0) {
                 return;
             }
@@ -308,6 +358,14 @@ export class RuntimeHostAdapter {
     }
     takeOverClaudeSessions(login) {
         return this.host.takeOverClaudeSessions(login);
+    }
+    /** What the account before has in the Drive's place goes away first. The next runtime does it if there is no answer. */
+    async leaveDrive() {
+        if (!this.started) return false;
+        return await Promise.race([
+            this.host.leaveDrive().catch(() => false),
+            new Promise((resolve) => setTimeout(() => resolve(false), LEAVE_DRIVE_MS).unref?.()),
+        ]);
     }
     forgottenChats() {
         return this.host.forgottenChats();
@@ -495,6 +553,9 @@ export class RuntimeHostAdapter {
     }
     driveEnsureLocal(paths) {
         return this.host.driveEnsureLocal(paths);
+    }
+    driveNotices(close) {
+        return this.host.driveNotices(close);
     }
     driveSetKept(paths, kept) {
         return this.host.driveSetKept(paths, kept);

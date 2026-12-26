@@ -45,6 +45,7 @@ export type WorkerHealthSnapshot = {
   voiceBusy?: boolean;
   pendingVoiceRequestCount?: number;
   piBusy?: boolean;
+  piAccountBusy?: boolean;
   piReplying?: boolean;
   piAnswering?: boolean;
 };

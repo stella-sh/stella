@@ -118,6 +118,8 @@ export type VoiceOrchestratorActivity = {
 
 export type VoiceTranscriptPayload = {
   conversationId: string;
+  /** The voice session it was said in. */
+  sessionId: string;
   role: "user" | "assistant";
   text: string;
   uiVisibility?: "visible" | "hidden";

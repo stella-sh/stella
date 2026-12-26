@@ -3,7 +3,10 @@ import { session } from "../../host/platform/index.ts";
 import path from "path";
 import { chatsWithUnsentMessages } from "@stella/contracts/unsent-messages";
 import { forgetChatsOf } from "@stella/node-shared/storage/forget-chats";
+import { forgetOwnerGeneration } from "@stella/node-shared/storage/owner-generations";
+import { noteAccountChange } from "@stella/node-shared/storage/account-change";
 import { closeHardResetParticipants, reopenHardResetParticipants } from "./hard-reset-participants.js";
+import { SIGNED_OUT_NOTE } from "../services/user-ask-service.js";
 import { forgetStellaDeviceIdentity } from "./host-runner.js";
 export const shutdownBootstrapRuntime = async (context, options = {}) => {
     const { lifecycle, state } = context;
@@ -32,7 +35,55 @@ const noteAccountChats = ({ config, state }, account) =>
         account,
         account ? chatsWithUnsentMessages(state.uiStateKvStore?.snapshot() ?? {}, account) : [],
     );
-export const createBootstrapResetFlows = (context, options) => ({
+/** After a sign-out that also removes the chats, the window asks for that. Without it the runtime starts again anyway. */
+const REMOVAL_WAIT_MS = 30_000;
+export const createBootstrapResetFlows = (context, options) => {
+    let turn = Promise.resolve();
+    /** @template T @param {() => Promise<T>} work @returns {Promise<T>} */
+    const inTurn = (work) => {
+        const done = turn.then(work);
+        turn = done.then(() => { }, () => { });
+        return done;
+    };
+    const stop = async () => {
+        context.services.userAskService.cancelAll(SIGNED_OUT_NOTE);
+        context.services.connectorCredentialService.cancelAll();
+        await shutdownBootstrapRuntime(context, { stopRuntime: true });
+    };
+    const start = async () => {
+        if (context.lifecycle.getRunner()) return;
+        for (let tries = 1; !context.state.isQuitting; tries += 1) {
+            try {
+                return await options.initializeStellaHostRunner();
+            } catch (error) {
+                if (tries === 3) throw error;
+                await new Promise((resolve) => setTimeout(resolve, 2_000));
+            }
+        }
+    };
+    context.state.restartRuntimeForAccount = () =>
+        void inTurn(async () => {
+            const runner = context.lifecycle.getRunner();
+            const account = runner?.accountHere();
+            const dataDir = context.state.stellaDataDirPath ?? context.config.stellaDataDirPath;
+            if (account) {
+                noteAccountChange(dataDir, account);
+                if (!(await runner.leaveDrive().catch(() => false))) console.warn("[auth] The Drive folder of the account before is put away by the next runtime.");
+            }
+            await stop();
+            await start();
+        }).catch((error) => console.error("[auth] Couldn't restart Stella's runtime for the account now signed in.", error));
+    return {
+    /**
+     * Before the account is signed out: what runs for it pauses, with its own sign-in still there for what is finished.
+     * It goes on once the account is back (desktop-chats.ts), and the runtime that starts next works for nobody else.
+     */
+    pauseAccountWork: () => inTurn(stop),
+    isWorking: async () => (await context.lifecycle.getRunner()?.accountBusy()) === true,
+    startRuntime: (options = {}) => {
+        if (options.afterRemoval) setTimeout(() => void inTurn(start).catch(() => { }), REMOVAL_WAIT_MS).unref?.();
+        else return inTurn(start);
+    },
     /** The next start takes the account's chats away, whether or not `removeAccountChats` gets to it before. */
     noteAccountChats: (account) => noteAccountChats(context, account),
     /**
@@ -41,16 +92,24 @@ export const createBootstrapResetFlows = (context, options) => ({
      * another account's), "left" (couldn't be removed), "attached" (only a copy of an attachment is) or an UnsentReason (agent/src/storage/forget-chats.ts).
      * @param {string | null} account @returns {Promise<{ removed: boolean; stayed: Record<string, number> }>}
      */
-    removeAccountChats: async (account) => {
-        const { lifecycle, services } = context;
+    removeAccountChats: (account) => inTurn(async () => {
+        const { lifecycle } = context;
         // Again: a message may have failed since the sign-out noted them.
         const { noted, waiting, unsure } = await noteAccountChats(context, account);
         /** @type {Record<string, number>} */
         const stayed = { ...(waiting > 0 && { waiting }), ...(unsure > 0 && { unsure }) };
-        if (noted.length === 0) return { removed: Object.keys(stayed).length === 0, stayed };
-        services.userAskService.cancelAll();
-        services.connectorCredentialService.cancelAll();
-        await shutdownBootstrapRuntime(context, { stopRuntime: true });
+        if (noted.length === 0) {
+            await start();
+            return { removed: Object.keys(stayed).length === 0, stayed };
+        }
+        await stop();
+        if (account) {
+            try {
+                forgetOwnerGeneration(context.state.stellaDataDirPath ?? context.config.stellaDataDirPath, account);
+            } catch (error) {
+                console.warn("[auth] Couldn't forget the account's generation.", error);
+            }
+        }
         await options.initializeStellaHostRunner();
         const { left, unsent, attached } = await lifecycle.getRunner().forgottenChats();
         for (const id of noted) {
@@ -64,7 +123,7 @@ export const createBootstrapResetFlows = (context, options) => ({
         const withAttached = Object.keys(attached).length;
         if (withAttached > 0) stayed.attached = withAttached;
         return { removed: Object.keys(stayed).length === 0, stayed };
-    },
+    }),
     hardResetLocalState: async () => {
         const { config, services, state } = context;
         const hadRunner = Boolean(state.stellaHostRunner);
@@ -100,4 +159,5 @@ export const createBootstrapResetFlows = (context, options) => ({
         services.uiStateService.broadcast();
         return { ok: true };
     },
-});
+    };
+};

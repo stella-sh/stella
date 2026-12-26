@@ -18,6 +18,7 @@ import {
   AGENT_LOG_INLINE_LIMIT,
   AGENT_LOG_LARGE_LIMIT,
   AGENT_LOG_MOVED_REASON,
+  AGENT_LOG_OWNERSHIP_CONFLICT_REASON,
   AGENT_LOG_RECORD_MAX_BYTES,
   agentLogCheckpointJson,
   agentLogFirstProvisional,
@@ -96,10 +97,10 @@ const refusedAsInvalid = (error: unknown): boolean =>
 const refusedForGood = (error: unknown): boolean =>
   refusedAsInvalid(error) || (error as { retryable?: unknown } | null)?.retryable === false;
 
-const refusedAsMoved = (error: unknown): boolean =>
-  (error as { reason?: unknown } | null)?.reason === AGENT_LOG_MOVED_REASON ||
-  (error as { data?: { reason?: unknown } } | null)?.data?.reason === AGENT_LOG_MOVED_REASON ||
-  String((error as { message?: unknown } | null)?.message ?? "").includes(AGENT_LOG_MOVED_REASON);
+const refusedBecause = (error: unknown, reason: string): boolean =>
+  (error as { reason?: unknown } | null)?.reason === reason ||
+  (error as { data?: { reason?: unknown } } | null)?.data?.reason === reason ||
+  String((error as { message?: unknown } | null)?.message ?? "").includes(reason);
 
 export function agentLogSync(options: {
   harness: () => Harness | undefined;
@@ -112,6 +113,8 @@ export function agentLogSync(options: {
   const { context } = options;
   let stopped = false;
   const running = new Map<ConversationId, Promise<void>>();
+  /** Another account's chat: the answer stays the same until the account changes, and then the chat is opened anew. */
+  const foreign = new Set<ConversationId>();
   const again = new Set<ConversationId>();
   const retries = new Map<ConversationId, number>();
   const lastFlushAt = new Map<ConversationId, number>();
@@ -210,7 +213,7 @@ export function agentLogSync(options: {
   };
 
   const run = (conversationId: ConversationId): Promise<void> => {
-    if (stopped) return Promise.resolve();
+    if (stopped || foreign.has(conversationId)) return Promise.resolve();
     const current = running.get(conversationId);
     if (current) {
       again.add(conversationId);
@@ -230,7 +233,12 @@ export function agentLogSync(options: {
             retries.delete(conversationId);
           } catch (error) {
             if (stopped) return;
-            if (refusedAsMoved(error)) {
+            if (refusedBecause(error, AGENT_LOG_OWNERSHIP_CONFLICT_REASON)) {
+              foreign.add(conversationId);
+              console.info("[agent-log] the server says this task's log is another account's; it stays here", { conversationId });
+              return;
+            }
+            if (refusedBecause(error, AGENT_LOG_MOVED_REASON)) {
               await harness.commit(async (tx) => {
                 (await tx.doc(AgentLogDoc, conversationId)).released = true;
                 return undefined;

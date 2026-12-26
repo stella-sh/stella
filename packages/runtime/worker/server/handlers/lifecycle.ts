@@ -39,6 +39,7 @@ export const lifecycleHandlers: WorkerRpcHandlers = {
       pid: process.pid,
       deviceId: session?.config.deviceId ?? null,
       piBusy: session ? isPiChatsBusy(session) : false,
+      piAccountBusy: session ? isPiChatsBusy(session, true) : false,
       piReplying: session ? await isPiChatsReplying(session) : false,
       piAnswering: session ? await isPiChatsAnswering(session) : false,
     };

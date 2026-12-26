@@ -2660,7 +2660,8 @@
       "remove": "Chat auch von diesem Computer entfernen",
       "removeNote": "Für einen geteilten oder geliehenen Computer. Bei der nächsten Anmeldung wird er wieder geladen. Chats, die nur auf diesem Computer gespeichert sind, bleiben hier.",
       "someStayed": "Du bist abgemeldet, aber ein Teil deines Chats ist noch auf diesem Computer. Er ist nicht vollständig in deinem Konto gespeichert oder konnte nicht entfernt werden.",
-      "title": "Auf diesem Computer abmelden?"
+      "title": "Auf diesem Computer abmelden?",
+      "working": "Stella arbeitet noch an etwas. Das pausiert hier und geht weiter, wenn du dich wieder anmeldest. Ein Schritt, der dabei abgebrochen wird, beginnt eventuell von vorn."
     },
     "signedOut": {
       "body": "Dein Chat ist in deinem Konto und auf diesem Computer ausgeblendet.",
@@ -5418,6 +5419,9 @@
       "emptyTitle": "Noch keine Dateien",
       "emptyBody": "Dateien von Stella erscheinen hier.",
       "recentlyDeleted": "Zuletzt gelöscht",
+      "driveWaiting": "Dein Drive ist noch nicht offen, weil etwas von vor deiner Anmeldung noch fertig wird.",
+      "driveSetAside": "Einige Dateien, die während des Kontowechsels entstanden sind, wurden beiseitegelegt und sind nicht in deinem Drive.",
+      "driveSetAsideEarlier": "Einige Dateien, die vor deiner Anmeldung auf diesem Computer entstanden sind, wurden beiseitegelegt und sind nicht in deinem Drive.",
       "copies": {
         "title": "Automatische Kopien",
         "about": "Stella speichert Kopien der in Antworten und Ansichten verlinkten Dateien, damit du sie auf anderen Geräten öffnen kannst.",

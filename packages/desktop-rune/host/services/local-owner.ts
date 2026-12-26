@@ -19,6 +19,7 @@ import { currentServer, serverOfOlderContent } from "../../main/services/content
 import { joinHardReset } from "../../main/bootstrap/hard-reset-participants";
 import { localOwnerServerVault, type LocalOwnerLiveSocket, type LocalOwnerWatcher } from "../kernel/platform-vault";
 import { currentHostScope } from "../kernel/host-scope";
+import { readSignedOutPeriod } from "@stella/node-shared/storage/account-change";
 
 export type LocalOwnerApi = {
   call(name: string, args: unknown): Promise<RpcResponse>;
@@ -33,6 +34,12 @@ export type LocalOwnerApi = {
     driveFiles(): Promise<LocalImportFile[]>;
   };
   driveBlob(path: string, version?: string): Promise<Blob | null>;
+};
+
+/** What appeared while an account's commands still ran after its sign-out stays that account's, whoever takes the rest. */
+const holdSignedOutPeriod = async (): Promise<void> => {
+  const period = readSignedOutPeriod(stellaDataDir());
+  if (period) await (await settledStore()).internal("imports.holdDrive", { subject: period.by, from: period.from, until: period.until ?? Date.now() });
 };
 
 const stellaDataDir = () => process.env.STELLA_DATA_DIR?.trim() || join(homedir(), ".stella");
@@ -198,9 +205,9 @@ export const localOwnerApi = (): LocalOwnerApi => ({
   imports: {
     list: async () => (await (await settledStore()).internal("imports.list", {})) as LocalImportClaim[],
     claim: async (item, subject, mark) => (await (await settledStore()).internal("imports.claim", { item, subject, mark })) === true,
-    reserve: async (subject) => (await (await settledStore()).internal("imports.reserve", { subject })) as LocalImportClaim[],
+    reserve: async (subject) => (await holdSignedOutPeriod(), await (await settledStore()).internal("imports.reserve", { subject })) as LocalImportClaim[],
     reserveAsOf: async (subject, asOf) =>
-      (await (await settledStore()).internal("imports.reserveAsOf", { subject, asOf })) as { asOf: number; claims: LocalImportClaim[] },
+      (await holdSignedOutPeriod(), await (await settledStore()).internal("imports.reserveAsOf", { subject, asOf })) as { asOf: number; claims: LocalImportClaim[] },
     checkpoint: async (item, subject, mark) =>
       (await (await settledStore()).internal("imports.checkpoint", { item, subject, mark })) === true,
     driveFiles: async () => (await (await settledStore()).internal("imports.driveFiles", {})) as LocalImportFile[],

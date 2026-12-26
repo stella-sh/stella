@@ -4,6 +4,7 @@ import {
   type RuntimeVoiceOrchestratorConfig,
   type RuntimeVoiceToolCallResult,
 } from "@stella/contracts/protocol";
+import { OtherAccountError } from "../../../kernel/shared/work-accounts.js";
 import { VoiceUnavailableError } from "../errors.js";
 import { piChatsFor } from "../pi-chats.js";
 import { piVoiceChat } from "../pi-voice.js";
@@ -27,7 +28,11 @@ export const voiceHandlers: WorkerRpcHandlers = {
       text: string;
       uiVisibility?: "visible" | "hidden";
       voiceSession?: { durationMs: number };
+      account?: string | null;
     };
+    const { account } = session.config.get();
+    // The app keeps it until its own account's runtime is there.
+    if (said.account && account !== undefined && account !== said.account) throw new OtherAccountError();
     await (await piChatsFor(session, ctx.hostBus)).voiceTranscript(
       said.conversationId,
       {

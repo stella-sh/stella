@@ -2660,7 +2660,8 @@
       "remove": "Fjern også din chat fra denne computer",
       "removeNote": "Til en delt eller lånt computer. Den hentes igen, når du logger ind. Chats, der kun er gemt på denne computer, bliver her.",
       "someStayed": "Du er logget ud, men noget af din chat er stadig på denne computer. Enten er det hele ikke gemt i din konto, eller også kunne det ikke fjernes.",
-      "title": "Log ud af denne computer?"
+      "title": "Log ud af denne computer?",
+      "working": "Stella arbejder stadig på noget. Det sættes på pause her og fortsætter, når du logger ind igen. Et trin, der bliver afbrudt, starter måske forfra."
     },
     "signedOut": {
       "body": "Din chat er i din konto og skjult på denne computer.",
@@ -5418,6 +5419,9 @@
       "emptyTitle": "Ingen filer endnu",
       "emptyBody": "Filer fra Stella dukker op her.",
       "recentlyDeleted": "Nyligt slettet",
+      "driveWaiting": "Dit Drive er ikke åbent endnu, fordi noget fra før du loggede ind, stadig er ved at blive færdigt.",
+      "driveSetAside": "Nogle filer, der blev oprettet, mens kontoen skiftede, er lagt til side og er ikke i dit Drive.",
+      "driveSetAsideEarlier": "Nogle filer, der blev oprettet på denne computer, før du loggede ind, er lagt til side og er ikke i dit Drive.",
       "copies": {
         "title": "Automatiske kopier",
         "about": "Stella gemmer kopier af filer, der linkes til i svar og visninger, så du kan åbne dem på andre enheder.",

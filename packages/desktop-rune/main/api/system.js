@@ -718,16 +718,28 @@ export const createSystemApi = (options) => {
             finishBrowserSignIn: async (payload) => {
                 return await options.authService.browserSignIn.finishWithInput(typeof payload?.input === "string" ? payload.input.slice(0, 2_000) : "");
             },
+            /** Something is under way that a sign-out pauses. @type {() => Promise<boolean>} */
+            isWorking: async () => {
+                return await options.isWorking();
+            },
             /** @type {(payload?: SignOutOptions) => OkResult | Promise<OkResult>} */
             signOutAuth: async (payload) => {
                 const forgetAccount = payload?.forgetAccount === true;
                 const account = tokenSubject(options.authService.getCachedAuthToken()) ?? options.authService.readAccountHint()?.userId ?? null;
-                const result = await options.authService.signOut({ forgetAccount });
-                if (forgetAccount) {
-                    signedOutAccount = account;
-                    await options.noteAccountChats(account).catch((/** @type {unknown} */ error) => console.warn("[auth] Couldn't note the account's chats for removal.", error));
+                await options.pauseAccountWork().catch((/** @type {unknown} */ error) => console.warn("[auth] Couldn't pause what runs for the account.", error));
+                let removing = false;
+                try {
+                    const result = await options.authService.signOut({ forgetAccount });
+                    removing = forgetAccount;
+                    if (forgetAccount) {
+                        signedOutAccount = account;
+                        await options.noteAccountChats(account).catch((/** @type {unknown} */ error) => console.warn("[auth] Couldn't note the account's chats for removal.", error));
+                    }
+                    return result;
+                } finally {
+                    // `removeAccountChats` starts it when the chats go too, once no window is on one of them.
+                    void Promise.resolve(options.startRuntime({ afterRemoval: removing })).catch((/** @type {unknown} */ error) => console.error("[auth] Couldn't start Stella's runtime after signing out.", error));
                 }
-                return result;
             },
             /**
              * Takes the chats of `account`, or of the one `signOutAuth` just forgot, off this computer. `removed`: none of them is left.

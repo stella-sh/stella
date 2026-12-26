@@ -127,6 +127,9 @@ export const createScheduleScriptAuthEnv = (
   }
 }
 
+const running = new Map<number, string>()
+export const runningScheduleScripts = () => [...running].map(([pid, scriptPath]) => ({ pid, scriptPath }))
+
 export const runScheduleScript = (
   scriptPath: string,
   options?: {
@@ -151,6 +154,7 @@ export const runScheduleScript = (
       windowsHide: true,
     })
     if (child.pid !== undefined) {
+      running.set(child.pid, scriptPath)
       try {
         options?.onSpawn?.(child.pid)
       } catch {
@@ -171,6 +175,7 @@ export const runScheduleScript = (
     ) => {
       if (settled) return
       settled = true
+      if (child.pid !== undefined) running.delete(child.pid)
       const durationMs = Date.now() - startedAt
       const result: ScriptRunResult = {
         ...(tail.kind === 'error' ? { spawnFailed: true as const } : {}),

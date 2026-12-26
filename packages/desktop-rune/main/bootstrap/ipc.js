@@ -410,6 +410,9 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         hardResetLocalState: resetFlows.hardResetLocalState,
         noteAccountChats: resetFlows.noteAccountChats,
         removeAccountChats: resetFlows.removeAccountChats,
+        pauseAccountWork: resetFlows.pauseAccountWork,
+        isWorking: resetFlows.isWorking,
+        startRuntime: resetFlows.startRuntime,
         listUserAsks: () => services.userAskService.listOpenAsks(),
         listActionCardResults: () => services.userAskService.listCardResults(),
         listActionCardRecords: () => services.userAskService.listCardRecords(),
@@ -819,6 +822,10 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         toggleRealtimeVoice: toggleRealtimeVoiceImpl,
         getStellaHostRunner: lifecycle.getRunner,
         onStellaHostRunnerChanged: lifecycle.onRunnerChanged,
+        getAccount: () => {
+            const hint = services.authService.readAccountHint();
+            return hint && !hint.signedOut ? hint.userId : null;
+        },
         getOverlayController: () => state.overlayController ?? null,
         getActiveCloudConversationCacheAuthority: () => services.localChatHistoryService.getActiveCloudConversationCacheAuthority(),
         stellaAppDir: state.stellaAppDir,

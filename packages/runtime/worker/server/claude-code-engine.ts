@@ -13,6 +13,7 @@ import type {
   ClaudeCodeTransport,
 } from "@stella/agent/engine/claude-code";
 import { resolveAgentWorkingDirectory } from "../../kernel/agent-runtime/shared.js";
+import { driveOpenForEngine, runsPrograms } from "../../kernel/drive-sync/drive-access.js";
 import { getClaudeCodeRuntimeEffortLevel } from "../../kernel/integrations/claude-code-agent-runtime.js";
 import { readClaudeCodeContextWindows, readClaudeCodeResolvedModels } from "../../kernel/integrations/claude-code-resolved-models.js";
 import {
@@ -245,6 +246,8 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
     },
     runTurn: async (spec) => {
       const ref = spec.session;
+      // Its own Bash, Write and Edit don't come by Stella's tools.
+      if (spec.nativeTools.some((name) => runsPrograms(name) || name === "Write" || name === "Edit")) await driveOpenForEngine(spec.signal);
       const cwd = cwdOf(ref);
       const effort = EFFORT_BY_THINKING[spec.thinkingLevel];
       const effortLevel = getClaudeCodeRuntimeEffortLevel(dataDir(), effort);

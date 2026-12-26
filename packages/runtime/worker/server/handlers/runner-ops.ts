@@ -1,6 +1,7 @@
 import { METHOD_NAMES } from "@stella/contracts/protocol";
 import { RunnerUnavailableError } from "../errors.js";
-import { requireSession } from "../sessions.js";
+import { isPiChatsBusy, requireSession } from "../sessions.js";
+import { runningScheduleScripts } from "../../../kernel/shared/schedule-scripts.js";
 import type { WorkerRpcHandlers } from "../rpc.js";
 import { resumeComputerCleanup, terminatePiChatCommands } from "../pi-chats.js";
 
@@ -28,6 +29,13 @@ export const runnerOpsHandlers: WorkerRpcHandlers = {
     return { ok: true };
   },
 
+  [METHOD_NAMES.INTERNAL_WORKER_LEAVE_DRIVE]: async (_params, ctx) => {
+    const session = requireSession(ctx.sessions, () => new RunnerUnavailableError());
+    const runner = session.runnerCell.get();
+    const busy = isPiChatsBusy(session) || (runner?.runningTaskShells().length ?? 0) > 0 || runningScheduleScripts().length > 0;
+    return (await runner?.leaveDrive(busy)) ?? false;
+  },
+
   [METHOD_NAMES.INTERNAL_WORKER_UPKEEP_RESUME]: async (_params, ctx) => {
     const session = requireSession(ctx.sessions, () => new RunnerUnavailableError());
     await resumeComputerCleanup(session, ctx.hostBus);
@@ -48,6 +56,11 @@ export const runnerOpsHandlers: WorkerRpcHandlers = {
 
   [METHOD_NAMES.INTERNAL_WORKER_DRIVE_ENSURE_LOCAL]: (params, ctx) =>
     runnerNow(ctx).driveEnsureLocal(drivePaths(params)),
+
+  [METHOD_NAMES.INTERNAL_WORKER_DRIVE_NOTICES]: (params, ctx) => {
+    const close = (params as { close?: unknown } | null)?.close;
+    return runnerNow(ctx).driveNotices(typeof close === "number" ? close : undefined);
+  },
 
   [METHOD_NAMES.INTERNAL_WORKER_DRIVE_SET_KEPT]: (params, ctx) =>
     runnerNow(ctx).driveSetKept(drivePaths(params), (params as { kept?: unknown } | null)?.kept === true),

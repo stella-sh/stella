@@ -2670,7 +2670,8 @@
       "remove": "Rimuovi anche la chat da questo computer",
       "removeNote": "Per un computer condiviso o in prestito. Accedendo di nuovo verrà riscaricata. Le chat salvate solo su questo computer restano qui.",
       "someStayed": "Sei uscito, ma parte della tua chat è ancora su questo computer. Non è tutta salvata nel tuo account oppure non è stato possibile rimuoverla.",
-      "title": "Uscire da questo computer?"
+      "title": "Uscire da questo computer?",
+      "working": "Stella sta ancora lavorando a qualcosa. Il lavoro si mette in pausa qui e riprende quando accedi di nuovo. Un passaggio interrotto potrebbe ricominciare da capo."
     },
     "signedOut": {
       "body": "La tua chat è nel tuo account, nascosta su questo computer.",
@@ -5440,6 +5441,9 @@
       "emptyTitle": "Ancora nessun file",
       "emptyBody": "I file di Stella compaiono qui.",
       "recentlyDeleted": "Eliminati di recente",
+      "driveWaiting": "Il tuo Drive non è ancora aperto perché qualcosa iniziato prima del tuo accesso sta ancora terminando.",
+      "driveSetAside": "Alcuni file creati durante il cambio di account sono stati messi da parte e non sono nel tuo Drive.",
+      "driveSetAsideEarlier": "Alcuni file creati su questo computer prima del tuo accesso sono stati messi da parte e non sono nel tuo Drive.",
       "copies": {
         "title": "Copie automatiche",
         "about": "Stella salva una copia dei file collegati nelle risposte e nelle viste per permetterti di aprirli su altri dispositivi.",

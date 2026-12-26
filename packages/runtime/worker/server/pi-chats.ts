@@ -3,6 +3,7 @@ import { parseHandoffTokens } from "@stella/contracts/context-handoff";
 import { REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
 import { AGENT_REPORT_MAX_CHARS, agentReportBody } from "@stella/contracts/backend/agent-reports";
 import { AGENT_STOPPED_REASON, isAgentStopReason } from "@stella/contracts/agent-status";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { STELLA_UPDATES_FILE } from "@stella/contracts/stella-updates";
 import os from "node:os";
@@ -41,6 +42,10 @@ import type { AgentRecord } from "@stella/agent/host/desktop-chats";
 import type { LocalCronJobRecord } from "@stella/contracts/scheduling";
 import { forkDelayed, sleepMs } from "../effect-runtime.js";
 import { isTeammateWaker, scheduleWaker, UNLISTED_SCHEDULES_WAKER } from "@stella/contracts/agent-waiting";
+import { chatsNeedStart } from "@stella/node-shared/storage/chat-files.js";
+import { writePrivateFileSync } from "@stella/node-shared/shared/private-fs.js";
+import { runningScheduleScripts } from "../../kernel/shared/schedule-scripts.js";
+import { endNotedWindows, endOthersProcesses, othersProcesses } from "../../kernel/shared/task-processes.js";
 import { forgetAttachedFile, forgetChatsFile } from "@stella/node-shared/storage/forget-chats.js";
 import { pidIsAlive, readProcessCommand, readProcessIdentity } from "@stella/node-shared/shared/process-identity.js";
 import { terminateProcessTree } from "@stella/node-shared/shared/process-tree.js";
@@ -57,6 +62,7 @@ import { localJournalRequest, localJournalsFor, noteLocalChatEvents } from "./pi
 import {
   claudeCodeBackgroundOf,
   claudeCodeBackgroundStartedSince,
+  keepStoppedClaudeCodeBackground,
   takeStoppedClaudeCodeBackground,
   type StoppedClaudeCodeBackground,
 } from "./claude-code-background.js";
@@ -393,7 +399,7 @@ const ownerGenerationOf = async (runner: RunnerPublicApi, patient: boolean): Pro
 const chatsBySession = new WeakMap<OpenSession, Promise<DesktopChats>>();
 const loadedBySession = new WeakMap<OpenSession, DesktopChats>();
 
-export const piChatsBusy = (session: OpenSession): boolean => loadedBySession.get(session)?.busy() ?? false;
+export const piChatsBusy = (session: OpenSession, ofAccount = false): boolean => loadedBySession.get(session)?.busy(ofAccount) ?? false;
 
 export const piUpdateActivity = async (session: OpenSession) =>
   (await chatsBySession.get(session))?.updateActivity() ?? "ready";
@@ -427,21 +433,31 @@ const SHELLS_WORKER_IDENTITY = () => (shellsWorkerIdentity ??= readProcessIdenti
 
 type ShellsLedger = { handoff?: boolean; worker?: string; workerIdentity?: string | null; at?: number; shells?: unknown[]; ended?: unknown[] };
 
-type EndedUntold = { sessionId: string; command: string; cwd: string; exitCode: number | null; startedAt: number; completedAt: number; output: string; agentId: string };
+type EndedUntold = { sessionId: string; command: string; cwd: string; exitCode: number | null; startedAt: number; completedAt: number; output: string; agentId: string; account?: string | null };
 const ENDED_OUTPUT_CHARS = 1_500;
+const endedItem = (exit: Awaited<ReturnType<RunnerPublicApi["untoldTaskExits"]>>[number]): EndedUntold => ({
+  sessionId: exit.sessionId,
+  command: exit.command,
+  cwd: exit.cwd,
+  exitCode: exit.exitCode,
+  startedAt: exit.startedAt,
+  completedAt: exit.completedAt,
+  output: exit.output.length > ENDED_OUTPUT_CHARS ? `…${exit.output.slice(-ENDED_OUTPUT_CHARS)}` : exit.output,
+  agentId: exit.owner!.agentId!,
+  ...(exit.account !== undefined ? { account: exit.account } : {}),
+});
 const endedUntold = async (runner: Pick<RunnerPublicApi, "untoldTaskExits">): Promise<EndedUntold[]> =>
   (await runner.untoldTaskExits())
     .filter((exit) => exit.owner?.agentId && !exit.stoppedWithTask)
-    .map((exit) => ({
-      sessionId: exit.sessionId,
-      command: exit.command,
-      cwd: exit.cwd,
-      exitCode: exit.exitCode,
-      startedAt: exit.startedAt,
-      completedAt: exit.completedAt,
-      output: exit.output.length > ENDED_OUTPUT_CHARS ? `…${exit.output.slice(-ENDED_OUTPUT_CHARS)}` : exit.output,
-      agentId: exit.owner!.agentId!,
-    }));
+    .map(endedItem);
+
+/** Whose each one is, for a worker that may do another account's work. A code cell is this worker's own. */
+const withAccount = <T extends { account?: string | null }>(session: OpenSession, items: readonly T[]): T[] => {
+  const { account } = session.config.get();
+  return account === undefined ? [...items] : items.map((item) => (item.account === undefined ? { ...item, account } : item));
+};
+const isAnothers = (item: { account?: string | null }, here: string | null | undefined): boolean =>
+  typeof here === "string" && typeof item.account === "string" && item.account !== here;
 
 const RUNTIME_WORKER_COMMAND = /runtime-aot[\\/]worker-|runtime[\\/]worker[\\/]entry\.ts/;
 
@@ -456,8 +472,10 @@ const shellsOwner = (ledger: ShellsLedger): "self" | "live" | "unknown" | "dead"
   return "unknown";
 };
 const quittingSessions = new WeakSet<OpenSession>();
+/** Its commands were handed over: a second quit of the same worker finds none, and leaves what the first one wrote. */
+const handedOver = new WeakSet<OpenSession>();
 
-type CrashedShell = { sessionId?: string; pid?: number; identity?: string; command?: string; background?: boolean };
+type CrashedShell = { sessionId?: string; pid?: number; identity?: string; command?: string; background?: boolean; account?: string | null; why?: "account" };
 const crashEndings = new WeakMap<OpenSession, Promise<Set<string>>>();
 
 /**
@@ -600,6 +618,7 @@ export const trackTaskShells = async (
     }
     for (const group of byOwner.values()) {
       const { conversationId, agentId } = group[0]!;
+      if (isAnothers(group[0]!, session.config.get().account)) continue;
       runner.backgroundExits.arm({ conversationId, agentId, sessionIds: group.map((s) => s.sessionId) });
     }
   }
@@ -619,7 +638,7 @@ export const trackTaskShells = async (
   const record = async () => {
     if (quittingSessions.has(session)) return;
     try {
-      const shells = runner.runningTaskShells().map((shell) => {
+      const shells = withAccount(session, runner.runningTaskShells()).map((shell) => {
         if (shell.pid !== undefined && !identities.has(shell.sessionId)) {
           identities.set(shell.sessionId, readProcessIdentity(shell.pid));
         }
@@ -628,7 +647,7 @@ export const trackTaskShells = async (
       });
       const live = new Set(shells.map((shell) => shell.sessionId));
       for (const id of identities.keys()) if (!live.has(id)) identities.delete(id);
-      const ended = await endedUntold(runner);
+      const ended = withAccount(session, await endedUntold(runner));
       if (quittingSessions.has(session)) return;
       if (shells.length === 0 && ended.length === 0) {
         rmSync(own, { force: true });
@@ -653,6 +672,135 @@ export const trackTaskShells = async (
   changed();
 };
 
+/** A schedule's script goes on when its worker ends. Listed here, another account's worker can end it. */
+const leftScriptsFile = (dataDir: string) => path.join(dataDir, "agent", "left-scripts.json");
+type LeftScript = { pid: number; scriptPath: string; identity: string | null; account: string; at?: number };
+const readLeftScripts = (dataDir: string): LeftScript[] => {
+  try {
+    const list = JSON.parse(readFileSync(leftScriptsFile(dataDir), "utf8")) as LeftScript[];
+    return Array.isArray(list) ? list.filter((script) => pidIsAlive(script.pid)) : [];
+  } catch {
+    return [];
+  }
+};
+const writeLeftScripts = (dataDir: string, scripts: readonly LeftScript[]): void => {
+  const file = leftScriptsFile(dataDir);
+  if (scripts.length === 0) rmSync(file, { force: true });
+  else writePrivateFileSync(file, JSON.stringify(scripts));
+};
+const noteLeftScripts = (session: OpenSession): void => {
+  const { account, stellaDataDirPath } = session.config.get();
+  const running = runningScheduleScripts();
+  if (!account || running.length === 0) return;
+  const listed = new Set(running.map((script) => script.pid));
+  writeLeftScripts(stellaDataDirPath, [
+    ...readLeftScripts(stellaDataDirPath).filter((script) => !listed.has(script.pid)),
+    ...running.map((script) => ({ ...script, identity: readProcessIdentity(script.pid), account, at: Date.now() })),
+  ]);
+};
+const OTHERS_END_MS = 10_000;
+const endOthersScripts = async (dataDir: string, here: string): Promise<LeftScript[]> => {
+  const scripts = readLeftScripts(dataDir);
+  const others = scripts.filter((script) => script.account !== here);
+  const left: LeftScript[] = [];
+  await Promise.all(
+    others.map(async (script) => {
+      const { pid, identity, at } = script;
+      const isRoot = () => pidIsAlive(pid) && readProcessIdentity(pid) === identity;
+      if (identity) {
+        await terminateProcessTree(pid, { isRootRunning: isRoot, reason: "another account signed in while this schedule's script was running", forceAfterMs: 1_000 });
+        if (isRoot()) left.push(script);
+      } else if (process.platform === "win32" && at !== undefined) {
+        if (await endNotedWindows(pid, at)) left.push(script);
+      } else {
+        // Nothing says whether it is still that process: it only gets the time to finish.
+        for (const until = steadyNow() + OTHERS_END_MS; pidIsAlive(pid) && steadyNow() < until; ) await sleepMs(100);
+      }
+    }),
+  );
+  writeLeftScripts(dataDir, [...scripts.filter((script) => script.account === here), ...left]);
+  return others;
+};
+
+/** Their tasks read that these may still be running. */
+const noteStillRunning = (session: OpenSession, ids: ReadonlySet<string>): void => {
+  console.warn("[pi-chat] couldn't end another account's commands", { commands: ids.size });
+  const file = pausedShellsFile(session);
+  const saved = JSON.parse(readFileSync(file, "utf8")) as { shells?: Array<{ sessionId: string }> };
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ ...saved, shells: saved.shells?.map((shell) => (ids.has(shell.sessionId) ? { ...shell, stillRunning: true } : shell)) }));
+  renameSync(tmp, file);
+};
+
+/**
+ * What another account left running ends once this one is signed in, and its Drive opens after that. Its own account
+ * coming back finds it still running. Noted before it is stopped, so the task reads why, whatever happens meanwhile.
+ */
+export const endOthersCommands = async (session: OpenSession): Promise<{ left: boolean }> => {
+  const { account: here, stellaDataDirPath } = session.config.get();
+  const runner = session.runnerCell.get();
+  if (!here || !runner) return { left: false };
+  const shells = runner.runningTaskShells().filter((shell) => isAnothers(shell, here));
+  const ended = (await endedUntold(runner)).filter((exit) => isAnothers(exit, here));
+  const ids = new Set(shells.map((shell) => shell.sessionId));
+  if (shells.length > 0 || ended.length > 0) {
+    addPausedShells(session, Date.now(), shells.map((shell) => ({ ...shell, why: "account" as const })), ended);
+    for (const item of [...shells, ...ended]) runner.backgroundExits.disarm(item.agentId);
+  }
+  const scripts = endOthersScripts(stellaDataDirPath, here);
+  const left = () => runner.runningTaskShells().filter((shell) => ids.has(shell.sessionId));
+  for (const until = steadyNow() + OTHERS_END_MS; left().length > 0 && !quittingSessions.has(session) && steadyNow() < until; ) {
+    await runner.backgroundExits.stop(left().map((shell) => shell.sessionId));
+    if (left().length > 0) await sleepMs(250);
+  }
+  const detached = quittingSessions.has(session) ? [] : await othersProcesses(stellaDataDirPath, here);
+  if (detached.length > 0) {
+    addPausedShells(session, Date.now(), detached.map((one) => ({ ...one, sessionId: `left-${one.pid}-${one.startedAt}`, cwd: "", why: "account" as const })));
+  }
+  const tasksLeft = quittingSessions.has(session) ? 0 : await endOthersProcesses(stellaDataDirPath, here);
+  const running = new Set(left().map((shell) => shell.sessionId));
+  if (running.size > 0 && !quittingSessions.has(session)) noteStillRunning(session, running);
+  const printed = (await runner.untoldTaskExits()).filter((exit) => ids.has(exit.sessionId));
+  addPausedShells(session, Date.now(), [], printed.map((exit) => endedItem(exit)));
+  runner.backgroundExits.settle([...ids, ...ended.map((exit) => exit.sessionId)]);
+  const stopped = await scripts;
+  if (ids.size + stopped.length + detached.length > 0) {
+    console.info("[pi-chat] ended what another account had left running", { commands: ids.size, scripts: stopped.length, detached: detached.length });
+  }
+  return { left: running.size > 0 || tasksLeft > 0 || readLeftScripts(stellaDataDirPath).some((script) => script.account !== here) };
+};
+
+/** Whether anything an account started still runs, with nobody signed in. */
+export const accountsStillRun = async (session: OpenSession): Promise<boolean> => {
+  const { stellaDataDirPath } = session.config.get();
+  return (
+    (session.runnerCell.get()?.runningTaskShells() ?? []).some((shell) => Boolean(shell.account)) ||
+    readLeftScripts(stellaDataDirPath).length > 0 ||
+    (await othersProcesses(stellaDataDirPath, "")).length > 0
+  );
+};
+
+const CELL_END_MS = 300;
+/**
+ * Stopping the commands doesn't stop a code cell. One that waited for such a command ends by itself within moments, with
+ * its output; any other would run on in a worker whose quit is abandoned, and report after its task read it was cut off.
+ */
+const endRecordedCells = async (
+  runner: Pick<RunnerPublicApi, "runningTaskShells" | "backgroundExits">,
+  recorded: ReadonlySet<string>,
+): Promise<void> => {
+  const running = () => runner.runningTaskShells().map((shell) => shell.sessionId).filter((id) => recorded.has(id));
+  const ended = async () => {
+    const until = steadyNow() + CELL_END_MS;
+    while (running().length > 0 && steadyNow() < until) await sleepMs(15);
+  };
+  await ended();
+  const left = running();
+  if (left.length === 0) return;
+  await runner.backgroundExits.stop(left);
+  await ended();
+};
+
 export const quitPiChats = async (session: OpenSession, stop: () => Promise<unknown> | undefined): Promise<void> => {
   stopStellaUpdateWatch(session);
   stopDiskWatch(session);
@@ -666,6 +814,7 @@ export const quitPiChats = async (session: OpenSession, stop: () => Promise<unkn
   loadedBySession.delete(session);
   const runner = session.runnerCell.get();
   const stopping = new Set<string>();
+  const recorded = new Set<string>();
   try {
     let transferred = false;
     runner?.shellKeepers.handoff((shells) => {
@@ -674,27 +823,39 @@ export const quitPiChats = async (session: OpenSession, stop: () => Promise<unkn
       writeFileSync(own + ".tmp", JSON.stringify({ worker: SHELLS_WORKER, at: Date.now(), handoff: true, shells }), { mode: 0o600 });
       renameSync(own + ".tmp", own);
       transferred = true;
+      handedOver.add(session);
     });
     const shells = runner?.runningTaskShells() ?? [];
     const ended = runner ? await endedUntold(runner) : [];
-    addPausedShells(session, Date.now(), shells, ended);
-    for (const shell of shells) stopping.add(shell.sessionId);
+    addPausedShells(session, Date.now(), withAccount(session, shells), withAccount(session, ended));
+    noteLeftScripts(session);
+    // A foreground call isn't in the record: its own result tells of it.
+    const listed = shells.filter((shell) => shell.background !== false);
+    for (const shell of listed) stopping.add(shell.sessionId);
     for (const exit of ended) stopping.delete(exit.sessionId);
-    if (!transferred) rmSync(ownTaskShellsFile(session), { force: true });
+    // The record tells their tasks from here on. Were this quit abandoned, this worker would otherwise also wake them
+    // with the exit its own stopping gave.
+    for (const item of [...listed, ...ended]) {
+      recorded.add(item.sessionId);
+      runner?.backgroundExits.disarm(item.agentId);
+    }
+    if (!transferred && !handedOver.has(session)) rmSync(ownTaskShellsFile(session), { force: true });
   } catch (error) {
     console.warn("[pi-chat] remembering stopped background commands failed", error);
   }
   const loaded = await chats?.catch(() => undefined);
   const closing = loaded?.close();
   await Promise.allSettled([loaded?.terminateCommands(), stop()]);
+  if (runner) await endRecordedCells(runner, stopping).catch((error: unknown) => console.warn("[pi-chat] stopping code cells failed", error));
   try {
     // What the stopped ones had printed, for the tasks told of them.
     if (runner && stopping.size > 0 && quittingSessions.has(session)) {
-      addPausedShells(session, Date.now(), [], (await endedUntold(runner)).filter((exit) => stopping.has(exit.sessionId)));
+      addPausedShells(session, Date.now(), [], withAccount(session, await endedUntold(runner)).filter((exit) => stopping.has(exit.sessionId)));
     }
   } catch (error) {
     console.warn("[pi-chat] keeping the output of stopped background commands failed", error);
   }
+  runner?.backgroundExits.settle([...recorded]);
   await closing;
 };
 
@@ -1058,6 +1219,13 @@ export const piChatsFor = (
         forget: forgetWorkAccounts,
         bind: workOf,
       },
+      goesOn: () => void resumePiChats(session, hostBus, true).catch((error) => console.warn("[pi-chat] what waited in a private chat didn't go on:", (error as Error).message)),
+      signedInAs: () => {
+        const auth = session.runnerCell.get()?.getStellaSiteAuth();
+        if (auth) return tokenSubject(auth.authToken);
+        return session.config.get().account;
+      },
+      signInPending: () => !session.runnerCell.get()?.getStellaSiteAuth() && session.config.get().account === undefined,
       waitsForAccount: (conversationId) => {
         const { dead } = session.storage.db
           .prepare(
@@ -1202,44 +1370,53 @@ export const piChatsFor = (
 const endedForWakes = (status: { status: string; finished?: true } | undefined): boolean =>
   !status || status.status === "error" || status.status === "canceled" || status.finished === true;
 
+/** The chat's work is an account's that isn't signed in. What would wake it waits, and whoever writes there takes it on. */
+const workWaits = (session: OpenSession, conversationId: string): boolean => {
+  const account = workAccountOf(conversationId);
+  if (account === undefined) return false;
+  const auth = session.runnerCell.get()?.getStellaSiteAuth();
+  return (auth ? tokenSubject(auth.authToken) : session.config.get().account) !== account;
+};
+
 export const piBackgroundExitTarget = (
   session: OpenSession,
   hostBus: HostBus.Interface,
 ): import("../../kernel/runner/types.js").BackgroundExitTarget => ({
-  status: async (agentId) => {
+  status: async (agentId, conversationId) => {
+    if (workWaits(session, conversationId)) return "held";
     const status = await (await piChatsFor(session, hostBus)).agentStatus(agentId);
     return status?.finished ? "finished" : (status?.status ?? "canceled");
   },
-  deliver: async ({ agentId, eventId, text }) =>
+  deliver: async ({ conversationId, agentId, eventId, text }) =>
+    !workWaits(session, conversationId) &&
     (await (await piChatsFor(session, hostBus)).deliverAgentMessage(agentId, text, eventId)) !== "not_found",
 });
 
+/** `left`: an account signed in after the start, and only what that start left for it goes on. */
 export const resumePiChats = async (
   session: OpenSession,
   hostBus: HostBus.Interface,
+  left = false,
 ): Promise<void> => {
+  if (left && !chatsBySession.has(session)) return;
   const { stellaDataDirPath } = session.config.get();
   if ([forgetChatsFile, forgetAttachedFile].some((file) => existsSync(file(stellaDataDirPath)))) await piForgottenChats(session, hostBus);
   const stoppedClaudeCode = takeStoppedClaudeCodeBackground(session.config.get().stellaDataDirPath);
   const stoppedShells = existsSync(pausedShellsFile(session));
-  const file = path.join(session.config.get().stellaDataDirPath, "agent", "active.json");
-  let active = false;
-  try {
-    const ids = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as unknown) : [];
-    active = Array.isArray(ids) && ids.length > 0;
-  } catch {
-    active = false;
-  }
+  const active = chatsNeedStart(session.config.get().stellaDataDirPath);
   rearmTeammateWaits(session, hostBus);
   if (!active && !stoppedShells && stoppedClaudeCode.length === 0) return;
   const chats = await piChatsFor(session, hostBus);
   const at = Date.now();
-  const resumed = active ? await chats.resumeActive() : [];
+  const resumed = active ? await chats.resumeActive(left) : [];
+  const waiting = new Set<StoppedClaudeCodeBackground>();
+  for (const entry of stoppedClaudeCode) if (workWaits(session, entry.conversationId) || (await chats.waitsForItsAccount(entry.conversationId))) waiting.add(entry);
+  keepStoppedClaudeCodeBackground(session.config.get().stellaDataDirPath, [...waiting]);
   const { hasConnectedAccount, authToken } = session.config.get();
   const account = hasConnectedAccount || Boolean(authToken?.trim());
   const reconciledHere = account ? placementReconciled(RESTART_NOTE_WAIT_MS) : Promise.resolve();
   void reconciledHere
-    .then(() => tellTasksOfStoppedClaudeCodeBackground(stoppedClaudeCode, chats))
+    .then(() => tellTasksOfStoppedClaudeCodeBackground(stoppedClaudeCode.filter((entry) => !waiting.has(entry)), chats))
     .catch((error: unknown) => console.warn("[pi-chat] telling tasks of stopped Claude Code background work failed", error));
   void reconciledHere
     .then(() => account ? signedIn(session, SIGN_IN_WAIT_MS) : undefined)
@@ -1318,6 +1495,15 @@ const signedIn = async (session: OpenSession, maxMs: number): Promise<void> => {
   }
 };
 
+const recordedIds = (file: string): Set<string> => {
+  try {
+    const now = JSON.parse(readFileSync(file, "utf8")) as { shells?: Array<{ sessionId: string }>; ended?: Array<{ sessionId: string }> };
+    return new Set([...(now.shells ?? []), ...(now.ended ?? [])].map((item) => item.sessionId));
+  } catch {
+    return new Set();
+  }
+};
+
 const tellTasksOfStoppedShells = async (
   session: OpenSession,
   chats: Awaited<ReturnType<typeof piChatsFor>>,
@@ -1326,7 +1512,7 @@ const tellTasksOfStoppedShells = async (
   if (!existsSync(file)) return;
   let saved: {
     stoppedAt?: number;
-    shells?: Array<{ sessionId: string; command: string; cwd: string; startedAt: number; agentId: string }>;
+    shells?: Array<{ sessionId: string; command: string; cwd: string; startedAt: number; agentId: string; account?: string | null; why?: "account"; stillRunning?: true }>;
     ended?: EndedUntold[];
   };
   try {
@@ -1336,6 +1522,12 @@ const tellTasksOfStoppedShells = async (
     rmSync(file, { force: true });
     return;
   }
+  // What belongs to an account waits in the record until that account is signed in.
+  const auth = session.runnerCell.get()?.getStellaSiteAuth();
+  const here = auth ? tokenSubject(auth.authToken) : session.config.get().account;
+  const tellable = (item: { account?: string | null }) => typeof item.account !== "string" || item.account === here;
+  saved.shells = saved.shells?.filter(tellable);
+  saved.ended = saved.ended?.filter(tellable);
   const ending = crashEndings.get(session);
   crashEndings.delete(session);
   const stillRunning = (await ending?.catch(() => new Set<string>())) ?? new Set<string>();
@@ -1361,65 +1553,80 @@ const tellTasksOfStoppedShells = async (
       `- \`${exit.command}\` (cwd: ${exit.cwd}) ${exit.exitCode === 0 ? "succeeded" : exit.exitCode === null ? "ended without an exit code" : `failed with exit code ${exit.exitCode}`} before the restart.`,
       ...(exit.output.trim() ? ["", exit.output.trim(), ""] : []),
     ].join("\n");
-  const told = new Set<string>();
-  for (const [agentId, shells] of byAgent) {
-    const ended = endedByAgent.get(agentId) ?? [];
+  /** Out of the record as soon as each task is told: a quit in the middle of this keeps only what is still to tell. */
+  const forget = (told: ReadonlySet<string>) => {
+    try {
+      const now = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as typeof saved) : {};
+      const left = {
+        stoppedAt: now.stoppedAt ?? saved.stoppedAt,
+        shells: (now.shells ?? []).filter((shell) => !told.has(shell.sessionId)),
+        ended: (now.ended ?? []).filter((exit) => !told.has(exit.sessionId)),
+      };
+      if (left.shells.length === 0 && left.ended.length === 0) rmSync(file, { force: true });
+      else {
+        const tmp = `${file}.${process.pid}.tmp`;
+        writeFileSync(tmp, JSON.stringify(left));
+        renameSync(tmp, file);
+      }
+    } catch (error) {
+      console.warn("[pi-chat] updating the stopped commands record failed", error);
+    }
+  };
+  for (const [agentId, all] of byAgent) {
+    // An app that came back twice can have two of these under way: what the other told is out of the record.
+    const waiting = recordedIds(file);
+    const shells = all.filter((shell) => waiting.has(shell.sessionId));
+    const ended = (endedByAgent.get(agentId) ?? []).filter((exit) => waiting.has(exit.sessionId));
+    if (shells.length === 0 && ended.length === 0) continue;
+    const ids = new Set([...shells, ...ended].map((item) => item.sessionId));
     const status = await chats.agentStatus(agentId).catch(() => null);
     if (status === null) continue;
     if (endedForWakes(status)) {
       console.info("[pi-chat] not telling an ended task of its background work the restart stopped", { agentId });
-      for (const shell of shells) told.add(shell.sessionId);
-      for (const exit of ended) told.add(exit.sessionId);
+      forget(ids);
       continue;
     }
+    const cut = shells.filter((shell) => shell.why !== "account");
+    const stoppedForAccount = shells.filter((shell) => shell.why === "account");
+    const describeStopped = (shell: (typeof shells)[number]) => {
+      const output = stoppedOutput.get(shell.sessionId);
+      return [
+        `- \`${shell.command}\` (${shell.cwd ? `cwd: ${shell.cwd}, session ${shell.sessionId}` : `process ${shell.sessionId.split("-")[1]}`})${
+          shell.stillRunning || stillRunning.has(shell.sessionId)
+            ? ": Stella could not end it, so it may still be running, but its output and exit can no longer reach you"
+            : ""
+        }`,
+        ...(output ? ["", "Its output until then:", output, ""] : []),
+      ].join("\n");
+    };
     const text = [
-      shells.length > 0
-        ? "[wake: Stella restarted on this computer (an update, restart, quit or crash), and that stopped background work you had started before it finished, so it will not report.]"
-        : "[wake: Stella restarted on this computer (an update, restart, quit or crash) before you were told how background work you had started ended.]",
+      stoppedForAccount.length > 0 && cut.length === 0
+        ? "[wake: Another Stella account signed in on this computer, so Stella stopped background work you had started before it finished. Nobody cancelled it, and it will not report.]"
+        : shells.length > 0
+          ? "[wake: Stella restarted on this computer (an update, restart, quit or crash), and that stopped background work you had started before it finished, so it will not report.]"
+          : "[wake: Stella restarted on this computer (an update, restart, quit or crash) before you were told how background work you had started ended.]",
       ...(ended.length > 0 ? ["", "Finished before the restart:", ...ended.map(describeEnded)] : []),
-      ...(shells.length > 0 ? ["", "Cut off by Stella's restart before it finished:"] : []),
-      ...shells.map((shell) => {
-        const output = stoppedOutput.get(shell.sessionId);
-        return [
-          `- \`${shell.command}\` (cwd: ${shell.cwd}, session ${shell.sessionId})${
-            stillRunning.has(shell.sessionId)
-              ? ": Stella could not end it, so it may still be running, but its output and exit can no longer reach you"
-              : ""
-          }`,
-          ...(output ? ["", "Its output until then:", output, ""] : []),
-        ].join("\n");
-      }),
+      ...(cut.length > 0 ? ["", "Cut off by Stella's restart before it finished:"] : []),
+      ...cut.map(describeStopped),
+      ...(stoppedForAccount.length > 0 ? ["", "Stopped by Stella because another account signed in:"] : []),
+      ...stoppedForAccount.map(describeStopped),
       "",
       shells.length > 0
         ? "This is a status update, not a request to repeat work. Check what it left and what already happened, including any recovery since the restart, then run it again if that is safe. The old sessions, code cell variables and any output not shown here are gone."
         : "Carry on from these results.",
     ].join("\n");
-    await chats.deliverAgentMessage(agentId, text, `restart-shells:${saved.stoppedAt ?? 0}:${agentId}`).then(
+    // Named after what it tells: a record that outlives one quit keeps its time, and a second notice under the first
+    // one's id would be dropped as already delivered.
+    const notice = createHash("sha256").update([...ids].sort().join("\0")).digest("hex").slice(0, 16);
+    await chats.deliverAgentMessage(agentId, text, `restart-shells:${saved.stoppedAt ?? 0}:${agentId}:${notice}`).then(
       (delivered) => {
         if (delivered === "not_found") return;
-        for (const shell of shells) told.add(shell.sessionId);
-        for (const exit of ended) told.add(exit.sessionId);
+        forget(ids);
       },
       (error: unknown) => {
         console.warn("[pi-chat] telling a task of its stopped commands failed", error);
       },
     );
-  }
-  try {
-    const now = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as typeof saved) : {};
-    const left = {
-      stoppedAt: now.stoppedAt ?? saved.stoppedAt,
-      shells: (now.shells ?? []).filter((shell) => !told.has(shell.sessionId)),
-      ended: (now.ended ?? []).filter((exit) => !told.has(exit.sessionId)),
-    };
-    if (left.shells.length === 0 && left.ended.length === 0) rmSync(file, { force: true });
-    else {
-      const tmp = `${file}.${process.pid}.tmp`;
-      writeFileSync(tmp, JSON.stringify(left));
-      renameSync(tmp, file);
-    }
-  } catch (error) {
-    console.warn("[pi-chat] updating the stopped commands record failed", error);
   }
 };
 const WAKE_SOURCE_LIST_MS = 15_000;

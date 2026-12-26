@@ -25,6 +25,7 @@ import { openWithMenuItem } from "@/shared/lib/open-with";
 import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
 import { AutomaticCopies, useHasAutomaticCopies } from "@/features/cloud/AutomaticCopies";
 import { useBackendAccountEpoch, useBackendValue, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
+import { DriveNotices } from "@/features/cloud/DriveNotices";
 import { deleteFromDrive, openDriveTrashTab } from "@/features/cloud/drive-trash";
 import { folderKeepPath, keepMenuItems, useDriveKeep, useDriveKeepView } from "@/features/cloud/drive-keep";
 import { KeptMark, LocalOnlyMark, localOnlyTitle } from "@/features/cloud/DriveKeepMark";
@@ -1098,6 +1099,7 @@ export function FilesSection() {
   return (
     <col id="work-section" grow={1} minH={0} minW={0} clip={0}>
       <col id="work-section-body" grow={1} minH={0} minW={0} w="full" maxW={1280} selfAlign="center" clip={0}>
+        <DriveNotices />
         {copiesFor === epoch ? (
           <col grow={1} minH={0} px={20}>
             <FilesSubheader title={t("shell.files.copies.title")} onBack={() => setCopiesFor(null)} />

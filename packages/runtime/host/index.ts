@@ -792,6 +792,11 @@ export class StellaRuntimeHost {
     if (this.configCache.hasConnectedAccount === false) return null;
     return accountOfToken(this.getConfiguredHostAuthToken()) ?? undefined;
   }
+  /** Whose sign-in it is, null for nobody, undefined while that isn't known. */
+  private accountHere(): string | null | undefined {
+    const { account, hasConnectedAccount } = this.configCache;
+    return tokenSubject(this.getConfiguredHostAuthToken()) ?? (account === undefined && hasConnectedAccount === false ? null : account);
+  }
   private tellSchedulerAccount() {
     this.schedulerService?.setAccount(this.scheduleAccount());
   }
@@ -2631,6 +2636,8 @@ export class StellaRuntimeHost {
         admitsTurn,
       },
     );
+    // Whoever writes in a chat that waited takes it on, and its schedules with it.
+    if (admitsTurn && request.conversationId.startsWith("local_")) this.tellSchedulerAccount();
     if (request?.op === "importLocal" && (answer as { answering?: boolean } | undefined)?.answering === false) this.followCopiedChats(request.fromConversationId);
     return answer;
   }
@@ -2797,6 +2804,10 @@ export class StellaRuntimeHost {
   }
   async takeOverClaudeSessions(login: { configDir: string; email: string }): Promise<void> {
     await this.requestWorker(METHOD_NAMES.INTERNAL_WORKER_TAKE_OVER_CLAUDE_SESSIONS, login, { ensureWorker: true, recordActivity: false });
+  }
+  /** Another account signed in: the one before puts its Drive folder away. False when it couldn't. */
+  async leaveDrive(): Promise<boolean> {
+    return await this.requestWorker<boolean>(METHOD_NAMES.INTERNAL_WORKER_LEAVE_DRIVE, {}, { ensureWorker: false, recordActivity: false, retryOnceOnDisconnect: false });
   }
   async forgottenChats(): Promise<{ left: string[]; unsent: Record<string, string>; attached: Record<string, number> }> {
     const answer = await this.requestWorker<{ left: string[]; unsent: Record<string, string>; attached: Record<string, number> }>(
@@ -3162,6 +3173,9 @@ export class StellaRuntimeHost {
       )),
     ];
   }
+  async driveNotices(close?: number): Promise<import("@stella/contracts/drive-keep").DriveNotices> {
+    return await this.requestWorker(METHOD_NAMES.INTERNAL_WORKER_DRIVE_NOTICES, { close }, { ensureWorker: true, recordActivity: false });
+  }
   async driveSetKept(paths: string[], kept: boolean) {
     return await this.requestWorker<{ ok: boolean }>(
       METHOD_NAMES.INTERNAL_WORKER_DRIVE_SET_KEPT,
@@ -3457,6 +3471,7 @@ export class StellaRuntimeHost {
       stellaDataDirPath: this.options.initializeParams.stellaDataDirPath,
       stellaWorkspacePath: this.options.initializeParams.stellaWorkspacePath,
       authToken: this.configCache.authToken ?? null,
+      account: this.accountHere(),
       backendUrl: this.configCache.backendUrl ?? null,
       hasConnectedAccount: this.configCache.hasConnectedAccount ?? false,
       cloudSyncEnabled: this.configCache.cloudSyncEnabled ?? false,
@@ -3498,6 +3513,7 @@ export class StellaRuntimeHost {
         ? { pendingWorkerRestart: true }
         : {}),
       busy: workerHealth?.piBusy === true,
+      accountBusy: workerHealth?.piAccountBusy === true,
       replying: workerHealth?.piReplying === true,
       answering: workerHealth?.piAnswering === true,
     };
