@@ -292,6 +292,15 @@ export const createBackgroundExitWake = (deps: BackgroundExitWakeDeps) => {
           release();
           return;
         }
+        if (status === "held") {
+          // Untold until then, for whoever asks what the task still waits for.
+          release();
+          entry.collected.push(...exits.map((exit) => exit.sessionId));
+          entry.pendingDelivery = null;
+          entry.deliveryFailures += 1;
+          scheduleRetry(key, entry);
+          return;
+        }
         if (ENDED_STATUSES.has(status)) {
           console.info(`[background-wake] not waking ${entry.agentId}: it has ended (${status}); ${exits.length} background exit(s) settled`);
           for (const exit of exits) deps.ackShellExit(exit.sessionId);
@@ -363,7 +372,7 @@ export const createBackgroundExitWake = (deps: BackgroundExitWakeDeps) => {
     if (!shell) return;
     if (deps.getThreadStatus) {
       const status = await deps.getThreadStatus(entry.agentId, entry.conversationId).catch(() => undefined);
-      if ((status !== undefined && ENDED_STATUSES.has(status)) || !isCurrent()) return;
+      if ((status !== undefined && (status === "held" || ENDED_STATUSES.has(status))) || !isCurrent()) return;
     }
     const text = await buildIdleWakeText(shell, notice, now());
     if (!isCurrent()) return;

@@ -2477,7 +2477,8 @@
       "readAloud": {
         "codeBlock": "(kodblock)",
         "link": "(länk)",
-        "providerDeclined": "Talleverantören avböjde att läsa upp det här svaret."
+        "providerDeclined": "Talleverantören avböjde att läsa upp det här svaret.",
+        "failed": "Det gick inte att läsa upp svaret. Försök igen senare."
       }
     },
     "showStella": {
@@ -2661,7 +2662,8 @@
       "remove": "Ta även bort chatten från den här datorn",
       "removeNote": "För en delad eller lånad dator. Den laddas ned igen när du loggar in. Chattar som bara finns på den här datorn blir kvar här.",
       "someStayed": "Du är utloggad, men en del av din chatt finns kvar på den här datorn. Antingen är inte allt sparat i ditt konto, eller så gick det inte att ta bort.",
-      "title": "Logga ut från den här datorn?"
+      "title": "Logga ut från den här datorn?",
+      "working": "Stella arbetar fortfarande med något. Det pausas här och fortsätter när du loggar in igen. Ett steg som avbryts kan börja om från början."
     },
     "signedOut": {
       "body": "Din chatt finns i ditt konto och är dold på den här datorn.",
@@ -5419,6 +5421,9 @@
       "emptyTitle": "Inga filer ännu",
       "emptyBody": "Filer från Stella visas här.",
       "recentlyDeleted": "Nyligen raderade",
+      "driveWaiting": "Din Drive är inte öppen än eftersom något från innan du loggade in fortfarande håller på att bli klart.",
+      "driveSetAside": "Några filer som skapades medan kontot byttes har lagts åt sidan och finns inte i din Drive.",
+      "driveSetAsideEarlier": "Några filer som skapades på den här datorn innan du loggade in har lagts åt sidan och finns inte i din Drive.",
       "copies": {
         "title": "Automatiska kopior",
         "about": "Stella sparar kopior av filer som länkas i svar och vyer så att du kan öppna dem på andra enheter.",

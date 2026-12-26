@@ -155,7 +155,7 @@ export type RunnerContext = {
   cloudTranscript: import("./cloud-transcript-write.js").CloudTranscriptWriter;
   brainLeases: import("./brain-lease.js").BrainLeaseView;
   piCloudAgentThreads: PiCloudAgentThreads;
-  cloudOwnerGeneration: () => Promise<string>;
+  cloudOwnerGeneration: (conversationId?: string) => Promise<string>;
   linkedFilePublisher: import("../device-files/linked-file-publisher.js").LinkedFilePublisher;
   publishLinkedFiles: (text: string, conversationId: string) => void;
   paths: RunnerPaths;
@@ -220,6 +220,7 @@ export type RunnerContext = {
 };
 
 export type BackgroundExitTarget = {
+  /** "held": nothing wakes it until the account its chat's work belongs to is signed in. */
   status: (agentId: string, conversationId: string) => Promise<string>;
   deliver: (wake: {
     conversationId: string;
@@ -305,6 +306,12 @@ export type RunnerPublicApi = {
   };
   deliverOrchestratorNote: PiReportDelivery;
   setBackendUrl: (value: string | null) => void;
+  /** Whose work this process does, known before there is a token. The first one said stays. */
+  setAccount: (value: string | null | undefined) => void;
+  /** No account's Drive opens until this is called: what another account left running may still write into the folder. */
+  holdDrive: () => () => void;
+  noteOthersRan: () => void;
+  leaveDrive: (busy: boolean) => Promise<boolean>;
   setAuthToken: (value: string | null) => void;
   setHasConnectedAccount: (value: boolean) => void;
   setCloudSyncEnabled: (enabled: boolean) => void;
@@ -359,7 +366,7 @@ export type RunnerPublicApi = {
     append: import("./cloud-transcript-write.js").CloudTranscriptWriter["append"];
     history: import("./cloud-transcript-write.js").CloudTranscriptWriter["history"];
     priorTurnPromptSeq: import("./cloud-transcript-write.js").CloudTranscriptWriter["priorTurnPromptSeq"];
-    ownerGeneration: () => Promise<string>;
+    ownerGeneration: (conversationId?: string) => Promise<string>;
   };
   computerAgents: {
     start: import("./computer-agent-cloud-records.js").ComputerAgentCloudRecords["create"];
@@ -448,6 +455,8 @@ export type RunnerPublicApi = {
   googleWorkspaceDisconnect: () => Promise<{ ok: boolean }>;
   /** What this computer keeps of these Stella Drive paths (a folder's path ends in "/"). */
   driveKeepState: (paths: string[]) => Promise<import("@stella/contracts/drive-keep").DriveKeepSnapshot>;
+  driveSettled: () => Promise<void>;
+  driveNotices: (close?: number) => import("@stella/contracts/drive-keep").DriveNotices;
   /** Keeps Drive files or folders on this computer, or lets them go back to the cloud when not needed. */
   driveSetKept: (paths: string[], kept: boolean) => Promise<{ ok: boolean }>;
   /** Downloads Drive files kept online only (absolute paths in the Drive folder, or relative to it). */

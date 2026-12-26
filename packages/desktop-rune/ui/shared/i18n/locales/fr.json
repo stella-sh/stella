@@ -2489,7 +2489,8 @@
       "readAloud": {
         "codeBlock": "(bloc de code)",
         "link": "(lien)",
-        "providerDeclined": "Le fournisseur vocal a refusé de lire cette réponse à voix haute."
+        "providerDeclined": "Le fournisseur vocal a refusé de lire cette réponse à voix haute.",
+        "failed": "Stella n’a pas pu lire cette réponse à voix haute. Réessayez plus tard."
       }
     },
     "showStella": {
@@ -2675,7 +2676,8 @@
       "remove": "Supprimer aussi la conversation de cet ordinateur",
       "removeNote": "Pour un ordinateur partagé ou emprunté. Elle sera retéléchargée à la prochaine connexion. Les conversations enregistrées uniquement sur cet ordinateur y restent.",
       "someStayed": "Vous êtes déconnecté, mais une partie de votre conversation est encore sur cet ordinateur. Elle n'est pas entièrement enregistrée dans votre compte, ou n'a pas pu être supprimée.",
-      "title": "Se déconnecter de cet ordinateur ?"
+      "title": "Se déconnecter de cet ordinateur ?",
+      "working": "Stella travaille encore sur quelque chose. Ce travail se met en pause ici et reprendra à votre prochaine connexion. Une étape interrompue pourra recommencer depuis le début."
     },
     "signedOut": {
       "body": "Votre conversation est dans votre compte, masquée sur cet ordinateur.",
@@ -5459,6 +5461,9 @@
       "emptyTitle": "Aucun fichier pour l’instant",
       "emptyBody": "Les fichiers de Stella apparaissent ici.",
       "recentlyDeleted": "Récemment supprimés",
+      "driveWaiting": "Votre Drive n’est pas encore ouvert, car quelque chose commencé avant votre connexion est en train de se terminer.",
+      "driveSetAside": "Certains fichiers créés pendant le changement de compte ont été mis de côté et ne sont pas dans votre Drive.",
+      "driveSetAsideEarlier": "Certains fichiers créés sur cet ordinateur avant votre connexion ont été mis de côté et ne sont pas dans votre Drive.",
       "copies": {
         "title": "Copies automatiques",
         "about": "Stella conserve une copie des fichiers liés dans les réponses et les vues pour que vous puissiez les ouvrir sur d’autres appareils.",

@@ -59,7 +59,8 @@ import {
 import { raceWithTimeoutError } from "./cloud-effect-runtime.js";
 import { BackendRequestError } from "@stella/contracts/backend/client";
 import { readLocalOwnerEndpoint } from "../local-owner-endpoint.js";
-import { inWorkOf, openWorkAccounts, OtherAccountError, isOtherAccounts, signInForWork } from "../shared/work-accounts.js";
+import { accountOfToken, inWorkOf, openWorkAccounts, OtherAccountError, isOtherAccounts, signInForWork, workAccountOf } from "../shared/work-accounts.js";
+import { lastOwnerGeneration, noteOwnerGeneration } from "@stella/node-shared/storage/owner-generations.js";
 
 const AGENT_MESSAGE_TIMEOUT_MS = 15_000;
 const AGENT_SPAWN_TIMEOUT_MS = 30_000;
@@ -121,11 +122,22 @@ export const createRunnerContext = ({
   );
 
   const getCloudOwnerGeneration = async (): Promise<string> => {
+    const account = accountOfToken(context.state?.authToken ?? envAuthToken);
     const identity = await backend.ownerIdentity();
     if (!identity.ownerGeneration.trim()) {
       throw new Error("Cloud owner generation is unavailable.");
     }
-    return identity.ownerGeneration.trim();
+    const generation = identity.ownerGeneration.trim();
+    if (account && account === accountOfToken(context.state?.authToken ?? envAuthToken)) noteOwnerGeneration(stellaDataDir, account, generation);
+    return generation;
+  };
+  /** The one of the account the chat's work belongs to, also while another one is signed in. */
+  const ownerGenerationFor = async (conversationId?: string): Promise<string> => {
+    const account = conversationId === undefined ? undefined : workAccountOf(conversationId);
+    if (account === undefined || !isOtherAccounts(context.state?.authToken ?? envAuthToken, account)) return await getCloudOwnerGeneration();
+    const last = lastOwnerGeneration(stellaDataDir, account);
+    if (!last) throw new Error("The account this chat's work belongs to was never confirmed on this computer.");
+    return last;
   };
 
   const isCloudSignedIn = () =>
@@ -168,12 +180,12 @@ export const createRunnerContext = ({
         publishLinkedFiles(assistantPayloadText(payloadJson), conversationId);
       }
     },
-    getAuthToken: (conversationId) => {
+    getAuthToken: (conversationId?: string) => {
       const token = (context.state?.authToken ?? envAuthToken ?? "").trim() || null;
-      return inWorkOf(conversationId, () => isOtherAccounts(token)) ? null : token;
+      return conversationId !== undefined && inWorkOf(conversationId, () => isOtherAccounts(token)) ? null : token;
     },
     getBaseUrl: cloudRealtimeBaseUrl,
-    getOwnerGeneration: getCloudOwnerGeneration,
+    getOwnerGeneration: ownerGenerationFor,
     isResumableTurn: (localTurnId: string) => localTurnId.startsWith("pi:"),
     onLog: (level, event, fields) => {
       cloudTranscriptLogger[level](event, fields);
@@ -504,7 +516,7 @@ export const createRunnerContext = ({
         },
     brainLeases,
     piCloudAgentThreads,
-    cloudOwnerGeneration: getCloudOwnerGeneration,
+    cloudOwnerGeneration: ownerGenerationFor,
     linkedFilePublisher,
     publishLinkedFiles,
     loadExecutionContext: async () => {

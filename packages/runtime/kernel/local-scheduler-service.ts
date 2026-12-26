@@ -46,6 +46,7 @@ import {
   type WatchEvent,
 } from '@stella/contracts/schedule-triggers'
 import type { StellaHostRunnerTarget } from '@stella/node-shared/lifecycle-targets.js'
+import { chatFileStem } from '@stella/node-shared/storage/chat-files.js'
 import type { RuntimeAutomationTurnResult } from '@stella/contracts/protocol'
 import { onServerClockMove, savedAgeMs } from '@stella/contracts/server-clock'
 import { SCHEDULES_MAX } from '@stella/contracts/backend/schedules'
@@ -101,6 +102,8 @@ const retryDelayMs = (attempts: number) =>
 const MOVE_CLEAR_MS = 2 * 60_000
 /** How long one that may be in the account already waits for the account's answer before it runs here. */
 const MOVE_ANSWER_MS = 30_000
+/** How long one waits when the file that says whose chat it is in can't be read. */
+const UNREAD_RETRY_MS = 30_000
 
 const occurrenceRequestId = (jobId: string, key: number) => `schedule:${jobId}:${key}`
 
@@ -1420,30 +1423,71 @@ export class LocalSchedulerService {
    * said once who is signed in, all that are somebody's wait.
    */
   private settleHeld(): boolean {
-    let owners: Record<string, { owner?: unknown } | null> | null | undefined
+    // Empty when it isn't there. Null when it can't be read right now, which says nothing.
+    const read = (...name: string[]): string | null => {
+      try {
+        return fs.readFileSync(path.join(path.dirname(this.statePath), 'agent', ...name), 'utf-8') || null
+      } catch (error) {
+        return (error as NodeJS.ErrnoException)?.code === 'ENOENT' ? '' : null
+      }
+    }
+    let owners: Record<string, { owner?: unknown } | undefined> | null | undefined
+    const ownerOf = (conversationId: string): string | null => {
+      if (owners === undefined) {
+        const text = read('owners.json')
+        try {
+          const value: unknown = text === null ? null : JSON.parse(text || '{}')
+          owners = value && typeof value === 'object' && !Array.isArray(value) ? (value as NonNullable<typeof owners>) : null
+        } catch {
+          owners = null
+        }
+      }
+      const owner = owners?.[conversationId]?.owner
+      return owners && (typeof owner === 'string' ? owner : '')
+    }
+    let named: Map<string, string> | null | undefined
+    const workOf = (conversationId: string): string | null => {
+      if (named === undefined) {
+        // The list of active chats names the account while the chat's own file couldn't be written.
+        const text = read('active.json')
+        try {
+          const value: unknown = text === null ? null : JSON.parse(text || '[]')
+          named = Array.isArray(value)
+            ? new Map(value.flatMap((entry) => (typeof entry?.id === 'string' && typeof entry.account === 'string' ? [[entry.id, entry.account]] : [])))
+            : null
+        } catch {
+          named = null
+        }
+      }
+      return named && (named.get(conversationId) ?? read('local-work', chatFileStem(conversationId)))
+    }
     let changed = false
     for (const entry of [...this.state.cronJobs, ...this.state.heartbeats]) {
-      if (entry.account === undefined && !entry.conversationId.startsWith('local_')) {
-        if (owners === undefined) {
-          try {
-            owners = JSON.parse(fs.readFileSync(path.join(path.dirname(this.statePath), 'agent', 'owners.json'), 'utf-8'))
-          } catch {
-            owners = null
-          }
+      let waitsFor: string | null | undefined = entry.account
+      if (waitsFor === undefined) {
+        const local = entry.conversationId.startsWith('local_')
+        waitsFor = local ? workOf(entry.conversationId) : ownerOf(entry.conversationId)
+        if (waitsFor === null) {
+          // It stays as it is, and doesn't run before the file could be read again.
+          this.heldUntil.set(entry.id, Date.now() + UNREAD_RETRY_MS)
+          continue
         }
-        const owner = owners?.[entry.conversationId]?.owner
-        if (typeof owner === 'string' && owner) {
-          entry.account = owner
+        if (!local && waitsFor) {
+          entry.account = waitsFor
           changed = true
         }
       }
-      const held = entry.account !== undefined && entry.account !== this.state.account
+      const held = (Boolean(waitsFor) && waitsFor !== this.state.account)
       if (held === (entry.held === true)) continue
       if (held) entry.held = true
       else delete entry.held
       changed = true
     }
     return changed
+  }
+
+  private anyHeld() {
+    return [...this.state.cronJobs, ...this.state.heartbeats].some((entry) => entry.held)
   }
 
   /** The chats kept on this computer that a schedule reports to, or did before it was to move. */
@@ -1957,6 +2001,9 @@ export class LocalSchedulerService {
     if (this.started) {
       for (const job of this.state.cronJobs) {
         const on = job.enabled ? eventSourceOf(job) : null
+        // Another account is signed in: what runs or reads something here is its own account's work, and starts again
+        // once that is back, as after a restart. A stream from the web goes on.
+        if (on && on.source !== 'stream' && job.held && this.state.account) continue
         if (on) wanted.set(job.id, { job, on })
       }
     }
@@ -2155,7 +2202,8 @@ export class LocalSchedulerService {
 
     let delayMs = overrideDelayMs
     if (delayMs === undefined) {
-      const dueAt = this.getNextDueAt()
+      // One that waits is looked at again now and then: what it waits for can end without anyone saying so.
+      const dueAt = this.getNextDueAt() ?? (this.anyHeld() ? EVENT_IDLE_AT_MS : null)
       if (dueAt === null) {
         return
       }
@@ -2296,7 +2344,7 @@ export class LocalSchedulerService {
 
   private heartbeatDueAt(config: LocalHeartbeatConfigRecord) {
     if (config.held) return EVENT_IDLE_AT_MS
-    return config.retry?.retryAtMs ?? config.nextRunAtMs
+    return Math.max(config.retry?.retryAtMs ?? config.nextRunAtMs, this.heldUntil.get(config.id) ?? 0)
   }
 
   private followZoneChange(now: number) {
@@ -2435,6 +2483,12 @@ export class LocalSchedulerService {
   }
 
   private drainDueNotifications(now: number): boolean {
+    // Every round comes through here before it runs anything. What one has to wait for may have been noted only after
+    // the account last changed.
+    if ((this.anyHeld() || (this.getNextDueAt() ?? Infinity) <= now) && this.settleHeld()) {
+      this.persistState()
+      this.emitChange({ syncSources: true })
+    }
     const due: LocalCronJobRecord[] = []
     for (const job of this.state.cronJobs) {
       if (

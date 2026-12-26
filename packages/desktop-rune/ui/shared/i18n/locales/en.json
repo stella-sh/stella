@@ -2477,7 +2477,8 @@
       "readAloud": {
         "codeBlock": "(code block)",
         "link": "(link)",
-        "providerDeclined": "The speech provider declined to read this reply aloud."
+        "providerDeclined": "The speech provider declined to read this reply aloud.",
+        "failed": "Stella couldn’t read this reply aloud. Try again later."
       }
     },
     "showStella": {
@@ -2661,7 +2662,8 @@
       "remove": "Also remove your chat from this computer",
       "removeNote": "For a shared or borrowed computer. Signing back in downloads it again. Chats kept only on this computer stay here.",
       "someStayed": "You're signed out, but some of your chat is still on this computer. It isn't all saved in your account, or it couldn't be removed.",
-      "title": "Sign out of this computer?"
+      "title": "Sign out of this computer?",
+      "working": "Stella is still working on something. It pauses here and continues when you sign back in. A step that gets cut off may start over."
     },
     "signedOut": {
       "body": "Your chat is in your account, hidden on this computer.",
@@ -5419,6 +5421,9 @@
       "emptyTitle": "No files yet",
       "emptyBody": "Files from Stella show up here.",
       "recentlyDeleted": "Recently deleted",
+      "driveWaiting": "Your Drive isn't open yet because something from before you signed in is still finishing.",
+      "driveSetAside": "Some files made while the account was changing were set aside and aren't in your Drive.",
+      "driveSetAsideEarlier": "Some files made on this computer before you signed in were set aside and aren't in your Drive.",
       "copies": {
         "title": "Automatic copies",
         "about": "Stella saves copies of files linked in replies and Views so you can open them on other devices.",

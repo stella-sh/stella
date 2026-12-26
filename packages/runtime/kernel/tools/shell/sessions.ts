@@ -16,6 +16,7 @@ import {
 import { runToolEffect } from "../effect-runtime.js";
 import { acquireAbortLatch } from "../../agent-core/abort-bridge.js";
 import { watchChildStdio } from "../../shared/child-stdio.js";
+import { shellOwners } from "../../shared/shell-owners.js";
 import { sanitizeToolVisibleText } from "../safety.js";
 import { ShellChannelCapture, type ShellChannel } from "./channel-capture.js";
 import {
@@ -93,6 +94,7 @@ export type ShellExitSnapshot = {
   output: string;
   stoppedWithTask?: boolean;
   owner?: ShellSessionOwner;
+  account?: string | null;
 };
 
 export type ManagedShellRecord = ShellRecord & {
@@ -109,6 +111,8 @@ export type ManagedShellRecord = ShellRecord & {
   pty?: SpawnedPtyShell;
   stdinOpen: boolean;
   owner?: ShellSessionOwner;
+  /** The account signed in when it was started, null for nobody. */
+  account?: string | null;
   exitLatch: Deferred.Deferred<void>;
   outputCursorBytes: number;
   unreadCursorStart: number;
@@ -381,6 +385,7 @@ export const readShellExitSnapshot = (
     output: sanitizeToolVisibleText(record.output),
     ...(record.stoppedWithTask ? { stoppedWithTask: true } : {}),
     ...(record.owner ? { owner: record.owner } : {}),
+    ...(record.account !== undefined ? { account: record.account } : {}),
   };
 };
 
@@ -509,6 +514,7 @@ export type RunningTaskShell = {
   /** The launch has returned a running session, so its exit now needs a separate notification. */
   background: boolean;
   pid?: number;
+  account?: string | null;
 };
 
 export const shellPid = (shell: ManagedShellRecord) => shell.keeper?.pid ?? shell.child?.pid ?? shell.pty?.process.pid;
@@ -526,6 +532,7 @@ export const listRunningTaskShells = (state: ShellState): RunningTaskShell[] => 
       agentId: shell.owner.agentId,
       background: shell.untold === true,
       ...(shellPid(shell) ? { pid: shellPid(shell) } : {}),
+      ...(shell.account !== undefined ? { account: shell.account } : {}),
     });
   }
   return running;
@@ -778,6 +785,7 @@ export const newShellRecord = (id: string, command: string, cwd: string): Manage
     exitCode: null,
     startedAt: Date.now(),
     completedAt: null,
+    account: shellOwners.account?.(),
     unreadOutputBuffer: new HeadTailOutputBuffer(RAW_SHELL_OUTPUT_MAX_BYTES),
     outputVersion: 0,
     waiters: new Set(),

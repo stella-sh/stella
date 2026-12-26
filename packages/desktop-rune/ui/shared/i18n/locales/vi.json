@@ -2458,7 +2458,8 @@
       "readAloud": {
         "codeBlock": "(khối mã)",
         "link": "(liên kết)",
-        "providerDeclined": "Nhà cung cấp giọng nói đã từ chối đọc to câu trả lời này."
+        "providerDeclined": "Nhà cung cấp giọng nói đã từ chối đọc to câu trả lời này.",
+        "failed": "Stella không thể đọc to câu trả lời này. Vui lòng thử lại sau."
       }
     },
     "showStella": {
@@ -2640,7 +2641,8 @@
       "remove": "Xóa cả cuộc trò chuyện khỏi máy tính này",
       "removeNote": "Dành cho máy dùng chung hoặc mượn. Khi đăng nhập lại, nó sẽ được tải xuống lại. Những cuộc trò chuyện chỉ lưu trên máy tính này vẫn ở lại đây.",
       "someStayed": "Bạn đã đăng xuất, nhưng một phần cuộc trò chuyện của bạn vẫn còn trên máy tính này. Nó chưa được lưu hết vào tài khoản của bạn hoặc không thể xóa được.",
-      "title": "Đăng xuất khỏi máy tính này?"
+      "title": "Đăng xuất khỏi máy tính này?",
+      "working": "Stella vẫn đang làm một việc. Việc đó tạm dừng tại đây và tiếp tục khi bạn đăng nhập lại. Bước bị ngắt giữa chừng có thể phải bắt đầu lại từ đầu."
     },
     "signedOut": {
       "body": "Cuộc trò chuyện của bạn ở trong tài khoản, đang được ẩn trên máy tính này.",
@@ -5372,6 +5374,9 @@
       "emptyTitle": "Chưa có tệp nào",
       "emptyBody": "Các tệp Stella tạo hoặc chia sẻ sẽ hiển thị ở đây.",
       "recentlyDeleted": "Đã xóa gần đây",
+      "driveWaiting": "Drive của bạn chưa mở vì có việc từ trước khi bạn đăng nhập vẫn đang hoàn tất.",
+      "driveSetAside": "Một số tệp được tạo trong lúc đổi tài khoản đã được để riêng và không có trong Drive của bạn.",
+      "driveSetAsideEarlier": "Một số tệp được tạo trên máy tính này trước khi bạn đăng nhập đã được để riêng và không có trong Drive của bạn.",
       "copies": {
         "title": "Bản sao tự động",
         "about": "Stella lưu bản sao của các tệp được liên kết trong câu trả lời và chế độ xem để bạn có thể mở trên thiết bị khác.",

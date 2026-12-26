@@ -10,9 +10,9 @@ import {
   allowedVersion,
   describeProbation,
   heldFormats,
-  checkoutHead,
-  readerOf,
+  nextVersion,
   readProbation,
+  runningVersion,
   type ProbationState,
 } from "@stella/node-shared/storage-formats/probation";
 import { readsEntryImages } from "@stella/node-shared/storage/entry-images.js";
@@ -517,9 +517,9 @@ export function guardStorage(
 }
 
 /**
- * Step back on close: when the checkout's HEAD moved while this store was open (an Undo, an older draft, a take-back)
- * to a tree that can't read what this build stored, the store is stepped back to what that tree reads as it closes
- * (storage-formats/step-back.ts; app-source already stepped it back before the move, this covers writes made since).
+ * Step back on close: when another version was chosen while this store was open (an Undo, an older draft, a take-back, an
+ * older release) and it can't read what this build stored, the store is stepped back to what it reads as it closes
+ * (storage-formats/step-back.ts; the move already stepped it back, this covers writes made since).
  */
 export function stepBackOnClose<S extends Storage>(storage: S, file: string, running: string | null): S {
   if (file === ":memory:" || !running) return storage;
@@ -529,37 +529,40 @@ export function stepBackOnClose<S extends Storage>(storage: S, file: string, run
       const close = Reflect.get(target, property, receiver) as (...args: unknown[]) => Promise<void>;
       return async (...args: unknown[]) => {
         await close.apply(target, args);
-        await stepBackForCheckout(file, running).catch((error) => log(`${file}: step back on close failed: ${String(error)}`));
+        await stepBackForNext(file, running).catch((error) => log(`${file}: step back on close failed: ${String(error)}`));
       };
     },
   }) as S;
 }
 
 let startedOn: Promise<string | null> | undefined;
-/** The commit this process runs: the checkout's when it opened its first store. HEAD may have moved on since (an Undo). */
-export const runningCommit = (): Promise<string | null> => (startedOn ??= checkoutHead().catch(() => null));
+/** The commit this process runs: a release's own, or the checkout's when it opened its first store. HEAD may have moved on since (an Undo). */
+export const runningCommit = (): Promise<string | null> => (startedOn ??= runningVersion().catch(() => null));
 
-/** Whether the version now checked out, which opens the stores next, reads packed entries; it isn't always the one running. */
+/** Whether the version that opens the stores next reads packed entries; it isn't always the one running. Not known = no. */
 export async function checkedOutReadsEntryImages(): Promise<boolean> {
-  const [running, head] = [await runningCommit(), await checkoutHead().catch(() => null)];
-  const appDir = process.env.STELLA_APP_DIR?.trim();
-  if (!appDir || !head || head === running) return true;
-  return readsEntryImages((await readerOf(appDir, head)).reader);
+  const [running, next] = [await runningCommit(), await nextVersion()];
+  if (!next || (next.commit && next.commit === running)) return true;
+  const reader = await next.reader();
+  return reader !== null && readsEntryImages(reader);
 }
 
-async function stepBackForCheckout(file: string, running: string) {
-  const head = await checkoutHead();
-  if (!head || head === running) return;
-  const appDir = process.env.STELLA_APP_DIR?.trim();
-  if (!appDir) return;
-  const { reader } = await readerOf(appDir, head);
+async function stepBackForNext(file: string, running: string) {
+  const next = await nextVersion();
+  if (!next || next.commit === running) return;
+  const reader = await next.reader();
+  // Writing every image back into its entry takes long in a large store: never on a guess.
+  if (!next.commit || !reader) {
+    log(`${file}: left as it is on close: ${next.commit ? `what ${next.commit.slice(0, 12)} reads` : "the version that opens it next"} can't be told`);
+    return;
+  }
   const plan = planStoreStepBack(file, reader);
   if (hasStoreSteps(plan)) {
     const revisions = await applyStoreStepBack(plan);
     const steps = [...[...plan.relabel, ...plan.relabelTasks].map((step) => `${step.kind}@${step.from}→${step.to}`), ...(plan.unpackImages ? ["images back into entries"] : [])].join(",");
-    log(`${file}: stepped back ${steps} (${revisions} revisions and task records) on close for ${head.slice(0, 12)}, checked out since it opened`);
+    log(`${file}: stepped back ${steps} (${revisions} revisions and task records) on close for ${next.commit.slice(0, 12)}, chosen since it opened`);
   }
-  if (plan.refused.length > 0) log(`${file}: ${head.slice(0, 12)} can't read ${plan.refused.join(",")} and it can't be stepped back`);
+  if (plan.refused.length > 0) log(`${file}: ${next.commit.slice(0, 12)} can't read ${plan.refused.join(",")} and it can't be stepped back`);
 }
 
 let reportedState: string | undefined;

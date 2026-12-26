@@ -31,6 +31,7 @@ import {
 } from "../../backend-session-broker.js";
 import { signInForWork } from "../../../kernel/shared/work-accounts.js";
 import type * as HostBus from "../host-bus.js";
+import { tokenSubject } from "../../../kernel/runner/backend-session.js";
 import type * as SessionConfig from "./config.js";
 import type * as RunnerCell from "./runner-cell.js";
 import type { SessionFinalizer } from "./storage.js";
@@ -78,6 +79,8 @@ export const make = async (args: {
       { retryOnDisconnect: true, timeoutMs: REQUEST_BUDGET_MS.call },
     )) as HostRuntimeAuthRefreshResult;
     if (!result.authenticated && result.reason === "unavailable") return null;
+    const account = tokenSubject(config.get().authToken ?? null);
+    if (account && result.token && tokenSubject(result.token) !== account) return null;
     config.patch({
       authToken: result.token,
       hasConnectedAccount: result.hasConnectedAccount,

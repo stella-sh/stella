@@ -1,5 +1,5 @@
 import { ShellKeepers } from "./shell/keeper.js";
-import { namesDrive } from "../drive-sync/drive-access.js";
+import { DRIVE_NOT_OPEN, driveOpened, driveOpenForWork, namesDrive, runsPrograms } from "../drive-sync/drive-access.js";
 import { inWorkOf, OTHER_ACCOUNT_MESSAGE, workOf } from "../shared/work-accounts.js";
 import { directCodeToolMessage } from "./code-call-guide.js";
 import { createHash } from "node:crypto";
@@ -793,7 +793,10 @@ export const createToolHost = ({
     inWorkOf(context.conversationId, async () => {
       try {
         // The Drive folder holds the files of whoever is signed in. A GPU rental reads any refusal as a lost request.
-        if (toolName === "gpu" || namesDrive(toolArgs, stellaDataDir && path.join(stellaDataDir, "drive"), context.agentWorkingDirectory)) refuseOtherAccounts();
+        const inDrive = namesDrive(toolArgs, stellaDataDir && path.join(stellaDataDir, "drive"), context.agentWorkingDirectory);
+        if (toolName === "gpu" || inDrive) refuseOtherAccounts();
+        if (inDrive && !(await driveOpened(signal))) return { error: `${DRIVE_NOT_OPEN} Go on without the Drive, or try again in a minute.` };
+        if (!inDrive && runsPrograms(toolName) && !(await driveOpenForWork(signal))) return { error: `${DRIVE_NOT_OPEN} Try again in a minute.` };
       } catch (error) {
         return { error: (error as Error).message };
       }

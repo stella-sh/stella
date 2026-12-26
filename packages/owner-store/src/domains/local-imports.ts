@@ -118,6 +118,24 @@ export const localImportsDomain: CoreDomain = {
       if (typeof asOf !== "number" || !Number.isFinite(asOf)) throw new RpcError("BAD_REQUEST", "asOf must be a time.");
       return { asOf, claims: reserve(ctx, subject, asOf) };
     },
+    /** Files that appeared or changed in a time that belongs to one account are kept for it, whoever signs in next. */
+    "imports.holdDrive": (ctx, args): void => {
+      const input = args as Record<string, unknown>;
+      const subject = field(input.subject, "subject");
+      const { from, until } = input;
+      if (typeof from !== "number" || typeof until !== "number") throw new RpcError("BAD_REQUEST", "A time is required.");
+      if (!hasDrive(ctx.db)) return;
+      ctx.db.run(
+        `INSERT INTO local_owner_imports (item, subject, mark, updated_at)
+         SELECT 'file:' || file_id, ?, '', ? FROM local_drive_files WHERE updated_at >= ? AND updated_at <= ?
+         ON CONFLICT(item) DO UPDATE SET subject = excluded.subject, mark = '', updated_at = excluded.updated_at
+         WHERE local_owner_imports.subject <> excluded.subject`,
+        subject,
+        ctx.now,
+        from,
+        until,
+      );
+    },
     "imports.checkpoint": (ctx, args): boolean => {
       const input = args as Record<string, unknown>;
       const item = field(input.item, "item");

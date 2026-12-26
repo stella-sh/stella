@@ -75,6 +75,15 @@ export const claudeCodeBackgroundStartedSince = (threadId: string, since: number
       entry.threadId === threadId && entry.tasks.some((task) => (firstSeen.get(sessionKey)?.get(task.id) ?? 0) >= since),
   );
 
+/** Back on the record for a later take: their chat waits for its account. */
+export const keepStoppedClaudeCodeBackground = (stellaDataDir: string, stopped: readonly StoppedClaudeCodeBackground[]): void => {
+  if (stopped.length === 0) return;
+  const file = fileOf(stellaDataDir);
+  const entries = read(file);
+  for (const entry of stopped) entries[`${entry.threadId}@${entry.at}`] = { ...entry, worker: "" };
+  write(file, entries);
+};
+
 export const takeStoppedClaudeCodeBackground = (stellaDataDir: string): StoppedClaudeCodeBackground[] => {
   const file = fileOf(stellaDataDir);
   const entries = read(file);

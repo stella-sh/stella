@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { readFileSync } from "node:fs";
+import { readFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import { writePrivateFileSync } from "@stella/node-shared/shared/private-fs.js";
 
@@ -69,6 +69,12 @@ let claimed = new Set<string>();
 let since = new Map<string, number>();
 
 const waitingFile = () => file && path.join(path.dirname(file), "work-accounts-waiting.json");
+/** Only while the file is there and couldn't be read: what is noted meanwhile, added once it can be. Nothing is written until then. */
+let unread: Map<string, string | undefined> | undefined;
+let unreadSince = 0;
+let readAgainAt = 0;
+const READ_AGAIN_MS = 250;
+const UNREAD_MAX_MS = 5_000;
 
 /** Whose work each chat holds, kept over a restart. A chat that isn't in it uses whoever is signed in. */
 export const openWorkAccounts = (dataDir: string): void => {
@@ -94,14 +100,54 @@ export const openWorkAccounts = (dataDir: string): void => {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn("[work-accounts] could not be read:", (error as Error).message);
   }
+  unread = new Map();
+  unreadSince = Date.now();
+  readAgainAt = 0;
+  read();
+};
+
+const read = (): void => {
+  if (!file || !unread || Date.now() < readAgainAt) return;
+  // After that nobody waits for it any longer: a chat not noted since uses whoever is signed in.
+  const givesUp = Date.now() - unreadSince > UNREAD_MAX_MS;
+  const later = (what: string, error: unknown) => {
+    if (readAgainAt === 0) console.warn(`[work-accounts] could not be ${what}:`, (error as Error).message);
+    readAgainAt = Date.now() + READ_AGAIN_MS;
+  };
+  let text: string | undefined = "{}";
   try {
-    const held = JSON.parse(readFileSync(at, "utf8")) as unknown;
-    if (held && typeof held === "object" && !Array.isArray(held)) {
-      accounts = new Map(Object.entries(held).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
-    }
+    text = readFileSync(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn("[work-accounts] could not be read:", (error as Error).message);
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      if (!givesUp) return later("read", error);
+      text = undefined;
+    }
   }
+  let held: unknown;
+  try {
+    held = JSON.parse(text ?? "");
+  } catch {}
+  if (!held || typeof held !== "object" || Array.isArray(held)) {
+    const aside = `${file}.unreadable-${Date.now()}`;
+    try {
+      renameSync(file, aside);
+      console.warn(`[work-accounts] ${text === undefined ? "stayed unreadable" : `was damaged (${text.length} bytes)`} and is kept as ${path.basename(aside)}`);
+    } catch (error) {
+      if (!givesUp) return later("put aside", error);
+      console.warn("[work-accounts] stays as it is, and nothing is noted on the disk until the next start:", (error as Error).message);
+      file = undefined;
+    }
+    held = {};
+  }
+  accounts = new Map(Object.entries(held as object).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+  const meanwhile = unread;
+  unread = undefined;
+  for (const [id, account] of meanwhile) {
+    if (account === undefined) accounts.delete(id);
+    // An account's chat stays that account's. One kept on this computer goes to whoever wrote there last.
+    else if (id.startsWith("local_") || !accounts.has(id)) accounts.set(id, account);
+  }
+  if (meanwhile.size > 0) save();
 };
 
 const write = (at: string | undefined, held: unknown) => {
@@ -117,15 +163,22 @@ const save = () => write(file, Object.fromEntries(accounts));
 const saveWaiting = () =>
   write(waitingFile(), { waiting: [...waiting], claimed: [...claimed], since: Object.fromEntries(since) });
 
-export const workAccountOf = (conversationId: string): string | undefined => accounts.get(conversationId);
+export const workAccountOf = (conversationId: string): string | undefined => {
+  read();
+  return (unread ?? accounts).get(conversationId);
+};
 
 export const noteWorkAccount = (conversationId: string, account: string | undefined): void => {
-  const before = accounts.get(conversationId);
+  const before = workAccountOf(conversationId);
   const unwaited = account !== undefined && waiting.delete(conversationId);
   const unclaimed = claimed.delete(conversationId);
   const moved = before !== undefined && before !== account;
   if (moved) since.set(conversationId, Date.now());
   if (unwaited || unclaimed || moved) saveWaiting();
+  if (unread) {
+    unread.set(conversationId, account);
+    return;
+  }
   if (before === account) return;
   if (account === undefined) accounts.delete(conversationId);
   else accounts.set(conversationId, account);
@@ -145,12 +198,12 @@ export const noteWorkWaits = (conversationId: string, waits: boolean): void => {
 export const claimWaitingWork = (account: string | null): void => {
   if (account === null || waiting.size === 0) return;
   for (const id of waiting) {
-    if (accounts.has(id)) continue;
-    accounts.set(id, account);
+    if (workAccountOf(id) !== undefined) continue;
+    (unread ?? accounts).set(id, account);
     claimed.add(id);
   }
   waiting = new Set();
-  save();
+  if (!unread) save();
   saveWaiting();
 };
 
@@ -160,7 +213,9 @@ export const workWasClaimed = (conversationId: string): boolean => claimed.has(c
 export const workAccountSince = (conversationId: string): number => since.get(conversationId) ?? 0;
 
 export const forgetWorkAccounts = (conversationIds: readonly string[]): void => {
-  if (conversationIds.filter((id) => accounts.delete(id)).length > 0) save();
+  read();
+  if (unread) for (const id of conversationIds) unread.set(id, undefined);
+  else if (conversationIds.filter((id) => accounts.delete(id)).length > 0) save();
   const held = conversationIds.filter((id) => [waiting.delete(id), claimed.delete(id), since.delete(id)].includes(true));
   if (held.length > 0) saveWaiting();
 };
@@ -169,12 +224,18 @@ export const forgetWorkAccounts = (conversationIds: readonly string[]): void => 
 export const currentWorkAccount = (): string | undefined => {
   const work = current.getStore();
   if (work?.account !== undefined) return work.account;
-  return work?.conversationId === undefined ? undefined : accounts.get(work.conversationId);
+  return work?.conversationId === undefined ? undefined : workAccountOf(work.conversationId);
 };
 
-/** Whether this token is another account's than the running work's. Read from the very token that is about to be used. */
+/** Whose work it is may be noted, in the file that can't be read right now. */
+const unknownYet = (): boolean => {
+  const chat = currentWorkChat();
+  return chat !== undefined && unread !== undefined && !unread.has(chat);
+};
+
+/** Whether this token is another account's than the running work's, or that can't be ruled out yet. Read from the very token that is about to be used. */
 export const isOtherAccounts = (token: string | null | undefined, account = currentWorkAccount()): boolean => {
-  if (account === undefined) return false;
+  if (account === undefined && !unknownYet()) return false;
   const signedIn = accountOfToken(token);
   return signedIn !== null && signedIn !== account;
 };

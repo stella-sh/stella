@@ -34,6 +34,12 @@ export const STEP_CUTS = {
     prompt:
       "Stella interrupted your previous step because this conversation carried on somewhere else. The user did not stop you or turn anything down. A call that was cut off may have partly run: check what it did before you repeat it.",
   },
+  "account-change": {
+    call: "Stella cut this call off: someone else signed in on this computer and wrote in this chat. The user did not turn it down. It was cut off and may have partly run. Do not repeat it or carry on with it unless what follows asks you to.",
+    step: "[Stella ended this step because someone else signed in on this computer and wrote in this chat. It was not finished.]",
+    prompt:
+      "Stella ended your previous step because someone else signed in on this computer and wrote in this chat. It was not finished, and a call that was running may have partly run. Answer only what follows; do not carry on with that work unless it asks you to.",
+  },
   "between-steps": {
     call: "This call was not turned down: it ended, and Stella restarted Claude Code before it could read the result. The result is in the message that follows.",
     step: "[Stella restarted Claude Code here, between two steps. The user did not stop it.]",

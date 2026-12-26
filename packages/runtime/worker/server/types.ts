@@ -8,6 +8,8 @@ export type WorkerInitializationState = {
   stellaDataDirPath: string;
   stellaWorkspacePath: string;
   authToken: string | null;
+  /** See RuntimeConfigureParams. */
+  account?: string | null;
   backendUrl: string | null;
   hasConnectedAccount: boolean;
   cloudSyncEnabled: boolean;

@@ -593,7 +593,7 @@ const topStatements = (byStatement, n = 15, divisor = 1) =>
       };
     });
 
-const TEMPLATE_VERSION = 2;
+const TEMPLATE_VERSION = 3;
 const ensureBaseTemplate = async () => {
   const dir = path.join(LAB_DIR, "templates", `base-v${TEMPLATE_VERSION}`);
   if (fs.existsSync(path.join(dir, ".complete")) && !opts.reseed) return dir;
@@ -616,6 +616,7 @@ const ensureBaseTemplate = async () => {
   );
   await client.stop();
   rmrf(path.join(dir, "agent", "active.json"));
+  rmrf(path.join(dir, "agent", "local-work"));
   fs.writeFileSync(path.join(dir, ".complete"), new Date().toISOString());
   return dir;
 };

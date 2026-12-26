@@ -554,7 +554,7 @@ const run = process.argv.includes("--erase-rows")
     }
   : process.argv.includes("--compact-copy")
   ? async () => {
-      (await import("./compact-copy.js")).runCompactCopy();
+      await (await import("./compact-copy.js")).runCompactCopy();
       process.exit(0);
     }
   : process.argv[2] === "--shell-keeper"

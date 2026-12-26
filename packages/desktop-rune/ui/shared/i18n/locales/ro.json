@@ -2496,7 +2496,8 @@
       "readAloud": {
         "codeBlock": "(bloc de cod)",
         "link": "(link)",
-        "providerDeclined": "Furnizorul de voce a refuzat să citească acest răspuns cu voce tare."
+        "providerDeclined": "Furnizorul de voce a refuzat să citească acest răspuns cu voce tare.",
+        "failed": "Răspunsul nu a putut fi citit cu voce tare. Încearcă din nou mai târziu."
       }
     },
     "showStella": {
@@ -2682,7 +2683,8 @@
       "remove": "Elimină și conversația de pe acest computer",
       "removeNote": "Pentru un computer comun sau împrumutat. La conectare va fi descărcată din nou. Conversațiile păstrate doar pe acest computer rămân aici.",
       "someStayed": "Te-ai deconectat, dar o parte din conversația ta este încă pe acest computer. Nu este salvată în întregime în contul tău sau nu a putut fi eliminată.",
-      "title": "Te deconectezi de pe acest computer?"
+      "title": "Te deconectezi de pe acest computer?",
+      "working": "Stella încă lucrează la ceva. Lucrul se întrerupe aici și continuă când te conectezi din nou. Un pas întrerupt poate reîncepe de la capăt."
     },
     "signedOut": {
       "body": "Conversația ta e în cont, ascunsă pe acest computer.",
@@ -5466,6 +5468,9 @@
       "emptyTitle": "Niciun fișier încă",
       "emptyBody": "Fișierele de la Stella apar aici.",
       "recentlyDeleted": "Șterse recent",
+      "driveWaiting": "Drive-ul tău nu este încă deschis, deoarece ceva de dinainte să te conectezi încă se finalizează.",
+      "driveSetAside": "Unele fișiere create în timpul schimbării contului au fost puse deoparte și nu sunt în Drive-ul tău.",
+      "driveSetAsideEarlier": "Unele fișiere create pe acest computer înainte să te conectezi au fost puse deoparte și nu sunt în Drive-ul tău.",
       "copies": {
         "title": "Copii automate",
         "about": "Stella salvează copii ale fișierelor către care trimit linkurile din răspunsuri și vizualizări, ca să le poți deschide pe alte dispozitive.",

@@ -107,30 +107,59 @@ const payloadsOf = async (seqs: Iterable<number>, entriesAfter: HistoryEntriesAf
   return payloads;
 };
 
+/** SQL can repeat one reference many times, or name a whole chat in a small result. Read only one
+ * entry at a time, charging every use before retaining any image or constructing expanded cells. */
+const fillSqlImages = async (rows: Record<string, unknown>[], entriesAfter: HistoryEntriesAfter): Promise<void> => {
+  type Wanted = { uses: number; refBytes: number; image?: string };
+  const wanted = new Map<number, Map<number, Wanted>>();
+  for (const row of rows) {
+    for (const value of Object.values(row)) {
+      if (typeof value !== "string" || !value.includes(ENTRY_IMAGE)) continue;
+      for (const [ref, seq, which] of value.matchAll(ENTRY_IMAGE_REF)) {
+        const id = Number(seq);
+        const index = Number(which);
+        if (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(index)) continue;
+        let images = wanted.get(id);
+        if (!images) wanted.set(id, (images = new Map()));
+        const item = images.get(index) ?? { uses: 0, refBytes: 0 };
+        item.uses++;
+        item.refBytes += ref.length;
+        images.set(index, item);
+      }
+    }
+  }
+  if (wanted.size === 0) return;
+  let bytes = Buffer.byteLength(JSON.stringify(rows), "utf8");
+  for (const [id, images] of wanted) {
+    const { entries } = await entriesAfter(id - 1, id);
+    const entry = entries[0];
+    if (!entry || Number(entry.id) !== id) continue;
+    const payload = historyEntryEffect(entry).row?.payload;
+    if (payload === undefined) continue;
+    let index = 0;
+    for (const match of JSON.stringify(payload).matchAll(LONG_BASE64)) {
+      const item = images.get(index++);
+      if (!item) continue;
+      // Both the marker and base64 are unescaped ASCII in JSON, so the byte delta is exact.
+      const image = match[2]!;
+      bytes += image.length * item.uses - item.refBytes;
+      assertSqlSize(bytes);
+      // Don't retain a slice of a potentially much larger serialized entry.
+      item.image = Buffer.from(image, "ascii").toString("ascii");
+    }
+  }
+  for (const row of rows) {
+    for (const [column, value] of Object.entries(row)) {
+      if (typeof value !== "string" || !value.includes(ENTRY_IMAGE)) continue;
+      row[column] = value.replace(ENTRY_IMAGE_REF, (ref, seq, which) => wanted.get(Number(seq))?.get(Number(which))?.image ?? ref);
+    }
+  }
+};
+
 /** An index's answer with the images its rows name, read from the store. */
 const withEntryImages = async (answer: unknown, entriesAfter: HistoryEntriesAfter): Promise<unknown> => {
   if (Array.isArray(answer)) {
-    const named = (answer as Record<string, unknown>[]).flatMap((row) =>
-      Object.values(row).flatMap((value) => (typeof value === "string" && value.includes(ENTRY_IMAGE) ? [...value.matchAll(ENTRY_IMAGE_REF)].map(([, seq]) => Number(seq)) : [])),
-    );
-    if (named.length === 0) return answer;
-    const payloads = await payloadsOf(named, entriesAfter);
-    let filled = false;
-    for (const row of answer as Record<string, unknown>[]) {
-      for (const [column, value] of Object.entries(row)) {
-        if (typeof value !== "string" || !value.includes(ENTRY_IMAGE)) continue;
-        const images = new Map<string, string>();
-        for (const [ref, seq, which] of value.matchAll(ENTRY_IMAGE_REF)) {
-          const payload = payloads.get(Number(seq));
-          const image = payload === undefined ? undefined : [...JSON.stringify(payload).matchAll(LONG_BASE64)][Number(which)]?.[2];
-          if (image !== undefined) images.set(ref, image);
-        }
-        if (images.size === 0) continue;
-        row[column] = value.replace(ENTRY_IMAGE_REF, (ref) => images.get(ref) ?? ref);
-        filled = true;
-      }
-    }
-    if (filled) assertSqlResultFits(answer);
+    await fillSqlImages(answer, entriesAfter);
     return answer;
   }
   const records = ((answer as { records?: OwnHistoryRow[] } | undefined)?.records ?? []).filter((record) => JSON.stringify(record.payload).includes(ENTRY_IMAGE));
@@ -143,8 +172,7 @@ const withEntryImages = async (answer: unknown, entriesAfter: HistoryEntriesAfte
   return answer;
 };
 
-const assertSqlResultFits = (result: unknown): void => {
-  const size = Buffer.byteLength(JSON.stringify(result), "utf8");
+const assertSqlSize = (size: number): void => {
   if (size > RESULT_MAX_BYTES) {
     throw new Error(`history.sql result exceeds ${RESULT_MAX_BYTES} bytes; add a LIMIT or select fewer columns.`);
   }
@@ -1308,7 +1336,7 @@ const indexEngineSync = (db: Database): OwnHistoryEngine => ({
     } finally {
       db.run("PRAGMA query_only = OFF");
     }
-    assertSqlResultFits(result);
+    assertSqlSize(Buffer.byteLength(JSON.stringify(result), "utf8"));
     return result;
   },
 });

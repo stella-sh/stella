@@ -33,6 +33,8 @@ export type ShellHandoff = {
   sessionId: string; command: string; cwd: string; agentId: string; conversationId: string; background: true;
   startedAt: number; pid?: number; keeper: string; owner: ShellSessionOwner; interactionSequence: number;
   acceptedWrites: [string, { fingerprint: string; acceptedAt: number }][];
+  /** Whose command it is, null for nobody's. Passed on from worker to worker. */
+  account?: string | null;
 };
 
 export class KeeperConnection {
@@ -106,6 +108,7 @@ export class KeeperConnection {
     for (const shell of shells) {
       const record = newShellRecord(shell.sessionId, shell.command, shell.cwd);
       record.owner = shell.owner;
+      record.account = shell.account;
       record.startedAt = shell.startedAt;
       record.interactionSequence = shell.interactionSequence;
       record.acceptedWriteIds = new Map(shell.acceptedWrites);
@@ -182,6 +185,7 @@ export class ShellKeepers {
         conversationId: owner.conversationId, agentId: owner.agentId, owner, background: true,
         keeper: keeper.name, pid: keeper.pid, interactionSequence: record.interactionSequence,
         acceptedWrites: [...record.acceptedWriteIds],
+        account: record.account === undefined ? shellOwners.account?.() : record.account,
       });
     }
     if (!shells.length) return;

@@ -205,6 +205,8 @@ const normalizeSpoken = (text: string): string =>
     .slice(0, 160);
 
 export class RealtimeVoiceSession {
+  /** What is said in it belongs to the account it began under. */
+  readonly id = crypto.randomUUID();
   private transport: RealtimeTransport | null = null;
   private managedAuthority: VoiceSessionAuthority | null = null;
   private sessionProvider: RealtimeProviderKey = "stella";
@@ -310,7 +312,7 @@ export class RealtimeVoiceSession {
 
     try {
       const orchestratorConfig = await window.desktop?.voice
-        .getOrchestratorConfig?.({ conversationId })
+        .getOrchestratorConfig?.({ conversationId, sessionId: this.id })
         .catch((err) => {
           console.debug(
             "[realtime-voice] Failed to load orchestrator history:",

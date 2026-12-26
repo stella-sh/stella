@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { constants as fsConstants, createReadStream, createWriteStream, openAsBlob, promises as fs, watch, type FSWatcher } from "node:fs";
+import { constants as fsConstants, createReadStream, createWriteStream, openAsBlob, promises as fs, watch, type FSWatcher, type Stats } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
@@ -20,9 +20,10 @@ import {
 } from "@stella/contracts/backend/drive";
 import { safeDriveRelativePath } from "@stella/contracts/cloud-world-paths";
 import { DRIVE_TRANSFERS_ROOT, isSyncedDrivePath } from "@stella/contracts/drive-hidden-paths";
-import type { DriveKeepSnapshot, DriveKeepState } from "@stella/contracts/drive-keep";
+import type { DriveKeepSnapshot, DriveKeepState, DriveNotices } from "@stella/contracts/drive-keep";
 import { fetchWithInactivity, putSignedUpload, REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
 import { SqliteConnection, type SqliteDriverDatabase } from "@stella/node-shared/storage/shared.js";
+import { forgetAccountChange, inPeriod, readAccountChange, readSignedOutPeriod } from "@stella/node-shared/storage/account-change.js";
 import { contentTypeFor } from "../device-files/linked-file-publisher.js";
 import { isDriveFileTooLargeError } from "@stella/contracts/drive-local-only";
 import { createTooLarge } from "./drive-too-large.js";
@@ -38,6 +39,14 @@ export type DriveSyncAuth = { baseUrl: string; authToken: string; owner: string 
 export type DriveSync = DriveOnDemand & {
   folder: string;
   nudge: () => void;
+  /** False from the moment another account works here until its own folder stands in place. */
+  isOpen: () => boolean;
+  /** Another account's folder still stands in place and may not be touched (Windows doesn't move one in use). */
+  isBlocked: () => boolean;
+  /** What the person signed in should know about their Drive here. `close`: this one was read. */
+  notices: (close?: number) => DriveNotices;
+  /** Another account just signed in: the folder goes to its place now, and this sync ends. Resolves once it has. */
+  leave: (busy: boolean) => Promise<boolean>;
   idle: () => Promise<void>;
   stop: () => Promise<void>;
 };
@@ -107,6 +116,19 @@ const REMOTE_DEBOUNCE_MS = 60;
 const LOCAL_POLL_MS = 60_000;
 const REMOTE_POLL_MS = 5 * 60_000;
 const OWNER_SETTLE_MS = 5_000;
+const FOUND = ".found";
+/** In Stella's data folder: what appeared in the Drive's place while the account was changing and is nobody's. */
+const SET_ASIDE = "drive-set-aside";
+/** Without a folder: files that go back to the account they came from by themselves. */
+type SetAside = { at: number; folder?: string; tell: string[] };
+const asideName = (at: number): string => {
+  const two = (value: number) => String(value).padStart(2, "0");
+  const time = new Date(at);
+  return `${time.getFullYear()}-${two(time.getMonth() + 1)}-${two(time.getDate())} ${two(time.getHours())}.${two(time.getMinutes())}.${two(time.getSeconds())}`;
+};
+const ROOM_RETRY_MS = 1_000;
+const FOUND_RETRY_MS = 60_000;
+const WAITING_TOLD_MS = 10_000;
 /** A delete can be stamped slightly before the upload it follows; one that close proves neither order. */
 const DELETE_STAMP_SLACK_MS = 60_000;
 /** How far back the Drive is asked for deletes: it keeps them for 30 days. */
@@ -362,6 +384,14 @@ export const startDriveSync = (deps: {
   /** This computer's device id and how a sign-in names its owner: files too large for the plan stream from here. */
   deviceId?: string;
   ownerScopeOf?: (token: string) => string | null;
+  /** The account a sign-in is for, as chats are noted under it. */
+  accountOf?: (token: string) => string | null;
+  /** The account this process works for, null for nobody, undefined while that isn't known. */
+  account?: () => string | null | undefined;
+  /** Whether this account's Drive may not open yet, because something of the one before may still run. */
+  held?: () => boolean;
+  /** Whether something of the account before still ran when this one's work began here. */
+  othersRan?: () => boolean;
   /** False keeps every Drive file downloaded on this computer (the behaviour before on-demand files). */
   onDemand?: boolean;
   onLog?: (event: string, fields: Record<string, unknown>) => void;
@@ -397,6 +427,16 @@ export const startDriveSync = (deps: {
   /** Work putting a file into the folder right now (a download, giving space back); the folder isn't handed to another account meanwhile. */
   const placements = new Set<Promise<void>>();
   let handingOver = false;
+  /** The folder is just being put in place for another owner. */
+  let changing = false;
+  /** The records could not be opened (another process holds them, or they are damaged). */
+  let unreadable = false;
+  let foundLeft = false;
+  const startedAt = performance.now();
+  let leaving = false;
+  let noteRead = false;
+  /** The folder is being put in place, or files are brought into it. */
+  let adopting: Promise<void> | null = null;
   let watcher: FSWatcher | null = null;
   const timers = new Set<() => void>();
   const retryAt = new Map<string, { at: number; failures: number }>();
@@ -869,6 +909,165 @@ export const startDriveSync = (deps: {
   // file as deleted by the user and trash it from the Drive. So the bases go first, durably, and only then
   // does an empty folder appear; a crash in between leaves no folder, never an empty one with old bases.
   const adoptOwner = async (key: string) => {
+    if (leaving) throw new AccountChanged();
+    changing = meta("folder_owner") !== key;
+    adopting = adoptFolder(key);
+    try {
+      await adopting;
+    } catch (error) {
+      if (changing) later(ROOM_RETRY_MS, schedule);
+      throw error;
+    } finally {
+      changing = false;
+      adopting = null;
+    }
+  };
+  /** Whether a folder is the one noted as this owner's. */
+  const isOwn = async (at: string, owner: string): Promise<boolean> => {
+    const root = await probeDir(at);
+    if (typeof root !== "object") return false;
+    const mark = await fs.readFile(path.join(at, ".stella-folder-id"), "utf8").catch(() => "");
+    return mark.trim() !== "" && meta(`folder_id:${owner}`) === identityOf(root.ino, mark.trim());
+  };
+  /** A path in `to` nobody has yet: a name that is taken gets a number. */
+  const freeName = async (to: string, name: string): Promise<string> => {
+    const { name: stem, ext } = path.parse(name);
+    let target = path.join(to, name);
+    for (let n = 2; (await probeDir(target)) !== "absent"; n += 1) target = path.join(to, `${stem} (${n})${ext}`);
+    return target;
+  };
+  const staysForNow = (error: unknown) => {
+    foundLeft = true;
+    log("found-stays-for-now", { error: describe(error) });
+  };
+  /** Moves all of a folder into another one. What is in use (Windows) stays for the next pass. */
+  const mergeInto = async (from: string, to: string): Promise<number> => {
+    await fs.mkdir(to, { recursive: true });
+    let files = 0;
+    for (const entry of await fs.readdir(from, { withFileTypes: true })) {
+      const source = path.join(from, entry.name);
+      if (entry.name === ".stella-folder-id") {
+        await fs.rm(source, { force: true });
+        continue;
+      }
+      const there = await probeDir(path.join(to, entry.name));
+      if (entry.isDirectory() && typeof there === "object") {
+        files += await mergeInto(source, path.join(to, entry.name));
+        continue;
+      }
+      await fs.rename(source, await freeName(to, entry.name)).then(() => (files += 1), staysForNow);
+    }
+    await fs.rmdir(from).catch(staysForNow);
+    return files;
+  };
+  /**
+   * What appeared after the change of account belongs to the one coming in, as long as nothing of the one before still
+   * ran. If something did, nobody can tell: it goes to neither, into a folder of its own that Stella never deletes. After
+   * a time signed out there is only one it can belong to. Every step can be done again if Stella ends in between.
+   */
+  const sortOut = async (key: string): Promise<void> => {
+    const by = meta("folder_left_by");
+    if (!by) return;
+    const local = by === ownerKeyOf("local");
+    const at = Number(meta("folder_left_at"));
+    // Signed out before: whatever is there is this account's, but for what can still be an earlier account's.
+    const clear = local ? deps.othersRan?.() !== true : (meta("folder_left_busy") === "0" && deps.othersRan?.() !== true && meta("folder_left_to") === deps.account?.());
+    if (!clear) setMeta("folder_left_busy", "1");
+    const to = clear ? path.join(parkedDir, `${key}${FOUND}`) : path.join(deps.stellaDataDir, SET_ASIDE, asideName(at));
+    let files = 0;
+    foundLeft = false;
+    if ((await probeDir(folder)) === "other") {
+      await fs.mkdir(to, { recursive: true });
+      await fs.rename(folder, await freeName(to, path.basename(folder)));
+      files += 1;
+    } else if ((await probeDir(folder)) !== "absent") {
+      // Out of the way as a whole first, so nothing is written into it while it is gone through.
+      const taken = path.join(parkedDir, `since-${randomUUID()}`);
+      await fs.rename(folder, taken);
+    }
+    for (const name of await fs.readdir(parkedDir)) if (name.startsWith("since-")) files += await mergeInto(path.join(parkedDir, name), to);
+    if (local) {
+      const kept = path.join(parkedDir, by);
+      const period = readSignedOutPeriod(deps.stellaDataDir);
+      if (period && period.by !== deps.account?.()) {
+        const theirs = (db!.statements.prepare("SELECT key FROM meta WHERE key LIKE 'account:%' AND value = ?").all(period.by) as Array<{ key: string }>)[0]?.key.slice("account:".length);
+        const during = (stat: Stats) => inPeriod(period, stat.ctimeMs);
+        // Those on record are in the store, which keeps them for that account (see holdDrive in local-imports.ts).
+        const held = await countIn(kept, during);
+        if (theirs) await takeUnknown(by, kept, "", during, path.join(parkedDir, `${theirs}${FOUND}`));
+        if (held > 0 && deps.account?.()) keepNotice({ at: period.from, tell: [deps.account()!] });
+      }
+      await takeUnknown(by, kept, "", (stat) => !(period && period.by !== deps.account?.() && inPeriod(period, stat.ctimeMs)), path.join(parkedDir, `${key}${FOUND}`));
+    } else files += await takeUnknown(by, path.join(parkedDir, by), "", (stat) => stat.ctimeMs >= at, to);
+    // In use (Windows): none of it may end up with someone else, so the folder isn't given out before it is through.
+    if (foundLeft) throw new Error("some files that appeared while the account was changing are still in use");
+    if (!clear && files > 0) {
+      keepNotice({ at, folder: to, tell: [meta(`account:${by}`), meta("folder_left_to")].filter((one): one is string => Boolean(one)) });
+      log("folder-set-aside", { files });
+    }
+    setMeta("folder_left_by", "");
+    forgetAccountChange(deps.stellaDataDir);
+  };
+  const keepNotice = (notice: SetAside): void => {
+    const list = JSON.parse(meta("set_aside") ?? "[]") as SetAside[];
+    if (!list.some((one) => one.at === notice.at)) setMeta("set_aside", JSON.stringify([...list, notice]));
+  };
+  const countIn = async (from: string, counts: (stat: Stats) => boolean): Promise<number> => {
+    let files = 0;
+    for (const entry of await fs.readdir(from, { withFileTypes: true }).catch(() => [])) {
+      if (entry.isDirectory()) files += await countIn(path.join(from, entry.name), counts);
+      else if (!entry.name.startsWith(".") && !JUNK_NAME.test(entry.name)) {
+        const stat = await fs.lstat(path.join(from, entry.name)).catch(() => null);
+        if (stat && counts(stat)) files += 1;
+      }
+    }
+    return files;
+  };
+  /** A command begun signed out goes on in the folder it stands in. What it writes there is still for this account. */
+  const sweepSignedOut = async (key: string): Promise<number> => {
+    const local = ownerKeyOf("local");
+    if (key === local) return 0;
+    const period = readSignedOutPeriod(deps.stellaDataDir);
+    const theirs = period && period.by !== deps.account?.() ? period : null;
+    return await takeUnknown(local, path.join(parkedDir, local), "", (stat) => !(theirs && inPeriod(theirs, stat.ctimeMs)), path.join(parkedDir, `${key}${FOUND}`));
+  };
+  /** The files in an owner's folder that its records don't know, and that `since` takes. Signed out, a changed one too. */
+  const takeUnknown = async (owner: string, from: string, rel: string, since: (stat: Stats) => boolean, to: string): Promise<number> => {
+    let files = 0;
+    const placing = new Set((db!.statements.prepare("SELECT path FROM placing WHERE owner = ?").all(owner) as Array<{ path: string }>).map((row) => row.path));
+    const signedOut = owner === ownerKeyOf("local");
+    for (const entry of await fs.readdir(path.join(from, ...rel.split("/").filter(Boolean)), { withFileTypes: true }).catch(() => [])) {
+      const at = rel ? `${rel}/${entry.name}` : entry.name;
+      const source = path.join(from, ...at.split("/"));
+      if (entry.isDirectory()) {
+        files += await takeUnknown(owner, from, at, since, to);
+        continue;
+      }
+      if (at === ".stella-folder-id" || entry.name === ".DS_Store" || JUNK_NAME.test(entry.name) || placing.has(at)) continue;
+      const stat = await fs.lstat(source).catch(() => null);
+      const base = baseOf(owner, at);
+      if (!stat || !since(stat) || isPlaceholderStat(stat) || (base && !(signedOut && !sameLocal(localOf(stat), base)))) continue;
+      const parent = path.join(to, ...at.split("/").slice(0, -1));
+      await fs.mkdir(parent, { recursive: true });
+      // Not on record there any more, or the next time signed out would take it for deleted.
+      if (base) dropBase(owner, at);
+      await fs.rename(source, await freeName(parent, entry.name)).then(() => (files += 1), staysForNow);
+    }
+    return files;
+  };
+  /**
+   * The folder that stands there goes to its owner's place. When theirs is already there (Stella ended before that was
+   * noted, and something made the folder again), this one only holds what came after: see bringFound.
+   */
+  const putAside = async (owner: string): Promise<void> => {
+    if ((await probeDir(folder)) === "absent") return;
+    const place = path.join(parkedDir, owner);
+    const madeSince = (await probeDir(place)) !== "absent" && !(await isOwn(folder, owner));
+    await moveAside(folder, madeSince ? `${place}${FOUND}` : place);
+    log("folder-parked", { owner, madeSince });
+  };
+  const adoptFolder = async (key: string): Promise<void> => {
+    if (meta("folder_owner") === "") await sortOut(key);
     const current = meta("folder_owner");
     if (current === key && rootId !== null) {
       // Still the folder this owner's bases describe: nothing changes, so work outside the pass (a download on demand,
@@ -888,17 +1087,16 @@ export const startDriveSync = (deps: {
     if (current !== key) {
       closeWatcher();
       await fs.mkdir(parkedDir, { recursive: true });
-      if (current && (await fs.lstat(folder).then(() => true, (error: unknown) => {
-        if (errorCode(error) === "ENOENT") return false;
-        throw error;
-      }))) {
-        await moveAside(folder, path.join(parkedDir, current));
-        log("folder-parked", { owner: current });
-      }
+      if (current) await putAside(current);
       setMeta("folder_owner", key);
       retryAt.clear();
     }
-    const root = await probeDir(folder);
+    let root = await probeDir(folder);
+    if (root !== "absent" && !(await isOwn(folder, key)) && (await isOwn(path.join(parkedDir, key), key))) {
+      // Stella ended before this owner's folder was back in place, and something made one there since.
+      await moveAside(folder, path.join(parkedDir, `${key}${FOUND}`));
+      root = "absent";
+    }
     if (root === "other") throw notRealFolder(folder);
     if (root !== "absent") {
       const generation = await readMarker();
@@ -927,7 +1125,7 @@ export const startDriveSync = (deps: {
     } else if (parkedRoot !== "absent") {
       await fs.rename(parked, folder);
       log("folder-restored", { owner: key });
-      return adoptOwner(key);
+      return adoptFolder(key);
     }
     if (clearBases(key) > 0) log("folder-recreated", { owner: key });
     retryAt.clear();
@@ -940,12 +1138,111 @@ export const startDriveSync = (deps: {
     setMeta(idKey, identityOf(made.ino, mark));
     rootId = identityOf(made.ino, mark);
   };
+  /**
+   * The folder goes to its owner's place as soon as another account works here, also while that one's Drive may not
+   * open yet. Until then no folder stands there, so neither reads or writes what is the other's.
+   */
+  const freeFolder = async (left?: { busy: boolean }): Promise<void> => {
+    const current = meta("folder_owner");
+    if (!current || (!left && whose(current) !== "others")) return;
+    handingOver = true;
+    try {
+      await Promise.all(placements);
+      unwatchRemote();
+      rootId = null;
+      closeWatcher();
+      await fs.mkdir(parkedDir, { recursive: true });
+      const change = readAccountChange(deps.stellaDataDir);
+      const here = deps.account?.() ?? "";
+      const known = change && (left || change.to === here) ? change : { at: Date.now(), to: here };
+      setMeta("folder_left_by", current);
+      setMeta("folder_left_at", String(known.at));
+      setMeta("folder_left_to", known.to);
+      // Only the one before can tell that nothing of it ran.
+      setMeta("folder_left_busy", left?.busy === false ? "0" : "1");
+      await putAside(current);
+      setMeta("folder_owner", "");
+    } finally {
+      handingOver = false;
+    }
+  };
+  /** Stella ended right after another account signed in, and it wasn't that one that came next. */
+  const readLeftNote = async (): Promise<void> => {
+    const here = deps.account?.();
+    if (typeof here !== "string") return;
+    noteRead = true;
+    const change = readAccountChange(deps.stellaDataDir);
+    const owner = meta("folder_owner");
+    if (!change || !owner || whose(owner) !== "own") return;
+    if (change.to !== here) await freeFolder({ busy: true });
+    else forgetAccountChange(deps.stellaDataDir);
+  };
+  /** Whose the folder in place is, for the account here. "unknown": from before that was noted, with no sign-in to go by. */
+  const whose = (owner: string): "own" | "others" | "unknown" => {
+    const here = deps.account?.();
+    if (typeof here !== "string") return "own";
+    const noted = meta(`account:${owner}`);
+    if (noted !== null) return noted === here ? "own" : "others";
+    if (owner === ownerKeyOf("local")) return "others";
+    const auth = deps.getAuth();
+    if (!auth || deps.accountOf?.(auth.authToken) !== here) return "unknown";
+    return ownerKeyOf(auth.owner) === owner ? "own" : "others";
+  };
+  const isOpen = (): boolean => {
+    if (typeof deps.account?.() !== "string") return true;
+    const held = deps.held?.() === true;
+    // Only a change of account closes the Drive. Without the records there is no telling, and nobody loses it over that.
+    if (!db) return unreadable && !held;
+    const owner = meta("folder_owner");
+    if (owner === null) return !held;
+    if (owner === "" || changing) return false;
+    const is = whose(owner);
+    return is === "own" || (is === "unknown" && !held);
+  };
+  const isBlocked = (): boolean => !isOpen() && !(db !== null && meta("folder_owner") === "");
+  /** Without a connection too, somebody who has been here before gets their folder. */
+  const adoptKnown = async (): Promise<void> => {
+    const here = deps.account?.();
+    if (typeof here !== "string" || deps.held?.() || meta("folder_owner") !== "") return;
+    const known = db!.statements.prepare("SELECT key FROM meta WHERE key LIKE 'account:%' AND value = ?").all(here) as Array<{ key: string }>;
+    if (known.length !== 1) return;
+    const key = known[0]!.key.slice("account:".length);
+    await adoptOwner(key);
+    await bringFound(key);
+  };
+
+  /** What was left for this owner while the folder was someone else's. A name that is taken gets a number. */
+  const bringFound = async (key: string): Promise<void> => {
+    if (leaving) return;
+    adopting = bringIn(key);
+    await adopting.finally(() => (adopting = null));
+  };
+  const bringIn = async (key: string): Promise<void> => {
+    const names = await fs.readdir(parkedDir).catch(() => [] as string[]);
+    let files = 0;
+    foundLeft = false;
+    for (const name of names) {
+      if (!name.startsWith(`${key}${FOUND}`)) continue;
+      const from = path.join(parkedDir, name);
+      try {
+        // Something that isn't a folder stood in the Drive's place.
+        if ((await probeDir(from)) === "other") await fs.rename(from, await freeName(folder, "found"));
+        else files += await mergeInto(from, folder);
+      } catch (error) {
+        staysForNow(error);
+      }
+    }
+    if (foundLeft) later(FOUND_RETRY_MS, schedule);
+    if (files > 0) log("found-brought-back", { owner: key, files });
+  };
+
   const ensureSession = async (): Promise<{ key: string; client: BackendClient } | null> => {
     const auth = deps.getAuth();
     if (!auth) return null;
     const key = ownerKeyOf(auth.owner);
     if (session?.key === key && session.baseUrl === auth.baseUrl) {
       await adoptOwner(key);
+      if ((await sweepSignedOut(key)) > 0 || foundLeft) await bringFound(key);
       return session;
     }
     const current = meta("folder_owner");
@@ -960,6 +1257,10 @@ export const startDriveSync = (deps: {
     pendingOwner = null;
     unwatchRemote();
     await adoptOwner(key);
+    await bringFound(key);
+    // Read where chats are removed (isInDriveOf in agent/src/storage/attached-copies.ts): `key` alone doesn't say whose files these are.
+    const account = deps.accountOf?.(auth.authToken);
+    if (account && meta(`account:${key}`) !== account) setMeta(`account:${key}`, account);
     const baseUrl = auth.baseUrl;
     const client = new BackendClient({
       baseUrl,
@@ -2579,12 +2880,30 @@ export const startDriveSync = (deps: {
     }
   };
   const pass = async (): Promise<void> => {
-    if (!db && !(await openState())) {
-      later(LOCK_RETRY_MS, schedule);
+    if (leaving) return;
+    if (!db) {
+      const opened = await openState().catch((error: unknown) => {
+        unreadable = true;
+        throw error;
+      });
+      unreadable = !opened;
+      if (!opened) {
+        later(LOCK_RETRY_MS, schedule);
+        return;
+      }
+    }
+    try {
+      await freeFolder();
+      if (!noteRead) await readLeftNote();
+    } catch (error) {
+      // Windows doesn't move a folder a program still stands in.
+      log("folder-not-free", { error: describe(error) });
+      later(ROOM_RETRY_MS, schedule);
       return;
     }
     const auth = deps.getAuth();
     if (!auth) {
+      await adoptKnown();
       lastAuthKey = null;
       clearAuthRetry();
       clearListRetry();
@@ -3185,6 +3504,26 @@ export const startDriveSync = (deps: {
     tooLargeSince: (sinceMs: number) => tooLarge.writtenSince(session?.key ?? null, sinceMs, session?.client ?? null),
     folder,
     nudge: schedule,
+    isOpen,
+    isBlocked,
+    notices: (close) => {
+      const here = deps.account?.();
+      const waiting = !isOpen() && (deps.held?.() === true || isBlocked()) && performance.now() - startedAt > WAITING_TOLD_MS;
+      if (!db || typeof here !== "string") return { waiting, setAside: [] };
+      let list = JSON.parse(meta("set_aside") ?? "[]") as SetAside[];
+      if (close !== undefined) {
+        list = list.map((one) => (one.at === close ? { ...one, tell: one.tell.filter((account) => account !== here) } : one)).filter((one) => one.tell.length > 0);
+        setMeta("set_aside", JSON.stringify(list));
+      }
+      return { waiting, setAside: list.filter((one) => one.tell.includes(here)).map(({ at, folder: kept }) => ({ at, ...(kept !== undefined && { folder: kept }) })) };
+    },
+    leave: async (busy) => {
+      leaving = true;
+      if (!db) return false;
+      await adopting?.catch(() => undefined);
+      await freeFolder({ busy });
+      return true;
+    },
     idle: async () => {
       while (running || evicting) await (running ?? evicting);
     },

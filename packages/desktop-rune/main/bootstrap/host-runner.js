@@ -418,6 +418,8 @@ export const initializeStellaHostRunner = async (context) => {
         }),
         localChatServers: services.localChatHistoryService,
         beforeRuntimeStarts: () => services.localChatHistoryService.takeCompactCopy(),
+        onAccountLeft: () => state.restartRuntimeForAccount?.(),
+        accountNote: () => services.authService.readAccountHint(),
         onAuthTokenChanged: (token) => {
             services.engineAccountAccess.noteAuthToken(token);
             services.memorySync.noteAuthToken(token);

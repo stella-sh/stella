@@ -8,6 +8,8 @@ import { requireMatchingCloudConversationId, requireRequestedCloudConversationId
 import { randomUUID } from "node:crypto";
 import { isVoiceSessionFailure } from "@stella/contracts/voice-failure";
 import { isStandInActive } from "@stella/contracts/stand-in";
+import { joinHardReset } from "../bootstrap/hard-reset-participants.js";
+import { createSpokenLines } from "./voice-lines.js";
 import { notify, subscribe } from "./define.js";
 import { t } from "../services/i18n-service.js";
 import { displayUpdate, voiceOrchestratorActivity, voicePreferencesChanged, voiceRuntimeState, voiceSessionError, voiceSessionErrorState } from "./events.js";
@@ -70,6 +72,13 @@ export const createVoiceApi = (options) => {
             : Date.now();
         return { ...payload, eventId, timestamp };
     };
+    const spoken = createSpokenLines({
+        getAccount: options.getAccount,
+        getRunner: options.getStellaHostRunner,
+        chatOf: requireCurrentVoiceConversation,
+    });
+    options.onStellaHostRunnerChanged(() => void spoken.write());
+    joinHardReset({ closeForReset: spoken.clear, reopen: () => { } });
     const htmlDisplayPayloadFromVoiceTool = (payload, result) => {
         if (payload.name !== "html" || result.error)
             return null;
@@ -347,22 +356,12 @@ export const createVoiceApi = (options) => {
                 },
                 persistTranscript: notify(
                     /** @type {(payload: VoiceTranscriptPayload) => unknown} */ ((payload) => {
-                        let conversationId;
                         try {
-                            conversationId = resolveVoiceConversation(false, payload?.conversationId);
+                            spoken.say(withTranscriptIdentity(payload));
                         }
                         catch (error) {
                             console.warn("[voice] Rejected stale transcript:", errorMessage(error));
-                            return;
                         }
-                        const currentPayload = withTranscriptIdentity({ ...payload, conversationId });
-                        const stellaHostRunner = options.getStellaHostRunner();
-                        if (!stellaHostRunner) {
-                            return;
-                        }
-                        stellaHostRunner.persistVoiceTranscript(currentPayload).catch((err) => {
-                            console.debug("[voice] transcript persistence failed (best-effort):", err.message);
-                        });
                     }),
                 ),
                 /** @type {(payload: { requestId: string; conversationId: string; message: string; }) => string | Promise<string>} */
@@ -410,8 +409,11 @@ export const createVoiceApi = (options) => {
                         },
                     });
                 },
-                /** @type {(payload: { conversationId: string }) => RuntimeVoiceOrchestratorConfig | Promise<RuntimeVoiceOrchestratorConfig>} */
-                getOrchestratorConfig: async (payload) => await voiceConfig(false, payload),
+                /** @type {(payload: { conversationId: string; sessionId: string }) => RuntimeVoiceOrchestratorConfig | Promise<RuntimeVoiceOrchestratorConfig>} */
+                getOrchestratorConfig: async ({ sessionId, ...payload }) => {
+                    spoken.begin(sessionId, payload.conversationId);
+                    return await voiceConfig(false, payload);
+                },
                 /** @type {() => VoiceRuntimeSnapshot | Promise<VoiceRuntimeSnapshot>} */
                 getRuntimeState: () => runtimeState,
                 pushRuntimeState: notify(

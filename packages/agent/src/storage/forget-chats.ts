@@ -5,6 +5,7 @@ import { AssistantEntry, ROOT_CONVERSATION_ID, ToolResultEntry, UserEntry } from
 import { PI_BRAIN_ELSEWHERE_CODE } from "@stella/contracts/turn-plane/pi-brain";
 import {
   hasSchedule,
+  ownerOfChat,
   readForgottenAttached,
   readForgottenChats,
   readForgottenCopies,
@@ -45,7 +46,7 @@ const filesOf = async (directory: string, name: string): Promise<string[]> => {
 
 /** Why the account doesn't have all of a chat: these are never sent by themselves, the others are once it is signed in. */
 const STUCK = ["lost", "relayFailed", "dead", "helper"] as const;
-export type UnsentReason = (typeof STUCK)[number] | "queued" | "beginning" | "held" | "behind" | "outbox" | "copy";
+export type UnsentReason = (typeof STUCK)[number] | "running" | "queued" | "beginning" | "held" | "behind" | "outbox" | "copy";
 const isStuck = (reason: UnsentReason | undefined) => (STUCK as readonly (string | undefined)[]).includes(reason);
 
 /** What of a chat's file its account never got: what `journalMirror` and `agentLogSync` still have to send. */
@@ -66,6 +67,8 @@ const holdsUnsent = (file: string): UnsentReason | undefined => {
     const turns = mirrorTurnsOf(root);
     if (turns.some((turn) => turn.s === "lost" && !IN_ACCOUNT.has(turn.reason))) return "lost";
     if (root.relayFailed?.length) return "relayFailed";
+    // Paused by the sign-out: it goes on when the account is back.
+    if (db.query("SELECT 1 FROM tasks WHERE status <> 'terminal' LIMIT 1").get() !== null) return "running";
     if (latestStates<AgentLogState>(db, "stella.agent-log").some(({ owner, state }) => !state.released && goesOn(owner, state.mirrored ?? 0))) return "helper";
     if (
       db
@@ -120,7 +123,7 @@ export async function sweepForgottenChats(options: {
       if (!allowed()) return false;
       try {
         // Without the file it was noted before that went.
-        const copies = existsSync(file) || !attached[id] ? await copiesOfChat(options.dataDir, id, file) : [];
+        const copies = existsSync(file) || !attached[id] ? await copiesOfChat(options.dataDir, id, file, await ownerOfChat(options.dataDir, id)) : [];
         if (copies.length > 0) {
           attached[id] = copies;
           noted.tries = 0;

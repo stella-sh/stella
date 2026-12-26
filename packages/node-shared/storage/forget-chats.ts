@@ -67,7 +67,7 @@ const writeJson = async (file: string, value: unknown): Promise<void> => {
 const writeIds = async (file: string, ids: readonly string[]): Promise<void> =>
   ids.length === 0 ? await rm(file, { force: true }) : await writeJson(file, ids);
 
-/** `has`: the account has this picture, no smaller than any of its copies. `sentAt`: when its message was written. */
+/** `has`: the account has this picture, no smaller than any of its copies, or exactly this file in its Drive. `sentAt`: when its message was written. */
 export type LeavingCopy = AttachedCopy & { has?: true; sentAt?: number };
 /** `tries`: how many starts have begun to take them away. */
 export type ForgottenAttached = { tries: number; chats: Record<string, LeavingCopy[]> };
@@ -89,6 +89,11 @@ export const writeForgottenAttached = async (dataDir: string, noted: ForgottenAt
 type ChatOwners = Record<string, { owner?: unknown; not?: Record<string, unknown> } | null | undefined>;
 const readOwners = async (dataDir: string) =>
   ((await readJson(path.join(dataDir, "agent", "owners.json"))) ?? {}) as ChatOwners;
+
+export const ownerOfChat = async (dataDir: string, conversationId: string): Promise<string | undefined> => {
+  const owner = (await readOwners(dataDir))[conversationId]?.owner;
+  return typeof owner === "string" ? owner : undefined;
+};
 
 /**
  * Notes the chats that are certainly `account`'s, except those in `waiting`, which have messages it doesn't have yet.

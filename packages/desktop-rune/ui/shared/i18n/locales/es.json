@@ -2485,7 +2485,8 @@
       "readAloud": {
         "codeBlock": "(bloque de código)",
         "link": "(enlace)",
-        "providerDeclined": "El proveedor de voz se negó a leer esta respuesta en voz alta."
+        "providerDeclined": "El proveedor de voz se negó a leer esta respuesta en voz alta.",
+        "failed": "Stella no pudo leer esta respuesta en voz alta. Inténtalo más tarde."
       }
     },
     "showStella": {
@@ -2671,7 +2672,8 @@
       "remove": "Eliminar también tu chat de este ordenador",
       "removeNote": "Para un ordenador compartido o prestado. Se volverá a descargar cuando inicies sesión. Los chats guardados solo en este ordenador se quedan aquí.",
       "someStayed": "Has cerrado sesión, pero parte de tu chat sigue en este ordenador. No está todo guardado en tu cuenta o no se pudo eliminar.",
-      "title": "¿Cerrar sesión en este ordenador?"
+      "title": "¿Cerrar sesión en este ordenador?",
+      "working": "Stella todavía está trabajando en algo. El trabajo se pausa aquí y continúa cuando vuelvas a iniciar sesión. Es posible que un paso interrumpido vuelva a empezar desde el principio."
     },
     "signedOut": {
       "body": "Tu chat está en tu cuenta, oculto en este ordenador.",
@@ -5444,6 +5446,9 @@
       "emptyTitle": "Aún no hay archivos",
       "emptyBody": "Los archivos de Stella aparecen aquí.",
       "recentlyDeleted": "Eliminados recientemente",
+      "driveWaiting": "Tu Drive aún no está abierto porque algo de antes de que iniciaras sesión todavía está terminando.",
+      "driveSetAside": "Algunos archivos creados mientras cambiaba la cuenta se han guardado aparte y no están en tu Drive.",
+      "driveSetAsideEarlier": "Algunos archivos creados en este ordenador antes de que iniciaras sesión se han guardado aparte y no están en tu Drive.",
       "copies": {
         "title": "Copias automáticas",
         "about": "Stella guarda copias de los archivos enlazados en respuestas y vistas para que puedas abrirlos en otros dispositivos.",

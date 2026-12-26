@@ -6,20 +6,21 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import os from "node:os";
 import { readsCompactCopy } from "@stella/node-shared/storage-formats/formats.js";
-import { checkoutHead, readerOf, readProbation } from "@stella/node-shared/storage-formats/probation.js";
-import { catchUpCompactCopy, makeCompactCopy } from "@stella/node-shared/storage/compact-copy.js";
+import { nextVersion, readProbation } from "@stella/node-shared/storage-formats/probation.js";
+import { catchUpCompactCopy, giveUpCompactCopy, makeCompactCopy } from "@stella/node-shared/storage/compact-copy.js";
 import { openSqliteConnection } from "../kernel/storage/database.js";
 import type { CompactCopyRun, CompactCopyWork } from "../kernel/storage/maintenance.js";
 import { workerProgramCommand } from "./erase-rows.js";
 
 export const COMPACT_COPY_ARG = "--compact-copy";
 
-/** Not while an older version may come back by itself, or was just put back: it wouldn't know to throw the copy away. */
+/** Not while an older version may come back by itself, or was just chosen: it wouldn't know to throw the copy away. Not known = no. */
 const everyVersionKnows = async (): Promise<boolean> => {
   if (!readsCompactCopy((await readProbation()).reader)) return false;
-  const appDir = process.env.STELLA_APP_DIR?.trim();
-  const head = appDir ? await checkoutHead(appDir) : null;
-  return !appDir || !head || readsCompactCopy((await readerOf(appDir, head)).reader);
+  const next = await nextVersion();
+  if (!next) return true;
+  const reader = await next.reader();
+  return reader !== null && readsCompactCopy(reader);
 };
 
 export const compactCopyIn = (file: string) => (work: CompactCopyWork): CompactCopyRun => {
@@ -52,13 +53,18 @@ const runProgram = (work: CompactCopyWork, file: string, started: (child: ChildP
     child.on("close", (code) => (code === 0 ? resolve(said.trim() === "good") : reject(new Error(failed.trim() || `exited ${code}`))));
   });
 
-export const runCompactCopy = (): void => {
+export const runCompactCopy = async (): Promise<void> => {
   try {
     os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
   } catch {
     // It only yields to other work less.
   }
   const [work, file] = process.argv.slice(process.argv.indexOf(COMPACT_COPY_ARG) + 1) as [CompactCopyWork, string];
-  const good = (work === "make" ? makeCompactCopy : catchUpCompactCopy)(file, openSqliteConnection);
+  let good = (work === "make" ? makeCompactCopy : catchUpCompactCopy)(file, openSqliteConnection);
+  // An older version may have been chosen while it was written.
+  if (good && work === "make" && !(await everyVersionKnows())) {
+    giveUpCompactCopy(openSqliteConnection, file);
+    good = false;
+  }
   process.stdout.write(good ? "good\n" : "dropped\n");
 };

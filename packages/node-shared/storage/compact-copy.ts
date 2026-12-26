@@ -45,6 +45,8 @@ const removeCopy = (file: string) => {
 };
 
 export const compactCopyWaits = (file: string): boolean => existsSync(copyOf(file));
+/** Or one is being written, or was left half done. */
+export const compactCopyStarted = (file: string): boolean => [copyOf(file), partialOf(file), takingOf(file)].some((name) => existsSync(name));
 
 const name = (value: string) => `"${value.replaceAll('"', '""')}"`;
 const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
@@ -280,7 +282,8 @@ const forgetApplied = (db: SqliteDatabase): void => {
   }
 };
 
-const give = (open: OpenDatabase, file: string): void => {
+/** Drops the copy from a process that has the database closed. */
+export const giveUpCompactCopy = (open: OpenDatabase, file: string): void => {
   const db = open(file);
   try {
     db.exec("PRAGMA busy_timeout = 5000");
@@ -337,7 +340,7 @@ export const makeCompactCopy = (file: string, open: OpenDatabase): boolean => {
     }
     return good;
   } finally {
-    if (!good) give(open, file);
+    if (!good) giveUpCompactCopy(open, file);
   }
 };
 
@@ -354,7 +357,7 @@ export const catchUpCompactCopy = (file: string, open: OpenDatabase): boolean =>
     }
     return good;
   } finally {
-    if (!good) give(open, file);
+    if (!good) giveUpCompactCopy(open, file);
   }
 };
 

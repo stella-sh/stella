@@ -4,19 +4,39 @@ import path from "node:path";
 
 const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
 
+/** A virus scanner can hold a file for a moment. */
+export const UNREAD_RETRY_MS = [200, 800];
+
+/** Undefined when it isn't there. Throws when it is and can't be read. */
+export const readTextFile = async (file: string): Promise<string | undefined> => {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await readFile(file, "utf8");
+    } catch (error) {
+      if (missing(error)) return undefined;
+      const wait = UNREAD_RETRY_MS[attempt];
+      if (wait === undefined) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+};
+
+/** `unread` hears that the file is there but couldn't be read, so its fallback says nothing about what is in it. */
 export const readJsonFile = async <T>(
   file: string,
   shape: (value: unknown) => T | undefined,
   fallback: () => T,
   report: (error: unknown) => void,
+  unread?: () => void,
 ): Promise<T> => {
-  let text: string;
+  let text: string | undefined;
   try {
-    text = await readFile(file, "utf8");
+    text = await readTextFile(file);
   } catch (error) {
-    if (!missing(error)) report(error);
-    return fallback();
+    report(error);
+    unread?.();
   }
+  if (text === undefined) return fallback();
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -35,20 +55,19 @@ export const readJsonFile = async <T>(
   return fallback();
 };
 
-export const writeJsonFile = async (file: string, value: unknown): Promise<void> => {
+export const writeJsonFile = (file: string, value: unknown): Promise<void> => writeTextFile(file, JSON.stringify(value));
+
+export const writeTextFile = async (file: string, text: string): Promise<void> => {
   await mkdir(path.dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}-${randomUUID()}.tmp`;
   try {
-    await writeFile(temp, JSON.stringify(value));
+    await writeFile(temp, text);
     await rename(temp, file);
   } catch (error) {
     await rm(temp, { force: true }).catch(() => undefined);
     throw error;
   }
 };
-
-export const stringList = (value: unknown): string[] | undefined =>
-  Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : undefined;
 
 export const plainRecord = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;

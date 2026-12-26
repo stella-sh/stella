@@ -18,6 +18,7 @@ import {
   type PiBrainRecord,
 } from "@stella/contracts/turn-plane/pi-brain";
 import type { BrainLeaseView } from "./brain-lease.js";
+import { accountOfToken } from "../shared/work-accounts.js";
 
 export type CloudTranscriptBeginRequest = {
   conversationId: string;
@@ -136,9 +137,11 @@ export type CloudTranscriptWriterOptions = {
   deviceId: string;
   store: RuntimeStore;
   brainLeases?: BrainLeaseView;
+  /** For a chat: null as well while its work belongs to another account than the one signed in. */
   getAuthToken: (conversationId?: string) => string | null;
   getBaseUrl: () => Promise<string | null>;
-  getOwnerGeneration?: () => Promise<string>;
+  /** For a chat: that of the account its work belongs to. */
+  getOwnerGeneration?: (conversationId?: string) => Promise<string>;
   fetchImpl?: typeof fetch;
   heartbeatIntervalMs?: number;
   onDurableDeliveryFailure?: (failure: {
@@ -622,18 +625,27 @@ export const createCloudTranscriptWriter = (
     reason: `http_${status}`,
   });
 
+  /** The account a pass sends for, null for a guest. */
+  type ForAccount = { account?: string | null };
+  /**
+   * One request, sent with one sign-in. An answer other than "taken" counts only while that account is still signed in
+   * afterwards: "not found" for another one says nothing about this row.
+   */
   const post = async (
-    entry: { conversationId: string; attempts: number },
+    entry: { conversationId: string; attempts: number } & ForAccount,
     route: string,
     body: string,
     renewal?: { freshConnection: boolean; signal: AbortSignal },
   ): Promise<Response | Extract<AttemptResult, { kind: "retry" }>> => {
     const token = options.getAuthToken(entry.conversationId);
     if (!token) return { kind: "retry", delayMs: NO_AUTH_RETRY_MS, reason: "signed_out" };
+    const account = accountOfToken(token);
+    const changed = { kind: "retry", delayMs: NO_AUTH_RETRY_MS, reason: "account_changed" } as const;
+    if (entry.account !== undefined && entry.account !== account) return changed;
     const baseUrl = await options.getBaseUrl();
     if (!baseUrl) return { kind: "retry", delayMs: NO_AUTH_RETRY_MS, reason: "realtime_unconfigured" };
     try {
-      return await doFetch(
+      const response = await doFetch(
         `${baseUrl.replace(/\/+$/, "")}/conversations/${encodeURIComponent(entry.conversationId)}/${route}`,
         {
           method: "POST",
@@ -645,13 +657,16 @@ export const createCloudTranscriptWriter = (
           ...(renewal?.freshConnection ? { keepalive: false } : {}),
         },
       );
+      if (response.ok) return response;
+      const after = options.getAuthToken(entry.conversationId);
+      return after !== null && accountOfToken(after) === account ? response : changed;
     } catch {
       return { kind: "retry", delayMs: backoff(entry.attempts + 1, BASE_RETRY_MS, MAX_RETRY_MS), reason: "network" };
     }
   };
 
   const attempt = async (
-    entry: CloudTranscriptOutboxRecord,
+    entry: CloudTranscriptOutboxRecord & ForAccount,
     renewal?: {
       leaseToken: string;
       freshConnection: boolean;
@@ -748,7 +763,7 @@ export const createCloudTranscriptWriter = (
   };
 
   const attemptJournal = async (
-    entry: CloudJournalOutboxRecord,
+    entry: CloudJournalOutboxRecord & ForAccount,
   ): Promise<JournalAttemptResult> => {
     if (!entry.ownerGeneration) {
       return { kind: "dead_letter", reason: "owner_generation_missing" };
@@ -1065,12 +1080,21 @@ export const createCloudTranscriptWriter = (
 
   const currentOwnerGeneration = async (): Promise<string | null> =>
     (await options.getOwnerGeneration?.().catch(() => null)) ?? null;
-  const otherAccountsRow = (row: { ownerGeneration: string | null }, current: string | null): boolean =>
-    heldForAccount({ row: row.ownerGeneration, current });
+  /** It stays on this computer until its account is signed in again. */
+  const otherAccountsRow = (row: { conversationId: string; ownerGeneration: string | null }, current: string | null): boolean =>
+    heldForAccount({ row: row.ownerGeneration, current }) ||
+    (options.getAuthToken() !== null && options.getAuthToken(row.conversationId) === null);
 
-  type SendingAccount = { generation: string | null };
-  const sendingAccount = async (): Promise<SendingAccount | null> =>
-    options.getAuthToken() ? { generation: await currentOwnerGeneration() } : null;
+  type SendingAccount = { generation: string | null; account: string | null };
+  /** Null as well when the account changed while its generation was read: they are only used together. */
+  const sendingAccount = async (): Promise<SendingAccount | null> => {
+    const before = options.getAuthToken();
+    if (!before) return null;
+    const account = accountOfToken(before);
+    const generation = await currentOwnerGeneration();
+    const after = options.getAuthToken();
+    return after && accountOfToken(after) === account ? { generation, account } : null;
+  };
 
   const sendableTurnRows = (generation: string | null): CloudTranscriptOutboxRecord[] =>
     options.store
@@ -1079,7 +1103,7 @@ export const createCloudTranscriptWriter = (
         (entry) => !activeBegins.has(entry.id) && !isParkedForResume(entry) && !otherAccountsRow(entry, generation),
       );
 
-  const turnPass = async ({ generation }: SendingAccount): Promise<number | null> => {
+  const turnPass = async ({ generation, account }: SendingAccount): Promise<number | null> => {
     let nextRetryMs: number | null = null;
     const entries = sendableTurnRows(generation)
       .sort(
@@ -1093,6 +1117,7 @@ export const createCloudTranscriptWriter = (
       const answer = await attempt({
         ...entry,
         attempts: entry.attempts + 1,
+        account,
       });
       const result: AttemptResult =
         answer.kind === "terminal" &&
@@ -1288,7 +1313,7 @@ export const createCloudTranscriptWriter = (
     return !stopped && sendableTurnRows(generation).length > 0 ? (nextRetryMs ?? 0) : null;
   };
 
-  const journalPass = async ({ generation }: SendingAccount): Promise<number | null> => {
+  const journalPass = async ({ generation, account }: SendingAccount): Promise<number | null> => {
     let nextRetryMs: number | null = null;
     const blockedConversations = new Set<string>();
     const deadConversations = new Map<string, string>();
@@ -1313,6 +1338,7 @@ export const createCloudTranscriptWriter = (
       const answer = await attemptJournal({
         ...entry,
         attempts: entry.attempts + 1,
+        account,
       });
       const result: JournalAttemptResult =
         answer.kind === "dead_letter" &&
@@ -1604,7 +1630,7 @@ export const createCloudTranscriptWriter = (
         throw new Error("Cloud journal append requires an id and records.");
       }
       const ownerGeneration = normalizeOwnerGeneration(
-        request.ownerGeneration ?? (await options.getOwnerGeneration?.()) ?? "",
+        request.ownerGeneration ?? (await options.getOwnerGeneration?.(request.conversationId)) ?? "",
       );
       const payload: JournalAppendPayload = {
         deviceId: options.deviceId,

@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { MAIN_MEMORY_RELATIVE_PATH, RULES_MEMORY_RELATIVE_PATH } from "../memory/memory-layout.js";
@@ -10,7 +11,7 @@ import {
   memoryLayoutOf,
 } from "../memory/memory-layout-2.js";
 import { holdsPackedEntries, readsEntryImages, unpackEntries } from "../storage/entry-images.js";
-import { compactCopyWaits, dropCompactCopy } from "../storage/compact-copy.js";
+import { compactCopyStarted, dropCompactCopy } from "../storage/compact-copy.js";
 import { getDesktopDatabasePath } from "../storage/database-init.js";
 import { SqliteConnection } from "../storage/shared.js";
 import {
@@ -37,7 +38,8 @@ import {
  *   is written as main.md's compatibility copy (generateRulesCompat). main.md stays the source; once no version that
  *   may be returned to needs it, a newer build folds what an older one changed in rules.md back into main.md
  *   (foldRulesCompat) and removes it.
- * - A compact copy of the app database that waits for the next start is thrown away for a target that doesn't know of it.
+ * - A compact copy of the app database is thrown away for a target that doesn't know of them, a half-written one too: the
+ *   runtime that still runs may have one in the making, and its writer drops it once the changes are no longer noted.
  *
  * Anything else the target can't read (a Pi schema newer than it reads, a document kind with no lossless step) can't
  * be stepped back: the move is refused instead (app-source). The conversation stores are `<data>/agent/*.sqlite`.
@@ -297,7 +299,7 @@ export const planStepBack = async (dataDir: string, reader: StorageFormatsManife
   return {
     stores: stores.filter(hasStoreSteps),
     memory: await planMemoryStepBack(dataDir, reader),
-    compactCopy: !readsCompactCopy(reader) && compactCopyWaits(getDesktopDatabasePath(dataDir)),
+    compactCopy: !readsCompactCopy(reader) && existsSync(getDesktopDatabasePath(dataDir)),
     refused,
   };
 };
@@ -307,6 +309,9 @@ const giveUpCompactCopy = (file: string): void => {
   try {
     database.exec("PRAGMA busy_timeout = 10000");
     database.transaction(() => dropCompactCopy(new SqliteConnection(database))).immediate();
+  } catch (error) {
+    // Busy or broken: only a copy that is there is a reason not to go back.
+    if (compactCopyStarted(file)) throw error;
   } finally {
     database.close();
   }
@@ -332,5 +337,5 @@ export const describeStepBack = (plan: StepBackPlan): string =>
       (step) => `${step} in ${plan.stores.filter((store) => storeSteps(store).includes(step)).length} store(s)`,
     ),
     ...(plan.memory === "compat" ? ["memory: rules.md for layout 1"] : []),
-    ...(plan.compactCopy ? ["compact copy dropped"] : []),
+    ...(plan.compactCopy ? ["any compact copy dropped"] : []),
   ].join(", ") || "nothing";

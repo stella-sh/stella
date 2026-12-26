@@ -212,7 +212,7 @@ export const cloudJournalFor = (
   /** Checked again once it is read, so what is kept for the chat never names another account's data. */
   const ownGeneration = async () => {
     ownAuth();
-    const generation = await runner().cloudJournal.ownerGeneration();
+    const generation = await runner().cloudJournal.ownerGeneration(conversationId);
     ownAuth();
     return generation;
   };

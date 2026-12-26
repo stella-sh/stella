@@ -2485,7 +2485,8 @@
       "readAloud": {
         "codeBlock": "(bloco de código)",
         "link": "(link)",
-        "providerDeclined": "O provedor de voz recusou-se a ler esta resposta em voz alta."
+        "providerDeclined": "O provedor de voz recusou-se a ler esta resposta em voz alta.",
+        "failed": "Não foi possível ler esta resposta em voz alta. Tente novamente mais tarde."
       }
     },
     "showStella": {
@@ -2671,7 +2672,8 @@
       "remove": "Remover também o chat deste computador",
       "removeNote": "Para um computador partilhado ou emprestado. Ao voltar a iniciar sessão, é transferido de novo. Os chats guardados apenas neste computador ficam aqui.",
       "someStayed": "Terminou sessão, mas parte do seu chat ainda está neste computador. Não está todo guardado na sua conta ou não foi possível removê-lo.",
-      "title": "Terminar sessão neste computador?"
+      "title": "Terminar sessão neste computador?",
+      "working": "A Stella ainda está a trabalhar em algo. O trabalho fica em pausa aqui e continua quando voltar a iniciar sessão. Um passo que seja interrompido pode recomeçar do início."
     },
     "signedOut": {
       "body": "O seu chat está na sua conta, oculto neste computador.",
@@ -5444,6 +5446,9 @@
       "emptyTitle": "Nenhum arquivo ainda",
       "emptyBody": "Os arquivos da Stella aparecem aqui.",
       "recentlyDeleted": "Apagados recentemente",
+      "driveWaiting": "Seu Drive ainda não está aberto porque algo de antes de você entrar ainda está terminando.",
+      "driveSetAside": "Alguns arquivos criados durante a troca de conta foram separados e não estão no seu Drive.",
+      "driveSetAsideEarlier": "Alguns arquivos criados neste computador antes de você entrar foram separados e não estão no seu Drive.",
       "copies": {
         "title": "Cópias automáticas",
         "about": "A Stella salva cópias dos arquivos vinculados em respostas e visualizações para que você possa abri-los em outros dispositivos.",

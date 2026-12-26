@@ -2477,7 +2477,8 @@
       "readAloud": {
         "codeBlock": "(kódblokk)",
         "link": "(hivatkozás)",
-        "providerDeclined": "A beszédszolgáltató elutasította a válasz felolvasását."
+        "providerDeclined": "A beszédszolgáltató elutasította a válasz felolvasását.",
+        "failed": "Nem sikerült felolvasni a választ. Próbáld újra később."
       }
     },
     "showStella": {
@@ -2661,7 +2662,8 @@
       "remove": "A csevegés eltávolítása erről a számítógépről is",
       "removeNote": "Közös vagy kölcsönkapott számítógéphez. Bejelentkezéskor újra letöltődik. A csak ezen a számítógépen tárolt csevegések itt maradnak.",
       "someStayed": "Kijelentkeztél, de a csevegésed egy része még ezen a számítógépen van. Nincs teljesen elmentve a fiókodba, vagy nem sikerült eltávolítani.",
-      "title": "Kijelentkezel erről a számítógépről?"
+      "title": "Kijelentkezel erről a számítógépről?",
+      "working": "Stella még dolgozik valamin. A munka itt szünetel, és folytatódik, amikor újra bejelentkezel. Egy félbeszakadt lépés lehet, hogy elölről kezdődik."
     },
     "signedOut": {
       "body": "A csevegésed a fiókodban van, ezen a számítógépen el van rejtve.",
@@ -5419,6 +5421,9 @@
       "emptyTitle": "Még nincsenek fájlok",
       "emptyBody": "Itt jelennek meg a Stellától származó fájlok.",
       "recentlyDeleted": "Nemrég töröltek",
+      "driveWaiting": "A Drive-od még nincs nyitva, mert valami a bejelentkezésed előttről még befejeződik.",
+      "driveSetAside": "Néhány fájl, amely a fiókváltás közben jött létre, félre lett téve, és nincs a Drive-odban.",
+      "driveSetAsideEarlier": "Néhány fájl, amely a bejelentkezésed előtt jött létre ezen a számítógépen, félre lett téve, és nincs a Drive-odban.",
       "copies": {
         "title": "Automatikus másolatok",
         "about": "A Stella másolatot ment a válaszokban és nézetekben hivatkozott fájlokról, így más eszközökön is megnyithatod őket.",

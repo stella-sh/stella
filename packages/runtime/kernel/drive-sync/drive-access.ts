@@ -12,13 +12,51 @@ import { tooLargeNote } from "./drive-too-large.js";
  * also how a file tool's path, a Windows shell and a script's text are served), and a program that still ran into one
  * by itself has what its error names downloaded, with a note to run it again.
  */
-export type DriveAccess = { folder: string; drive: DriveOnDemand };
+export type DriveAccess = { folder: string; drive: DriveOnDemand; isOpen?: () => boolean; isBlocked?: () => boolean };
 
 let current: DriveAccess | null = null;
+/** The Drive is just starting: whose folder stands there isn't known yet. */
+let starting = false;
 
 export const setDriveAccess = (access: DriveAccess | null): void => {
   current = access;
+  starting = false;
 };
+export const driveStarting = (on: boolean): void => {
+  starting = on;
+};
+
+const OPEN_WAIT_MS = 15_000;
+const OPEN_POLL_MS = 100;
+/** Right after another account signed in, its Drive opens once nothing of the one before runs any more. */
+export const driveOpened = async (signal?: AbortSignal, waitMs = OPEN_WAIT_MS): Promise<boolean> => {
+  for (let waited = 0; ; waited += OPEN_POLL_MS) {
+    if (!starting && current?.isOpen?.() !== false) return true;
+    if (signal?.aborted || waited >= waitMs) return false;
+    await new Promise<void>((resolve) => void forkDelayed(OPEN_POLL_MS, resolve));
+  }
+};
+
+let waitedInVain = false;
+/**
+ * Before a command or a cell runs: they can reach the Drive without naming it. After a while they run without it, but
+ * not while another account's folder still stands there. Returns whether they may run.
+ */
+export const driveOpenForWork = async (signal?: AbortSignal): Promise<boolean> => {
+  if (await driveOpened(signal, waitedInVain ? 0 : OPEN_WAIT_MS)) {
+    waitedInVain = false;
+    return true;
+  }
+  if (!signal?.aborted) waitedInVain = true;
+  return !starting && current?.isBlocked?.() !== true;
+};
+/** Before an engine with tools of its own begins: those don't come by here, so it waits as long as it takes. */
+export const driveOpenForEngine = async (signal?: AbortSignal): Promise<void> => {
+  while (!signal?.aborted && !(await driveOpenForWork(signal))) await driveOpened(signal, OPEN_POLL_MS * 10);
+};
+export const DRIVE_NOT_OPEN = "The Stella Drive isn't open yet because something from before this account signed in is still finishing. Nothing was run.";
+/** Tools that run programs or code, whose text doesn't show what they open. */
+export const runsPrograms = (toolName: string): boolean => SHELL_TOOLS.has(toolName) || toolName === "code" || toolName === "node_repl";
 
 const SHELL_TOOLS = new Set(["Bash", "exec_command", "$sh", "shell", "bash"]);
 // Commands that only look at names, sizes and times (or move and delete them): naming a file to these doesn't need

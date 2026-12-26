@@ -9,7 +9,7 @@ import {
 } from "@stella/contracts/backend/shared-client";
 import type { OwnerIdentity } from "@stella/contracts/backend/conversations";
 import { raceWithTimeoutError } from "./cloud-effect-runtime.js";
-import { currentWorkAccount, currentWorkChat, isOtherAccounts, OTHER_ACCOUNT_MESSAGE, workAccountOf } from "../shared/work-accounts.js";
+import { currentWorkAccount, currentWorkChat, isOtherAccounts, OTHER_ACCOUNT_MESSAGE, OtherAccountError, workAccountOf } from "../shared/work-accounts.js";
 
 const OWNER_IDENTITY_TIMEOUT_MS = 15_000;
 const OWNER_IDENTITY_AUTH_BACKOFF_BASE_MS = 10_000;
@@ -162,6 +162,7 @@ export const createBackendSession = (
     const account = currentWorkAccount();
     const chat = currentWorkChat();
     const url = getState().backendUrl;
+    if (account === undefined && isOtherAccounts(cachedToken())) throw new OtherAccountError();
     if ((account === undefined && chat === undefined) || !url) return requireClient();
     const key = `${url}\0${account ?? `chat:${chat}`}`;
     const known = workClients.get(key);

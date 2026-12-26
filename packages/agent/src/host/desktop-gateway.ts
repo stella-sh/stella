@@ -40,7 +40,17 @@ export type DesktopGatewayOptions = {
   refreshAuthToken?(): Promise<string | undefined> | string | undefined;
   getDeviceSigner(): Promise<DeviceSigner> | DeviceSigner;
   trialBackendUrl?(): string | null | undefined;
+  /** The account is known, but the server ended its session. What runs for it waits until it is signed in again. */
+  signInMissing?(): boolean;
 };
+
+const SIGN_IN_AGAIN_POLL_MS = 1_000;
+
+class NotSignedInError extends Error {
+  constructor() {
+    super("Stella is not signed in.");
+  }
+}
 
 const errorCode = async (response: Response): Promise<unknown> => {
   try {
@@ -333,6 +343,10 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
     }
   };
 
+  const signedInAgain = async (signal?: AbortSignal | null): Promise<void> => {
+    while (options.signInMissing?.()) await raceAbort(new Promise<void>((resolve) => setTimeout(resolve, SIGN_IN_AGAIN_POLL_MS)), signal);
+  };
+
   const relayFetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const given = input instanceof Request ? new Request(input, init) : new Request(String(input), init);
     // One request id for every send of this call (capability refreshes included), so a cancel names them all.
@@ -383,9 +397,30 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
 
   const relayCall = async (request: Request): Promise<Response> => {
     const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer();
+    for (;;) {
+      await signedInAgain(request.signal);
+      const answer = await relayOnce(request, body).then(
+        (response) => ({ response }),
+        (error: unknown) => ({ error }),
+      );
+      const refused =
+        "error" in answer
+          ? answer.error instanceof NotSignedInError || (answer.error instanceof GatewaySessionExchangeError && answer.error.status === 401)
+          : answer.response.status === 401;
+      if (refused && options.signInMissing) {
+        // The app hears of an ended session at about the same moment.
+        if (!options.signInMissing()) await raceAbort(new Promise<void>((resolve) => setTimeout(resolve, SIGN_IN_AGAIN_POLL_MS)), request.signal);
+        if (options.signInMissing()) continue;
+      }
+      if ("error" in answer) throw answer.error;
+      return answer.response;
+    }
+  };
+
+  const relayOnce = async (request: Request, body: ArrayBuffer | undefined): Promise<Response> => {
     const bearer = request.headers.get("authorization")?.replace(/^bearer\s+/i, "").trim();
     const capability = bearer || (await raceAbort(session.getCapability(), request.signal));
-    if (!capability) throw new Error("Stella is not signed in.");
+    if (!capability) throw new NotSignedInError();
     const response = await send(request, body, capability);
     if (!(await capabilityExhausted(response)) && response.status !== 401) return response;
     const trial = isTrialSessionCapability(capability);
@@ -432,8 +467,9 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
   return {
     relayBaseUrl: gatewayRelayBaseUrl(options.gatewayOrigin),
     capability: async (signal) => {
+      await signedInAgain(signal);
       const capability = await raceAbort(session.getCapability(), signal);
-      if (!capability) throw new Error("Stella is not signed in.");
+      if (!capability) throw new NotSignedInError();
       return capability;
     },
     fetch: async (input, init) =>

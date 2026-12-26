@@ -2458,7 +2458,8 @@
       "readAloud": {
         "codeBlock": "（程式碼區塊）",
         "link": "（連結）",
-        "providerDeclined": "語音服務商拒絕朗讀這則回覆。"
+        "providerDeclined": "語音服務商拒絕朗讀這則回覆。",
+        "failed": "無法朗讀這則回覆。請稍後再試。"
       }
     },
     "showStella": {
@@ -2640,7 +2641,8 @@
       "remove": "同時從這台電腦移除聊天",
       "removeNote": "適用於共用或借用的電腦。重新登入後會再次下載。僅儲存在這台電腦上的聊天會留在這裡。",
       "someStayed": "你已登出，但部分聊天仍在這台電腦上。它們沒有全部儲存到你的帳號中，或是無法移除。",
-      "title": "要在這台電腦上登出嗎？"
+      "title": "要在這台電腦上登出嗎？",
+      "working": "Stella 還在處理一些事情。工作會在這裡暫停，等你重新登入後繼續。被中斷的步驟可能會從頭開始。"
     },
     "signedOut": {
       "body": "你的聊天在帳號中，已在這台電腦上隱藏。",
@@ -5372,6 +5374,9 @@
       "emptyTitle": "還沒有檔案",
       "emptyBody": "Stella 建立或分享的檔案會顯示在這裡。",
       "recentlyDeleted": "最近刪除",
+      "driveWaiting": "你的 Drive 尚未開啟，因為你登入之前的某些工作仍在收尾。",
+      "driveSetAside": "切換帳號期間產生的一些檔案已另外存放，不在你的 Drive 中。",
+      "driveSetAsideEarlier": "你登入之前在這部電腦上產生的一些檔案已另外存放，不在你的 Drive 中。",
       "copies": {
         "title": "自動副本",
         "about": "Stella 會為回覆和檢視中連結的檔案儲存副本，方便你在其他裝置上開啟。",

@@ -25,6 +25,7 @@ import { LocalChatHistoryService } from "../services/local-chat-history-service.
 import { SecurityPolicyService } from "../services/security-policy-service.js";
 import { UiStateService } from "../services/ui-state-service.js";
 import { keepChatsOf } from "@stella/node-shared/storage/forget-chats";
+import { noteAccountChange } from "@stella/node-shared/storage/account-change";
 import { RENDERER_ORIGIN } from "@stella/node-shared/renderer/origin.js";
 import { getOnboardingCompleted, loadLocalPreferences } from "@stella/node-shared/preferences/local-preferences";
 import { startupAppPainted } from "../observability/app-paint.js";
@@ -131,6 +132,7 @@ export const createBootstrapServices = (options) => {
             selfHostService?.receiveLink(url);
         },
         onAccountRemembered: (userId) => {
+            noteAccountChange(state.stellaDataDirPath ?? config.stellaDataDirPath, userId);
             void keepChatsOf(state.stellaDataDirPath ?? config.stellaDataDirPath, userId).catch((error) => console.warn("[auth] Couldn't keep the chats of the account that signed in again.", error));
         },
         onAskLink: (text) => {

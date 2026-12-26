@@ -2477,7 +2477,8 @@
       "readAloud": {
         "codeBlock": "(koodilohko)",
         "link": "(linkki)",
-        "providerDeclined": "Puhepalvelu kieltäytyi lukemasta tätä vastausta ääneen."
+        "providerDeclined": "Puhepalvelu kieltäytyi lukemasta tätä vastausta ääneen.",
+        "failed": "Vastausta ei voitu lukea ääneen. Yritä myöhemmin uudelleen."
       }
     },
     "showStella": {
@@ -2661,7 +2662,8 @@
       "remove": "Poista keskustelu myös tältä tietokoneelta",
       "removeNote": "Jaetulle tai lainatulle tietokoneelle. Se ladataan uudelleen, kun kirjaudut sisään. Vain tälle tietokoneelle tallennetut keskustelut jäävät tänne.",
       "someStayed": "Olet kirjautunut ulos, mutta osa keskustelustasi on yhä tällä tietokoneella. Sitä ei ole tallennettu kokonaan tilillesi tai sitä ei voitu poistaa.",
-      "title": "Kirjaudutaanko ulos tältä tietokoneelta?"
+      "title": "Kirjaudutaanko ulos tältä tietokoneelta?",
+      "working": "Stella tekee vielä jotain. Työ keskeytyy tähän ja jatkuu, kun kirjaudut takaisin. Kesken jäävä vaihe saattaa alkaa alusta."
     },
     "signedOut": {
       "body": "Keskustelusi on tililläsi ja piilotettu tällä tietokoneella.",
@@ -5419,6 +5421,9 @@
       "emptyTitle": "Ei vielä tiedostoja",
       "emptyBody": "Stellan tiedostot näkyvät täällä.",
       "recentlyDeleted": "Äskettäin poistetut",
+      "driveWaiting": "Drivesi ei ole vielä auki, koska jokin ennen kirjautumistasi alkanut on vielä kesken.",
+      "driveSetAside": "Osa tilin vaihtuessa luoduista tiedostoista siirrettiin erilleen, eivätkä ne ole Drivessasi.",
+      "driveSetAsideEarlier": "Osa tällä tietokoneella ennen kirjautumistasi luoduista tiedostoista siirrettiin erilleen, eivätkä ne ole Drivessasi.",
       "copies": {
         "title": "Automaattiset kopiot",
         "about": "Stella tallentaa kopiot vastauksissa ja näkymissä linkitetyistä tiedostoista, jotta voit avata ne muilla laitteilla.",

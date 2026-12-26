@@ -106,6 +106,7 @@ export const METHOD_NAMES = {
   INTERNAL_WORKER_ERASE_AGENT_THREADS: "internal.worker.eraseAgentThreads",
   INTERNAL_WORKER_TAKE_OVER_CLAUDE_SESSIONS: "internal.worker.takeOverClaudeSessions",
   INTERNAL_WORKER_FORGOTTEN_CHATS: "internal.worker.forgottenChats",
+  INTERNAL_WORKER_LEAVE_DRIVE: "internal.worker.leaveDrive",
   INTERNAL_WORKER_CREATE_BACKGROUND_AGENT:
     "internal.worker.createBackgroundAgent",
   INTERNAL_WORKER_SEND_AGENT_INPUT: "internal.worker.sendAgentInput",
@@ -150,6 +151,7 @@ export const METHOD_NAMES = {
     "internal.worker.googleWorkspace.disconnect",
   INTERNAL_WORKER_DRIVE_KEEP_STATE: "internal.worker.driveKeep.state",
   INTERNAL_WORKER_DRIVE_SET_KEPT: "internal.worker.driveKeep.setKept",
+  INTERNAL_WORKER_DRIVE_NOTICES: "internal.worker.driveNotices",
   INTERNAL_WORKER_DRIVE_ENSURE_LOCAL: "internal.worker.drive.ensureLocal",
 } as const;
 
@@ -201,6 +203,8 @@ export type RuntimeInitializeResult = {
 export type RuntimeConfigureParams = {
   backendUrl?: string | null;
   authToken?: string | null;
+  /** Whose sign-in it is, also while there is no token. Null for nobody, undefined while that isn't known. */
+  account?: string | null;
   hasConnectedAccount?: boolean;
   cloudSyncEnabled?: boolean;
   localLlmCredentialsUpdatedAt?: number | null;

@@ -2515,7 +2515,8 @@
       "readAloud": {
         "codeBlock": "(blok kodu)",
         "link": "(link)",
-        "providerDeclined": "Dostawca mowy odmówił odczytania tej odpowiedzi na głos."
+        "providerDeclined": "Dostawca mowy odmówił odczytania tej odpowiedzi na głos.",
+        "failed": "Nie udało się odczytać tej odpowiedzi na głos. Spróbuj ponownie później."
       }
     },
     "showStella": {
@@ -2703,7 +2704,8 @@
       "remove": "Usuń też czat z tego komputera",
       "removeNote": "Dla wspólnego lub pożyczonego komputera. Po zalogowaniu zostanie pobrany ponownie. Czaty zapisane tylko na tym komputerze pozostaną tutaj.",
       "someStayed": "Wylogowano Cię, ale część czatu nadal jest na tym komputerze. Nie wszystko jest zapisane na Twoim koncie albo nie udało się tego usunąć.",
-      "title": "Wylogować się z tego komputera?"
+      "title": "Wylogować się z tego komputera?",
+      "working": "Stella nadal nad czymś pracuje. Ta praca zostanie tu wstrzymana i ruszy dalej, gdy zalogujesz się ponownie. Przerwany krok może zacząć się od początku."
     },
     "signedOut": {
       "body": "Twój czat jest na Twoim koncie, ukryty na tym komputerze.",
@@ -5513,6 +5515,9 @@
       "emptyTitle": "Nie ma jeszcze plików",
       "emptyBody": "Tutaj pojawiają się pliki od Stelli.",
       "recentlyDeleted": "Ostatnio usunięte",
+      "driveWaiting": "Twój Drive nie jest jeszcze otwarty, ponieważ kończy się coś, co zaczęło się przed Twoim zalogowaniem.",
+      "driveSetAside": "Niektóre pliki utworzone podczas zmiany konta zostały odłożone osobno i nie ma ich w Twoim Drive.",
+      "driveSetAsideEarlier": "Niektóre pliki utworzone na tym komputerze przed Twoim zalogowaniem zostały odłożone osobno i nie ma ich w Twoim Drive.",
       "copies": {
         "title": "Automatyczne kopie",
         "about": "Stella zapisuje kopie plików, do których prowadzą linki w odpowiedziach i widokach, aby można je było otwierać na innych urządzeniach.",
