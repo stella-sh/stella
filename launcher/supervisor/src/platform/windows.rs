@@ -335,13 +335,21 @@ pub fn make_junction(link: &Path, target: &Path) -> io::Result<()> {
     let target = plain_path(target.to_path_buf());
     let print: Vec<u16> = target.as_os_str().encode_wide().collect();
     let subst: Vec<u16> = OsStr::new(r"\??\").encode_wide().chain(print.iter().copied()).collect();
-    std::fs::create_dir(link)?;
+    std::fs::create_dir(link).inspect_err(|e| log!("install: creating the junction directory failed: {e}"))?;
     let l = wide(link);
-    let h = Handle(unsafe {
-        CreateFileW(l.as_ptr(), GENERIC_WRITE, 0, std::ptr::null(), OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, std::ptr::null_mut())
+    // NTFS accepts either right to set a mount point. GENERIC_WRITE also asks for unrelated
+    // rights (e.g. writing extended attributes), any one of which an inherited ACL can deny.
+    // Keep a real junction: the workspace graph has cycles and imports relative to siblings.
+    let open = |access| Handle(unsafe {
+        CreateFileW(l.as_ptr(), access, 0, std::ptr::null(), OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, std::ptr::null_mut())
     });
+    let mut h = open(FILE_WRITE_ATTRIBUTES);
+    if !h.valid() && last_error() == ERROR_ACCESS_DENIED {
+        h = open(FILE_WRITE_DATA);
+    }
     if !h.valid() {
         let e = io::Error::last_os_error();
+        log!("install: opening the junction directory failed: {e}");
         let _ = std::fs::remove_dir(link);
         return Err(e);
     }
@@ -367,6 +375,7 @@ pub fn make_junction(link: &Path, target: &Path) -> io::Result<()> {
     };
     if ok == 0 {
         let e = io::Error::last_os_error();
+        log!("install: setting the junction failed: {e}");
         drop(h);
         let _ = std::fs::remove_dir(link);
         return Err(e);
