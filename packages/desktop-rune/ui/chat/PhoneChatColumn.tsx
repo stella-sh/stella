@@ -1,3 +1,5 @@
+import { useConversationUserAsks } from "@/features/user-ask/user-ask-store";
+import { ComposerCardColumn } from "./ComposerCardColumn";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { CloudConnectorConnectCard, ConnectorConnectCard } from "@/chat/ConnectorConnectCard";
 import { SafeguardChatCard } from "@/chat/cards/LimitCards";
@@ -109,7 +111,7 @@ const AboveComposerCards = memo(function AboveComposerCards({ conversationId, fl
   // On the phone this column gives way when the stack meets the top of its room (PhoneChatColumn's
   // maxH): the cards that can scroll inside themselves (a secure-input card) shrink, the rest keep their size.
   return (
-    <col w="full" shrink minH={0}>
+    <ComposerCardColumn shrink>
       <ComputerLinkNotice conversationId={conversationId} />
       <SavedLoginsChatCards conversationId={conversationId} />
       <ConnectorConnectCard conversationId={conversationId} />
@@ -117,7 +119,7 @@ const AboveComposerCards = memo(function AboveComposerCards({ conversationId, fl
       <CloudBrowserInterventionCard conversationId={conversationId} />
       <UserAskList conversationId={conversationId} />
       <ComposerNotice conversationId={conversationId} quietHidden={away} />
-    </col>
+    </ComposerCardColumn>
   );
 });
 
@@ -343,6 +345,8 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
   // The stack never reaches up over the top bar or a docked mini player: past this height the cards
   // above the composer give way (and scroll inside), the composer keeps its size.
   const composerRoom = usePhoneComposerRoom();
+  // The native fields and the buttons need the same final hit targets on arrival.
+  const hasAsk = useConversationUserAsks(conversationId).length > 0;
   useStaticHomeLook(useTokens());
   const focus = useConversationFocus(conversationId);
   // The scroll flags (`scroll.flags`) are read only where they draw something, so scrolling doesn't render this column.
@@ -650,7 +654,7 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
             w="full"
             shrink={false}
             maxH={onPhone() && composerRoom !== null ? composerRoom : undefined}
-            motion={onPhone() ? CHAT_GLIDE : undefined}
+            motion={onPhone() && !hasAsk ? CHAT_GLIDE : undefined}
             onLayout={onPhone() ? onComposerStackLayout : undefined}
           >
             {onPhone() && !overViewer ? <ChatTapShield scrollId={chatScrollId} /> : null}
