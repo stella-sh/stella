@@ -4,6 +4,8 @@
  */
 export type Command =
   | { verb: 'title'; text: string }
+  /** The scope of a reply to a question, before acting on it. */
+  | { verb: 'scope'; presses: number; goal: string }
   | { verb: 'say' | 'ask'; text: string; resume?: boolean }
   | { verb: 'click' | 'double' | 'right'; at: Target }
   | { verb: 'type'; at: number | null; text: string; replace: boolean }
@@ -90,6 +92,10 @@ export function parseCommand(line: string): Command | null {
   const rest = space < 0 ? '' : text.slice(space + 1).trim();
   const words = rest.split(/\s+/u);
   switch (verb) {
+    case 'scope': {
+      const match = /^(\d+|\*)\s+(.+)$/u.exec(rest);
+      return match ? { verb, presses: match[1] === '*' ? Infinity : Number(match[1]), goal: match[2]!.slice(0, 240) } : null;
+    }
     case 'title':
       return rest ? { verb, text: unquote(rest).slice(0, 48) } : null;
     case 'resume':

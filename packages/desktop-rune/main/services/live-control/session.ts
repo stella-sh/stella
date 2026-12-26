@@ -1093,6 +1093,11 @@ export function createLiveSession(options: LiveSessionOptions) {
     let shown = null as Seen | null;
     let running = false;
     let request = '';
+    // A reply starts a new task. The planner names the end state and the number of permitted presses
+    // once in the same stream. Neither a later screen nor another batch can renew them.
+    let replyTo = '';
+    let goal = '';
+    let remaining = Infinity;
     let steps = 0;
     let still = 0;
     /** Presses in a row that got nowhere, and every state of the app this request has already been through. */
@@ -1148,15 +1153,18 @@ export function createLiveSession(options: LiveSessionOptions) {
         aside = !cut && (running || broken);
         broken = false;
         if (aside) running = true;
-        const replyTo = waitingForReply ? `(Your question was: "${waitingForReply}". A yes is for that alone, not for any larger task from before.)` : '';
+        replyTo = waitingForReply;
         waitingForReply = '';
-        note = [note, replyTo, words, aside ? ASIDE : '', watching ? `(you were watching for: ${watching.until || 'a change'})` : ''].filter(Boolean).join('\n');
+        goal = '';
+        remaining = replyTo ? 1 : Infinity;
+        if (replyTo) granted.clear();
+        note = [note, replyTo ? 'END OF OLD TASK. Everything above is history only.' : '', words, aside ? ASIDE : '', watching ? `(you were watching for: ${watching.until || 'a change'})` : ''].filter(Boolean).join('\n');
         const said = heard.map((h) => h.text).join(' ');
         // One breath can arrive in two parts: "write to Sam … " and "and send it". The second is no word of its own.
         lastSaid = cut ? `${lastSaid} ${said}` : said;
         // A short answer has meaning only with the question. Keep that scope through each result,
         // but never pass the assistant's own words to a permission check.
-        request = replyTo ? `${replyTo} They answered: ${lastSaid}` : lastSaid;
+        request = replyTo ? `You asked: "${replyTo}". They answered: "${lastSaid}". Nothing else.` : lastSaid;
         if (!cut) spent = new Set();
         saidUntil = heard.at(-1)!.endedAt;
         if (asked.size) {
@@ -1243,6 +1251,12 @@ export function createLiveSession(options: LiveSessionOptions) {
           // Reuse a screen already in the conversation. An interrupted action may have changed it in the meantime.
           const reuse = aside && shown && sameView(shown, view);
           step = reuse ? brain!.step(note, null, undefined) : brain!.step(note, view.scene, view.shot?.picture);
+          if (replyTo) {
+            // Put the active request after the observation too, away from old plans in the history.
+            step.text += goal
+              ? `\nONLY TASK: ${goal}. ${remaining === 0 ? 'No more actions. Check the result and finish.' : Number.isFinite(remaining) ? `At most ${remaining} more presses.` : 'Stop as soon as that is true.'}`
+              : `\nNEW TASK: ${request} An agreement is for exactly the offer in that question. Do not resume earlier plans. Before acting, write one extra line first: scope <count> <exact goal now>. Count is 1 for a single action, the exact number for repeated presses, or * for a task needing different actions. For a refusal just say or done. Then send the normal commands in the same reply.`;
+          }
           answer = brain!.answer(step, signal, used(aside ? 'reply' : 'decide'), aside);
           if (!reuse) shown = view;
           sent('decide', view);
@@ -1271,6 +1285,15 @@ export function createLiveSession(options: LiveSessionOptions) {
         for await (const { line, command, partial } of answer) {
           signal.throwIfAborted();
           firstMs ??= Math.round(performance.now() - began);
+          if (command.verb === 'scope') {
+            if (replyTo && !goal && !acted) {
+              goal = command.goal;
+              remaining = command.presses;
+              request = goal;
+              lines.push(line);
+            }
+            continue;
+          }
           if (aside && !ASIDE_VERBS.has(command.verb)) {
             // She does it right away. On the screen she knows that is good; any other needs a new look first.
             if (!shown || !sameView(shown, view)) break;
@@ -1378,6 +1401,15 @@ export function createLiveSession(options: LiveSessionOptions) {
           }
           if (shift && !/^(?:key|type)$/u.test(command.verb)) await delay(shift, undefined, { signal });
           const draws = /^(?:point|box|label|draw|list|tick|ink|clear)$/u.test(command.verb);
+          if (remaining === 0 && !draws) {
+            lines.pop();
+            ended = true;
+            break;
+          }
+          if (command.verb === 'key' && command.times > remaining) {
+            command.times = remaining;
+            lines[lines.length - 1] = `key ${command.key} ${remaining}`;
+          }
           // Two misses were enough: she says so instead of trying a third place.
           if (askNow && !draws) {
             // Nothing was pressed, so it isn't told as done.
@@ -1430,6 +1462,11 @@ export function createLiveSession(options: LiveSessionOptions) {
           unmet.delete(command.verb);
           if (!draws) {
             acted++;
+            if (replyTo) {
+              goal ||= request;
+              remaining -= command.verb === 'key' ? command.times : 1;
+              if (remaining === 0) break;
+            }
             shift = 40;
           }
           // Opening something changes everything the rest of the answer was based on.
@@ -1511,6 +1548,8 @@ export function createLiveSession(options: LiveSessionOptions) {
         note = ignored ? 'Carry on.' : `Now go on with the task as it stands, with what they last said: "${request.slice(-600)}".${answered ? ' They have your answer to it.' : ''} If that ended it, or all of it is done: done.${watching ? ` You were watching for: ${watching.until || 'a change'}.` : ''}`;
         continue;
       }
+      // A refusal may need no action at all; don't nudge her into doing the very thing they declined.
+      if (replyTo && ended && !acted && !failure && !unmet.size) break;
       const late = body().failed();
       // What was drawn is only known to be right once it has been seen.
       const drawn = lines.some((line) => /^drag\b/iu.test(line)) || lines.filter((line) => /^click @[\d.]+,[\d.]+$/iu.test(line)).length > 1;
@@ -1605,7 +1644,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       const before = view!;
       // What failed is the last line: the ones before it were done.
       for (const line of results.length ? lines.slice(0, -1) : lines) {
-        if (/^(?:title|say|done|wait|look|list|tick|point|label|overlay)\b/iu.test(line)) continue;
+        if (/^(?:scope|title|say|done|wait|look|list|tick|point|label|overlay)\b/iu.test(line)) continue;
         const label = before.scene.controls[Number(/^\w+ (\d+)\b/u.exec(line)?.[1] ?? 0) - 1]?.label;
         did.push(/^picture\b/iu.test(line) ? 'picture' : (label ? line.replace(/^(\w+) \d+/u, `$1 "${label}"`) : line).slice(0, 80));
       }
