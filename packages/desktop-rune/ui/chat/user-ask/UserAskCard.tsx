@@ -1,3 +1,4 @@
+import { useComposerCardWidth } from "../ComposerCardColumn";
 import { memo, useCallback, useEffect, useState, type ReactNode } from "react";
 import type { UserAsk, UserAskAnswerFieldValue, UserAskField, UserAskSecureInputDetail } from "@stella/contracts/user-ask";
 import { USER_ASK_MAX_NOTE, userAskFieldInputKind, userAskOffersRemember } from "@stella/contracts/user-ask";
@@ -12,7 +13,7 @@ import { floatingCard } from "../surfaces";
 import { useComposerFocusReturn } from "../composer-focus-return";
 import { composerPadX } from "../Composer";
 
-const NARROW_W = 600;
+export const NARROW_W = 600;
 
 /** A card that just appeared ignores taps, clicks and answer keys this long, so it can't take a tap meant for what was under it. */
 export const USER_ASK_ARM_MS = 900;
@@ -40,11 +41,11 @@ export const useUserAskLook = () => {
   }));
 };
 
-export function UserAskFrame({ label, gap = 12, onLayoutNarrow, keys, onKey, children }: { label?: string; gap?: number; onLayoutNarrow?: (narrow: boolean) => void; keys?: string[]; onKey?: (k: { key: string; chord: string }) => void; children: ReactNode }) {
+export function UserAskFrame({ label, gap = 12, keys, onKey, children }: { label?: string; gap?: number; keys?: string[]; onKey?: (k: { key: string; chord: string }) => void; children: ReactNode }) {
   const t = useTokens();
   const surface = floatingCard(t);
-  const [narrow, setNarrow] = useState(false);
-  const [chatW, setChatW] = useState(0);
+  const chatW = useComposerCardWidth();
+  const narrow = chatW < NARROW_W;
   const onFocusWithin = useComposerFocusReturn();
   return (
     <row
@@ -53,14 +54,6 @@ export function UserAskFrame({ label, gap = 12, onLayoutNarrow, keys, onKey, chi
       px={composerPadX(chatW)}
       mb={10}
       onFocusWithin={onFocusWithin}
-      onSize={(r) => {
-        setChatW(r.w);
-        const next = r.w < NARROW_W;
-        if (next !== narrow) {
-          setNarrow(next);
-          onLayoutNarrow?.(next);
-        }
-      }}
     >
       <col
         role="group"
@@ -408,7 +401,7 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
   const armed = useUserAskArmed(ask.askId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [narrow, setNarrow] = useState(false);
+  const narrow = useComposerCardWidth() < NARROW_W;
 
   const send = useCallback(
     async (fields: readonly UserAskAnswerFieldValue[], remember: boolean | undefined, note: string) => {
@@ -442,7 +435,7 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
   );
 
   return (
-    <UserAskFrame label={detail.purpose} onLayoutNarrow={setNarrow}>
+    <UserAskFrame label={detail.purpose}>
       <UserAskHeader ask={ask} title={detail.purpose} detail={detail.detail} narrow={narrow} />
       <UserAskSecureInputBody detail={detail} relayed={ask.relayed === true} busy={busy} armed={armed} narrow={narrow} onAnswerFields={(fields, remember, note) => void send(fields, remember, note)} onDecline={(note) => void decline(note)} />
       {error ? <UserAskError>{error}</UserAskError> : null}

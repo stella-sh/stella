@@ -1,3 +1,4 @@
+import { useComposerCardWidth } from "../ComposerCardColumn";
 import { memo, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import {
   ACTION_CARD_CHOICES,
@@ -22,7 +23,7 @@ import { Button, DropdownMenu, Icon, Icons, MenuRadioItem, type IconData } from 
 import { APP_TRACKING, derive, fontSize, mixOklch, radius, useTokens } from "../../theme";
 import { rune } from "../engine";
 import { CHAT_GLIDE } from "../glide";
-import { AskTextArea, USER_ASK_UNARMED_OPACITY, UserAskError, UserAskFrame, useUserAskArmed, useUserAskLook } from "./UserAskCard";
+import { NARROW_W, AskTextArea, USER_ASK_UNARMED_OPACITY, UserAskError, UserAskFrame, useUserAskArmed, useUserAskLook } from "./UserAskCard";
 
 type Scope = "once" | "task" | "always";
 
@@ -340,7 +341,7 @@ export const ActionCardAsk = memo(function ActionCardAsk({ ask, card }: { ask: U
   const [scope, setScope] = useState<Scope>("once");
   const [changing, setChanging] = useState(false);
   const [change, setChange] = useState("");
-  const [narrow, setNarrow] = useState(false);
+  const narrow = useComposerCardWidth() < NARROW_W;
   const validUntil = card.type === "payment" ? card.validUntil : undefined;
   const now = useNow(validUntil);
   const expired = validUntil !== undefined && now >= validUntil;
@@ -453,7 +454,7 @@ export const ActionCardAsk = memo(function ActionCardAsk({ ask, card }: { ask: U
   }
 
   return (
-    <UserAskFrame label={title} gap={12} onLayoutNarrow={setNarrow}>
+    <UserAskFrame label={title} gap={12}>
       <Eyebrow card={card} ask={ask} />
       <Title>{title}</Title>
       {body}

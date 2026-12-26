@@ -1,3 +1,4 @@
+import { useComposerCardWidth } from "./ComposerCardColumn";
 import { useCallback, useRef, useState } from "react";
 import type { CloudBrowserDeviceCodeDetail, CloudBrowserInteractionDetail, CloudBrowserInteractionSummary } from "@stella/contracts/cloud-browser";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
@@ -41,7 +42,7 @@ export function CloudBrowserInterventionCard({ compact = false, conversationId }
   const { decide } = useCloudBrowserActions();
   const [busyDecision, setBusyDecision] = useState<"done" | "cancel" | null>(null);
   const [copied, setCopied] = useState(false);
-  const [width, setWidth] = useState(Infinity);
+  const width = useComposerCardWidth();
   const focused = useRef(false);
 
   const decideInteraction = useCallback(
@@ -173,7 +174,7 @@ export function CloudBrowserInterventionCard({ compact = false, conversationId }
 
   if (compact) return <col w="full" mb={8}>{card}</col>;
   return (
-    <row w="full" justify="center" px={composerPadX(width)} mb={10} onSize={(r) => setWidth(r.w)} onFocusWithin={(within) => (focused.current = within)}>
+    <row w="full" justify="center" px={composerPadX(width)} mb={10} onFocusWithin={(within) => (focused.current = within)}>
       <ReturnFocusWhenGone within={focused} />
       {card}
     </row>

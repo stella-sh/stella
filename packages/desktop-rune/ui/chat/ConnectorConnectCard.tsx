@@ -1,3 +1,4 @@
+import { useComposerCardWidth } from "./ComposerCardColumn";
 import { useCallback, useState, type ReactNode } from "react";
 import { respondToConnectorConnect, useConnectorConnectRequest } from "@/features/chat/connector-connect-store";
 import { useCloudConnectRequestActions, useCurrentConversationConnectRequest } from "@/features/cloud/use-cloud-connector-connect";
@@ -30,7 +31,7 @@ export function ConnectorCardFrame({
 }) {
   const t = useTokens();
   const tile = derive(t, "connector-card-tile", (k) => mixOklch(k.c.foreground, 5, "transparent"));
-  const [chatW, setChatW] = useState(0);
+  const chatW = useComposerCardWidth();
   const onFocusWithin = useComposerFocusReturn();
   const iconSize = compact ? 14 : 16;
   const tileSize = compact ? 28 : 34;
@@ -89,7 +90,7 @@ export function ConnectorCardFrame({
   );
   if (compact) return <col w="full" mb={8}>{card}</col>;
   return (
-    <row w="full" justify="center" px={composerPadX(chatW)} mb={10} onSize={(r) => setChatW(r.w)} onFocusWithin={onFocusWithin}>
+    <row w="full" justify="center" px={composerPadX(chatW)} mb={10} onFocusWithin={onFocusWithin}>
       {card}
     </row>
   );

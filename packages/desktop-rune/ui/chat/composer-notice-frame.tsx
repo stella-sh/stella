@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useComposerCardWidth } from "./ComposerCardColumn";
+import type { ReactNode } from "react";
 import { lookMaterial, useLook } from "../looks/seams";
 import { derive, over, radius, type Tokens } from "../theme";
 import { useComposerFocusReturn } from "./composer-focus-return";
@@ -28,7 +29,7 @@ const ENTER = { opacity: 0, y: 6, dur: 0.2, bounce: 0 } as const;
  * may change), the inset giving way as the chat narrows.
  */
 export function ComposerAlignedRow({ mb = 10, hidden, children }: { mb?: number; hidden?: boolean; children: ReactNode }) {
-  const [chatW, setChatW] = useState(0);
+  const chatW = useComposerCardWidth();
   const chat = useLook()?.layout?.chat;
   const onFocusWithin = useComposerFocusReturn();
   return (
@@ -38,7 +39,6 @@ export function ComposerAlignedRow({ mb = 10, hidden, children }: { mb?: number;
       px={composerPadX(chatW, chat?.composerPadX)}
       mb={mb}
       inert={hidden}
-      onSize={(r) => setChatW(r.w)}
       onFocusWithin={onFocusWithin}
     >
       {/* Its fade stays off the row above, which rides the composer stack's own spring as what is over it changes height. */}
