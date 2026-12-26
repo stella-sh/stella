@@ -20,7 +20,10 @@ const SAVE_LIMIT_MS = 6_000;
 
 /** The saved login that answers this card, only when it can go out sealed for whoever asked. */
 export const useSavedHere = (ask: UserAsk): SavedHere | null | undefined => {
-  const lookup = useSavedLogin(ask, canSealUserAskValue(ask.recipientKey));
+  // Never show a header-only checking state for a code: saved logins cannot fill it.
+  const { detail } = ask;
+  const eligible = detail.kind === "secure_input" && detail.save && !detail.save.replacing && detail.fields.some((field) => field.type !== "code");
+  const lookup = useSavedLogin(ask, !!eligible && canSealUserAskValue(ask.recipientKey));
   return lookup.status === "checking" ? undefined : lookup.login;
 };
 
