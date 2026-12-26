@@ -43,7 +43,7 @@ export function realHands(signal: () => AbortSignal, receiver: () => Promise<num
       await delay(20, undefined, { signal: stop });
       await typeText(text, stop, to);
     },
-    type: async (_scene, text, stop) => typeText(text, stop, await receiver()),
+    type: async (scene, text, stop) => typeText(text, stop, await receiver(), !scene.controls.some((c) => c.focused && c.editable)),
     key: async (_scene, chord) => key(chord, await receiver()),
     async scroll(_scene, at, _control, direction, pages) {
       await personDone(signal());

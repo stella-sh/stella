@@ -92,7 +92,7 @@ export function pressKey(chord: string, app: number | null = null): boolean {
 }
 
 /** Text, a character at a time: the pace a page or a text view still takes in full. */
-export async function typeText(text: string, signal: AbortSignal, to: number | null = null): Promise<void> {
+export async function typeText(text: string, signal: AbortSignal, to: number | null = null, entering = false): Promise<void> {
   const cg = lib();
   for (const character of text) {
     signal.throwIfAborted();
@@ -104,7 +104,10 @@ export async function typeText(text: string, signal: AbortSignal, to: number | n
       if (event) cg.CGEventSetFlags(event, 0n);
       post(event, to);
     }
-    await delay(PACE_MS);
+    // In a grid, the first key can create an editor. Give that key one frame under load before
+    // sending the rest, or the next key opens a second editor and replaces the first character.
+    await delay(entering && text.length > character.length ? 40 : PACE_MS, undefined, { signal });
+    entering = false;
   }
 }
 

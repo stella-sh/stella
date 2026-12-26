@@ -49,7 +49,7 @@ const sameView = (a: Seen, b: Seen) => {
 const inFront = (shot: Shot, window: ScreenWindow, other: number | null | undefined) =>
   shot.windows.findIndex((w) => w.windowId === window.windowId) < shot.windows.findIndex((w) => w.windowId === other);
 /** For what they say with a task open: it is answered at once, and the task goes on in the next request. */
-const ASIDE = '(The task is paused while you reply. One line: say <the answer or the change you will make>. If you need their answer before continuing or are offering to do something, use ask <question> instead and wait. Or ignore, if it was not for you. Only if they want the task to end, a second line: done. You will be told when to go on with the task; until then there is nothing to work out.)';
+const ASIDE = '(The task is paused while you reply. One line: say <answer, or that you will do it>. If they gave a clear correction, follow it without asking again. If checking with them or offering something, use ask <question> instead and wait. Or ignore, if it was not for you. Only if they want the task to end, a second line: done. You will be told when to go on with the task; until then there is nothing to work out.)';
 const ASIDE_VERBS = new Set<string>(['title', 'say', 'ask', 'done', 'ignore', 'bye']);
 
 /** A step taken while the person was still talking, the words it was taken for, and when. */
