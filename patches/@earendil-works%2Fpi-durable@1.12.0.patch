@@ -24,7 +24,7 @@ index b93f63e..3027db9 100644
      absolutePath(path: string, _context: Context): Promise<Result<string, FileError>>;
      joinPath(parts: string[], _context: Context): Promise<Result<string, FileError>>;
 diff --git a/dist/env/node.js b/dist/env/node.js
-index 118ab7a..ea34d39 100644
+index cedba41..0644116 100644
 --- a/dist/env/node.js
 +++ b/dist/env/node.js
 @@ -599,11 +599,27 @@ export class NodeExecutionEnv {
@@ -55,7 +55,7 @@ index 118ab7a..ea34d39 100644
      }
      async watch(targets, onChange, context) {
          const aborted = abortResult(context.abortSignal);
-@@ -681,7 +697,7 @@ export class NodeExecutionEnv {
+@@ -684,7 +700,7 @@ export class NodeExecutionEnv {
              let spillBackpressured = false;
              const onAbort = () => {
                  if (child?.pid)
@@ -64,7 +64,7 @@ index 118ab7a..ea34d39 100644
              };
              const failCallback = (error) => {
                  if (callbackError !== undefined)
-@@ -1249,9 +1265,9 @@ export class NodeExecutionEnv {
+@@ -1263,9 +1279,9 @@ export class NodeExecutionEnv {
          }
      }
      async cleanup(_context) {
@@ -91,7 +91,7 @@ index 28ac58f..47654be 100644
          documentRetentionMs: documentRetention(settings?.documentRetentionMs),
          afterFailedRun: settings?.afterFailedRun ?? "keep",
 diff --git a/dist/harness/compaction.js b/dist/harness/compaction.js
-index a3b43df..5a84ced 100644
+index 0a89cfc..c6a5832 100644
 --- a/dist/harness/compaction.js
 +++ b/dist/harness/compaction.js
 @@ -1,3 +1,4 @@
@@ -118,7 +118,7 @@ index a3b43df..5a84ced 100644
  /** Longest tool result text a serialized summary source keeps. */
  const TOOL_RESULT_MAX_CHARS = 2000;
  const SUMMARY_PREFIX = "The conversation history before this point was compacted into the following summary:\n\n<summary>\n";
-@@ -109,14 +122,12 @@ export const CompactionTask = defineTask({
+@@ -108,14 +121,12 @@ export const CompactionTask = defineTask({
              if (model === undefined)
                  return failNoModel(runtime, ref, context);
              // The context at `tail` is immutable, so this is the range `select` chose.
@@ -954,7 +954,7 @@ index b9de656..768a802 100644
  //# sourceMappingURL=submissions.js.map
 \ No newline at end of file
 diff --git a/dist/harness/tool.js b/dist/harness/tool.js
-index 3aef96f..27d5632 100644
+index 3aa9867..23eb353 100644
 --- a/dist/harness/tool.js
 +++ b/dist/harness/tool.js
 @@ -114,7 +114,11 @@ export const ToolTask = defineTask({
@@ -1109,7 +1109,7 @@ index 3aef96f..27d5632 100644
      return harnessError("invalid_arguments", message);
  }
 diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
-index 7bc6eb0..8d7849c 100644
+index 519cdbc..7e0fc35 100644
 --- a/dist/harness/types.d.ts
 +++ b/dist/harness/types.d.ts
 @@ -237,8 +237,14 @@ type NoResultFields = {
@@ -1129,7 +1129,7 @@ index 7bc6eb0..8d7849c 100644
  /**
   * Operations available to one tool invocation. A plain object, so a wrapper can spread it. Every operation rejects after
   * the invocation ends.
-@@ -731,6 +737,10 @@ export type HarnessSettings = {
+@@ -737,6 +743,10 @@ export type HarnessSettings = {
       * always keep it; `0` drops it once the conversation is inactive.
       */
      readonly contextRetentionMs?: number;
@@ -1140,7 +1140,7 @@ index 7bc6eb0..8d7849c 100644
      /**
       * How long a loaded document that no watch observes stays in memory after its last read or write;
       * the next access loads it from Storage. Observed documents always stay. Default ten minutes; `0` drops one right
-@@ -772,6 +782,8 @@ export type Settings = {
+@@ -778,6 +788,8 @@ export type Settings = {
      readonly steeringMode: QueueMode;
      readonly followUpMode: QueueMode;
      readonly contextRetentionMs: number;
