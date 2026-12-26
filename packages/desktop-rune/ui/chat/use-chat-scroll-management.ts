@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createChatScrollFlags, type ChatScrollFlagStore } from "@/features/chat/chat-scroll-flags";
-import { AT_BOTTOM_TOLERANCE_PX, NEAR_END_PX } from "@/shell/chat-follow-target";
+import { AT_BOTTOM_TOLERANCE_PX, NEAR_END_PX, SEND_FOLLOW_THRESHOLD_PX } from "@/shell/chat-follow-target";
 import {
   ChatHistoryPaginationGate,
   emitChatHistoryPaginationDebug,
@@ -588,6 +588,20 @@ export function useChatScrollManagement({
     [listRef, releaseHold, setFollow],
   );
 
+  const followAfterSend = useCallback(() => {
+    if (hasNewerEventsRef.current) return setFollow(false);
+    if (atBottom.get()) return scrollToBottom();
+    // The passive follow band is wider. Don't let it carry the reader with the new row.
+    setFollow(false);
+    // Edge reports only sample the start of a gesture. Ask for the actual offset before
+    // the optimistic row is laid out, and ignore the answer if the reader moved on.
+    const hand = manualScrollAtRef.current;
+    void engine().scroll.state(scrollId).then((pos) => {
+      if (hand !== manualScrollAtRef.current || dataKey !== dataKeyRef.current || hasNewerEventsRef.current) return;
+      if (pos && pos.maxY - pos.y <= SEND_FOLLOW_THRESHOLD_PX) scrollToBottom();
+    }).catch(() => {});
+  }, [atBottom, dataKey, scrollId, scrollToBottom, setFollow]);
+
   const getIsFollowing = useCallback(() => followRef.current, []);
   const distanceFromBottom = () => {
     const m = metricsRef.current;
@@ -632,6 +646,7 @@ export function useChatScrollManagement({
     flags,
     noteManualScroll,
     scrollToBottom,
+    followAfterSend,
     releaseFollow,
     getIsFollowing,
     getIsEffectivelyAtBottom,
