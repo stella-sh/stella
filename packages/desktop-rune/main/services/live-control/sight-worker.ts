@@ -191,7 +191,49 @@ function patch(area: LiveRect, across: number, down: number, only: number[] | nu
   return tiles;
 }
 
-function shoot(at: { x: number; y: number }, area: LiveRect, only: number[] | null): Shot | null {
+/** Flat areas and text compress well without losing even the smallest print. Photos and video do not. */
+function mostlyFlat(pixels: Uint8Array): boolean {
+  let same = 0;
+  let total = 0;
+  // Sample adjacent pairs across the image, not just the upper-left corner or a single column.
+  for (let p = 0; p + 7 < pixels.length; p += 227 * 4) {
+    if (pixels[p] === pixels[p + 4] && pixels[p + 1] === pixels[p + 5] && pixels[p + 2] === pixels[p + 6]) same++;
+    total++;
+  }
+  return same > total * 0.8;
+}
+
+function imageBytes(image: bigint, bitmap: boolean): Buffer | null {
+  const data = cf.CFDataCreateMutable(0n, 0n);
+  const destination = io.CGImageDestinationCreateWithData(data, name(bitmap ? 'com.microsoft.bmp' : 'public.jpeg'), 1n, 0n);
+  try {
+    if (!destination) return null;
+    io.CGImageDestinationAddImage(destination, image, bitmap ? 0n : quality);
+    if (!io.CGImageDestinationFinalize(destination)) return null;
+    // Copy out of the native buffer before it is released.
+    return Buffer.from(new Uint8Array(toArrayBuffer(cf.CFDataGetBytePtr(data)!, 0, Number(cf.CFDataGetLength(data)))));
+  } finally {
+    if (destination) cf.CFRelease(destination);
+    cf.CFRelease(data);
+  }
+}
+
+/** Encode once for the whole conversation, at full size. The bitmap is an uncompressed handoff to Bun. */
+async function encode(image: bigint, pixels: Uint8Array): Promise<string | null> {
+  if (typeof Bun.Image === 'function' && mostlyFlat(pixels)) {
+    const bitmap = imageBytes(image, true);
+    if (bitmap) {
+      try {
+        return `data:image/webp;base64,${await new Bun.Image(bitmap).webp({ lossless: true }).toBase64()}`;
+      } catch {
+        // A runtime without WebP can still use ImageIO.
+      }
+    }
+  }
+  const jpeg = imageBytes(image, false);
+  return jpeg ? `data:image/jpeg;base64,${jpeg.toString('base64')}` : null;
+}
+async function shoot(at: { x: number; y: number }, area: LiveRect, only: number[] | null): Promise<Shot | null> {
   if (!cg.CGPreflightScreenCaptureAccess()) return null;
   const started = performance.now();
   const all = windows();
@@ -218,19 +260,19 @@ function shoot(at: { x: number; y: number }, area: LiveRect, only: number[] | nu
   const across = Math.floor(width / TILE);
   const down = Math.floor(height / TILE);
   const tiles = brightness(pixels, width, across, down);
-  const data = cf.CFDataCreateMutable(0n, 0n);
-  const destination = io.CGImageDestinationCreateWithData(data, name('public.jpeg'), 1n, 0n);
-  io.CGImageDestinationAddImage(destination, small, quality);
-  const written = io.CGImageDestinationFinalize(destination);
-  const jpeg = written ? Buffer.from(toArrayBuffer(cf.CFDataGetBytePtr(data)!, 0, Number(cf.CFDataGetLength(data)))).toString('base64') : '';
-  for (const ref of [destination, data, small, context, space]) cf.CFRelease(ref);
-  if (!written) return null;
+  let picture: string | null;
+  try {
+    picture = await encode(small, pixels);
+  } finally {
+    for (const ref of [small, context, space]) cf.CFRelease(ref);
+  }
+  if (!picture) return null;
   return {
-    picture: `data:image/jpeg;base64,${jpeg}`,
+    picture,
     area,
     width,
     height,
-    kB: Math.round((jpeg.length * 0.75) / 1024),
+    kB: Math.round(((picture.length - picture.indexOf(',') - 1) * 0.75) / 1024),
     ms: Math.round(performance.now() - started),
     tiles,
     across,
@@ -478,8 +520,8 @@ function inMenus(pid: number, path: string[], press: boolean): MenuPress {
   return { item: null, choices: [...itemsOf(bar)].map((one) => one.label).filter((label) => label && label !== 'Apple') };
 }
 
-self.onmessage = ({ data }: MessageEvent<SightAsk>) => {
-  const answer = (): SightReply['result'] => {
+self.onmessage = async ({ data }: MessageEvent<SightAsk>) => {
+  const answer = (): SightReply['result'] | Promise<Shot | null> => {
     switch (data.op) {
       case 'shoot':
         return shoot(data.at, data.area, data.only);
@@ -506,7 +548,7 @@ self.onmessage = ({ data }: MessageEvent<SightAsk>) => {
   let result: SightReply['result'] = null;
   let error: string | undefined;
   try {
-    result = answer();
+    result = await answer();
   } catch (failure) {
     error = failure instanceof Error ? failure.message : String(failure);
   }

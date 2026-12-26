@@ -1843,11 +1843,11 @@ export function createLiveSession(options: LiveSessionOptions) {
 
 /** Test copies only: the pictures themselves, for looking at what was sent. */
 function keepPicture(dir: string, picture: string, text: string): string {
-  const name = `${Date.now()}.jpg`;
+  const name = `${Date.now()}.${picture.startsWith('data:image/webp;') ? 'webp' : 'jpg'}`;
   try {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     writeFileSync(path.join(dir, name), Buffer.from(picture.slice(picture.indexOf(',') + 1), 'base64'), { mode: 0o600 });
-    writeFileSync(path.join(dir, name.replace('.jpg', '.txt')), text, { mode: 0o600 });
+    writeFileSync(path.join(dir, name.replace(/\.(?:jpg|webp)$/u, '.txt')), text, { mode: 0o600 });
     return name;
   } catch {
     return 'not kept';
