@@ -49,7 +49,7 @@ const sameView = (a: Seen, b: Seen) => {
 const inFront = (shot: Shot, window: ScreenWindow, other: number | null | undefined) =>
   shot.windows.findIndex((w) => w.windowId === window.windowId) < shot.windows.findIndex((w) => w.windowId === other);
 /** For what they say with a task open: it is answered at once, and the task goes on in the next request. */
-const ASIDE = '(The task is paused while you reply. One line: say <answer, or that you will do it>. If they gave a clear correction, follow it without asking again. If checking with them or offering something, use ask <question> instead and wait. Or ignore, if it was not for you. Only if they want the task to end, a second line: done. You will be told when to go on with the task; until then there is nothing to work out.)';
+const ASIDE = '(The task is paused. One line only. Choose: resume <brief acknowledgement> to KEEP WORKING, including following a correction or a new target. say <answer> to STAY STOPPED, including when told to wait. ask <question> to WAIT for their choice. ignore if it was not for you. done if finished. Never resume if they want you to wait, or you need an answer.)';
 const ASIDE_VERBS = new Set<string>(['title', 'say', 'ask', 'done', 'ignore', 'bye']);
 
 /** A step taken while the person was still talking, the words it was taken for, and when. */
@@ -1092,6 +1092,7 @@ export function createLiveSession(options: LiveSessionOptions) {
     /** The screen she was last sent. */
     let shown = null as Seen | null;
     let running = false;
+    let request = '';
     let steps = 0;
     let still = 0;
     /** Presses in a row that got nowhere, and every state of the app this request has already been through. */
@@ -1153,6 +1154,9 @@ export function createLiveSession(options: LiveSessionOptions) {
         const said = heard.map((h) => h.text).join(' ');
         // One breath can arrive in two parts: "write to Sam … " and "and send it". The second is no word of its own.
         lastSaid = cut ? `${lastSaid} ${said}` : said;
+        // A short answer has meaning only with the question. Keep that scope through each result,
+        // but never pass the assistant's own words to a permission check.
+        request = replyTo ? `${replyTo} They answered: ${lastSaid}` : lastSaid;
         if (!cut) spent = new Set();
         saidUntil = heard.at(-1)!.endedAt;
         if (asked.size) {
@@ -1283,15 +1287,16 @@ export function createLiveSession(options: LiveSessionOptions) {
             // The model sometimes phrases an offer as a question in a say, especially mid-task. The question
             // they see is a stop, whatever verb she used. Don't read another command from this answer.
             const question = command.verb === 'ask' || (!partial && /[?？؟][\s\p{Pe}\p{Pf}"'’*_]*$/u.test(command.text));
-            say(question ? 'ask' : 'say', spoken ? `${spoken} ${command.text}` : command.text, !partial, !replyOpen && !spoken);
+            const hold = question || (aside && !command.resume);
+            say(hold ? 'ask' : 'say', spoken ? `${spoken} ${command.text}` : command.text, !partial, !replyOpen && !spoken);
             replyOpen = partial;
             answered = true;
             failure = '';
             if (partial) continue;
             spoken = spoken ? `${spoken} ${command.text}` : command.text;
             lines.push(question ? `ask ${command.text}` : line);
-            if (question) {
-              const kind = kindOf(command.text);
+            if (hold) {
+              const kind = question ? kindOf(command.text) : null;
               if (kind) asked.add(kind);
               paused = true;
               break;
@@ -1497,9 +1502,13 @@ export function createLiveSession(options: LiveSessionOptions) {
       }
       if (aside && !ended) {
         nudged = answered;
-        // Never silence: they are told she heard, whatever she made of it.
-        if (!answered && !ignored) say('say', 'Okay, on it.', true, true);
-        note = ignored ? 'Carry on.' : `Now go on with the task as it stands, with what they last said: "${lastSaid.slice(-300)}".${answered ? ' They have your answer to it.' : ''} If that ended it, or all of it is done: done.${watching ? ` You were watching for: ${watching.until || 'a change'}.` : ''}`;
+        if (!answered && !ignored) {
+          // No explicit instruction to resume: don't silently restart the interrupted work.
+          say('ask', 'I paused. What should I do next?', true, true);
+          emit({ status: 'asking' });
+          return;
+        }
+        note = ignored ? 'Carry on.' : `Now go on with the task as it stands, with what they last said: "${request.slice(-600)}".${answered ? ' They have your answer to it.' : ''} If that ended it, or all of it is done: done.${watching ? ` You were watching for: ${watching.until || 'a change'}.` : ''}`;
         continue;
       }
       const late = body().failed();
@@ -1516,7 +1525,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       }
       if (ended && !acted && unmet.size) {
         // Something else worked after it, which says nothing about this. Asked once.
-        note = `Before you say done: these did not happen: ${[...unmet.values()].join('; ')}. Look at the picture: is what they asked for ("${lastSaid.slice(-300)}") really all there, in the window they meant? If so, done. If not, do what is missing, or say plainly what you could not do.`;
+        note = `Before you say done: these did not happen: ${[...unmet.values()].join('; ')}. Look at the picture: is what they asked for ("${request.slice(-600)}") really all there, in the window they meant? If so, done. If not, do what is missing, or say plainly what you could not do.`;
         unmet.clear();
         running = true;
         continue;
@@ -1539,7 +1548,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         const until = watching?.until;
         watching = null;
         soon = 0;
-        note = [note, `RESULT you did: ${acts.slice(0, 400)}. Then you looked again${until ? ` (you were waiting until ${until})` : ''}. ${idle ? 'The screen looks the same as before that step: it did not help, or it needs longer. ' : ''}Done so far since they spoke: ${tally(did)}. Their latest words: "${lastSaid.slice(-300)}". When the picture shows all of that, done. If not, go on with what is left. If it is still loading, only wait again.${again}`].filter(Boolean).join('\n');
+        note = [note, `RESULT you did: ${acts.slice(0, 400)}. Then you looked again${until ? ` (you were waiting until ${until})` : ''}. ${idle ? 'The screen looks the same as before that step: it did not help, or it needs longer. ' : ''}Done so far since they spoke: ${tally(did)}. Their latest words: "${request.slice(-600)}". When the picture shows all of that, done. If not, go on with what is left. If it is still loading, only wait again.${again}`].filter(Boolean).join('\n');
         if (still > MAX_STILL) return stuck(lines);
         continue;
       }
@@ -1577,7 +1586,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         }
         nudged ||= !answered;
         running = true;
-        note = [note, answered ? 'Carry on, or done.' : `Nothing has been done or said yet about "${lastSaid.slice(-300)}". Send the command that does it now, or say what is in the way.`].filter(Boolean).join('\n');
+        note = [note, answered ? 'Carry on, or done.' : `Nothing has been done or said yet about "${request.slice(-600)}". Send the command that does it now, or say what is in the way.`].filter(Boolean).join('\n');
         continue;
       }
       running = true;
@@ -1629,8 +1638,8 @@ export function createLiveSession(options: LiveSessionOptions) {
       } else {
         still = 0;
         note ||= back
-          ? `RESULT after ${done} the app looks the way it did at an earlier step. Done so far since they spoke: ${soFar}. If they asked for going back and forth, count and go on; if not, that led nowhere: go another way. Their latest words: "${lastSaid.slice(-300)}".`
-          : `RESULT the screen changed after: ${done}. Done so far since they spoke: ${soFar}. Compare how it was before with how it is now: if what they asked for happened, only done; if it did not, do it another way or say what is in the way. Their latest words: "${lastSaid.slice(-300)}". If that is all those asked, done; anything from before them is over. Never do it again for the same request. Otherwise go on with the rest of it.`;
+          ? `RESULT after ${done} the app looks the way it did at an earlier step. Done so far since they spoke: ${soFar}. If they asked for going back and forth, count and go on; if not, that led nowhere: go another way. Their latest words: "${request.slice(-600)}".`
+          : `RESULT the screen changed after: ${done}. Done so far since they spoke: ${soFar}. Compare how it was before with how it is now: if what they asked for happened, only done; if it did not, do it another way or say what is in the way. Their latest words: "${request.slice(-600)}". If that is all those asked, done; anything from before them is over. Never do it again for the same request. Otherwise go on with the rest of it.`;
       }
       note += again;
       if (tries >= MAX_TRIES) note += '\nThat is several tries that got nowhere. Stop: ask them, saying in a few plain words what you were after and what you see instead. No more presses.';

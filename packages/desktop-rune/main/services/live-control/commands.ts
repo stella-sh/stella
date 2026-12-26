@@ -4,7 +4,7 @@
  */
 export type Command =
   | { verb: 'title'; text: string }
-  | { verb: 'say' | 'ask'; text: string }
+  | { verb: 'say' | 'ask'; text: string; resume?: boolean }
   | { verb: 'click' | 'double' | 'right'; at: Target }
   | { verb: 'type'; at: number | null; text: string; replace: boolean }
   | { verb: 'key'; key: string; times: number }
@@ -92,6 +92,8 @@ export function parseCommand(line: string): Command | null {
   switch (verb) {
     case 'title':
       return rest ? { verb, text: unquote(rest).slice(0, 48) } : null;
+    case 'resume':
+      return rest ? { verb: 'say', text: literal(rest).slice(0, 600), resume: true } : null;
     case 'say':
     case 'ask':
       return rest ? { verb, text: literal(rest).slice(0, 600) } : null;
@@ -221,7 +223,7 @@ export async function* readCommands(stream: AsyncIterable<string>): AsyncGenerat
       const command = parseCommand(line) ?? (/\w/u.test(line) && !WRAPS.test(line) ? ({ verb: 'unclear' } as const) : null);
       if (command) yield { line: remembered(line, command), command, partial: false };
     }
-    if (/^\s*(?:say|ask)\s+\S+\s/iu.test(buffer) && buffer.length - shown.length > 6) {
+    if (/^\s*(?:say|ask|resume)\s+\S+\s/iu.test(buffer) && buffer.length - shown.length > 6) {
       shown = buffer;
       const command = parseCommand(buffer);
       if (command) yield { line: buffer.trim(), command, partial: true };
