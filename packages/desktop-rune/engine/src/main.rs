@@ -947,7 +947,7 @@ fn main() {
     windows::main_opened(&p, min);
     let mut spec = windows::app_spec(&p);
     spec.min_size = Some(min);
-    let app = App::new(spec).init(|| Win { node: 0, main: true, inputs: Default::default(), rune_fields: Default::default(), pdfs: Default::default(), spoken: false, bg: None }).keep_running().allow_unmodified_shortcuts().on_key_capture(dormant_input::key_capture);
+    let app = App::new(spec).init(|| Win { node: 0, main: true, inputs: Default::default(), rune_fields: Default::default(), pdfs: Default::default(), spoken: false, watching: false, bg: None }).keep_running().allow_unmodified_shortcuts().on_key_capture(dormant_input::key_capture);
     let app = match release_gpu_after() {
         Some(after) => app.release_gpu_after(after),
         None => app,
