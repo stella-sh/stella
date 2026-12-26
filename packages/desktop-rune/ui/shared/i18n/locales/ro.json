@@ -2494,7 +2494,8 @@
       "readAloud": {
         "codeBlock": "(bloc de cod)",
         "link": "(link)",
-        "providerDeclined": "Furnizorul de voce a refuzat să citească acest răspuns cu voce tare."
+        "providerDeclined": "Furnizorul de voce a refuzat să citească acest răspuns cu voce tare.",
+        "failed": "Răspunsul nu a putut fi citit cu voce tare. Încearcă din nou mai târziu."
       }
     },
     "showStella": {

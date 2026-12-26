@@ -2513,7 +2513,8 @@
       "readAloud": {
         "codeBlock": "(blok kódu)",
         "link": "(odkaz)",
-        "providerDeclined": "Poskytovatel řeči odmítl tuto odpověď přečíst nahlas."
+        "providerDeclined": "Poskytovatel řeči odmítl tuto odpověď přečíst nahlas.",
+        "failed": "Odpověď se nepodařilo přečíst nahlas. Zkuste to později."
       }
     },
     "showStella": {

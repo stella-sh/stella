@@ -2513,7 +2513,8 @@
       "readAloud": {
         "codeBlock": "(blok kodu)",
         "link": "(link)",
-        "providerDeclined": "Dostawca mowy odmówił odczytania tej odpowiedzi na głos."
+        "providerDeclined": "Dostawca mowy odmówił odczytania tej odpowiedzi na głos.",
+        "failed": "Nie udało się odczytać tej odpowiedzi na głos. Spróbuj ponownie później."
       }
     },
     "showStella": {

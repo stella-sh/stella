@@ -2475,7 +2475,8 @@
       "readAloud": {
         "codeBlock": "(kod bloğu)",
         "link": "(bağlantı)",
-        "providerDeclined": "Ses sağlayıcısı bu yanıtı sesli okumayı reddetti."
+        "providerDeclined": "Ses sağlayıcısı bu yanıtı sesli okumayı reddetti.",
+        "failed": "Bu yanıt sesli okunamadı. Daha sonra tekrar deneyin."
       }
     },
     "showStella": {

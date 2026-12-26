@@ -2475,7 +2475,8 @@
       "readAloud": {
         "codeBlock": "(kodblock)",
         "link": "(länk)",
-        "providerDeclined": "Talleverantören avböjde att läsa upp det här svaret."
+        "providerDeclined": "Talleverantören avböjde att läsa upp det här svaret.",
+        "failed": "Det gick inte att läsa upp svaret. Försök igen senare."
       }
     },
     "showStella": {

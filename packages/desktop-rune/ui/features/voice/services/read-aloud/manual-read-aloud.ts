@@ -12,7 +12,7 @@ import {
 } from "./read-aloud-player";
 import { resolveReadAloudVoicePrefs } from "./read-aloud-voice-prefs";
 import { isProviderPolicyDenied } from "../voice-backend";
-import { showReadAloudDeclined } from "./read-aloud-failure";
+import { showReadAloudFailure } from "./read-aloud-failure";
 
 export type ManualReadAloudStatus = "idle" | "loading" | "playing";
 
@@ -107,7 +107,7 @@ export async function toggleManualReadAloud(
     else console.warn("[manual-read-aloud] playback failed:", err);
     if (token !== requestToken) return;
     goIdle();
-    if (denied) showReadAloudDeclined();
+    showReadAloudFailure(denied);
   }
 }
 

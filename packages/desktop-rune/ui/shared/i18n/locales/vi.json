@@ -2456,7 +2456,8 @@
       "readAloud": {
         "codeBlock": "(khối mã)",
         "link": "(liên kết)",
-        "providerDeclined": "Nhà cung cấp giọng nói đã từ chối đọc to câu trả lời này."
+        "providerDeclined": "Nhà cung cấp giọng nói đã từ chối đọc to câu trả lời này.",
+        "failed": "Stella không thể đọc to câu trả lời này. Vui lòng thử lại sau."
       }
     },
     "showStella": {

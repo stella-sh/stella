@@ -2475,7 +2475,8 @@
       "readAloud": {
         "codeBlock": "(kodeblokk)",
         "link": "(lenke)",
-        "providerDeclined": "Taleleverandøren avslo å lese dette svaret høyt."
+        "providerDeclined": "Taleleverandøren avslo å lese dette svaret høyt.",
+        "failed": "Svaret kunne ikke leses opp. Prøv igjen senere."
       }
     },
     "showStella": {

@@ -2475,7 +2475,8 @@
       "readAloud": {
         "codeBlock": "(codeblok)",
         "link": "(link)",
-        "providerDeclined": "De spraakprovider weigerde dit antwoord voor te lezen."
+        "providerDeclined": "De spraakprovider weigerde dit antwoord voor te lezen.",
+        "failed": "Stella kon dit antwoord niet voorlezen. Probeer het later opnieuw."
       }
     },
     "showStella": {

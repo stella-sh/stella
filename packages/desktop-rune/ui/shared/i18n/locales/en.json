@@ -2475,7 +2475,8 @@
       "readAloud": {
         "codeBlock": "(code block)",
         "link": "(link)",
-        "providerDeclined": "The speech provider declined to read this reply aloud."
+        "providerDeclined": "The speech provider declined to read this reply aloud.",
+        "failed": "Stella couldn’t read this reply aloud. Try again later."
       }
     },
     "showStella": {

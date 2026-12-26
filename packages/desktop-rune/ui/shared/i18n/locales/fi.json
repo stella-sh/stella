@@ -2475,7 +2475,8 @@
       "readAloud": {
         "codeBlock": "(koodilohko)",
         "link": "(linkki)",
-        "providerDeclined": "Puhepalvelu kieltäytyi lukemasta tätä vastausta ääneen."
+        "providerDeclined": "Puhepalvelu kieltäytyi lukemasta tätä vastausta ääneen.",
+        "failed": "Vastausta ei voitu lukea ääneen. Yritä myöhemmin uudelleen."
       }
     },
     "showStella": {

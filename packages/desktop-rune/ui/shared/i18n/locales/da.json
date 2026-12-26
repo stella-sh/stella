@@ -2475,7 +2475,8 @@
       "readAloud": {
         "codeBlock": "(kodeblok)",
         "link": "(link)",
-        "providerDeclined": "Taleudbyderen afviste at læse dette svar højt."
+        "providerDeclined": "Taleudbyderen afviste at læse dette svar højt.",
+        "failed": "Svaret kunne ikke læses højt. Prøv igen senere."
       }
     },
     "showStella": {

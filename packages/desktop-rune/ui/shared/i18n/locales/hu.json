@@ -2475,7 +2475,8 @@
       "readAloud": {
         "codeBlock": "(kódblokk)",
         "link": "(hivatkozás)",
-        "providerDeclined": "A beszédszolgáltató elutasította a válasz felolvasását."
+        "providerDeclined": "A beszédszolgáltató elutasította a válasz felolvasását.",
+        "failed": "Nem sikerült felolvasni a választ. Próbáld újra később."
       }
     },
     "showStella": {

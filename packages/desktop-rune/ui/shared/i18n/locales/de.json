@@ -2475,7 +2475,8 @@
       "readAloud": {
         "codeBlock": "(Codeblock)",
         "link": "(Link)",
-        "providerDeclined": "Der Sprachanbieter hat das Vorlesen dieser Antwort abgelehnt."
+        "providerDeclined": "Der Sprachanbieter hat das Vorlesen dieser Antwort abgelehnt.",
+        "failed": "Diese Antwort konnte nicht vorgelesen werden. Versuche es später erneut."
       }
     },
     "showStella": {
