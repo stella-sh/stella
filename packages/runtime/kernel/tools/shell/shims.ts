@@ -83,7 +83,9 @@ const buildWindowsNodeShimScript = (): string =>
   [
     "@echo off",
     'set "ELECTRON_RUN_AS_NODE=1"',
-    `${WINDOWS_ELECTRON_NODE} %*`,
+    // Don't loop over %* with cmd: re-parsing can turn quoted arguments into commands.
+    "rem The dispatcher forwards ordinary commands to STELLA_NODE_BIN.",
+    `"%STELLA_BUN_PATH%" --no-install --no-env-file --config="%~dp0${BUN_DRAFT_CONFIG}" "%~dp0${NODE_CHECK}" %*`,
     "",
   ].join("\r\n");
 
@@ -160,6 +162,14 @@ const buildPowerShellShimScript = (command: string): string =>
 
 const POWERSHELL_NODE = `$env:STELLA_NODE_BIN --require "$PSScriptRoot\\${ELECTRON_NODE_ARGV_FIX}"`;
 
+const buildPowerShellNodeShimScript = (): string =>
+  [
+    "if ($args -cmatch '^(-c|--check($|=))') {",
+    buildPowerShellShimScript(`$env:STELLA_BUN_PATH --no-install --no-env-file "--config=$PSScriptRoot\\${BUN_DRAFT_CONFIG}" "$PSScriptRoot\\${NODE_CHECK}"`).trimEnd(),
+    "}",
+    buildPowerShellShimScript(POWERSHELL_NODE),
+  ].join("\r\n");
+
 const buildPowerShellCliShimScript = (envVar: string): string =>
   [
     `if ($env:${envVar} -like "*.ts") {`,
@@ -179,9 +189,97 @@ export const powerShellShimFallback = (source: string): string => {
   return `if ($env:STELLA_NODE_SHIM_DIR -and (Get-ExecutionPolicy) -in "Restricted", "AllSigned") { ${aliases.join("; ")} }; `;
 };
 
+// Rune supplies Bun as STELLA_NODE_BIN. Bun ignores --check and uses -c for
+// bunfig, so intercept before it can interpret the user's argv, load preloads
+// or run an entry point. A preload on the target itself would be too late.
+const NODE_CHECK = "node-check.cjs";
+const nodeCheckSource = String.raw`
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const args = process.argv.slice(2);
+const check = arg => arg === '-c' || arg === '--check' || arg.startsWith('--check=');
+function runNormally() {
+  const bin = process.env.STELLA_NODE_BIN;
+  const preload = path.join(__dirname, '${ELECTRON_NODE_ARGV_FIX}');
+  if (process.platform !== 'win32') {
+    process.env.NODE_OPTIONS = '--require ' + JSON.stringify(preload) + ' ' + (process.env.NODE_OPTIONS || '');
+    process.env.ELECTRON_RUN_AS_NODE = '1';
+    process.execve(bin, [bin, ...args], process.env);
+  }
+  const child = require('node:child_process').spawnSync(bin, ['--require', preload, ...args],
+    { stdio: 'inherit', windowsHide: true });
+  process.exit(child.status ?? 1);
+}
+if (!args.some(check)) runNormally();
+function format(file) {
+  if (file === '-') return;
+  file = fs.realpathSync(file);
+  if (file.endsWith('.mjs')) return 'module';
+  if (file.endsWith('.cjs')) return 'commonjs';
+  for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
+    const manifest = path.join(dir, 'package.json');
+    if (fs.existsSync(manifest)) return JSON.parse(fs.readFileSync(manifest, 'utf8')).type;
+    if (path.dirname(dir) === dir || path.basename(dir) === 'node_modules') return;
+  }
+}
+let file = '-';
+try {
+  let checking = false, inputType, unsupported;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (check(arg)) checking = true;
+    else if (arg === '--' || arg === '-' || !arg.startsWith('-')) {
+      if (!checking && !unsupported) runNormally(); // a script's own --check
+      file = arg === '--' ? args[i + 1] ?? '-' : arg;
+      break;
+    } else if (arg === '--input-type' || arg.startsWith('--input-type=')) {
+      inputType = arg === '--input-type' ? args[++i] : arg.slice(13);
+      if (inputType !== 'module' && inputType !== 'commonjs') throw Error('invalid --input-type');
+    } else if (!['--no-warnings', '--trace-warnings', '--no-deprecation', '--enable-source-maps', '--experimental-vm-modules'].includes(arg)) {
+      unsupported = arg;
+    }
+  }
+  if (unsupported) throw Error('unsupported option with --check: ' + unsupported);
+  if (!checking) throw Error('invalid --check arguments');
+  if (inputType && file !== '-') throw Error('--input-type requires stdin');
+  const source = fs.readFileSync(file === '-' ? 0 : file, 'utf8').replace(/^\uFEFF/, '').replace(/^#![^\n]*/, '');
+  const type = inputType || format(file);
+  // Parse only. Never call the CommonJS function or link/evaluate a module.
+  if (type !== 'module') {
+    try {
+      vm.compileFunction(source, ['exports', 'require', 'module', '__filename', '__dirname']);
+      process.exit(0);
+    } catch (error) {
+      if (type === 'commonjs') {
+        // Bun's compileFunction reports only 'Failed to compile function'.
+        new vm.Script(source); // get the parser's diagnostic if possible
+        throw error;
+      }
+    }
+  }
+  new vm.SourceTextModule(source);
+} catch (error) {
+  console.error('node --check: ' + file + ': ' + error.message);
+  process.exit(1);
+}
+`;
+
+const unixNodeCheck = (dir: string): string[] => [
+  'case "$1" in',
+  '  -?*) for arg do',
+  '    case "$arg" in',
+  '      -c|--check|--check=*)',
+  `        exec "$STELLA_BUN_PATH" --no-install --no-env-file --config="${dir}/${BUN_DRAFT_CONFIG}" "${dir}/${NODE_CHECK}" "$@" ;;`,
+  '    esac',
+  '  done ;;',
+  'esac',
+];
+
 const buildGitBashNodeShimScript = (): string =>
   [
     "#!/bin/sh",
+    ...unixNodeCheck('$(cygpath -w "$(dirname -- "$0")")'),
     `ELECTRON_RUN_AS_NODE=1 exec "$STELLA_NODE_BIN" --require "$(cygpath -w "$(dirname -- "$0")/${ELECTRON_NODE_ARGV_FIX}")" "$@"`,
     "",
   ].join("\n");
@@ -189,6 +287,7 @@ const buildGitBashNodeShimScript = (): string =>
 const buildUnixNodeShimScript = (argvFixPath: string): string =>
   [
     "#!/bin/sh",
+    ...unixNodeCheck(quoteForShDoubleQuotes(path.dirname(argvFixPath))),
     `NODE_OPTIONS="--require \\"${quoteForShDoubleQuotes(argvFixPath)}\\" \${NODE_OPTIONS:-}" ELECTRON_RUN_AS_NODE=1 exec "$STELLA_NODE_BIN" "$@"`,
     "",
   ].join("\n");
@@ -937,10 +1036,11 @@ export const ensureNodeShim = (
         : buildUnixNodeShimScript(path.join(shimDir, ELECTRON_NODE_ARGV_FIX)),
       "utf-8",
     );
+    writeFileSync(path.join(shimDir, NODE_CHECK), nodeCheckSource, "utf-8");
     writeElectronNodePreload(shimDir);
     if (process.platform === "win32") {
       writeFileSync(path.join(shimDir, "node"), buildGitBashNodeShimScript(), "utf-8");
-      writeFileSync(path.join(shimDir, "node.ps1"), buildPowerShellShimScript(POWERSHELL_NODE), "utf-8");
+      writeFileSync(path.join(shimDir, "node.ps1"), buildPowerShellNodeShimScript(), "utf-8");
       writeFileSync(path.join(shimDir, "bun.cmd"), buildWindowsBunShimScript(), "utf-8");
       writeFileSync(path.join(shimDir, BUN_DRAFT_GUARD), bunDraftGuardSource(), "utf-8");
     }
