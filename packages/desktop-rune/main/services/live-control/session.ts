@@ -49,7 +49,7 @@ const sameView = (a: Seen, b: Seen) => {
 const inFront = (shot: Shot, window: ScreenWindow, other: number | null | undefined) =>
   shot.windows.findIndex((w) => w.windowId === window.windowId) < shot.windows.findIndex((w) => w.windowId === other);
 /** For what they say with a task open: it is answered at once, and the task goes on in the next request. */
-const ASIDE = '(The task is paused while you reply. Your whole reply is one line: say <answer, or that you will do it>. Or ignore, if it was not for you. Only if they want the task to end, a second line: done. You will be told when to go on with the task; until then there is nothing to work out.)';
+const ASIDE = '(The task is paused while you reply. One line: say <the answer or the change you will make>. If you need their answer before continuing or are offering to do something, use ask <question> instead and wait. Or ignore, if it was not for you. Only if they want the task to end, a second line: done. You will be told when to go on with the task; until then there is nothing to work out.)';
 const ASIDE_VERBS = new Set<string>(['title', 'say', 'ask', 'done', 'ignore', 'bye']);
 
 /** A step taken while the person was still talking, the words it was taken for, and when. */
@@ -228,6 +228,8 @@ export function createLiveSession(options: LiveSessionOptions) {
   let granted = new Set<string>();
   /** When the last question was on screen, and when the person's last words ended. */
   let askedAt = 0;
+  /** Not even a speculative first press until they answer a question on screen. */
+  let waitingForReply = false;
   let saidUntil = 0;
   /** What the person's latest words were already used for. */
   let spent = new Set<string>();
@@ -408,6 +410,10 @@ export function createLiveSession(options: LiveSessionOptions) {
     // Pop-ups, menus and sheets are windows of their own, in front of the one that was read.
     const popups = scene.snapshot.surfaces ? [] : (shot?.windows ?? []).filter((w) => w.pid === window.pid && w.windowId !== scene.snapshot.windowId && w.frame.width > 60 && w.frame.height > 40 && (w.layer > 0 || inFront(shot!, w, scene.snapshot.windowId)));
     for (const popup of popups.slice(0, 2)) addPopup(scene, (await sight?.inside(middle(popup.frame)).catch(() => [])) ?? []);
+    if (shot?.area.height && shot.area.width) {
+      // Commands use a square coordinate space even on a wide or portrait display.
+      scene.text += `\nSCALE In the picture a square 100 across is ${Math.round((100 * shot.area.width) / shot.area.height)} down.`;
+    }
     if (menusOf.names.length) scene.text += `\nMENUS ${menusOf.names.join(', ')}`;
     if (others.length) scene.text += `\nALSO OPEN ${others.join(', ')}`;
     const closed = [...new Set(open.filter((w) => w.pid !== window.pid && offLimits(w.bundleId ?? '', w.appName)).map((w) => w.appName))].slice(0, 6);
@@ -1072,6 +1078,10 @@ export function createLiveSession(options: LiveSessionOptions) {
 
   const say = (kind: 'say' | 'ask', text: string, done: boolean, fresh: boolean) => {
     if (fresh) replyIds++;
+    if (kind === 'ask' && done) {
+      waitingForReply = true;
+      askedAt = Date.now();
+    }
     emit({ reply: { id: replyIds, kind, text, done } });
   };
 
@@ -1110,7 +1120,6 @@ export function createLiveSession(options: LiveSessionOptions) {
     const stuck = (lines: string[]) => {
       options.trace?.({ what: 'came to nothing', lines });
       say('ask', 'I’m stuck on that one. Can you say it another way?', true, true);
-      askedAt = Date.now();
       emit({ status: 'asking' });
     };
     halted = false;
@@ -1131,7 +1140,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         unmet.clear();
         taken.clear();
         soon = 0;
-        const cut = heard[0]!.source === 'voice' && heard[0]!.startedAt !== undefined && heard[0]!.startedAt - saidUntil < SAME_BREATH_MS && !!lastSaid;
+        const cut = saidUntil > askedAt && heard[0]!.source === 'voice' && heard[0]!.startedAt !== undefined && heard[0]!.startedAt - saidUntil < SAME_BREATH_MS && !!lastSaid;
         const words = cut
           ? `HEARD "${[lastSaid, ...heard.map((h) => h.text)].join(' ').slice(-600)}" (the last part only came now, straight after the rest: "${heard.map((h) => h.text).join(' ')}". Read it as one, and leave what you have already done for the first part)`
           : heard.map((h) => `${h.source === 'typed' ? 'TYPED' : 'HEARD'} "${h.text}"`).join('\n');
@@ -1141,9 +1150,8 @@ export function createLiveSession(options: LiveSessionOptions) {
         note = [note, words, aside ? ASIDE : '', watching ? `(you were watching for: ${watching.until || 'a change'})` : ''].filter(Boolean).join('\n');
         const said = heard.map((h) => h.text).join(' ');
         // One breath can arrive in two parts: "write to Sam … " and "and send it". The second is no word of its own.
-        const sameBreath = heard[0]!.startedAt !== undefined && heard[0]!.startedAt - saidUntil < SAME_BREATH_MS;
-        lastSaid = sameBreath ? `${lastSaid} ${said}` : said;
-        if (!sameBreath) spent = new Set();
+        lastSaid = cut ? `${lastSaid} ${said}` : said;
+        if (!cut) spent = new Set();
         saidUntil = heard.at(-1)!.endedAt;
         if (asked.size) {
           // Only what they began to say with the question in front of them can answer it.
@@ -1226,10 +1234,11 @@ export function createLiveSession(options: LiveSessionOptions) {
           emit({ status: state.status === 'acting' ? 'acting' : 'thinking' });
           view = await current();
           signal.throwIfAborted();
-          // With the screen in front of her again she would first think the whole task through. It is just above, and comes anew right after.
-          step = aside ? brain!.step(note, null, undefined) : brain!.step(note, view.scene, view.shot?.picture);
+          // Reuse a screen already in the conversation. An interrupted action may have changed it in the meantime.
+          const reuse = aside && shown && sameView(shown, view);
+          step = reuse ? brain!.step(note, null, undefined) : brain!.step(note, view.scene, view.shot?.picture);
           answer = brain!.answer(step, signal, used(aside ? 'reply' : 'decide'), aside);
-          if (!aside) shown = view;
+          if (!reuse) shown = view;
           sent('decide', view);
         }
         // She is already deciding on the first change she saw. If the app goes on changing, that decision is dropped for one on the newer look.
@@ -1269,17 +1278,19 @@ export function createLiveSession(options: LiveSessionOptions) {
           }
           if (command.verb === 'say' || command.verb === 'ask') {
             // One reply, however many lines it comes in: a second one would wipe the first before it could be read.
-            say(command.verb, spoken ? `${spoken} ${command.text}` : command.text, !partial, !replyOpen && !spoken);
+            // The model sometimes phrases an offer as a question in a say, especially mid-task. The question
+            // they see is a stop, whatever verb she used. Don't read another command from this answer.
+            const question = command.verb === 'ask' || (!partial && /[?？؟][\s\p{Pe}\p{Pf}"'’*_]*$/u.test(command.text));
+            say(question ? 'ask' : 'say', spoken ? `${spoken} ${command.text}` : command.text, !partial, !replyOpen && !spoken);
             replyOpen = partial;
             answered = true;
             failure = '';
             if (partial) continue;
             spoken = spoken ? `${spoken} ${command.text}` : command.text;
-            lines.push(line);
-            if (command.verb === 'ask') {
+            lines.push(question ? `ask ${command.text}` : line);
+            if (question) {
               const kind = kindOf(command.text);
               if (kind) asked.add(kind);
-              askedAt = Date.now();
               paused = true;
               break;
             }
@@ -1293,7 +1304,10 @@ export function createLiveSession(options: LiveSessionOptions) {
               : `"${line.slice(0, 80)}" was not done: ${formOf(line) ? `it is written like this: ${formOf(line)}` : 'it is not one of your commands'}`);
             continue;
           }
-          lines.push(line);
+          // One undo can remove a whole edit, including multiple key presses. Look before taking away more.
+          const undo = command.verb === 'key' && /^(?:cmd|command|ctrl|control)\+z$/iu.test(command.key);
+          if (undo) command.times = 1;
+          lines.push(undo ? `key ${command.key}` : line);
           if (command.verb === 'title') {
             emit({ title: command.text });
             continue;
@@ -1413,7 +1427,7 @@ export function createLiveSession(options: LiveSessionOptions) {
             ended = false;
             break;
           }
-          if (inbox.length) break;
+          if (undo || inbox.length) break;
         }
       } catch (error) {
         if (!live()) return;
@@ -1466,15 +1480,15 @@ export function createLiveSession(options: LiveSessionOptions) {
         continue;
       }
 
+      if (paused) {
+        emit({ status: 'asking' });
+        return;
+      }
       if (inbox.length) {
         running = running || acted > 0;
         broken = !acted && !lines.length;
         seen = acted ? null : seen;
         continue;
-      }
-      if (paused) {
-        emit({ status: 'asking' });
-        return;
       }
       if (aside && !ended) {
         nudged = answered;
@@ -1703,6 +1717,7 @@ export function createLiveSession(options: LiveSessionOptions) {
   };
 
   const halt = () => {
+    waitingForReply = false;
     halted = !!working;
     halting.abort();
     halting = new AbortController();
@@ -1770,7 +1785,7 @@ export function createLiveSession(options: LiveSessionOptions) {
     close,
     /** What the person is probably about to have said: the answer is worked out while they finish. Nothing shows or happens yet. */
     anticipate(text: string, sure = false) {
-      if (!live() || !brain || working || inbox.length || plain(text) === '' || STOP.test(text)) return;
+      if (!live() || !brain || waitingForReply || working || inbox.length || plain(text) === '' || STOP.test(text)) return;
       if (ahead && plain(ahead.text) === plain(text)) {
         if (sure && !ahead.sure) {
           ahead.sure = true;
@@ -1818,6 +1833,12 @@ export function createLiveSession(options: LiveSessionOptions) {
         if (busy) brain.remember(brain.step(`HEARD "${text}"`, null, undefined), 'done');
         return;
       }
+      if (waitingForReply && (heard.startedAt ?? heard.endedAt) < askedAt) {
+        // A late transcript of words spoken before the question is context, not an answer or permission.
+        brain.remember(brain.step(`HEARD "${text}" (before your question was on screen)`, null, undefined), 'wait');
+        return;
+      }
+      waitingForReply = false;
       heardAt = heard.endedAt;
       emit({ problem: null, timing: { respondMs: null, actMs: null } });
       inbox.push({ ...heard, text });
