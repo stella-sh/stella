@@ -996,6 +996,7 @@ export function useFullShellChat({
     noteManualScroll,
     getIsFollowing,
     scrollToBottom,
+    followAfterSend,
     releaseFollow,
     thumbRef,
   } = useChatScrollManagement({
@@ -1148,7 +1149,7 @@ export function useFullShellChat({
       },
       onOptimisticStart: () => {
         if (activeConversationIdRef.current !== submittedConversationId) return;
-        scrollToBottom();
+        followAfterSend();
       },
       onRestore: () => {
         if (lifted) sendLift.cancel(lifted);
@@ -1180,7 +1181,7 @@ export function useFullShellChat({
     chatContext,
     composerMessageStore,
     filesOver,
-    scrollToBottom,
+    followAfterSend,
     selectedText,
     sendMessage,
     setChatContext,
@@ -1203,14 +1204,14 @@ export function useFullShellChat({
     setMessage("");
     setSelectedText(null);
     setChatContext(null);
-    scrollToBottom();
+    followAfterSend();
     return target;
   }, [
     activeConversationId,
     chatContext,
     composerMessageStore,
     filesOver,
-    scrollToBottom,
+    followAfterSend,
     selectedText,
     sendPreview,
     setChatContext,
