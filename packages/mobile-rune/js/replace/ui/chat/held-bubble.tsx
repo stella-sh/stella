@@ -11,7 +11,9 @@ export type { HeldMessage };
 
 const PRESS_MOTION = {
   down: { delay: 0.18, dur: 0.24, ease: [0.25, 0.46, 0.45, 0.94] as [number, number, number, number] },
-  up: { stiffness: 420, damping: 30 },
+  // Rune seeds a quick tap's release at the fully pressed scale, even during the
+  // delay. Return to rest on that same frame; the hold and its menu animate separately.
+  up: { dur: 0, ease: [0, 0, 1, 1] as [number, number, number, number] },
 };
 const MESSAGE_HOLD_SECS = 0.42;
 const NOTHING = () => {};
