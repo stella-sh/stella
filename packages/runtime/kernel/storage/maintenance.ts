@@ -5,7 +5,9 @@
  *   moves free pages to the end of the file, never defragmenting.
  * - VACUUM holds the write lock for its whole run and bun:sqlite is
  *   synchronous, so it blocks this event loop and fails other processes'
- *   writes past their busy_timeout; it runs only with no client attached.
+ *   writes past their busy_timeout. Large routine reclaims wait for detach,
+ *   or go through a compact copy while a window stays open (compact-copy.ts);
+ *   erase debt must also be paid on computers whose window stays open.
  * - VACUUM is one write transaction: a SIGKILL before its WAL commit frame
  *   leaves the main file untouched, and its temp database is unlinked on open
  *   (unix) / deleted on close (Windows).
@@ -14,6 +16,9 @@
  *   clients are attached once the runtime has been idle a few minutes.
  */
 
+import { REWRITE_AFTER_ERASE, finishEraseRewrite, isSqliteBusyError, oweEraseRewrite } from "@stella/node-shared/storage/erase-rewrite.js";
+import { compactCopyBehind, dropCompactCopy, FREELIST_RECLAIMED } from "@stella/node-shared/storage/compact-copy.js";
+import { isSqliteFull, scrubOwed } from "@stella/node-shared/storage/desktop-transaction.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -67,9 +72,9 @@ export const MAINTENANCE_DEFAULTS: Readonly<MaintenanceSettings> = {
 
 export const MAINTENANCE_META_KEYS = {
   analyzedSchemaVersion: "maintenance.analyze_schema_version",
-  freelistReclaimed: "maintenance.freelist_reclaim_v1",
+  freelistReclaimed: FREELIST_RECLAIMED,
   runEventSweepDrained: "maintenance.run_event_sweep_drained",
-  rewriteAfterErase: "maintenance.rewrite_after_erase",
+  rewriteAfterErase: REWRITE_AFTER_ERASE,
 } as const;
 
 export type MaintenanceLogger = {
@@ -128,18 +133,6 @@ export type ReclaimPolicy = {
   diskSpace: DiskSpaceProbe;
   tempDirectory: string;
   vacuum?: (connection: SqliteDatabase) => void;
-};
-
-export const isSqliteBusyError = (error: unknown): boolean => {
-  const code = (error as { code?: unknown } | null)?.code;
-  if (typeof code === "string" && /SQLITE_(BUSY|LOCKED)/.test(code)) {
-    return true;
-  }
-  const message =
-    error instanceof Error ? error.message : String(error ?? "");
-  return /\b(database is locked|database table is locked|busy)\b/i.test(
-    message,
-  );
 };
 
 const firstColumn = (row: unknown): unknown =>
@@ -233,6 +226,7 @@ const wipeFreePages = (db: SqliteDatabase, pageSize: number): void => {
 
 /** Deleted rows stay readable in the pages they leave: takes them out of the file. Throws unless that reached the file itself. */
 export const wipeDeletedRows = (db: SqliteDatabase): void => {
+  inImmediateTransaction(db, () => dropCompactCopy(db));
   const pageSize = pragmaNumber(db, "page_size");
   const liveBytes = (pragmaNumber(db, "page_count") - pragmaNumber(db, "freelist_count")) * pageSize;
   // A rewrite also reaches what's left between live rows, but holds up every chat for as long as the file is large.
@@ -386,21 +380,21 @@ export const evaluateReclaim = (
   connection: SqliteDatabase,
   databasePath: string,
   policy: ReclaimPolicy,
-): { ready: true; health: DatabaseHealth; owed: boolean } | (ReclaimOutcome & { ready?: false }) => {
+): { ready: true; health: DatabaseHealth; owed: boolean; once: boolean } | (ReclaimOutcome & { ready?: false }) => {
   const lastAt = lastReclaimAt(readMeta(connection, MAINTENANCE_META_KEYS.freelistReclaimed));
-  const health = readDatabaseHealth(connection, databasePath);
-  // Up to 142 deleted rows stayed readable between live ones, where only a rewrite reaches them. Once, and only of a file
-  // that is quick to rewrite: everything in this process waits for it.
-  const owed =
-    health.liveBytes <= MAINTENANCE_DEFAULTS.reclaimAttachedMaxLiveBytes &&
-    readMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase) !== "done";
-  if (!owed && lastAt !== null && savedAgeMs(lastAt) < policy.cooldownMs) {
+  const noted = readMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase);
+  const owed = scrubOwed(connection) || noted === "owed";
+  // Up to 142 deleted rows stayed readable between live ones, where only a rewrite reaches them: each file gets one.
+  const once = !owed && noted !== "done";
+  if (!owed && !once && lastAt !== null && savedAgeMs(lastAt) < policy.cooldownMs) {
     return { status: "skipped", reason: "recently-done", detail: { lastAt } };
   }
+  const health = readDatabaseHealth(connection, databasePath);
   const totalBytes = health.pageCount * health.pageSize;
   const ratio = totalBytes > 0 ? health.freelistBytes / totalBytes : 0;
   if (
     !owed &&
+    !once &&
     (health.freelistBytes < policy.minFreelistBytes ||
       ratio < policy.minFreelistRatio)
   ) {
@@ -414,7 +408,7 @@ export const evaluateReclaim = (
   if (!disk.ok) {
     return { status: "skipped", reason: "insufficient-disk", detail: disk.detail };
   }
-  return { ready: true, health, owed };
+  return { ready: true, health, owed, once };
 };
 
 export const reclaimFreelist = (
@@ -425,6 +419,14 @@ export const reclaimFreelist = (
   const evaluation = evaluateReclaim(connection, databasePath, policy);
   if (evaluation.ready !== true) return evaluation;
   const before = evaluation.health;
+
+  inImmediateTransaction(connection, () => dropCompactCopy(connection));
+
+  // Hand off the low-space marker atomically *before* VACUUM. A second fallback
+  // during or after this pass will set it again and cannot be cleared by this pass.
+  if (scrubOwed(connection)) {
+    inImmediateTransaction(connection, () => oweEraseRewrite(connection));
+  }
 
   // Start from an empty WAL: VACUUM will write the whole result into it.
   const preCheckpoint = withBusyTimeout(
@@ -459,7 +461,7 @@ export const reclaimFreelist = (
           freelistBytesBefore: before.freelistBytes,
         }),
       );
-      writeMeta(connection, MAINTENANCE_META_KEYS.rewriteAfterErase, "done");
+      finishEraseRewrite(connection);
     } catch (error) {
       if (isSqliteBusyError(error)) {
         return { status: "deferred", reason: "busy", step: "record" };
@@ -485,6 +487,9 @@ export const reclaimFreelist = (
   });
 };
 
+export type CompactCopyWork = "make" | "catch-up";
+export type CompactCopyRun = { done: Promise<boolean>; stop(): void };
+
 export type DatabaseMaintenanceOptions = {
   db: SqliteDatabase;
   databasePath: string;
@@ -493,6 +498,8 @@ export type DatabaseMaintenanceOptions = {
   diskSpace?: DiskSpaceProbe;
   tempDirectory?: string;
   vacuum?: (connection: SqliteDatabase) => void;
+  /** Writes a compact copy of the database, or brings one up to date, in a process of its own (compact-copy.ts). */
+  compactCopy?: (work: CompactCopyWork) => CompactCopyRun;
   sweepBatchSize?: number;
   now?: () => number;
 } & Partial<MaintenanceSettings>;
@@ -506,6 +513,9 @@ export const reclaimKillSwitchEngaged = (): boolean =>
   process.env.STELLA_DB_RECLAIM === "0";
 
 const MAX_DETACHED_RECLAIM_DEFERRALS = 3;
+/** Changes a compact copy may be behind before it is brought up to date, so taking it stays a matter of moments. */
+const COMPACT_COPY_BEHIND = 2_000;
+const COMPACT_COPY_RETRY_MS = 6 * 60 * 60_000;
 
 const elapsedMs = (startedAt: number) =>
   Math.round(performance.now() - startedAt);
@@ -526,7 +536,12 @@ export class DatabaseMaintenance {
   private reclaimRunning = false;
   private detachedDeferrals = 0;
   private owedPassDone = false;
+  // Also cover a restart between an erase and its idle checkpoint.
+  private walTruncateOwed = true;
   private releaseSleepHold: (() => void) | null = null;
+  private copying: CompactCopyRun | null = null;
+  private copyTriedAt: number | null = null;
+  private copyHasErased = false;
   private readonly loggedSkips = new Set<string>();
 
   constructor(private readonly options: DatabaseMaintenanceOptions) {
@@ -548,8 +563,10 @@ export class DatabaseMaintenance {
     this.releaseSleepHold = registerSleepHold({
       key: "storage-maintenance",
       blocker: (purpose) => {
-        if (purpose === "sleep") this.runOwedBeforeSleep();
-        return null;
+        if (purpose !== "sleep") return null;
+        if (this.copying) return "compact-copy";
+        this.runOwedBeforeSleep();
+        return this.copying ? "compact-copy" : null;
       },
     });
   }
@@ -590,11 +607,12 @@ export class DatabaseMaintenance {
       return true;
     }
     if (this.reclaimDisabled || reclaimKillSwitchEngaged()) return false;
-    return evaluateReclaim(connection, this.options.databasePath, this.reclaimPolicy()).ready === true;
+    const evaluation = evaluateReclaim(connection, this.options.databasePath, this.reclaimPolicy());
+    return evaluation.ready === true && (evaluation.owed || this.detachedDeferrals < MAX_DETACHED_RECLAIM_DEFERRALS);
   }
 
   holdsWorkerAlive(): boolean {
-    if (this.reclaimRunning) return true;
+    if (this.reclaimRunning || this.copying) return true;
     if (
       this.disposed ||
       !this.hooks ||
@@ -614,6 +632,7 @@ export class DatabaseMaintenance {
     this.cancelTicks = null;
     this.releaseSleepHold?.();
     this.releaseSleepHold = null;
+    this.copying?.stop();
     try {
       this.connection?.close();
     } catch {}
@@ -638,6 +657,7 @@ export class DatabaseMaintenance {
 
   runIdleTick(): void {
     if (this.disposed || !this.hooks) return;
+    this.tendCompactCopy();
     let idle = false;
     try {
       idle = this.hooks.isIdle();
@@ -670,7 +690,7 @@ export class DatabaseMaintenance {
         this.options.databasePath,
       );
       connection.exec(
-        `PRAGMA busy_timeout = ${this.settings.busyTimeoutMs}; PRAGMA temp_store = FILE;`,
+        `PRAGMA busy_timeout = ${this.settings.busyTimeoutMs}; PRAGMA temp_store = FILE; PRAGMA secure_delete = ON;`,
       );
       this.connection = connection;
     }
@@ -722,22 +742,53 @@ export class DatabaseMaintenance {
     }
   }
 
+  /**
+   * After an erase: the -wal still holds old copies of the pages its rows were on until it is checkpointed and cut
+   * back. Done on the next idle tick, never while a chat is working; tried again on later ones while something holds it.
+   */
+  truncateWalWhenIdle(): void {
+    if (this.disposed) return;
+    this.walTruncateOwed = true;
+    this.dropCompactCopy();
+  }
+
+  /** Something is being erased, which a waiting copy still has. Tried again every tick while the database is busy. */
+  dropCompactCopy(): void {
+    if (this.disposed) return;
+    this.copyHasErased = true;
+    try {
+      const connection = this.maintenanceConnection();
+      inImmediateTransaction(connection, () => dropCompactCopy(connection));
+      this.copyHasErased = false;
+    } catch (error) {
+      if (!isSqliteBusyError(error)) {
+        this.logger?.warn("storage.maintenance.compact-copy-failed", { error: (error as Error)?.message ?? String(error) });
+      }
+    }
+  }
+
   private checkpoint(connection: SqliteDatabase): void {
     const walPath = walPathFor(this.options.databasePath);
     const walBytesBefore = fileSize(walPath);
-    if (walBytesBefore === 0) return;
-    if (walBytesBefore < this.settings.walTruncateBytes) {
+    if (walBytesBefore === 0) {
+      this.walTruncateOwed = false;
+      return;
+    }
+    if (walBytesBefore < this.settings.walTruncateBytes && !this.walTruncateOwed) {
       checkpointWal(connection, "PASSIVE");
       return;
     }
+    const owed = this.walTruncateOwed;
     const startedAt = performance.now();
     const result = withBusyTimeout(
       connection,
       this.settings.checkpointBusyTimeoutMs,
       () => checkpointWal(connection, "TRUNCATE"),
     );
+    if (!result.busy) this.walTruncateOwed = false;
     this.logger?.process("storage.maintenance.checkpoint", {
       mode: result.mode,
+      ...(owed ? { reason: "erase" } : {}),
       busy: result.busy,
       walBytesBefore,
       walBytesAfter: fileSize(walPath),
@@ -841,20 +892,27 @@ export class DatabaseMaintenance {
       this.handleOutcome(evaluation, 0);
       return;
     }
+    // Giving up a routine reclaim after repeated contention must not disable
+    // a future erase on a long-lived connection.
+    if (!evaluation.owed && this.detachedDeferrals >= MAX_DETACHED_RECLAIM_DEFERRALS) {
+      this.reclaimReady = false;
+      return;
+    }
     // The one after 142 isn't worth staying on for after a quit: it comes round while Stella is open too.
-    this.reclaimReady = !evaluation.owed;
-    if (this.isDetached()) {
-      if (this.idleStreak < this.settings.reclaimIdleTicks) return;
-    } else {
-      if (evaluation.health.liveBytes > this.settings.reclaimAttachedMaxLiveBytes) {
+    this.reclaimReady = !evaluation.once;
+    const detached = this.isDetached();
+    if (detached && this.idleStreak < this.settings.reclaimIdleTicks) return;
+    if (!detached || evaluation.once) {
+      if (!evaluation.owed && evaluation.health.liveBytes > this.settings.reclaimAttachedMaxLiveBytes) {
         this.logOnce("waiting-for-detach", "storage.maintenance.reclaim-waiting", {
-          reason: "clients-attached",
+          reason: detached ? "large" : "clients-attached",
           liveBytes: evaluation.health.liveBytes,
           freelistBytes: evaluation.health.freelistBytes,
         });
+        this.makeCompactCopy(connection);
         return;
       }
-      if (this.idleStreak < this.settings.reclaimAttachedIdleTicks) return;
+      if (!detached && this.idleStreak < this.settings.reclaimAttachedIdleTicks) return;
     }
     const startedAt = performance.now();
     let outcome: ReclaimOutcome;
@@ -862,6 +920,7 @@ export class DatabaseMaintenance {
     try {
       outcome = reclaimFreelist(connection, this.options.databasePath, policy);
     } catch (error) {
+      if (isSqliteFull(error) || isSqliteBusyError(error)) return;
       this.reclaimDisabled = true;
       this.logger?.warn("storage.maintenance.reclaim-failed", {
         error: (error as Error)?.message ?? String(error),
@@ -871,10 +930,51 @@ export class DatabaseMaintenance {
     } finally {
       this.reclaimRunning = false;
     }
-    this.handleOutcome(outcome, elapsedMs(startedAt));
+    if (outcome.status === "reclaimed" && outcome.finalCheckpointBusy) this.walTruncateOwed = true;
+    this.handleOutcome(outcome, elapsedMs(startedAt), evaluation.owed);
   }
 
-  private handleOutcome(outcome: ReclaimOutcome, ms: number): void {
+  /** Idle or not: a copy that falls far behind would make the next start wait, or be thrown away. */
+  private tendCompactCopy(): void {
+    if (this.copyHasErased) this.dropCompactCopy();
+    if (!this.options.compactCopy || this.copying) return;
+    try {
+      const behind = compactCopyBehind(this.maintenanceConnection(), this.options.databasePath);
+      if (behind !== undefined && behind > COMPACT_COPY_BEHIND) this.runCompactCopy("catch-up");
+    } catch (error) {
+      if (!isSqliteBusyError(error)) {
+        this.logger?.warn("storage.maintenance.compact-copy-failed", { error: (error as Error)?.message ?? String(error) });
+      }
+    }
+  }
+
+  /** The window stays open, so the file shrinks at the next start instead: from a copy written meanwhile. */
+  private makeCompactCopy(connection: SqliteDatabase): void {
+    if (!this.options.compactCopy || this.copying) return;
+    if (this.copyTriedAt !== null && savedAgeMs(this.copyTriedAt) < COMPACT_COPY_RETRY_MS) return;
+    if (compactCopyBehind(connection, this.options.databasePath) !== undefined) return;
+    this.copyTriedAt = Date.now();
+    this.runCompactCopy("make");
+  }
+
+  private runCompactCopy(work: CompactCopyWork): void {
+    const startedAt = performance.now();
+    this.copying = this.options.compactCopy!(work);
+    void this.copying.done
+      .then(
+        (good) => this.logger?.process("storage.maintenance.compact-copy", { work, good, ms: elapsedMs(startedAt) }),
+        (error: unknown) => {
+          if (!this.disposed) {
+            this.logger?.warn("storage.maintenance.compact-copy-failed", { work, error: (error as Error)?.message ?? String(error) });
+          }
+        },
+      )
+      .finally(() => {
+        this.copying = null;
+      });
+  }
+
+  private handleOutcome(outcome: ReclaimOutcome, ms: number, owed = false): void {
     switch (outcome.status) {
       case "reclaimed":
         this.reclaimReady = false;
@@ -890,10 +990,7 @@ export class DatabaseMaintenance {
         });
         return;
       case "deferred":
-        this.detachedDeferrals += 1;
-        if (this.detachedDeferrals >= MAX_DETACHED_RECLAIM_DEFERRALS) {
-          this.reclaimDisabled = true;
-        }
+        if (!owed && ++this.detachedDeferrals >= MAX_DETACHED_RECLAIM_DEFERRALS) this.reclaimReady = false;
         this.logOnce(`deferred:${outcome.step}`, "storage.maintenance.deferred", {
           step: outcome.step,
           reason: outcome.reason,

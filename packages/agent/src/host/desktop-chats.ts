@@ -335,6 +335,8 @@ export type DesktopChatsOptions = {
   placementSettled?(): Promise<void>;
   /** Starts the process that takes erased rows out of a stored chat. */
   eraseCommand(): EraseCommand;
+  /** An erase's clean-up has run: what else keeps old copies of erased rows (stella.sqlite's -wal) can let go of them. */
+  cleanedAfterErase?(): void;
   deviceId?: string;
   computerName?: string;
   workspace: string;
@@ -2578,6 +2580,7 @@ export function desktopChats(options: DesktopChatsOptions) {
         conversationId,
         ...(left.length > 0 ? { left, retryAt: new Date(retryAt).toISOString() } : {}),
       });
+      options.cleanedAfterErase?.();
     } catch (error) {
       scrubs.set(conversationId, Date.now() + SCRUB_RETRY_MS);
       options.report(error);

@@ -16,11 +16,14 @@ import { resolveRuntimeWorkerEntry } from "../kernel/shared/runtime-paths.js";
 
 export const ERASE_ROWS_ARG = "--erase-rows";
 
-export const eraseRowsCommand = (): EraseCommand => {
-  if (isCompiledWorkerExecutable()) return { command: process.execPath, args: [ERASE_ROWS_ARG], env: process.env };
+export const eraseRowsCommand = (): EraseCommand => workerProgramCommand(ERASE_ROWS_ARG);
+
+/** The runtime worker's own program, from whatever build this one runs, to do something else. */
+export const workerProgramCommand = (arg: string): EraseCommand => {
+  if (isCompiledWorkerExecutable()) return { command: process.execPath, args: [arg], env: process.env };
   const started = process.argv[1];
   const entry = started && /^entry\.[jt]s$/.test(path.basename(started)) ? started : resolveRuntimeWorkerEntry().path;
-  return { command: bunExecutable(), args: [entry, ERASE_ROWS_ARG], env: process.env };
+  return { command: bunExecutable(), args: [entry, arg], env: process.env };
 };
 /** A rewrite needs room for the whole file again, twice in WAL mode, and time with the chat closed. */
 const REWRITE_MAX_BYTES = 64 * 1024 * 1024;

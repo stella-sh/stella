@@ -20,6 +20,9 @@ import type {
   LocalChatMessageWindow,
 } from "@stella/node-shared/storage/shared";
 import { SqliteConnection } from "@stella/node-shared/storage/shared";
+import { compactCopyWaits, takeCompactCopy } from "@stella/node-shared/storage/compact-copy";
+import { getFileLogger } from "@stella/node-shared/observability/file-logger";
+import { sleep } from "@stella/node-shared/shared/effect-timers";
 import type {
   CloudConversationCacheLifecycleAuthority,
   CloudConversationCachePurgeResult,
@@ -47,6 +50,9 @@ type LocalChatHistoryServiceOptions = {
   stellaAppDir: string;
   onUpdated?: (payload: LocalChatUpdatedPayload | null) => void;
 };
+
+const TAKE_COPY_TRIES = 10;
+const TAKE_COPY_WAIT_MS = 20;
 
 const openNodeSqliteDatabase = (dbPath: string): SqliteConnection =>
   new SqliteConnection(new DatabaseSync(dbPath));
@@ -152,6 +158,42 @@ export class LocalChatHistoryService {
     await this.close();
     this.open();
     this.resetInProgress = false;
+  }
+
+  /**
+   * No runtime is alive, so this window alone has the database open: it lets go for the moment the compact copy takes to
+   * come in its place (compact-copy.ts). What the window asks for next opens it again.
+   */
+  async takeCompactCopy(): Promise<void> {
+    const file = getDesktopDatabasePath(this.stellaAppDir);
+    // A start that couldn't tell its chats apart keeps its new one in memory, and opening the database again forgets it.
+    if (this.resetInProgress || this.newChat || process.env.STELLA_DB_RECLAIM === "0" || !compactCopyWaits(file)) return;
+    const account = this.getActiveCloudConversationCacheAuthority();
+    await this.swapInCompactCopy(file);
+    // Unless the window has opened the cache again meanwhile, and with it an account.
+    if (account && !this.resetInProgress && !this.cloudConversationCacheStore) {
+      void this.activateCloudConversationCacheAuthority(account).catch(() => undefined);
+    }
+  }
+
+  private async swapInCompactCopy(file: string): Promise<void> {
+    for (let left = TAKE_COPY_TRIES; left > 0; left -= 1) {
+      await this.close();
+      const startedAt = performance.now();
+      try {
+        const how = takeCompactCopy(file, openNodeSqliteDatabase);
+        if (how !== "busy") {
+          getFileLogger()?.process("storage.maintenance.compact-copy", { work: "take", how, ms: Math.round(performance.now() - startedAt) });
+          return;
+        }
+      } catch (error) {
+        getFileLogger()?.warn("storage.maintenance.compact-copy-failed", { work: "take", error: error instanceof Error ? error.message : String(error) });
+        return;
+      }
+      // Its checkpoint thread lets go a moment later.
+      await sleep(TAKE_COPY_WAIT_MS);
+    }
+    getFileLogger()?.process("storage.maintenance.compact-copy", { work: "take", how: "busy" });
   }
 
   getOrCreateDefaultConversationId(): string {

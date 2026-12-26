@@ -5,7 +5,7 @@ import { appSourceNamespaceOf, type AppReleasePublicKey } from "@stella/contract
 import { gitRaw } from "@stella/node-shared/app-source/git.js";
 import { isPrebuiltReleaseDir, PREBUILT_RELEASE_MARKER, readPrebuiltRelease } from "@stella/node-shared/shared/prebuilt-release";
 import { readerOfDir } from "@stella/node-shared/storage-formats/probation";
-import { applyStepBack, describeStepBack, planStepBack } from "@stella/node-shared/storage-formats/step-back";
+import { applyStepBack, describeStepBack, needsStepBack, planStepBack } from "@stella/node-shared/storage-formats/step-back";
 import type { RendererApplyOutcome } from "../../source/renderer-protocol.js";
 import {
   classifyInstallCustomization,
@@ -900,7 +900,7 @@ export class ReleaseUpdater {
       this.options.log("app-source.data-step-back-refused", { to: to.slice(0, 12), source, unreadable: plan.refused.slice(0, 8) });
       throw new PlainUpdateRefused("data-newer", "Your chats are stored in a newer format than that version of Stella reads, so it wasn't applied.");
     }
-    if (plan.stores.length === 0 && plan.memory === "none") return;
+    if (!needsStepBack(plan)) return;
     const done = await applyStepBack(dataDir, plan);
     this.options.log("app-source.data-stepped-back", { to: to.slice(0, 12), source, steps: describeStepBack(plan), ...done });
   }

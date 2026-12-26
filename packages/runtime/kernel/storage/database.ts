@@ -59,8 +59,6 @@ export const createDesktopDatabase = (
   const db = openDatabase(databasePath);
   const openMs = performance.now() - startedAt;
   const init = initializeDesktopDatabase(db);
-  // What a row held goes with it. FAST leaves it readable in pages still in use.
-  db.exec("PRAGMA secure_delete = ON;");
   checkpointConnectionOffThread(db, databasePath);
   options?.onTiming?.({ ...init, openMs });
   return db;

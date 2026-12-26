@@ -50,8 +50,12 @@ export const TASK_RELABEL_COMPAT: Readonly<Record<string, { oldest: number }>> =
 };
 /** A history search index (`PRAGMA user_version`); rebuilt from the conversation when it doesn't match. */
 export const HISTORY_INDEX_FORMAT = "history.index";
+/** Entries of a conversation store whose images are kept apart (storage/entry-images.ts). */
+export const ENTRY_IMAGES_FORMAT = "agent.images";
 /** ~/.stella/stella.sqlite (`PRAGMA user_version`); older builds read a newer one as it is. */
 export const DESKTOP_DB_FORMAT = "desktop.db";
+/** A compact copy of it beside it (storage/compact-copy.ts), which a version that erases something has to know of. */
+export const COMPACT_COPY_FORMAT = "desktop.db.compact";
 
 export const thisBuildStorageFormats = manifestJson as StorageFormatsManifest;
 
@@ -70,6 +74,10 @@ export const isStorageFormatsManifest = (value: unknown): value is StorageFormat
     );
   return record.format === 1 && groupOk(record.stores) && groupOk(record.documents) && groupOk(record.tasks);
 };
+
+/** Whether every version that may open this data knows of compact copies. A manifest without the format is an older version. */
+export const readsCompactCopy = (reader: StorageFormatsManifest | null): boolean =>
+  reader === null || (reader.stores[COMPACT_COPY_FORMAT]?.reads ?? 0) >= 1;
 
 type Group = "stores" | "documents" | "tasks";
 

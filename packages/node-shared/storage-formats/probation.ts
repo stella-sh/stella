@@ -5,6 +5,8 @@ import path from "node:path";
 import { nonInteractiveGitEnv } from "../app-source/git-env.js";
 import { forkEvery } from "../shared/effect-timers.js";
 import {
+  COMPACT_COPY_FORMAT,
+  ENTRY_IMAGES_FORMAT,
   isStorageFormatsManifest,
   legacyStorageFormats,
   readsUpTo,
@@ -163,6 +165,10 @@ export const narrowestReader = (readers: StorageFormatsManifest[]): StorageForma
       }
     }
   }
+  // Unlike a kind an older version never loads, entries it can't read whole are ones it does load.
+  if (readers.some((reader) => !reader.stores[ENTRY_IMAGES_FORMAT])) out.stores[ENTRY_IMAGES_FORMAT] = { writes: 0, reads: 0, newer: "refuses" };
+  // One that doesn't know of compact copies would leave erased words in one.
+  if (readers.some((reader) => !reader.stores[COMPACT_COPY_FORMAT])) out.stores[COMPACT_COPY_FORMAT] = { writes: 0, reads: 0, newer: "refuses" };
   return out;
 };
 
@@ -262,6 +268,19 @@ const readSlotsTargets = async (installRoot: string): Promise<SlotsTargets | nul
   }
 };
 
+/** The version slots.json starts next (one whose window isn't up yet comes first), or null when it can't be read. */
+const readSlotsNext = async (installRoot: string): Promise<{ commit: string; where: string } | null> => {
+  try {
+    const value = JSON.parse(await readFile(path.join(installRoot, SLOTS_FILE), "utf8")) as Record<string, unknown>;
+    if (value?.format !== 1) return null;
+    const { active, activePath } = (value.pendingHost ?? value) as Record<string, unknown>;
+    if (typeof active !== "string" || !COMMIT.test(active) || typeof activePath !== "string") return null;
+    return activePath === "app" || activePath === `releases/${active}` ? { commit: active, where: activePath } : null;
+  } catch {
+    return null;
+  }
+};
+
 const diskReaders = new Map<string, Promise<TreeReader>>();
 
 /**
@@ -311,6 +330,54 @@ const readerOfSlot = async (installRoot: string, commit: string, where: string):
   if (where !== "app") return readerOfDir(treeDir);
   const viaGit = (await commonGitDir(treeDir)) ? await readerOf(treeDir, commit).catch(() => null) : null;
   return viaGit && viaGit.source !== "assumed" ? viaGit : readerOfDir(treeDir, false);
+};
+
+/** The version a Stella started from: a release slot's own commit (it has no git of its own), else the checkout's HEAD. */
+export const runningVersion = async (appDir?: string): Promise<string | null> => {
+  const dir = appDirOf(appDir);
+  if (!dir) return null;
+  return slotCommit(dir) ?? (await checkoutHead(dir));
+};
+
+const slotCommit = (dir: string): string | null => {
+  const resolved = path.resolve(dir);
+  const name = path.basename(resolved);
+  return path.basename(path.dirname(resolved)) === "releases" && COMMIT.test(name) ? name : null;
+};
+
+export type NextVersion = {
+  /** Null when slots.json, which names it, can't be read. */
+  commit: string | null;
+  /** What it reads, or null when that can't be told. Null is no answer: each caller decides what is safe without one. */
+  reader: () => Promise<StorageFormatsManifest | null>;
+};
+
+/**
+ * The version that opens the data after this one, which a move to another version changes while this one still runs: in a
+ * release slot the one slots.json starts next, in a checkout its HEAD. Null when nothing names one (no install).
+ */
+export const nextVersion = async (appDir?: string): Promise<NextVersion | null> => {
+  const dir = appDirOf(appDir);
+  if (!dir) return null;
+  const told = (found: TreeReader) => (found.source === "assumed" ? null : found.reader);
+  if (!slotCommit(dir)) {
+    const head = await checkoutHead(dir);
+    return head ? { commit: head, reader: async () => told(await readerOf(dir, head)) } : null;
+  }
+  const root = path.dirname(path.dirname(path.resolve(dir)));
+  const next = await readSlotsNext(root);
+  if (!next) return { commit: null, reader: async () => null };
+  return {
+    commit: next.commit,
+    reader: async () => {
+      if (next.where === "app") return told(await readerOfSlot(root, next.commit, next.where));
+      const treeDir = path.join(root, ...next.where.split("/"));
+      const found = await readerOfDir(treeDir, false);
+      // A manifest that is there but can't be read is no older version without one.
+      const unread = found.source === "legacy" && (await stat(path.join(treeDir, STORAGE_FORMATS_MANIFEST_PATH)).then(() => true, (error: NodeJS.ErrnoException) => error.code !== "ENOENT"));
+      return unread ? null : told(found);
+    },
+  };
 };
 
 /** The probation state now. Never throws: anything unreadable on the way reads as no rollback target. */

@@ -29,7 +29,7 @@ import { drawnPartsAsText } from "@stella/contracts/inline-views";
 import { historyEntryEffect, removedHistoryTargets, type HistoryEntriesAfter, type OwnHistoryIndex } from "../stella/own-history.ts";
 import { getAdditiveRuntime, HISTORY_ADDITIVE_SOURCE } from "./history-additive.ts";
 
-const FORMAT = 1;
+const FORMAT = 2;
 const ADDITIVE_SIDECAR_SUFFIX = ".additive.v1";
 const sidecarPathOf = (file: string): string => `${file}${ADDITIVE_SIDECAR_SUFFIX}`;
 const RESULT_MAX_BYTES = 1024 * 1024;
@@ -67,6 +67,128 @@ const SCHEMA = [
 
 const rebuildable = (error: unknown): boolean =>
   error instanceof Error && (error.name === "SQLiteError" || error.message.startsWith("history index format"));
+
+/**
+ * An image is not copied into the index, where it was nine tenths of the file: its row names the entry and which of the
+ * entry's images it is (`stella-entry-image:<seq>.<n>`), and an answer that has such a row takes it from the store.
+ */
+const ENTRY_IMAGE = "stella-entry-image:";
+const LONG_BASE64 = /"((?:data:[\w.+/-]{1,64};base64,)?)([A-Za-z0-9+/]{4096,}={0,2})"/g;
+const ENTRY_IMAGE_REF = /stella-entry-image:(\d+)\.(\d+)/g;
+
+const indexedPayload = (row: { seq: number; payload: unknown }): string => {
+  let count = 0;
+  return JSON.stringify(row.payload).replace(LONG_BASE64, (_whole, prefix: string) => `"${prefix}${ENTRY_IMAGE}${row.seq}.${count++}"`);
+};
+
+/** Entries this close together are read in one go: each read waits its turn behind what the chat itself does. */
+const READ_TOGETHER_WITHIN = 200;
+/** As many entries with images as one read brings: they can be megabytes each, and the chat waits meanwhile. */
+const READ_TOGETHER_MOST = 48;
+
+/** The payloads of the entries `seqs` names, from the store. */
+const payloadsOf = async (seqs: Iterable<number>, entriesAfter: HistoryEntriesAfter): Promise<Map<number, unknown>> => {
+  const wanted = [...new Set(seqs)].sort((left, right) => left - right);
+  const payloads = new Map<number, unknown>();
+  for (let at = 0; at < wanted.length; ) {
+    let end = at + 1;
+    while (end < wanted.length && end - at < READ_TOGETHER_MOST && wanted[end]! - wanted[end - 1]! <= READ_TOGETHER_WITHIN) end++;
+    const through = wanted[end - 1]!;
+    for (let after = wanted[at]! - 1; after < through; ) {
+      const { entries, done } = await entriesAfter(after, through);
+      for (const entry of entries) {
+        after = Number(entry.id);
+        if (wanted.includes(after)) payloads.set(after, historyEntryEffect(entry).row?.payload);
+      }
+      if (done || entries.length === 0) break;
+    }
+    at = end;
+  }
+  return payloads;
+};
+
+/** SQL can repeat one reference many times, or name a whole chat in a small result. Read only one
+ * entry at a time, charging every use before retaining any image or constructing expanded cells. */
+const fillSqlImages = async (rows: Record<string, unknown>[], entriesAfter: HistoryEntriesAfter): Promise<void> => {
+  type Wanted = { uses: number; refBytes: number; image?: string };
+  const wanted = new Map<number, Map<number, Wanted>>();
+  for (const row of rows) {
+    for (const value of Object.values(row)) {
+      if (typeof value !== "string" || !value.includes(ENTRY_IMAGE)) continue;
+      for (const [ref, seq, which] of value.matchAll(ENTRY_IMAGE_REF)) {
+        const id = Number(seq);
+        const index = Number(which);
+        if (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(index)) continue;
+        let images = wanted.get(id);
+        if (!images) wanted.set(id, (images = new Map()));
+        const item = images.get(index) ?? { uses: 0, refBytes: 0 };
+        item.uses++;
+        item.refBytes += ref.length;
+        images.set(index, item);
+      }
+    }
+  }
+  if (wanted.size === 0) return;
+  let bytes = Buffer.byteLength(JSON.stringify(rows), "utf8");
+  for (const [id, images] of wanted) {
+    const { entries } = await entriesAfter(id - 1, id);
+    const entry = entries[0];
+    if (!entry || Number(entry.id) !== id) continue;
+    const payload = historyEntryEffect(entry).row?.payload;
+    if (payload === undefined) continue;
+    let index = 0;
+    for (const match of JSON.stringify(payload).matchAll(LONG_BASE64)) {
+      const item = images.get(index++);
+      if (!item) continue;
+      // Both the marker and base64 are unescaped ASCII in JSON, so the byte delta is exact.
+      const image = match[2]!;
+      bytes += image.length * item.uses - item.refBytes;
+      assertSqlSize(bytes);
+      // Don't retain a slice of a potentially much larger serialized entry.
+      item.image = Buffer.from(image, "ascii").toString("ascii");
+    }
+  }
+  for (const row of rows) {
+    for (const [column, value] of Object.entries(row)) {
+      if (typeof value !== "string" || !value.includes(ENTRY_IMAGE)) continue;
+      row[column] = value.replace(ENTRY_IMAGE_REF, (ref, seq, which) => wanted.get(Number(seq))?.get(Number(which))?.image ?? ref);
+    }
+  }
+};
+
+/** An index's answer with the images its rows name, read from the store. */
+const withEntryImages = async (answer: unknown, entriesAfter: HistoryEntriesAfter): Promise<unknown> => {
+  if (Array.isArray(answer)) {
+    await fillSqlImages(answer, entriesAfter);
+    return answer;
+  }
+  const records = ((answer as { records?: OwnHistoryRow[] } | undefined)?.records ?? []).filter((record) => JSON.stringify(record.payload).includes(ENTRY_IMAGE));
+  if (records.length === 0) return answer;
+  const payloads = await payloadsOf(records.map((record) => record.seq), entriesAfter);
+  for (const record of records) {
+    const payload = payloads.get(record.seq);
+    if (payload !== undefined) record.payload = JSON.parse(JSON.stringify(payload));
+  }
+  return answer;
+};
+
+const assertSqlSize = (size: number): void => {
+  if (size > RESULT_MAX_BYTES) {
+    throw new Error(`history.sql result exceeds ${RESULT_MAX_BYTES} bytes; add a LIMIT or select fewer columns.`);
+  }
+};
+
+/** The format an index file was made with, from its header; an older one is made again when it is next asked. */
+const formatOf = async (file: string): Promise<number | undefined> => {
+  const handle = await open(file, "r").catch(() => undefined);
+  if (!handle) return undefined;
+  try {
+    const { bytesRead, buffer } = await handle.read(Buffer.alloc(4), 0, 4, 60);
+    return bytesRead === 4 ? buffer.readUInt32BE(0) : undefined;
+  } finally {
+    await handle.close();
+  }
+};
 
 const removeIndexFile = async (file: string): Promise<void> => {
   closeFastHandle(file);
@@ -150,7 +272,7 @@ const extractEntries = (entries: readonly EntryRecord[]): ExtractedEntry[] => {
         turnId: row.turnId,
         createdAtMs: row.createdAtMs,
         role: row.role,
-        payloadJson: JSON.stringify(row.payload),
+        payloadJson: indexedPayload(row),
         ...(text !== undefined && searchKind !== undefined ? { text, searchKind } : {}),
       },
     };
@@ -1087,7 +1209,7 @@ const addEntriesSync = (db: Database, entries: readonly EntryRecord[]): void => 
   const stemsOf = pageHistoryStems();
   const addRow = (row: OwnHistoryRow) => {
     if (isRemoved.get(row.seq)) return;
-    insertRow.run(row.seq, row.kind, row.turnId, row.createdAtMs, row.role, JSON.stringify(row.payload));
+    insertRow.run(row.seq, row.kind, row.turnId, row.createdAtMs, row.role, indexedPayload(row));
     if (row.role === "toolResult") return;
     const text = historyMessageText(row.payload, drawnPartsAsText).replace(/\s+/gu, " ").trim();
     const kind = agentHistoryKind(row.role, text);
@@ -1214,10 +1336,7 @@ const indexEngineSync = (db: Database): OwnHistoryEngine => ({
     } finally {
       db.run("PRAGMA query_only = OFF");
     }
-    const size = Buffer.byteLength(JSON.stringify(result), "utf8");
-    if (size > RESULT_MAX_BYTES) {
-      throw new Error(`history.sql result exceeds ${RESULT_MAX_BYTES} bytes; add a LIMIT or select fewer columns.`);
-    }
+    assertSqlSize(Buffer.byteLength(JSON.stringify(result), "utf8"));
     return result;
   },
 });
@@ -1694,7 +1813,7 @@ const buildFirstIndex = async (
           }
           const row = effect.row;
           if (!row || removed.has(row.seq)) continue;
-          insertRow.run(row.seq, row.kind, row.turnId, row.createdAtMs, row.role, JSON.stringify(row.payload));
+          insertRow.run(row.seq, row.kind, row.turnId, row.createdAtMs, row.role, indexedPayload(row));
           if (row.role === "toolResult") continue;
           const normalized = normalizeSpaces(historyMessageText(row.payload, drawnPartsAsText));
           const kind = agentHistoryKind(row.role, normalized);
@@ -1889,7 +2008,9 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
       const file = path.join(directory, name);
       if (queues.has(file)) continue;
       const info = await stat(file).catch(() => undefined);
-      if (info && now - info.mtimeMs > UNUSED_FOR_MS) {
+      const outdated = info !== undefined && ((await formatOf(file)) ?? FORMAT) < FORMAT;
+      if (queues.has(file)) continue;
+      if (info && (outdated || now - info.mtimeMs > UNUSED_FOR_MS)) {
         if (sharedWorker) await sharedWorker.request<void>({ op: "evict", file }).catch(() => undefined);
         lastTouched.delete(file);
         knownAfter.delete(file);
@@ -1948,6 +2069,7 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
   };
 
   const answer = async (file: string, entriesAfter: HistoryEntriesAfter, args: Record<string, unknown>, source: object) => {
+    const withImages = (found: unknown) => (args.op === "search" ? found : withEntryImages(found, entriesAfter));
     const exists = await Bun.file(file).exists();
     const { fromSeq: from, toSeq: to } = args;
     if (
@@ -2021,7 +2143,7 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
         await catchUpWorker(worker, file, entriesAfter, knownAfter);
       }
       try {
-        return await answerWithWorker(worker, file, args);
+        return await withImages(await answerWithWorker(worker, file, args));
       } finally {
         await touchMtime(file);
       }
@@ -2036,7 +2158,7 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
       db = await catchUpSync(file, entriesAfter);
     }
     try {
-      return answerOwnHistoryWith(indexEngineSync(db), args);
+      return await withImages(answerOwnHistoryWith(indexEngineSync(db), args));
     } finally {
       db.close();
       await touchMtime(file);

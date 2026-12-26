@@ -1,3 +1,5 @@
+import { isSqliteFull } from "@stella/node-shared/storage/desktop-transaction.js";
+import { finishEraseRewrite, isSqliteBusyError } from "@stella/node-shared/storage/erase-rewrite.js";
 import { DatabaseSync } from "node:sqlite";
 import { applyConnectionPragmas } from "@stella/node-shared/storage/schema";
 import { SqliteConnection } from "@stella/node-shared/storage/shared";
@@ -19,7 +21,27 @@ const eraseAgentThreadRows = (db: SqliteConnection, threadPrefix: string): void 
   for (const table of AGENT_THREAD_TABLES) {
     const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
     if (!exists) continue;
-    db.prepare(`DELETE FROM ${table} WHERE substr(thread_id, 1, length(?)) = ?`).run(threadPrefix, threadPrefix);
+    db.statements.prepare(`DELETE FROM ${table} WHERE substr(thread_id, 1, length(?)) = ?`).run(threadPrefix, threadPrefix);
+  }
+};
+
+// Old versions left text on freed pages even in a cache with no local chats.
+// The delete already committed the idle rewrite request. Leave it pending on
+// FULL or contention, including a checkpoint reporting BUSY as a result row.
+const rewriteErasedCache = (db: SqliteConnection): void => {
+  let rewritten = false;
+  try {
+    db.exec("VACUUM");
+    rewritten = true;
+  } catch (error) {
+    if (!isSqliteFull(error) && !isSqliteBusyError(error)) throw error;
+  }
+  // Even a failed VACUUM may have grown the WAL into the last free space.
+  try {
+    const checkpoint = db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get() as { busy: number };
+    if (rewritten && !checkpoint.busy) finishEraseRewrite(db);
+  } catch (error) {
+    if (!isSqliteFull(error) && !isSqliteBusyError(error)) throw error;
   }
 };
 
@@ -31,9 +53,8 @@ export type CloudCacheReply =
 /** Opens the cache database and answers requests one at a time; a "close" reply means the database is closed. */
 export function openCloudConversationCache(databasePath: string): (request: CloudCacheRequest) => CloudCacheReply {
   const db = new SqliteConnection(new DatabaseSync(databasePath));
+  // With secure_delete on, so erased messages don't stay readable in the pages their rows leave.
   applyConnectionPragmas(db);
-  // Erased messages leave this copy too: without it they stay readable in the pages their rows leave.
-  db.exec("PRAGMA secure_delete = ON");
   if (hostRunsInEngine()) checkpointConnectionOffThread(db, databasePath);
   const store = new CloudConversationCacheStore(db);
   return ({ id, operation, payload }) => {
@@ -64,8 +85,7 @@ export function openCloudConversationCache(databasePath: string): (request: Clou
         case "erase-agent-threads":
           result = store.eraseAgentThreadRecords(payload);
           eraseAgentThreadRows(db, (payload as { threadPrefix: string }).threadPrefix);
-          db.exec("VACUUM");
-          db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+          rewriteErasedCache(db);
           break;
         case "close":
           db.close();

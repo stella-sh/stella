@@ -1,3 +1,6 @@
+import { dropCompactCopy } from "@stella/node-shared/storage/compact-copy.js";
+import { oweEraseRewrite } from "@stella/node-shared/storage/erase-rewrite.js";
+import { desktopTransaction } from "@stella/node-shared/storage/desktop-transaction.js";
 import { Buffer } from "node:buffer";
 import {
   MAX_CLOUD_CONVERSATION_CACHE_CONVERSATIONS,
@@ -838,6 +841,7 @@ export class CloudConversationCacheStore {
     const purgedConversations = this.withImmediateTransaction(() => {
       const count = this.countMetaWhere("account_scope != ?", [accountScope]);
       this.deleteWhere("account_scope != ?", [accountScope]);
+      if (count > 0) dropCompactCopy(this.db);
       return count;
     });
     this.activeAccountScope = accountScope;
@@ -856,6 +860,7 @@ export class CloudConversationCacheStore {
       throw new TypeError("threadPrefix is required.");
     }
     const purgedConversations = this.withImmediateTransaction(() => {
+      oweEraseRewrite(this.db);
       const holding = this.cached
         .prepare(
           `SELECT DISTINCT account_scope, owner_generation, conversation_id
@@ -882,6 +887,7 @@ export class CloudConversationCacheStore {
       const params = [authority.accountScope, authority.ownerGeneration];
       const count = this.countMetaWhere(predicate, params);
       this.deleteWhere(predicate, params);
+      if (count > 0) dropCompactCopy(this.db);
       return count;
     });
     this.activeAccountScope = authority.accountScope;
@@ -1302,6 +1308,8 @@ export class CloudConversationCacheStore {
         return { status: "conflict", current } as const;
       }
 
+      // A new epoch: messages were taken out of the chat.
+      if (current && current.epoch !== input.epoch) dropCompactCopy(this.db);
       const revision = (current?.revision ?? 0) + 1;
       let retainedCount = 0;
       if (input.retainedRange) {
@@ -1443,6 +1451,7 @@ export class CloudConversationCacheStore {
         ],
       );
       this.deleteExact(authority);
+      if (present > 0) dropCompactCopy(this.db);
       return present;
     });
     return { purgedConversations };
@@ -1539,16 +1548,6 @@ export class CloudConversationCacheStore {
   }
 
   private withImmediateTransaction<T>(work: () => T): T {
-    this.db.exec("BEGIN IMMEDIATE;");
-    try {
-      const result = work();
-      this.db.exec("COMMIT;");
-      return result;
-    } catch (error) {
-      try {
-        this.db.exec("ROLLBACK;");
-      } catch {}
-      throw error;
-    }
+    return desktopTransaction(this.db, work);
   }
 }

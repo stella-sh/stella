@@ -250,7 +250,10 @@ const piLocalLog = (
     },
     write: async (message) => {
       const notifications: LocalChatEventRecord[] = [];
-      const result = session.storage.chatStore.withImmediateTransaction(() => writeOne(message, notifications));
+      const result = session.storage.chatStore.withImmediateTransaction(() => {
+        notifications.length = 0;
+        return writeOne(message, notifications);
+      });
       emitNotifications(notifications);
       return result;
     },
@@ -258,6 +261,7 @@ const piLocalLog = (
       if (messages.length === 0) return [];
       const notifications: LocalChatEventRecord[] = [];
       const results = session.storage.chatStore.withImmediateTransaction(() => {
+        notifications.length = 0;
         const out = new Array<{ id: string; seq?: number }>(messages.length);
         for (let i = 0; i < messages.length; i += 1) {
           out[i] = writeOne(messages[i]!, notifications);
@@ -826,6 +830,7 @@ export const piChatsFor = (
       dataDir: session.config.get().stellaDataDirPath,
       placementSettled: () => placementReconciled(RESTART_NOTE_WAIT_MS),
       eraseCommand: eraseRowsCommand,
+      cleanedAfterErase: () => session.storage.maintenance.truncateWalWhenIdle(),
       deviceId: session.config.deviceId,
       computerName: os.hostname().trim().slice(0, 96) || "this computer",
       workspace: os.homedir(),
@@ -1068,6 +1073,7 @@ export const piChatsFor = (
         session.storage.chatStore.gotCloudJournalAppends(to, Array.from({ length: batches }, (_, index) => `import:${conversationId}:${index}`)),
       eraseRows: (conversationIds) => {
         const { chatStore } = session.storage;
+        session.storage.maintenance.dropCompactCopy();
         for (const id of conversationIds) {
           chatStore.deleteCloudJournalReceipts(id);
           if (!id.startsWith("local_")) continue;
