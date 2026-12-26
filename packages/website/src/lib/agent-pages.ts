@@ -5,6 +5,7 @@ import {
   noteTitle,
   releaseDayLabel,
   releaseDays,
+  releaseLayout,
   stellaReleases,
   type StellaReleaseNote,
 } from "@stella/contracts/stella-releases";
@@ -296,8 +297,9 @@ function renderWhatsNew(): string {
       const tags = entry.tags?.length ? ` — ${entry.tags.join(", ")}` : "";
       lines.push(`### ${entry.title ?? entry.era ?? releaseDayLabel(day)}${tags}`, "");
       if (entry.at && !entry.from) lines.push(`Published ${entry.at} (UTC)`, "");
-      if (entry.highlights?.length) {
-        for (const item of entry.highlights) lines.push(formatItem(item));
+      const { highlights } = releaseLayout(entry, { demos: false });
+      if (highlights.length) {
+        for (const item of highlights) lines.push(formatItem(item));
         lines.push("");
       }
       if (entry.more?.length) {

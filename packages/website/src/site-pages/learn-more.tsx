@@ -24,7 +24,7 @@ import { Finale } from "@/components/landing/closing";
 import { InView } from "@/components/landing/in-view";
 import { PageShell } from "@/components/landing/page-shell";
 import pg from "@/components/landing/page.module.css";
-import { localizeRelease, noteText, releaseAnchor, releaseKey, stellaReleases } from "@stella/contracts/stella-releases";
+import { localizeRelease, noteText, releaseAnchor, releaseKey, releaseLayout, stellaReleases } from "@stella/contracts/stella-releases";
 import lm from "@/app/(site)/learn-more/learn-more.module.css";
 import { ReleaseDate } from "@/app/(site)/learn-more/whats-new/release-date";
 import { releaseDateProps } from "@/app/(site)/learn-more/whats-new/release-date-props";
@@ -270,7 +270,7 @@ export async function LearnMorePage({ locale }: { locale: Locale }) {
                 </span>
               </span>
               <ul>
-                {(shown.highlights ?? []).slice(0, 2).map((item, i) => (
+                {releaseLayout(shown, { demos: false }).highlights.slice(0, 2).map((item, i) => (
                   <li key={i}>{noteText(item)}</li>
                 ))}
               </ul>

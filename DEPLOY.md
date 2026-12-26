@@ -915,6 +915,15 @@ next release only needs to write the recorded time in (`GET
 names, commit hashes, branch names or people's names. The desktop shows it
 after the app-source publish; stella.sh after the website deploy.
 
+**Write for someone using Stella.** Keep only changes they can see or care
+about. Give each change one plain sentence saying what they can do now or
+what got better. Combine related changes, skip days with nothing to say,
+and keep every translation in step. Don't make a claim stronger than the
+shipped change. Leave out implementation details, infrastructure, storage
+and release work, rare errors, file names, tools, model providers and
+internal numbers. Check the bell, the app history and the website's HTML
+and Markdown against the same list.
+
 ### Desktop release train (production, including hotfixes)
 
 **Six rules for every release:**
