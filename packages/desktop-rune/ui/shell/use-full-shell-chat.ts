@@ -904,8 +904,6 @@ export function useFullShellChat({
         (displayMessages[0]?.payload?.metadata as { welcome?: unknown } | undefined)?.welcome,
       ),
     );
-  const welcomeOnlyRef = useRef(welcomeOnly);
-  welcomeOnlyRef.current = welcomeOnly;
   // History can arrive a record at a time (the phone replays it), so a chat may hold only the
   // welcome for a moment while it opens. Once more than the welcome is there, it follows the end
   // again, unless the person has scrolled since.
@@ -927,13 +925,11 @@ export function useFullShellChat({
     });
     return () => cancelAnimationFrame(frame);
   }, [activeConversationId, isPlacingInitialScroll, list.ref, releaseFollow, welcomeOnly]);
-  const isStreamingRef = useRef(isStreaming);
-  isStreamingRef.current = isStreaming;
   const filesOver = tooManyFiles(useDraftFiles(chatContext));
   const handleSend = useCallback(async () => {
     // Everything stays in the composer, which says why.
     if (filesOver) return;
-    const shouldFollowSend = welcomeOnlyRef.current || getShouldFollowSend();
+    const shouldFollowSend = getShouldFollowSend();
     const submittedConversationId = activeConversationId;
     const submittedMessage = composerMessageStore.getSnapshot();
     const submittedSelectedText = selectedText;
@@ -962,9 +958,10 @@ export function useFullShellChat({
       },
       onOptimisticStart: () => {
         if (activeConversationIdRef.current !== submittedConversationId) return;
+        releasedForWelcomeRef.current = false;
         if (shouldFollowSend) {
           followAfterSend();
-        } else if (!isStreamingRef.current) {
+        } else {
           releaseFollow();
         }
       },
@@ -1013,7 +1010,7 @@ export function useFullShellChat({
   const handleSendVoice = useCallback((spoken: SpokenEstimate): VoiceSendTarget | null => {
     const conversationId = activeConversationId;
     if (!voiceSendsHere || !conversationId || filesOver || hasUnsentBrowserAttachments()) return null;
-    const shouldFollowSend = welcomeOnlyRef.current || getShouldFollowSend();
+    const shouldFollowSend = getShouldFollowSend();
     const { target } = voiceSends.begin(
       conversationId,
       { text: composerMessageStore.getSnapshot(), selectedText, chatContext },
@@ -1023,8 +1020,9 @@ export function useFullShellChat({
     setMessage("");
     setSelectedText(null);
     setChatContext(null);
+    releasedForWelcomeRef.current = false;
     if (shouldFollowSend) followAfterSend();
-    else if (!isStreamingRef.current) releaseFollow();
+    else releaseFollow();
     return target;
   }, [
     activeConversationId,

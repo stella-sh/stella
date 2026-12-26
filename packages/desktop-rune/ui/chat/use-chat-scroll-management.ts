@@ -971,15 +971,10 @@ export function useChatScrollManagement({
     const m = metricsRef.current;
     return m ? Math.max(0, m.maxY - m.y) : null;
   };
-  // Resting where a stop at what came in unseen left it is still the list's own place, not the reader's.
   const getShouldFollowSend = useCallback(() => {
-    if (followRef.current || unseenHeldRef.current || restingShortRef.current) return true;
-    // An explicit phone send has more reach than passive following: just beyond NEAR_END_PX
-    // the new row can still land behind the composer. Keep a reader further up in place.
-    if (!onPhone()) return false;
     const d = distanceFromBottom();
-    return d !== null && d <= SEND_FOLLOW_THRESHOLD_PX;
-  }, []);
+    return !hasNewerEventsRef.current && (d === null ? atBottom.get() : d <= SEND_FOLLOW_THRESHOLD_PX);
+  }, [atBottom]);
   const getIsEffectivelyAtBottom = useCallback(() => {
     const d = distanceFromBottom();
     return d === null ? flags.get().isNearBottom : d <= AT_BOTTOM_TOLERANCE_PX;
