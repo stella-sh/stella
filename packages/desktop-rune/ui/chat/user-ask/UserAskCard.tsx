@@ -1,3 +1,4 @@
+import { useComposerCardWidth } from "../ComposerCardColumn";
 import { createContext, memo, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import type { UserAsk, UserAskAnswerFieldValue, UserAskField, UserAskSecureInputDetail } from "@stella/contracts/user-ask";
 import { USER_ASK_MAX_NOTE, userAskFieldInputKind, userAskOffersRemember } from "@stella/contracts/user-ask";
@@ -37,10 +38,10 @@ export const useUserAskLook = () => {
 /** `.user-ask`: the card centred over the composer at min(50rem, 100% − 96px), in legible glass so the chat behind never reads through. */
 /** `shrinks`: the card may get shorter than its content, which then scrolls inside it (the phone's
  *  composer stack, which stops under the top bar). `overlay` floats over the card without taking room. */
-export function UserAskFrame({ label, gap = 12, onLayoutNarrow, keys, onKey, shrinks, overlay, children }: { label?: string; gap?: number; onLayoutNarrow?: (narrow: boolean) => void; keys?: string[]; onKey?: (k: { key: string; chord: string }) => void; shrinks?: boolean; overlay?: ReactNode; children: ReactNode }) {
+export function UserAskFrame({ label, gap = 12, keys, onKey, shrinks, overlay, children }: { label?: string; gap?: number; keys?: string[]; onKey?: (k: { key: string; chord: string }) => void; shrinks?: boolean; overlay?: ReactNode; children: ReactNode }) {
   const t = useTokens();
   const surface = floatingCard(t);
-  const [narrow, setNarrow] = useState(false);
+  const narrow = useComposerCardWidth() < NARROW_W;
   return (
     <row
       w="full"
@@ -49,13 +50,6 @@ export function UserAskFrame({ label, gap = 12, onLayoutNarrow, keys, onKey, shr
       mb={10}
       shrink={shrinks}
       minH={shrinks ? 0 : undefined}
-      onSize={(r) => {
-        const next = r.w < NARROW_W;
-        if (next !== narrow) {
-          setNarrow(next);
-          onLayoutNarrow?.(next);
-        }
-      }}
     >
       <col
         role="group"
@@ -76,7 +70,7 @@ export function UserAskFrame({ label, gap = 12, onLayoutNarrow, keys, onKey, shr
         focusable={Boolean(keys)}
         keys={keys}
         onKey={onKey}
-        enter={surface.enter}
+        enter={onPhone() ? "none" : surface.enter}
       >
         {children}
         {overlay}
@@ -605,7 +599,7 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [narrow, setNarrow] = useState(false);
+  const narrow = useComposerCardWidth() < NARROW_W;
 
   const send = useCallback(
     async (fields: readonly UserAskAnswerFieldValue[], remember: boolean | undefined, note: string) => {
@@ -646,11 +640,11 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
   // On a phone a failed send floats over the card's top edge with × instead of adding a line under
   // the buttons, which pushed the card up past the top bar.
   return phone ? (
-    <UserAskFrame label={detail.purpose} onLayoutNarrow={setNarrow} shrinks overlay={error ? <UserAskErrorBanner message={error} onDismiss={() => setError(null)} /> : null}>
+    <UserAskFrame label={detail.purpose} shrinks overlay={error ? <UserAskErrorBanner message={error} onDismiss={() => setError(null)} /> : null}>
       {body}
     </UserAskFrame>
   ) : (
-    <UserAskFrame label={detail.purpose} onLayoutNarrow={setNarrow}>
+    <UserAskFrame label={detail.purpose}>
       {body}
       {error ? <UserAskError>{error}</UserAskError> : null}
     </UserAskFrame>

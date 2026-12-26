@@ -1,3 +1,4 @@
+import { ComposerCardColumn } from "./ComposerCardColumn";
 import { Surface, useLook } from "../looks/seams";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { onPhone } from "../shell/phone";
@@ -94,7 +95,7 @@ const AboveComposerCards = memo(function AboveComposerCards({ conversationId, st
     if (!tryOn) setLookMenuOpen(false);
   }, [tryOn]);
   return (
-    <col w="full">
+    <ComposerCardColumn>
       <ComputerLinkNotice conversationId={conversationId} />
       <ConnectorConnectCard conversationId={conversationId} />
       <CloudConnectorConnectCard conversationId={conversationId} />
@@ -102,7 +103,7 @@ const AboveComposerCards = memo(function AboveComposerCards({ conversationId, st
       <UserAskList conversationId={conversationId} />
       <ComposerNotice conversationId={conversationId} spacious={starters || tryingOn} quietHidden={(tryingOn || starters) && lookMenuOpen} />
       {tryingOn ? <TryOnRow menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} /> : starters ? <StarterChips conversationId={conversationId} menuOpen={lookMenuOpen} setMenuOpen={setLookMenuOpen} /> : null}
-    </col>
+    </ComposerCardColumn>
   );
 });
 

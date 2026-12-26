@@ -1,3 +1,4 @@
+import { useComposerCardWidth } from "./ComposerCardColumn";
 import { useCallback, useState } from "react";
 import type { CloudBrowserDeviceCodeDetail, CloudBrowserInteractionDetail, CloudBrowserInteractionSummary } from "@stella/contracts/cloud-browser";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
@@ -40,7 +41,7 @@ export function CloudBrowserInterventionCard({ compact = false, conversationId }
   const { decide } = useCloudBrowserActions();
   const [busyDecision, setBusyDecision] = useState<"done" | "cancel" | null>(null);
   const [copied, setCopied] = useState(false);
-  const [width, setWidth] = useState(Infinity);
+  const width = useComposerCardWidth();
 
   const decideInteraction = useCallback(
     async (decision: "done" | "cancel") => {
@@ -171,7 +172,7 @@ export function CloudBrowserInterventionCard({ compact = false, conversationId }
 
   if (compact) return <col w="full" mb={8}>{card}</col>;
   return (
-    <row w="full" justify="center" px={width < NARROW_W ? 8 : 48} mb={10} onSize={(r) => setWidth(r.w)}>
+    <row w="full" justify="center" px={width < NARROW_W ? 8 : 48} mb={10}>
       {card}
     </row>
   );
