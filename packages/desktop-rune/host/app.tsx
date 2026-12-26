@@ -1,7 +1,8 @@
 import { bootMark } from "./services/boot-trace";
 import type { EngineSettling } from "./services/main-boot";
 import { engineHostReady, engineVmGeneration, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
-import { watch, statSync, type FSWatcher } from "node:fs";
+import { createHash } from "node:crypto";
+import { watch, readFileSync, statSync, type FSWatcher, type Stats } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { basename, join, resolve, sep } from "node:path";
 import { createElement } from "react";
@@ -302,75 +303,91 @@ async function bootHost(options: BootOptions): Promise<void> {
   let pending: ReturnType<typeof setTimeout> | null = null;
   let changed = "";
   let t_seen = 0;
-  const builtMtime = new Map<string, number>();
-  let announced: { at: number; files: Set<string> } | null = null;
-  const alreadyApplied = (file: string, mtime: number) =>
-    announced && mtime > 0 && mtime <= announced.at && announced.files.has(join(ui.tree().dir, file));
+  // A watch notification isn't a write. In particular, reading sources to rebuild
+  // the UI can report every file on NTFS. Keep only fingerprints, not the sources.
+  type Fingerprint = { stamp: string; digest: string | null };
+  const observed = new Map<string, Fingerprint>();
+  const fingerprint = (dir: string, file: string, info: Stats | null) => {
+    const previous = observed.get(file);
+    const stamp = info ? `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}` : "missing";
+    if (previous?.stamp === stamp) return false;
+    let digest: string | null = null;
+    if (info) {
+      try { digest = createHash("sha256").update(readFileSync(join(dir, file))).digest("hex"); }
+      catch { return false; } // A move may still be in progress. Don't accept an unreadable file as the baseline.
+    }
+    observed.set(file, { stamp, digest });
+    return previous ? previous.digest !== digest : (digest !== null || !scanning);
+  };
   let appDirWatcher: FSWatcher | null = null;
   const UI_SOURCE: WakeFilter = { suffixes: [".ts", ".tsx", ".json"], skipSuffixes: [".view.tsx", ".view.ts", ".view.jsx", ".view.js"], skipDirs: ["node_modules"] };
   const loadedSince = () => Math.min(uiLoadedAt, (ui.bootBuildStartedAt() ?? uiLoadedAt) - 100);
-  let reconciledEarlySaves = false;
-  const reconcileEarlySaves = () => {
-    if (reconciledEarlySaves || watcherPaused) return;
-    reconciledEarlySaves = true;
-    void reconcileSaves();
+  let scanning = true;
+  let rescan = false;
+  let scanToken: object | null = null;
+  const queueSwap = (file: string) => {
+    if (!pending) t_seen = now();
+    if (!pending || file.endsWith(".json") || !changed.endsWith(".json")) changed = file;
+    if (pending) clearTimeout(pending);
+    pending = setTimeout(swap, 12);
   };
   const reconcileSaves = async () => {
     if (watcherPaused) return;
+    if (scanToken) { rescan = true; return; }
+    const token = scanToken = {};
     const tree = ui.tree();
-    const APP_DIR = tree.dir;
+    const current = () => scanToken === token && ui.tree() === tree && !watcherPaused;
     try {
-      const entries = await readdir(APP_DIR, { recursive: true, withFileTypes: true });
-      let newestFile = "";
-      let newestMtime = loadedSince();
+      const entries = await readdir(tree.dir, { recursive: true, withFileTypes: true });
+      const missing = new Set(observed.keys());
       for (const entry of entries) {
         if (!entry.isFile()) continue;
-        const parent = entry.parentPath ?? APP_DIR;
-        const rel = parent === APP_DIR ? entry.name : join(parent.slice(APP_DIR.length + 1), entry.name);
+        const parent = entry.parentPath ?? tree.dir;
+        const rel = parent === tree.dir ? entry.name : join(parent.slice(tree.dir.length + 1), entry.name);
         if (!wakeFilterAccepts(UI_SOURCE, rel)) continue;
-        const info = await stat(join(APP_DIR, rel)).catch(() => null);
-        if (ui.tree() !== tree || watcherPaused) return;
-        if (!info || info.mtimeMs <= newestMtime || builtMtime.get(rel) === info.mtimeMs || alreadyApplied(rel, info.mtimeMs)) continue;
-        newestMtime = info.mtimeMs;
-        newestFile = rel;
+        missing.delete(rel);
+        const info = await stat(join(tree.dir, rel)).catch(() => null);
+        if (!current()) return;
+        if (!info) continue;
+        const known = observed.has(rel);
+        if (fingerprint(tree.dir, rel, info) && (known || !scanning || info.mtimeMs > loadedSince())) queueSwap(rel);
       }
-      if (newestFile && ui.tree() === tree && !watcherPaused && !pending && !watchSwap && builtMtime.get(newestFile) !== newestMtime) {
-        builtMtime.set(newestFile, newestMtime);
-        t_seen = now();
-        changed = newestFile;
-        pending = setTimeout(swap, 4);
+      if (!current()) return;
+      for (const rel of missing) {
+        if (!statSync(join(tree.dir, rel), { throwIfNoEntry: false }) && fingerprint(tree.dir, rel, null)) queueSwap(rel);
       }
-    } catch {}
+      scanning = false;
+    } catch {} finally {
+      if (scanToken === token) {
+        scanToken = null;
+        if (rescan) { rescan = false; void reconcileSaves(); }
+      }
+    }
   };
   const startUiWatcher = () => {
     const tree = ui.tree();
     if (appDirWatcher || watcherPaused || tree.release) return;
-    const APP_DIR = tree.dir;
-    appDirWatcher = watch(APP_DIR, { recursive: true }, (_ev, file) => {
+    appDirWatcher = watch(tree.dir, { recursive: true }, (_ev, name) => {
       if (tree !== ui.tree()) return;
-      if (!file) {
-        if (!watcherPaused) void reconcileSaves();
-        return;
-      }
-      if (!wakeFilterAccepts(UI_SOURCE, file)) return;
+      if (!name) { void reconcileSaves(); return; }
+      if (!wakeFilterAccepts(UI_SOURCE, name)) return;
       if (watcherPaused) {
-        if (heldWhilePaused++ === 0) console.info(`[ui] hot swap held while an update moves the checkout (${file})`);
+        if (heldWhilePaused++ === 0) console.info(`[ui] hot swap held while an update moves the checkout (${name})`);
         return;
       }
-      let mtime = -1;
-      try { mtime = statSync(join(APP_DIR, file)).mtimeMs; } catch {}
-      if (alreadyApplied(file, mtime) || (!pending && builtMtime.get(file) === mtime)) return;
-      builtMtime.set(file, mtime);
-      if (!pending) t_seen = now();
-      changed = file;
-      if (pending) clearTimeout(pending);
-      pending = setTimeout(swap, 4);
+      const file = join(name);
+      let info;
+      try { info = statSync(join(tree.dir, file), { throwIfNoEntry: false }); } catch { return; }
+      if (info && !info.isFile()) return;
+      const known = observed.has(file);
+      if (!fingerprint(tree.dir, file, info ?? null)) return;
+      if (!known && scanning && info && info.mtimeMs <= loadedSince()) return;
+      queueSwap(file);
     });
     wakeHostOnChange(appDirWatcher, UI_SOURCE);
-    // Catch any UI file saved between initial load and deferred watcher attach.
-    reconcileEarlySaves();
-  };
-  // Defer recursive directory watching (150+ inotify watches on Linux) off the initial paint & first-key path.
+    // Subscribe first so an edit made during the deferred initial scan isn't lost.
+    void reconcileSaves();
+  };  // Defer recursive directory watching (150+ inotify watches on Linux) off the initial paint & first-key path.
   const uiWatcherTimer = setTimeout(startUiWatcher, 1_500);
   uiWatcherTimer.unref?.();
   process.once("exit", () => {
@@ -384,7 +401,9 @@ async function bootHost(options: BootOptions): Promise<void> {
   let watchSwapOk = false;
   const moveUiWatcher = () => {
     uiLoadedAt = Date.now();
-    reconciledEarlySaves = true;
+    scanning = true;
+    scanToken = null;
+    rescan = false;
     clearTimeout(uiWatcherTimer);
     appDirWatcher?.close();
     appDirWatcher = null;
@@ -393,8 +412,7 @@ async function bootHost(options: BootOptions): Promise<void> {
     watchSwap = null;
     watchSwapOk = false;
     watchSwapStartedAt = 0;
-    builtMtime.clear();
-    announced = null;
+    observed.clear();
     try { startUiWatcher(); } catch (error) { console.error("[ui] watcher:", error); }
   };
   function swap() {
@@ -428,10 +446,13 @@ async function bootHost(options: BootOptions): Promise<void> {
   function applySwap(label: string, t0: number, request: SwapRequest = {}): Promise<boolean> {
     const run = swapTail.then(() => {
       if (request.watcher && (watcherPaused || ui.tree() !== request.watcher)) return false;
-      if (request.watcher && alreadyApplied(label, request.mtime ?? 0)) return true;
       const target = request.target ?? ui.tree();
       if (!target.release && request.paths?.length && target.root === ui.tree().root) {
-        announced = { at: now(), files: new Set(request.paths.map((p) => resolve(target.root, p))) };
+        for (const path of request.paths) {
+          const absolute = resolve(target.root, path);
+          if (!absolute.startsWith(ui.tree().dir + sep)) continue;
+          try { fingerprint(ui.tree().dir, absolute.slice(ui.tree().dir.length + 1), statSync(absolute, { throwIfNoEntry: false }) ?? null); } catch {}
+        }
       }
       if (target.release && !request.reload && ui.tree().release && ui.tree().root === target.root) return true;
       return runSwap(label, t0, request.mtime ?? t0, target, request.reload);
@@ -570,6 +591,7 @@ async function bootHost(options: BootOptions): Promise<void> {
           clearTimeout(pending);
           pending = null;
         }
+        if (!paused && appDirWatcher) void reconcileSaves();
         if (!paused && !appDirWatcher) {
           clearTimeout(uiWatcherTimer);
           startUiWatcher();
