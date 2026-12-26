@@ -223,6 +223,19 @@ export function createLiveSession(options: LiveSessionOptions) {
   let target: { pid: number; since: number; at: number } | null = null;
   let heardAt = 0;
   let lastSaid = '';
+  // Keep the exact bytes of quoted text out of the model's transcription path. The planner decides
+  // whether to insert a value, and where; it can refer to it without spelling it back to us.
+  let literals: string[] = [];
+  const quoteNote = (words: string) => {
+    const values = [...words.matchAll(/"([^"\r\n]+)"|“([^”\r\n]+)”/gu)].map((match) => match[1] ?? match[2]!);
+    if (!values.length) return '';
+    const refs = values.map((value) => {
+      let index = literals.indexOf(value);
+      if (index < 0) index = literals.push(value) - 1;
+      return `{{q${index + 1}}} = ${JSON.stringify(value)}`;
+    });
+    return `\nWhen entering quoted text, use these references in add or type instead of retyping it. Exact text, spaces and punctuation included: ${refs.join(', ')}`;
+  };
   /** Kinds of final action the person was just asked about, and those they agreed to. An agreement is good for one. */
   let asked = new Set<string>();
   let granted = new Set<string>();
@@ -772,6 +785,13 @@ export function createLiveSession(options: LiveSessionOptions) {
       }
       case 'type': {
         let { at, text } = command;
+        let missing = false;
+        text = text.replace(/\{\{q(\d+)\}\}/giu, (_, n: string) => {
+          const value = literals[Number(n) - 1];
+          if (value === undefined) missing = true;
+          return value ?? '';
+        });
+        if (missing || text.length > 4_000) return 'not typed: check the quote references and length';
         // "type 2026 budget" is text that starts with a number, not field 2026.
         if (at !== null && !scene.controls[at - 1]) {
           text = `${at} ${text}`;
@@ -1162,6 +1182,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         const said = heard.map((h) => h.text).join(' ');
         // One breath can arrive in two parts: "write to Sam … " and "and send it". The second is no word of its own.
         lastSaid = cut ? `${lastSaid} ${said}` : said;
+        note += quoteNote(lastSaid);
         // A short answer has meaning only with the question. Keep that scope through each result,
         // but never pass the assistant's own words to a permission check.
         request = replyTo ? `You asked: "${replyTo}". They answered: "${lastSaid}". Nothing else.` : lastSaid;
@@ -1255,7 +1276,7 @@ export function createLiveSession(options: LiveSessionOptions) {
             // Put the active request after the observation too, away from old plans in the history.
             step.text += goal
               ? `\nONLY TASK: ${goal}. ${remaining === 0 ? 'No more actions. Check the result and finish.' : Number.isFinite(remaining) ? `At most ${remaining} more presses.` : 'Stop as soon as that is true.'}`
-              : `\nNEW TASK: ${request} An agreement is for exactly the offer in that question. Do not resume earlier plans. Before acting, write one extra line first: scope <count> <exact goal now>. Count is 1 for a single action, the exact number for repeated presses, or * for a task needing different actions. For a refusal just say or done. Then send the normal commands in the same reply.`;
+              : `\nNEW TASK: ${request} An agreement is for exactly the offer in that question. Do not resume earlier plans. First line: for navigation or pressing a button, scope <number of presses now> <exact destination>, e.g. scope 1 open just the next item. For ANY edit or task with different steps, even one value, use scope work <exact change>, never a number: selecting and typing take separate steps. For a refusal just say or done. Then send the normal commands in this same reply.`;
           }
           answer = brain!.answer(step, signal, used(aside ? 'reply' : 'decide'), aside);
           if (!reuse) shown = view;
@@ -1802,6 +1823,7 @@ export function createLiveSession(options: LiveSessionOptions) {
     seen = null;
     target = null;
     brain = null;
+    literals = [];
     asked = new Set();
     granted = new Set();
     emit({ ...OFF, revision: state.revision, session: state.session });
@@ -1860,7 +1882,7 @@ export function createLiveSession(options: LiveSessionOptions) {
         .then((view) => {
           if (signal.aborted || working || !brain) return;
           ahead?.abort.abort();
-          const step = brain.step(`HEARD "${text}"${before ? doneAlready(before.line) : ''}`, view.scene, view.shot?.picture);
+          const step = brain.step(`HEARD "${text}"${before ? doneAlready(before.line) : ''}${quoteNote(text)}`, view.scene, view.shot?.picture);
           ahead = { text, step, seen: view, abort, sure, told: !!before, ran: null, running: null, taken: false, answer: replay(brain.answer(step, signal, used('ahead'))) };
           sent('ahead', view);
           if (sure) headStart(ahead);

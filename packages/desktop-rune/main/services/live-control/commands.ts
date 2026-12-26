@@ -93,8 +93,8 @@ export function parseCommand(line: string): Command | null {
   const words = rest.split(/\s+/u);
   switch (verb) {
     case 'scope': {
-      const match = /^(\d+|\*)\s+(.+)$/u.exec(rest);
-      return match ? { verb, presses: match[1] === '*' ? Infinity : Number(match[1]), goal: match[2]!.slice(0, 240) } : null;
+      const match = /^(\d+|work|\*)\s+(.+)$/iu.exec(rest);
+      return match ? { verb, presses: /^\d+$/u.test(match[1]!) ? Number(match[1]) : Infinity, goal: match[2]!.slice(0, 240) } : null;
     }
     case 'title':
       return rest ? { verb, text: unquote(rest).slice(0, 48) } : null;
