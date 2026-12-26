@@ -229,7 +229,7 @@ export function createLiveSession(options: LiveSessionOptions) {
   /** When the last question was on screen, and when the person's last words ended. */
   let askedAt = 0;
   /** Not even a speculative first press until they answer a question on screen. */
-  let waitingForReply = false;
+  let waitingForReply = '';
   let saidUntil = 0;
   /** What the person's latest words were already used for. */
   let spent = new Set<string>();
@@ -1079,7 +1079,7 @@ export function createLiveSession(options: LiveSessionOptions) {
   const say = (kind: 'say' | 'ask', text: string, done: boolean, fresh: boolean) => {
     if (fresh) replyIds++;
     if (kind === 'ask' && done) {
-      waitingForReply = true;
+      waitingForReply = text;
       askedAt = Date.now();
     }
     emit({ reply: { id: replyIds, kind, text, done } });
@@ -1147,7 +1147,9 @@ export function createLiveSession(options: LiveSessionOptions) {
         aside = !cut && (running || broken);
         broken = false;
         if (aside) running = true;
-        note = [note, words, aside ? ASIDE : '', watching ? `(you were watching for: ${watching.until || 'a change'})` : ''].filter(Boolean).join('\n');
+        const replyTo = waitingForReply ? `(Your question was: "${waitingForReply}". A yes is for that alone, not for any larger task from before.)` : '';
+        waitingForReply = '';
+        note = [note, replyTo, words, aside ? ASIDE : '', watching ? `(you were watching for: ${watching.until || 'a change'})` : ''].filter(Boolean).join('\n');
         const said = heard.map((h) => h.text).join(' ');
         // One breath can arrive in two parts: "write to Sam … " and "and send it". The second is no word of its own.
         lastSaid = cut ? `${lastSaid} ${said}` : said;
@@ -1299,10 +1301,13 @@ export function createLiveSession(options: LiveSessionOptions) {
           if (partial) continue;
           if (command.verb === 'unclear') {
             options.trace?.({ what: 'not a command', line: line.slice(0, 120) });
+            // After a press she can start predicting SCREEN, even a whole transcript. Don't act on that
+            // imaginary result. End this batch and get the real app back in front of her.
+            if (acted) break;
             results.push([...line.matchAll(/(\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?)/gu)].some((pair) => Number(pair[1]) > 1000 || Number(pair[2]) > 1000)
               ? `"${line.slice(0, 80)}": those are pixels. Places go from 0 to 1000 across the picture and 0 to 1000 down it`
               : `"${line.slice(0, 80)}" was not done: ${formOf(line) ? `it is written like this: ${formOf(line)}` : 'it is not one of your commands'}`);
-            continue;
+            break;
           }
           // One undo can remove a whole edit, including multiple key presses. Look before taking away more.
           const undo = command.verb === 'key' && /^(?:cmd|command|ctrl|control)\+z$/iu.test(command.key);
@@ -1717,7 +1722,7 @@ export function createLiveSession(options: LiveSessionOptions) {
   };
 
   const halt = () => {
-    waitingForReply = false;
+    waitingForReply = '';
     halted = !!working;
     halting.abort();
     halting = new AbortController();
@@ -1838,7 +1843,6 @@ export function createLiveSession(options: LiveSessionOptions) {
         brain.remember(brain.step(`HEARD "${text}" (before your question was on screen)`, null, undefined), 'wait');
         return;
       }
-      waitingForReply = false;
       heardAt = heard.endedAt;
       emit({ problem: null, timing: { respondMs: null, actMs: null } });
       inbox.push({ ...heard, text });

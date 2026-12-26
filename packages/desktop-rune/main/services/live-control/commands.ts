@@ -62,7 +62,9 @@ const unquote = (text: string) => {
   const trimmed = text.trim();
   return /^"[\s\S]*"$/u.test(trimmed) && trimmed.length > 1 ? trimmed.slice(1, -1) : trimmed;
 };
-const literal = (text: string) => unquote(text).replace(/\\n/gu, '\n').replace(/\\t/gu, '\t');
+const escapes = (text: string) => text.replace(/\\n/gu, '\n').replace(/\\t/gu, '\t');
+
+const literal = (text: string) => escapes(unquote(text));
 
 /** What only wraps such a call. */
 const WRAPS = /^\s*<\/?(?:tool_use|function_calls|tool_call|invoke)\b[^>]*>\s*$/iu;
@@ -99,11 +101,16 @@ export function parseCommand(line: string): Command | null {
       const found = target(words);
       return found ? { verb, at: found.at } : null;
     }
-    case 'type':
     case 'add': {
+      // At the cursor a number is text, not a control. Even a leading or trailing space belongs to it.
+      const raw = /^\s*add[ \t]([^\r\n]+)\r?$/iu.exec(line)?.[1] ?? rest;
+      const value = /^".*"$/u.test(raw.trim()) ? literal(raw) : escapes(raw);
+      return value ? { verb: 'type', at: null, text: value.slice(0, 4000), replace: false } : null;
+    }
+    case 'type': {
       const at = /^\d+$/u.test(words[0] ?? '') && words.length > 1 ? Number(words[0]) : null;
       const value = literal(at === null ? rest : rest.slice(words[0]!.length));
-      return value ? { verb: 'type', at, text: value.slice(0, 4000), replace: verb === 'type' && at !== null } : null;
+      return value ? { verb: 'type', at, text: value.slice(0, 4000), replace: at !== null } : null;
     }
     case 'key': {
       const times = /^x?(\d+)$/u.exec(words[1] ?? '');
@@ -177,6 +184,13 @@ export function parseCommand(line: string): Command | null {
   }
 }
 
+const remembered = (line: string, command: Command) => {
+  if (command.verb === 'type' && !command.replace && command.text !== command.text.trim() && /^\s*add\b/iu.test(line)) {
+    return `add "${command.text.replace(/\n/gu, '\\n').replace(/\t/gu, '\\t')}"`;
+  }
+  return untagged(line).trim();
+};
+
 /** Cuts a stream of text into lines as they complete, giving `say` and `ask` as they grow. */
 export async function* readCommands(stream: AsyncIterable<string>): AsyncGenerator<{ line: string; command: Command; partial: boolean }> {
   let buffer = '';
@@ -205,7 +219,7 @@ export async function* readCommands(stream: AsyncIterable<string>): AsyncGenerat
       end = buffer.indexOf('\n');
       shown = '';
       const command = parseCommand(line) ?? (/\w/u.test(line) && !WRAPS.test(line) ? ({ verb: 'unclear' } as const) : null);
-      if (command) yield { line: untagged(line).trim(), command, partial: false };
+      if (command) yield { line: remembered(line, command), command, partial: false };
     }
     if (/^\s*(?:say|ask)\s+\S+\s/iu.test(buffer) && buffer.length - shown.length > 6) {
       shown = buffer;
@@ -214,5 +228,5 @@ export async function* readCommands(stream: AsyncIterable<string>): AsyncGenerat
     }
   }
   const command = parseCommand(buffer) ?? (/\w/u.test(buffer) && !WRAPS.test(buffer) ? ({ verb: 'unclear' } as const) : null);
-  if (command) yield { line: untagged(buffer).trim(), command, partial: false };
+  if (command) yield { line: remembered(buffer, command), command, partial: false };
 }
