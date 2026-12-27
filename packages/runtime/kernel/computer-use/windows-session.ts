@@ -436,7 +436,12 @@ const actionOperation = (
         action: action.action,
       };
     case "press_key":
-      return { ...shared, tool: "press_key", key: action.key };
+      return {
+        ...shared,
+        tool: "press_key",
+        key: action.key,
+        ...(action.holdMs === undefined ? {} : { hold_ms: action.holdMs }),
+      };
     case "scroll":
       return {
         ...shared,

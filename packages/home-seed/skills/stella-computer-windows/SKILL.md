@@ -39,6 +39,7 @@ sky.drag({ app, from_x, from_y, to_x, to_y, state_id, observation_id })         
 sky.batch([{ type: "click", app, element_index, state_id }, …])
 ```
 
+- On Windows, `press_key` accepts `hold_ms` (1–2000 whole milliseconds, default 25) for the entire chord. For example, `sky.press_key({ app, key: "right", hold_ms: 150, state_id })`. Use `rctrl`, `ralt`, `rshift` or `rwin` for right-hand modifiers.
 - After any action attempt, observe again before another standalone action: a failed or interrupted dispatch may still have changed the app. Ordered actions from one observation, with no result needed in between, go together in `batch`.
 - `wait_for_change({ app, after_state_id: state.state_id, after_visual_state_id?, timeout_ms })` when the next step depends on the change showing (pass `after_visual_state_id` when only pixels change), then re-derive indices.
 - `batch` validates every item first, so one stale item rejects the whole batch before anything runs. Give every item the same fresh `state_id`; never batch across a decision point or a permission prompt. After a failed or partial batch, observe again.

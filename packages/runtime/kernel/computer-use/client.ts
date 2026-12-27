@@ -58,7 +58,7 @@ export type SecondaryActionArgs = CommonAction & {
   action: string;
 };
 
-export type PressKeyArgs = CommonAction & { key: string };
+export type PressKeyArgs = CommonAction & { key: string; hold_ms?: number };
 
 export type ScrollArgs = CommonAction & {
   element_index: string | number;
@@ -349,7 +349,13 @@ const actionCommand = (entry: SkyAction): ComputerUseActionCommand => {
     case "press_key":
       return observedState({
         target,
-        action: { type: "press_key", key: requireString(entry.key, "key") },
+        action: {
+          type: "press_key",
+          key: requireString(entry.key, "key"),
+          ...(entry.hold_ms === undefined
+            ? {}
+            : { holdMs: requirePositiveInteger(entry.hold_ms, "hold_ms") }),
+        },
       });
     case "scroll":
       return observedState({

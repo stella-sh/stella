@@ -2503,7 +2503,11 @@ static int virtualKey(const std::string& key) {
         {"backspace", VK_BACK}, {"back_space", VK_BACK}, {"delete", VK_DELETE}, {"space", VK_SPACE},
         {"left", VK_LEFT}, {"up", VK_UP}, {"right", VK_RIGHT}, {"down", VK_DOWN},
         {"home", VK_HOME}, {"end", VK_END}, {"page_up", VK_PRIOR}, {"prior", VK_PRIOR},
-        {"page_down", VK_NEXT}, {"next", VK_NEXT}
+        {"page_down", VK_NEXT}, {"next", VK_NEXT}, {"insert", VK_INSERT},
+        {"ctrl", VK_CONTROL}, {"control", VK_CONTROL}, {"shift", VK_SHIFT}, {"alt", VK_MENU},
+        {"super", VK_LWIN}, {"win", VK_LWIN}, {"cmd", VK_LWIN},
+        {"lctrl", VK_LCONTROL}, {"rctrl", VK_RCONTROL}, {"lalt", VK_LMENU}, {"ralt", VK_RMENU},
+        {"lshift", VK_LSHIFT}, {"rshift", VK_RSHIFT}, {"lwin", VK_LWIN}, {"rwin", VK_RWIN}
     };
     auto it = keys.find(k);
     if (it != keys.end()) return it->second;
@@ -2517,37 +2521,6 @@ static int virtualKey(const std::string& key) {
         if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z')) return c;
     }
     throw std::runtime_error("Unsupported key: " + key);
-}
-
-static void sendKey(HWND hwnd, const std::string& key) {
-    std::vector<std::string> parts;
-    std::string current;
-    for (char c : key) {
-        if (c == '+') {
-            if (!current.empty()) parts.push_back(current);
-            current.clear();
-        } else {
-            current.push_back(c);
-        }
-    }
-    if (!current.empty()) parts.push_back(current);
-    if (parts.empty()) throw std::runtime_error("press_key requires a key.");
-    std::vector<int> modifiers;
-    for (size_t i = 0; i + 1 < parts.size(); i++) {
-        std::string m = parts[i];
-        std::transform(m.begin(), m.end(), m.begin(), ::tolower);
-        if (m == "ctrl" || m == "control") modifiers.push_back(VK_CONTROL);
-        else if (m == "shift") modifiers.push_back(VK_SHIFT);
-        else if (m == "alt") modifiers.push_back(VK_MENU);
-        else if (m == "super" || m == "win" || m == "cmd") modifiers.push_back(VK_LWIN);
-    }
-    for (int mod : modifiers) PostMessageW(hwnd, WM_KEYDOWN, mod, 0);
-    int vk = virtualKey(parts.back());
-    PostMessageW(hwnd, WM_KEYDOWN, vk, 0);
-    Sleep(25);
-    PostMessageW(hwnd, WM_KEYUP, vk, 0);
-    std::reverse(modifiers.begin(), modifiers.end());
-    for (int mod : modifiers) PostMessageW(hwnd, WM_KEYUP, mod, 0);
 }
 
 struct InputState {
@@ -2693,35 +2666,69 @@ static std::vector<std::string> keyParts(const std::string& key) {
     return parts;
 }
 
-static void sendForegroundKey(HWND hwnd, const std::string& key) {
-    InputState state = captureInputState();
-    ensureForegroundInputTarget(hwnd);
-    std::vector<std::string> parts = keyParts(key);
-    if (parts.empty()) throw std::runtime_error("press_key requires a key.");
-    std::vector<int> modifiers;
-    for (size_t i = 0; i + 1 < parts.size(); i++) {
-        std::string m = parts[i];
-        std::transform(m.begin(), m.end(), m.begin(), ::tolower);
-        if (m == "ctrl" || m == "control") modifiers.push_back(VK_CONTROL);
-        else if (m == "shift") modifiers.push_back(VK_SHIFT);
-        else if (m == "alt") modifiers.push_back(VK_MENU);
-        else if (m == "super" || m == "win" || m == "cmd") modifiers.push_back(VK_LWIN);
+static DWORD keyHoldMs(const Json& operation) {
+    const Json* hold = operation.get("hold_ms");
+    if (!hold) return 25;
+    if (hold->type != Json::Number || !(hold->numberValue >= 1 && hold->numberValue <= 2000) ||
+        hold->numberValue != std::floor(hold->numberValue)) {
+        throw std::runtime_error("hold_ms must be an integer from 1 to 2000.");
     }
-    auto sendVk = [](WORD vk, DWORD flags) {
+    return (DWORD)hold->numberValue;
+}
+
+static void sendKey(HWND hwnd, const std::string& key, DWORD holdMs, bool foreground) {
+    const auto parts = keyParts(key);
+    if (parts.empty()) throw std::runtime_error("press_key requires a key.");
+    // Resolve the entire chord before pressing anything. In particular, an
+    // unsupported final key must never leave a modifier down.
+    std::vector<INPUT> chord;
+    for (size_t i = 0; i < parts.size(); ++i) {
+        WORD vk = (WORD)virtualKey(parts[i]);
+        if (i + 1 < parts.size() && vk != VK_CONTROL && vk != VK_SHIFT && vk != VK_MENU &&
+            vk != VK_LWIN && vk != VK_RWIN && !(vk >= VK_LSHIFT && vk <= VK_RMENU)) {
+            throw std::runtime_error("Unsupported modifier: " + parts[i]);
+        }
+        const UINT scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC_EX);
         INPUT input = {};
         input.type = INPUT_KEYBOARD;
         input.ki.wVk = vk;
-        input.ki.dwFlags = flags;
-        SendInput(1, &input, sizeof(INPUT));
+        input.ki.wScan = LOBYTE(scan);
+        // Some layouts return the unprefixed keypad scan code for navigation
+        // keys even with VK_TO_VSC_EX. Distinguish the dedicated key cluster.
+        if (HIBYTE(scan) == 0xE0 || (vk >= VK_PRIOR && vk <= VK_DOWN) ||
+            vk == VK_INSERT || vk == VK_DELETE || vk == VK_RCONTROL || vk == VK_RMENU ||
+            vk == VK_LWIN || vk == VK_RWIN) {
+            input.ki.dwFlags = KEYEVENTF_EXTENDEDKEY;
+        }
+        chord.push_back(input);
+    }
+    InputState state;
+    if (foreground) {
+        state = captureInputState();
+        ensureForegroundInputTarget(hwnd);
+    }
+    auto send = [&](INPUT& input, bool up) noexcept {
+        if (foreground) {
+            if (up) input.ki.dwFlags |= KEYEVENTF_KEYUP;
+            return SendInput(1, &input, sizeof(INPUT)) == 1;
+        }
+        DWORD flags = 1 | ((DWORD)input.ki.wScan << 16);
+        if (input.ki.dwFlags & KEYEVENTF_EXTENDEDKEY) flags |= 1u << 24;
+        if (up) flags |= 0xC0000000u;
+        return PostMessageW(hwnd, up ? WM_KEYUP : WM_KEYDOWN, input.ki.wVk, flags) != FALSE;
     };
-    for (int mod : modifiers) sendVk((WORD)mod, 0);
-    WORD vk = (WORD)virtualKey(parts.back());
-    sendVk(vk, 0);
-    Sleep(25);
-    sendVk(vk, KEYEVENTF_KEYUP);
-    std::reverse(modifiers.begin(), modifiers.end());
-    for (int mod : modifiers) sendVk((WORD)mod, KEYEVENTF_KEYUP);
-    restoreInputState(state);
+    // No throwing work between key-down and release. Unwind every successful
+    // down in reverse order, even on partial delivery or a failed key-up.
+    size_t pressed = 0;
+    while (pressed < chord.size() && send(chord[pressed], false)) ++pressed;
+    bool ok = pressed == chord.size();
+    if (ok) Sleep(holdMs);
+    while (pressed) {
+        INPUT& input = chord[--pressed];
+        if (!send(input, true) && !send(input, true)) ok = false;
+    }
+    if (foreground) restoreInputState(state);
+    if (!ok) throw std::runtime_error("Windows did not deliver the complete key press and release.");
 }
 
 static void sendForegroundText(HWND hwnd, const std::wstring& text) {
@@ -3861,11 +3868,11 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
         }
     } else if (tool == "press_key") {
         if (shouldUseForegroundDispatch(process, "keyboard", dispatch)) {
-            sendForegroundKey(process.hwnd, operation.str("key"));
+            sendKey(process.hwnd, operation.str("key"), keyHoldMs(operation), true);
             route = "foreground.sendinput.key";
         } else {
             ensureCanPostMessages(process.pid);
-            sendKey(process.hwnd, operation.str("key"));
+            sendKey(process.hwnd, operation.str("key"), keyHoldMs(operation), false);
             route = "hwnd.postmessage.key";
         }
     } else if (tool == "set_value") {

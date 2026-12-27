@@ -144,6 +144,7 @@ export type WinHelperRequest = {
   pages?: number;
   text?: string;
   key?: string;
+  hold_ms?: number;
   value?: string;
   prefix?: string;
   suffix?: string;

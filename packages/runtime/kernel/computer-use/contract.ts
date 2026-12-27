@@ -55,7 +55,7 @@ export type ComputerUseAction =
       elementId: string;
       action: string;
     }>
-  | Readonly<{ type: "press_key"; key: string }>
+  | Readonly<{ type: "press_key"; key: string; holdMs?: number }>
   | Readonly<{
       type: "scroll";
       elementId: string;
@@ -441,7 +441,13 @@ export const assertComputerUseAction: (
       nonEmptyString(candidate.action, `${context}.action`);
       return;
     case "press_key":
-      exactKeys(candidate, ["type", "key"], context);
+      exactKeys(candidate, ["type", "key", "holdMs"], context);
+      if (
+        candidate.holdMs !== undefined &&
+        positiveInteger(candidate.holdMs, `${context}.holdMs`) > 2000
+      ) {
+        fail(`${context}.holdMs`, "must not exceed 2000 milliseconds.");
+      }
       nonEmptyString(candidate.key, `${context}.key`);
       return;
     case "scroll":
