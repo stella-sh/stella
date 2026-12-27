@@ -1489,9 +1489,12 @@ export function desktopChats(options: DesktopChatsOptions) {
     }
     return { woken, cloud };
   };
-  const loginHolds = new Map<string, Map<string, { text: string; email?: string; cause?: "keychain"; reply: boolean }>>();
-  const loginHoldEvent = (conversationId: string): PiChatEvent | undefined => {
-    const first = loginHolds.get(conversationId)?.values().next().value;
+  const loginHolds = new Map<string, Map<string, { text: string; email?: string; cause?: "keychain"; threadId?: string }>>();
+  const replyLoginHold = (conversationId: string) =>
+    [...(loginHolds.get(conversationId)?.values() ?? [])].find((hold) => !hold.threadId);
+  // A watch must clear a notice left over from before detaching, even if only helpers are waiting now.
+  const loginHoldEvent = (conversationId: string, ended?: { text: string; resumed: boolean }): PiChatEvent => {
+    const first = replyLoginHold(conversationId);
     return first
       ? {
           type: "engine_status",
@@ -1500,7 +1503,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           ...(first.email ? { email: first.email } : {}),
           ...(first.cause ? { cause: first.cause } : {}),
         }
-      : undefined;
+      : { type: "engine_status", state: "login-required-end", text: ended?.text ?? "", resumed: ended?.resumed ?? false };
   };
   const loginHeldSince = new Map<string, Map<string, number>>();
   const loginEpisodes = new Map<
@@ -1578,7 +1581,7 @@ export function desktopChats(options: DesktopChatsOptions) {
         text: status.text,
         ...(status.email ? { email: status.email } : {}),
         ...(status.cause ? { cause: status.cause } : {}),
-        reply: !threadId,
+        threadId,
       });
       if (!held) loginHeldSince.set(conversationId, (held = new Map()));
       let episode = loginEpisodes.get(conversationId);
@@ -1598,7 +1601,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     } else {
       holds?.delete(key);
       if (holds?.size === 0) loginHolds.delete(conversationId);
-      held?.delete(threadId ?? "");
+      if (![...(holds?.values() ?? [])].some((hold) => hold.threadId === threadId)) held?.delete(threadId ?? "");
       if (held?.size === 0) loginHeldSince.delete(conversationId);
       const episode = loginEpisodes.get(conversationId);
       if (episode?.noted && status.resumed && !loginHeldSince.has(conversationId) && !episode.back) {
@@ -1620,13 +1623,9 @@ export function desktopChats(options: DesktopChatsOptions) {
         episode.end.unref?.();
       }
     }
-    if (!threadId) publishReplyHold(conversationId);
-    const event: PiChatEvent | undefined =
-      loginHoldEvent(conversationId) ??
-      (status.state === "login-required-end"
-        ? { type: "engine_status", state: "login-required-end", text: status.text, resumed: status.resumed }
-        : undefined);
-    if (!event) return;
+    if (threadId) return;
+    publishReplyHold(conversationId);
+    const event = loginHoldEvent(conversationId, status.state === "login-required-end" ? status : undefined);
     void chats
       .get(conversationId)
       ?.then((chat) => {
@@ -1636,7 +1635,7 @@ export function desktopChats(options: DesktopChatsOptions) {
   };
   const replyHold = (conversationId: string): TurnHold | null => {
     const computer = options.computerName?.trim() ? { computer: options.computerName.trim() } : {};
-    const signIn = [...(loginHolds.get(conversationId)?.values() ?? [])].find((hold) => hold.reply);
+    const signIn = replyLoginHold(conversationId);
     if (signIn) return { reason: "sign-in", provider: "claude", ...computer, ...(signIn.cause ? { cause: signIn.cause } : {}) };
     const paused = heldRepliesHere.get(conversationId);
     if (paused) {
@@ -3755,8 +3754,7 @@ export function desktopChats(options: DesktopChatsOptions) {
         const capped = preview ? piEntriesForClients(preview.entries, CLIENT_PAGE_BYTES) : { entries: [], trimmed: false };
         const held = usageLimitEvent(conversationId);
         if (held) options.emit({ conversationId, events: [held] });
-        const waiting = loginHoldEvent(conversationId);
-        if (waiting) options.emit({ conversationId, events: [waiting] });
+        options.emit({ conversationId, events: [loginHoldEvent(conversationId)] });
         emitSafeguard(conversationId, await readSafeguardFold(chat.harness, chat.root.id, context));
         const attachAfterImport = async () => {
           chat.attachDeferred = undefined;
@@ -3789,8 +3787,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       const [snapshot] = eventsForClients([stream.snapshot], chat) as [PiChatWatchResult["snapshot"]];
       const held = usageLimitEvent(conversationId);
       if (held) options.emit({ conversationId, events: [held] });
-      const waiting = loginHoldEvent(conversationId);
-      if (waiting) options.emit({ conversationId, events: [waiting] });
+      options.emit({ conversationId, events: [loginHoldEvent(conversationId)] });
       emitSafeguard(conversationId, await readSafeguardFold(chat.harness, chat.root.id, context));
       return {
         snapshot: { ...snapshot, entries: mergePiEntries(entries, snapshot.entries) },

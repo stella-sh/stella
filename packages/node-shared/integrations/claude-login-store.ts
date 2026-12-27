@@ -9,6 +9,7 @@
 // variable, a log line or a new file. A renewal is written back to where the login was read from
 // (the same keychain, or Claude Code's own credentials file when that is where it lives).
 
+import { noteServerDate, serverNow } from "@stella/contracts/server-clock";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -350,6 +351,7 @@ const postRefresh = async (
   } catch (error) {
     return { ok: false, refused: false, detail: error instanceof Error ? error.name : "network" };
   }
+  noteServerDate(response);
   let body: Record<string, unknown> = {};
   try {
     body = (await response.json()) as Record<string, unknown>;
@@ -383,7 +385,7 @@ export const renewClaudeLogin = async (
     if (!canWriteBack(current)) return { ok: false, refused: false, detail: "too_long_to_write_back" };
     const answer = await postRefresh(current.oauth);
     if (!answer.ok) return { ok: false, refused: answer.refused, detail: answer.detail };
-    const now = Date.now();
+    const now = serverNow();
     const body = answer.body;
     const oauth: ClaudeOAuthRecord = {
       ...current.oauth,
