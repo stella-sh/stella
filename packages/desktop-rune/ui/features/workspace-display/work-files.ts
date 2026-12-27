@@ -158,13 +158,13 @@ const SEARCH_LIST_MAX_PAGES = 40;
 
 // The whole Drive's file list for search, read once per change of the recent-files view (which
 // re-emits on every Drive change). Newest first, like drive.files.
-let searchListing: { key: readonly DriveFile[]; files: Promise<DriveFile[]> } | null = null;
+let searchListing: { key: readonly DriveFile[]; files: Promise<DriveFile[]>; controller: AbortController; readers: number; complete: boolean } | null = null;
 
-const listWholeDrive = async (): Promise<DriveFile[]> => {
+const listWholeDrive = async (signal: AbortSignal): Promise<DriveFile[]> => {
   const files: DriveFile[] = [];
   let after: string | undefined;
   for (let page = 0; page < SEARCH_LIST_MAX_PAGES; page += 1) {
-    const read: { files: DriveFile[]; more?: boolean } = await backendClient.call("drive.list", { order: "path", limit: SEARCH_LIST_PAGE, ...(after !== undefined ? { after } : {}) });
+    const read: { files: DriveFile[]; more?: boolean } = await backendClient.call("drive.list", { order: "path", limit: SEARCH_LIST_PAGE, ...(after !== undefined ? { after } : {}) }, { signal });
     files.push(...read.files);
     const last = read.files.at(-1)?.path;
     if (!read.more || !last) break;
@@ -173,14 +173,17 @@ const listWholeDrive = async (): Promise<DriveFile[]> => {
   return files.sort((a, b) => b.updatedAt - a.updatedAt || a.path.localeCompare(b.path));
 };
 
-const wholeDriveFor = (key: readonly DriveFile[]): Promise<DriveFile[]> => {
-  if (searchListing?.key === key) return searchListing.files;
-  const files = listWholeDrive();
-  searchListing = { key, files };
-  files.catch(() => {
-    if (searchListing?.files === files) searchListing = null;
-  });
-  return files;
+const wholeDriveFor = (key: readonly DriveFile[]) => {
+  if (searchListing?.key === key) return searchListing;
+  const controller = new AbortController();
+  const files = listWholeDrive(controller.signal);
+  const listing = { key, files, controller, readers: 0, complete: false };
+  searchListing = listing;
+  files.then(
+    () => { listing.complete = true; },
+    () => { if (searchListing === listing) searchListing = null; },
+  );
+  return listing;
 };
 
 /**
@@ -193,7 +196,11 @@ export const useSearchDriveFiles = <T extends DriveFile>(recent: T[], active: bo
   useEffect(() => {
     if (!wanted || loaded?.key === recent) return;
     let live = true;
-    wholeDriveFor(recent).then(
+    // The listing belongs to the snapshot, not a query. Reuse it while typing;
+    // stop paging only when the last search leaves or changes snapshots.
+    const listing = wholeDriveFor(recent);
+    listing.readers += 1;
+    listing.files.then(
       (files) => {
         if (live) setLoaded({ key: recent, files: files as T[] });
       },
@@ -201,10 +208,15 @@ export const useSearchDriveFiles = <T extends DriveFile>(recent: T[], active: bo
     );
     return () => {
       live = false;
+      listing.readers -= 1;
+      if (!listing.readers && !listing.complete) {
+        if (searchListing === listing) searchListing = null;
+        listing.controller.abort();
+      }
     };
   }, [wanted, recent, loaded]);
   if (!wanted) return recent;
-  return loaded && loaded.key === recent ? loaded.files : (loaded?.files ?? recent);
+  return loaded && loaded.key === recent ? loaded.files : recent;
 };
 
 const mergeEntries = (
