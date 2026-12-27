@@ -1,9 +1,4 @@
-import {
-  redactSecretFingerprints,
-  type SecretFingerprints,
-} from "@stella/contracts/secret-redaction";
 import { sanitizeToolVisibleText } from "../tools/safety.js";
-import { currentSecureValueFingerprints } from "../shared/secure-value-redaction.js";
 import { memorySyncNoteForFile } from "../memory/memory-sync-note.js";
 import { keychainSettingsChangeMessage } from "../tools/keychain-guard.js";
 
@@ -14,21 +9,16 @@ const MAX_DEPTH = 12;
 const redactValue = (
   value: unknown,
   codeFile: boolean,
-  fingerprints: SecretFingerprints,
   depth: number,
 ): unknown => {
   if (depth > MAX_DEPTH) return value;
   if (typeof value === "string") {
-    const redacted = redactSecretFingerprints(
-      sanitizeToolVisibleText(value, { codeFile }),
-      fingerprints,
-    );
-    return redacted === value ? value : redacted;
+    return sanitizeToolVisibleText(value, { codeFile });
   }
   if (Array.isArray(value)) {
     let changed = false;
     const next = value.map((entry) => {
-      const redacted = redactValue(entry, codeFile, fingerprints, depth + 1);
+      const redacted = redactValue(entry, codeFile, depth + 1);
       if (redacted !== entry) changed = true;
       return redacted;
     });
@@ -40,7 +30,7 @@ const redactValue = (
     for (const [key, entry] of Object.entries(value)) {
       const redacted = BINARY_KEYS.has(key)
         ? entry
-        : redactValue(entry, codeFile, fingerprints, depth + 1);
+        : redactValue(entry, codeFile, depth + 1);
       if (redacted !== entry) changed = true;
       next[key] = redacted;
     }
@@ -53,8 +43,7 @@ export const redactClaudeCodeToolOutput = async (
   toolName: string,
   output: unknown,
 ): Promise<{ changed: boolean; output: unknown }> => {
-  const fingerprints = await currentSecureValueFingerprints();
-  const next = redactValue(output, FILE_TOOLS.has(toolName), fingerprints, 0);
+  const next = redactValue(output, FILE_TOOLS.has(toolName), 0);
   return { changed: next !== output, output: next };
 };
 

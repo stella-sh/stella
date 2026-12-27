@@ -30,6 +30,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #pragma comment(lib, "gdiplus.lib")
@@ -1051,8 +1052,8 @@ static WindowProcess resolveApp(IUIAutomation* uia, const std::wstring& query, l
         info.nShow = SW_SHOWNOACTIVATE;
         if (ShellExecuteExW(&info) && info.hProcess) {
             DWORD launchedPid = GetProcessId(info.hProcess);
-            for (int i = 0; i < 20; i++) {
-                Sleep(250);
+            for (int i = 0; i < 125; i++) {
+                Sleep(40);
                 for (const auto& win : listWindowProcesses(uia)) {
                     if (win.pid == launchedPid) {
                         HWND currentForeground = GetForegroundWindow();
@@ -1110,8 +1111,8 @@ static WindowProcess launchApp(IUIAutomation* uia, const std::wstring& query, bo
     }
 
     WindowProcess launched;
-    for (int i = 0; i < 40 && !launched.hwnd; i++) {
-        Sleep(250);
+    for (int i = 0; i < 250 && !launched.hwnd; i++) {
+        Sleep(40);
         std::vector<WindowProcess> windows = listWindowProcesses(uia);
         for (const auto& win : windows) {
             if (launchedPid > 0 && win.pid == launchedPid) {
@@ -1494,21 +1495,206 @@ static void appendTreeLine(const ElementRecord& record, int depth, std::vector<s
     lines.push_back(line);
 }
 
+static bool isUiaLeafControlType(CONTROLTYPEID ctid) {
+    return ctid == UIA_SeparatorControlTypeId ||
+           ctid == UIA_ThumbControlTypeId ||
+           ctid == UIA_ProgressBarControlTypeId;
+}
+
+static bool getCachedBoolProp(IUIAutomationElement* element, PROPERTYID propId) {
+    VARIANT var;
+    VariantInit(&var);
+    bool result = false;
+    if (SUCCEEDED(element->GetCachedPropertyValue(propId, &var)) && var.vt == VT_BOOL) {
+        result = (var.boolVal != VARIANT_FALSE);
+    }
+    VariantClear(&var);
+    return result;
+}
+
+static std::vector<int> getCachedRuntimeId(IUIAutomationElement* element) {
+    std::vector<int> result;
+    VARIANT var;
+    VariantInit(&var);
+    if (SUCCEEDED(element->GetCachedPropertyValue(UIA_RuntimeIdPropertyId, &var)) &&
+        var.vt == (VT_ARRAY | VT_I4) && var.parray) {
+        LONG lower = 0, upper = -1;
+        if (SUCCEEDED(SafeArrayGetLBound(var.parray, 1, &lower)) &&
+            SUCCEEDED(SafeArrayGetUBound(var.parray, 1, &upper))) {
+            for (LONG i = lower; i <= upper; i++) {
+                int value = 0;
+                if (SUCCEEDED(SafeArrayGetElement(var.parray, &i, &value))) {
+                    result.push_back(value);
+                }
+            }
+        }
+    }
+    VariantClear(&var);
+    return result;
+}
+
+static IUIAutomationCacheRequest* createTreeCacheRequest(IUIAutomation* uia) {
+    if (!uia) return nullptr;
+    IUIAutomationCacheRequest* req = nullptr;
+    if (FAILED(uia->CreateCacheRequest(&req)) || !req) return nullptr;
+    req->put_TreeScope(TreeScope_Element);
+    const PROPERTYID props[] = {
+        UIA_RuntimeIdPropertyId,
+        UIA_AutomationIdPropertyId,
+        UIA_NamePropertyId,
+        UIA_LocalizedControlTypePropertyId,
+        UIA_ClassNamePropertyId,
+        UIA_ControlTypePropertyId,
+        UIA_NativeWindowHandlePropertyId,
+        UIA_BoundingRectanglePropertyId,
+        UIA_IsInvokePatternAvailablePropertyId,
+        UIA_IsTogglePatternAvailablePropertyId,
+        UIA_IsSelectionItemPatternAvailablePropertyId,
+        UIA_IsExpandCollapsePatternAvailablePropertyId,
+        UIA_IsScrollItemPatternAvailablePropertyId,
+        UIA_IsScrollPatternAvailablePropertyId,
+        UIA_IsValuePatternAvailablePropertyId,
+        UIA_ValueValuePropertyId,
+        UIA_ExpandCollapseExpandCollapseStatePropertyId,
+    };
+    for (PROPERTYID prop : props) {
+        if (FAILED(req->AddProperty(prop))) {
+            req->Release();
+            return nullptr;
+        }
+    }
+    return req;
+}
+
+static ElementRecord cachedElementRecord(IUIAutomationElement* element, int index, const Frame& windowFrame,
+                                         const std::vector<int>& runtimeId, CONTROLTYPEID* ctidOut,
+                                         UIA_HWND* nativeOut) {
+    ElementRecord record;
+    record.index = index;
+    record.runtimeId = runtimeId;
+    record.automationId = getBstrProperty(&IUIAutomationElement::get_CachedAutomationId, element);
+    record.name = getBstrProperty(&IUIAutomationElement::get_CachedName, element);
+    record.localizedControlType = getBstrProperty(&IUIAutomationElement::get_CachedLocalizedControlType, element);
+    record.className = getBstrProperty(&IUIAutomationElement::get_CachedClassName, element);
+
+    CONTROLTYPEID ctid = 0;
+    if (SUCCEEDED(element->get_CachedControlType(&ctid))) record.controlType = controlTypeName(ctid);
+    if (ctidOut) *ctidOut = ctid;
+
+    UIA_HWND handle = NULL;
+    if (SUCCEEDED(element->get_CachedNativeWindowHandle(&handle))) {
+        record.nativeWindowHandle = (long long)(intptr_t)handle;
+    }
+    if (nativeOut) *nativeOut = handle;
+
+    RECT rect = {};
+    if (SUCCEEDED(element->get_CachedBoundingRectangle(&rect))) {
+        Frame absolute = frameFromRect(rect);
+        if (absolute.present) {
+            record.frame = absolute;
+            if (windowFrame.present) {
+                record.frame.x -= windowFrame.x;
+                record.frame.y -= windowFrame.y;
+            }
+        }
+    }
+
+    if (getCachedBoolProp(element, UIA_IsValuePatternAvailablePropertyId)) {
+        VARIANT var;
+        VariantInit(&var);
+        if (SUCCEEDED(element->GetCachedPropertyValue(UIA_ValueValuePropertyId, &var)) &&
+            var.vt == VT_BSTR && var.bstrVal) {
+            record.value = bstrToWstring(var.bstrVal);
+            if (record.value.size() > 500) record.value.resize(500);
+        }
+        VariantClear(&var);
+        record.actions.push_back("SetValue");
+    }
+    if (getCachedBoolProp(element, UIA_IsInvokePatternAvailablePropertyId)) record.actions.push_back("Invoke");
+    if (getCachedBoolProp(element, UIA_IsTogglePatternAvailablePropertyId)) record.actions.push_back("Toggle");
+    if (getCachedBoolProp(element, UIA_IsSelectionItemPatternAvailablePropertyId)) record.actions.push_back("Select");
+    if (getCachedBoolProp(element, UIA_IsExpandCollapsePatternAvailablePropertyId)) {
+        VARIANT var;
+        VariantInit(&var);
+        if (SUCCEEDED(element->GetCachedPropertyValue(UIA_ExpandCollapseExpandCollapseStatePropertyId, &var)) &&
+            var.vt == VT_I4) {
+            if (var.lVal == ExpandCollapseState_Expanded) record.actions.push_back("Collapse");
+            else if (var.lVal == ExpandCollapseState_Collapsed) record.actions.push_back("Expand");
+            else {
+                record.actions.push_back("Expand");
+                record.actions.push_back("Collapse");
+            }
+        } else {
+            record.actions.push_back("Expand");
+            record.actions.push_back("Collapse");
+        }
+        VariantClear(&var);
+    }
+    if (getCachedBoolProp(element, UIA_IsScrollItemPatternAvailablePropertyId)) record.actions.push_back("ScrollIntoView");
+    if (getCachedBoolProp(element, UIA_IsScrollPatternAvailablePropertyId)) record.actions.push_back("Scroll");
+    std::sort(record.actions.begin(), record.actions.end());
+    record.actions.erase(std::unique(record.actions.begin(), record.actions.end()), record.actions.end());
+    return record;
+}
+
 static void renderTreeVisit(IUIAutomation* uia, IUIAutomationElement* node, int depth, HWND root, const Frame& windowFrame,
                             std::set<std::string>& visited, std::vector<ElementRecord>& records,
                             std::vector<std::string>& lines,
-                            std::map<std::string, IUIAutomationElement*>* liveElements = nullptr) {
+                            std::map<std::string, IUIAutomationElement*>* liveElements = nullptr,
+                            IUIAutomationCacheRequest* cacheRequest = nullptr,
+                            IUIAutomationCondition* trueCondition = nullptr,
+                            bool nodeCached = false) {
     if (!node || records.size() >= MAX_TREE_ELEMENTS || depth > MAX_TREE_DEPTH) return;
+
+    IUIAutomationCacheRequest* ownedCache = nullptr;
+    IUIAutomationCondition* ownedCondition = nullptr;
+    IUIAutomationElement* updatedRoot = nullptr;
+    if (depth == 0) {
+        if (!trueCondition) {
+            uia->CreateTrueCondition(&ownedCondition);
+            trueCondition = ownedCondition;
+        }
+        if (!cacheRequest) {
+            ownedCache = createTreeCacheRequest(uia);
+            cacheRequest = ownedCache;
+        }
+        if (cacheRequest && !nodeCached &&
+            SUCCEEDED(node->BuildUpdatedCache(cacheRequest, &updatedRoot)) && updatedRoot) {
+            node = updatedRoot;
+            nodeCached = true;
+        }
+    }
+
     UIA_HWND native = nullptr;
-    if (depth > 0 && SUCCEEDED(node->get_CurrentNativeWindowHandle(&native)) && native &&
-        (HWND)native != root && !IsChild(root, (HWND)native)) return;
-    std::vector<int> runtime = getRuntimeId(node);
+    bool hasNative = nodeCached
+        ? SUCCEEDED(node->get_CachedNativeWindowHandle(&native))
+        : SUCCEEDED(node->get_CurrentNativeWindowHandle(&native));
+    if (depth > 0 && hasNative && native &&
+        (HWND)native != root && !IsChild(root, (HWND)native)) {
+        safeRelease(updatedRoot);
+        safeRelease(ownedCache);
+        safeRelease(ownedCondition);
+        return;
+    }
+
+    std::vector<int> runtime = nodeCached ? getCachedRuntimeId(node) : getRuntimeId(node);
     std::string runtimeKey = runtimeIdKey(runtime);
     if (runtimeKey.empty()) runtimeKey = std::to_string((uintptr_t)node);
-    if (!visited.insert(runtimeKey).second) return;
+    if (!visited.insert(runtimeKey).second) {
+        safeRelease(updatedRoot);
+        safeRelease(ownedCache);
+        safeRelease(ownedCondition);
+        return;
+    }
 
     int index = (int)records.size();
-    ElementRecord record = elementRecord(node, index, windowFrame);
+    CONTROLTYPEID ctid = 0;
+    ElementRecord record = nodeCached
+        ? cachedElementRecord(node, index, windowFrame, runtime, &ctid, &native)
+        : elementRecord(node, index, windowFrame);
+    if (!nodeCached) {
+        node->get_CurrentControlType(&ctid);
+    }
     records.push_back(record);
     appendTreeLine(record, depth, lines);
     if (liveElements && !runtimeKey.empty()) {
@@ -1516,22 +1702,38 @@ static void renderTreeVisit(IUIAutomation* uia, IUIAutomationElement* node, int 
         (*liveElements)[runtimeKey] = node;
     }
 
-    IUIAutomationCondition* condition = nullptr;
+    if (!native && isUiaLeafControlType(ctid)) {
+        safeRelease(updatedRoot);
+        safeRelease(ownedCache);
+        safeRelease(ownedCondition);
+        return;
+    }
+
     IUIAutomationElementArray* children = nullptr;
-    if (SUCCEEDED(uia->CreateTrueCondition(&condition)) &&
-        SUCCEEDED(node->FindAll(TreeScope_Children, condition, &children)) && children) {
+    bool childrenCached = false;
+    if (trueCondition) {
+        if (cacheRequest && SUCCEEDED(node->FindAllBuildCache(TreeScope_Children, trueCondition, cacheRequest, &children)) && children) {
+            childrenCached = true;
+        } else if (SUCCEEDED(node->FindAll(TreeScope_Children, trueCondition, &children)) && children) {
+            childrenCached = false;
+        }
+    }
+    if (children) {
         int length = 0;
         children->get_Length(&length);
         for (int i = 0; i < length; i++) {
             IUIAutomationElement* child = nullptr;
             if (SUCCEEDED(children->GetElement(i, &child))) {
-                renderTreeVisit(uia, child, depth + 1, root, windowFrame, visited, records, lines, liveElements);
+                renderTreeVisit(uia, child, depth + 1, root, windowFrame, visited, records, lines, liveElements,
+                                cacheRequest, trueCondition, childrenCached);
             }
             safeRelease(child);
         }
     }
     safeRelease(children);
-    safeRelease(condition);
+    safeRelease(updatedRoot);
+    safeRelease(ownedCache);
+    safeRelease(ownedCondition);
 }
 
 static int pngEncoderClsid(CLSID* clsid) {
@@ -2072,6 +2274,8 @@ static AdaptiveSettle waitForTargetQuiet(
     return settle;
 }
 
+static std::unordered_map<HWND, ULONGLONG> g_printWindowBlankUntil;
+
 static void captureSnapshotImage(Snapshot& snapshot, HWND hwnd) {
     const Frame& bounds = snapshot.windowBounds;
     if (!bounds.present || bounds.width <= 0 || bounds.height <= 0 || bounds.width * bounds.height > 33554432 ||
@@ -2079,12 +2283,23 @@ static void captureSnapshotImage(Snapshot& snapshot, HWND hwnd) {
         snapshot.warnings.push_back("Screenshot unavailable: window is hidden, minimized or has invalid bounds.");
         return;
     }
-    snapshot.captureMethod = "printwindow";
-    snapshot.screenshotBase64 = capturePrintWindowPngBase64(hwnd, bounds, &snapshot.screenshotWidth, &snapshot.screenshotHeight);
+    ULONGLONG now = GetTickCount64();
+    auto cachedBlank = g_printWindowBlankUntil.find(hwnd);
+    bool skipPrintWindow = (cachedBlank != g_printWindowBlankUntil.end() && now < cachedBlank->second);
+    if (!skipPrintWindow) {
+        snapshot.captureMethod = "printwindow";
+        snapshot.screenshotBase64 = capturePrintWindowPngBase64(hwnd, bounds, &snapshot.screenshotWidth, &snapshot.screenshotHeight);
+        if (snapshot.screenshotBase64.empty()) {
+            g_printWindowBlankUntil[hwnd] = now + 30000ULL;
+        }
+    }
     if (snapshot.screenshotBase64.empty()) {
         snapshot.captureMethod = "windows.graphics.capture";
         snapshot.screenshotBase64 = window_capture::capture(hwnd, (int)bounds.width, (int)bounds.height,
                                                             &snapshot.screenshotWidth, &snapshot.screenshotHeight);
+        if (snapshot.screenshotBase64.empty() && skipPrintWindow) {
+            g_printWindowBlankUntil.erase(hwnd);
+        }
     }
     DWORD currentPid = 0;
     GetWindowThreadProcessId(hwnd, &currentPid);
@@ -2503,7 +2718,11 @@ static int virtualKey(const std::string& key) {
         {"backspace", VK_BACK}, {"back_space", VK_BACK}, {"delete", VK_DELETE}, {"space", VK_SPACE},
         {"left", VK_LEFT}, {"up", VK_UP}, {"right", VK_RIGHT}, {"down", VK_DOWN},
         {"home", VK_HOME}, {"end", VK_END}, {"page_up", VK_PRIOR}, {"prior", VK_PRIOR},
-        {"page_down", VK_NEXT}, {"next", VK_NEXT}
+        {"page_down", VK_NEXT}, {"next", VK_NEXT}, {"insert", VK_INSERT},
+        {"ctrl", VK_CONTROL}, {"control", VK_CONTROL}, {"shift", VK_SHIFT}, {"alt", VK_MENU},
+        {"super", VK_LWIN}, {"win", VK_LWIN}, {"cmd", VK_LWIN},
+        {"lctrl", VK_LCONTROL}, {"rctrl", VK_RCONTROL}, {"lalt", VK_LMENU}, {"ralt", VK_RMENU},
+        {"lshift", VK_LSHIFT}, {"rshift", VK_RSHIFT}, {"lwin", VK_LWIN}, {"rwin", VK_RWIN}
     };
     auto it = keys.find(k);
     if (it != keys.end()) return it->second;
@@ -2517,37 +2736,6 @@ static int virtualKey(const std::string& key) {
         if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z')) return c;
     }
     throw std::runtime_error("Unsupported key: " + key);
-}
-
-static void sendKey(HWND hwnd, const std::string& key) {
-    std::vector<std::string> parts;
-    std::string current;
-    for (char c : key) {
-        if (c == '+') {
-            if (!current.empty()) parts.push_back(current);
-            current.clear();
-        } else {
-            current.push_back(c);
-        }
-    }
-    if (!current.empty()) parts.push_back(current);
-    if (parts.empty()) throw std::runtime_error("press_key requires a key.");
-    std::vector<int> modifiers;
-    for (size_t i = 0; i + 1 < parts.size(); i++) {
-        std::string m = parts[i];
-        std::transform(m.begin(), m.end(), m.begin(), ::tolower);
-        if (m == "ctrl" || m == "control") modifiers.push_back(VK_CONTROL);
-        else if (m == "shift") modifiers.push_back(VK_SHIFT);
-        else if (m == "alt") modifiers.push_back(VK_MENU);
-        else if (m == "super" || m == "win" || m == "cmd") modifiers.push_back(VK_LWIN);
-    }
-    for (int mod : modifiers) PostMessageW(hwnd, WM_KEYDOWN, mod, 0);
-    int vk = virtualKey(parts.back());
-    PostMessageW(hwnd, WM_KEYDOWN, vk, 0);
-    Sleep(25);
-    PostMessageW(hwnd, WM_KEYUP, vk, 0);
-    std::reverse(modifiers.begin(), modifiers.end());
-    for (int mod : modifiers) PostMessageW(hwnd, WM_KEYUP, mod, 0);
 }
 
 struct InputState {
@@ -2575,7 +2763,10 @@ static void ensureForegroundInputTarget(HWND hwnd) {
     if (GetForegroundWindow() == hwnd) return;
     ShowWindow(hwnd, SW_SHOWNOACTIVATE);
     SetForegroundWindow(hwnd);
-    Sleep(80);
+    ULONGLONG deadline = GetTickCount64() + 80ULL;
+    while (GetForegroundWindow() != hwnd && GetTickCount64() < deadline) {
+        Sleep(5);
+    }
     if (GetForegroundWindow() != hwnd) {
         throw std::runtime_error("foreground dispatch was blocked by Windows foreground activation policy");
     }
@@ -2693,35 +2884,69 @@ static std::vector<std::string> keyParts(const std::string& key) {
     return parts;
 }
 
-static void sendForegroundKey(HWND hwnd, const std::string& key) {
-    InputState state = captureInputState();
-    ensureForegroundInputTarget(hwnd);
-    std::vector<std::string> parts = keyParts(key);
-    if (parts.empty()) throw std::runtime_error("press_key requires a key.");
-    std::vector<int> modifiers;
-    for (size_t i = 0; i + 1 < parts.size(); i++) {
-        std::string m = parts[i];
-        std::transform(m.begin(), m.end(), m.begin(), ::tolower);
-        if (m == "ctrl" || m == "control") modifiers.push_back(VK_CONTROL);
-        else if (m == "shift") modifiers.push_back(VK_SHIFT);
-        else if (m == "alt") modifiers.push_back(VK_MENU);
-        else if (m == "super" || m == "win" || m == "cmd") modifiers.push_back(VK_LWIN);
+static DWORD keyHoldMs(const Json& operation) {
+    const Json* hold = operation.get("hold_ms");
+    if (!hold) return 25;
+    if (hold->type != Json::Number || !(hold->numberValue >= 1 && hold->numberValue <= 2000) ||
+        hold->numberValue != std::floor(hold->numberValue)) {
+        throw std::runtime_error("hold_ms must be an integer from 1 to 2000.");
     }
-    auto sendVk = [](WORD vk, DWORD flags) {
+    return (DWORD)hold->numberValue;
+}
+
+static void sendKey(HWND hwnd, const std::string& key, DWORD holdMs, bool foreground) {
+    const auto parts = keyParts(key);
+    if (parts.empty()) throw std::runtime_error("press_key requires a key.");
+    // Resolve the entire chord before pressing anything. In particular, an
+    // unsupported final key must never leave a modifier down.
+    std::vector<INPUT> chord;
+    for (size_t i = 0; i < parts.size(); ++i) {
+        WORD vk = (WORD)virtualKey(parts[i]);
+        if (i + 1 < parts.size() && vk != VK_CONTROL && vk != VK_SHIFT && vk != VK_MENU &&
+            vk != VK_LWIN && vk != VK_RWIN && !(vk >= VK_LSHIFT && vk <= VK_RMENU)) {
+            throw std::runtime_error("Unsupported modifier: " + parts[i]);
+        }
+        const UINT scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC_EX);
         INPUT input = {};
         input.type = INPUT_KEYBOARD;
         input.ki.wVk = vk;
-        input.ki.dwFlags = flags;
-        SendInput(1, &input, sizeof(INPUT));
+        input.ki.wScan = LOBYTE(scan);
+        // Some layouts return the unprefixed keypad scan code for navigation
+        // keys even with VK_TO_VSC_EX. Distinguish the dedicated key cluster.
+        if (HIBYTE(scan) == 0xE0 || (vk >= VK_PRIOR && vk <= VK_DOWN) ||
+            vk == VK_INSERT || vk == VK_DELETE || vk == VK_RCONTROL || vk == VK_RMENU ||
+            vk == VK_LWIN || vk == VK_RWIN) {
+            input.ki.dwFlags = KEYEVENTF_EXTENDEDKEY;
+        }
+        chord.push_back(input);
+    }
+    InputState state;
+    if (foreground) {
+        state = captureInputState();
+        ensureForegroundInputTarget(hwnd);
+    }
+    auto send = [&](INPUT& input, bool up) noexcept {
+        if (foreground) {
+            if (up) input.ki.dwFlags |= KEYEVENTF_KEYUP;
+            return SendInput(1, &input, sizeof(INPUT)) == 1;
+        }
+        DWORD flags = 1 | ((DWORD)input.ki.wScan << 16);
+        if (input.ki.dwFlags & KEYEVENTF_EXTENDEDKEY) flags |= 1u << 24;
+        if (up) flags |= 0xC0000000u;
+        return PostMessageW(hwnd, up ? WM_KEYUP : WM_KEYDOWN, input.ki.wVk, flags) != FALSE;
     };
-    for (int mod : modifiers) sendVk((WORD)mod, 0);
-    WORD vk = (WORD)virtualKey(parts.back());
-    sendVk(vk, 0);
-    Sleep(25);
-    sendVk(vk, KEYEVENTF_KEYUP);
-    std::reverse(modifiers.begin(), modifiers.end());
-    for (int mod : modifiers) sendVk((WORD)mod, KEYEVENTF_KEYUP);
-    restoreInputState(state);
+    // No throwing work between key-down and release. Unwind every successful
+    // down in reverse order, even on partial delivery or a failed key-up.
+    size_t pressed = 0;
+    while (pressed < chord.size() && send(chord[pressed], false)) ++pressed;
+    bool ok = pressed == chord.size();
+    if (ok) Sleep(holdMs);
+    while (pressed) {
+        INPUT& input = chord[--pressed];
+        if (!send(input, true) && !send(input, true)) ok = false;
+    }
+    if (foreground) restoreInputState(state);
+    if (!ok) throw std::runtime_error("Windows did not deliver the complete key press and release.");
 }
 
 static void sendForegroundText(HWND hwnd, const std::wstring& text) {
@@ -3399,11 +3624,24 @@ struct DaemonOptions {
     std::wstring pidFile;
 };
 
-static bool writeUtf8File(const std::wstring& path, const std::string& text) {
+static bool writeDaemonPidFile(const std::wstring& path, const std::string& text) {
     HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (file == INVALID_HANDLE_VALUE) return false;
     DWORD written = 0;
     BOOL ok = WriteFile(file, text.data(), (DWORD)text.size(), &written, NULL);
+    // The runtime compares the PID file's mtime with the executable's to detect
+    // upgrades. An archive extracted with a future timestamp must not cause a
+    // daemon restart (and loss of all UIA revisions) on every request.
+    std::vector<wchar_t> pathBuffer(32768);
+    DWORD length = GetModuleFileNameW(nullptr, pathBuffer.data(), (DWORD)pathBuffer.size());
+    WIN32_FILE_ATTRIBUTE_DATA attributes{};
+    FILETIME now{};
+    GetSystemTimeAsFileTime(&now);
+    if (ok && length && length < pathBuffer.size() &&
+        GetFileAttributesExW(pathBuffer.data(), GetFileExInfoStandard, &attributes) &&
+        CompareFileTime(&attributes.ftLastWriteTime, &now) > 0) {
+        SetFileTime(file, nullptr, nullptr, &attributes.ftLastWriteTime);
+    }
     CloseHandle(file);
     return ok && written == text.size();
 }
@@ -3480,7 +3718,7 @@ static std::string executeDaemonPayload(IUIAutomation* uia, const std::string& p
 }
 
 static int runDaemon(IUIAutomation* uia, const DaemonOptions& options) {
-    writeUtf8File(options.pidFile, std::to_string(GetCurrentProcessId()));
+    writeDaemonPidFile(options.pidFile, std::to_string(GetCurrentProcessId()));
     while (true) {
         HANDLE pipe = CreateNamedPipeW(
             options.pipeName.c_str(),
@@ -3594,8 +3832,10 @@ static std::string validateAtomicPrecondition(
         const std::string reason = dispatchBlocker(process, command, bounds, pointerTarget(command, bounds));
         if (!reason.empty()) return staleObservationJson(precondition, currentRevision, reason);
     }
-    if (currentRevision != expectedRevision ||
-        targetState.materializedRevision != expectedMaterialized) {
+    // Window-scoped actions tolerate unrelated UIA churn. The target and
+    // dispatch checks above still apply, as does live element resolution.
+    if (precondition.str("scope") != "window" &&
+        (currentRevision != expectedRevision || targetState.materializedRevision != expectedMaterialized)) {
         return staleObservationJson(
             precondition,
             currentRevision,
@@ -3846,11 +4086,11 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
         }
     } else if (tool == "press_key") {
         if (shouldUseForegroundDispatch(process, "keyboard", dispatch)) {
-            sendForegroundKey(process.hwnd, operation.str("key"));
+            sendKey(process.hwnd, operation.str("key"), keyHoldMs(operation), true);
             route = "foreground.sendinput.key";
         } else {
             ensureCanPostMessages(process.pid);
-            sendKey(process.hwnd, operation.str("key"));
+            sendKey(process.hwnd, operation.str("key"), keyHoldMs(operation), false);
             route = "hwnd.postmessage.key";
         }
     } else if (tool == "set_value") {

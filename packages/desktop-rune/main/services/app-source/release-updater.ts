@@ -98,6 +98,7 @@ type RelaunchHoldLike = { commit(): Promise<unknown>; release(): Promise<unknown
 export type ReleaseUpdaterOptions = {
   layout: InstallLayout;
   live?: LiveActivation;
+  checkRuntimeQuiet: () => Promise<void>;
   reportLive?: (commit: string) => Promise<void>;
   handoff?: HostHandoff;
   checkHandoff?: (automatic: Disturbs | null) => Promise<void>;
@@ -919,7 +920,7 @@ export class ReleaseUpdater {
       trees: { from: this.currentDir, to: staged.slotDir },
     });
     // A release slot is never written in place: an extensions-only release replaces the worker like any runtime change.
-    const swapped = (what: Disturbs): Disturbs => (what === "unseen" ? "nothing" : what);
+    const swapped = (what: Disturbs): Disturbs => (cls.mode === "runtime" ? "runtime" : what);
     if (this.options.handoff?.allows(staged.commit, cls) && this.runsFromSlot) return swapped(disturbs(cls, true));
     return !this.runsFromSlot && (cls.mode === "runtime" || supervisorStartsSlots()) ? "restart" : swapped(disturbs(cls, false));
   }
@@ -972,6 +973,7 @@ export class ReleaseUpdater {
           live,
           sourceDir: this.options.layout.sourceAppDir,
           ...(cls.hasRuntime ? { runtimeDir: staged.slotDir } : {}),
+          ...(options.auto ? { checkRuntimeQuiet: this.options.checkRuntimeQuiet } : {}),
           ...(cls.hasUi ? { render: () => this.options.applyRelease(staged.slotDir) } : {}),
           commit: async () => {
             await select();

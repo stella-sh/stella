@@ -9,6 +9,9 @@
 //! Rune's window, layout and commit run on it, so the engine reserves the same 8 MiB; pages are committed as used.
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        build_aac();
+    }
     let target_feature = std::env::var("CARGO_CFG_TARGET_FEATURE").unwrap_or_default();
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") && !target_feature.split(',').any(|f| f == "crt-static") {
         panic!(
@@ -27,4 +30,25 @@ fn main() {
     {
         println!("cargo:rustc-link-arg-bins=-Wl,--exclude-libs,{archives}");
     }
+}
+
+// Linux launchers, release archives and updates all install a single executable.
+// Build the loadable plugin separately (its own size profile and GStreamer/GLib
+// bindings) and carry it inside that executable, including for local builds.
+fn build_aac() {
+    use std::{env, path::PathBuf, process::Command};
+    for input in ["Cargo.toml", "Cargo.lock", "src"] {
+        println!("cargo:rerun-if-changed=gst-aac/{input}");
+    }
+    let target = env::var("TARGET").unwrap();
+    let dir = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("gst-aac");
+    let status = Command::new(env::var_os("CARGO").unwrap())
+        .current_dir("gst-aac")
+        .args(["build", "--locked", "--release", "--target", &target, "--target-dir"])
+        .arg(&dir)
+        .status()
+        .expect("start AAC plugin build");
+    assert!(status.success(), "building Stella's GStreamer AAC plugin failed");
+    let plugin = dir.join(target).join("release/libgststellaaac.so");
+    println!("cargo:rustc-env=STELLA_GST_AAC={}", plugin.display());
 }

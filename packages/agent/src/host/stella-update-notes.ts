@@ -69,14 +69,9 @@ export const createStellaUpdateNotes = (options: {
     }
   };
 
-  const withRuntime = (update: AppliedStellaUpdate): AppliedStellaUpdate =>
-    update.took !== "runtime" || update.runtime
-      ? update
-      : { ...update, runtime: performance.timeOrigin > update.at ? "running" : "pending" };
-
   const noteText = async (update: AppliedStellaUpdate): Promise<string> =>
     stellaUpdateNoteText(
-      withRuntime(update),
+      update,
       options.computer(),
       update.kind === "version" ? await releaseHighlights(update.release) : undefined,
     );

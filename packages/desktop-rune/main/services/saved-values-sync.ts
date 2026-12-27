@@ -170,7 +170,6 @@ export type SavedValuesSyncOptions = {
   getBackendUrl: () => string | null | undefined;
   getAuthToken: TokenProvider;
   log?: (event: string, detail?: Record<string, unknown>) => void;
-  onSyncedChange?: () => void;
   onStatus?: (status: SavedValuesSyncStatus) => void;
   getReleaseLog?: () => readonly SavedValueReleaseLogEntry[];
 };
@@ -1404,7 +1403,6 @@ export class SavedValuesSync {
     }
     state.synced = {};
     state.removed = {};
-    this.options.onSyncedChange?.();
   }
 
   private async putSigned(
@@ -1660,7 +1658,6 @@ export class SavedValuesSync {
     const local = new Map((await this.options.saved.heads()).map((head) => [head.id, head.updatedAt]));
     const signers = (state.signers ??= {});
     const classicalTo = (state.classicalTo ??= {});
-    let changedHere = false;
 
     const toFetch: SavedValueHead[] = [];
     for (const head of heads.values()) {
@@ -1678,7 +1675,6 @@ export class SavedValuesSync {
           await this.options.saved.removeSynced(head.id, head.updatedAt);
           local.delete(head.id);
           delete signers[head.id];
-          changedHere = true;
         }
         if (signed) {
           delete state.removed[head.id];
@@ -1712,7 +1708,6 @@ export class SavedValuesSync {
         local.set(record.id, record.updatedAt);
         state.synced[record.id] = record.updatedAt;
         state.owners[record.id] = ownerId;
-        changedHere = true;
       }
     }
 
@@ -1795,7 +1790,6 @@ export class SavedValuesSync {
       (head) => head.deleted || head.recipients.length === 0 || state.removed[head.id] !== undefined || (head.recipients.includes(state.deviceId) && local.has(head.id)),
     );
     this.saveState();
-    if (changedHere) this.options.onSyncedChange?.();
   }
 }
 

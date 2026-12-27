@@ -26,6 +26,7 @@ export type AiAccount = {
   name: string;
   email?: string;
   inUse: boolean;
+  checking?: boolean;
   /** Set when the account can't work where Stella works until someone signs in there. */
   signIn?: AiSignInRequest;
   use: () => Promise<void>;
@@ -129,6 +130,7 @@ export function useAiAccounts() {
         plan: "claude",
         name,
         ...(row.email ? { email: row.email } : {}),
+        checking: place === "here" && !claude.loaded,
         inUse: ai === "claude" && (chosenId ? row.accountId === chosenId : sameEmail(row.email, usedEmail)),
         ...(signedIn ? {} : { signIn: { plan: "claude" as const, thenUse: true, ...(row.email ? { email: row.email } : {}), ...(place === "here" && config ? { claudeConfigId: config.configId } : {}) } }),
         use: use(key, "claude", engines?.claude && row.accountId !== chosenId ? () => cloudEnginesApi.chooseClaudeAccount(row.accountId) : undefined),
@@ -186,6 +188,7 @@ export function useAiAccounts() {
     }
     return entries
       .map(({ key, name, email, clientId, cloud, local }): AiAccount => {
+        const checking = place === "here" && (!chatgpt.listed || local?.status === "checking");
         const here = local?.status === "signed_in";
         const inCloud = Boolean(cloud && !cloud.status);
         const usableHere = here && local?.planUsage !== false;
@@ -220,8 +223,9 @@ export function useAiAccounts() {
           plan: "chatgpt",
           name,
           ...(email ? { email } : {}),
+          checking,
           inUse: ai === "chatgpt" && signedIn && active,
-          ...(signedIn || !chatgpt.loaded && place === "here" ? {} : { signIn: { plan: "chatgpt" as const, chatGpt: signInOptions, thenUse: true, ...(email ? { email } : {}) } }),
+          ...(signedIn || checking ? {} : { signIn: { plan: "chatgpt" as const, chatGpt: signInOptions, thenUse: true, ...(email ? { email } : {}) } }),
           use: use(key, "chatgpt", async () => {
             if (cloud && usableInCloud && !cloud.active) await cloudEnginesApi.setActiveAccount("chatgpt", cloud.accountId);
             if (local && usableHere && !local.active) await chatgpt.setActive(local.id);

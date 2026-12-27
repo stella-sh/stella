@@ -18,6 +18,7 @@ import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import net from "node:net";
 import path from "node:path";
 import { CLOUD_BROWSER_HANDOFF_METHODS, CLOUD_BROWSER_METHODS } from "@stella/contracts/cloud-browser";
+import { redactPaymentCards } from "@stella/contracts/payment-card-redaction";
 import { CLOUD_TOOL_HOME } from "@stella/contracts/cloud-tool-home";
 import { CLOUD_ACTIVITY_PATH, type CloudActivityStepsRequest, type CloudStepsResponse, type CloudTraceRequest } from "./cloud-activity-protocol.js";
 import { registerCodeAgentToolBridge } from "@stella/contracts/worker-code-mode";
@@ -31,7 +32,6 @@ import {
   createBackgroundExitWake,
   truncateMiddle,
 } from "@stella/runtime/kernel/runner/background-exit-wake.js";
-import { redactSecureValuesInText } from "@stella/runtime/kernel/shared/secure-value-redaction.js";
 import { createToolHost, type ToolHost } from "@stella/runtime/kernel/tools/host.js";
 import type { ShellExitSnapshot } from "@stella/runtime/kernel/tools/shell.js";
 import type { ToolDefinition } from "@stella/runtime/kernel/extensions/types.js";
@@ -39,7 +39,7 @@ import { toolCallIdentity, type ToolResult } from "@stella/runtime/kernel/tools/
 import { createBrokerCloudBrowser, type BrokerCloudBrowser } from "./cloud-browser-client.js";
 import { createBrokerConnectClient } from "./cloud-code-services.js";
 import { CLOUD_HOST_STATE, CLOUD_TOOL_PROCESS_IDENTITY } from "./cloud-process-isolation.js";
-import { createCloudSecureValueStore, type CloudSecureValueStore } from "./cloud-secure-values.js";
+import { createCloudSecureValueStore } from "./cloud-secure-values.js";
 import { createCloudUserAskHost, type CloudUserAskHost } from "./cloud-user-ask.js";
 import {
   CLOUD_VIEW_PATH,
@@ -73,7 +73,6 @@ import {
   restartEventIdFor,
 } from "./code-keeper-protocol.js";
 import { CODE_WAKE_TEXT_MAX_CHARS } from "./code-wake-protocol.js";
-import { ensureFingerprints, storeFingerprints } from "./secure-value-fingerprints.js";
 import { WORLD_ROOT } from "./workspace-paths.js";
 
 const socketPath = process.argv[2];
@@ -108,7 +107,7 @@ let conversationId: string | undefined;
 let paths: ReturnType<typeof codeKeeperPaths> | undefined;
 let attached: Attached | undefined;
 let host: ToolHost | undefined;
-let secureValues: Promise<CloudSecureValueStore> | undefined;
+const secureValues = createCloudSecureValueStore();
 let wakeAccess: CodeWakeAccess | undefined;
 let lastActive = Date.now();
 let fresh = true;
@@ -312,15 +311,13 @@ const bumpRevision = () => {
   revision += 1;
 };
 
-const redacted = async (text: string): Promise<string> => await redactSecureValuesInText(text);
-
 const outstanding = (): string[] => {
   if (!host || !threadId) return [];
   const own = threadId;
   const running = host
-    .listRunningTaskShells()
-    .filter((shell) => shell.agentId === own)
-    .map((shell) => shell.sessionId);
+.listRunningTaskShells()
+.filter((shell) => shell.agentId === own)
+.map((shell) => shell.sessionId);
   const ended = host
     .listUntoldTaskExits()
     .filter((exit) => exit.owner?.agentId === own && !exit.stoppedWithTask && !running.includes(exit.sessionId))
@@ -328,24 +325,22 @@ const outstanding = (): string[] => {
   return [...running, ...ended];
 };
 
-const background = async (): Promise<KeeperBackground> => {
+const background = (): KeeperBackground => {
   if (!host || !threadId) return { running: [], ended: [], incarnation: epoch, revision };
   const own = threadId;
   const fence = { incarnation: epoch, revision };
-  const item = async (sessionId: string, command: string, startedAt: number) => ({
+  const item = (sessionId: string, command: string, startedAt: number) => ({
     sessionId,
-    command: await redacted(command),
+    command: redactPaymentCards(command),
     startedAt,
   });
   const live = host.listRunningTaskShells().filter((shell) => shell.agentId === own);
-  const running = await Promise.all(live.map((shell) => item(shell.sessionId, shell.command, shell.startedAt)));
-  const ended = await Promise.all(
-    host
+  const running = live.map((shell) => item(shell.sessionId, shell.command, shell.startedAt));
+  const ended = host
       .listUntoldTaskExits()
       .filter((exit) => exit.owner?.agentId === own && !exit.stoppedWithTask)
       .filter((exit) => !live.some((shell) => shell.sessionId === exit.sessionId))
-      .map((exit) => item(exit.sessionId, exit.command, exit.startedAt)),
-  );
+      .map((exit) => item(exit.sessionId, exit.command, exit.startedAt));
   return { restartEventId: restartEventIdFor(own, epoch), running, ended, ...fence };
 };
 
@@ -476,7 +471,7 @@ const exitWake = createBackgroundExitWake({
     const delivered = await postWake({
       threadId: agentId,
       eventId,
-      text: await redacted(text),
+      text: redactPaymentCards(text),
       remaining: remainingAfter(told),
       incarnation: epoch,
       revision,
@@ -522,29 +517,27 @@ const endedEntry = (exit: ShellExitSnapshot): LedgerEntry => ({
   output: exit.output.length > LEDGER_OUTPUT_CHARS ? `…${exit.output.slice(-LEDGER_OUTPUT_CHARS)}` : exit.output,
 });
 
-const currentLedger = async (): Promise<Ledger | undefined> => {
+const currentLedger = (): Ledger | undefined => {
   if (!host || !threadId) return undefined;
   const own = threadId;
-  const running = await Promise.all(
-    host
+  const running = host
       .listRunningTaskShells()
       .filter((shell) => shell.agentId === own)
-      .map(async (shell) => ({
+      .map((shell) => ({
         sessionId: shell.sessionId,
-        command: await redacted(shell.command),
-        cwd: await redacted(shell.cwd),
+        command: redactPaymentCards(shell.command),
+        cwd: redactPaymentCards(shell.cwd),
         startedAt: shell.startedAt,
-      })),
-  );
+      }));
   const ended: LedgerEntry[] = [];
   for (const exit of host.listUntoldTaskExits()) {
     if (exit.owner?.agentId !== own || exit.stoppedWithTask) continue;
     const entry = endedEntry(exit);
     ended.push({
       ...entry,
-      command: await redacted(entry.command),
-      cwd: await redacted(entry.cwd),
-      output: await redacted(entry.output ?? ""),
+      command: redactPaymentCards(entry.command),
+      cwd: redactPaymentCards(entry.cwd),
+      output: redactPaymentCards(entry.output ?? ""),
     });
   }
   if (running.length === 0 && ended.length === 0) return undefined;
@@ -562,7 +555,7 @@ const recordLedger = (): Promise<void> => {
   const write = async () => {
     if (!paths) return;
     try {
-      const ledger = await currentLedger();
+      const ledger = currentLedger();
       if (ledger) await writeJson(paths.ledger, ledger);
       else await rm(paths.ledger, { force: true });
     } catch (error) {
@@ -657,7 +650,7 @@ const tellRestart = (): void => {
     const eventId =
       ledger.eventId ??
       `restart-shells:${createHash("sha256").update(JSON.stringify([ledger.threadId, ledger.at])).digest("hex").slice(0, 48)}`;
-    const text = await redactSecureValuesInText(restartText(ledger));
+    const text = redactPaymentCards(restartText(ledger));
     if (
       await postWake({
         threadId: ledger.threadId,
@@ -706,11 +699,6 @@ const attach = async (
     conversationId = request.conversationId;
     paths = codeKeeperPaths(threadId);
     await takeOverLedger().catch((error: unknown) => log("ledger_takeover_failed", { message: errorText(error) }));
-    const own = threadId;
-    secureValues = createCloudSecureValueStore({
-      load: async () => (await ensureFingerprints(`stella-cloud:claude:${own}`)).fingerprints,
-      persist: (fingerprints) => storeFingerprints(`stella-cloud:claude:${own}`, fingerprints),
-    });
     host = createHost();
     host.onTaskShellsChanged(onBackgroundChanged);
   }
@@ -756,7 +744,7 @@ const attach = async (
     turnId: request.turnId,
     conversationId: request.conversationId,
     threadId: request.threadId,
-    secureValues: await secureValues!,
+    secureValues,
     commandScope: {
       identity: { ...CLOUD_TOOL_PROCESS_IDENTITY, home: WORLD_ROOT },
       workspaceRoot: WORLD_ROOT,
@@ -806,13 +794,13 @@ const detach = async (turn: Attached): Promise<void> => {
     .cancelOpenAsks("This agent stopped before you answered, so the question was withdrawn.")
     .catch(() => undefined);
   await recordLedger();
-  send(turn.socket, { t: "detached", background: await background() });
+  send(turn.socket, { t: "detached", background: background() });
   endTurn(turn, "This turn has ended.");
 };
 
 const stopBackground = async (): Promise<void> => {
   if (!host || !threadId) return;
-  for (const item of (await background()).running) {
+  for (const item of background().running) {
     await Promise.resolve(host.stopTaskShell(item.sessionId)).catch((error: unknown) =>
       log("stop_failed", { sessionId: item.sessionId, message: errorText(error) }),
     );
@@ -851,11 +839,11 @@ const onRequest = (socket: net.Socket, request: CodeKeeperRequest): void => {
       return;
     }
     case "status":
-      void background().then((work) => send(socket, { t: "status", background: work }));
+      send(socket, { t: "status", background: background() });
       return;
     case "detach":
       if (turn) void detach(turn);
-      else void background().then((work) => send(socket, { t: "detached", background: work }));
+      else send(socket, { t: "detached", background: background() });
       return;
     case "stop":
       void stopBackground().then(() => send(socket, { t: "stopped" }));

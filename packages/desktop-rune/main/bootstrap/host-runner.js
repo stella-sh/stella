@@ -17,7 +17,7 @@ import { deliverConnectorSignIn } from "../services/integration-flows.js";
 import { deliverAppServiceProgress, resolveLlmOAuthApiKeyInRuntime, } from "../services/runtime-app-services.js";
 import { getLocalLlmCredential, listLocalLlmCredentials, } from "@stella/node-shared/storage/llm-credentials";
 import { getLocalLlmOAuthApiKey, listLocalLlmOAuthCredentials, } from "@stella/node-shared/storage/llm-oauth-credentials";
-import { activeChatGptPlanType, getChatGptAccessToken, hasUsableChatGptProfile, } from "@stella/node-shared/storage/chatgpt-profiles";
+import { activeChatGptPlanType, getChatGptAccessToken, hasSavedChatGptProfile, } from "@stella/node-shared/storage/chatgpt-profiles";
 import { t } from "../services/i18n-service.js";
 import { displayUpdate, executionRemoteRequest, executionTargetSet, piChatEvents, planReadingsChanged, upkeepChoiceChanged } from "../api/events.js";
 const CHAT_MOVES = new Set(["submission", "send_settled", "run_start", "message_start", "message_update", "message_end", "entry_appended"]);
@@ -163,7 +163,6 @@ export const createHostRunnerHandlers = (context, options) => ({
     requestSecureInput: (payload) => context.services.userAskService.requestSecureInput(payload),
     useSecureValue: (payload) => context.services.userAskService.useSecureValue(payload),
     revealSecureValueForFill: (payload) => context.services.userAskService.revealSecureValueForFill(payload),
-    getSecureValueFingerprints: () => context.services.userAskService.getSecureValueFingerprints(),
     cancelUserAsk: (payload) => context.services.userAskService.withdraw(payload),
     requestLlmCredentials: async (request) => {
         const stellaDataDir = context.state.stellaDataDirPath;
@@ -176,7 +175,7 @@ export const createHostRunnerHandlers = (context, options) => ({
                 apiKeyProviders: listLocalLlmCredentials(stellaDataDir).map(({ provider }) => provider),
                 oauthProviders: [
                     ...listLocalLlmOAuthCredentials(stellaDataDir).map(({ provider }) => provider),
-                    ...(hasUsableChatGptProfile(stellaDataDir) ? ["chatgpt"] : []),
+                    ...(hasSavedChatGptProfile(stellaDataDir) ? ["chatgpt"] : []),
                 ],
                 chatGptPlanType: await activeChatGptPlanType(stellaDataDir).catch(() => undefined),
             };

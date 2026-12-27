@@ -1,3 +1,4 @@
+import { onServerClockMove } from "@stella/contracts/server-clock";
 import { randomUUID } from "node:crypto";
 import { app, BrowserWindow, dialog, powerSaveBlocker, shell } from "../../host/platform/index.ts";
 import { spawn } from "node:child_process";
@@ -22,12 +23,11 @@ import { readApprovalRules, removeApprovalRule } from "@stella/node-shared/prefe
 import { getLocalModelPreferences, getOnboardingCompleted, getPreventComputerSleep, getReadAloudEnabled, setReadAloudEnabled, getTelemetryState, noteTelemetryAccountHeld, setTelemetryEnabled, loadLocalPreferences, normalizeImageGenerationPreferences, normalizeCodexServiceTier, normalizeRealtimeVoicePreferences, setOnboardingCompleted, updateLocalModelPreferences, updateLocalModelPreferencesAt, updateLocalPreferences, } from "@stella/node-shared/preferences/local-preferences";
 import { coerceAgentRuntimeEngine } from "@stella/contracts/agent-engine";
 import { normalizeReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
-import { listChatGptModels } from "@stella/contracts/chatgpt-siwc-flows";
 import { hasRealtimeVoiceSessionRouteChanged, } from "@stella/contracts/local-preferences";
 import { deleteLocalLlmCredential, getLocalLlmCredential, listLocalLlmCredentials, saveLocalLlmCredential, } from "@stella/node-shared/storage/llm-credentials";
 import { cleanupRetiredLocalLlmOAuthCredentials, deleteLocalLlmOAuthCredential, getLocalLlmOAuthApiKey, listLocalLlmOAuthCredentials, saveLocalLlmOAuthCredential, } from "@stella/node-shared/storage/llm-oauth-credentials";
 import { callRuntimeAppService, resolveLlmOAuthApiKeyInRuntime, watchAppServiceProgress, } from "../services/runtime-app-services.js";
-import { beginChatGptRegistration, chatGptProfileIdForClient, getChatGptAccessToken, getChatGptHostId, hasUsableChatGptProfile, listChatGptProfiles, removeChatGptProfile, saveChatGptRegistration, savedChatGptRegistration, setActiveChatGptProfile, signOutChatGptProfile, } from "@stella/node-shared/storage/chatgpt-profiles";
+import { beginChatGptRegistration, chatGptProfileIdForClient, getChatGptAccessToken, listLocalChatGptModels, getChatGptHostId, listChatGptProfiles, removeChatGptProfile, saveChatGptRegistration, savedChatGptRegistration, setActiveChatGptProfile, signOutChatGptProfile, } from "@stella/node-shared/storage/chatgpt-profiles";
 import { isCloudWorkspacePath } from "@stella/contracts/cloud-world-paths";
 import { resolveNativeHelperPath } from "../native-helper-path.js";
 import { launchPermissionSettings, openMacPermissionSettings } from "../utils/macos-permission-settings.js";
@@ -360,7 +360,7 @@ const watchLocalModelPreferences = (stellaAppDir, onChanged) => {
 // The files this computer's model sign-ins live in. Something other than this app's own sign-in flow can change them
 // (a login arriving from another computer, another process), so the runtime and the window follow the files.
 const SIGN_IN_FILES = new Set(["llm_credentials.json", "llm_oauth_credentials.json", "chatgpt_profiles.json"]);
-const readSignInStamps = (stellaAppDir) => {
+const readSignInStamps = (stellaAppDir, revisit) => {
     const read = (stamp) => {
         try {
             return JSON.stringify(stamp());
@@ -373,17 +373,28 @@ const readSignInStamps = (stellaAppDir) => {
         credentials: read(() => ({
             apiKeys: listLocalLlmCredentials(stellaAppDir).map(({ provider }) => provider).sort(),
             oauth: listLocalLlmOAuthCredentials(stellaAppDir).map(({ provider }) => provider).sort(),
-            chatGpt: hasUsableChatGptProfile(stellaAppDir),
         })),
-        chatGptProfiles: read(() => listChatGptProfiles(stellaAppDir).profiles.map(({ updatedAt: _updatedAt, ...profile }) => profile)),
+        chatGptProfiles: read(() => listChatGptProfiles(stellaAppDir, revisit).profiles),
     };
 };
 const watchSignInFiles = (stellaAppDir, onChanged) => {
-    let stamps = readSignInStamps(stellaAppDir);
+    // Expiry and clock corrections change availability without changing the file.
+    let expiryTimer = null;
+    const snapshot = () => {
+        let next = Infinity;
+        const stamps = readSignInStamps(stellaAppDir, (delay) => { next = Math.min(next, delay); });
+        clearTimeout(expiryTimer);
+        if (Number.isFinite(next)) {
+            expiryTimer = setTimeout(check, Math.min(next, 2_147_483_647));
+            expiryTimer.unref();
+        }
+        return stamps;
+    };
+    let stamps;
     let timer = null;
     const check = () => {
         timer = null;
-        const next = readSignInStamps(stellaAppDir);
+        const next = snapshot();
         const credentials = next.credentials !== null && next.credentials !== stamps.credentials;
         const chatGptProfiles = next.chatGptProfiles !== null && next.chatGptProfiles !== stamps.chatGptProfiles;
         stamps = {
@@ -393,6 +404,8 @@ const watchSignInFiles = (stellaAppDir, onChanged) => {
         if (credentials || chatGptProfiles)
             onChanged({ credentials, chatGptProfiles });
     };
+    stamps = snapshot();
+    onServerClockMove(() => queueMicrotask(check));
     try {
         watch(stellaAppDir, { persistent: false }, (_event, name) => {
             if (!name || !SIGN_IN_FILES.has(name))
@@ -1139,14 +1152,14 @@ export const createSystemApi = (options) => {
                     source: /** @type {const} */ ("catalog"),
                     models: await callRuntimeAppService("listChatGptCatalogModels"),
                 });
-                if (!stellaAppDir || !hasUsableChatGptProfile(stellaAppDir)) {
+                if (!stellaAppDir) {
                     return catalog();
                 }
                 const accessToken = await getChatGptAccessToken(stellaAppDir);
                 if (!accessToken) {
                     return catalog();
                 }
-                return { source: /** @type {const} */ ("account"), models: await listChatGptModels(accessToken) };
+                return { source: /** @type {const} */ ("account"), models: await listLocalChatGptModels(stellaAppDir, accessToken) };
             },
             /** @type {() => { models: Array<{ id: string; displayName: string; description?: string; source: "alias" | "anthropic"; }>; } | Promise<{ models: Array<{ id: string; displayName: string; description?: string; source: "alias" | "anthropic"; }>; }>} */
             listClaudeCodeModels: async () => {

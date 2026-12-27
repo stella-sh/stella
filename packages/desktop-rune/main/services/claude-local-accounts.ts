@@ -1,4 +1,4 @@
-import { steadyNow } from "@stella/contracts/server-clock";
+import { onServerClockMove, serverNow, steadyNow } from "@stella/contracts/server-clock";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -79,7 +79,7 @@ const readStoredLogin = async (dir: string | null): Promise<StoredClaudeLogin & 
   const stored = await readClaudeLogin(effectiveClaudeConfigDir(dir)).catch(() => null);
   if (!stored) return { present: false, alive: false };
   const plan = text(stored.oauth.subscriptionType);
-  return { ...readStoredClaudeLogin(JSON.stringify(stored.document)), ...(plan ? { plan } : {}) };
+  return { ...readStoredClaudeLogin(JSON.stringify(stored.document), serverNow()), ...(plan ? { plan } : {}) };
 };
 
 const storedEmail = (dir: string | null): string | undefined => storedAccount(dir).email;
@@ -162,6 +162,7 @@ export class ClaudeLocalAccounts {
   private lastSent: { key: string; at: number } | null = null;
   private lastFailed: { key: string; at: number } | null = null;
   private deviceId: string | null = null;
+  private readonly unsubscribeClock: () => void;
   private readonly unsubscribe: () => void;
   private installing: Promise<ClaudeCliInstallResult> | null = null;
   private readonly installListeners = new Set<(progress: ClaudeCliInstallProgress) => void>();
@@ -173,6 +174,14 @@ export class ClaudeLocalAccounts {
   private refreshingFull = false;
 
   constructor(private readonly options: ClaudeLocalAccountsOptions) {
+    this.unsubscribeClock = onServerClockMove(() => {
+      this.lastRefreshAt = 0;
+      this.configsFull = false;
+      // A CLI check already in flight may have judged some folders before the correction.
+      void Promise.resolve(this.refreshing).finally(() => {
+        if (!this.installAbort.signal.aborted) return this.refresh({ localOnly: !this.backgroundChecksAllowed() });
+      }).catch(() => undefined);
+    });
     this.unsubscribe = options.engineAccounts.onSettingsChanged(() => {
       this.broadcastIfChanged();
       void this.reportIfChanged();
@@ -299,7 +308,7 @@ export class ClaudeLocalAccounts {
     if (!this.cliInstalled) return undefined;
     if (active) {
       const expiresAt = active.loginExpiresAt;
-      if (expiresAt === undefined || expiresAt - Date.now() > CLAUDE_LOGIN_WARN_BEFORE_MS) return undefined;
+      if (expiresAt === undefined || expiresAt - serverNow() > CLAUDE_LOGIN_WARN_BEFORE_MS) return undefined;
       return {
         state: "ending",
         configId: active.configId,
@@ -566,6 +575,7 @@ export class ClaudeLocalAccounts {
 
   dispose(): void {
     for (const timer of this.timers) clearTimeout(timer);
+    this.unsubscribeClock();
     this.unsubscribe();
     this.installAbort.abort();
     for (const pending of [...this.logins.values()]) this.endLogin(pending, { kill: true });
@@ -645,8 +655,8 @@ export class ClaudeLocalAccounts {
     if (standIn()) return { ...base, loggedIn: true, known: true, email: STAND_IN_EMAIL, ...standInPlan() };
     if (localOnly) {
       const stored = await readStoredLogin(dir);
-      if (!stored.alive || (stored.expiresAt !== undefined && stored.expiresAt <= Date.now())) {
-        return { ...base, loggedIn: false, known: false };
+      if (!stored.alive || (this.rejected.has(configId) && this.rejected.get(configId) === (stored.expiresAt ?? null))) {
+        return { ...base, loggedIn: false, known: stored.present, ...(stored.present ? { ended: true } : {}) };
       }
       const { email, seatTier } = storedAccount(dir);
       return {
@@ -691,7 +701,7 @@ export class ClaudeLocalAccounts {
       plan = stored.plan;
       loginExpiresAt = stored.expiresAt;
     }
-    if (loggedIn && loginExpiresAt !== undefined && loginExpiresAt <= Date.now()) loggedIn = false;
+    if (loggedIn && loginExpiresAt !== undefined && loginExpiresAt <= serverNow()) loggedIn = false;
     if (!loggedIn && !present && (await claudeKeychainReach(dir ?? defaultConfigDir())) === "unreachable") {
       this.rejected.delete(configId);
       return {

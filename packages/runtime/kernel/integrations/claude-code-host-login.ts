@@ -15,6 +15,7 @@
 // folder with no usable stored login runs Claude Code as before, so its own messages (and
 // Stella's sign-in handling) still apply.
 
+import { serverNow, steadyNow } from "@stella/contracts/server-clock";
 import crypto from "node:crypto";
 import { statSync } from "node:fs";
 import type { Writable } from "node:stream";
@@ -73,7 +74,7 @@ const expiresAtOf = (login: ClaudeStoredLogin): number | undefined =>
 const hasRefreshToken = (login: ClaudeStoredLogin) =>
   typeof login.oauth.refreshToken === "string" && login.oauth.refreshToken.length > 0;
 
-const usable = (login: ClaudeStoredLogin, now = Date.now()): boolean => {
+const usable = (login: ClaudeStoredLogin, now = serverNow()): boolean => {
   if (login.oauth.loginEnded !== undefined) return false;
   const loginEnd = login.oauth.refreshTokenExpiresAt;
   if (typeof loginEnd === "number" && loginEnd <= now) return false;
@@ -138,7 +139,7 @@ const scheduleSwrRefresh = (
       .then((refreshed) => {
         if (account.read === cached) {
           account.read = {
-            at: Date.now(),
+            at: steadyNow(),
             promise: Promise.resolve(refreshed),
             resolved: refreshed,
             hasResolved: true,
@@ -156,7 +157,7 @@ const scheduleSwrRefresh = (
 
 const readStored = async (configDir: string | null, fresh: boolean): Promise<ClaudeStoredLogin | null> => {
   const account = accountFor(configDir);
-  const now = Date.now();
+  const now = steadyNow();
   const cached = account.read;
   if (!fresh && cached) {
     const age = now - cached.at;
@@ -167,10 +168,10 @@ const readStored = async (configDir: string | null, fresh: boolean): Promise<Cla
           scheduleSwrRefresh(account, cached, configDir);
           return null;
         }
-      } else if (usable(cached.resolved, now)) {
+      } else if (usable(cached.resolved)) {
         const login = cached.resolved;
         const expiresAt = expiresAtOf(login);
-        const hasHeadroom = expiresAt === undefined || expiresAt - now > RENEW_BEFORE_END_MS + 60_000;
+        const hasHeadroom = expiresAt === undefined || expiresAt - serverNow() > RENEW_BEFORE_END_MS + 60_000;
         if (hasHeadroom) {
           if (login.source.kind === "file") {
             const currentMtime = fileMtimeOf(login);
@@ -211,7 +212,7 @@ const renew = (configDir: string | null, heldAccessToken: string | null): Promis
       account.unsaved = { login: outcome.login, spentRefreshToken: stored.oauth.refreshToken! };
     }
     account.read = {
-      at: Date.now(),
+      at: steadyNow(),
       promise: Promise.resolve(outcome.login),
       resolved: outcome.login,
       hasResolved: true,
@@ -229,7 +230,7 @@ const currentLogin = async (configDir: string | null, fresh = false): Promise<Cl
   const stored = await readStored(configDir, fresh);
   if (!stored || !usable(stored)) return stored;
   const expiresAt = expiresAtOf(stored);
-  if (expiresAt !== undefined && expiresAt - Date.now() < RENEW_BEFORE_END_MS && hasRefreshToken(stored)) {
+  if (expiresAt !== undefined && expiresAt - serverNow() < RENEW_BEFORE_END_MS && hasRefreshToken(stored)) {
     return (await renew(configDir, stored.oauth.accessToken)) ?? stored;
   }
   return stored;
@@ -277,7 +278,7 @@ export const prepareClaudeHostLogin = async (configDir: string | null): Promise<
     cancelTimer?.();
     cancelTimer = null;
     if (closed || heldExpiresAt === undefined) return;
-    const wait = Math.max(heldExpiresAt - RENEW_BEFORE_END_MS - Date.now(), RECHECK_MS);
+    const wait = Math.max(heldExpiresAt - RENEW_BEFORE_END_MS - serverNow(), RECHECK_MS);
     cancelTimer = forkDelayed(Math.min(wait, MAX_TIMER_MS), () => void due());
   };
 

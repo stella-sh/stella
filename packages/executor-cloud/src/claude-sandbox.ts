@@ -13,11 +13,6 @@ import {
   CLOUD_HOST_STATE,
   CLOUD_TOOL_PROCESS_IDENTITY,
 } from "./cloud-process-isolation.js";
-import {
-  SANDBOX_FINGERPRINTS_FILE,
-  SANDBOX_FINGERPRINTS_VIEW,
-  ensureFingerprints,
-} from "./secure-value-fingerprints.js";
 
 const run = promisify(execFile);
 
@@ -31,7 +26,6 @@ export type ClaudeSandbox = {
   tmpDir: string;
   cwd: string;
   home: string;
-  fingerprintsDir: string;
 };
 
 const chownTree = async (target: string, owner: string): Promise<void> => {
@@ -98,28 +92,25 @@ export const prepareClaudeSandbox = async (args: {
     ownedByToolUser(args.stateRoot),
     ownedByToolUser(args.accountDirectory),
   ]);
-  const { directory: fingerprintsDir } = await ensureFingerprints(args.threadKey);
   return {
     stateRoot: args.stateRoot,
     accountDirectory: args.accountDirectory,
     tmpDir,
     cwd: args.cwd,
     home: args.home,
-    fingerprintsDir,
   };
 };
 
 const ENTER_SCRIPT = `set -eu
-state=$1 account=$2 tmp=$3 cwd=$4 fingerprints=$5
-shift 6
+state=$1 account=$2 tmp=$3 cwd=$4
+shift 5
 umask 022
 mkdir -p /mnt
 mount -t tmpfs -o mode=0700,size=64k stella-stage /mnt
-mkdir /mnt/state /mnt/account /mnt/tmp /mnt/fingerprints
+mkdir /mnt/state /mnt/account /mnt/tmp
 mount --bind "$state" /mnt/state
 mount --bind "$account" /mnt/account
 mount --bind "$tmp" /mnt/tmp
-mount --bind "$fingerprints" /mnt/fingerprints
 mount -t tmpfs -o mode=0711,size=1m stella-native-state ${CLOUD_NATIVE_STATE_ANCHOR}
 mount -t tmpfs -o mode=0711,size=1m stella-host-state ${CLOUD_HOST_STATE}
 for hidden in ${CLOUD_TURN_ATTEMPT_ANCHOR} ${PROCESS_LOGS_ANCHOR}; do
@@ -127,13 +118,11 @@ for hidden in ${CLOUD_TURN_ATTEMPT_ANCHOR} ${PROCESS_LOGS_ANCHOR}; do
   chmod 0700 "$hidden"
   mount -t tmpfs -o mode=0700,size=64k stella-hidden "$hidden"
 done
-mkdir -p "$state" "$account" ${SANDBOX_FINGERPRINTS_VIEW}
+mkdir -p "$state" "$account"
 mount --bind /mnt/state "$state"
 mount --bind /mnt/account "$account"
 mount --bind /mnt/tmp /tmp
-mount --bind /mnt/fingerprints ${SANDBOX_FINGERPRINTS_VIEW}
-mount -o remount,bind,ro ${SANDBOX_FINGERPRINTS_VIEW}
-umount /mnt/state /mnt/account /mnt/tmp /mnt/fingerprints
+umount /mnt/state /mnt/account /mnt/tmp
 umount /mnt
 mkdir -p "$cwd"
 cd "$cwd"
@@ -168,7 +157,6 @@ export const sandboxedClaudeLaunch = (
       sandbox.accountDirectory,
       sandbox.tmpDir,
       sandbox.cwd,
-      sandbox.fingerprintsDir,
       "--",
       dropped.command,
       ...dropped.args,
@@ -251,10 +239,6 @@ else
 fi
 [ -w /tmp ] || fail tmp_not_writable
 [ -r "$STELLA_SANDBOX_HOOK" ] || fail hook_not_readable
-[ -r "${SANDBOX_FINGERPRINTS_FILE}" ] || fail fingerprints_not_readable
-[ -w "${SANDBOX_FINGERPRINTS_FILE}" ] && fail fingerprints_writable
-[ -w "${SANDBOX_FINGERPRINTS_VIEW}" ] && fail fingerprints_folder_writable
-mv "${SANDBOX_FINGERPRINTS_FILE}" "${SANDBOX_FINGERPRINTS_FILE}.moved" 2>/dev/null && fail fingerprints_movable
 [ -x "$STELLA_SANDBOX_RUNTIME" ] || fail runtime_not_executable
 [ $ok = 1 ] && echo SANDBOX_OK
 `;

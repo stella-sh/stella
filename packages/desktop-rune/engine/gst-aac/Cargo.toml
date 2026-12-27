@@ -1,0 +1,21 @@
+[package]
+name = "gststellaaac"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+gst = { package = "gstreamer", version = "0.24", features = ["v1_18"] }
+gst-audio = { package = "gstreamer-audio", version = "0.24", features = ["v1_18"] }
+symphonia-codec-aac = "0.5.5"
+symphonia-core = "0.5.5"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

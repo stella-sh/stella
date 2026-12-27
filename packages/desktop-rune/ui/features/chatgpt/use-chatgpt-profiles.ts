@@ -158,13 +158,13 @@ export function useChatGptProfiles() {
   );
 
   const profiles = snap.state?.profiles ?? [];
-  const usable = profiles.some(
-    (profile) => profile.status === "signed_in" && profile.planUsage,
-  );
+  const active = profiles.find((profile) => profile.active);
+  const usable = active?.status === "signed_in" && active.planUsage;
 
   return {
     available,
-    loaded: snap.state !== null,
+    loaded: snap.state !== null && active?.status !== "checking",
+    listed: snap.state !== null,
     profiles,
     usable,
     signingIn: snap.signingIn,

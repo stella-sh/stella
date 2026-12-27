@@ -130,7 +130,7 @@ export function byokModels(
   registry: MutableModels,
   resolveDirect?: DirectModelResolver,
   chatGptSignIn?: {
-    renewKey?: (refused: string) => Promise<string | null | undefined>;
+    renewKey?: (refused: string, final?: boolean) => Promise<string | null | undefined>;
     signInProblem?: () => string | undefined;
   },
 ) {

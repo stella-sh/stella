@@ -45,10 +45,6 @@ import {
   type ClaudeKeeperPrewarmMarker,
 } from "./native-agent-turn.js";
 import {
-  SANDBOX_FINGERPRINTS_ENV,
-  SANDBOX_FINGERPRINTS_FILE,
-} from "./secure-value-fingerprints.js";
-import {
   toolStateDir,
   WORLD_ROOT,
 } from "./workspace-paths.js";
@@ -181,7 +177,6 @@ const warmClaudeKeeper = async (
       USER: CLOUD_TOOL_PROCESS_IDENTITY.user,
       LOGNAME: CLOUD_TOOL_PROCESS_IDENTITY.user,
       TMPDIR: "/tmp",
-      [SANDBOX_FINGERPRINTS_ENV]: SANDBOX_FINGERPRINTS_FILE,
     };
     const env = stringEnv(childEnv);
     const claudeCommand = resolveExternalCliPath("claude");

@@ -13,7 +13,7 @@ import {
   type ChatGptRegistration,
 } from "@stella/contracts/chatgpt-siwc";
 import {
-  listChatGptModels,
+  listChatGptModelsWithRenewal,
   refreshChatGptTokens,
   revokeChatGptRefreshToken,
 } from "@stella/contracts/chatgpt-siwc-flows";
@@ -36,7 +36,8 @@ type StoredProfile = {
   subject?: string;
   email?: string;
   name?: string;
-  status: ChatGptProfileSummary["status"];
+  status: Exclude<ChatGptProfileSummary["status"], "checking">;
+  accessRefused?: boolean;
   planUsage: boolean;
   /** `chatgpt_plan_type` from the latest id token; null when it carried none, absent before Stella kept it. */
   planType?: string | null;
@@ -125,17 +126,43 @@ const isServable = (profile: StoredProfile): boolean =>
 const activeProfile = (file: ProfilesFile): StoredProfile | undefined => {
   const servable = file.profiles.filter(isServable);
   return servable.find((profile) => profile.id === file.activeProfileId) ?? servable[0] ??
-    file.profiles.find((profile) => profile.status === "reauth_required" && profile.planUsage && profile.secretsProtected);
+    file.profiles.find((profile) => profile.status === "reauth_required" && !profile.accessRefused && profile.planUsage && profile.secretsProtected);
 };
 
-const summary = (file: ProfilesFile, profile: StoredProfile): ChatGptProfileSummary => ({
+// A saved registration isn't proof the access token can be used. Only the local keeper
+// opens the credential; neither the token nor its expiry is part of the UI snapshot.
+const profileStatus = (dir: string, profile: StoredProfile, revisit?: (delay: number) => void): ChatGptProfileSummary["status"] => {
+  if (profile.status === "signed_out" || !profile.planUsage) return profile.status;
+  // Invalid refresh grants drop their secrets. A refused replacement retains its
+  // refresh token for explicit revocation only. Neither is a reason to retry.
+  if (!profile.secretsProtected || (profile.status === "reauth_required" && profile.accessRefused)) return "reauth_required";
+  const read = currentSecrets(dir, profile);
+  if (!("secrets" in read)) {
+    if (read.problem !== "unavailable") return "reauth_required";
+    revisit?.(60_000);
+    return "checking";
+  }
+  const { usable, remaining } = needsRenewal(read.secrets, serverNow());
+  if (!usable || profile.accessRefused || profile.status !== "signed_in") {
+    // Only the desktop watcher drives background renewals. Passive status reads stay local.
+    if (revisit) {
+      revisit(60_000);
+      void accessForProfile(dir, profile).catch(() => undefined);
+    }
+    return "checking";
+  }
+  revisit?.(remaining);
+  return "signed_in";
+};
+
+const summary = (dir: string, file: ProfilesFile, profile: StoredProfile, revisit?: (delay: number) => void): ChatGptProfileSummary => ({
   id: profile.id,
   label: profile.label,
   clientId: profile.clientId,
   ...(profile.email ? { email: profile.email } : {}),
   ...(profile.name ? { name: profile.name } : {}),
   active: activeProfile(file)?.id === profile.id,
-  status: profile.status,
+  status: profileStatus(dir, profile, revisit),
   planUsage: profile.planUsage,
   updatedAt: profile.updatedAt,
 });
@@ -146,16 +173,26 @@ const mutate = <T>(dir: string, change: () => T): Promise<T> =>
 export const getChatGptHostId = (stellaAppDir: string): Promise<string> =>
   mutate(stellaAppDir, () => readFile(stellaAppDir, true).hostId);
 
-export const listChatGptProfiles = (stellaAppDir: string): ChatGptProfilesState => {
+export const listChatGptProfiles = (stellaAppDir: string, revisit?: (delay: number) => void): ChatGptProfilesState => {
   const file = readFile(stellaAppDir);
-  return { profiles: file.profiles.map((profile) => summary(file, profile)) };
+  return { profiles: file.profiles.map((profile) => summary(stellaAppDir, file, profile, revisit)) };
 };
 
-export const hasUsableChatGptProfile = (stellaAppDir: string): boolean => {
+// Credential discovery must still route a request to the keeper when a renewal is due.
+export const hasSavedChatGptProfile = (stellaAppDir: string): boolean => {
   try {
     return Boolean(activeProfile(readFile(stellaAppDir)));
   } catch (error) {
     console.warn("[chatgpt] Couldn't read the saved ChatGPT sign-ins.", error);
+    return false;
+  }
+};
+
+export const hasUsableChatGptProfile = (dir: string): boolean => {
+  try {
+    const profile = activeProfile(readFile(dir));
+    return !!profile && profileStatus(dir, profile) === "signed_in";
+  } catch {
     return false;
   }
 };
@@ -223,6 +260,7 @@ export const saveChatGptRegistration = (
       };
       file.profiles.push(profile);
     }
+    delete profile.accessRefused;
     profile.subject = registration.subject;
     profile.label = registration.email ?? registration.name ?? "ChatGPT";
     if (registration.email) profile.email = registration.email;
@@ -243,7 +281,7 @@ export const saveChatGptRegistration = (
     profile.updatedAt = now;
     if (registration.planUsage) file.activeProfileId = profile.id;
     writeFile(stellaAppDir, file);
-    return summary(file, profile);
+    return summary(stellaAppDir, file, profile);
   });
 
 export const setActiveChatGptProfile = (stellaAppDir: string, profileId: string): Promise<void> =>
@@ -328,6 +366,7 @@ const saveRenewed = async (
         return false;
       }
       current.secretsProtected = protectSecrets(profileId, secrets);
+      delete current.accessRefused;
       current.status = "signed_in";
       current.planUsage = hasChatGptPlanUsage(secrets.scopes);
       current.planType = chatGptPlanTypeOfIdToken(secrets.idToken) ?? null;
@@ -344,11 +383,12 @@ const saveRenewed = async (
 
 const needsRenewal = (secrets: ProfileSecrets, now: number) => {
   const expiresAt = Math.min(secrets.expiresAt, chatGptAccessExpiry(secrets.access) ?? Number.POSITIVE_INFINITY);
-  const usable = expiresAt - EXPIRY_MARGIN_MS > now;
+  const remaining = expiresAt - EXPIRY_MARGIN_MS - now;
+  const usable = remaining > 0;
   const due =
     expiresAt - REFRESH_WINDOW_MS <= now &&
     (secrets.earliestRefreshAt === undefined || secrets.earliestRefreshAt <= now || !usable);
-  return { usable, due };
+  return { usable, due, remaining };
 };
 
 /**
@@ -360,6 +400,7 @@ const renew = async (
   stellaAppDir: string,
   profileId: string,
   refused: string | undefined,
+  final: boolean,
 ): Promise<string | null> =>
   await withFileMutex(lockPath(stellaAppDir), async () => {
     const profile = readFile(stellaAppDir).profiles.find((entry) => entry.id === profileId);
@@ -370,7 +411,20 @@ const renew = async (
     const { usable, due } = needsRenewal(secrets, serverNow());
     const fingerprint = await chatGptAccessFingerprint(secrets.access);
     if (refused && refused !== fingerprint && refused !== secrets.previousAccessFingerprint) return null;
-    if (usable && !due && fingerprint !== refused) {
+    // Keep a rejected access token out of circulation even across restarts or a
+    // temporary renewal outage. Never invalidate a newer registration.
+    if (fingerprint === refused && (!profile.accessRefused || final)) {
+      await mutate(stellaAppDir, () => {
+        const file = readFile(stellaAppDir);
+        const current = file.profiles.find((p) => p.id === profileId);
+        if (!current || current.secretsProtected !== profile.secretsProtected) return;
+        current.accessRefused = true;
+        if (final) current.status = "reauth_required";
+        writeFile(stellaAppDir, file);
+      });
+    }
+    if (final) return null;
+    if (usable && !due && fingerprint !== refused && !profile.accessRefused) {
       if (renewedHere.has(profileKey(stellaAppDir, profileId)) &&
           !(await saveRenewed(stellaAppDir, profileId, profile.secretsProtected, secrets))) return null;
       return hasChatGptPlanUsage(secrets.scopes) ? secrets.access : null;
@@ -406,7 +460,7 @@ const renew = async (
         }
         console.warn("[chatgpt] Couldn't renew the ChatGPT sign-in.", error instanceof Error ? error.message : error);
         const current = activeProfile(readFile(stellaAppDir));
-        return refused === undefined && current?.id === profileId && current.secretsProtected === profile.secretsProtected &&
+        return !current?.accessRefused && refused === undefined && current?.id === profileId && current.secretsProtected === profile.secretsProtected &&
           needsRenewal(secrets, serverNow()).usable && hasChatGptPlanUsage(secrets.scopes) ? secrets.access : null;
       }
     }
@@ -423,7 +477,14 @@ export const getChatGptAccessToken = async (
     console.warn("[chatgpt] Couldn't read the saved ChatGPT sign-ins.", error);
     return null;
   }
-  if (!profile) return null;
+  return profile ? accessForProfile(stellaAppDir, profile, options) : null;
+};
+
+const accessForProfile = async (
+  stellaAppDir: string,
+  profile: StoredProfile,
+  options: { forceRefresh?: boolean; refusedFingerprint?: string } = {},
+): Promise<string | null> => {
   const read = currentSecrets(stellaAppDir, profile);
   if (!("secrets" in read)) {
     if (read.problem === "undecryptable" && profile.status !== "reauth_required") {
@@ -434,14 +495,15 @@ export const getChatGptAccessToken = async (
   if (profile.status !== "signed_in" &&
       !(await markSignIn(stellaAppDir, profile.id, profile.secretsProtected, "signed_in"))) return null;
   const { usable, due } = needsRenewal(read.secrets, serverNow());
-  if (usable && !due && !options.forceRefresh && !renewedHere.has(profileKey(stellaAppDir, profile.id))) return read.secrets.access;
-  const refused = options.forceRefresh
-    ? options.refusedFingerprint ?? await chatGptAccessFingerprint(read.secrets.access)
-    : undefined;
-  const key = `${profileKey(stellaAppDir, profile.id)}:${refused ?? ""}`;
+  if (usable && !due && !profile.accessRefused && !options.forceRefresh && !options.refusedFingerprint && !renewedHere.has(profileKey(stellaAppDir, profile.id))) return read.secrets.access;
+  const final = !!options.refusedFingerprint && !options.forceRefresh;
+  const refused = options.refusedFingerprint ?? (options.forceRefresh || profile.accessRefused
+    ? await chatGptAccessFingerprint(read.secrets.access)
+    : undefined);
+  const key = `${profileKey(stellaAppDir, profile.id)}:${refused ?? ""}:${final}`;
   const pending = refreshing.get(key);
   if (pending) return await pending;
-  const run = renew(stellaAppDir, profile.id, refused)
+  const run = renew(stellaAppDir, profile.id, refused, final)
     .catch((error: unknown) => {
       console.warn("[chatgpt] ChatGPT sign-in renewal failed.", error instanceof Error ? error.message : error);
       return null;
@@ -461,6 +523,11 @@ export const storedChatGptPlanType = (stellaAppDir: string): string | undefined 
   }
 };
 
+export const listLocalChatGptModels = (dir: string, access: string, signal?: AbortSignal) =>
+  listChatGptModelsWithRenewal(access, async (refused, final) => getChatGptAccessToken(dir, {
+    forceRefresh: !final, refusedFingerprint: await chatGptAccessFingerprint(refused),
+  }), { signal });
+
 const MODELS_TIER_FRESH_MS = 24 * 60 * 60_000;
 const MODELS_TIER_RETRY_MS = 60 * 60_000;
 const readingTier = new Map<string, Promise<"paid" | "free" | undefined>>();
@@ -472,7 +539,7 @@ const readModelsTier = (stellaAppDir: string, profile: StoredProfile): Promise<"
   const run = (async () => {
     const token = await getChatGptAccessToken(stellaAppDir).catch(() => null);
     const tier = token
-      ? chatGptTierOfModels(await listChatGptModels(token, { signal: AbortSignal.timeout(10_000) }).catch(() => []))
+      ? chatGptTierOfModels(await listLocalChatGptModels(stellaAppDir, token, AbortSignal.timeout(10_000)).catch(() => []))
       : undefined;
     const { id, secretsProtected: basedOn } = profile;
     await mutate(stellaAppDir, () => {

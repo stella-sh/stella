@@ -569,7 +569,7 @@ struct ActionOptions {
 }
 
 struct AppTarget {
-    let app: NSRunningApplication
+    let app: RunningApp
     let axApp: AXUIElement
 }
 
@@ -1837,19 +1837,21 @@ func recoverHiddenTargetWindowIfNeeded(
         recovered = setBoolAttribute(kAXFocusedAttribute as String, on: window, value: true) || recovered
     }
 
-    if !snapshotRoots(for: target.axApp).contains(where: isUsableWindowElement),
+    // Opening an app macOS has lost track of starts it a second time.
+    if target.app.isListed,
+       !snapshotRoots(for: target.axApp).contains(where: isUsableWindowElement),
        let bundleURL = target.app.bundleURL {
         recovered = openApplication(at: bundleURL) || recovered
     }
 
     if recovered {
         let deadline = Date().addingTimeInterval(2.0)
-        repeat {
-            Thread.sleep(forTimeInterval: 0.15)
-        } while Date() < deadline && (
+        while Date() < deadline && (
             target.app.isHidden
                 || !snapshotRoots(for: target.axApp).contains(where: isUsableWindowElement)
-        )
+        ) {
+            Thread.sleep(forTimeInterval: 0.015)
+        }
     }
 
     guard !target.app.isHidden,
@@ -2173,7 +2175,137 @@ final class SnapshotBuilder {
     }
 }
 
-func ensureTargetAllowed(_ app: NSRunningApplication) throws {
+/// A running app, as its process and windows show it. macOS can lose track of
+/// apps that are still open (LaunchServices restarting forgets every app opened
+/// before): they drop out of `runningApplications` and have no
+/// NSRunningApplication, while their windows stay on screen and Accessibility
+/// still works. Nothing here may take that list as the whole truth.
+final class RunningApp {
+    let processIdentifier: pid_t
+    private let listed: NSRunningApplication?
+    private let unlisted: (url: URL, identifier: String, name: String, policy: NSApplication.ActivationPolicy)?
+
+    /// macOS still counts it among the running apps. One it doesn't can't be
+    /// made active, isn't known to System Events, and opens a second time if
+    /// asked to open.
+    var isListed: Bool { listed != nil }
+    var bundleURL: URL? { listed?.bundleURL ?? unlisted?.url }
+    var bundleIdentifier: String? { listed?.bundleIdentifier ?? unlisted?.identifier }
+    var localizedName: String? { listed?.localizedName ?? unlisted?.name }
+    var activationPolicy: NSApplication.ActivationPolicy {
+        listed?.activationPolicy ?? unlisted?.policy ?? .prohibited
+    }
+    var isTerminated: Bool { listed?.isTerminated ?? !processExists(processIdentifier) }
+    var isHidden: Bool {
+        listed?.isHidden
+            ?? (axBoolValue(AXUIElementCreateApplication(processIdentifier), kAXHiddenAttribute as String) == true)
+    }
+
+    init(_ app: NSRunningApplication) {
+        listed = app
+        unlisted = nil
+        processIdentifier = app.processIdentifier
+    }
+
+    /// Nil unless the process is an app someone can work with and says which.
+    init?(processIdentifier pid: pid_t) {
+        if let app = NSRunningApplication(processIdentifier: pid) {
+            listed = app
+            unlisted = nil
+            processIdentifier = pid
+            return
+        }
+        let launch = launchArguments(of: pid)
+        // A browser run by a script owns windows too, never shown to anyone.
+        guard let executable = launch.first,
+              let contents = executable.range(of: ".app/Contents/MacOS/", options: .backwards),
+              !launch.contains(where: { $0 == "--headless" || $0.hasPrefix("--headless=") }) else { return nil }
+        let url = URL(fileURLWithPath: executable[..<contents.lowerBound] + ".app")
+        // Without an identifier the list of forbidden apps can't be applied.
+        guard let bundle = Bundle(url: url), let identifier = bundle.bundleIdentifier else { return nil }
+        func flag(_ key: String) -> Bool {
+            let value = bundle.object(forInfoDictionaryKey: key)
+            return (value as? NSNumber)?.boolValue ?? (value as? NSString)?.boolValue ?? false
+        }
+        listed = nil
+        processIdentifier = pid
+        unlisted = (url, identifier, bundleDisplayName(bundle) ?? stripAppSuffix(url.lastPathComponent),
+                    flag("LSBackgroundOnly") ? .prohibited : flag("LSUIElement") ? .accessory : .regular)
+    }
+
+    func unhide() -> Bool {
+        listed?.unhide()
+            ?? setBoolAttribute(kAXHiddenAttribute as String, on: AXUIElementCreateApplication(processIdentifier), value: false)
+    }
+
+    static func allListed() -> [RunningApp] {
+        NSWorkspace.shared.runningApplications
+            .filter { !$0.isTerminated && $0.processIdentifier > 0 }
+            .map(RunningApp.init)
+    }
+
+    /// Every running app: those macOS lists, then any other that owns a window,
+    /// frontmost first.
+    static func all() -> [RunningApp] {
+        var apps = allListed()
+        var seen = Set(apps.map(\.processIdentifier))
+        for options in [CGWindowListOption([.optionOnScreenOnly, .excludeDesktopElements]), .optionAll] {
+            let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+            for case let owner as Int in windows.map({ $0[kCGWindowOwnerPID as String] }) {
+                guard seen.insert(pid_t(owner)).inserted,
+                      let app = RunningApp(processIdentifier: pid_t(owner)) else { continue }
+                apps.append(app)
+            }
+        }
+        return apps
+    }
+}
+
+func processExists(_ pid: pid_t) -> Bool {
+    pid > 0 && (kill(pid, 0) == 0 || errno == EPERM)
+}
+
+/// The program file a process was started from, then its arguments.
+private func launchArguments(of pid: pid_t) -> [String] {
+    var name: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+    var size = 0
+    guard sysctl(&name, 3, nil, &size, nil, 0) == 0, size > 0 else { return [] }
+    var bytes = [UInt8](repeating: 0, count: size)
+    guard sysctl(&name, 3, &bytes, &size, nil, 0) == 0, size > 4 else { return [] }
+    let count = Int(bytes.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })
+    // The environment follows the arguments and is left out.
+    return bytes[4..<size].split(separator: 0, maxSplits: count + 1).prefix(count + 1)
+        .map { String(decoding: $0, as: UTF8.self) }
+}
+
+/// The app the keyboard belongs to, from the window server.
+func activeAppPid() -> pid_t? {
+    SkyLightEventPost.frontProcessPid() ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
+}
+
+/// The app in front of the person. One macOS has lost track of never becomes
+/// the active app, even while its window is on top and being used.
+func frontmostAppPid() -> pid_t? {
+    let active = activeAppPid()
+    guard let top = enumerateOnScreenWindows().first(where: {
+        $0.layer == 0 && $0.frame.width > 60 && $0.frame.height > 40
+    }), top.pid != active,
+          let app = RunningApp(processIdentifier: top.pid),
+          !app.isListed, app.activationPolicy == .regular else { return active }
+    return top.pid
+}
+
+/// Brings a window of an app macOS can't activate forward by itself.
+func raiseUnlistedTarget(_ target: AppTarget, windowID: CGWindowID?) {
+    let windows = axElementArrayValue(target.axApp, kAXWindowsAttribute as String)
+    if let window = windows.first(where: { windowID != nil && axWindowNumber($0) == windowID })
+        ?? firstAnyWindow(for: target.axApp) {
+        _ = setBoolAttribute(kAXMainAttribute as String, on: window, value: true)
+        _ = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+    }
+    _ = setBoolAttribute(kAXFrontmostAttribute as String, on: target.axApp, value: true)
+}
+func ensureTargetAllowed(_ app: RunningApp) throws {
     let forbidden = forbiddenBundleIdentifiers()
     if let bundleId = app.bundleIdentifier, forbidden.contains(bundleId) {
         throw NSError(domain: "desktop_automation", code: 30, userInfo: [
@@ -2188,18 +2320,27 @@ func resolveTarget(
     appName: String?,
     bundleId: String?
 ) throws -> AppTarget {
-    func wrap(_ app: NSRunningApplication) throws -> AppTarget {
+    func wrap(_ app: RunningApp) throws -> AppTarget {
         try ensureTargetAllowed(app)
         return AppTarget(app: app, axApp: AXUIElementCreateApplication(app.processIdentifier))
     }
 
-    func runningApps() -> [NSRunningApplication] {
-        NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy != .prohibited && !$0.isTerminated }
+    func runningApps() -> [RunningApp] {
+        RunningApp.all().filter { $0.activationPolicy != .prohibited }
     }
 
     if let pid,
-       let app = NSRunningApplication(processIdentifier: pid) {
+       let app = RunningApp(processIdentifier: pid) {
+        return try wrap(app)
+    }
+
+    // One macOS lists under exactly that name needs no look at every window.
+    if let app = RunningApp.allListed().first(where: { app in
+        guard app.activationPolicy != .prohibited else { return false }
+        if let bundleId = trimmed(bundleId) { return app.bundleIdentifier == bundleId }
+        if let appName = trimmed(appName) { return normalized(app.localizedName) == normalized(appName) }
+        return false
+    }) {
         return try wrap(app)
     }
 
@@ -2222,7 +2363,7 @@ func resolveTarget(
     }
 
     launchTargetIfPossible(appName: appName, bundleId: bundleId)
-    for _ in 0..<20 {
+    for _ in 0..<200 {
         if let bundleId = trimmed(bundleId),
            let app = runningApps().first(where: { $0.bundleIdentifier == bundleId }) {
             return try wrap(app)
@@ -2239,7 +2380,7 @@ func resolveTarget(
                 return try wrap(partial)
             }
         }
-        Thread.sleep(forTimeInterval: 0.25)
+        Thread.sleep(forTimeInterval: 0.025)
     }
 
     throw NSError(domain: "desktop_automation", code: 1, userInfo: [
@@ -2251,8 +2392,7 @@ func resolveTarget(
 }
 
 func revalidateTarget(_ snapshot: SnapshotDocument) -> AppTarget? {
-    let workspace = NSWorkspace.shared
-    if let app = workspace.runningApplications.first(where: { $0.processIdentifier == snapshot.pid }) {
+    if let app = RunningApp(processIdentifier: snapshot.pid), !app.isTerminated {
         if let expectedBundle = snapshot.bundleId,
            app.bundleIdentifier != expectedBundle {
             forgetPreparedTarget(pid: snapshot.pid)
@@ -2264,7 +2404,7 @@ func revalidateTarget(_ snapshot: SnapshotDocument) -> AppTarget? {
     return nil
 }
 
-func shouldEnableManualAccessibility(for app: NSRunningApplication) -> Bool {
+func shouldEnableManualAccessibility(for app: RunningApp) -> Bool {
     guard let bundleURL = app.bundleURL else {
         return false
     }
@@ -4272,6 +4412,53 @@ private final class ScreenCaptureKitGate: @unchecked Sendable {
     }
 }
 
+private final class ShareableContentCache: @unchecked Sendable {
+    static let shared = ShareableContentCache()
+    private let lock = NSLock()
+    private let ttlNs: UInt64 = 15_000_000_000
+    private var cached: SCShareableContent?
+    private var cachedAtNs: UInt64 = 0
+
+    func get() -> SCShareableContent? {
+        lock.lock(); defer { lock.unlock() }
+        guard let cached else { return nil }
+        let now = DispatchTime.now().uptimeNanoseconds
+        if now >= cachedAtNs, now - cachedAtNs < ttlNs {
+            return cached
+        }
+        self.cached = nil
+        return nil
+    }
+
+    func set(_ content: SCShareableContent) {
+        lock.lock(); defer { lock.unlock() }
+        cached = content
+        cachedAtNs = DispatchTime.now().uptimeNanoseconds
+    }
+
+    func invalidate(_ expected: SCShareableContent? = nil) {
+        lock.lock(); defer { lock.unlock() }
+        if expected == nil || cached === expected {
+            cached = nil
+            cachedAtNs = 0
+        }
+    }
+}
+
+private func scaledScreenshotDimensions(_ size: CGSize, maxLongEdge: Int) -> (width: Int, height: Int) {
+    let rawWidth = max(1, Int(size.width.rounded()))
+    let rawHeight = max(1, Int(size.height.rounded()))
+    let longEdge = max(rawWidth, rawHeight)
+    if longEdge <= maxLongEdge {
+        return (rawWidth, rawHeight)
+    }
+    let scale = CGFloat(maxLongEdge) / CGFloat(longEdge)
+    return (
+        max(1, Int((CGFloat(rawWidth) * scale).rounded())),
+        max(1, Int((CGFloat(rawHeight) * scale).rounded()))
+    )
+}
+
 private func captureWindowImage(pid: Int32, surfaces: [WindowSurface], bounds: CGRect) -> ScreenCaptureOutcome {
     return ScreenCaptureKitGate.shared.run("window capture") {
         func matches(in content: SCShareableContent) -> [SCWindow] {
@@ -4282,20 +4469,34 @@ private func captureWindowImage(pid: Int32, surfaces: [WindowSurface], bounds: C
                 }
             }
         }
-        var content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        var windows = matches(in: content)
-        if windows.count != surfaces.count {
+        func resolveContent(allowCache: Bool) async throws -> (SCShareableContent, [SCWindow], Bool) {
+            if allowCache, let cached = ShareableContentCache.shared.get() {
+                let cachedWindows = matches(in: cached)
+                if cachedWindows.count == surfaces.count {
+                    return (cached, cachedWindows, true)
+                }
+            }
+            let fresh = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            ShareableContentCache.shared.set(fresh)
+            var windows = matches(in: fresh)
+            if windows.count == surfaces.count {
+                return (fresh, windows, false)
+            }
             // Newly created panels can lag by one WindowServer update.
-            content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-            windows = matches(in: content)
+            let allContent = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+            windows = matches(in: allContent)
+            return (allContent, windows, false)
         }
-        guard let base = windows.last, windows.count == surfaces.count else {
-            throw ScreenCaptureFailure(message: "The observed windows changed or cannot be captured. Observe again.")
-        }
-        func configuration(_ size: CGSize) -> SCStreamConfiguration {
+        func configuration(_ size: CGSize, gpuScale: Bool) -> SCStreamConfiguration {
             let cfg = SCStreamConfiguration()
-            cfg.width = max(1, Int(size.width.rounded()))
-            cfg.height = max(1, Int(size.height.rounded()))
+            if gpuScale {
+                let scaled = scaledScreenshotDimensions(size, maxLongEdge: SCREENSHOT_MAX_LONG_EDGE)
+                cfg.width = scaled.width
+                cfg.height = scaled.height
+            } else {
+                cfg.width = max(1, Int(size.width.rounded()))
+                cfg.height = max(1, Int(size.height.rounded()))
+            }
             cfg.showsCursor = false
             if #available(macOS 14.2, *) {
                 cfg.includeChildWindows = false
@@ -4304,32 +4505,49 @@ private func captureWindowImage(pid: Int32, surfaces: [WindowSurface], bounds: C
             }
             return cfg
         }
-        func still(_ window: SCWindow) async throws -> CGImage {
-            try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: window),
-                                                       configuration: configuration(window.frame.size))
+        func capture(using content: SCShareableContent, windows: [SCWindow]) async throws -> CGImage {
+            guard let base = windows.last, windows.count == surfaces.count else {
+                throw ScreenCaptureFailure(message: "The observed windows changed or cannot be captured. Observe again.")
+            }
+            func still(_ window: SCWindow, gpuScale: Bool) async throws -> CGImage {
+                try await SCScreenshotManager.captureImage(
+                    contentFilter: SCContentFilter(desktopIndependentWindow: window),
+                    configuration: configuration(window.frame.size, gpuScale: gpuScale)
+                )
+            }
+            if windows.count == 1 { return try await still(base, gpuScale: true) }
+            if let display = content.displays.first(where: { $0.frame.contains(bounds) }) {
+                let cfg = configuration(bounds.size, gpuScale: true)
+                cfg.sourceRect = bounds.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
+                return try await SCScreenshotManager.captureImage(
+                    contentFilter: SCContentFilter(display: display, including: windows), configuration: cfg
+                )
+            }
+            // Across displays a display filter clips to one monitor. Composite
+            // window-only stills in global points instead (including negative origins).
+            guard let context = CGContext(data: nil, width: Int(bounds.width), height: Int(bounds.height),
+                                          bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                throw ScreenCaptureFailure(message: "Unable to composite windows")
+            }
+            for window in windows.reversed() {
+                let frame = window.frame
+                context.draw(try await still(window, gpuScale: false), in: CGRect(x: frame.minX - bounds.minX, y: bounds.maxY - frame.maxY,
+                                                                 width: frame.width, height: frame.height))
+            }
+            guard let image = context.makeImage() else { throw ScreenCaptureFailure(message: "Empty window image") }
+            return image
         }
-        if windows.count == 1 { return try await still(base) }
-        if let display = content.displays.first(where: { $0.frame.contains(bounds) }) {
-            let cfg = configuration(bounds.size)
-            cfg.sourceRect = bounds.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
-            return try await SCScreenshotManager.captureImage(
-                contentFilter: SCContentFilter(display: display, including: windows), configuration: cfg
-            )
+
+        let (content, windows, fromCache) = try await resolveContent(allowCache: true)
+        do {
+            return try await capture(using: content, windows: windows)
+        } catch {
+            guard fromCache else { throw error }
+            ShareableContentCache.shared.invalidate(content)
+            let (freshContent, freshWindows, _) = try await resolveContent(allowCache: false)
+            return try await capture(using: freshContent, windows: freshWindows)
         }
-        // Across displays a display filter clips to one monitor. Composite
-        // window-only stills in global points instead (including negative origins).
-        guard let context = CGContext(data: nil, width: Int(bounds.width), height: Int(bounds.height),
-                                      bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            throw ScreenCaptureFailure(message: "Unable to composite windows")
-        }
-        for window in windows.reversed() {
-            let frame = window.frame
-            context.draw(try await still(window), in: CGRect(x: frame.minX - bounds.minX, y: bounds.maxY - frame.maxY,
-                                                             width: frame.width, height: frame.height))
-        }
-        guard let image = context.makeImage() else { throw ScreenCaptureFailure(message: "Empty window image") }
-        return image
     }
 }
 private func finishScreenshot(
@@ -5230,9 +5448,9 @@ private func launchTargetIfPossible(appName: String?, bundleId: String?) {
 }
 
 func runningAppsCommand() -> ListAppsPayload {
-    let frontmostPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
-    let apps = NSWorkspace.shared.runningApplications
-        .filter { $0.activationPolicy != .prohibited && $0.processIdentifier > 0 }
+    let frontmostPid = frontmostAppPid()
+    let apps = RunningApp.all()
+        .filter { $0.activationPolicy != .prohibited }
         .map { app in
             ListedAppPayload(
                 name: app.localizedName ?? app.bundleIdentifier ?? "pid \(app.processIdentifier)",
@@ -5249,9 +5467,9 @@ func runningAppsCommand() -> ListAppsPayload {
 }
 
 func listAppsCommand() -> ListAppsPayload {
-    let frontmostPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
-    let runningApps = NSWorkspace.shared.runningApplications
-        .filter { $0.activationPolicy != .prohibited && $0.processIdentifier > 0 }
+    let frontmostPid = frontmostAppPid()
+    let runningApps = RunningApp.all()
+        .filter { $0.activationPolicy != .prohibited }
 
     var entriesByBundle: [String: ListedAppPayload] = [:]
 
@@ -5273,6 +5491,8 @@ func listAppsCommand() -> ListAppsPayload {
         let bundleId = app.bundleIdentifier
         let key = normalized(bundleId)
         let existing = key.isEmpty ? nil : entriesByBundle[key]
+        // Of several copies, the one a name resolves to.
+        if existing?.isRunning == true { continue }
         let payload = ListedAppPayload(
             name: app.localizedName ?? bundleId ?? "pid \(app.processIdentifier)",
             bundleId: bundleId,
@@ -5311,13 +5531,15 @@ func listAppsCommand() -> ListAppsPayload {
 }
 
 func listWindowsCommand() -> ListWindowsPayload {
-    let runningApps = Dictionary(
-        uniqueKeysWithValues: NSWorkspace.shared.runningApplications.map {
-            ($0.processIdentifier, $0)
-        }
+    var runningApps = Dictionary(
+        RunningApp.allListed().map { ($0.processIdentifier, $0) }, uniquingKeysWith: { first, _ in first }
     )
-    let frontmostPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
-    let windows = enumerateOnScreenWindows().compactMap { entry -> ListedWindowPayload? in
+    let frontmostPid = frontmostAppPid()
+    let entries = enumerateOnScreenWindows()
+    for pid in Set(entries.filter { $0.layer == 0 }.map(\.pid)) where runningApps[pid] == nil {
+        runningApps[pid] = RunningApp(processIdentifier: pid)
+    }
+    let windows = entries.compactMap { entry -> ListedWindowPayload? in
         guard entry.layer == 0,
               let app = runningApps[entry.pid],
               app.activationPolicy != .prohibited else {
@@ -6094,6 +6316,31 @@ enum SkyLightEventPost {
         return getFrontProcessFn(psnBuffer) == 0
     }
 
+    private typealias ConnectionForPSNFn = @convention(c) (Int32, UnsafeRawPointer, UnsafeMutablePointer<Int32>) -> Int32
+    private typealias ConnectionPidFn = @convention(c) (Int32, UnsafeMutablePointer<pid_t>) -> Int32
+    private typealias MainConnectionFn = @convention(c) () -> Int32
+    private static let connections: (main: MainConnectionFn, forPSN: ConnectionForPSNFn, pid: ConnectionPidFn)? = {
+        _ = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
+        let all = UnsafeMutableRawPointer(bitPattern: -2)
+        guard let main = dlsym(all, "SLSMainConnectionID"),
+              let forPSN = dlsym(all, "SLSGetConnectionIDForPSN"),
+              let pid = dlsym(all, "SLSConnectionGetPID") else { return nil }
+        return (unsafeBitCast(main, to: MainConnectionFn.self),
+                unsafeBitCast(forPSN, to: ConnectionForPSNFn.self),
+                unsafeBitCast(pid, to: ConnectionPidFn.self))
+    }()
+
+    static func frontProcessPid() -> pid_t? {
+        guard let connections else { return nil }
+        var psn: UInt64 = 0
+        var connection: Int32 = 0
+        var pid: pid_t = 0
+        guard getFrontProcess(&psn),
+              connections.forPSN(connections.main(), &psn, &connection) == 0,
+              connections.pid(connection, &pid) == 0, pid > 0 else { return nil }
+        return pid
+    }
+
     static func getProcessPSN(forPid pid: pid_t, into psnBuffer: UnsafeMutableRawPointer) -> Bool {
         guard let getProcessForPIDFn else { return false }
         return getProcessForPIDFn(pid, psnBuffer) == 0
@@ -6220,7 +6467,7 @@ final class SyntheticAppFocusEnforcer {
             state = SyntheticAppFocusState()
             return
         }
-        let actualFrontmostPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let actualFrontmostPid = activeAppPid()
         state.observedApplicationIsActive(actualFrontmostPid == target.pid)
         if !state.applicationIsActive,
            state.applicationBelievesItHasFocus {
@@ -6236,17 +6483,17 @@ final class SyntheticAppFocusEnforcer {
         // Don't fight an application switch. Reassert only when a later
         // dispatch has revalidated its target, never from the notification.
         state.synthesizedDeactivation()
-        state.observedApplicationIsActive(NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid)
+        state.observedApplicationIsActive(activeAppPid() == target.pid)
     }
 
     private func enforceCurrentTarget() -> Bool {
         guard let target,
-              NSRunningApplication(processIdentifier: target.pid) != nil else {
+              processExists(target.pid) else {
             deactivate()
             return false
         }
 
-        let actualFrontmostPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let actualFrontmostPid = activeAppPid()
         state.observedApplicationIsActive(actualFrontmostPid == target.pid)
         if state.applicationIsActive {
             trace("focus-enforcer:target-is-frontmost pid=\(target.pid)")
@@ -6261,7 +6508,7 @@ final class SyntheticAppFocusEnforcer {
             windowID: target.windowID
         )
         guard targetFocused,
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == actualFrontmostPid else {
+              activeAppPid() == actualFrontmostPid else {
             if targetFocused {
                 _ = postFocusEvent(to: target.pid, focused: false, windowID: nil)
             }
@@ -6404,7 +6651,7 @@ func buildMouseCGEvent(
 
 @discardableResult
 func postPidMouseEvent(_ event: CGEvent, pid: pid_t, windowLocalPoint: CGPoint?) -> Bool {
-    guard NSRunningApplication(processIdentifier: pid) != nil else {
+    guard processExists(pid) else {
         return false
     }
     if let windowLocalPoint {
@@ -6455,7 +6702,7 @@ func simulateUnicodeTextToPid(_ text: String, pid: pid_t) -> Bool {
         if !SkyLightEventPost.postToPid(pid, event: up) {
             up.postToPid(pid)
         }
-        Thread.sleep(forTimeInterval: 0.02)
+        Thread.sleep(forTimeInterval: 0.005)
     }
     return true
 }
@@ -6530,7 +6777,7 @@ func simulateKeyChordToPid(_ keySpec: String, pid: pid_t) -> Bool {
         activeFlags.remove(modifier.flag)
     }
 
-    Thread.sleep(forTimeInterval: 0.05)
+    Thread.sleep(forTimeInterval: 0.015)
     return true
 }
 
@@ -6657,7 +6904,7 @@ func postDrag(
     snapshot: SnapshotDocument,
     raise: Bool = false
 ) -> InputDispatchResult? {
-    if !raise {
+    if !raise || !target.app.isListed {
         guard let window = windowForInput(snapshot, at: start),
               windowForInput(snapshot, at: end) != nil,
               simulateDragToWindow(from: start, to: end, window: window) else {
@@ -6955,8 +7202,8 @@ func postUnicodeText(
     raise: Bool = true
 ) -> InputDispatchResult? {
     // System Events `keystroke` only delivers reliably when the target process
-    // is frontmost.
-    if !raise {
+    // is frontmost, and an app macOS has lost track of never is.
+    func sendToTarget() -> InputDispatchResult? {
         if simulateUnicodeTextToPid(text, pid: target.app.processIdentifier) {
             trace("input:type path=cgevent-postToPid pid=\(target.app.processIdentifier) length=\(text.count)")
             return InputDispatchResult(usedAction: "unicode-postToPid", dispatch: .perPid)
@@ -6964,6 +7211,13 @@ func postUnicodeText(
         trace("input:type path=postToPid-failed length=\(text.count)")
         return nil
     }
+    // Global input lands in whichever app has the keyboard.
+    func sendGlobally() -> InputDispatchResult? {
+        guard activeAppPid() == target.app.processIdentifier else { return sendToTarget() }
+        guard simulateUnicodeText(text) else { return nil }
+        return InputDispatchResult(usedAction: "unicode-global", dispatch: .globalHid)
+    }
+    if !raise || !target.app.isListed { return sendToTarget() }
 
     if !alwaysSimulateInput() {
         let chunks = chunkText(text, size: unicodeChunkSize)
@@ -6976,16 +7230,14 @@ func postUnicodeText(
             )
             if !ok {
                 trace("input:type path=cgevent (sysevents-failed) length=\(text.count)")
-                guard simulateUnicodeText(text) else { return nil }
-                return InputDispatchResult(usedAction: "unicode-global", dispatch: .globalHid)
+                return sendGlobally()
             }
         }
         trace("input:type path=system-events length=\(text.count) chunks=\(chunks.count)")
         return InputDispatchResult(usedAction: "system-events-keystroke", dispatch: .systemEvents)
     }
     trace("input:type path=cgevent length=\(text.count)")
-    guard simulateUnicodeText(text) else { return nil }
-    return InputDispatchResult(usedAction: "unicode-global", dispatch: .globalHid)
+    return sendGlobally()
 }
 
 func modifierFlags(for tokens: [String]) -> CGEventFlags {
@@ -7038,7 +7290,7 @@ func postKeyChord(
         return nil
     }
 
-    if !raise {
+    func sendToTarget() -> InputDispatchResult? {
         if simulateKeyChordToPid(keySpec, pid: target.app.processIdentifier) {
             trace("input:key path=cgevent-postToPid pid=\(target.app.processIdentifier) key=\(keySpec)")
             return InputDispatchResult(usedAction: "key-postToPid:\(keySpec)", dispatch: .perPid)
@@ -7046,6 +7298,7 @@ func postKeyChord(
         trace("input:key path=postToPid-failed key=\(keySpec)")
         return nil
     }
+    if !raise || !target.app.isListed { return sendToTarget() }
 
     let modifiers = Array(rawParts.dropLast())
     // System Events `key code` only fires reliably when the process is frontmost.
@@ -7064,6 +7317,7 @@ func postKeyChord(
         }
     }
 
+    guard activeAppPid() == target.app.processIdentifier else { return sendToTarget() }
     trace("input:key path=cgevent key=\(keySpec)")
     guard simulateKeyChord(keySpec) else { return nil }
     return InputDispatchResult(usedAction: "global-key:\(keySpec)", dispatch: .globalHid)
@@ -7968,7 +8222,7 @@ func prepareTargetForAction(
 ) throws {
     _ = installSyntheticFocusExitHandler
     _ = try recoverHiddenTargetWindowIfNeeded(target, allowRaise: raise)
-    if raise {
+    if raise, target.app.isListed {
         SyntheticAppFocusEnforcer.shared.deactivate()
         return
     }
@@ -7976,6 +8230,7 @@ func prepareTargetForAction(
     let sessionID = ProcessInfo.processInfo.environment["STELLA_COMPUTER_SESSION"]
         ?? URL(fileURLWithPath: statePath).standardizedFileURL.path
     let state = try loadSnapshotState(from: statePath)
+    if raise { raiseUnlistedTarget(target, windowID: state.windowId) }
     if let surfaces = state.surfaces {
         let current = try observedWindows(target, requested: state.requestedWindowId)
         guard current.surfaces == surfaces else { throw failure("Window stack changed. Observe again.") }
@@ -9243,7 +9498,7 @@ func executeCommandInternal(args: [String]) throws -> CommandExecutionResult {
             )
         }
         var warnings = [
-            options.raise
+            typeDispatch.dispatch != .perPid
                 ? "Typed input used explicit foreground dispatch."
                 : "Typed input was dispatched directly to the target pid."
         ]
@@ -9302,7 +9557,7 @@ func executeCommandInternal(args: [String]) throws -> CommandExecutionResult {
             )
         }
         var warnings = [
-            options.raise
+            keyDispatch.dispatch != .perPid
                 ? "Key press used explicit foreground dispatch."
                 : "Key press was dispatched directly to the target pid."
         ]

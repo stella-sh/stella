@@ -62,10 +62,6 @@ import {
   sanitizeToolVisibleText,
   TOOL_RESULT_SANITIZED,
 } from "./safety.js";
-import {
-  redactSecureValues,
-  redactSecureValuesInText,
-} from "../shared/secure-value-redaction.js";
 import { describeToolCatalogEntry, searchToolCatalog } from "./code-catalog.js";
 import {
   CODE_TOOL_NAME,
@@ -882,15 +878,11 @@ export const createToolHost = ({
       const memoryRead = rawResult[TOOL_RESULT_MEMORY_READ];
       const rawChannels = rawResult[TOOL_RESULT_SHELL_CHANNELS];
       const browserValues = rawResult[TOOL_RESULT_BROWSER_VALUES];
-      const result = await redactSecureValues(
-        sanitizeToolResult(rawResult, keepValues(browserValues)),
-      );
+      const result = sanitizeToolResult(rawResult, keepValues(browserValues));
       if (rawChannels && Object.isExtensible(result)) {
         // stdout and stderr kept apart get every redaction the result text gets.
-        const [stdout, stderr] = await Promise.all([
-          redactSecureValuesInText(sanitizeToolVisibleText(rawChannels.stdout)),
-          redactSecureValuesInText(sanitizeToolVisibleText(rawChannels.stderr)),
-        ]);
+        const stdout = sanitizeToolVisibleText(rawChannels.stdout);
+        const stderr = sanitizeToolVisibleText(rawChannels.stderr);
         Object.defineProperty(result, TOOL_RESULT_SHELL_CHANNELS, {
           configurable: true,
           enumerable: false,
@@ -943,14 +935,10 @@ export const createToolHost = ({
       return result;
     } catch (error) {
       const duration = Date.now() - startedAt;
-      const message = await redactSecureValuesInText(
-        sanitizeToolError(
-          `Tool ${toolName} failed: ${(error as Error).message}`,
-        ),
+      const message = sanitizeToolError(
+        `Tool ${toolName} failed: ${(error as Error).message}`,
       );
-      const stack = await redactSecureValuesInText(
-        sanitizeToolVisibleText(String((error as Error)?.stack ?? "")),
-      );
+      const stack = sanitizeToolVisibleText(String((error as Error)?.stack ?? ""));
       logError(`Tool ${toolName} threw after ${duration}ms: ${message}`, stack);
       return { error: message };
     }

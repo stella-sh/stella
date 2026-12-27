@@ -11,14 +11,8 @@ import { spawn } from "node:child_process";
 import { BackendClient } from "@stella/contracts/backend/client";
 import { leaseBackendClient } from "@stella/contracts/backend/shared-client";
 import { redactSensitiveText } from "@stella/contracts/sensitive-data";
-import {
-  EMPTY_SECRET_FINGERPRINTS,
-  SECRET_REDACTION_MARK,
-  createSecretFingerprintParams,
-  fingerprintSecrets,
-  mergeSecretFingerprints,
-  redactSecretFingerprints,
-} from "@stella/contracts/secret-redaction";
+import { SECRET_REDACTION_MARK } from "@stella/contracts/secret-redaction";
+import { createSecureCommandOutput } from "@stella/contracts/secure-command";
 import { PI_LATE_ANSWER_PREFIX } from "@stella/contracts/pi-chat";
 import { getUserAskNotifications, setUserAskNotifications } from "@stella/node-shared/preferences/local-preferences";
 import { secureFieldScript, secureFillHash, secureFillReceipt } from "@stella/contracts/secure-fill";
@@ -103,7 +97,6 @@ const REMOTE_ANSWER_POLL_MS = 15_000;
 const OTHER_COMPUTER_BANNER_DELAY_MS = 2 * 60_000;
 const AWAY_EVENTS = ["blur", "hide", "minimize", "closed"];
 const ACCOUNT_FIELD_PATTERN = /^(user(name)?|e-?mail|login|account|handle|user ?id)$/i;
-const mergeFingerprints = mergeSecretFingerprints;
 const normalizeSaveRequest = (input) => {
     if (!input || typeof input !== "object") {
         return null;
@@ -188,14 +181,8 @@ const storeKeychainFallback = (stellaAppDir, target, value) => {
     };
     writePrivateFileSync(filePath, JSON.stringify({ version: 1, entries }, null, 2));
 };
-const fingerprintParams = createSecretFingerprintParams(() => randomInt(0, 2 ** 32) / 2 ** 32);
-const scrubSecret = (text, secret, known = EMPTY_SECRET_FINGERPRINTS) => {
-    let scrubbed = secret ? text.split(secret).join(SECRET_REDACTION_MARK) : text;
-    if (secret) {
-        scrubbed = redactSecretFingerprints(scrubbed, fingerprintSecrets([secret], fingerprintParams));
-    }
-    return redactSensitiveText(redactSecretFingerprints(scrubbed, known));
-};
+const scrubSecret = (text, secret) =>
+    redactSensitiveText(secret ? text.split(secret).join(SECRET_REDACTION_MARK) : text);
 const POSIX_SECRET_REFERENCE = {
     unquoted: `"$${COMMAND_SECRET_ENV_VAR}"`,
     double: `$${COMMAND_SECRET_ENV_VAR}`,
@@ -255,7 +242,7 @@ const runSecretCommand = async ({ resolved, cwd, secret }) => {
         ? ["/d", "/s", "/c", resolved]
         : ["-c", resolved];
     return await new Promise((resolve) => {
-        let output = "";
+        const output = createSecureCommandOutput(secret, COMMAND_OUTPUT_LIMIT);
         let settled = false;
         const child = spawn(shellPath, shellArgs, {
             cwd: cwd && path.isAbsolute(cwd) ? cwd : undefined,
@@ -263,14 +250,8 @@ const runSecretCommand = async ({ resolved, cwd, secret }) => {
             windowsHide: true,
             env: { ...process.env, [COMMAND_SECRET_ENV_VAR]: secret },
         });
-        const append = (chunk) => {
-            if (output.length >= COMMAND_OUTPUT_LIMIT) {
-                return;
-            }
-            output += String(chunk).slice(0, COMMAND_OUTPUT_LIMIT - output.length);
-        };
-        child.stdout?.on("data", append);
-        child.stderr?.on("data", append);
+        child.stdout?.setEncoding("utf8").on("data", output.stdout);
+        child.stderr?.setEncoding("utf8").on("data", output.stderr);
         const finish = (result) => {
             if (settled) {
                 return;
@@ -281,14 +262,14 @@ const runSecretCommand = async ({ resolved, cwd, secret }) => {
         };
         const timer = setTimeout(() => {
             child.kill("SIGKILL");
-            finish({ ok: false, status: null, output, timedOut: true });
+            finish({ ok: false, status: null, output: "", timedOut: true });
         }, COMMAND_TIMEOUT_MS);
         timer.unref?.();
         child.on("error", (error) => {
-            finish({ ok: false, status: null, output: error.message, timedOut: false });
+            finish({ ok: false, status: null, output: scrubSecret(error.message, secret), timedOut: false });
         });
         child.on("close", (code) => {
-            finish({ ok: code === 0, status: code, output, timedOut: false });
+            finish({ ok: code === 0, status: code, output: output.read(), timedOut: false });
         });
     });
 };
@@ -336,8 +317,6 @@ export class UserAskService {
     remotePollTimer = null;
     remoteLive = false;
     claiming = new Set();
-    fingerprintCache = null;
-    retainedFingerprints = EMPTY_SECRET_FINGERPRINTS;
     saved;
     sync;
     mirrorStarted = false;
@@ -356,9 +335,6 @@ export class UserAskService {
             getBackendUrl: () => this.options.getBackendUrl?.() ?? null,
             getAuthToken: async (request) => (await this.options.getAuthToken?.(request)) ?? null,
             log: (event, detail) => this.options.log?.(event, detail),
-            onSyncedChange: () => {
-                this.fingerprintCache = null;
-            },
             onStatus: (status) => userAskSecureValuesSyncChanged.broadcast(this.options.getAllWindows(), status),
             getReleaseLog: () => this.releaseLog(),
         });
@@ -1239,15 +1215,12 @@ export class UserAskService {
         };
     }
     async readableOrHandles(values, fields, owner) {
-        const fingerprints = await this.getSecureValueFingerprints();
         const kept = {};
         const handles = {};
         const asHandles = [];
         let freshUntil = 0;
         for (const [fieldId, value] of Object.entries(values)) {
-            const hidden = value &&
-                (redactSensitiveText(value) !== value ||
-                    redactSecretFingerprints(value, fingerprints) !== value);
+            const hidden = value && redactSensitiveText(value) !== value;
             if (!hidden) {
                 kept[fieldId] = value;
                 continue;
@@ -1601,9 +1574,7 @@ export class UserAskService {
             }
             handles[field.id] = this.saved.rememberFresh(value, field.label, owner);
             freshUntil = this.saved.freshExpiresAt(handles[field.id]) ?? freshUntil;
-            this.retainedFingerprints = mergeFingerprints(this.retainedFingerprints, fingerprintSecrets([value], fingerprintParams));
         }
-        this.fingerprintCache = null;
         const readable = await this.readableOrHandles(values, detail.fields, owner);
         Object.assign(handles, readable.handles);
         if (readable.freshUntil) {
@@ -1618,7 +1589,6 @@ export class UserAskService {
                 remembered: false,
             };
         }
-        this.fingerprintCache = null;
         const userNote = normalizeUserAskNote(payload.note);
         const prefill = save?.prefill ?? null;
         const answerValues = prefill ? { ...prefill.values, ...readable.values } : readable.values;
@@ -1693,15 +1663,6 @@ export class UserAskService {
                     "That answer was recorded, but it could not be delivered to the agent.",
             };
         }
-    }
-    async getSecureValueFingerprints() {
-        const key = await this.saved.valuesKey();
-        if (this.fingerprintCache?.key === key) {
-            return this.fingerprintCache.fingerprints;
-        }
-        const fingerprints = mergeFingerprints(fingerprintSecrets(await this.saved.readAllValues(), fingerprintParams), this.retainedFingerprints);
-        this.fingerprintCache = { key, fingerprints };
-        return fingerprints;
     }
     existingRecordFor(matches, account) {
         const same = matches.find((entry) => sameAccount(usableAccount(entry.service, entry.account), account));
@@ -1804,7 +1765,6 @@ export class UserAskService {
     }
     async deleteStoredSecureValues(payload) {
         const deleted = await this.saved.remove(payload ?? {});
-        this.fingerprintCache = null;
         return { ok: true, deleted };
     }
     async renameStoredSecureValue(payload) {
@@ -1864,7 +1824,7 @@ export class UserAskService {
                 cwd: target.cwd,
                 secret: value,
             });
-            const output = scrubSecret(result.output, value, await this.getSecureValueFingerprints()).trim();
+            const output = redactSensitiveText(result.output).trim();
             const status = result.timedOut
                 ? "timed out"
                 : result.status === null

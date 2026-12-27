@@ -6,10 +6,6 @@ import { METHOD_NAMES } from "@stella/contracts/protocol";
 import { resolveBundledRuntimeFile } from "../../../kernel/shared/runtime-paths.js";
 import type { StellaHostRunnerOptions } from "../../../kernel/runner.js";
 import { RunnerUnavailableError } from "../errors.js";
-import {
-  invalidateSecureValueFingerprints,
-  setSecureValueFingerprintSource,
-} from "../../../kernel/shared/secure-value-redaction.js";
 import type * as HostBus from "../host-bus.js";
 import type * as RunnerModule from "../runner-module.js";
 import type * as SessionConfig from "./config.js";
@@ -74,16 +70,6 @@ export const make = (args: {
     addFinalizer,
   } = args;
   const init = config.get();
-  // With no app attached (a quit, or a relaunched app that attaches only once this worker has gone) there is no one to
-  // ask, and waiting for one held every quit and runtime restart on the 4 s work-interrupt timeout: the last
-  // fingerprints stand in, and what is told to a task later is redacted again then. In the worker's own host this
-  // count is that host's link, which stays up through a quit, so the app-facing relay asks only an app attached at
-  // that moment too (ATTACHED_ONLY_HANDLERS in host/client-server.ts).
-  setSecureValueFingerprintSource(() =>
-    hostBus.attachedClientCount() > 0
-      ? hostBus.request(METHOD_NAMES.HOST_SECURE_VALUE_FINGERPRINTS, {})
-      : Promise.reject(new Error("No app is attached to read saved values from.")),
-  );
   let deviceSignerPromise: ReturnType<typeof createRemoteDeviceSigner> | null =
     null;
   const getDeviceSigner = () => {
@@ -125,9 +111,7 @@ export const make = (args: {
         signal,
       ),
     requestSecureInput: (payload, signal) =>
-      hostBus
-        .requestUserAsk(METHOD_NAMES.HOST_SECURE_INPUT_REQUEST, ofWork(payload), signal)
-        .finally(invalidateSecureValueFingerprints),
+      hostBus.requestUserAsk(METHOD_NAMES.HOST_SECURE_INPUT_REQUEST, ofWork(payload), signal),
     useSecureValue: async (payload) =>
       await hostBus.request(METHOD_NAMES.HOST_SECURE_VALUE_USE, ofWork(payload), {
         retryOnDisconnect: true,
