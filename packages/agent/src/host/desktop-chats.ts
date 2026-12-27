@@ -1334,9 +1334,9 @@ export function desktopChats(options: DesktopChatsOptions) {
     ),
     [CLAUDE_CODE_PROVIDER_ID, ANTIGRAVITY_CLI_PROVIDER_ID],
   );
-  const renewChatGptKey = async (refused: string) =>
+  const renewChatGptKey = async (refused: string, final = false) =>
     await options.credentials?.oauthToken(CHATGPT_PROVIDER_ID, {
-      forceRefresh: true, refusedFingerprint: await chatGptAccessFingerprint(refused),
+      forceRefresh: !final, refusedFingerprint: await chatGptAccessFingerprint(refused),
     });
   const byok = byokModels(models, options.resolveDirectModel, {
     renewKey: renewChatGptKey,
@@ -1843,19 +1843,10 @@ export function desktopChats(options: DesktopChatsOptions) {
     const token = (await options.credentials?.oauthToken(CHATGPT_PROVIDER_ID).catch(() => null))?.trim();
     if (!token) return modelId;
     if (chatGptListed?.token !== token) {
-      const listWith = async (access: string) =>
-        await (await import("@stella/contracts/chatgpt-siwc-flows")).listChatGptModels(access, {
+      const models = import("@stella/contracts/chatgpt-siwc-flows")
+        .then(({ listChatGptModelsWithRenewal }) => listChatGptModelsWithRenewal(token, renewChatGptKey, {
           signal: AbortSignal.timeout(10_000),
-        });
-      const models = listWith(token)
-        .catch(async (error: unknown) => {
-          const { status, code, message } = (error ?? {}) as { status?: unknown; code?: unknown; message?: unknown };
-          const ranOut = status === 400 && code === "api_error" && message === "Bad Request";
-          if (status !== 401 && !ranOut) throw error;
-          const renewed = (await renewChatGptKey(token).catch(() => null))?.trim();
-          if (!renewed || renewed === token) throw error;
-          return await listWith(renewed);
-        })
+        }))
         .catch((error: unknown) => {
           console.warn("[pi-chat] Couldn't read the ChatGPT account's models.", error instanceof Error ? error.message : error);
           return [];

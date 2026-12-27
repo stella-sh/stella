@@ -252,6 +252,28 @@ export const listChatGptModels = async (
   return parseChatGptModels(json);
 };
 
+/** One renewal per request. A second explicit rejection is reported to the same
+ * keeper, without spending another refresh token or retrying the request again. */
+export const listChatGptModelsWithRenewal = async (
+  token: string,
+  renew: (refused: string, final?: boolean) => Promise<string | null | undefined>,
+  options: FetchOptions = {},
+): Promise<ChatGptModel[]> => {
+  let access = token;
+  for (;;) {
+    try {
+      return await listChatGptModels(access, options);
+    } catch (error) {
+      if (!(error instanceof ChatGptError)) throw error;
+      const ranOut = error.status === 400 && error.code === "api_error" && error.message === "Bad Request";
+      if (error.status !== 401 && (!ranOut || access !== token)) throw error;
+      const next = await renew(access, access !== token).catch(() => null);
+      if (!next || access !== token || next === token) throw error;
+      access = next;
+    }
+  }
+};
+
 type Jwk = { kty?: string; kid?: string; n?: string; e?: string };
 
 let jwksCache: { uri: string; keys: Promise<Jwk[]> } | null = null;

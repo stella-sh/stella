@@ -2,12 +2,11 @@ import { watch } from "node:fs";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { AntigravityStatus } from "@stella/contracts/antigravity";
 import type { ProviderModel } from "@stella/contracts/backend/providers";
-import { listChatGptModels } from "@stella/contracts/chatgpt-siwc-flows";
 import { antigravityModelOptions } from "@stella/contracts/engine-model-catalog";
 import { claudeFableUsesCredits, claudeModelsOffered, type ClaudeLoginPlan } from "@stella/contracts/claude-plan";
 import { expandRuntimeModelCatalogModels, type RuntimeModelCatalogSnapshot } from "@stella/contracts/model-catalog";
 import { getLocalModelPreferences, updateLocalModelPreferences, type LocalModelPreferencesSnapshot } from "@stella/node-shared/preferences/local-preferences";
-import { getChatGptAccessToken, hasUsableChatGptProfile } from "@stella/node-shared/storage/chatgpt-profiles";
+import { getChatGptAccessToken, listLocalChatGptModels, hasUsableChatGptProfile } from "@stella/node-shared/storage/chatgpt-profiles";
 import { getLocalLlmCredential, listLocalLlmCredentials } from "@stella/node-shared/storage/llm-credentials";
 import { listLocalLlmOAuthCredentials } from "@stella/node-shared/storage/llm-oauth-credentials";
 import type { EngineModel, LocalEngineSource, LocalModelOffer } from "@stella/owner-store/domains/local-engines";
@@ -59,8 +58,8 @@ export const localModelOffer = async (root: string): Promise<LocalModelOffer> =>
 };
 
 const chatGptModels = async (root: string): Promise<EngineModel[]> => {
-  const token = hasUsableChatGptProfile(root) ? await getChatGptAccessToken(root).catch(() => null) : null;
-  if (token) return await listChatGptModels(token);
+  const token = await getChatGptAccessToken(root).catch(() => null);
+  if (token) return await listLocalChatGptModels(root, token);
   return await runtimeService<EngineModel[]>("listChatGptCatalogModels");
 };
 

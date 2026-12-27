@@ -159,7 +159,7 @@ function AfterSignIn({ request, email, onEnd }: { request: AiSignInRequest; emai
   const paid = usePaidPlan();
   const use = useRef(request.thenUse || (stella.inUse && paid === false));
   const finished = useRef(false);
-  const account = accounts.find((entry) => entry.plan === request.plan && !entry.signIn && (!email || sameEmail(entry.email, email)));
+  const account = accounts.find((entry) => entry.plan === request.plan && !entry.checking && !entry.signIn && (!email || sameEmail(entry.email, email)));
   const finish = useCallback(() => {
     if (finished.current) return;
     finished.current = true;

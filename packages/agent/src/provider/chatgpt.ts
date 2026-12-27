@@ -97,7 +97,7 @@ const failed = (model: Model<Api>, error: unknown): AssistantMessage => ({
 
 const refusedOrRanOut = (message: string): boolean => chatGptRefusedSignIn(message) || chatGptBareBadRequest(message);
 
-type RenewKey = (refused: string) => Promise<string | null | undefined>;
+type RenewKey = (refused: string, final?: boolean) => Promise<string | null | undefined>;
 
 const withRenewal = <O extends { apiKey?: string; signal?: AbortSignal }>(
   model: Model<Api>,
@@ -129,7 +129,12 @@ const withRenewal = <O extends { apiKey?: string; signal?: AbortSignal }>(
           held = undefined;
           console.info("[chatgpt] ChatGPT refused the sign-in; renewed it and asking again.");
           const second = run({ ...options, apiKey: key });
-          for await (const retried of second) out.push(retried);
+          for await (const retried of second) {
+            if (retried.type === "error" && retried.reason === "error" && chatGptRefusedSignIn(retried.error.errorMessage ?? "")) {
+              await renewKey(key, true).catch(() => null);
+            }
+            out.push(retried);
+          }
           out.end(await second.result());
           return;
         }

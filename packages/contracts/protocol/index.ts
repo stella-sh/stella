@@ -218,6 +218,7 @@ export type HostLlmCredentialsRequest =
       kind: "api-key" | "oauth-api-key";
       provider: string;
       forceRefresh?: boolean;
+      /** Without forceRefresh, report rejection of the already-renewed token; do not retry. */
       refusedFingerprint?: string;
     }
   | {
