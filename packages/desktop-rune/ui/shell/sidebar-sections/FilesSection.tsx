@@ -1,4 +1,4 @@
-import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useT, translateNow } from "@/shared/i18n";
 import { useChatRuntime } from "@/context/use-chat-runtime";
 import { useUiState } from "@/context/ui-state";
@@ -538,7 +538,7 @@ function WorkListBody({
             size={embedded ? "compact" : "regular"}
             searching={searchingOlderActivity}
             title={searchingOlderActivity ? t("shell.files.searching") : t("shell.files.noMatches")}
-            detail={searchingOlderActivity ? undefined : t("shell.quotedQuery", { query: inputValue.trim() })}
+            detail={searchingOlderActivity ? undefined : t("shell.quotedQuery", { query })}
             body={searchingOlderActivity ? t("shell.files.searchingOlder") : undefined}
           />
         ) : showSearch ? (
@@ -612,6 +612,22 @@ function WorkListFilesOnly({ section, idleContent, embedded, onPick, entries }: 
   );
 }
 
+// Rune renders synchronously. Keep the previous results (and their caption) while
+// typing, but cancel the pending search on the very commit that replaces the input.
+function useFileSearchQuery(input: string, settled: string, commit: (value: string) => void) {
+  const next = input.trim();
+  useLayoutEffect(() => {
+    if (next === settled) return;
+    if (!next) {
+      commit("");
+      return;
+    }
+    const timer = setTimeout(() => commit(next), 160);
+    return () => clearTimeout(timer);
+  }, [next, settled, commit]);
+  return next ? settled : "";
+}
+
 function WorkListSearchable({ section, idleContent, embedded, onPick }: { section: string; idleContent: ReactNode; embedded: boolean; onPick?: () => void }) {
   const chat = useChatRuntime();
   const activity = chat.conversation.activity;
@@ -624,7 +640,7 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
   const storedQuery = useDisplaySearchQuery();
   const focusRequest = useDisplaySearchFocusRequest();
   const [inputValue, setInputValue] = useState(storedQuery);
-  const deferredQuery = useDeferredValue(inputValue.trim().toLowerCase());
+  const query = useFileSearchQuery(searchOpen ? inputValue : "", storedQuery, displaySearchStore.setQuery);
   const renderedAccountScopeRef = useRef(accountScope);
 
   useLayoutEffect(() => {
@@ -635,13 +651,8 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
   }, [accountScope]);
 
   useEffect(() => {
-    if (!searchOpen) {
-      setInputValue("");
-      return;
-    }
-    const timer = setTimeout(() => displaySearchStore.setQuery(inputValue), 120);
-    return () => clearTimeout(timer);
-  }, [inputValue, searchOpen]);
+    if (!searchOpen) setInputValue("");
+  }, [searchOpen]);
 
   useEffect(() => {
     if (!searchOpen) return;
@@ -653,7 +664,7 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
     if (searchOpen && (!panelOpen || activeSection !== "home")) displaySearchStore.close();
   }, [activeSection, embedded, panelOpen, searchOpen]);
 
-  const query = searchOpen ? deferredQuery : "";
+  const needle = query.toLowerCase();
 
   useEffect(() => {
     if (!query || !activity.hasOlder || activity.isLoadingOlder) return;
@@ -686,9 +697,9 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
   // Files rank by relevance: exact name and path matches first (every file the plain substring
   // filter found, best placed first), then files whose words all match, then related files.
   // Matching tasks sit between matching files and related ones, newest first.
+  const hits = useMemo(() => needle ? searchFileIndex(fileSearchIndexFor(indexedFiles), needle) : null, [indexedFiles, needle]);
   const results = useMemo<SearchResults | null>(() => {
-    if (!query) return null;
-    const hits = searchFileIndex(fileSearchIndexFor(indexedFiles), query);
+    if (!hits) return null;
     const groupOf = new Map<string, SearchGroupId>();
     const matched: WorkItem[] = [];
     const related: WorkItem[] = [];
@@ -706,7 +717,7 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
     for (const item of [...matched, ...related]) if (item.kind === "file" && item.entry.filePath) listedPaths.add(item.entry.filePath);
     const views: WorkItem[] = [];
     for (const view of indexedViews ?? []) {
-      if (listedPaths.has(view.filePath) || !`${view.title} ${view.slug}`.toLowerCase().includes(query)) continue;
+      if (listedPaths.has(view.filePath) || !`${view.title} ${view.slug}`.toLowerCase().includes(needle)) continue;
       const item: WorkItem = { kind: "view", id: `view:${view.id}`, timestamp: view.updatedAt, view };
       views.push(item);
       groupOf.set(item.id, "views");
@@ -715,12 +726,12 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
     const tasks: WorkItem[] = [];
     for (let i = 0; i < indexedAgents.length; i += 1) {
       const entry = indexedAgents[i]!;
-      if (!entry.searchLower.includes(query)) continue;
+      if (!entry.searchLower.includes(needle)) continue;
       tasks.push(entry.item);
       groupOf.set(entry.item.id, "tasks");
     }
     return { items: [...matched, ...views, ...tasks, ...related], groupOf };
-  }, [indexedAgents, indexedFiles, indexedViews, query]);
+  }, [hits, indexedAgents, indexedFiles, indexedViews, needle]);
   const items = results?.items ?? allItems;
 
   return (
@@ -738,7 +749,7 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
       conversationId={state.conversationId}
       items={items}
       groupOf={results?.groupOf}
-      resetKey={`${accountScope}\0${deferredQuery}\0${searchOpen ? 1 : 0}\0${state.conversationId ?? ""}`}
+      resetKey={`${accountScope}\0${needle}\0${searchOpen ? 1 : 0}\0${state.conversationId ?? ""}`}
     />
   );
 }
@@ -903,7 +914,9 @@ function FilesGrid({ entries, footer }: { entries: readonly WorkEntry[]; footer:
   const g = gridLook(tk);
   const [type, setType] = useViewState<GridType | "all">("files.type", "all");
   const [query, setQuery] = useState("");
-  const needle = useDeferredValue(query.trim().toLowerCase());
+  const [settled, setSettled] = useState("");
+  const caption = useFileSearchQuery(query, settled, setSettled);
+  const needle = caption.toLowerCase();
   const [width, setWidth] = useState(0);
   const [dragging, setDragging] = useState(false);
   const views = useIndexedViews().value ?? NO_VIEWS;
@@ -930,13 +943,18 @@ function FilesGrid({ entries, footer }: { entries: readonly WorkEntry[]; footer:
   const present = useMemo(() => GRID_TYPES.filter((gt) => all.some((item) => item.type === gt)), [all]);
   const active = type !== "all" && present.includes(type) ? type : "all";
 
+  // Keep the ranked index for the current category across edits. Only build it on search.
+  const pool = useMemo(() => active === "all" ? all : all.filter((item) => item.type === active), [active, all]);
+  const searching = Boolean(needle);
+  const index = useMemo(() => {
+    if (!searching) return null;
+    return buildFileSearchIndex(pool.map((item) => (item.kind === "file" ? { name: item.entry.title, path: item.entry.filePath, contentType: item.entry.source === "drive" ? item.entry.contentType : null, kind: item.entry.kind } : { name: item.view.title, path: item.view.filePath, contentType: null, kind: "canvas" as const })));
+  }, [pool, searching]);
   const shown = useMemo(() => {
-    // "All" is the files a person opens (and Views); code, logs and the rest are under their own type and in search.
-    const pool = all.filter((item) => (active === "all" ? needle !== "" || item.kind === "view" || everydayIds.has(item.id) : item.type === active));
-    if (!needle) return pool;
-    const index = buildFileSearchIndex(pool.map((item) => (item.kind === "file" ? { name: item.entry.title, path: item.entry.filePath, contentType: item.entry.source === "drive" ? item.entry.contentType : null, kind: item.entry.kind } : { name: item.view.title, path: item.view.filePath, contentType: null, kind: "canvas" as const })));
+    // "All" hides code, logs and the rest outside search.
+    if (!index) return active === "all" ? pool.filter((item) => item.kind === "view" || everydayIds.has(item.id)) : pool;
     return searchFileIndex(index, needle).filter((hit) => hit.tier > 0).map((hit) => pool[hit.index]!);
-  }, [active, all, everydayIds, needle]);
+  }, [active, everydayIds, index, needle, pool]);
 
   const inner = Math.max(0, width - GRID_PAD_X * 2);
   const columns = columnsFor(inner || 600);
@@ -1002,7 +1020,7 @@ function FilesGrid({ entries, footer }: { entries: readonly WorkEntry[]; footer:
       {rows.length === 0 ? (
         <col grow={1} minH={0} center>
           {needle || active !== "all" ? (
-            <EmptyState id="files-grid-no-matches" motif="search" size="regular" title={t("shell.files.noMatches")} detail={needle ? t("shell.quotedQuery", { query: query.trim() }) : undefined} />
+            <EmptyState id="files-grid-no-matches" motif="search" size="regular" title={t("shell.files.noMatches")} detail={needle ? t("shell.quotedQuery", { query: caption }) : undefined} />
           ) : (
             <EmptyState id="files-list-empty" motif="files" size="regular" title={t("shell.files.emptyTitle")} body={t("shell.files.emptyBody")} />
           )}
