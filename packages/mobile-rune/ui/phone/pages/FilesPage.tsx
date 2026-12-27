@@ -48,8 +48,8 @@ const ROW_THUMBNAIL = { width: 52, height: 60 };
 type ListItem =
   | { kind: "section"; key: string; label: string; first: boolean }
   | { kind: "folders"; key: string; folders: FolderEntry[] }
-  | { kind: "tiles"; key: string; rows: FileRow[]; details: string[] }
-  | { kind: "row"; key: string; row: FileRow; detail: string };
+  | { kind: "tiles"; key: string; rows: FileRow[]; detail: (row: FileRow) => string }
+  | { kind: "row"; key: string; row: FileRow; detail: () => string };
 
 const SECTION = TEXT.listSection;
 const TILE_TITLE = rt(17, 600, -0.3, 21);
@@ -381,13 +381,13 @@ const Item = memo(function Item({
     case "tiles":
       return (
         <row gap={TILE_GAP} pb={22}>
-          {item.rows.map((row, column) => (
-            <FileTile key={row.key} row={row} width={tileWidth} detail={item.details[column] ?? ""} wanted={wanted} driveWritable={driveWritable} onActions={onFileActions} onDeleteDrive={onDeleteDrive} />
+          {item.rows.map((row) => (
+            <FileTile key={row.key} row={row} width={tileWidth} detail={item.detail(row)} wanted={wanted} driveWritable={driveWritable} onActions={onFileActions} onDeleteDrive={onDeleteDrive} />
           ))}
         </row>
       );
     case "row":
-      return <FileListRow row={item.row} detail={item.detail} wanted={wanted} driveWritable={driveWritable} onActions={onFileActions} onDeleteDrive={onDeleteDrive} />;
+      return <FileListRow row={item.row} detail={item.detail()} wanted={wanted} driveWritable={driveWritable} onActions={onFileActions} onDeleteDrive={onDeleteDrive} />;
   }
 });
 
@@ -627,16 +627,19 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
     const at = Date.now();
     const out: ListItem[] = [];
     if (folders.length > 0) out.push({ kind: "folders", key: `folders:${folder}`, folders });
+    // The list only mounts nearby rows. A broad query can have thousands of
+    // matches; don't run locale date/time formatting for every off-screen file.
+    const tileDetail = (row: FileRow) => [row.extension.toUpperCase(), fileTime(row.createdAt, at)].filter(Boolean).join(" · ");
     const add = (group: FileRow[]) => {
       if (mode === "list") {
         for (const row of group) {
-          out.push({ kind: "row", key: row.key, row, detail: [row.extension.toUpperCase(), folder ? null : row.inFolder, fileTime(row.createdAt, at)].filter(Boolean).join(" · ") });
+          out.push({ kind: "row", key: row.key, row, detail: () => [row.extension.toUpperCase(), folder ? null : row.inFolder, fileTime(row.createdAt, at)].filter(Boolean).join(" · ") });
         }
         return;
       }
       for (let index = 0; index < group.length; index += columns) {
         const cells = group.slice(index, index + columns);
-        out.push({ kind: "tiles", key: `tiles:${cells[0]!.key}`, rows: cells, details: cells.map((row) => [row.extension.toUpperCase(), fileTime(row.createdAt, at)].filter(Boolean).join(" · ")) });
+        out.push({ kind: "tiles", key: `tiles:${cells[0]!.key}`, rows: cells, detail: tileDetail });
       }
     };
     if (searching) {
