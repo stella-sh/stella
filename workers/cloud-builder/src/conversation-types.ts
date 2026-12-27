@@ -1,3 +1,4 @@
+import type { CodeShownCall } from "@stella/contracts/code-nested-tools";
 import type { AgentActivityEntry } from "@stella/contracts/conversation-agent-activity";
 import type { CloudAgentLifecycleCard } from "@stella/contracts/cloud-agent-lifecycle";
 import type { SessionRevocations } from "./session-revocation.js";
@@ -348,6 +349,7 @@ export const utf8Length = (value: string): number => {
 
 export type SpillStub = {
   $spill: true;
+  details?: { shownCalls: CodeShownCall[] };
   role: string;
   bytes: number;
   content?: Array<{ type: "text"; text: string }>;

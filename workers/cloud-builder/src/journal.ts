@@ -71,6 +71,39 @@ import {
 } from "@stella/contracts/history-search";
 import { redactToolResultJson } from "@stella/contracts/sensitive-data";
 import { journalPastedTexts } from "@stella/contracts/pasted-text";
+import { codeShownCalls, type CodeShownCall } from "@stella/contracts/code-nested-tools";
+
+// Chat expands nested tool results from the journal row, not from the archived
+// body. Keep view identities together even when their combined source and data
+// caused the spill. Never substitute truncated code for a saved View.
+const spilledViewDetails = (toolName: unknown, details: unknown): SpillStub["details"] => {
+  const shownCalls: CodeShownCall[] = [];
+  let remaining = 128 * 1024;
+  for (const call of codeShownCalls(toolName, details)) {
+    if (call.toolName !== "view" || call.isError || !call.details || typeof call.details !== "object") continue;
+    const { filePath, slug, title, createdAt, kind, driveBacked } = call.details as Record<string, unknown>;
+    if (typeof filePath !== "string" || !filePath) continue;
+    const card: CodeShownCall = {
+      id: call.id,
+      toolName: call.toolName,
+      args: {},
+      text: "",
+      details: {
+        filePath,
+        ...(typeof slug === "string" ? { slug } : {}),
+        ...(typeof title === "string" ? { title } : {}),
+        ...(typeof createdAt === "number" ? { createdAt } : {}),
+        ...(kind === "app" || kind === "view" ? { kind } : {}),
+        ...(driveBacked === true ? { driveBacked } : {}),
+      },
+    };
+    const size = utf8Length(JSON.stringify(card)) + 1;
+    if (size > remaining) continue;
+    remaining -= size;
+    shownCalls.push(card);
+  }
+  return shownCalls.length ? { shownCalls } : undefined;
+};
 
 const isAgentActivityPayload = (
   payload: unknown,
@@ -1575,12 +1608,17 @@ export class Journal {
       toolCallId?: unknown;
       toolName?: unknown;
       isError?: unknown;
+      details?: unknown;
     };
+    const details = input.spillKey && input.role === "toolResult"
+      ? spilledViewDetails(messageRecord.toolName, messageRecord.details)
+      : undefined;
     const previewText = extractMessageText(input.message).slice(0, 64 * 1024);
     const stub: SpillStub = {
       $spill: true,
       role: input.role,
       bytes: fullBytes,
+      ...(details ? { details } : {}),
       ...(previewText
         ? { content: [{ type: "text" as const, text: previewText }] }
         : {}),
