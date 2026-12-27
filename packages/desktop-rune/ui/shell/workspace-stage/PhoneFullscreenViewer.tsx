@@ -858,14 +858,14 @@ function FilenameOptionsMenu({
       {attachment ? (
         <OptionsMenuRow
           id="phone-viewer-menu-attach"
-          icon={attachment.added ? Icons.stella.Check : Icons.stella.Plus}
+          icon={attachment.added ? Icons.stella.Check : Icons.stella.MessageSquare}
           label={attachment.added ? "Remove from chat" : "Attach to chat"}
           active={attachment.added}
           onPress={onAttach}
         />
       ) : null}
       {viewFile ? <AppsMenuRow filePath={viewFile} onDone={onDismiss} /> : null}
-      {viewShare ? <OptionsMenuRow id="phone-viewer-menu-share" icon={Icons.stella.Share} label={tr("shell.display.canvasShare.share")} onPress={() => setPage("share")} /> : null}
+      {viewShare ? <OptionsMenuRow id="phone-viewer-menu-share" icon={Icons.stella.Link} label={tr("shell.display.canvasShare.share")} onPress={() => setPage("share")} /> : null}
       {sharedLinks ? <OptionsMenuRow id="phone-viewer-menu-shared-links" icon={Icons.stella.Link} label={tr("shell.display.canvasShare.allSharedLinks")} onPress={() => setPage("links")} /> : null}
       {undo && viewFile ? (
         <OptionsMenuRow
@@ -882,7 +882,7 @@ function FilenameOptionsMenu({
       {canShare ? (
         <OptionsMenuRow
           id="phone-viewer-menu-share-link"
-          icon={sharing ? Icons.stella.LoaderCircle : shareStatus === "public" ? Icons.stella.Copy : Icons.stella.Share}
+          icon={sharing ? Icons.stella.LoaderCircle : shareStatus === "public" ? Icons.stella.Copy : Icons.stella.Link}
           label={tr(shareStatus === "public" ? "shell.display.canvasShare.copyLink" : "contextMenu.copyPublicLink")}
           disabled={sharing || shareStatus === "loading"}
           spin={sharing}
