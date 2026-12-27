@@ -1,11 +1,11 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { translateNow, useT, useTPlural } from "@/shared/i18n";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
 import { readBackendAccountEpoch, readBackendAccountSubject } from "@/platform/backend/backend-client";
 import { useBackendAccountEpoch, useBackendView } from "@/platform/backend/use-backend-view";
 import { forgetArtifactFileEntry, useFileEntries } from "@/features/workspace-display/files-index";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
-import { buildFileSearchIndex, searchFileIndex, type FileSearchIndex } from "@/features/workspace-display/file-search";
+import { buildFileSearchIndexSteps, searchFileIndexSteps, type FileSearchHit, type FileSearchIndex } from "@/features/workspace-display/file-search";
 import { useSearchDriveFiles } from "@/features/workspace-display/work-files";
 import { openInList } from "@/shell/workspace-stage/viewer-siblings";
 import { AutomaticCopies, useHasAutomaticCopies } from "@/features/cloud/AutomaticCopies";
@@ -60,15 +60,58 @@ const TRASH_LINK_COUNT = rt(14, 500, 0, 18);
 
 const PHONE_KIND: Partial<Record<FileType, string>> = { images: "image", videos: "video", audio: "audio", pages: "canvas", views: "canvas", code: "source-diff" };
 const searchIndexes = new WeakMap<readonly FileRow[], FileSearchIndex>();
-const fileSearchIndexOf = (rows: readonly FileRow[]): FileSearchIndex => {
-  const cached = searchIndexes.get(rows);
-  if (cached) return cached;
-  // The name and folder text is the same the plain filter matched (`title inFolder`).
-  const index = buildFileSearchIndex(rows.map((row) => ({ name: row.title, folder: row.inFolder ?? "", extension: row.extension, kind: PHONE_KIND[row.type] ?? null })));
-  searchIndexes.set(rows, index);
-  return index;
-};
+function* rankFiles(rows: readonly FileRow[], needle: string) {
+  let index = searchIndexes.get(rows);
+  if (!index) {
+    index = yield* buildFileSearchIndexSteps(rows.map((row) => ({ name: row.title, folder: row.inFolder ?? "", extension: row.extension, kind: PHONE_KIND[row.type] ?? null })));
+    searchIndexes.set(rows, index);
+  }
+  return yield* searchFileIndexSteps(index, needle);
+}
 
+// The field changes immediately. Only a settled edit starts work, and every edit
+// invalidates both a scheduled slice and any result queued for a later render.
+function useSettledQuery(needle: string) {
+  const edit = useMemo(() => needle ? { needle } : null, [needle]);
+  const [settled, setSettled] = useState<typeof edit>(null);
+  useLayoutEffect(() => {
+    if (!edit) {
+      setSettled(null);
+      return;
+    }
+    const timer = setTimeout(() => setSettled(edit), 160);
+    return () => clearTimeout(timer);
+  }, [edit]);
+  return { listDrive: Boolean(edit && settled), ready: edit === settled };
+}
+
+function useFileMatches(rows: readonly FileRow[], needle: string) {
+  const request = useMemo(() => (needle ? { rows, needle } : null), [rows, needle]);
+  const [result, setResult] = useState<{ request: typeof request; hits: FileSearchHit[] } | null>(null);
+  useLayoutEffect(() => {
+    if (!request) {
+      setResult(null);
+      return;
+    }
+    const steps = rankFiles(request.rows, request.needle);
+    const run = () => {
+      const until = Date.now() + 6;
+      do {
+        const step = steps.next();
+        if (step.done) {
+          setResult({ request, hits: step.value });
+          return;
+        }
+      } while (Date.now() < until);
+      timer = setTimeout(run, 0);
+    };
+    let timer = setTimeout(run, 0);
+    return () => clearTimeout(timer);
+  }, [request]);
+  return result?.request === request ? result.hits : null;
+}
+
+const NO_MATCHES: FileRow[] = [];
 const safeId = (key: string): string => key.replace(/[^\w.-]+/gu, "_").slice(-80);
 
 // The rows on screen (the list's `onVisibleRows`), so only files near it fetch their thumbnails.
@@ -374,9 +417,11 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
   const driveState = useBackendView("drive.files", session.isCloudConversationReady ? DRIVE_VIEW_ARGS : "skip");
   const trashState = useBackendView("drive.trash", session.isCloudConversationReady ? TRASH_VIEW_ARGS : "skip");
   const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const { listDrive, ready } = useSettledQuery(active ? needle : "");
   const recentDrive = (driveState.value as DriveListing[] | undefined) ?? NO_DRIVE;
   // While searching, the whole Drive (the view holds only its newest files).
-  const drive = useSearchDriveFiles(recentDrive, query.trim() !== "");
+  const drive = useSearchDriveFiles(recentDrive, listDrive);
   const driveReady = session.isCloudConversationReady && driveState.status === "ready";
   const driveWritable = driveReady && online;
   const liveDriveRef = useRef({ writable: driveWritable, drive });
@@ -508,7 +553,6 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
   }, [rows]);
   const activeType: TypeFilter = typeFilter !== "all" && presentTypes.includes(typeFilter) ? typeFilter : "all";
 
-  const needle = query.trim().toLowerCase();
   // The list you land on shows the files a person opens; code, logs, archives and the rest are under
   // their type, inside their folder and in search.
   const landing = folder === "" && needle === "" && activeType === "all";
@@ -530,21 +574,22 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
   );
   // Search: every file whose name and folder hold the query first (as before), best placed first,
   // then files whose words all match, then related files (other words, the same kind of file).
-  const searchIndex = useMemo(() => (searching ? fileSearchIndexOf(candidates) : null), [candidates, searching]);
+  const hits = useFileMatches(candidates, active && !storage && ready ? needle : "");
   const { shown, relatedFrom } = useMemo(() => {
     const order = (list: FileRow[]) => {
       if (sortOrder === "oldest") return list.sort((a, b) => a.createdAt - b.createdAt);
       if (sortOrder === "name") return list.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
       return list.sort((a, b) => b.createdAt - a.createdAt);
     };
-    if (!searchIndex) return { shown: order(candidates.slice()), relatedFrom: -1 };
+    if (!searching) return { shown: order(candidates.slice()), relatedFrom: -1 };
+    if (!hits) return { shown: NO_MATCHES, relatedFrom: -1 };
     const matched: FileRow[] = [];
     const related: FileRow[] = [];
-    for (const hit of searchFileIndex(searchIndex, needle)) (hit.tier > 0 ? matched : related).push(candidates[hit.index]!);
+    for (const hit of hits) (hit.tier > 0 ? matched : related).push(candidates[hit.index]!);
     // Newest (the default) keeps the ranking; a sort you picked orders each group.
     const ranked = sortOrder === "newest" ? [matched, related] : [order(matched), order(related)];
     return { shown: [...ranked[0]!, ...ranked[1]!], relatedFrom: related.length > 0 ? matched.length : -1 };
-  }, [candidates, needle, searchIndex, sortOrder]);
+  }, [candidates, hits, searching, sortOrder]);
   useEffect(() => {
     shownRows = shown;
   }, [shown]);
@@ -557,13 +602,13 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
 
   const folders = useMemo(
     () =>
-      needle || activeType !== "all"
+      searching || activeType !== "all"
         ? []
         : folderEntries(sourceFilter === "all" ? rows : rows.filter((row) => row.bucket === sourceFilter), folder).map((entry) => ({
             ...entry,
             canDelete: driveWritable && entry.canDelete,
           })),
-    [activeType, driveWritable, folder, needle, rows, sourceFilter],
+    [activeType, driveWritable, folder, searching, rows, sourceFilter],
   );
 
   const currentFolderRows = useMemo(
@@ -731,7 +776,7 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
             {t("mobile.activityHub.files.loadFailed")}
           </text>
         ) : null}
-        {items.length === 0 && landing && holdsBack ? null : items.length === 0 ? (
+        {(searching && !hits) || (items.length === 0 && landing && holdsBack) ? null : items.length === 0 ? (
           <text {...EMPTY_FILTERED} color={c.textMuted} textAlign="center" py={48}>
             {filtering ? t("mobile.activityHub.files.emptyFiltered") : t("mobile.activityHub.files.empty")}
           </text>
