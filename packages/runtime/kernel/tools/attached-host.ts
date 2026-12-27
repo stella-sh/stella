@@ -18,10 +18,6 @@ import {
   sanitizeToolVisibleText,
   TOOL_RESULT_SANITIZED,
 } from "./safety.js";
-import {
-  redactSecureValues,
-  redactSecureValuesInText,
-} from "../shared/secure-value-redaction.js";
 import { log, logError } from "./utils.js";
 import { createExecCommandTool } from "./defs/exec-command.js";
 import { createWriteStdinTool } from "./defs/write-stdin.js";
@@ -113,7 +109,7 @@ export const createAttachedToolHost = (
       const rawResult = await handler(toolArgs, context, extras);
       const authorizedImages = rawResult[TOOL_RESULT_AUTHORIZED_IMAGES];
       const memoryRead = rawResult[TOOL_RESULT_MEMORY_READ];
-      const result = await redactSecureValues(sanitizeToolResult(rawResult));
+      const result = sanitizeToolResult(rawResult);
       if (Object.isExtensible(result)) {
         Object.defineProperty(result, TOOL_RESULT_SANITIZED, {
           configurable: true,
@@ -144,14 +140,10 @@ export const createAttachedToolHost = (
       });
       return result;
     } catch (error) {
-      const message = await redactSecureValuesInText(
-        sanitizeToolError(
-          `Tool ${toolName} failed: ${(error as Error).message}`,
-        ),
+      const message = sanitizeToolError(
+        `Tool ${toolName} failed: ${(error as Error).message}`,
       );
-      const stack = await redactSecureValuesInText(
-        sanitizeToolVisibleText(String((error as Error)?.stack ?? "")),
-      );
+      const stack = sanitizeToolVisibleText(String((error as Error)?.stack ?? ""));
       logError(
         `Attached tool ${toolName} threw after ${Date.now() - startedAt}ms: ${message}`,
         stack,

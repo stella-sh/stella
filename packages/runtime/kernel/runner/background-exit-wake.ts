@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { redactSecureValuesInText } from "../shared/secure-value-redaction.js";
+import { redactPaymentCards } from "@stella/contracts/payment-card-redaction";
 import type { RunningShellSnapshot, ShellExitSnapshot, UntoldTaskShell } from "../tools/shell.js";
 import { commandIdleWakeLines, type CommandIdleNotice } from "../shared/command-idle-watch.js";
 
@@ -109,7 +109,7 @@ const describeExits = async (
 ): Promise<string> => {
   const described: string[] = [];
   for (const raw of exits) {
-    const exit = { ...raw, command: await redactSecureValuesInText(raw.command), output: await redactSecureValuesInText(raw.output) };
+    const exit = { ...raw, command: redactPaymentCards(raw.command), output: redactPaymentCards(raw.output) };
     let logPath: string | null = null;
     if (exit.output.length > INLINE_OUTPUT_CHARS && writeExitLog) {
       try {
@@ -120,7 +120,7 @@ const describeExits = async (
     }
     described.push(describeExit(exit, logPath));
   }
-  return await redactSecureValuesInText(described.join("\n\n"));
+  return redactPaymentCards(described.join("\n\n"));
 };
 const buildWakeText = async (
   exits: ShellExitSnapshot[],
@@ -152,8 +152,8 @@ export const takeEndedCommands = async (
   for (const exit of exits) shells.ackShellExit(exit.sessionId);
   return text;
 };
-const buildIdleWakeText = async (shell: RunningShellSnapshot, notice: CommandIdleNotice, now: number) =>
-  await redactSecureValuesInText(
+const buildIdleWakeText = (shell: RunningShellSnapshot, notice: CommandIdleNotice, now: number) =>
+  redactPaymentCards(
     [
       "[wake: a command you left running in the background looks stuck.]",
       "",
@@ -374,7 +374,7 @@ export const createBackgroundExitWake = (deps: BackgroundExitWakeDeps) => {
       const status = await deps.getThreadStatus(entry.agentId, entry.conversationId).catch(() => undefined);
       if ((status !== undefined && (status === "held" || ENDED_STATUSES.has(status))) || !isCurrent()) return;
     }
-    const text = await buildIdleWakeText(shell, notice, now());
+    const text = buildIdleWakeText(shell, notice, now());
     if (!isCurrent()) return;
     const eventId = `background-idle:${createHash("sha256")
       .update(JSON.stringify([entry.conversationId, entry.agentId, sessionId, shell.startedAt, notice.quietSince, notice.wake]))

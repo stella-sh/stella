@@ -85,13 +85,6 @@ const BEST_EFFORT_HANDLERS = new Set<RuntimeHostHandler>([
   "focusWindow",
 ]);
 
-/**
- * Asked only of an app attached right now, never waited for: their callers have an answer to fall back on. The saved
- * values' fingerprints are the last ones read (session/runner.ts), and a quit reads them after the quitting app has
- * detached (SHUTDOWN): waiting for an app to come back held every quit on the 4 s work-interrupt timeout.
- */
-const ATTACHED_ONLY_HANDLERS = new Set<RuntimeHostHandler>(["getSecureValueFingerprints"]);
-
 const invalidParams = (message: string) =>
   new RpcError(RPC_ERROR_CODES.INVALID_PARAMS, message);
 
@@ -596,9 +589,7 @@ export class RuntimeClientServer {
     while (!this.closed) {
       const remaining = deadline - performance.now();
       if (remaining <= 0) break;
-      const client: JsonRpcPeer | null = ATTACHED_ONLY_HANDLERS.has(name)
-        ? this.attachedClient(excludedPeer)
-        : await this.waitForClient(remaining, excludedPeer);
+      const client: JsonRpcPeer | null = await this.waitForClient(remaining, excludedPeer);
       if (!client) break;
       excludedPeer = null;
       const attachmentId = this.attachments.get(client);

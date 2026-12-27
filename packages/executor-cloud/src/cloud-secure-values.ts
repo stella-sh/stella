@@ -3,14 +3,9 @@ import { randomInt, randomUUID } from "node:crypto";
 import path from "node:path";
 import * as Effect from "effect/Effect";
 import { toolStateEnvironment } from "@stella/contracts/cloud-tool-home";
+import { SECRET_REDACTION_MARK } from "@stella/contracts/secret-redaction";
 import {
-  SECRET_REDACTION_MARK,
-  fingerprintSecrets,
-  mergeSecretFingerprints,
-  redactSecretFingerprints,
-  type SecretFingerprints,
-} from "@stella/contracts/secret-redaction";
-import {
+  createSecureCommandOutput,
   SECURE_COMMAND_VALUE_ENV,
   resolveSecureCommand,
 } from "@stella/contracts/secure-command";
@@ -31,10 +26,6 @@ import {
 } from "@stella/contracts/user-ask";
 import { forkAbortTimer, runToolEffect } from "@stella/runtime/kernel/tools/effect-runtime.js";
 import { isolateToolProcessLaunch } from "@stella/runtime/kernel/tools/process-isolation.js";
-import {
-  invalidateSecureValueFingerprints,
-  setSecureValueFingerprintSource,
-} from "@stella/runtime/kernel/shared/secure-value-redaction.js";
 import type {
   CloudBrowserBridge,
   ToolProcessIdentity,
@@ -57,7 +48,7 @@ type Held = {
 export type HeldValue = Readonly<{ handle: string; expiresAt: number }>;
 
 export type CloudSecureValueStore = {
-  hold(value: string, label: string, owner: string): Promise<HeldValue>;
+  hold(value: string, label: string, owner: string): HeldValue;
   hides(value: string): boolean;
   resolve(
     handle: string,
@@ -65,24 +56,14 @@ export type CloudSecureValueStore = {
   ):
     | { ok: true; value: string; label: string; expiresAt: number }
     | { ok: false; reason: "expired" | "other_task" | "missing" };
-  fingerprints(): SecretFingerprints;
 };
 
-export const createCloudSecureValueStore = async (args: {
-  load: () => Promise<SecretFingerprints>;
-  persist: (fingerprints: SecretFingerprints) => Promise<void>;
-  now?: () => number;
-}): Promise<CloudSecureValueStore> => {
-  const now = args.now ?? Date.now;
+export const createCloudSecureValueStore = (): CloudSecureValueStore => {
   const held = new Map<string, Held>();
   const expired = new Set<string>();
-  let fingerprints = await args.load();
-  const params = { baseA: fingerprints.baseA, baseB: fingerprints.baseB };
-  let writing: Promise<void> = Promise.resolve();
-  setSecureValueFingerprintSource(async () => fingerprints);
 
   const sweep = () => {
-    const at = now();
+    const at = Date.now();
     for (const [handle, entry] of held) {
       if (at >= entry.expiresAt) {
         held.delete(handle);
@@ -92,22 +73,14 @@ export const createCloudSecureValueStore = async (args: {
   };
 
   return {
-    hold: async (value, label, owner) => {
+    hold: (value, label, owner) => {
       sweep();
       const handle = `${USER_ASK_SECRET_HANDLE_PREFIX}${randomUUID()}`;
-      const expiresAt = now() + CLOUD_SECURE_VALUE_TTL_MS;
+      const expiresAt = Date.now() + CLOUD_SECURE_VALUE_TTL_MS;
       held.set(handle, { value, label, expiresAt, owner });
-      fingerprints = mergeSecretFingerprints(fingerprints, fingerprintSecrets([value], params));
-      invalidateSecureValueFingerprints();
-      const snapshot = fingerprints;
-      writing = writing.then(() => args.persist(snapshot));
-      await writing;
       return { handle, expiresAt };
     },
-    hides: (value) =>
-      Boolean(value) &&
-      (redactSensitiveText(value) !== value ||
-        redactSecretFingerprints(value, fingerprints) !== value),
+    hides: (value) => redactSensitiveText(value) !== value,
     resolve: (handle, owner) => {
       sweep();
       const entry = held.get(handle);
@@ -117,21 +90,11 @@ export const createCloudSecureValueStore = async (args: {
       }
       return { ok: false, reason: expired.has(handle) ? "expired" : "missing" };
     },
-    fingerprints: () => fingerprints,
   };
 };
 
-export const scrubSecureValue = (
-  text: string,
-  value: string,
-  known: SecretFingerprints,
-): string =>
-  redactSensitiveText(
-    redactSecretFingerprints(
-      value ? text.split(value).join(SECRET_REDACTION_MARK) : text,
-      known,
-    ),
-  );
+const scrubSecureValue = (text: string, value: string): string =>
+  redactSensitiveText(value ? text.split(value).join(SECRET_REDACTION_MARK) : text);
 
 const clockTimeUtc = (at: number): string => {
   const date = new Date(at);
@@ -161,7 +124,7 @@ const runSecureCommand = async (args: {
     identity: args.scope.identity,
   });
   return await new Promise((resolve) => {
-    let output = "";
+    const output = createSecureCommandOutput(args.value, COMMAND_OUTPUT_LIMIT);
     let settled = false;
     const child = spawn(launch.command, launch.args, {
       cwd: args.cwd,
@@ -181,12 +144,8 @@ const runSecureCommand = async (args: {
         ? { uid: launch.nativeIdentity.uid, gid: launch.nativeIdentity.gid }
         : {}),
     });
-    const append = (chunk: unknown) => {
-      if (output.length >= COMMAND_OUTPUT_LIMIT) return;
-      output += String(chunk).slice(0, COMMAND_OUTPUT_LIMIT - output.length);
-    };
-    child.stdout?.on("data", append);
-    child.stderr?.on("data", append);
+    child.stdout.setEncoding("utf8").on("data", output.stdout);
+    child.stderr.setEncoding("utf8").on("data", output.stderr);
     const finish = (result: { ok: boolean; status: number | null; output: string; timedOut: boolean }) => {
       if (settled) return;
       settled = true;
@@ -200,13 +159,13 @@ const runSecureCommand = async (args: {
       } catch {
         child.kill("SIGKILL");
       }
-      finish({ ok: false, status: null, output, timedOut: true });
+      finish({ ok: false, status: null, output: "", timedOut: true });
     });
     child.on("error", (error) =>
-      finish({ ok: false, status: null, output: error.message, timedOut: false }),
+      finish({ ok: false, status: null, output: scrubSecureValue(error.message, args.value), timedOut: false }),
     );
     child.on("close", (code) =>
-      finish({ ok: code === 0, status: code, output, timedOut: false }),
+      finish({ ok: code === 0, status: code, output: output.read(), timedOut: false }),
     );
   });
 };
@@ -314,7 +273,6 @@ export const useCloudSecureValue = async (args: {
   const resolved = args.store.resolve(args.handle, args.owner);
   if (!resolved.ok) return receipt(false, MISSING_HANDLE_NOTES[resolved.reason]);
   const { value } = resolved;
-  const known = args.store.fingerprints();
   if (args.target.kind === "command") {
     const prepared = resolveSecureCommand(args.target.command, args.target.placeholder);
     if (!prepared.ok) return receipt(false, prepared.error);
@@ -325,7 +283,7 @@ export const useCloudSecureValue = async (args: {
       return receipt(false, `cwd must be inside the workspace (${args.scope.workspaceRoot}).`);
     }
     const result = await runSecureCommand({ scope: args.scope, command: prepared.command, cwd, value });
-    const output = scrubSecureValue(result.output, value, known).trim();
+    const output = redactSensitiveText(result.output).trim();
     const status = result.timedOut
       ? "timed out"
       : result.status === null
@@ -352,14 +310,13 @@ export const useCloudSecureValue = async (args: {
       outcome,
       usableUntil: clockTimeUtc(resolved.expiresAt),
     });
-    return receipt(written.ok, scrubSecureValue(written.detail, value, known));
+    return receipt(written.ok, scrubSecureValue(written.detail, value));
   } catch (error) {
     return receipt(
       false,
       scrubSecureValue(
         (error as Error)?.message || "The browser field could not be filled.",
         value,
-        known,
       ),
     );
   }

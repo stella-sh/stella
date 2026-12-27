@@ -160,7 +160,6 @@ import {
   sanitizeToolVisibleText,
 } from "../tools/safety.js";
 import { stellaAgentCodeEnvironment } from "../tools/stella-agent-env.js";
-import { redactSecureValuesInText } from "../shared/secure-value-redaction.js";
 import { resolveDefaultShell } from "../tools/shell/launch.js";
 import { existsSync, realpathSync } from "node:fs";
 import { inputBlockCollisionHint, parseInputBlocks } from "./input-blocks.js";
@@ -4445,16 +4444,7 @@ export class NodeReplKernelRegistry {
     ]
       .filter(Boolean)
       .join("\n");
-    let output: string;
-    try {
-      output = headTail(
-        await redactSecureValuesInText(text, keep),
-        CODE_JOB_OUTPUT_HEAD_CHARS,
-        CODE_JOB_OUTPUT_TAIL_CHARS,
-      );
-    } catch {
-      output = "(output withheld: it could not be checked for secure values)";
-    }
+    const output = headTail(text, CODE_JOB_OUTPUT_HEAD_CHARS, CODE_JOB_OUTPUT_TAIL_CHARS);
     job.exitCursor = exitCursor;
     job.exit = {
       sessionId: job.cellId,

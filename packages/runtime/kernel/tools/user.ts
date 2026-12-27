@@ -17,12 +17,7 @@ import {
 } from "@stella/contracts/user-ask";
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
 import { redactSensitiveText } from "@stella/contracts/sensitive-data";
-import {
-  SECRET_REDACTION_MARK,
-  createSecretFingerprintParams,
-  fingerprintSecrets,
-  redactSecretFingerprints,
-} from "@stella/contracts/secret-redaction";
+import { SECRET_REDACTION_MARK } from "@stella/contracts/secret-redaction";
 import {
   SECURE_FILL_MODES,
   secureFillReceipt,
@@ -133,15 +128,8 @@ export type UserToolsConfig = {
   ) => Promise<SecureFillOutcome>;
 };
 
-const fillFingerprintParams = createSecretFingerprintParams(Math.random);
-
 const scrubFilledSecret = (message: string, secret: string): string =>
-  redactSensitiveText(
-    redactSecretFingerprints(
-      message.split(secret).join(SECRET_REDACTION_MARK),
-      fingerprintSecrets([secret], fillFingerprintParams),
-    ),
-  );
+  redactSensitiveText(secret ? message.split(secret).join(SECRET_REDACTION_MARK) : message);
 
 const fillBrowserField = async (
   config: UserToolsConfig,

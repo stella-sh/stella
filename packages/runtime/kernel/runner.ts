@@ -3,7 +3,6 @@ import { computerOnlyProviderOf } from "@stella/contracts/backend/providers";
 import { BackendRequestError } from "@stella/contracts/backend/client";
 import { readAgentMessageDelivery, readAgentStopResult } from "@stella/contracts/backend/agent-threads";
 import { takeEndedCommands, writeBackgroundExitLog } from "./runner/background-exit-wake.js";
-import { redactSecureValues } from "./shared/secure-value-redaction.js";
 import { driveStarting, setDriveAccess } from "./drive-sync/drive-access.js";
 import { driveOpenFolder, serveDriveOpens } from "./drive-sync/drive-open.js";
 import {
@@ -574,7 +573,7 @@ export const createStellaHostRunner = (
     killAllShells: () => context.toolHost.killAllShells(),
     shellKeepers: context.toolHost.shellKeepers,
     runningTaskShells: () => context.toolHost.listRunningTaskShells(),
-    untoldTaskExits: async () => await redactSecureValues(context.toolHost.listUntoldTaskExits()),
+    untoldTaskExits: async () => context.toolHost.listUntoldTaskExits(),
     onTaskShellsChanged: (listener) => context.toolHost.onTaskShellsChanged(listener),
     piTools: createRunnerPiTools(context),
     agentHealthCheck,

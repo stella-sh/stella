@@ -1,7 +1,6 @@
 /**
  * Masks payment card numbers and security codes in text an agent reports or a tool returns, so a card a task handled
- * (one it made, read or typed) doesn't land in a report, a transcript or a model's context in full. Saved secure
- * values are already masked by their fingerprints (secret-redaction.ts); these are cards Stella never saw saved.
+ * (one it made, read or typed) doesn't land in a report, a transcript or a model's context in full.
  *
  * A card number: 13 to 19 digits, alone or in groups split by single spaces or dashes, starting like a card network's
  * numbers (Visa, Mastercard, Amex, Discover, JCB, Diners, UnionPay, Maestro) and passing the Luhn check. Its last four
