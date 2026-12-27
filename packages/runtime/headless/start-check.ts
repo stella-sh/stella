@@ -58,6 +58,9 @@ const KEPT_ENV = new Set(["STELLA_LAUNCHER_ROOT", "STELLA_RUNTIME_AOT_BUN", "STE
 const appEnv = Object.fromEntries(
   ["STELLA_APP_DIR", "STELLA_LAUNCHER_DATA_DIR", "STELLA_LAUNCHER_ROOT", "STELLA_GIT_BIN"].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])),
 );
+// A jailed desktop cannot use the system /tmp. Give the check a private socket namespace
+// inside the allowed directory, never the running app's own sockets (even for the same tree).
+const ipcRoot = process.env.STELLA_RUNTIME_IPC_DIR?.trim();
 const cleanEnv = (): void => {
   for (const name of Object.keys(process.env)) {
     if (name.startsWith("STELLA_") && !KEPT_ENV.has(name)) delete process.env[name];
@@ -66,6 +69,7 @@ const cleanEnv = (): void => {
 
 /** Runs in its own process: the runtime host, its worker and one chat, the way the app starts them. */
 const inner = async (dataDir: string) => {
+  if (ipcRoot) process.env.STELLA_RUNTIME_IPC_DIR = ipcRoot;
   process.env.STELLA_APP_DIR = appDir;
   process.env.STELLA_DATA_DIR = dataDir;
   // The checked source itself, never a precompiled build left beside it from another version; a release slot has
@@ -107,13 +111,13 @@ const inner = async (dataDir: string) => {
   process.exit(process.exitCode ?? 0);
 };
 
-const runInner = async (dataDir: string, timeoutMs: number) => {
+const runInner = async (dataDir: string, timeoutMs: number, ipc?: string) => {
   const { forkDelayed } = await import("@stella/node-shared/shared/effect-timers.js");
   return await new Promise<{ ok: boolean; step: string; detail: string }>((resolve) => {
     const child = spawn(process.execPath, [self, INNER, dataDir], {
       cwd: appDir,
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, BUN_BE_BUN: "1", NO_COLOR: "1" },
+      env: { ...process.env, ...(ipc ? { STELLA_RUNTIME_IPC_DIR: ipc } : {}), BUN_BE_BUN: "1", NO_COLOR: "1" },
       windowsHide: true,
       detached: process.platform !== "win32",
     });
@@ -246,7 +250,10 @@ const outer = async () => {
     if (!interfaceOnly) {
       const dataDir = path.join(work, "data");
       mkdirSync(dataDir, { recursive: true });
-      const started = await runInner(dataDir, timeoutMs);
+      const ipc = ipcRoot ? mkdtempSync(path.join(ipcRoot, "check-")) : undefined;
+      const started = await runInner(dataDir, timeoutMs, ipc).finally(() => {
+        if (ipc) rmSync(ipc, { recursive: true, force: true, maxRetries: 3 });
+      });
       if (!started.ok) {
         emit({ kind: "start-check", ok: false, step: started.step, detail: started.detail, ms: Date.now() - startedAt });
         return 1;

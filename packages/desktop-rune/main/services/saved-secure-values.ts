@@ -861,32 +861,4 @@ export class SavedSecureValues {
       this.writeIndex(dir, index);
     });
   }
-
-  async valuesKey(): Promise<string> {
-    const dir = await this.ensureReady();
-    const entries = dir ? Object.values(this.readIndex(dir).entries) : [];
-    return [
-      ...entries.map((entry) => `${entry.id}:${entry.updatedAt}`),
-      ...this.fresh.keys(),
-    ]
-      .sort()
-      .join("\n");
-  }
-
-  async readAllValues(): Promise<string[]> {
-    const dir = await this.ensureReady();
-    const entries = dir ? Object.values(this.readIndex(dir).entries) : [];
-    const values: string[] = [];
-    for (const entry of entries) {
-      const stored = await this.readValues(entry);
-      if (!stored) continue;
-      for (const field of entry.fields) {
-        const value = stored[field.id];
-        if (field.sensitive && value) values.push(value);
-      }
-    }
-    this.sweepFresh();
-    for (const entry of this.fresh.values()) values.push(entry.value);
-    return values;
-  }
 }

@@ -130,7 +130,7 @@ function AccountRow({ account, onPick }: { account: AiAccount; onPick: (action: 
   const reading = usePlanReadings()(account.plan, account.email);
   const signIn = account.signIn;
   // OpenAI gives apps no usage reading; its guidelines ask for this link instead.
-  const manage = account.plan === "chatgpt" && !signIn ? t("settings.engineAccounts.manageUsage") : undefined;
+  const manage = account.plan === "chatgpt" && !signIn && !account.checking ? t("settings.engineAccounts.manageUsage") : undefined;
   const press = () => {
     if (!signIn) return void account.use();
     accountMenu.close();
@@ -142,7 +142,7 @@ function AccountRow({ account, onPick }: { account: AiAccount; onPick: (action: 
       label={`${t(PLAN_NAME_KEYS[account.plan])}, ${account.name}`}
       leading={<BrandIcon brand={PLAN_BRANDS[account.plan]} size={16} />}
       selected={account.inUse}
-      onPress={press}
+      onPress={account.checking ? undefined : press}
       actions={manage || account.actions.length > 0 ? (
         <row shrink={false} ml={manage ? 6 : 10} gap={4} align="center">
           {manage ? <MenuAction id={`account-menu-usage-${account.key}`} label={`${manage}, ${account.name}`} onPress={() => { accountMenu.close(); openChatGptUsage(); }}>{manage}</MenuAction> : null}
@@ -152,7 +152,7 @@ function AccountRow({ account, onPick }: { account: AiAccount; onPick: (action: 
       trailing={account.actions.length > 0 ? undefined : <DotSlot on={account.inUse} />}
     >
       <MenuText w={500} tone={signIn ? "weak" : "strong"} grow title={account.name.length > LONG_NAME ? account.name : undefined}>{account.name}</MenuText>
-      {signIn ? (
+      {account.checking ? <Note>{t("selfHost.connect.checking")}</Note> : signIn ? (
         <MenuAction label={`${t("common.signIn")}, ${account.name}`} onPress={press}>{t("common.signIn")}</MenuAction>
       ) : !reading ? null : reading.left <= 0 ? (
         <Note>{resetLabel(reading.resetAt)}</Note>

@@ -5,7 +5,7 @@ export type ChatGptProfileSummary = {
   email?: string;
   name?: string;
   active: boolean;
-  status: "signed_in" | "signed_out" | "reauth_required";
+  status: "checking" | "signed_in" | "signed_out" | "reauth_required";
   planUsage: boolean;
   updatedAt: number;
 };

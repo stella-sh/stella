@@ -270,7 +270,7 @@ const handlesNote = (resolution: Extract<UserAskResolution, { outcome: "answered
   }
   if (resolution.asHandles?.length) {
     parts.push(
-      `${resolution.asHandles.join(", ")} came back as a handle rather than text because Stella hides that text from you (it matches a saved secret); fill it with use_secure_value like the others.`,
+      `${resolution.asHandles.join(", ")} came back as a handle rather than text because the text looks sensitive; fill it with use_secure_value like the others.`,
     );
   }
   return parts.join(" ");

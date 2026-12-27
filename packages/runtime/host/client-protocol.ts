@@ -110,7 +110,6 @@ export const RUNTIME_HOST_HANDLERS = [
   "askUser",
   "requestSecureInput",
   "useSecureValue",
-  "getSecureValueFingerprints",
   "revealSecureValueForFill",
   "cancelUserAsk",
   "requestLlmCredentials",

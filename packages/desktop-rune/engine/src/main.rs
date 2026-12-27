@@ -1,5 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+#[cfg(target_os = "linux")]
+mod aac;
 mod analyze;
 mod audio;
 mod audio_file;
@@ -850,6 +852,10 @@ fn main() {
     #[cfg(target_os = "macos")]
     if let Some(code) = keychain::run_from_args() {
         std::process::exit(code);
+    }
+    #[cfg(target_os = "linux")]
+    if let Err(e) = aac::configure() {
+        eprintln!("stella-engine: bundled AAC unavailable: {e}");
     }
     // SAFETY: no other thread has started yet.
     unsafe { windows::take_quiet_launch() };

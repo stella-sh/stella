@@ -5,6 +5,7 @@ let wallAt = Date.now();
 let ticksAt = performance.now();
 let steadyOffsetMs = wallAt - ticksAt;
 let offsetMs = 0;
+let calibrated = false;
 const listeners = new Set<() => void>();
 
 const withinTolerance = (ms: number): number => (Math.abs(ms) < TOLERATED_SKEW_MS ? 0 : ms);
@@ -15,10 +16,15 @@ const settle = (): number => {
   const jump = Math.round(wall - wallAt - (ticks - ticksAt));
   if (Math.abs(jump) >= JUMP_MS) {
     const clockWasSet = jump < 0 || (offsetMs > 0 && Math.abs(jump - offsetMs) < TOLERATED_SKEW_MS);
-    if (clockWasSet) offsetMs = withinTolerance(offsetMs - jump);
+    if (clockWasSet) offsetMs = calibrated ? withinTolerance(offsetMs - jump) : 0;
     else steadyOffsetMs += jump;
     wallAt = wall;
     ticksAt = ticks;
+    // Reading the clock can detect a correction before the next server response.
+    // Never call subscribers reentrantly from a clock read.
+    if (Math.abs(jump) >= TOLERATED_SKEW_MS) queueMicrotask(() => {
+      for (const listener of listeners) listener();
+    });
   }
   return Math.floor(ticks + steadyOffsetMs);
 };
@@ -43,6 +49,7 @@ export const savedWaitMs = (dueAt: number, longestMs: number, now = Date.now()):
 export const noteServerTime = (serverTimeMs: number): void => {
   if (!Number.isFinite(serverTimeMs) || serverTimeMs <= 0) return;
   settle();
+  calibrated = true;
   const next = withinTolerance(serverTimeMs - Date.now());
   const moved = Math.abs(next - offsetMs) >= TOLERATED_SKEW_MS;
   offsetMs = next;

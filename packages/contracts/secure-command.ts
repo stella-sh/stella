@@ -1,3 +1,5 @@
+import { SECRET_REDACTION_MARK } from "./secret-redaction.js";
+
 export const SECURE_COMMAND_PLACEHOLDER = "{{secret}}";
 
 export const SECURE_COMMAND_VALUE_ENV = "STELLA_SECURE_VALUE";
@@ -85,4 +87,34 @@ export const resolveSecureCommand = (
     };
   }
   return { ok: true, command: output };
+};
+
+/** Only the value injected into this process can mask its echo. Decode streams separately so
+ * interleaved writes can't split a match; keep enough lookahead to redact before clipping. */
+export const createSecureCommandOutput = (value: string, limit: number) => {
+  const capacity = limit + value.length;
+  let stdout = "";
+  let stderr = "";
+  const scrub = (text: string) => {
+    if (!value) return text.slice(0, limit);
+    let masked = "";
+    let start = 0;
+    while (start < limit) {
+      const match = text.indexOf(value, start);
+      if (match < 0 || match >= limit) break;
+      masked += text.slice(start, match) + SECRET_REDACTION_MARK;
+      start = match + value.length;
+    }
+    return masked + text.slice(start, limit);
+  };
+  return {
+    stdout(chunk: string) {
+      if (stdout.length < capacity) stdout += chunk.slice(0, capacity - stdout.length);
+    },
+    stderr(chunk: string) {
+      if (stderr.length < capacity) stderr += chunk.slice(0, capacity - stderr.length);
+    },
+    read: () => [scrub(stdout), scrub(stderr)]
+      .filter(Boolean).join("\n").slice(0, limit),
+  };
 };

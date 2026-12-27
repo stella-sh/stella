@@ -39,6 +39,7 @@ export async function activateLive(options: {
   live: LiveActivation;
   sourceDir: string;
   runtimeDir?: string;
+  checkRuntimeQuiet?: () => Promise<void>;
   render?: () => Promise<RendererApplyOutcome> | undefined;
   commit: () => Promise<void>;
   rollback: (rendered: boolean, cause: unknown) => Promise<void>;
@@ -65,6 +66,8 @@ export async function activateLive(options: {
   };
   try {
     if (options.runtimeDir) {
+      // Preparing and signing the checkout can outlast the quiet moment that admitted it.
+      await options.checkRuntimeQuiet?.();
       const result = await options.live.activateRuntime(options.runtimeDir, rollback, commit, options.sourceDir);
       if (rejected) throw rejected;
       if (result.status === "busy") throw new ActivationFailed("busy", "The runtime became busy while the change was being prepared.");

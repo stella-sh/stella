@@ -395,7 +395,7 @@ function AppShareButton({ id, variant, onAllLinks, onAppLinks = onAllLinks, cont
       width={500}
       pad={8}
       label={t("shell.display.canvasShare.share")}
-      trigger={(p) => <IconButton noWindowDrag id={p.id} variant={variant} icon={withStroke(Icons.stella.Share, 1.75)} label={t("shell.display.canvasShare.share")} active={p.open} expanded={p.open} busy={control.busy || together.busy} onPress={p.toggle} />}
+      trigger={(p) => <IconButton noWindowDrag id={p.id} variant={variant} icon={withStroke(Icons.stella.Link, 1.75)} label={t("shell.display.canvasShare.share")} active={p.open} expanded={p.open} busy={control.busy || together.busy} onPress={p.toggle} />}
     >
       <ShareChoice id={`${id}-choice`} together={together} copy={control} refused={refused} />
       {onAppLinks ? (
@@ -433,7 +433,7 @@ function ShareMenuButton({ id, variant, onAllLinks, controlRef, control }: Share
       align="end"
       sideOffset={6}
       minW={196}
-      trigger={(p) => <IconButton noWindowDrag id={p.id} variant={variant} icon={withStroke(Icons.stella.Share, 1.75)} label={t("shell.display.canvasShare.share")} active={p.open} expanded={p.open} busy={control.busy} onPress={p.toggle} />}
+      trigger={(p) => <IconButton noWindowDrag id={p.id} variant={variant} icon={withStroke(Icons.stella.Link, 1.75)} label={t("shell.display.canvasShare.share")} active={p.open} expanded={p.open} busy={control.busy} onPress={p.toggle} />}
     >
       {control.status === "public" ? (
         <>

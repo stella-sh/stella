@@ -370,19 +370,19 @@ export const createCloudUserAskHost = (args: {
   const ownerOf = (request: { agentId?: string; conversationId?: string }): string =>
     request.agentId || request.conversationId || args.threadId;
 
-  const place = async (
+  const place = (
     opened: Opened,
     field: UserAskField,
     value: string,
     owner: string,
-  ): Promise<void> => {
+  ): void => {
     const store = args.secureValues!;
     const hidden = !field.sensitive && store.hides(value);
     if (!field.sensitive && !hidden) {
       opened.values[field.id] = value;
       return;
     }
-    const held = await store.hold(value, field.label, owner);
+    const held = store.hold(value, field.label, owner);
     opened.handles[field.id] = held.handle;
     opened.freshUntil = Math.max(opened.freshUntil, held.expiresAt);
     if (hidden) opened.asHandles.push(field.id);
@@ -459,7 +459,7 @@ export const createCloudUserAskHost = (args: {
           if (!field) continue;
           const value = openField(key, releaseId, fieldId, sealed);
           if (!value) continue;
-          await place(opened, field, value, owner);
+          place(opened, field, value, owner);
           covered.push(fieldId);
         }
         const saved: UserAskSavedValueNote = {
@@ -556,7 +556,7 @@ export const createCloudUserAskHost = (args: {
               ? openField(key, askId, entry.fieldId, entry.sealed)
               : entry.value;
           if (!value && field.optional) continue;
-          if (store) await place(opened, field, value, owner);
+          if (store) place(opened, field, value, owner);
           else opened.values[field.id] = value;
           given.push(field);
         }

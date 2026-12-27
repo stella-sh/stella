@@ -17,7 +17,7 @@ import {
 import {
   getChatGptAccessToken,
   activeChatGptPlanType,
-  hasUsableChatGptProfile,
+  hasSavedChatGptProfile,
 } from "@stella/node-shared/storage/chatgpt-profiles.js";
 import {
   resolveRuntimeStatePath,
@@ -107,7 +107,7 @@ export const createHeadlessHostHandlers = (
             ...listLocalLlmOAuthCredentials(logins).map(
               ({ provider }) => provider,
             ),
-            ...(hasUsableChatGptProfile(logins) ? ["chatgpt"] : []),
+            ...(hasSavedChatGptProfile(logins) ? ["chatgpt"] : []),
           ],
           chatGptPlanType: await activeChatGptPlanType(logins).catch(() => undefined),
         };
