@@ -83,6 +83,9 @@ target="$(cd "$target" && pwd)"
 host_cargo="${HOST_CARGO:-cargo}"
 CARGO_HOME="$cache/cargo" CARGO_NET_GIT_FETCH_WITH_CLI=true "$host_cargo" fetch --locked --manifest-path "$engine/Cargo.toml"
 
+# The plugin is embedded by build.rs. Stage its separate lockfile for the offline build.
+CARGO_HOME="$cache/cargo" "$host_cargo" fetch --locked --manifest-path "$engine/gst-aac/Cargo.toml"
+
 # ENGINE_FEATURES=hermes (comma-separated cargo features): the engine links the Hermes VM. Its pinned source (a private
 # fork) and mimalloc are fetched here with the host's credentials; the container compiles them with its clang
 # (jsvm/hermes/build-hermes.ts, run by the host's bun) into the cache build.rs reads.

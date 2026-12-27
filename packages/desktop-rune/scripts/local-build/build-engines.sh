@@ -126,6 +126,9 @@ bun="$(readlink -f "$(bun -e 'console.log(process.execPath)')")" # the program i
 
 # Private sources are fetched here, with this user's git access; the containers have none and compile offline.
 CARGO_HOME="$cache/cargo" CARGO_NET_GIT_FETCH_WITH_CLI=true STELLA_HEAVY_LEASE=0 cargo fetch --locked --manifest-path "$engine/Cargo.toml" >"$work/logs/fetch.log" 2>&1 || { tail -30 "$work/logs/fetch.log" >&2; exit 1; }
+if has linux-x64 || has linux-arm64; then
+  CARGO_HOME="$cache/cargo" STELLA_HEAVY_LEASE=0 cargo fetch --locked --manifest-path "$engine/gst-aac/Cargo.toml" >>"$work/logs/fetch.log" 2>&1 || { tail -30 "$work/logs/fetch.log" >&2; exit 1; }
+fi
 hermes_dir() { [ "$1" = linux-arm64 ] && echo "$work/hermes/arm64" || echo "$work/hermes/x64"; }
 for p in linux-x64 "${platforms[@]}"; do
   "$bun" "$engine/jsvm/hermes/build-hermes.ts" --target "$(triple_of "$p")" --cache "$(hermes_dir "$p")" --fetch-only 2>/dev/null
