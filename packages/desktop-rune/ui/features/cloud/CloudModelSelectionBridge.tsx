@@ -10,7 +10,7 @@ import {
 } from "./cloud-engines-api";
 import { runAfterSignIn } from "@/global/auth/sign-in-then";
 import { BackendRequestError } from "@stella/contracts/backend/client";
-import { toDeviceTime, toServerTime } from "@stella/contracts/server-clock";
+import { serverNow, toDeviceTime, toServerTime } from "@stella/contracts/server-clock";
 import { publishCloudExecutionSelection } from "./cloud-execution-store";
 import {
   cloudExecutionFromLocal,
@@ -52,6 +52,7 @@ const createSelectionController = () => {
   let retryAttempts = 0;
   let refusedRevision: number | null = null;
   let seenChangedAt: number | null = null;
+  let syncedChangedAt: number | null = null;
 
   const enqueue = <T,>(step: () => Promise<T>): Promise<T | undefined> => {
     const run = queue.then(() => (disposed ? undefined : step()));
@@ -114,8 +115,16 @@ const createSelectionController = () => {
     }
     const patch = localPatchForCloudExecution(local, account.execution);
     const target = derive({ ...local, ...patch });
-    if (own && target && sameCloudExecution(own, target)) return;
-    if (changedSinceSeen || (local.modelChangedAt > 0 && toServerTime(local.modelChangedAt) > (account.selectedAt ?? 0))) {
+    if (own && target && sameCloudExecution(own, target)) {
+      syncedChangedAt = local.modelChangedAt;
+      return;
+    }
+    // A pick we've already mirrored isn't a new edit, even if the computer's clock moved.
+    // A saved date may predate a clock correction: never let a future stamp beat a server pick.
+    const pickedAt = toServerTime(local.modelChangedAt);
+    const now = serverNow();
+    const newerSavedPick = local.modelChangedAt > 0 && local.modelChangedAt <= now && pickedAt > (account.selectedAt ?? 0);
+    if (local.modelChangedAt !== syncedChangedAt && pickedAt <= now && (changedSinceSeen || newerSavedPick)) {
       if (own && refusedRevision !== local.modelRevision) await push(own, local.modelRevision);
       return;
     }
@@ -126,6 +135,7 @@ const createSelectionController = () => {
     );
     if (!written?.applied) return;
     seenChangedAt = written.preferences.modelChangedAt;
+    syncedChangedAt = seenChangedAt;
     window.dispatchEvent(new CustomEvent(LOCAL_PREFERENCES_CHANGED_EVENT));
   };
 
