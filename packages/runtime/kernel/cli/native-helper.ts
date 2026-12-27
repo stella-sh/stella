@@ -34,6 +34,8 @@ export const resolveNativeHelperPath = (baseName: string): string | null => {
   const cliPath = getComputerExecutionCliPath();
   const cliDir = cliPath ? path.dirname(path.resolve(cliPath)) : null;
   const resourcesPath = (process as { resourcesPath?: unknown }).resourcesPath;
+  const hostDir = process.env.STELLA_NATIVE_HOST_DIR?.trim();
+  const sourceDir = process.env.STELLA_SOURCE_DIR?.trim();
   const candidates = [
     typeof resourcesPath === "string"
       ? path.join(resourcesPath, "native", "out", platformDir, fileName)
@@ -57,6 +59,9 @@ export const resolveNativeHelperPath = (baseName: string): string | null => {
       platformDir,
       fileName,
     ),
+    // Live worker trees contain tracked source, not the installed native binaries.
+    hostDir ? path.join(hostDir, "packages/native/out", platformDir, fileName) : null,
+    sourceDir ? path.join(sourceDir, "packages/native/out", platformDir, fileName) : null,
   ];
 
   for (const candidate of candidates) {

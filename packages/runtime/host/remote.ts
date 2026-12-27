@@ -960,6 +960,7 @@ export class RemoteRuntimeHost {
         STELLA_SOURCE_DIR: target.sourceDir,
         ...(target !== this.launch ? {
           STELLA_APP_RESOURCES_PATH: "",
+          STELLA_NATIVE_HOST_DIR: this.launch.dir,
           STELLA_RUNE_ROOT: path.join(target.dir, "packages", "desktop-rune"),
           STELLA_PREBUILT_RELEASE: isPrebuiltReleaseDir(target.dir) ? "1" : "0",
         } : {}),
