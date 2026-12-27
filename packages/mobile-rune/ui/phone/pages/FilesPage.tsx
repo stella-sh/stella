@@ -112,6 +112,7 @@ function useFileMatches(rows: readonly FileRow[], needle: string) {
 }
 
 const NO_MATCHES: FileRow[] = [];
+const SEARCH_PAGE_ROWS = 64;
 const safeId = (key: string): string => key.replace(/[^\w.-]+/gu, "_").slice(-80);
 
 // The rows on screen (the list's `onVisibleRows`), so only files near it fetch their thumbnails.
@@ -670,6 +671,19 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
     return out;
   }, [columns, folder, folders, mode, relatedFrom, searching, shown, sortOrder, t]);
 
+  // Rune virtualizes layout, but React still has to create the children. Feed
+  // broad matches to it a page at a time, ahead of the viewport. The viewer
+  // continues to have every match, and a new search starts at the first page.
+  const [searchLimit, setSearchLimit] = useState(SEARCH_PAGE_ROWS);
+  useLayoutEffect(() => setSearchLimit(SEARCH_PAGE_ROWS), [hits]);
+  const onVisible = useCallback((range: { first: number; last: number }) => {
+    noteVisible(range);
+    if (searching && searchLimit < items.length && range.last >= searchLimit - 20) {
+      setSearchLimit(searchLimit + SEARCH_PAGE_ROWS);
+    }
+  }, [items.length, searchLimit, searching]);
+  const visibleItems = searching ? items.slice(0, searchLimit) : items;
+
   const openFolder = useCallback((path: string) => setFolder(path), []);
   useEffect(
     () =>
@@ -784,8 +798,8 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
             {filtering ? t("mobile.activityHub.files.emptyFiltered") : t("mobile.activityHub.files.empty")}
           </text>
         ) : (
-          <list key={`${mode}:${columns}:${folder}`} w="full" estimate={mode === "grid" ? Math.round(tileWidth * 1.06) + 71 : 78} overscan={[2, 4]} growth={false} onVisibleRows={noteVisible}>
-            {items.map((item, index) => (
+          <list key={`${mode}:${columns}:${folder}`} w="full" estimate={mode === "grid" ? Math.round(tileWidth * 1.06) + 71 : 78} overscan={[2, 4]} growth={false} onVisibleRows={onVisible}>
+            {visibleItems.map((item, index) => (
               <col key={item.key} id={`phone-files-item-${item.key}`} w="full">
                 <Item
                   item={item}
