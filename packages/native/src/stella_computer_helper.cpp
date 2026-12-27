@@ -30,6 +30,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #pragma comment(lib, "gdiplus.lib")
@@ -1051,8 +1052,8 @@ static WindowProcess resolveApp(IUIAutomation* uia, const std::wstring& query, l
         info.nShow = SW_SHOWNOACTIVATE;
         if (ShellExecuteExW(&info) && info.hProcess) {
             DWORD launchedPid = GetProcessId(info.hProcess);
-            for (int i = 0; i < 20; i++) {
-                Sleep(250);
+            for (int i = 0; i < 125; i++) {
+                Sleep(40);
                 for (const auto& win : listWindowProcesses(uia)) {
                     if (win.pid == launchedPid) {
                         HWND currentForeground = GetForegroundWindow();
@@ -1110,8 +1111,8 @@ static WindowProcess launchApp(IUIAutomation* uia, const std::wstring& query, bo
     }
 
     WindowProcess launched;
-    for (int i = 0; i < 40 && !launched.hwnd; i++) {
-        Sleep(250);
+    for (int i = 0; i < 250 && !launched.hwnd; i++) {
+        Sleep(40);
         std::vector<WindowProcess> windows = listWindowProcesses(uia);
         for (const auto& win : windows) {
             if (launchedPid > 0 && win.pid == launchedPid) {
@@ -1494,21 +1495,206 @@ static void appendTreeLine(const ElementRecord& record, int depth, std::vector<s
     lines.push_back(line);
 }
 
+static bool isUiaLeafControlType(CONTROLTYPEID ctid) {
+    return ctid == UIA_SeparatorControlTypeId ||
+           ctid == UIA_ThumbControlTypeId ||
+           ctid == UIA_ProgressBarControlTypeId;
+}
+
+static bool getCachedBoolProp(IUIAutomationElement* element, PROPERTYID propId) {
+    VARIANT var;
+    VariantInit(&var);
+    bool result = false;
+    if (SUCCEEDED(element->GetCachedPropertyValue(propId, &var)) && var.vt == VT_BOOL) {
+        result = (var.boolVal != VARIANT_FALSE);
+    }
+    VariantClear(&var);
+    return result;
+}
+
+static std::vector<int> getCachedRuntimeId(IUIAutomationElement* element) {
+    std::vector<int> result;
+    VARIANT var;
+    VariantInit(&var);
+    if (SUCCEEDED(element->GetCachedPropertyValue(UIA_RuntimeIdPropertyId, &var)) &&
+        var.vt == (VT_ARRAY | VT_I4) && var.parray) {
+        LONG lower = 0, upper = -1;
+        if (SUCCEEDED(SafeArrayGetLBound(var.parray, 1, &lower)) &&
+            SUCCEEDED(SafeArrayGetUBound(var.parray, 1, &upper))) {
+            for (LONG i = lower; i <= upper; i++) {
+                int value = 0;
+                if (SUCCEEDED(SafeArrayGetElement(var.parray, &i, &value))) {
+                    result.push_back(value);
+                }
+            }
+        }
+    }
+    VariantClear(&var);
+    return result;
+}
+
+static IUIAutomationCacheRequest* createTreeCacheRequest(IUIAutomation* uia) {
+    if (!uia) return nullptr;
+    IUIAutomationCacheRequest* req = nullptr;
+    if (FAILED(uia->CreateCacheRequest(&req)) || !req) return nullptr;
+    req->put_TreeScope(TreeScope_Element);
+    const PROPERTYID props[] = {
+        UIA_RuntimeIdPropertyId,
+        UIA_AutomationIdPropertyId,
+        UIA_NamePropertyId,
+        UIA_LocalizedControlTypePropertyId,
+        UIA_ClassNamePropertyId,
+        UIA_ControlTypePropertyId,
+        UIA_NativeWindowHandlePropertyId,
+        UIA_BoundingRectanglePropertyId,
+        UIA_IsInvokePatternAvailablePropertyId,
+        UIA_IsTogglePatternAvailablePropertyId,
+        UIA_IsSelectionItemPatternAvailablePropertyId,
+        UIA_IsExpandCollapsePatternAvailablePropertyId,
+        UIA_IsScrollItemPatternAvailablePropertyId,
+        UIA_IsScrollPatternAvailablePropertyId,
+        UIA_IsValuePatternAvailablePropertyId,
+        UIA_ValueValuePropertyId,
+        UIA_ExpandCollapseExpandCollapseStatePropertyId,
+    };
+    for (PROPERTYID prop : props) {
+        if (FAILED(req->AddProperty(prop))) {
+            req->Release();
+            return nullptr;
+        }
+    }
+    return req;
+}
+
+static ElementRecord cachedElementRecord(IUIAutomationElement* element, int index, const Frame& windowFrame,
+                                         const std::vector<int>& runtimeId, CONTROLTYPEID* ctidOut,
+                                         UIA_HWND* nativeOut) {
+    ElementRecord record;
+    record.index = index;
+    record.runtimeId = runtimeId;
+    record.automationId = getBstrProperty(&IUIAutomationElement::get_CachedAutomationId, element);
+    record.name = getBstrProperty(&IUIAutomationElement::get_CachedName, element);
+    record.localizedControlType = getBstrProperty(&IUIAutomationElement::get_CachedLocalizedControlType, element);
+    record.className = getBstrProperty(&IUIAutomationElement::get_CachedClassName, element);
+
+    CONTROLTYPEID ctid = 0;
+    if (SUCCEEDED(element->get_CachedControlType(&ctid))) record.controlType = controlTypeName(ctid);
+    if (ctidOut) *ctidOut = ctid;
+
+    UIA_HWND handle = NULL;
+    if (SUCCEEDED(element->get_CachedNativeWindowHandle(&handle))) {
+        record.nativeWindowHandle = (long long)(intptr_t)handle;
+    }
+    if (nativeOut) *nativeOut = handle;
+
+    RECT rect = {};
+    if (SUCCEEDED(element->get_CachedBoundingRectangle(&rect))) {
+        Frame absolute = frameFromRect(rect);
+        if (absolute.present) {
+            record.frame = absolute;
+            if (windowFrame.present) {
+                record.frame.x -= windowFrame.x;
+                record.frame.y -= windowFrame.y;
+            }
+        }
+    }
+
+    if (getCachedBoolProp(element, UIA_IsValuePatternAvailablePropertyId)) {
+        VARIANT var;
+        VariantInit(&var);
+        if (SUCCEEDED(element->GetCachedPropertyValue(UIA_ValueValuePropertyId, &var)) &&
+            var.vt == VT_BSTR && var.bstrVal) {
+            record.value = bstrToWstring(var.bstrVal);
+            if (record.value.size() > 500) record.value.resize(500);
+        }
+        VariantClear(&var);
+        record.actions.push_back("SetValue");
+    }
+    if (getCachedBoolProp(element, UIA_IsInvokePatternAvailablePropertyId)) record.actions.push_back("Invoke");
+    if (getCachedBoolProp(element, UIA_IsTogglePatternAvailablePropertyId)) record.actions.push_back("Toggle");
+    if (getCachedBoolProp(element, UIA_IsSelectionItemPatternAvailablePropertyId)) record.actions.push_back("Select");
+    if (getCachedBoolProp(element, UIA_IsExpandCollapsePatternAvailablePropertyId)) {
+        VARIANT var;
+        VariantInit(&var);
+        if (SUCCEEDED(element->GetCachedPropertyValue(UIA_ExpandCollapseExpandCollapseStatePropertyId, &var)) &&
+            var.vt == VT_I4) {
+            if (var.lVal == ExpandCollapseState_Expanded) record.actions.push_back("Collapse");
+            else if (var.lVal == ExpandCollapseState_Collapsed) record.actions.push_back("Expand");
+            else {
+                record.actions.push_back("Expand");
+                record.actions.push_back("Collapse");
+            }
+        } else {
+            record.actions.push_back("Expand");
+            record.actions.push_back("Collapse");
+        }
+        VariantClear(&var);
+    }
+    if (getCachedBoolProp(element, UIA_IsScrollItemPatternAvailablePropertyId)) record.actions.push_back("ScrollIntoView");
+    if (getCachedBoolProp(element, UIA_IsScrollPatternAvailablePropertyId)) record.actions.push_back("Scroll");
+    std::sort(record.actions.begin(), record.actions.end());
+    record.actions.erase(std::unique(record.actions.begin(), record.actions.end()), record.actions.end());
+    return record;
+}
+
 static void renderTreeVisit(IUIAutomation* uia, IUIAutomationElement* node, int depth, HWND root, const Frame& windowFrame,
                             std::set<std::string>& visited, std::vector<ElementRecord>& records,
                             std::vector<std::string>& lines,
-                            std::map<std::string, IUIAutomationElement*>* liveElements = nullptr) {
+                            std::map<std::string, IUIAutomationElement*>* liveElements = nullptr,
+                            IUIAutomationCacheRequest* cacheRequest = nullptr,
+                            IUIAutomationCondition* trueCondition = nullptr,
+                            bool nodeCached = false) {
     if (!node || records.size() >= MAX_TREE_ELEMENTS || depth > MAX_TREE_DEPTH) return;
+
+    IUIAutomationCacheRequest* ownedCache = nullptr;
+    IUIAutomationCondition* ownedCondition = nullptr;
+    IUIAutomationElement* updatedRoot = nullptr;
+    if (depth == 0) {
+        if (!trueCondition) {
+            uia->CreateTrueCondition(&ownedCondition);
+            trueCondition = ownedCondition;
+        }
+        if (!cacheRequest) {
+            ownedCache = createTreeCacheRequest(uia);
+            cacheRequest = ownedCache;
+        }
+        if (cacheRequest && !nodeCached &&
+            SUCCEEDED(node->BuildUpdatedCache(cacheRequest, &updatedRoot)) && updatedRoot) {
+            node = updatedRoot;
+            nodeCached = true;
+        }
+    }
+
     UIA_HWND native = nullptr;
-    if (depth > 0 && SUCCEEDED(node->get_CurrentNativeWindowHandle(&native)) && native &&
-        (HWND)native != root && !IsChild(root, (HWND)native)) return;
-    std::vector<int> runtime = getRuntimeId(node);
+    bool hasNative = nodeCached
+        ? SUCCEEDED(node->get_CachedNativeWindowHandle(&native))
+        : SUCCEEDED(node->get_CurrentNativeWindowHandle(&native));
+    if (depth > 0 && hasNative && native &&
+        (HWND)native != root && !IsChild(root, (HWND)native)) {
+        safeRelease(updatedRoot);
+        safeRelease(ownedCache);
+        safeRelease(ownedCondition);
+        return;
+    }
+
+    std::vector<int> runtime = nodeCached ? getCachedRuntimeId(node) : getRuntimeId(node);
     std::string runtimeKey = runtimeIdKey(runtime);
     if (runtimeKey.empty()) runtimeKey = std::to_string((uintptr_t)node);
-    if (!visited.insert(runtimeKey).second) return;
+    if (!visited.insert(runtimeKey).second) {
+        safeRelease(updatedRoot);
+        safeRelease(ownedCache);
+        safeRelease(ownedCondition);
+        return;
+    }
 
     int index = (int)records.size();
-    ElementRecord record = elementRecord(node, index, windowFrame);
+    CONTROLTYPEID ctid = 0;
+    ElementRecord record = nodeCached
+        ? cachedElementRecord(node, index, windowFrame, runtime, &ctid, &native)
+        : elementRecord(node, index, windowFrame);
+    if (!nodeCached) {
+        node->get_CurrentControlType(&ctid);
+    }
     records.push_back(record);
     appendTreeLine(record, depth, lines);
     if (liveElements && !runtimeKey.empty()) {
@@ -1516,22 +1702,38 @@ static void renderTreeVisit(IUIAutomation* uia, IUIAutomationElement* node, int 
         (*liveElements)[runtimeKey] = node;
     }
 
-    IUIAutomationCondition* condition = nullptr;
+    if (!native && isUiaLeafControlType(ctid)) {
+        safeRelease(updatedRoot);
+        safeRelease(ownedCache);
+        safeRelease(ownedCondition);
+        return;
+    }
+
     IUIAutomationElementArray* children = nullptr;
-    if (SUCCEEDED(uia->CreateTrueCondition(&condition)) &&
-        SUCCEEDED(node->FindAll(TreeScope_Children, condition, &children)) && children) {
+    bool childrenCached = false;
+    if (trueCondition) {
+        if (cacheRequest && SUCCEEDED(node->FindAllBuildCache(TreeScope_Children, trueCondition, cacheRequest, &children)) && children) {
+            childrenCached = true;
+        } else if (SUCCEEDED(node->FindAll(TreeScope_Children, trueCondition, &children)) && children) {
+            childrenCached = false;
+        }
+    }
+    if (children) {
         int length = 0;
         children->get_Length(&length);
         for (int i = 0; i < length; i++) {
             IUIAutomationElement* child = nullptr;
             if (SUCCEEDED(children->GetElement(i, &child))) {
-                renderTreeVisit(uia, child, depth + 1, root, windowFrame, visited, records, lines, liveElements);
+                renderTreeVisit(uia, child, depth + 1, root, windowFrame, visited, records, lines, liveElements,
+                                cacheRequest, trueCondition, childrenCached);
             }
             safeRelease(child);
         }
     }
     safeRelease(children);
-    safeRelease(condition);
+    safeRelease(updatedRoot);
+    safeRelease(ownedCache);
+    safeRelease(ownedCondition);
 }
 
 static int pngEncoderClsid(CLSID* clsid) {
@@ -2072,6 +2274,8 @@ static AdaptiveSettle waitForTargetQuiet(
     return settle;
 }
 
+static std::unordered_map<HWND, ULONGLONG> g_printWindowBlankUntil;
+
 static void captureSnapshotImage(Snapshot& snapshot, HWND hwnd) {
     const Frame& bounds = snapshot.windowBounds;
     if (!bounds.present || bounds.width <= 0 || bounds.height <= 0 || bounds.width * bounds.height > 33554432 ||
@@ -2079,12 +2283,23 @@ static void captureSnapshotImage(Snapshot& snapshot, HWND hwnd) {
         snapshot.warnings.push_back("Screenshot unavailable: window is hidden, minimized or has invalid bounds.");
         return;
     }
-    snapshot.captureMethod = "printwindow";
-    snapshot.screenshotBase64 = capturePrintWindowPngBase64(hwnd, bounds, &snapshot.screenshotWidth, &snapshot.screenshotHeight);
+    ULONGLONG now = GetTickCount64();
+    auto cachedBlank = g_printWindowBlankUntil.find(hwnd);
+    bool skipPrintWindow = (cachedBlank != g_printWindowBlankUntil.end() && now < cachedBlank->second);
+    if (!skipPrintWindow) {
+        snapshot.captureMethod = "printwindow";
+        snapshot.screenshotBase64 = capturePrintWindowPngBase64(hwnd, bounds, &snapshot.screenshotWidth, &snapshot.screenshotHeight);
+        if (snapshot.screenshotBase64.empty()) {
+            g_printWindowBlankUntil[hwnd] = now + 30000ULL;
+        }
+    }
     if (snapshot.screenshotBase64.empty()) {
         snapshot.captureMethod = "windows.graphics.capture";
         snapshot.screenshotBase64 = window_capture::capture(hwnd, (int)bounds.width, (int)bounds.height,
                                                             &snapshot.screenshotWidth, &snapshot.screenshotHeight);
+        if (snapshot.screenshotBase64.empty() && skipPrintWindow) {
+            g_printWindowBlankUntil.erase(hwnd);
+        }
     }
     DWORD currentPid = 0;
     GetWindowThreadProcessId(hwnd, &currentPid);
@@ -2548,7 +2763,10 @@ static void ensureForegroundInputTarget(HWND hwnd) {
     if (GetForegroundWindow() == hwnd) return;
     ShowWindow(hwnd, SW_SHOWNOACTIVATE);
     SetForegroundWindow(hwnd);
-    Sleep(80);
+    ULONGLONG deadline = GetTickCount64() + 80ULL;
+    while (GetForegroundWindow() != hwnd && GetTickCount64() < deadline) {
+        Sleep(5);
+    }
     if (GetForegroundWindow() != hwnd) {
         throw std::runtime_error("foreground dispatch was blocked by Windows foreground activation policy");
     }

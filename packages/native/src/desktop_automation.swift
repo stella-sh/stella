@@ -1846,12 +1846,12 @@ func recoverHiddenTargetWindowIfNeeded(
 
     if recovered {
         let deadline = Date().addingTimeInterval(2.0)
-        repeat {
-            Thread.sleep(forTimeInterval: 0.15)
-        } while Date() < deadline && (
+        while Date() < deadline && (
             target.app.isHidden
                 || !snapshotRoots(for: target.axApp).contains(where: isUsableWindowElement)
-        )
+        ) {
+            Thread.sleep(forTimeInterval: 0.015)
+        }
     }
 
     guard !target.app.isHidden,
@@ -2363,7 +2363,7 @@ func resolveTarget(
     }
 
     launchTargetIfPossible(appName: appName, bundleId: bundleId)
-    for _ in 0..<20 {
+    for _ in 0..<200 {
         if let bundleId = trimmed(bundleId),
            let app = runningApps().first(where: { $0.bundleIdentifier == bundleId }) {
             return try wrap(app)
@@ -2380,7 +2380,7 @@ func resolveTarget(
                 return try wrap(partial)
             }
         }
-        Thread.sleep(forTimeInterval: 0.25)
+        Thread.sleep(forTimeInterval: 0.025)
     }
 
     throw NSError(domain: "desktop_automation", code: 1, userInfo: [
@@ -4412,6 +4412,53 @@ private final class ScreenCaptureKitGate: @unchecked Sendable {
     }
 }
 
+private final class ShareableContentCache: @unchecked Sendable {
+    static let shared = ShareableContentCache()
+    private let lock = NSLock()
+    private let ttlNs: UInt64 = 15_000_000_000
+    private var cached: SCShareableContent?
+    private var cachedAtNs: UInt64 = 0
+
+    func get() -> SCShareableContent? {
+        lock.lock(); defer { lock.unlock() }
+        guard let cached else { return nil }
+        let now = DispatchTime.now().uptimeNanoseconds
+        if now >= cachedAtNs, now - cachedAtNs < ttlNs {
+            return cached
+        }
+        self.cached = nil
+        return nil
+    }
+
+    func set(_ content: SCShareableContent) {
+        lock.lock(); defer { lock.unlock() }
+        cached = content
+        cachedAtNs = DispatchTime.now().uptimeNanoseconds
+    }
+
+    func invalidate(_ expected: SCShareableContent? = nil) {
+        lock.lock(); defer { lock.unlock() }
+        if expected == nil || cached === expected {
+            cached = nil
+            cachedAtNs = 0
+        }
+    }
+}
+
+private func scaledScreenshotDimensions(_ size: CGSize, maxLongEdge: Int) -> (width: Int, height: Int) {
+    let rawWidth = max(1, Int(size.width.rounded()))
+    let rawHeight = max(1, Int(size.height.rounded()))
+    let longEdge = max(rawWidth, rawHeight)
+    if longEdge <= maxLongEdge {
+        return (rawWidth, rawHeight)
+    }
+    let scale = CGFloat(maxLongEdge) / CGFloat(longEdge)
+    return (
+        max(1, Int((CGFloat(rawWidth) * scale).rounded())),
+        max(1, Int((CGFloat(rawHeight) * scale).rounded()))
+    )
+}
+
 private func captureWindowImage(pid: Int32, surfaces: [WindowSurface], bounds: CGRect) -> ScreenCaptureOutcome {
     return ScreenCaptureKitGate.shared.run("window capture") {
         func matches(in content: SCShareableContent) -> [SCWindow] {
@@ -4422,20 +4469,34 @@ private func captureWindowImage(pid: Int32, surfaces: [WindowSurface], bounds: C
                 }
             }
         }
-        var content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        var windows = matches(in: content)
-        if windows.count != surfaces.count {
+        func resolveContent(allowCache: Bool) async throws -> (SCShareableContent, [SCWindow], Bool) {
+            if allowCache, let cached = ShareableContentCache.shared.get() {
+                let cachedWindows = matches(in: cached)
+                if cachedWindows.count == surfaces.count {
+                    return (cached, cachedWindows, true)
+                }
+            }
+            let fresh = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            ShareableContentCache.shared.set(fresh)
+            var windows = matches(in: fresh)
+            if windows.count == surfaces.count {
+                return (fresh, windows, false)
+            }
             // Newly created panels can lag by one WindowServer update.
-            content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-            windows = matches(in: content)
+            let allContent = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+            windows = matches(in: allContent)
+            return (allContent, windows, false)
         }
-        guard let base = windows.last, windows.count == surfaces.count else {
-            throw ScreenCaptureFailure(message: "The observed windows changed or cannot be captured. Observe again.")
-        }
-        func configuration(_ size: CGSize) -> SCStreamConfiguration {
+        func configuration(_ size: CGSize, gpuScale: Bool) -> SCStreamConfiguration {
             let cfg = SCStreamConfiguration()
-            cfg.width = max(1, Int(size.width.rounded()))
-            cfg.height = max(1, Int(size.height.rounded()))
+            if gpuScale {
+                let scaled = scaledScreenshotDimensions(size, maxLongEdge: SCREENSHOT_MAX_LONG_EDGE)
+                cfg.width = scaled.width
+                cfg.height = scaled.height
+            } else {
+                cfg.width = max(1, Int(size.width.rounded()))
+                cfg.height = max(1, Int(size.height.rounded()))
+            }
             cfg.showsCursor = false
             if #available(macOS 14.2, *) {
                 cfg.includeChildWindows = false
@@ -4444,32 +4505,49 @@ private func captureWindowImage(pid: Int32, surfaces: [WindowSurface], bounds: C
             }
             return cfg
         }
-        func still(_ window: SCWindow) async throws -> CGImage {
-            try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: window),
-                                                       configuration: configuration(window.frame.size))
+        func capture(using content: SCShareableContent, windows: [SCWindow]) async throws -> CGImage {
+            guard let base = windows.last, windows.count == surfaces.count else {
+                throw ScreenCaptureFailure(message: "The observed windows changed or cannot be captured. Observe again.")
+            }
+            func still(_ window: SCWindow, gpuScale: Bool) async throws -> CGImage {
+                try await SCScreenshotManager.captureImage(
+                    contentFilter: SCContentFilter(desktopIndependentWindow: window),
+                    configuration: configuration(window.frame.size, gpuScale: gpuScale)
+                )
+            }
+            if windows.count == 1 { return try await still(base, gpuScale: true) }
+            if let display = content.displays.first(where: { $0.frame.contains(bounds) }) {
+                let cfg = configuration(bounds.size, gpuScale: true)
+                cfg.sourceRect = bounds.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
+                return try await SCScreenshotManager.captureImage(
+                    contentFilter: SCContentFilter(display: display, including: windows), configuration: cfg
+                )
+            }
+            // Across displays a display filter clips to one monitor. Composite
+            // window-only stills in global points instead (including negative origins).
+            guard let context = CGContext(data: nil, width: Int(bounds.width), height: Int(bounds.height),
+                                          bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                throw ScreenCaptureFailure(message: "Unable to composite windows")
+            }
+            for window in windows.reversed() {
+                let frame = window.frame
+                context.draw(try await still(window, gpuScale: false), in: CGRect(x: frame.minX - bounds.minX, y: bounds.maxY - frame.maxY,
+                                                                 width: frame.width, height: frame.height))
+            }
+            guard let image = context.makeImage() else { throw ScreenCaptureFailure(message: "Empty window image") }
+            return image
         }
-        if windows.count == 1 { return try await still(base) }
-        if let display = content.displays.first(where: { $0.frame.contains(bounds) }) {
-            let cfg = configuration(bounds.size)
-            cfg.sourceRect = bounds.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
-            return try await SCScreenshotManager.captureImage(
-                contentFilter: SCContentFilter(display: display, including: windows), configuration: cfg
-            )
+
+        let (content, windows, fromCache) = try await resolveContent(allowCache: true)
+        do {
+            return try await capture(using: content, windows: windows)
+        } catch {
+            guard fromCache else { throw error }
+            ShareableContentCache.shared.invalidate(content)
+            let (freshContent, freshWindows, _) = try await resolveContent(allowCache: false)
+            return try await capture(using: freshContent, windows: freshWindows)
         }
-        // Across displays a display filter clips to one monitor. Composite
-        // window-only stills in global points instead (including negative origins).
-        guard let context = CGContext(data: nil, width: Int(bounds.width), height: Int(bounds.height),
-                                      bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            throw ScreenCaptureFailure(message: "Unable to composite windows")
-        }
-        for window in windows.reversed() {
-            let frame = window.frame
-            context.draw(try await still(window), in: CGRect(x: frame.minX - bounds.minX, y: bounds.maxY - frame.maxY,
-                                                             width: frame.width, height: frame.height))
-        }
-        guard let image = context.makeImage() else { throw ScreenCaptureFailure(message: "Empty window image") }
-        return image
     }
 }
 private func finishScreenshot(
@@ -6624,7 +6702,7 @@ func simulateUnicodeTextToPid(_ text: String, pid: pid_t) -> Bool {
         if !SkyLightEventPost.postToPid(pid, event: up) {
             up.postToPid(pid)
         }
-        Thread.sleep(forTimeInterval: 0.02)
+        Thread.sleep(forTimeInterval: 0.005)
     }
     return true
 }
@@ -6699,7 +6777,7 @@ func simulateKeyChordToPid(_ keySpec: String, pid: pid_t) -> Bool {
         activeFlags.remove(modifier.flag)
     }
 
-    Thread.sleep(forTimeInterval: 0.05)
+    Thread.sleep(forTimeInterval: 0.015)
     return true
 }
 
