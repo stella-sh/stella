@@ -1,73 +1,13 @@
 {
-  "engineVersion": "bdd8676c606b",
+  "engineVersion": "87a78fefe518",
   "profile": "dist",
   "features": "hermes",
   "platforms": {
-    "linux-x64": {
-      "sha256": "4de47a1370f40fc6d4b5a7e09d81b1b80d1825188dafcb208dfcd1bdf3dbecfe",
-      "bytes": 173665400,
-      "buildSeconds": 361,
-      "sha": "e318178e770b1d8ac056d9d7363865eb98f6984d",
-      "machine": "our Linux machine",
-      "toolchain": {
-        "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
-        "cc": "gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0",
-        "linker": "LLD 23.1.1 (/checkout/src/llvm-project/llvm 1b9c0d5ff9bbe7634aead059efe6b11a7eeba145)",
-        "hermes": "a5d3edd80afdc9cadbc6599fee6e2f4111cc410c",
-        "hermesCompiler": "Ubuntu clang version 19.1.7 (++20250114103320+cd708029e0b2-1~exp1~20250114103432.75)"
-      }
-    },
-    "linux-arm64": {
-      "sha256": "4f0e771feeea13cbfbf0a859ba32ab89882cd4f0a5194fcdbc8f718f6a46e2b7",
-      "bytes": 154446568,
-      "buildSeconds": 563,
-      "sha": "e318178e770b1d8ac056d9d7363865eb98f6984d",
-      "machine": "our Linux machine",
-      "toolchain": {
-        "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
-        "cc": "aarch64-linux-gnu-gcc (Ubuntu 11.4.0-1ubuntu1~22.04.4) 11.4.0",
-        "linker": "GNU ld (GNU Binutils for Ubuntu) 2.38",
-        "hermes": "a5d3edd80afdc9cadbc6599fee6e2f4111cc410c",
-        "hermesCompiler": "Ubuntu clang version 19.1.7 (++20250114103320+cd708029e0b2-1~exp1~20250114103432.75)"
-      }
-    },
-    "win-x64": {
-      "sha256": "ebc3f56ea9b1f20cd4a7afab4ca8645e9a9686d33026e4b90aa7259a47322fbb",
-      "bytes": 175693312,
-      "buildSeconds": 638,
-      "sha": "e318178e770b1d8ac056d9d7363865eb98f6984d",
-      "machine": "our Linux machine",
-      "toolchain": {
-        "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
-        "cc": "Ubuntu clang version 20.1.8 (++20250708082409+6fb913d3e2ec-1~exp1~20250708202428.132)",
-        "linker": "rust-lld of the Rust toolchain",
-        "hermes": "a5d3edd80afdc9cadbc6599fee6e2f4111cc410c",
-        "hermesCompiler": "Ubuntu clang version 20.1.8 (++20250708082409+6fb913d3e2ec-1~exp1~20250708202428.132)",
-        "msvcRuntime": "14.52",
-        "windowsSdk": "10.0.26100"
-      }
-    },
-    "win-arm64": {
-      "sha256": "5eba53db97441f258046c9a8afbeb119d2256137f54bcdb53a182abd9da5ed9e",
-      "bytes": 149343744,
-      "buildSeconds": 672,
-      "sha": "e318178e770b1d8ac056d9d7363865eb98f6984d",
-      "machine": "our Linux machine",
-      "toolchain": {
-        "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
-        "cc": "Ubuntu clang version 20.1.8 (++20250708082409+6fb913d3e2ec-1~exp1~20250708202428.132)",
-        "linker": "rust-lld of the Rust toolchain",
-        "hermes": "a5d3edd80afdc9cadbc6599fee6e2f4111cc410c",
-        "hermesCompiler": "Ubuntu clang version 20.1.8 (++20250708082409+6fb913d3e2ec-1~exp1~20250708202428.132)",
-        "msvcRuntime": "14.52",
-        "windowsSdk": "10.0.26100"
-      }
-    },
     "darwin-arm64": {
-      "sha256": "a7634ae09bc9677fc10c35ba28ab23ee6a15563a22d3be9de72c628d4f389ab7",
-      "bytes": 122128944,
-      "buildSeconds": 785,
-      "sha": "e318178e770b1d8ac056d9d7363865eb98f6984d",
+      "sha256": "f175fb151eabb9157a34cf341166aa8b2327eaa874b276212d30fe513ebe2359",
+      "bytes": 122823008,
+      "buildSeconds": 1852,
+      "sha": "c1155dc05935b30adbeb52979dc4d617677a6385",
       "machine": "our Mac",
       "toolchain": {
         "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
@@ -75,14 +15,14 @@
         "macosSdk": "15.5"
       },
       "app": {
-        "sha256": "29643ebf7c094d2880606062103d830aba858f36a062e7acb8ca4b5749731703"
+        "sha256": "d4102776e66071c73c7616f2bdd0bb345224ce4f96446019054893bc47f975d3"
       }
     },
     "darwin-x64": {
-      "sha256": "215b5e5861ebac02cff0cd6131a39df1d9417e7641da053df135f2d14c457461",
-      "bytes": 131648984,
-      "buildSeconds": 785,
-      "sha": "e318178e770b1d8ac056d9d7363865eb98f6984d",
+      "sha256": "d5f168d010ecc1f643f543399a8ff7fe47a14220c9063b027609c4841db69844",
+      "bytes": 132410024,
+      "buildSeconds": 1852,
+      "sha": "c1155dc05935b30adbeb52979dc4d617677a6385",
       "machine": "our Mac",
       "toolchain": {
         "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
@@ -90,7 +30,7 @@
         "macosSdk": "15.5"
       },
       "app": {
-        "sha256": "8de82cd6e783a38d03ea14a58980396e0411afb1806f66eea938c489b1f48465"
+        "sha256": "b9f0efef4a4f0a7fb01c796b92bbe049a579f08addca544af908cf2aa8d4ed57"
       }
     }
   }
