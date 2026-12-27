@@ -301,7 +301,7 @@ function ViewerActionButtons({ item, a, onDetach, menuSide = "bottom", pulled = 
   return (
     <>
       {pulled && a.attachment ? (
-        <IconButton noWindowDrag id={`${idBase}-pill-attach`} label={a.attachment.added ? t("contextMenu.removeFromChat") : t("contextMenu.addToChat")} onPress={a.attachment.toggle} active={a.attachment.added} icon={withStroke(a.attachment.added ? Icons.stella.Check : Icons.stella.Plus, 1.9)} />
+        <IconButton noWindowDrag id={`${idBase}-pill-attach`} label={a.attachment.added ? t("contextMenu.removeFromChat") : t("contextMenu.addToChat")} onPress={a.attachment.toggle} active={a.attachment.added} icon={withStroke(a.attachment.added ? Icons.stella.Check : Icons.stella.MessageSquare, 1.75)} />
       ) : null}
       {pulled && a.actions?.copy ? (
         <IconButton noWindowDrag id={`${idBase}-pill-copy`} label={a.actions.copyLabel ?? t("contextMenu.copy")} onPress={() => void a.copyBody()} icon={withStroke(Icons.stella.Copy, 1.75)} />
@@ -326,7 +326,7 @@ function ViewerActionButtons({ item, a, onDetach, menuSide = "bottom", pulled = 
               )}
             >
               {a.attachment && !pulled ? (
-                <MenuItem id={`${idBase}-attach`} icon={a.attachment.added ? Icons.stella.Check : Icons.stella.Plus} onSelect={a.attachment.toggle}>
+                <MenuItem id={`${idBase}-attach`} icon={a.attachment.added ? Icons.stella.Check : Icons.stella.MessageSquare} onSelect={a.attachment.toggle}>
                   {a.attachment.added ? t("contextMenu.removeFromChat") : t("contextMenu.addToChat")}
                 </MenuItem>
               ) : null}
