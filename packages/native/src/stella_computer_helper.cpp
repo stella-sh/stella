@@ -3399,11 +3399,24 @@ struct DaemonOptions {
     std::wstring pidFile;
 };
 
-static bool writeUtf8File(const std::wstring& path, const std::string& text) {
+static bool writeDaemonPidFile(const std::wstring& path, const std::string& text) {
     HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (file == INVALID_HANDLE_VALUE) return false;
     DWORD written = 0;
     BOOL ok = WriteFile(file, text.data(), (DWORD)text.size(), &written, NULL);
+    // The runtime compares the PID file's mtime with the executable's to detect
+    // upgrades. An archive extracted with a future timestamp must not cause a
+    // daemon restart (and loss of all UIA revisions) on every request.
+    std::vector<wchar_t> pathBuffer(32768);
+    DWORD length = GetModuleFileNameW(nullptr, pathBuffer.data(), (DWORD)pathBuffer.size());
+    WIN32_FILE_ATTRIBUTE_DATA attributes{};
+    FILETIME now{};
+    GetSystemTimeAsFileTime(&now);
+    if (ok && length && length < pathBuffer.size() &&
+        GetFileAttributesExW(pathBuffer.data(), GetFileExInfoStandard, &attributes) &&
+        CompareFileTime(&attributes.ftLastWriteTime, &now) > 0) {
+        SetFileTime(file, nullptr, nullptr, &attributes.ftLastWriteTime);
+    }
     CloseHandle(file);
     return ok && written == text.size();
 }
@@ -3480,7 +3493,7 @@ static std::string executeDaemonPayload(IUIAutomation* uia, const std::string& p
 }
 
 static int runDaemon(IUIAutomation* uia, const DaemonOptions& options) {
-    writeUtf8File(options.pidFile, std::to_string(GetCurrentProcessId()));
+    writeDaemonPidFile(options.pidFile, std::to_string(GetCurrentProcessId()));
     while (true) {
         HANDLE pipe = CreateNamedPipeW(
             options.pipeName.c_str(),
@@ -3594,8 +3607,10 @@ static std::string validateAtomicPrecondition(
         const std::string reason = dispatchBlocker(process, command, bounds, pointerTarget(command, bounds));
         if (!reason.empty()) return staleObservationJson(precondition, currentRevision, reason);
     }
-    if (currentRevision != expectedRevision ||
-        targetState.materializedRevision != expectedMaterialized) {
+    // Window-scoped actions tolerate unrelated UIA churn. The target and
+    // dispatch checks above still apply, as does live element resolution.
+    if (precondition.str("scope") != "window" &&
+        (currentRevision != expectedRevision || targetState.materializedRevision != expectedMaterialized)) {
         return staleObservationJson(
             precondition,
             currentRevision,
