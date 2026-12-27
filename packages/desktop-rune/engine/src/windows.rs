@@ -835,6 +835,8 @@ fn default_band(s: &Win, cx: &Cx<Win>) -> Option<f32> {
 }
 
 pub fn decorate(app: rune::App<Win>, p: &Props, node: Option<u32>) -> rune::App<Win> {
+    #[cfg(windows)]
+    let app = app.resize_sync(rune::ResizeSync::On);
     let mut app = app.on_close_request(close_request).on_visibility(visibility).on_placement(placement).on_moved(move |h| moved(node, h)).compositor(crate::fx::Comp::new(node));
     #[cfg(target_os = "linux")]
     {
