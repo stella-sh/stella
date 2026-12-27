@@ -341,7 +341,19 @@ const extensionOf = (name: string) => {
 /** Index terms that are not words of the name: file types ("~image") and extensions (".pdf"). */
 const isMetaTerm = (term: string) => term.startsWith("~") || term.startsWith(".");
 
+// Desktop callers consume the same algorithm synchronously. On the phone, checkpoints
+// let the JS thread service native input and abandon work between slices.
+function finish<T>(steps: Generator<void, T>): T {
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
 export function buildFileSearchIndex(docs: readonly FileSearchDoc[]): FileSearchIndex {
+  return finish(buildFileSearchIndexSteps(docs));
+}
+
+export function* buildFileSearchIndexSteps(docs: readonly FileSearchDoc[]): Generator<void, FileSearchIndex> {
   const haystacks = new Array<string>(docs.length);
   const names = new Array<string>(docs.length);
   const bases = new Array<string>(docs.length);
@@ -351,6 +363,7 @@ export function buildFileSearchIndex(docs: readonly FileSearchDoc[]): FileSearch
   const postings = new Map<string, Posting>();
   let total = 0;
   for (let d = 0; d < docs.length; d += 1) {
+    if (d % 64 === 0) yield;
     const doc = docs[d]!;
     const name = doc.name ?? "";
     const path = doc.path ?? "";
@@ -517,11 +530,16 @@ const exactPosition = (index: FileSearchIndex, d: number, q: string): number => 
  * exact substring matches (tiers 4 to 2) before any word match (1) and any related file (0).
  */
 export function searchFileIndex(index: FileSearchIndex, rawQuery: string): FileSearchHit[] {
+  return finish(searchFileIndexSteps(index, rawQuery));
+}
+
+export function* searchFileIndexSteps(index: FileSearchIndex, rawQuery: string): Generator<void, FileSearchHit[]> {
   const q = rawQuery.trim().toLowerCase();
   if (!q) return [];
   const hits: FileSearchHit[] = [];
   const taken = new Uint8Array(index.size);
   for (let d = 0; d < index.size; d += 1) {
+    if (d % 512 === 0) yield;
     if (!index.haystacks[d]!.includes(q)) continue;
     taken[d] = 1;
     const tier = index.names[d] === q || index.bases[d] === q ? 4 : index.names[d]!.includes(q) ? 3 : 2;
@@ -539,6 +557,7 @@ export function searchFileIndex(index: FileSearchIndex, rawQuery: string): FileS
     // Per document: summed concept scores, matched importance, literal-concept count, and the
     // importance held through strong alternatives (for the related floor).
     const score = new Map<number, { s: number; covered: number; matched: number; literal: number; strong: number }>();
+    let visited = 0;
     for (const concept of concepts) {
       const best = new Map<number, { v: number; literal: boolean; strong: number }>();
       // The best alternative wins; the concept counts as literal when any literal alternative matched.
@@ -551,6 +570,7 @@ export function searchFileIndex(index: FileSearchIndex, rawQuery: string): FileS
         // An expansion counts at most as much as the query word it stands for.
         const weightIdf = alt.literal ? Math.max(termIdf, concept.importance) : Math.min(termIdf, concept.importance) * 0.5 + concept.importance * 0.5;
         for (let j = 0; j < first.docs.length; j += 1) {
+          if (++visited % 512 === 0) yield;
           const d = first.docs[j]!;
           if (alt.adjacent && !alt.adjacent.test(index.haystacks[d]!)) continue;
           if (alt.paper && !PAPER_TYPES.has(index.types[d] ?? "")) continue;
@@ -578,6 +598,7 @@ export function searchFileIndex(index: FileSearchIndex, rawQuery: string): FileS
         }
       }
       for (const [d, { v, literal, strong }] of best) {
+        if (++visited % 512 === 0) yield;
         let e = score.get(d);
         if (!e) score.set(d, (e = { s: 0, covered: 0, matched: 0, literal: 0, strong: 0 }));
         e.s += v;
@@ -590,6 +611,7 @@ export function searchFileIndex(index: FileSearchIndex, rawQuery: string): FileS
     const ranked: FileSearchHit[] = [];
     let top = 0;
     for (const [d, e] of score) {
+      if (++visited % 512 === 0) yield;
       if (taken[d]) continue;
       // Half by matched words, half by their IDF weight, so one rare unknown word can't hide the rest.
       const coverage = 0.5 * (e.matched / concepts.length) + 0.5 * (e.covered / totalImportance);
