@@ -1910,28 +1910,29 @@ export const startDriveSync = (deps: {
       await fs.rm(probe, { force: true }).catch(() => undefined);
     }
   };
-  /** A file here was read by some app after Stella last counted its use: count that read. */
-  const noteAccess = (owner: string, rel: string, base: BaseRow, entry: LocalEntry | null): BaseRow => {
-    if (!atimeTracked || !entry || entry.placeholder || entry.atimeMs === undefined) return base;
-    const at = Math.min(entry.atimeMs, Date.now());
-    if (at <= base.usedAtMs + 1_000) return base;
-    setUsed(owner, rel, at);
-    return { ...base, usedAtMs: at };
-  };
-
-  /** When a file was last needed on this computer: used by Stella or any app (its access time), or written here. */
-  const lastUsed = (base: BaseRow): number => Math.max(base.usedAtMs, base.origin === "here" ? base.localMtimeMs : 0);
+  // Keep only the latest scan's eviction ordering hints, not a second copy of the listing.
+  let scannedOwner = "";
+  const scannedAccess = new Map<string, number>();
+  // Other apps' reads are already recorded by the filesystem. Use the asynchronously scanned
+  // timestamps directly, never a SQLite commit per path. In particular, clamping a future atime
+  // to Date.now() and persisting it would make every scan look like thousands of new reads.
+  // Only Stella's explicit uses need separate storage. Re-stat before eviction below.
+  const lastUsed = (base: BaseRow, entry?: LocalEntry): number => Math.max(
+    base.usedAtMs,
+    base.origin === "here" ? base.localMtimeMs : 0,
+    atimeTracked && !entry?.placeholder ? entry?.atimeMs ?? 0 : 0,
+  );
   const keepWindow = (base: BaseRow): number => (base.origin === "here" ? KEEP_MADE_HERE_MS : KEEP_USED_MS);
 
   /** Whether a Drive file's bytes should be on this computer rather than only online. */
-  const wantLocal = (owner: string, rel: string, size: number, base: BaseRow | null, now: number): boolean => {
+  const wantLocal = (owner: string, rel: string, size: number, base: BaseRow | null, now: number, local?: LocalEntry | null): boolean => {
     if (!onDemandOn() || size <= KEEP_SMALL_BYTES) return true;
     if (base?.pinned || keptFolderOf(owner, rel) !== null) return true;
     if (!base) return false;
     if (base.online) return base.restore;
     // Use by other apps can't be seen on this disk: a file that is here stays (and takes new versions) as before.
     if (atimeTracked === false) return true;
-    return now - lastUsed(base) < keepWindow(base);
+    return now - lastUsed(base, local ?? undefined) < keepWindow(base);
   };
 
   /**
@@ -2056,7 +2057,7 @@ export const startDriveSync = (deps: {
     const now = await statLocal(rel).catch(() => null);
     if (!now || now.placeholder || !sameLocal(now, base) || now.size !== base.size) return 0;
     // Opened by some app since the last pass counted it: it is needed, not idle (an explicit give-back has no idleMs).
-    if (idleMs !== undefined && Date.now() - lastUsed(noteAccess(owner, rel, base, now)) < idleMs) return 0;
+    if (idleMs !== undefined && Date.now() - lastUsed(base, now) < idleMs) return 0;
     // Hashed in place, so the file stays readable while it is checked; it is only taken aside once proven.
     if ((await hashFile(localPath(rel))) !== base.sha256) {
       log("evict-skipped", { path: rel, reason: "its bytes differ from the synced version" });
@@ -2113,7 +2114,7 @@ export const startDriveSync = (deps: {
         db!.statements.prepare("UPDATE base SET origin = ? WHERE owner = ? AND path = ?").run(origin, owner, rel);
         base.origin = origin;
       }
-      const used = lastUsed(base);
+      const used = Math.max(lastUsed(base), scannedOwner === owner && atimeTracked ? scannedAccess.get(rel) ?? 0 : 0);
       const idle = keepMs ?? keepWindow(base);
       if (now - used >= idle) found.push({ rel, size: base.size, used, idle });
     }
@@ -2245,9 +2246,11 @@ export const startDriveSync = (deps: {
       const owner = currentOwner();
       if (!db || !owner) return;
       const now = Date.now();
-      for (const given of paths) {
-        const rel = relOf(given);
-        if (rel) setUsed(owner, rel, now);
+      const rels = paths.map(relOf).filter((rel): rel is string => rel !== null);
+      if (rels.length === 1) setUsed(owner, rels[0]!, now);
+      else if (rels.length > 1) {
+        db.statements.prepare("UPDATE base SET used_at = MAX(used_at, ?) WHERE owner = ? AND path IN (SELECT value FROM json_each(?))")
+          .run(now, owner, JSON.stringify(rels));
       }
     },
     setPinned: async (paths, pinned) => {
@@ -2971,6 +2974,13 @@ export const startDriveSync = (deps: {
     // Names of a move whose outcome isn't known (the request failed): left alone until the next listing.
     const moving = new Set<string>();
     await applyMoves(client, owner, snapshot, local, bases, moving);
+    scannedOwner = owner;
+    scannedAccess.clear();
+    if (atimeTracked) {
+      for (const [rel, entry] of local) {
+        if (entry.size > KEEP_SMALL_BYTES && !entry.placeholder && entry.atimeMs !== undefined) scannedAccess.set(rel, entry.atimeMs);
+      }
+    }
     const localByCase = new Map([...local.keys()].map((rel) => [caseKey(rel), rel]));
     const paths = new Set<string>([...snapshot.keys(), ...local.keys(), ...bases.keys()]);
     // A kept folder that no longer holds anything (deleted, or moved away) stops being kept.
@@ -3074,7 +3084,7 @@ export const startDriveSync = (deps: {
     const forgotten: string[] = [];
     /** The Drive's version of an online-only file takes its name again; what stands there is kept as a conflicted copy. */
     const bringBack = (rel: string, entry: RemoteEntry, base: BaseRow, expected: LocalEntry | null = null) =>
-      (onDemand && !wantLocal(owner, rel, entry.size, base, Date.now()) ? placeholders : downloads).push({ rel, entry, expected, base });
+      (onDemand && !wantLocal(owner, rel, entry.size, base, Date.now(), expected) ? placeholders : downloads).push({ rel, entry, expected, base });
     let unsettled = false;
     let minSettleRemainingMs = SETTLE_MS;
     const now = Date.now();
@@ -3103,10 +3113,6 @@ export const startDriveSync = (deps: {
         putBase(owner, rel, b, { online: true });
         bases.set(rel, b);
       }
-      if (b && !b.online && l) {
-        const seen = noteAccess(owner, rel, b, l);
-        if (seen !== b) bases.set(rel, (b = seen));
-      }
       const remoteMoved = r ? !b || r.updatedAt !== b.remoteUpdatedAt : Boolean(b);
       const localMoved = l ? !b || !sameLocal(l, b) : Boolean(b);
       const settleWindow = rel.startsWith(`${DRIVE_TRANSFERS_ROOT}/`) ? TRANSFERS_SETTLE_MS : SETTLE_MS;
@@ -3132,13 +3138,13 @@ export const startDriveSync = (deps: {
       if (!remoteMoved && !localMoved) {
         if (b && !r && !l) forgotten.push(rel);
         // A placeholder for a file kept here (by itself or its folder) comes down.
-        else if (r && b?.online && l?.placeholder && onDemand && wantLocal(owner, rel, r.size, b, now) && roomFor(rel, r.size, b)) {
+        else if (r && b?.online && l?.placeholder && onDemand && wantLocal(owner, rel, r.size, b, now, l) && roomFor(rel, r.size, b)) {
           downloads.push({ rel, entry: r, expected: l, base: b, ...(restoring(rel, b) ? { restore: true as const } : {}) });
         }
         continue;
       }
       if (remoteMoved && !localMoved) {
-        if (r && onDemand && !(wantLocal(owner, rel, r.size, b, now) && roomFor(rel, r.size, b))) placeholders.push({ rel, entry: r, expected: l, base: b });
+        if (r && onDemand && !(wantLocal(owner, rel, r.size, b, now, l) && roomFor(rel, r.size, b))) placeholders.push({ rel, entry: r, expected: l, base: b });
         else if (r) downloads.push({ rel, entry: r, expected: l, base: b, ...(restoring(rel, b) ? { restore: true as const } : {}) });
         else if (b) localRemovals.push({ rel, base: b });
         continue;
