@@ -7,7 +7,6 @@ import {
   STELLA_UPDATES_FILE,
   STELLA_UPDATES_KEPT,
   type AppliedStellaUpdate,
-  type StellaUpdateRuntime,
   type StellaUpdatesFile,
 } from "@stella/contracts/stella-updates";
 
@@ -33,7 +32,14 @@ const change = (dataDir: string, edit: (file: StellaUpdatesFile) => StellaUpdate
 export const recordStellaUpdate = (dataDir: string, record: StellaUpdateRecord): Promise<void> =>
   change(dataDir, (file) => ({
     running: record.to,
-    updates: [...file.updates, { ...record, id: randomUUID(), at: record.at ?? Date.now() }],
+    // A runtime record is written only after activateLive accepted the new worker. Its process
+    // necessarily started BEFORE this timestamp, so readers cannot infer activation from uptime.
+    updates: [...file.updates, {
+      ...record,
+      ...(record.took === "runtime" ? { runtime: "running" as const } : {}),
+      id: randomUUID(),
+      at: record.at ?? Date.now(),
+    }],
   }));
 
 export const noteRunningHead = (dataDir: string, head: string, wentBackFrom: string | null, ownChanges?: "with" | "without", release?: number): Promise<void> =>
@@ -63,10 +69,3 @@ export const lastWentBack = (dataDir: string): AppliedStellaUpdate | null => {
   const last = file.updates.at(-1);
   return last?.wentBackFrom && last.to === file.running && (last.withOwnChanges || last.withoutOwnChanges) ? last : null;
 };
-
-export const markStellaUpdateRuntime = (dataDir: string, to: string, runtime: StellaUpdateRuntime): Promise<void> =>
-  change(dataDir, (file) => {
-    const update = file.updates.findLast((entry) => entry.to === to && entry.took === "runtime");
-    if (!update || update.runtime === runtime) return null;
-    return { ...file, updates: file.updates.map((entry) => (entry === update ? { ...entry, runtime } : entry)) };
-  });

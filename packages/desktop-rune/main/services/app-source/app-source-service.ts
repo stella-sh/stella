@@ -893,6 +893,7 @@ export class AppSourceService {
         ? new ReleaseUpdater({
             layout,
             live: options.live,
+            checkRuntimeQuiet: () => this.checkRuntimeQuiet(),
             ...(options.handoff ? { handoff: options.handoff, checkHandoff: (automatic: Disturbs | null) => this.checkHandoff(automatic) } : {}),
             reportLive: options.reportLive,
             branch: () => this.followedBranch,
@@ -1963,6 +1964,9 @@ export class AppSourceService {
       this.setBusy(true);
       try {
         const done = await plain.apply({ auto });
+        if (done.mode === "runtime" && done.from) {
+          await this.recordApplied(this.options.stellaAppDir, done.from, done.to, { source: "upstream", version: done.to, automatic: auto }, "runtime");
+        }
         this.options.log("app-source.plain-applied", { to: done.to.slice(0, 12), mode: done.mode, files: done.files, auto });
         return { ok: true };
       } catch (error) {
@@ -2794,6 +2798,11 @@ export class AppSourceService {
     timeline.steps = [];
   }
 
+  private async checkRuntimeQuiet() {
+    const why = await this.momentPassed("moment", "runtime");
+    if (why) throw new ActivationFailed("busy", why);
+  }
+
   private async checkHandoff(automatic: Disturbs | null) {
     const why = automatic ? await this.momentPassed("moment", automatic) : await this.activeHostActivityReason();
     if (why) throw new ActivationFailed("busy", why);
@@ -3184,6 +3193,7 @@ export class AppSourceService {
         live: this.options.live,
         sourceDir: cwd,
         ...(runtimeDir ? { runtimeDir } : {}),
+        ...(recheck ? { checkRuntimeQuiet: () => this.checkRuntimeQuiet() } : {}),
         ...(cls.hasUi ? { render } : {}),
         commit: async () => {
           if (extensionsInPlace) {
@@ -6222,7 +6232,7 @@ export class AppSourceService {
   /** An extensions-only change is unseen only where the running runtime can take it in place; elsewhere a new worker takes over. */
   private unseenHere(what: Disturbs): Disturbs {
     if (what !== "unseen") return what;
-    return this.liveExtensionsDir(this.options.stellaAppDir, `${this.options.updateScratchDir}-workers`) ? "unseen" : "nothing";
+    return this.liveExtensionsDir(this.options.stellaAppDir, `${this.options.updateScratchDir}-workers`) ? "unseen" : "runtime";
   }
 
   /**
@@ -6303,7 +6313,9 @@ export class AppSourceService {
       }
       return judged.moment;
     }
-    if (judged.waitingOn === "reply") this.auto.defer(key);
+    // A long reply must not leave a runtime swap on the admission backoff (up to 40 s)
+    // after chat goes quiet. Keep the backoff for actual refusals at the worker boundary.
+    if (judged.waitingOn === "reply" && impact !== "runtime") this.auto.defer(key);
     else this.auto.wait(key, AUTO_UPDATE_POLL_MS);
     const logged = was?.on === judged.waitingOn && now - was.loggedAt < WAIT_LOG_REPEAT_MS;
     if (this.waits.size > 32 && !was) this.waits.clear();
