@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import type { IntegrationAction, IntegrationCatalogEntry } from "@stella/contracts/backend/integrations";
+import { renderMailHtml, replyText } from "./mail-links.js";
 
 export const GOOGLE_STATE_KIND = "google";
 export const GOOGLE_OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
@@ -351,27 +352,50 @@ const stripHtml = (html: string): string =>
 
 const MAX_BODY_CHARS = 20_000;
 
-const messageBody = (payload: unknown) => {
-  const plain: string[] = [];
-  const html: string[] = [];
+type MailPart = { text: string; html: string };
+
+// Compare authored prose, not markup, link tracking parameters or quoted
+// history. A plain alternative can be just a greeting and a broken signature.
+const proseLength = ({ text }: MailPart) => text.replace(/https?:\/\/\S+|\s+/giu, "").length;
+
+const messageBody = async (payload: unknown, draft = false) => {
   const attachments: JsonObject[] = [];
-  const walk = (part: unknown) => {
-    if (!isRecord(part)) return;
-    const mime = typeof part.mimeType === "string" ? part.mimeType : "";
+  const walk = async (part: unknown): Promise<MailPart> => {
+    const empty = { text: "", html: "" };
+    if (!isRecord(part)) return empty;
+    const mime = typeof part.mimeType === "string" ? part.mimeType.split(";")[0]!.trim().toLowerCase() : "";
     const body = isRecord(part.body) ? part.body : {};
     const filename = typeof part.filename === "string" ? part.filename : "";
-    if (filename && typeof body.attachmentId === "string") {
-      attachments.push({ filename, mimeType: mime, size: body.size, attachmentId: body.attachmentId });
-    } else if (typeof body.data === "string") {
-      if (mime === "text/plain") plain.push(base64UrlDecode(body.data));
-      else if (mime === "text/html") html.push(base64UrlDecode(body.data));
+    if (filename || /^attachment\b/iu.test(headerOf(part.headers, "Content-Disposition") ?? "")) {
+      if (typeof body.attachmentId === "string") {
+        attachments.push({ filename, mimeType: mime, size: body.size, attachmentId: body.attachmentId });
+      }
+      return empty;
     }
-    if (Array.isArray(part.parts)) part.parts.forEach(walk);
+    if (Array.isArray(part.parts) && part.parts.length > 0) {
+      const parts = await Promise.all(part.parts.map(walk));
+      const html = parts.map((child) => child.html).filter(Boolean).join("\n");
+      if (mime === "multipart/alternative") {
+        const plain = parts.find((child) => child.text && !child.html);
+        const best = draft && plain ? plain : parts.reduce((chosen, child) => {
+          if (!chosen.text) return child;
+          return proseLength(child) > proseLength(chosen) ? child : chosen;
+        }, empty);
+        return { text: best.text, html };
+      }
+      return { text: parts.map((child) => child.text).filter(Boolean).join("\n"), html };
+    }
+    if (typeof body.data !== "string" || (mime !== "text/plain" && mime !== "text/html")) return empty;
+    const source = base64UrlDecode(body.data);
+    if (mime === "text/html") return draft ? { text: stripHtml(source), html: source } : renderMailHtml(source);
+    // Draft verification compares the exact authored plain text before sending.
+    if (draft) return { text: source.trim(), html: "" };
+    const plain = replyText(source);
+    const markup = /<(?:p|div|span|br|html|table|a)\b[^<>]*\s(?:style|href|class)\s*=|<br\s*\/?>|<\/(?:p|div|html|table)>/iu;
+    return { text: markup.test(plain) ? (await renderMailHtml(plain)).text : plain, html: "" };
   };
-  walk(payload);
-  const markup = html.join("\n");
-  const text = plain.join("\n").trim() || stripHtml(markup);
-  return { text: text.length > MAX_BODY_CHARS ? `${text.slice(0, MAX_BODY_CHARS)}…` : text, attachments, html: markup };
+  const { text, html } = await walk(payload);
+  return { text: text.length > MAX_BODY_CHARS ? `${text.slice(0, MAX_BODY_CHARS)}…` : text, attachments, html };
 };
 
 const summarizeMessage = (message: JsonObject): JsonObject => {
@@ -712,7 +736,7 @@ const ACTIONS: Record<string, ActionSpec[]> = {
       schema: obj({ message_id: S("Message id from a search.") }, ["message_id"]),
       run: async ({ get, input }) => {
         const message = (await get(`${GMAIL}/messages/${enc(need(input, "message_id"))}?format=full`)) as JsonObject;
-        const { text, attachments } = messageBody(message.payload);
+        const { text, attachments } = await messageBody(message.payload);
         return { ...summarizeMessage(message), cc: headerOf(isRecord(message.payload) ? message.payload.headers : undefined, "Cc"), body: text, attachments };
       },
     },
@@ -727,11 +751,11 @@ const ACTIONS: Record<string, ActionSpec[]> = {
         const messages = Array.isArray(thread.messages) ? thread.messages : [];
         return {
           id: thread.id,
-          messages: messages.map((message) => {
+          messages: await Promise.all(messages.map(async (message) => {
             const record = message as JsonObject;
-            const body = messageBody(record.payload).text;
+            const body = (await messageBody(record.payload)).text;
             return { ...summarizeMessage(record), body: body.slice(0, 6_000) };
-          }),
+          })),
         };
       },
     },

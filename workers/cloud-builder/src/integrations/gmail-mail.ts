@@ -167,15 +167,6 @@ export const gmailListMessageIds = async (
   };
 };
 
-const plainText = (text: string): string =>
-  text
-    .replace(/\r/gu, "")
-    .split("\n")
-    .filter((line) => !/^>/u.test(line.trim()))
-    .join("\n")
-    .replace(/\n{3,}/gu, "\n\n")
-    .trim();
-
 export const gmailReadMail = async (get: Fetcher, id: string): Promise<GmailMail | null> => {
   let message: JsonObject;
   try {
@@ -188,7 +179,7 @@ export const gmailReadMail = async (get: Fetcher, id: string): Promise<GmailMail
   const headers = payload.headers;
   const from = gmailHeader(headers, "From") ?? "";
   const sender = parseAddress(from);
-  const body = gmailMessageText(payload);
+  const body = await gmailMessageText(payload);
   const internal = Number(message.internalDate);
   return {
     id: str(message.id) || id,
@@ -201,7 +192,7 @@ export const gmailReadMail = async (get: Fetcher, id: string): Promise<GmailMail
     subject: (gmailHeader(headers, "Subject") ?? "").trim() || "(no subject)",
     receivedAt: Number.isFinite(internal) && internal > 0 ? internal : Date.now(),
     labelIds: Array.isArray(message.labelIds) ? message.labelIds.map(String) : [],
-    text: plainText(body.text || str(message.snippet)).slice(0, BODY_CHARS),
+    text: (body.text || str(message.snippet)).slice(0, BODY_CHARS),
     bulk: Boolean(gmailHeader(headers, "List-Unsubscribe") || /bulk|list/iu.test(gmailHeader(headers, "Precedence") ?? "")),
     ...(() => {
       const unsubscribe = parseUnsubscribe(gmailHeader(headers, "List-Unsubscribe"), gmailHeader(headers, "List-Unsubscribe-Post"));
@@ -332,7 +323,7 @@ export const gmailReadThread = async (get: Fetcher, threadId: string): Promise<G
     const headers = payload.headers;
     const from = gmailHeader(headers, "From") ?? "";
     const sender = parseAddress(from);
-    const body = gmailMessageText(payload);
+    const body = await gmailMessageText(payload);
     const internal = Number(message.internalDate);
     return {
       id: str(message.id),
@@ -344,10 +335,7 @@ export const gmailReadThread = async (get: Fetcher, threadId: string): Promise<G
       subject: (gmailHeader(headers, "Subject") ?? "").trim() || "(no subject)",
       receivedAt: Number.isFinite(internal) && internal > 0 ? internal : 0,
       links: await mailLinks(body.html),
-      text: plainText(body.text || str(message.snippet))
-        .replace(/\n*On .{0,200}wrote:\s*$/su, "")
-        .trim()
-        .slice(0, THREAD_TEXT_CHARS),
+      text: (body.text || str(message.snippet)).slice(0, THREAD_TEXT_CHARS),
       attachments: body.attachments.map((entry) => str(entry.filename)).filter(Boolean),
       draft: Array.isArray(message.labelIds) && message.labelIds.map(String).includes("DRAFT"),
       sent: Array.isArray(message.labelIds) && message.labelIds.map(String).includes("SENT"),
@@ -397,7 +385,7 @@ export const gmailGetDraft = async (get: Fetcher, draftId: string): Promise<Gmai
   }
   const message = isRecord(draft.message) ? draft.message : {};
   const payload = isRecord(message.payload) ? message.payload : {};
-  const body = gmailMessageText(payload);
+  const body = await gmailMessageText(payload, true);
   return {
     id: str(draft.id) || draftId,
     messageId: str(message.id),

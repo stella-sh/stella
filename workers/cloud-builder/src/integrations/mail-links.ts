@@ -10,6 +10,52 @@ const decode = (value: string): string =>
     return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : match;
   });
 
+// A reply attribution belongs to its quote, not to an earlier line starting
+// with "On". Keep inline answers and ordinary comparisons such as "> 50%".
+export const replyText = (value: string): string => {
+  const lines = value.replace(/\r\n?/gu, "\n").split("\n");
+  const reply: string[] = [];
+  let quoting = false;
+  for (const line of lines) {
+    if (/^\s*>/u.test(line)) {
+      const attributed = /^On .{1,500}wrote:$/iu.test(reply.at(-1)?.trim() ?? "");
+      if (attributed) reply.pop();
+      if (attributed || quoting || !/^\s*>[= ]*\d/u.test(line)) {
+        quoting = true;
+        continue;
+      }
+    }
+    quoting = false;
+    reply.push(line);
+  }
+  return reply.join("\n").replace(/\n{3,}/gu, "\n\n").trim();
+};
+
+export const renderMailHtml = async (source: string) => {
+  // Remove known reply containers before collecting text and links. An
+  // ordinary blockquote can be part of the author's answer.
+  const visible = new HTMLRewriter()
+    .on('head, script, style, .gmail_quote, .gmail_attr, blockquote[type="cite"]', {
+      element(element) { element.remove(); },
+    })
+    .on("br, p, div, tr, li, h1, h2, h3, h4, h5, h6, blockquote, pre", {
+      element(element) {
+        element.before("\n");
+        if (element.tagName !== "br") element.after("\n");
+      },
+    })
+    .on("td, th", { element(element) { element.after(" "); } });
+  const html = await visible.transform(new Response(source)).text();
+  const chunks: string[] = [];
+  const reader = new HTMLRewriter().onDocument({ text(chunk) { chunks.push(chunk.text); } });
+  await reader.transform(new Response(html)).text();
+  const text = decode(chunks.join(""))
+    .replace(/[ \t]+/gu, " ")
+    .replace(/ *\r?\n */gu, "\n")
+    .replace(/\n{3,}/gu, "\n\n")
+    .trim();
+  return { text, html };
+};
 const footer = /^(?:facebook|instagram|twitter|linkedin|youtube|pinterest|tiktok|privacy(?: policy| statement)?|terms(?: of (?:use|service))?|x)$/iu;
 const action = /\b(?:sign[ -]?in|log[ -]?in|verif\w*|confirm\w*|activat\w*|reset|password|register|registration|complete|accept|approve|continue|track\w*|invoice|receipt|order|payment|pay|download|redeem|join|unsubscribe)\b/iu;
 
