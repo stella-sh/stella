@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UserAsk } from "@stella/contracts/user-ask";
 import {
   EMPTY_USER_ASK_DRAFT,
@@ -31,6 +31,7 @@ function OptionRow({ label, hint, selected, isDefault, busy, divider, onPress, o
     <row
       role="radio"
       checked={selected}
+      pressScale={busy ? undefined : 0.98}
       label={label}
       focusable={!busy}
       disabled={busy}
@@ -141,6 +142,7 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
   const entries = useMemo(() => userAskDeckEntries(asks), [asks]);
   const [drafts, setDrafts] = useState<UserAskDrafts>({});
   const [currentKey, setCurrentKey] = useState<string | null>(null);
+  const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
@@ -158,7 +160,8 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
 
   const submit = useCallback(
     async (finalDrafts: UserAskDrafts) => {
-      if (busy) return;
+      if (busy || submitting.current) return;
+      submitting.current = true;
       setBusy(true);
       setError(null);
       const answers = userAskDeckAnswers(entries, finalDrafts);
@@ -168,6 +171,7 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
         const ask = entries.find((candidate) => candidate.ask.askId === answer.askId)?.ask;
         if (ask) recordUserAskAnswer(ask.conversationId, userAskRecordFromAnswer(entries, finalDrafts, ask));
       });
+      submitting.current = false;
       setBusy(false);
       if (results.some((ok) => !ok)) setError(t("userAsk.errors.answer"));
     },
@@ -184,7 +188,7 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
 
   const commit = useCallback(
     (draft: UserAskDraft) => {
-      if (!entry || busy) return;
+      if (!entry || busy || submitting.current) return;
       const nextDrafts = { ...drafts, [entry.key]: draft };
       setDrafts(nextDrafts);
       const next = nextUnansweredIndex(entries, nextDrafts, index);
@@ -222,7 +226,9 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
       {error ? <UserAskError>{error}</UserAskError> : null}
       <row w="full" align="center" gap={12} minH={34}>
         <row grow={1} w={0} minW={0} align="center">
-          <UserAskTiming ask={entry.ask} />
+          {busy ? (
+            <text size={fontSize.base} color={tokens.c.textBase} nowrap>{t("userAsk.question.sending")}</text>
+          ) : <UserAskTiming ask={entry.ask} />}
         </row>
         {total > 1 ? (
           <row align="center" gap={4} shrink={false}>

@@ -559,7 +559,7 @@ function UserAskSecureInputBody({
               {t("userAsk.secureInput.decline")}
             </T>
           </Button>
-          <Button key={using ? "saved" : "manual"} type="submit" variant="primary" className="pill-btn pill-btn--primary" disabled={busy} minH={32} h={32} px={16 + 1}>
+          <Button key={using ? "saved" : "manual"} type="submit" variant="primary" className="pill-btn pill-btn--primary" disabled={busy} minH={phone ? 44 : 32} h={phone ? 44 : 32} pressScale={phone && !busy ? 0.94 : undefined} px={16 + 1}>
             <T {...ACTION_TEXT} nowrap>
               {t(busy ? "userAsk.secureInput.submitting" : using && asked.length === 0 ? "mobile.userAsk.useSaved" : "userAsk.secureInput.submit")}
             </T>
@@ -682,6 +682,8 @@ function UserAskErrorBanner({ message, onDismiss }: { message: string; onDismiss
 }
 export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: UserAskSecureInputDetail }) {
   const t = useT();
+  // The native return key and a tap can arrive before React commits disabled.
+  const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const narrow = useComposerCardWidth() < NARROW_W;
@@ -691,12 +693,18 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
   const send = useCallback(
     async (fields: readonly UserAskAnswerFieldValue[], wanted: boolean | undefined, note: string, used: SavedHere | null) => {
       // A saved login only goes out for the account it was found in.
-      if (busy || (used && !used.current())) return;
+      if (used && !used.current()) {
+        setError(t("userAsk.errors.answer"));
+        return;
+      }
+      if (busy || submitting.current) return;
+      submitting.current = true;
       setBusy(true);
       setError(null);
       // What this device keeps itself is kept before the answer goes, so the answer says what happened.
       const kept = here && wanted ? await here.save(fields) : null;
       if (here && wanted && !kept) {
+        submitting.current = false;
         setBusy(false);
         return;
       }
@@ -705,6 +713,7 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
       const sent = await sendUserAskAnswer({ askId: ask.askId, revision: ask.revision, kind: "fields", fields, ...(remember === undefined ? {} : { remember }), ...(note ? { note } : {}) });
       if (!sent.ok) {
         setError(sent.reason ?? t("userAsk.errors.answer"));
+        submitting.current = false;
         setBusy(false);
         return;
       }
@@ -716,11 +725,13 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
 
   const decline = useCallback(
     async (note: string) => {
-      if (busy) return;
+      if (busy || submitting.current) return;
+      submitting.current = true;
       setBusy(true);
       setError(null);
       if (!(await declineUserAsk(ask.askId, note))) {
         setError(t("userAsk.errors.decline"));
+        submitting.current = false;
         setBusy(false);
         return;
       }

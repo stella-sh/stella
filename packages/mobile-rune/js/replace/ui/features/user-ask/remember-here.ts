@@ -16,7 +16,9 @@ import { isAccountChanged, savedValuesAccount, savedValuesMembership, useSavedVa
 
 export type { RememberHere, SavedHere };
 
-const SAVE_LIMIT_MS = 6_000;
+// Don't serialize the answer behind a full login sync. Any save still in
+// progress continues, with the same failure/retry prompt and account checks.
+const SAVE_LIMIT_MS = 300;
 
 /** The saved login that answers this card, only when it can go out sealed for whoever asked. */
 export const useSavedHere = (ask: UserAsk): SavedHere | null | undefined => {
