@@ -15,6 +15,7 @@ import {
   type UserAskDrafts,
 } from "@stella/contracts/user-ask-deck";
 import { useT } from "@/shared/i18n";
+import { deliverPhoneCard, useCardError, usePhoneDeliveries } from "@/features/user-ask/phone-delivery";
 import { answerUserAsk, recordUserAskAnswer } from "@/features/user-ask/user-ask-store";
 import { Button, Icon, IconButton, Icons, withStroke } from "../../kit";
 import { fontSize, useTokens, radius } from "../../theme";
@@ -139,12 +140,13 @@ function DeckQuestion({ entry, draft, busy, onPick, onType, onConfirmText, onTex
 export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
   const t = useT();
   const tokens = useTokens();
-  const entries = useMemo(() => userAskDeckEntries(asks), [asks]);
+  const pending = usePhoneDeliveries();
+  const entries = useMemo(() => userAskDeckEntries(asks.filter((ask) => !pending.has(ask.askId))), [asks, pending]);
   const [drafts, setDrafts] = useState<UserAskDrafts>({});
   const [currentKey, setCurrentKey] = useState<string | null>(null);
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useCardError();
   const [typing, setTyping] = useState(false);
 
   const found = entries.findIndex((entry) => entry.key === currentKey);
@@ -165,7 +167,7 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
       setBusy(true);
       setError(null);
       const answers = userAskDeckAnswers(entries, finalDrafts);
-      const results = await Promise.all(answers.map(answerUserAsk));
+      const results = await Promise.all(answers.map((answer) => deliverPhoneCard(answer.askId, () => answerUserAsk(answer), false)));
       answers.forEach((answer, i) => {
         if (!results[i]) return;
         const ask = entries.find((candidate) => candidate.ask.askId === answer.askId)?.ask;
@@ -175,7 +177,7 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
       setBusy(false);
       if (results.some((ok) => !ok)) setError(t("userAsk.errors.answer"));
     },
-    [busy, entries, t],
+    [busy, entries, setError, t],
   );
 
   const goTo = useCallback(

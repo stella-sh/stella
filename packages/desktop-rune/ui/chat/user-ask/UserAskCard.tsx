@@ -1,3 +1,4 @@
+import { deliverPhoneCard, useCardError, usePhoneDeliveries } from "@/features/user-ask/phone-delivery";
 import { useComposerCardWidth } from "../ComposerCardColumn";
 import { createContext, memo, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import type { UserAsk, UserAskAnswerFieldValue, UserAskField, UserAskSecureInputDetail } from "@stella/contracts/user-ask";
@@ -5,7 +6,7 @@ import { USER_ASK_MAX_NOTE, userAskFieldInputKind, userAskOffersRemember } from 
 import { userAskSecureRecord } from "@stella/contracts/user-ask-deck";
 import { useT } from "@/shared/i18n";
 import { settingsPlace } from "@/global/settings/settings-place";
-import { declineUserAsk, recordUserAskAnswer, sendUserAskAnswer, useUserAskRemainingMs } from "@/features/user-ask/user-ask-store";
+import { type UserAskSendResult, declineUserAsk, recordUserAskAnswer, sendUserAskAnswer, useUserAskRemainingMs } from "@/features/user-ask/user-ask-store";
 import { formatRemaining } from "@/features/user-ask/format-remaining";
 import { APP_TRACKING, Button, Form, NativeCheckbox, Select, T, TextField } from "../../kit/compat";
 import { Icon, Icons } from "../../kit";
@@ -38,7 +39,7 @@ export const useUserAskLook = () => {
 /** `.user-ask`: the card centred over the composer at min(50rem, 100% − 96px), in legible glass so the chat behind never reads through. */
 /** `shrinks`: the card may get shorter than its content, which then scrolls inside it (the phone's
  *  composer stack, which stops under the top bar). `overlay` floats over the card without taking room. */
-export function UserAskFrame({ label, gap = 12, keys, onKey, shrinks, overlay, children }: { label?: string; gap?: number; keys?: string[]; onKey?: (k: { key: string; chord: string }) => void; shrinks?: boolean; overlay?: ReactNode; children: ReactNode }) {
+export function UserAskFrame({ dismissed, label, gap = 12, keys, onKey, shrinks, overlay, children }: { dismissed?: boolean; label?: string; gap?: number; keys?: string[]; onKey?: (k: { key: string; chord: string }) => void; shrinks?: boolean; overlay?: ReactNode; children: ReactNode }) {
   const t = useTokens();
   const surface = floatingCard(t);
   const narrow = useComposerCardWidth() < NARROW_W;
@@ -46,6 +47,8 @@ export function UserAskFrame({ label, gap = 12, keys, onKey, shrinks, overlay, c
     <row
       w="full"
       justify="center"
+      hidden={dismissed}
+      absolute={dismissed ? { top: 0, left: 0 } : undefined}
       px={narrow ? 8 : 48}
       mb={10}
       shrink={shrinks}
@@ -418,6 +421,9 @@ function UserAskSecureInputBody({
   const trackViewport = useCallback((r: Layout) => {
     setViewport((was) => (was && Math.abs(was.top - r.y) < 0.5 && Math.abs(was.bottom - (r.y + r.h)) < 0.5 ? was : { top: r.y, bottom: r.y + r.h }));
   }, []);
+  // Keep only the draft hooks alive for a failed delivery; native text fields
+  // must actually unmount to resign the keyboard and stop intercepting taps.
+  if (phone && busy) return null;
   return (
     <PhoneCardViewport.Provider value={phone ? viewport : null}>
     <Form onSubmit={submit} gap={10} shrink={phone} minH={phone ? 0 : undefined}>
@@ -598,9 +604,10 @@ function UserAskErrorBanner({ message, onDismiss }: { message: string; onDismiss
 export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: UserAskSecureInputDetail }) {
   const t = useT();
   // The native return key and a tap can arrive before React commits disabled.
+  const dismissed = usePhoneDeliveries().has(ask.askId);
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useCardError();
   const narrow = useComposerCardWidth() < NARROW_W;
 
   const send = useCallback(
@@ -609,7 +616,10 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
       submitting.current = true;
       setBusy(true);
       setError(null);
-      const sent = await sendUserAskAnswer({ askId: ask.askId, revision: ask.revision, kind: "fields", fields, ...(remember === undefined ? {} : { remember }), ...(note ? { note } : {}) });
+      const sent = await deliverPhoneCard<UserAskSendResult>(ask.askId, async () => {
+        const result = await sendUserAskAnswer({ askId: ask.askId, revision: ask.revision, kind: "fields", fields, ...(remember === undefined ? {} : { remember }), ...(note ? { note } : {}) });
+        return result;
+      }, { ok: false });
       if (!sent.ok) {
         setError(sent.reason ?? t("userAsk.errors.answer"));
         submitting.current = false;
@@ -618,7 +628,7 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
       }
       recordUserAskAnswer(ask.conversationId, userAskSecureRecord(ask, "provided", note));
     },
-    [ask, busy, t],
+    [ask, busy, setError, t],
   );
 
   const decline = useCallback(
@@ -627,7 +637,7 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
       submitting.current = true;
       setBusy(true);
       setError(null);
-      if (!(await declineUserAsk(ask.askId, note))) {
+      if (!(await deliverPhoneCard(ask.askId, () => declineUserAsk(ask.askId, note), false))) {
         setError(t("userAsk.errors.decline"));
         submitting.current = false;
         setBusy(false);
@@ -635,18 +645,18 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
       }
       recordUserAskAnswer(ask.conversationId, userAskSecureRecord(ask, "declined", note));
     },
-    [ask, busy, t],
+    [ask, busy, setError, t],
   );
 
   const phone = onPhone();
   const header = <UserAskHeader ask={ask} title={detail.purpose} detail={detail.detail} narrow={narrow} />;
   const body = (
-    <UserAskSecureInputBody header={header} detail={detail} relayed={ask.relayed === true} busy={busy} narrow={narrow} onAnswerFields={(fields, remember, note) => void send(fields, remember, note)} onDecline={(note) => void decline(note)} />
+    <UserAskSecureInputBody header={header} detail={detail} relayed={ask.relayed === true} busy={busy || dismissed} narrow={narrow} onAnswerFields={(fields, remember, note) => void send(fields, remember, note)} onDecline={(note) => void decline(note)} />
   );
   // On a phone a failed send floats over the card's top edge with × instead of adding a line under
   // the buttons, which pushed the card up past the top bar.
   return phone ? (
-    <UserAskFrame label={detail.purpose} shrinks overlay={error ? <UserAskErrorBanner message={error} onDismiss={() => setError(null)} /> : null}>
+    <UserAskFrame dismissed={dismissed} label={detail.purpose} shrinks overlay={error ? <UserAskErrorBanner message={error} onDismiss={() => setError(null)} /> : null}>
       {body}
     </UserAskFrame>
   ) : (

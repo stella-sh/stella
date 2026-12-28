@@ -1,5 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import type { SavedValuesListedDevice } from "@stella/contracts/saved-values";
+import { deliverPhoneCard, usePhoneDeliveries } from "@/features/user-ask/phone-delivery";
+import { showToast } from "@/kit";
 import { useT } from "@/shared/i18n";
 import { Icon, Icons } from "../../../../desktop-rune/ui/kit";
 import { useTokens, radius } from "../../../../desktop-rune/ui/theme";
@@ -136,7 +138,21 @@ function DeviceRow({ device, sameName, busy, onRemove }: { device: SavedValuesLi
 
 export function RequestCard({ request }: { request: SavedValuesRequestView }) {
   const t = useT();
-  const { busy, run } = useSavedLoginsAction();
+  const key = `join:${request.joinId}`;
+  const pending = usePhoneDeliveries();
+  const inChat = useContext(SavedLoginsInChat);
+  const { busy, run: runInSettings } = useSavedLoginsAction();
+  if (pending.has(key)) return null;
+  const run: Run = !inChat ? runInSettings : (action) => {
+    tapLight();
+    void deliverPhoneCard(key, async (current) => {
+      try {
+        await action();
+      } catch {
+        if (current()) showToast({ title: t("userAsk.errors.answer"), variant: "error" });
+      }
+    }, undefined);
+  };
   return (
     <Card
       title={request.code ? <CodeLine name={request.name} code={request.code} /> : t("mobile.savedLogins.allowTitle", { name: request.name })}
