@@ -11,7 +11,7 @@ import { USER_ASK_CLOUD_ORIGIN_DEVICE_ID, userAskAwaitsAnswer } from "@stella/co
 import { getDesktopApi } from "@/platform/desktop/api";
 import { isMobileRuneHost, isWebsiteHost } from "@/platform/capabilities";
 import { backendClient, backendUrl, readBackendAccountEpoch } from "@/platform/backend/backend-client";
-import { getAuthHeaders } from "@/global/auth/services/auth-token";
+import { getAuthHeaders, getAuthToken } from "@/global/auth/services/auth-token";
 import { hybridPinKey, hybridPinServer, sealUserAskValue, type UserAskHybridPeers } from "@stella/contracts/user-ask-seal";
 import {
   fetchWithDeadline,
@@ -230,21 +230,29 @@ const refusal = async (response: Response): Promise<string | undefined> => {
   return typeof body?.error === "string" && body.error.trim() ? body.error.trim() : undefined;
 };
 
-// A phone returning from sleep can be waiting for auth or a stale connection.
-// Bound the whole action, including any revision refresh. A timed-out auth
-// lookup must never resume later and dispatch the write behind a retry.
-const phoneSubmission = <T>(send: (signal?: AbortSignal) => Promise<T>) =>
-  isMobileRuneHost() ? withDeadline({ label: "user ask", timeoutMs: 4_000 }, send) : send();
-
-const answerWebAsk = async (answer: UserAskAnswer, signal?: AbortSignal): Promise<UserAskSendResult> => {
-  const ask = openAsks.find((candidate) => candidate.askId === answer.askId);
-  if (!ask) return notSent(answer.askId, "the ask is no longer open here");
+// The server accepts only one answer per ask id. Replay only the same sealed
+// POST, never the preparation (saving a login or encrypting a field). A hung
+// auth lookup cannot dispatch a late write after its deadline or account change.
+const postDecision = async (path: string, body: unknown, ask: UserAsk): Promise<Response | null> => {
+  const init = { method: "POST", body };
+  if (!isMobileRuneHost()) return webAsksRequest(path, init);
   const epoch = readBackendAccountEpoch();
-  if (signal && answer.kind === "fields") {
-    // Hybrid sealing runs on the UI thread. Commit the busy frame first.
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    if (signal.aborted || epoch !== readBackendAccountEpoch()) return { ok: false };
-  }
+  const current = () => epoch === readBackendAccountEpoch() && openAsks.some((row) => row.askId === ask.askId && row.revision === ask.revision);
+  const attempt = (refresh: boolean) => withDeadline({ label: "user ask", timeoutMs: 4_000 }, async (signal) => {
+    if (refresh) await getAuthToken({ forceRefresh: true });
+    if (!current() || signal.aborted) return null;
+    return webAsksRequest(path, init, signal);
+  }).catch(() => null);
+  const first = await attempt(false);
+  if (first && first.status !== 401 && first.status !== 408 && first.status < 500) return first;
+  if (first?.status !== 401) await new Promise<void>((resolve) => setTimeout(resolve, 250));
+  return current() ? attempt(first?.status === 401) : null;
+};
+
+const answerWebAsk = async (answer: UserAskAnswer): Promise<UserAskSendResult> => {
+  const ask = openAsks.find((candidate) => candidate.askId === answer.askId);
+  if (!ask || (isMobileRuneHost() && ask.revision !== answer.revision)) return notSent(answer.askId, "the ask is no longer current here");
+  const epoch = readBackendAccountEpoch();
   let sealed: UserAskAnswer;
   try {
     sealed =
@@ -255,22 +263,20 @@ const answerWebAsk = async (answer: UserAskAnswer, signal?: AbortSignal): Promis
     const message = error instanceof Error ? error.message : String(error);
     return notSent(answer.askId, `sealing failed: ${message}`, message);
   }
-  const post = async (revision: number) =>
-    await webAsksRequest(`/${encodeURIComponent(answer.askId)}/answer`, {
-      method: "POST",
-      body: { ...sealed, revision },
-    }, signal);
-  let response = await post(ask.revision);
+  const post = (row: UserAsk) => postDecision(`/${encodeURIComponent(answer.askId)}/answer`, { ...sealed, revision: row.revision }, row);
+  let response = await post(ask);
   if (response?.status === 409) {
-    await refreshWebAsks(signal);
-    if (signal?.aborted || epoch !== readBackendAccountEpoch()) return { ok: false };
+    if (epoch !== readBackendAccountEpoch()) return { ok: false };
+    if (isMobileRuneHost()) await withDeadline({ label: "refresh user ask", timeoutMs: 4_000 }, refreshWebAsks);
+    else await refreshWebAsks();
+    if (epoch !== readBackendAccountEpoch()) return { ok: false };
     const current = openAsks.find((candidate) => candidate.askId === answer.askId);
     if (!current) return notSent(answer.askId, "the ask closed while it was being answered");
     if (current.revision === ask.revision || JSON.stringify(current.detail) !== JSON.stringify(ask.detail) ||
         JSON.stringify(current.recipientKey) !== JSON.stringify(ask.recipientKey)) {
       return notSent(answer.askId, "the ask changed while it was being answered");
     }
-    response = await post(current.revision);
+    response = await post(current);
   }
   if (!response) return notSent(answer.askId, "no response (offline, signed out or timed out)");
   if (!response.ok) {
@@ -345,7 +351,7 @@ export const sendUserAskAnswer = async (answer: UserAskAnswer): Promise<UserAskS
   if (isWebsiteHost()) {
     sending.add(answer.askId);
     try {
-      const result = await phoneSubmission((signal) => answerWebAsk(answer, signal));
+      const result = await answerWebAsk(answer);
       if (result.ok) {
         answered.add(answer.askId);
         dropAsk(answer.askId);
@@ -387,11 +393,9 @@ export const declineUserAsk = async (
   try {
     let ok = false;
     if (isWebsiteHost()) {
-      const response = await phoneSubmission((signal) => webAsksRequest(
-        `/${encodeURIComponent(askId)}/cancel`,
-        { method: "POST", body: reason ? { reason } : {} },
-        signal,
-      ));
+      const ask = openAsks.find((row) => row.askId === askId);
+      if (!ask) return false;
+      const response = await postDecision(`/${encodeURIComponent(askId)}/cancel`, reason ? { reason } : {}, ask);
       ok = response?.ok === true;
     } else {
       const bridge = userAskBridge();
