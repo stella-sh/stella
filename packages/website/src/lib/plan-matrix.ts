@@ -36,7 +36,7 @@ export const PLAN_MATRIX: MatrixRow[] = [
     cells: {
       stella: "Yes. Sign in with a personal Google account; Google AI Pro and Ultra give the most use.",
       cowork: "No. Claude only.",
-      openclaw: "No. A Gemini API key or Vertex AI.",
+      openclaw: "Google AI Ultra, by signing in. Otherwise a Gemini API key.",
       hermes: "No. A Gemini API key or Vertex AI.",
     },
   },

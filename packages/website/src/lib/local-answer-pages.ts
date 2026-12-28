@@ -29,9 +29,9 @@ export const LOCAL_ANSWER_PAGES: AnswerPage[] = [
       "Wispr Flow vs Handy",
       "offline dictation app for Mac, Windows and Linux",
     ],
-    metaTitle: "Stella vs Wispr Flow vs Handy: desktop dictation compared by OS",
+    metaTitle: "Wispr Flow alternatives: Handy and Stella compared",
     metaDescription:
-      "Stella’s dictation types only into Stella, not into other apps. Wispr Flow (cloud, Mac, Windows and phones) and Handy (free, offline, Mac, Windows and Linux) type into any app. Sourced, checked 6 December 2026.",
+      "Handy is free, offline and types into any app. Wispr Flow adds phones and the cloud. Stella’s dictation talks to an assistant. Compared by system.",
     eyebrow: "Dictation",
     headline: "Stella vs Wispr Flow vs Handy.",
     answer:
@@ -208,9 +208,9 @@ export const LOCAL_ANSWER_PAGES: AnswerPage[] = [
       "local AI assistant for Mac, Windows and Linux",
       "Ollama desktop assistant",
     ],
-    metaTitle: "Run Stella with a local AI model on Mac, Windows or Linux (vs LM Studio, Jan and Msty)",
+    metaTitle: "Local AI assistant app for Ollama, LM Studio and Jan",
     metaDescription:
-      "Stella doesn’t run language models itself: it uses your Ollama, LM Studio, Jan, llama.cpp or vLLM server. What runs on your computer, what stays there signed out vs signed in, and how it compares with LM Studio, Jan and Msty Studio.",
+      "Point Stella at your Ollama, LM Studio, Jan, llama.cpp or vLLM server and it does tasks on a local model. What stays on your computer, checked.",
     eyebrow: "Local AI",
     headline: "Stella with a local model.",
     answer:
@@ -427,9 +427,9 @@ export const LOCAL_ANSWER_PAGES: AnswerPage[] = [
       "desktop AI app with live mini-app views",
       "AI assistant that edits its own source code with git worktrees",
     ],
-    metaTitle: "Self-modifying AI app: Stella Views vs changes to Stella’s own code (and Claude artifacts)",
+    metaTitle: "Self-modifying AI app: how Stella changes its own code",
     metaDescription:
-      "Stella changes in two different ways: Views, native mini-apps she writes and keeps on every device, and changes to her own desktop app’s source code, made as a checked draft with Undo. How each works, and how they differ from Claude artifacts.",
+      "Stella writes small apps you keep, and changes its own desktop app’s source as a checked draft with Undo. How each works, next to Claude artifacts.",
     eyebrow: "Views and self-changes",
     headline: "What changes when you ask Stella.",
     answer:

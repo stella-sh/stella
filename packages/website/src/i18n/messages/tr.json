@@ -1,8 +1,8 @@
 {
   "common": {
     "meta": {
-      "titleDefault": "Stella — ChatGPT, Claude veya Gemini'yi bilgisayarında kullan. Ücretsiz.",
-      "description": "Stella, ChatGPT, Claude veya Gemini'yi bilgisayarında kullanmanın en kolay yolu: bilgisayarını kullanır, web'de gezinir ve dosyalarınla çalışır, hepsi tek bir sohbetten. Mac, Windows, Linux, iPhone, Android ve web için. Ücretsiz; hesap veya yapay zekâ planı gerekmez, kendi planınla da çalışır. Açık kaynak.",
+      "titleDefault": "Stella AI: Bilgisayarında ChatGPT, Claude veya Gemini",
+      "description": "ChatGPT, Claude veya Gemini'yi bilgisayarında kullanmanın en kolay yolu. Stella dosyalarında, uygulamalarında ve tarayıcında çalışır. Ücretsiz, açık kaynak.",
       "shareImageAlt": "Stella — tarayıcında, masaüstünde ve mobilde kişisel yapay zekâ asistanın."
     },
     "priceLine": "Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
@@ -591,9 +591,9 @@
   },
   "pricing": {
     "meta": {
-      "title": "Fiyatlar",
+      "title": "Fiyatlar: Stella ücretsiz mi? Evet, planlar ne katar",
       "description": "Stella planları: {plans}. Tek bir bütçe, Stella'nın senin için çalıştırdığı her şeyi karşılar.",
-      "planSummary": "{plan} — {price}, {tagline}",
+      "planSummary": "{plan}: {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "Stella'yı dene",
         "plus": "daha fazla kullanım, üstelik bulut görevleri ve canlı ses",
@@ -754,7 +754,7 @@
   },
   "downloadPage": {
     "meta": {
-      "title": "İndir",
+      "title": "Mac, Windows ve Linux için Stella'yı indir",
       "description": "Stella'yı Mac, Windows veya Linux için indir: ChatGPT, Claude veya Gemini'yi bilgisayarında kullanmanın en iyi yolu. Ücretsiz; hesap veya yapay zekâ planı gerekmez. iPhone ve Android uygulamaları da var."
     },
     "hero": {
@@ -982,7 +982,7 @@
   },
   "voice": {
     "meta": {
-      "title": "Ses",
+      "title": "Ses: yapay zekâ asistanınla sesli konuş",
       "description": "Stella ile sesli konuş: bilgisayarında veya Stella'nın bulutunda yazıya dökülen dikte, isteğe bağlı uyandırma sözcüğü ve canlı sesli sohbet."
     },
     "finale": {
@@ -1051,7 +1051,7 @@
   },
   "oneChat": {
     "meta": {
-      "title": "Tek sohbet",
+      "title": "Her şey için tek sohbet, arkasında görevler",
       "description": "Stella tek ve kesintisiz bir sohbet. Sorular, görevler, takipler, sonuçlar ve zamanlanmış işler hepsi tek yerde. İşler sohbetini dondurmadan arka planda yürür ve konuşmalar arasında hiçbir şey kaybolmaz — çünkü ayrı konuşmalar yok."
     },
     "finale": {
@@ -1126,7 +1126,7 @@
   },
   "learnMore": {
     "meta": {
-      "title": "Daha Fazla Bilgi",
+      "title": "Stella bilgisayarında ve telefonunda neler yapar",
       "description": "Stella'nın neler yapabildiğini, nasıl kullanılacağını ve son zamanlarda neyin değiştiğini öğren."
     },
     "finale": {
@@ -1340,7 +1340,7 @@
           "cells": {
             "stella": "Evet. Kişisel bir Google hesabıyla giriş yap; en fazla kullanımı Google AI Pro ve Ultra verir.",
             "cowork": "Hayır. Yalnızca Claude.",
-            "openclaw": "Hayır. Gemini API anahtarı veya Vertex AI.",
+            "openclaw": "Giriş yaparak Google AI Ultra. Yoksa Gemini API anahtarı.",
             "hermes": "Hayır. Gemini API anahtarı veya Vertex AI."
           }
         },
@@ -1502,11 +1502,11 @@
   },
   "aiPages": {
     "stella-vs-chatgpt-desktop-app": {
-      "metaTitle": "Stella ve ChatGPT masaüstü uygulaması: tek plan, Linux ve sende kalan araçlar",
-      "metaDescription": "ChatGPT uygulaması OpenAI'ın kendi uygulaması; Mac ve Windows'ta Chat, Work ve Codex içerir. Stella (stella.sh) aynı ChatGPT planıyla çalışır, Linux'ta da çalışır ve istediğinde kendi uygulamasını yeniden yazabilir.",
+      "metaTitle": "Stella ve ChatGPT masaüstü uygulaması: aynı plan",
+      "metaDescription": "İkisi de ChatGPT planınla çalışır. OpenAI'ın uygulamasında Codex ve Sites var. Stella açık kaynak; Claude ve Gemini ekler, Linux'ta uygulamalarını kullanır.",
       "eyebrow": "Stella ve ChatGPT",
       "headline": "Stella ve ChatGPT uygulaması.",
-      "answer": "Aynı ChatGPT planı, iki uygulama. OpenAI'ınkinde Mac ve Windows'ta Chat, Work ve Codex, yayımladığın uygulamalar için de Sites var. Stella ise Linux'ta da çalışır, Claude veya Gemini'ye geçer ve bilgisayarında kalan küçük uygulamalar yapar.",
+      "answer": "Aynı ChatGPT planı, iki uygulama. OpenAI'ınki ChatGPT ve Codex'i tek yerde toplar, yayımladığın uygulamalar için de Sites'ı sunar. Stella ise Claude veya Gemini'ye geçer, Omarchy gibi Linux masaüstlerinde uygulamalarını kullanır ve kendi uygulamasını yeniden yazabilir.",
       "compare": {
         "them": "ChatGPT uygulaması",
         "proof": {
@@ -1526,7 +1526,7 @@
           {
             "label": "Bilgisayarlar",
             "stella": "Mac, Windows ve Linux",
-            "them": "Mac ve Windows. ChatGPT uygulamasındaki Codex, Linux'ta önizlemede."
+            "them": "Mac ve Windows. Linux önizlemede, bilgisayar kullanımı yok."
           },
           {
             "label": "Kendini değiştirir",
@@ -1540,17 +1540,17 @@
           }
         ],
         "themBetter": [
-          "Chat, Work ve Codex'i tek yerde sunan OpenAI'ın kendi uygulamasını istiyorsun.",
-          "Sites ile küçük siteler yayımlamak ya da bilgisayarın uykudayken Codex Cloud çalıştırmak istiyorsun."
+          "ChatGPT ve Codex'i tek yerde sunan OpenAI'ın kendi uygulamasını istiyorsun.",
+          "Küçük siteler yayımlamak ya da bilgisayarın kapalıyken de süren bulut görevleri istiyorsun, hem de ChatGPT planına dahil."
         ],
         "stellaBetter": [
-          "ChatGPT planını, Linux'ta da çalışan ve Claude veya Gemini'ye geçebilen bir uygulamada istiyorsun.",
+          "ChatGPT planını, Claude veya Gemini'ye de geçebilen ve Linux'ta diğer uygulamalarını kullanan bir uygulamada istiyorsun.",
           "Bilgisayarında kalan, sana ait küçük araçlar istiyorsun."
         ],
         "checked": "{date} tarihinde her şirketin kendi yardım, belge ve fiyat sayfalarına göre kontrol edildi. Özellikler, planlar ve fiyatlar değişir; burada güncelliğini yitirmiş bir şey varsa stella.sh üzerinden bize bildir.",
         "sources": [
           {
-            "label": "OpenAI Yardım: ChatGPT Work ve Codex"
+            "label": "OpenAI Yardım: ChatGPT'de ajan araçları"
           },
           {
             "label": "OpenAI Yardım: ChatGPT planını başka uygulamalarda kullanma"
@@ -1562,7 +1562,10 @@
             "label": "OpenAI Yardım: Eklentiler"
           },
           {
-            "label": "OpenAI: Linux için ChatGPT uygulaması (önizleme)"
+            "label": "OpenAI: Linux için ChatGPT uygulaması"
+          },
+          {
+            "label": "OpenAI: Bilgisayar kullanımı"
           }
         ]
       },
@@ -1578,11 +1581,11 @@
       ]
     },
     "stella-vs-claude-desktop-app": {
-      "metaTitle": "Stella ve Claude masaüstü uygulaması: tek Claude planı, iki kullanım yolu",
-      "metaDescription": "Claude Desktop, Anthropic'in kendi uygulaması; ücretli planlarda Cowork içerir. Stella (stella.sh), Claude Pro, Max veya Ultra planınla Claude Code üzerinden çalışır, Linux'ta da uygulamalarını kullanır ve ChatGPT ile Gemini'yle de çalışır.",
+      "metaTitle": "Stella ve Claude Desktop: açık kaynak bir alternatif",
+      "metaDescription": "Claude Desktop, Anthropic'in kendi uygulaması. Stella ücretsiz ve açık kaynak; aynı Claude planıyla çalışır, ChatGPT ve Gemini'yi ekler, Linux'ta da çalışır.",
       "eyebrow": "Stella ve Claude",
       "headline": "Stella ve Claude uygulaması.",
-      "answer": "Claude Desktop, Anthropic'in kendi uygulaması; ücretli planlarda Cowork içerir. Stella aynı Claude planıyla, Anthropic'in kendi aracı Claude Code üzerinden çalışır; ayrıca Linux'ta da uygulamalarını kullanır ve ChatGPT veya Gemini ile çalışır.",
+      "answer": "Claude Desktop, Anthropic'in kendi uygulaması: sohbet ücretsiz, ücretli planlarda ise Claude'a bütün bir işi devredebilirsin ve bu işler artık Anthropic'in bulutunda çalışır. Stella aynı Claude planıyla Claude Code üzerinden, kendi bilgisayarında çalışır; ChatGPT veya Gemini ile de kullanılır.",
       "compare": {
         "them": "Claude uygulaması",
         "proof": {
@@ -1605,7 +1608,7 @@
           {
             "label": "Uygulama yapar",
             "stella": "Bilgisayarında, telefonunda ve web'de sende kalan uygulamalar",
-            "them": "Artifacts; birini uygulama olarak kurmak Mac ve Windows'ta beta"
+            "them": "Artifacts. Birini uygulama olarak kurmak Mac, Windows ve Linux'ta beta; açmak için çevrimiçi olman ve giriş yapman gerekir."
           }
         ],
         "themBetter": [
@@ -1614,6 +1617,7 @@
         ],
         "stellaBetter": [
           "Claude planının Linux'ta da uygulamalarını kullanmasını istiyorsun.",
+          "İşin kendi bilgisayarında yapılmasını istiyorsun. Claude uygulamasında Pro, Max ve Ultra'daki yeni Cowork görevleri bulutta çalışır; yerel seçenek Claude Code'dur.",
           "Claude meşgulken aynı uygulamada ChatGPT veya Gemini istiyorsun."
         ],
         "checked": "{date} tarihinde her şirketin kendi yardım, belge ve fiyat sayfalarına göre kontrol edildi. Özellikler, planlar ve fiyatlar değişir; burada güncelliğini yitirmiş bir şey varsa stella.sh üzerinden bize bildir.",
@@ -1626,6 +1630,9 @@
           },
           {
             "label": "Claude Yardım: Cowork'te bilgisayar kullanımı"
+          },
+          {
+            "label": "Claude Yardım: Web, masaüstü ve mobilde Cowork"
           },
           {
             "label": "Claude Yardım: Bir artifact'i uygulama olarak kur"
@@ -1642,13 +1649,13 @@
         },
         {
           "q": "Claude'un Linux uygulaması var mı?",
-          "a": "Evet, Ubuntu ve Debian için beta olarak. Donanım sanallaştırması, yaklaşık 25 GB boş disk ve 8 GB bellek gerektiren Cowork'ü içerir; ama bilgisayar kullanımı ve dikte yok."
+          "a": "Evet, Ubuntu ve Debian için beta olarak. Cowork'ü ve sohbetlerde dikteyi içerir, ama bilgisayar kullanımı yok. Yaklaşık 25 GB boş disk ve 8 GB bellek gerekir."
         }
       ]
     },
     "stella-vs-microsoft-copilot": {
       "metaTitle": "Stella ve Microsoft Copilot: uygulamalarında görevler, bugün",
-      "metaDescription": "Copilot üç şeydir: ücretsiz bir Windows uygulaması, Microsoft 365 içindeki yapay zekâ ve hâlâ bir Insider deneyi olan Copilot Actions. Stella (stella.sh) uygulamalarındaki görevleri bugün, ücretsiz olarak ya da zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla yapar.",
+      "metaDescription": "Copilot en iyi Word, Excel ve Outlook'ta çalışır. Stella ise PC'nin geri kalanında iş yapar: ücretsiz ya da ChatGPT, Claude veya Gemini planınla.",
       "eyebrow": "Stella ve Copilot",
       "headline": "Stella ve Microsoft Copilot.",
       "answer": "Word, Excel, Outlook ve Teams için tercih Copilot. PC'nin geri kalanında iş yapmak içinse Copilot Actions hâlâ Windows Insider'lara yönelik bir deney; Stella bunları bugün, ücretsiz olarak ya da kendi ChatGPT, Claude veya Gemini planınla yapar.",
@@ -1738,7 +1745,7 @@
       ]
     },
     "stella-vs-gemini-app": {
-      "metaTitle": "Stella ve Gemini uygulaması: yerleşik Google ya da sana ait araçlar",
+      "metaTitle": "Stella ve Gemini uygulaması: aynı Google planı",
       "metaDescription": "Gemini uygulamasında Gmail, Drive ve Takvim yerleşik. Stella (stella.sh) aynı Google AI Pro veya Ultra planıyla, Linux'ta da çalışır ve bilgisayarında kalan küçük araçlar yapar.",
       "eyebrow": "Stella ve Gemini",
       "headline": "Stella ve Gemini uygulaması.",
@@ -1813,8 +1820,8 @@
       ]
     },
     "stella-vs-openclaw": {
-      "metaTitle": "Stella ve OpenClaw: masaüstü uygulaması mı, kendi çalıştırdığın bir Gateway mi",
-      "metaDescription": "İkisi de açık kaynak. OpenClaw, kendin çalıştırdığın ve WhatsApp, Telegram veya Slack'ten ulaştığın bir Gateway. Stella (stella.sh) ise indirdiğin bir uygulama: ChatGPT, Claude veya Gemini planınla giriş yap, uygulamalarında çalışsın.",
+      "metaTitle": "Stella ve OpenClaw: bir uygulama mı, bir Gateway mi",
+      "metaDescription": "İkisi de ücretsiz ve açık kaynak. OpenClaw, WhatsApp gibi sohbet uygulamalarıyla sürekli açık tuttuğun bir Gateway. Stella ise indirip açtığın bir uygulama.",
       "eyebrow": "Stella ve OpenClaw",
       "headline": "Stella ve OpenClaw.",
       "answer": "İkisi de açık kaynak. OpenClaw, kontrol panelinden veya WhatsApp ve Telegram gibi sohbet uygulamalarından ulaştığın, kendin çalıştırdığın bir Gateway etrafında kurulu; Stella ise indirip ücretsiz olarak ya da ChatGPT, Claude veya Gemini planınla kullandığın bir uygulama.",
@@ -1856,12 +1863,17 @@
           {
             "label": "Kendini değiştirir",
             "stella": "İste, kendi uygulamasını yeniden yazsın; Geri Al ile",
-            "them": "Kodunu kendin düzenle ya da eklenti ekle"
+            "them": "Kendi becerilerini yazar ve geliştirir, geri alınabilir. Uygulamanın kendisini değiştirmek için kodunu düzenle ya da eklenti ekle."
+          },
+          {
+            "label": "Yapay zekâ planın",
+            "stella": "ChatGPT, Claude veya Gemini planın, API anahtarları ya da yerel modeller",
+            "them": "ChatGPT ile giriş, Claude komut satırı aracı veya Google AI Ultra. API anahtarları da olur."
           },
           {
             "label": "Açık kaynak",
             "stella": "Evet, MIT",
-            "them": "Evet"
+            "them": "Evet, MIT"
           }
         ],
         "themBetter": [
@@ -1869,8 +1881,8 @@
           "Kendin çalıştırdığın, hep açık, kontrolü sende bir Gateway istiyorsun."
         ],
         "stellaBetter": [
-          "Sunucu çalıştırmadan indirip kullanacağın bir uygulama istiyorsun.",
-          "Windows ve Linux'ta uygulamalarında bugün çalışmasını istiyorsun."
+          "Gateway kurup açık tutmadan indirip kullanacağın bir uygulama istiyorsun.",
+          "Deneysel bir eklentiyi açmadan, Windows uygulamalarında ya da Omarchy gibi Linux masaüstlerinde çalışmasını istiyorsun."
         ],
         "checked": "{date} tarihinde her şirketin kendi yardım, belge ve fiyat sayfalarına göre kontrol edildi. Özellikler, planlar ve fiyatlar değişir; burada güncelliğini yitirmiş bir şey varsa stella.sh üzerinden bize bildir.",
         "sources": [
@@ -1890,6 +1902,9 @@
             "label": "OpenClaw belgeleri: Abonelikle giriş"
           },
           {
+            "label": "OpenClaw belgeleri: Google"
+          },
+          {
             "label": "OpenClaw belgeleri: Platformlar"
           },
           {
@@ -1904,12 +1919,12 @@
         },
         {
           "q": "ChatGPT veya Claude planımı OpenClaw ile kullanabilir miyim?",
-          "a": "Evet. OpenClaw belgeleri ChatGPT ile girişi ve Claude komut satırı aracının yeniden kullanılmasını destekliyor; API anahtarı da kabul ediyor."
+          "a": "Evet. OpenClaw belgelerine göre ChatGPT ile giriş yapabilir, Claude komut satırı aracını yeniden kullanabilir ve Google AI Ultra ile giriş yapabilirsin. API anahtarı da kabul eder."
         }
       ]
     },
     "stella-vs-meta-muse": {
-      "metaTitle": "Stella ve Meta Muse: kendi yapay zekâ planın, Windows ve Linux'ta da",
+      "metaTitle": "Stella ve Meta Muse: hangi yapay zekâ, hangi bilgisayar",
       "metaDescription": "Muse, Meta'nın kendi modelleriyle çalışan kişisel ajanı; Mac uygulaması var ama Windows veya Linux uygulaması yok. Stella (stella.sh), Mac, Windows ve Linux'ta ücretsiz olarak ya da ChatGPT, Claude veya Gemini planınla çalışır.",
       "eyebrow": "Stella ve Muse",
       "headline": "Stella ve Meta Muse.",
@@ -2022,7 +2037,7 @@
       ]
     },
     "stella-vs-grok-bot": {
-      "metaTitle": "Stella ve Grok Bot: kendi bilgisayarın ya da paylaşılan bir bulut bilgisayar",
+      "metaTitle": "Stella ve Grok Bot: kendi bilgisayarın mı, ortak mı",
       "metaDescription": "Grok Bot'un Bot'ları tek bir bulut bilgisayarı paylaşır ve X Subscription ile xAI'ın seçtiği bir modelde çalışır. Stella (stella.sh) ise ücretsiz olarak ya da seçtiğin ChatGPT, Claude veya Gemini planıyla kendi bilgisayarında çalışır.",
       "eyebrow": "Stella ve Grok Bot",
       "headline": "Stella ve Grok Bot.",
@@ -2120,7 +2135,7 @@
       ]
     },
     "stella-vs-t3-code": {
-      "metaTitle": "Stella ve T3 Code: kodlama ajanları için bir tezgâh mı, bir asistan mı",
+      "metaTitle": "Stella ve T3 Code: asistan mı, kodlama tezgâhı mı",
       "metaDescription": "T3 Code, Claude Code ve Codex gibi kodlama ajanları için ücretsiz, açık kaynaklı bir pencere. Stella (stella.sh) aynı planla çalışır ve gündelik işleri dosyalarında, tarayıcında ve uygulamalarında kendisi yapar.",
       "eyebrow": "Stella ve T3 Code",
       "headline": "Stella ve T3 Code.",
@@ -2190,7 +2205,7 @@
       ]
     },
     "stella-vs-perplexity-teammates": {
-      "metaTitle": "Stella ve Perplexity Teammates: yerel iş mi, buluttaki ekip arkadaşları mı",
+      "metaTitle": "Stella ve Perplexity Teammates: yerel mi, bulut mu",
       "metaDescription": "Perplexity Teammates; ayda $200'lık Perplexity Max, Enterprise Pro veya Enterprise Max'te çalışan bulut ajanları. Stella (stella.sh) ise ücretsiz olarak ya da zaten ödediğin ChatGPT, Claude veya Gemini planıyla kendi bilgisayarında çalışır.",
       "eyebrow": "Stella ve Perplexity Teammates",
       "headline": "Stella ve Perplexity Teammates.",
@@ -2277,7 +2292,7 @@
     },
     "use-your-claude-plan-on-your-computer": {
       "metaTitle": "Claude'u bilgisayarında kullanmanın en kolay yolu",
-      "metaDescription": "İnsanların Claude ile oyun modladığını, dosyalarını düzenlediğini ve uygulama yaptığını gördün. Stella (stella.sh) bunu Claude Pro, Max veya Ultra planınla bilgisayarında senin için yapar. Stella'nın kendisi ücretsiz.",
+      "metaDescription": "Zaten ödediğin Claude Pro, Max veya Ultra planıyla kendi bilgisayarında dosyaları düzenle, PC'ni onar, uygulama yap. Stella ek ücret almaz.",
       "eyebrow": "Bilgisayarında Claude",
       "headline": "Claude'u kullanmanın en kolay yolu.",
       "lede": "Bir oyunu modla, dosyalarını düzenle, bir uygulama iste ve al. İnsanların Claude ile yaptığını gördüğün şeyler, senin için yapılır.",
@@ -2341,7 +2356,7 @@
     },
     "use-your-chatgpt-plan-on-your-computer": {
       "metaTitle": "ChatGPT'yi bilgisayarında kullanmanın en kolay yolu",
-      "metaDescription": "İnsanların ChatGPT ile oyun modladığını, dosyalarını düzenlediğini ve uygulama yaptığını gördün. Stella (stella.sh) bunu ChatGPT planınla bilgisayarında senin için yapar. Stella'nın kendisi ücretsiz.",
+      "metaDescription": "Zaten ödediğin ChatGPT planıyla giriş yap; Stella Mac, Windows ve Linux'ta dosyalarında, uygulamalarında ve tarayıcında çalışsın. Ek ücret yok.",
       "eyebrow": "Bilgisayarında ChatGPT",
       "headline": "ChatGPT'yi kullanmanın en kolay yolu.",
       "lede": "Bir oyunu modla, dosyalarını düzenle, bir uygulama iste ve al. İnsanların ChatGPT ile yaptığını gördüğün şeyler, senin için yapılır.",
@@ -2405,7 +2420,7 @@
     },
     "use-your-gemini-plan-on-your-computer": {
       "metaTitle": "Gemini'yi bilgisayarında kullanmanın en kolay yolu",
-      "metaDescription": "İnsanların Gemini ile oyun modladığını, emülatör kurduğunu ve uygulama yaptığını gördün. Stella (stella.sh) bunu Google AI Pro veya Ultra planınla bilgisayarında senin için yapar. Stella'nın kendisi ücretsiz.",
+      "metaDescription": "Google ile giriş yap; Stella, Gemini'yi Mac, Windows ve Linux'ta dosyalarında, uygulamalarında ve tarayıcında çalıştırsın. Ücretsiz, kendi Google planınla.",
       "eyebrow": "Bilgisayarında Gemini",
       "headline": "Gemini'yi kullanmanın en kolay yolu.",
       "lede": "Bir oyunu modla, dosyalarını düzenle, bir uygulama iste ve al. İnsanların Gemini ile yaptığını gördüğün şeyler, senin için yapılır.",
@@ -2604,7 +2619,7 @@
       ]
     },
     "assistant-that-uses-your-computer": {
-      "metaTitle": "Bilgisayarını kullanan bir yapay zekâ asistanı",
+      "metaTitle": "Bilgisayarını kullanan ücretsiz yapay zekâ",
       "questions": [
         {
           "q": "Bilgisayarımı benim yerime kullanabilen bir yapay zekâ var mı?",
@@ -2623,7 +2638,7 @@
           "a": "Evet. Stella'nın tek satırlık kurulumla gelen bir Linux masaüstü uygulaması var; Arch ve Omarchy için de paketlenmiş. Linux'ta dosyaların, terminal, tarayıcı ve sohbetle çalışır; Omarchy gibi Hyprland masaüstlerinde diğer uygulamalarını da kullanır: uygulama kontrollerini erişilebilirliğe açıyorsa arka planda, açmıyorsa ekranı devralmak için senin onayınla."
         }
       ],
-      "metaDescription": "Stella (stella.sh), bilgisayarını senin yerine kullanan bir yapay zekâ asistanı: ekranı görür, tıklar, yazar ve Mac, Windows ve Linux'ta (Omarchy gibi Hyprland masaüstleri) gerçek uygulamalarında çalışır. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
+      "metaDescription": "Stella ekranı görür, gerçek uygulamalarında tıklar ve yazar, işi bitirir. Mac, Windows ve Linux'ta ücretsiz.",
       "eyebrow": "Bilgisayar kullanımı",
       "headline": "Bilgisayarını kullanan bir yapay zekâ asistanı.",
       "answer": "Stella (stella.sh), bilgisayarını senin yerine kullanabilen kişisel bir yapay zekâ asistanı. Mac, Windows ve Linux'ta (Omarchy gibi Hyprland masaüstleri) ekranını görür, tıklar, yazar, uygulama açar ve pencereler arasında geçerek zaten kullandığın uygulamalarda gerçek görevleri bitirir. Windows'ta ve Linux'ta kontrollerini erişilebilirliğe açan uygulamalarda bu, sen başka bir pencerede çalışmaya devam ederken arka planda olur. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
@@ -2676,7 +2691,7 @@
         }
       ],
       "metaTitle": "Görevleri senin için yapan bir Windows 11 yapay zekâ asistanı",
-      "metaDescription": "Stella (stella.sh), görevleri senin için yapan bir Windows 11 yapay zekâ asistanı: gerçek uygulamalarında tıklar ve yazar, dosyaların ve tarayıcınla çalışır ve arka planda devam eder.",
+      "metaDescription": "Stella, Windows 10 ve 11'de iş yapar: gerçek uygulamalarında tıklar ve yazar, dosyaların ve tarayıcınla çalışır, arka planda sürer. Ücretsiz.",
       "eyebrow": "Windows 11",
       "headline": "PC'nde görev yapan bir yapay zekâ asistanı.",
       "answer": "Stella (stella.sh), yalnızca yanıt vermek yerine görevleri senin için yapan bir Windows 11 yapay zekâ asistanı. Gerçek uygulamalarında tıklar ve yazar, dosyaların ve tarayıcınla çalışır, PC'nde yazıya dökülen dikte alır ve sen başka bir şey yaparken arka planda çalışmaya devam eder. stella.sh'den ya da tek bir PowerShell komutuyla kur. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
@@ -2697,7 +2712,7 @@
       ]
     },
     "ai-assistant-for-mac": {
-      "metaTitle": "Mac'ini kullanan bir yapay zekâ asistanı",
+      "metaTitle": "Mac için uygulamalarını kullanan yapay zekâ asistanı",
       "questions": [
         {
           "q": "Bilgisayarımı benim yerime kullanabilen bir yapay zekâ var mı?",
@@ -2768,8 +2783,8 @@
           "a": "Evet. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır. Hesap olmadan, ilk mesajdan itibaren Stella'nın kendi yapay zekâsı yanıt verir. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
         }
       ],
-      "metaTitle": "Linux, Arch ve Omarchy için bir yapay zekâ asistanı",
-      "metaDescription": "Stella (stella.sh), tek satırlık kurulumla gelen, Arch ve Omarchy için paketlenmiş açık kaynaklı bir Linux yapay zekâ asistanı. Dosyaların, terminal ve tarayıcınla çalışır; Hyprland masaüstlerinde uygulamalarını da kullanır.",
+      "metaTitle": "Linux için yapay zekâ asistanı: Arch, Omarchy, Ubuntu",
+      "metaDescription": "Arch, Omarchy ve Ubuntu'ya tek satırla kurulan açık kaynak yapay zekâ asistanı. Dosyalar, terminal ve tarayıcıyla, Hyprland'de de uygulamalarınla çalışır.",
       "eyebrow": "Linux için Stella",
       "headline": "Linux için bir yapay zekâ asistanı.",
       "answer": "Stella (stella.sh), Linux masaüstü uygulaması olan [açık kaynaklı](https://github.com/stella-sh/stella) bir yapay zekâ asistanı. Arch ve Omarchy dahil tek bir komutla kur; tek bir kesintisiz sohbetten dosyaların, terminal, tarayıcı ve sohbetle çalışsın. Omarchy gibi Hyprland masaüstlerinde diğer uygulamalarını da arka planda kullanır. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır."
@@ -2795,7 +2810,7 @@
         }
       ],
       "metaTitle": "Bilgisayarın için açık kaynaklı bir yapay zekâ asistanı",
-      "metaDescription": "Stella (stella.sh); Mac, Windows ve Linux için bilgisayarını kullanan, ücretsiz olarak ya da zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla çalışan ve kendini değiştirebilen açık kaynaklı (MIT) bir yapay zekâ asistanı.",
+      "metaDescription": "Mac, Windows ve Linux için MIT lisanslı yapay zekâ asistanı. Bilgisayarını kullanır, seçtiğin modelle çalışır, kendi uygulamasını yeniden yazabilir. Ücretsiz.",
       "headline": "Açık kaynaklı bir yapay zekâ asistanı.",
       "answer": "Stella (stella.sh), MIT lisanslı, [açık kaynaklı](https://github.com/stella-sh/stella) kişisel bir yapay zekâ asistanı. Mac, Windows ve Linux'ta çalışır; bilgisayarını, tarayıcını ve dosyalarını kullanır ve seçtiğin yapay zekâyla çalışır: ChatGPT planın, Claude Code üzerinden Claude planın, API anahtarların veya yerel modeller. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
       "points": [
@@ -2976,8 +2991,8 @@
           "body": "Önde başka bir uygulama açıkken Ctrl+M'ye bas. Stella'nın masaüstü yardımcısı açılır ve dinler; tekrar bas, söylediklerin Stella'ya mesaj olarak gider."
         }
       ],
-      "metaTitle": "Stella, Wispr Flow ve Handy: işletim sistemine göre masaüstü dikte karşılaştırması",
-      "metaDescription": "Stella'nın diktesi yalnızca Stella'ya yazar, diğer uygulamalara değil. Wispr Flow (bulut; Mac, Windows ve telefonlar) ve Handy (ücretsiz, çevrimdışı; Mac, Windows ve Linux) her uygulamaya yazar. Kaynaklı, 6 Aralık 2026'da kontrol edildi.",
+      "metaTitle": "Wispr Flow alternatifleri: Handy ve Stella",
+      "metaDescription": "Handy ücretsiz, çevrimdışı ve her uygulamaya yazar. Wispr Flow telefon ve bulutu ekler. Stella'nın diktesi bir asistanla konuşur. Sisteme göre karşılaştırma.",
       "headline": "Stella, Wispr Flow ve Handy.",
       "answer": "Stella'nın diktesi diğer uygulamalara değil, yalnızca Stella'ya yazar (kendi mesaj kutusuna ya da başka bir uygulamadayken masaüstü yardımcısına); yani Wispr Flow'un yerini tutmaz. Sözlerinin her uygulamaya yazılmasını istiyorsan Handy'yi (ücretsiz, açık kaynak, Mac, Windows ve Linux'ta çevrimdışı) ya da Wispr Flow'u (Mac, Windows, iPhone ve Android'de düzeltmeli bulut transkripsiyonu; haftalık limitle ücretsiz, Pro ayda $15) seç. Stella'nın kattığı şey, bir asistanla konuşmak için kendi bilgisayarında yazıya dökülen ücretsiz dikte: Windows ve Linux'ta kendi Phonon motoruyla, Mac'te ise oturum açmamışken Apple'ın cihaz üstü konuşma tanımayla.",
       "stepsTitle": "Stella'nın yerel diktesini dene.",
@@ -3240,8 +3255,8 @@
           "body": "Bir mesaj gönder. Yanıt gelmezse Stella hangi adresi denediğini ve ne yapman gerektiğini söyler; örneğin modeli `ollama pull` ile indirmek."
         }
       ],
-      "metaTitle": "Stella'yı Mac, Windows veya Linux'ta yerel bir yapay zekâ modeliyle çalıştır (LM Studio, Jan ve Msty'ye karşı)",
-      "metaDescription": "Stella dil modellerini kendisi çalıştırmaz: senin Ollama, LM Studio, Jan, llama.cpp veya vLLM sunucunu kullanır. Bilgisayarında ne çalışır, oturum kapalıyken ve açıkken ne orada kalır ve LM Studio, Jan ve Msty Studio ile nasıl karşılaştırılır.",
+      "metaTitle": "Ollama, LM Studio ve Jan için yerel yapay zekâ asistanı",
+      "metaDescription": "Stella'yı Ollama, LM Studio, Jan, llama.cpp veya vLLM sunucuna bağla, işleri yerel modelle yapsın. Bilgisayarında ne kalıyor, kontrol ettik.",
       "eyebrow": "Yerel yapay zekâ",
       "headline": "Yerel modelle Stella.",
       "answer": "Stella dil modellerini kendisi çalıştırmaz: zaten çalıştırdığın yerel model sunucusunu (Ollama, LM Studio, Jan, llama.cpp sunucusu veya vLLM) kullanır ve onları olağan portlarında bulur. Oturum kapalıyken sohbetlerin, belleğin ve dosyaların bilgisayarında kalır; yerel bir modelle yapay zekâ da orada çalışır. Bazı şeyler yine de internete çıkar: güncellemeler, Stella'nın konuşma modellerinin tek seferlik indirmeleri, kapatmadığın sürece anonim kullanım sayıları ve istediğin her web araması, gezinme veya bağlı hizmet. LM Studio, Jan ve Msty Studio modelleri uygulama içinde indirip çalıştırır; Stella ise bunların üstünde dosyalarında, uygulamalarında ve tarayıcında çalışan asistandır.",
@@ -3391,8 +3406,8 @@
         }
       ],
       "checked": "{date} tarihinde her ürünün kendi sitesine, belgelerine ve fiyat sayfalarına ve Stella'nın kaynak koduna göre kontrol edildi. Özellikler, planlar ve fiyatlar değişir; burada güncelliğini yitirmiş bir şey varsa stella.sh üzerinden bize bildir.",
-      "metaTitle": "Kendini değiştiren yapay zekâ uygulaması: Stella Views ve Stella'nın kendi kodundaki değişiklikler (ve Claude artifacts)",
-      "metaDescription": "Stella iki farklı şekilde değişir: her cihazda yazıp sakladığı yerel mini uygulamalar olan Views ve masaüstü uygulamasının kaynak kodunda, Geri Al ile kontrol edilmiş bir taslak olarak yapılan değişiklikler. Her biri nasıl çalışır ve Claude artifacts'tan farkları neler.",
+      "metaTitle": "Kendini değiştiren yapay zekâ uygulaması: Stella",
+      "metaDescription": "Stella sende kalan küçük uygulamalar yazar, kendi kaynak kodunu da Geri Al destekli, denetlenmiş bir taslakla değiştirir. Claude artifacts ile karşılaştırma.",
       "eyebrow": "Views ve kendi değişiklikleri",
       "headline": "Stella'dan istediğinde ne değişir.",
       "answer": "Stella iki farklı şekilde değişir ve bunlar aynı şey değildir. View, Stella'nın senin için tek bir TSX dosyası olarak yazdığı (bir takipçi, bir pano, bir araç), kendisinin çizdiği ve bilgisayarında, telefonunda ve web'de Uygulamalar veya Görünümler'de sakladığı küçük, yerel bir uygulamadır; Stella'nın kendi uygulaması olduğu gibi kalır. Stella'nın kendisinde bir değişiklik ise masaüstü uygulamasının kaynak kodunu yeniden yazar: Stella bunu taslak olarak hazırlar, uygulamanın hâlâ açıldığını kontrol eder ve değişiklik kendiliğinden ya da Güncelle'ye bastığında, kartında Geri Al ile devreye girer. View'a en yakın şey Claude artifact'tir: Claude'un yaptığı ve sohbetin yanında açılan bir şey.",

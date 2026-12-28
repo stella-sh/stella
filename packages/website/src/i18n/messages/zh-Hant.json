@@ -1,8 +1,8 @@
 {
   "common": {
     "meta": {
-      "titleDefault": "Stella — 在電腦上用 ChatGPT、Claude 或 Gemini，免費。",
-      "description": "Stella 是在電腦上使用 ChatGPT、Claude 或 Gemini 最簡單的方式：它能操作你的電腦、瀏覽網頁、處理你的檔案，一切都在同一個聊天裡完成。支援 Mac、Windows、Linux、iPhone、Android 和網頁版。免費，無需帳號或 AI 方案，你自己的方案也能用。開放原始碼。",
+      "titleDefault": "Stella AI：在你的電腦上使用 ChatGPT、Claude 或 Gemini。免費。",
+      "description": "在電腦上使用 ChatGPT、Claude 或 Gemini 最簡單的方式。Stella 在同一個聊天裡就能處理你的檔案、App 和瀏覽器。免費且開放原始碼。",
       "shareImageAlt": "Stella — 你的個人 AI 助理，瀏覽器、桌面和手機上都能用。"
     },
     "priceLine": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
@@ -591,9 +591,9 @@
   },
   "pricing": {
     "meta": {
-      "title": "價格",
+      "title": "價格：Stella 免費嗎？免費，以及各方案多了什麼",
       "description": "Stella 方案：{plans}。一份預算，涵蓋 Stella 為你執行的一切。",
-      "planSummary": "{plan} — {price}，{tagline}",
+      "planSummary": "{plan}：{price}，{tagline}",
       "planSummaryTaglines": {
         "free": "試用 Stella",
         "plus": "更多用量，外加雲端任務和即時語音",
@@ -754,7 +754,7 @@
   },
   "downloadPage": {
     "meta": {
-      "title": "下載",
+      "title": "下載 Stella：Mac、Windows 和 Linux 版",
       "description": "下載 Mac、Windows 或 Linux 版 Stella：在電腦上使用 ChatGPT、Claude 或 Gemini 的最佳方式。免費，無需帳號或 AI 方案。也有 iPhone 和 Android App。"
     },
     "hero": {
@@ -982,7 +982,7 @@
   },
   "voice": {
     "meta": {
-      "title": "語音",
+      "title": "語音：開口就能和你的 AI 助理對話",
       "description": "開口和 Stella 說話：聽寫可在你的電腦上或 Stella 雲端轉寫，可選喚醒詞，還支援即時語音對話。"
     },
     "finale": {
@@ -1051,7 +1051,7 @@
   },
   "oneChat": {
     "meta": {
-      "title": "一個聊天",
+      "title": "一個聊天搞定一切，任務在背後執行",
       "description": "Stella 是一個持續的對話。問題、任務、後續、結果和定時安排都在同一個地方。工作在背景執行，不會卡住你的聊天；也不會在不同對話串之間丟失任何東西，因為根本沒有多個對話串。"
     },
     "finale": {
@@ -1126,7 +1126,7 @@
   },
   "learnMore": {
     "meta": {
-      "title": "了解更多",
+      "title": "Stella 能在你的電腦和手機上做什麼",
       "description": "了解 Stella 能做什麼、怎麼用，以及最近有哪些更新。"
     },
     "finale": {
@@ -1340,7 +1340,7 @@
           "cells": {
             "stella": "可以。用個人 Google 帳號登入；Google AI Pro 和 Ultra 的可用量最多。",
             "cowork": "不行。僅支援 Claude。",
-            "openclaw": "不行。需要 Gemini API 金鑰或 Vertex AI。",
+            "openclaw": "登入即可使用 Google AI Ultra，否則需要 Gemini API 金鑰。",
             "hermes": "不行。需要 Gemini API 金鑰或 Vertex AI。"
           }
         },
@@ -1502,11 +1502,11 @@
   },
   "aiPages": {
     "stella-vs-chatgpt-desktop-app": {
-      "metaTitle": "Stella 對比 ChatGPT 桌面 App：同一個方案，支援 Linux，工具歸你所有",
-      "metaDescription": "ChatGPT App 是 OpenAI 自家的，在 Mac 和 Windows 上提供 Chat、Work 和 Codex。Stella（stella.sh）用的是同一個 ChatGPT 方案，還支援 Linux，並能按你的要求重寫它自己的 App。",
+      "metaTitle": "Stella 與 ChatGPT 桌面 App 比較：同一個方案",
+      "metaDescription": "兩者都用你的 ChatGPT 方案。OpenAI 的 App 有 Codex 和 Sites；Stella 開放原始碼，還能用 Claude 和 Gemini，並能在 Linux 上操作你的 App。",
       "eyebrow": "Stella 對比 ChatGPT",
       "headline": "Stella 對比 ChatGPT App。",
-      "answer": "同一個 ChatGPT 方案，兩個 App。OpenAI 的 App 在 Mac 和 Windows 上有 Chat、Work 和 Codex，還有用來發布 App 的 Sites。Stella 還能在 Linux 上執行，可以切換到 Claude 或 Gemini，並能做出留在你電腦上的小 App。",
+      "answer": "同一個 ChatGPT 方案，兩個 App。OpenAI 的 App 把 ChatGPT 和 Codex 放在一起，還有用來發布 App 的 Sites。Stella 可以切換到 Claude 或 Gemini，能在 Omarchy 等 Linux 桌面上操作你的 App，還能改寫她自己的 App。",
       "compare": {
         "them": "ChatGPT App",
         "proof": {
@@ -1526,7 +1526,7 @@
           {
             "label": "電腦",
             "stella": "Mac、Windows 和 Linux",
-            "them": "Mac 和 Windows。ChatGPT App 中的 Codex 在 Linux 上處於預覽階段。"
+            "them": "Mac 和 Windows。Linux 版為預覽版，不支援操作電腦。"
           },
           {
             "label": "自我修改",
@@ -1540,17 +1540,17 @@
           }
         ],
         "themBetter": [
-          "你想要 OpenAI 自家的 App，把 Chat、Work 和 Codex 集中在一處。",
-          "你想用 Sites 發布小網站，或在電腦休眠時執行 Codex Cloud。"
+          "你想用 OpenAI 自家的 App，ChatGPT 和 Codex 都在一處。",
+          "你想發布小型網站，或想要電腦關機後仍繼續執行的雲端任務，而且都包含在 ChatGPT 方案裡。"
         ],
         "stellaBetter": [
-          "你想在一個也能在 Linux 上執行、還能切換到 Claude 或 Gemini 的 App 裡使用你的 ChatGPT 方案。",
+          "你想在一個 App 裡用 ChatGPT 方案，還能切換到 Claude 或 Gemini，並在 Linux 上操作你的其他 App。",
           "你想要屬於自己的小工具，儲存在你的電腦上。"
         ],
         "checked": "已於 {date} 對照各公司的官方幫助、文件和價格頁面核實。功能、方案和價格都會變化；如有過時之處，請在 stella.sh 告訴我們。",
         "sources": [
           {
-            "label": "OpenAI 幫助：ChatGPT Work 和 Codex"
+            "label": "OpenAI 幫助：ChatGPT 中的代理工具"
           },
           {
             "label": "OpenAI 幫助：在其他 App 中使用你的 ChatGPT 方案"
@@ -1562,7 +1562,10 @@
             "label": "OpenAI 幫助：外掛"
           },
           {
-            "label": "OpenAI：Linux 版 ChatGPT App（預覽版）"
+            "label": "OpenAI：Linux 版 ChatGPT App"
+          },
+          {
+            "label": "OpenAI：電腦操作"
           }
         ]
       },
@@ -1578,11 +1581,11 @@
       ]
     },
     "stella-vs-claude-desktop-app": {
-      "metaTitle": "Stella 對比 Claude 桌面 App：一個 Claude 方案，兩種用法",
-      "metaDescription": "Claude Desktop 是 Anthropic 自家的 App，付費方案附帶 Cowork。Stella（stella.sh）透過 Claude Code 執行在你的 Claude Pro、Max 或 Ultra 方案上，在 Linux 上也能操作你的 App，還支援 ChatGPT 和 Gemini。",
+      "metaTitle": "Stella 與 Claude Desktop 比較：開放原始碼的替代選擇",
+      "metaDescription": "Claude Desktop 是 Anthropic 自家的 App。Stella 免費且開放原始碼，用的是同一個 Claude 方案，還支援 ChatGPT 和 Gemini，並能在 Linux 上操作你的 App。",
       "eyebrow": "Stella 對比 Claude",
       "headline": "Stella 對比 Claude App。",
-      "answer": "Claude Desktop 是 Anthropic 自家的 App，付費方案附帶 Cowork。Stella 透過 Anthropic 自家的工具 Claude Code 執行在同一個 Claude 方案上，在 Linux 上也能操作你的 App，還能執行在 ChatGPT 或 Gemini 上。",
+      "answer": "Claude Desktop 是 Anthropic 自家的 App：聊天免費，付費方案可以把整個任務交給 Claude，這些任務現在在 Anthropic 的雲端執行。Stella 透過 Claude Code 使用同一個 Claude 方案，在你自己的電腦上工作，也能用 ChatGPT 或 Gemini。",
       "compare": {
         "them": "Claude App",
         "proof": {
@@ -1605,7 +1608,7 @@
           {
             "label": "製作 App",
             "stella": "留在你的電腦、手機和網頁上的 App",
-            "them": "Artifacts；在 Mac 和 Windows 上把它安裝為 App 的功能處於測試階段"
+            "them": "Artifacts。在 Mac、Windows 和 Linux 上安裝為 App 的功能處於測試階段，開啟時需要連線並登入。"
           }
         ],
         "themBetter": [
@@ -1614,7 +1617,8 @@
         ],
         "stellaBetter": [
           "你想讓你的 Claude 方案在 Linux 上也能操作你的 App。",
-          "Claude 繁忙時，你想在同一個 App 裡用 ChatGPT 或 Gemini。"
+          "你想讓工作在自己的電腦上執行。在 Claude App 裡，Pro、Max 和 Ultra 的新 Cowork 任務都在雲端執行，本機選項是 Claude Code。",
+          "你想在 Claude 忙碌時，在同一個 App 裡改用 ChatGPT 或 Gemini。"
         ],
         "checked": "已於 {date} 對照各公司的官方幫助、文件和價格頁面核實。功能、方案和價格都會變化；如有過時之處，請在 stella.sh 告訴我們。",
         "sources": [
@@ -1628,7 +1632,10 @@
             "label": "Claude 幫助：Cowork 中的電腦操作"
           },
           {
-            "label": "Claude 幫助：將 Artifact 安裝為 App"
+            "label": "Claude 幫助：網頁、桌面和手機上的 Cowork"
+          },
+          {
+            "label": "Claude 幫助：將 artifact 安裝為 App"
           },
           {
             "label": "Claude Code 文件：設定和方案"
@@ -1642,13 +1649,13 @@
         },
         {
           "q": "Claude 有 Linux App 嗎？",
-          "a": "有，Ubuntu 和 Debian 版處於測試階段。它包含 Cowork（需要硬體虛擬化、約 25 GB 可用磁碟空間和 8 GB 記憶體），但不支援操作電腦和聽寫。"
+          "a": "有，Ubuntu 和 Debian 版處於測試階段。它包含 Cowork 和聊天聽寫，但不支援操作電腦。需要約 25 GB 可用磁碟空間和 8 GB 記憶體。"
         }
       ]
     },
     "stella-vs-microsoft-copilot": {
       "metaTitle": "Stella 對比 Microsoft Copilot：今天就能在你的 App 裡完成任務",
-      "metaDescription": "Copilot 其實是三樣東西：免費的 Windows App、Microsoft 365 裡的 AI，以及仍是 Insider 實驗功能的 Copilot Actions。Stella（stella.sh）今天就能在你的 App 裡完成任務，可以免費用，也可以用你已有的 ChatGPT、Claude 或 Gemini 方案。",
+      "metaDescription": "Copilot 最擅長 Word、Excel 和 Outlook 裡的工作。電腦上的其他任務，Stella 現在就能做，免費，或用你的 ChatGPT、Claude 或 Gemini 方案。",
       "eyebrow": "Stella 對比 Copilot",
       "headline": "Stella 對比 Microsoft Copilot。",
       "answer": "用 Word、Excel、Outlook 和 Teams，就選 Copilot。至於在電腦上其他地方幹活，它的 Copilot Actions 仍是面向 Windows Insider 的實驗功能；Stella 今天就能做到，可以免費用，也可以用你自己的 ChatGPT、Claude 或 Gemini 方案。",
@@ -1738,7 +1745,7 @@
       ]
     },
     "stella-vs-gemini-app": {
-      "metaTitle": "Stella 對比 Gemini App：內建 Google，還是屬於你自己的工具",
+      "metaTitle": "Stella 與 Gemini App 比較：同一個 Google 方案",
       "metaDescription": "Gemini App 內建了 Gmail、Drive 和 Calendar。Stella（stella.sh）執行在同一個 Google AI Pro 或 Ultra 方案上，也支援 Linux，還能做出留在你電腦上的小工具。",
       "eyebrow": "Stella 對比 Gemini",
       "headline": "Stella 對比 Gemini App。",
@@ -1813,8 +1820,8 @@
       ]
     },
     "stella-vs-openclaw": {
-      "metaTitle": "Stella 對比 OpenClaw：桌面 App，還是你自己執行的 Gateway",
-      "metaDescription": "兩者都是開源的。OpenClaw 是一個由你執行、透過 WhatsApp、Telegram 或 Slack 訪問的閘道器。Stella（stella.sh）是一個下載即用的 App：用你的 ChatGPT、Claude 或 Gemini 方案登入，它就能在你的 App 裡幹活。",
+      "metaTitle": "Stella 與 OpenClaw 比較：一個 App，還是自己執行的 Gateway",
+      "metaDescription": "兩者都免費且開放原始碼。OpenClaw 是需要你一直執行的 Gateway，可接入 WhatsApp 等聊天 App。Stella 是下載後打開就能用的 App。",
       "eyebrow": "Stella 對比 OpenClaw",
       "headline": "Stella 對比 OpenClaw。",
       "answer": "兩者都是開源的。OpenClaw 以一個由你執行的 Gateway 為核心，透過它的控制台或 WhatsApp、Telegram 等聊天 App 訪問；Stella 是一個下載後就能免費使用的 App，也可以搭配你的 ChatGPT、Claude 或 Gemini 方案。",
@@ -1856,12 +1863,17 @@
           {
             "label": "自我修改",
             "stella": "開口就能重寫它自己的 App，可撤銷",
-            "them": "自己改它的程式碼，或新增外掛"
+            "them": "會自己編寫和改進技能，並可復原。要改 App 本身，需要修改程式碼或新增外掛。"
           },
           {
-            "label": "開源",
-            "stella": "是，MIT 許可",
-            "them": "是"
+            "label": "你的 AI 方案",
+            "stella": "你的 ChatGPT、Claude 或 Gemini 方案，API 金鑰或本機模型",
+            "them": "ChatGPT 登入、Claude 命令列工具或 Google AI Ultra，也支援 API 金鑰。"
+          },
+          {
+            "label": "開放原始碼",
+            "stella": "是，MIT",
+            "them": "是，MIT"
           }
         ],
         "themBetter": [
@@ -1869,8 +1881,8 @@
           "你想要一個自己執行、始終線上、完全由你掌控的 Gateway。"
         ],
         "stellaBetter": [
-          "你想要一個下載就能用的 App，不用執行伺服器。",
-          "你想讓它今天就在 Windows 和 Linux 上操作你的 App。"
+          "你想要一個下載就能用的 App，不用設定 Gateway，也不用讓它一直執行。",
+          "你想讓它操作你的 Windows App，或在 Omarchy 等 Linux 桌面上工作，而不必開啟實驗性外掛。"
         ],
         "checked": "已於 {date} 對照各公司的官方幫助、文件和價格頁面核實。功能、方案和價格都會變化；如有過時之處，請在 stella.sh 告訴我們。",
         "sources": [
@@ -1890,6 +1902,9 @@
             "label": "OpenClaw 文件：訂閱登入"
           },
           {
+            "label": "OpenClaw 文件：Google"
+          },
+          {
             "label": "OpenClaw 文件：平台"
           },
           {
@@ -1904,12 +1919,12 @@
         },
         {
           "q": "我能在 OpenClaw 中使用我的 ChatGPT 或 Claude 方案嗎？",
-          "a": "可以。根據 OpenClaw 的文件，它支援用 ChatGPT 登入，也能複用 Claude 命令列工具，還支援 API 金鑰。"
+          "a": "可以。根據 OpenClaw 的文件，它支援用 ChatGPT 登入、沿用 Claude 命令列工具，以及用 Google AI Ultra 登入，還支援 API 金鑰。"
         }
       ]
     },
     "stella-vs-meta-muse": {
-      "metaTitle": "Stella 對比 Meta Muse：用你自己的 AI 方案，Windows 和 Linux 也能用",
+      "metaTitle": "Stella 與 Meta Muse 比較：用哪個 AI，支援哪些電腦",
       "metaDescription": "Muse 是 Meta 的個人代理，執行在 Meta 自家的模型上，有 Mac App，但沒有 Windows 或 Linux 版。Stella（stella.sh）在 Mac、Windows 和 Linux 上可以免費使用，也可以執行在你的 ChatGPT、Claude 或 Gemini 方案上。",
       "eyebrow": "Stella 對比 Muse",
       "headline": "Stella 對比 Meta Muse。",
@@ -2022,7 +2037,7 @@
       ]
     },
     "stella-vs-grok-bot": {
-      "metaTitle": "Stella 對比 Grok Bot：你自己的電腦，還是共享的雲端電腦",
+      "metaTitle": "Stella 與 Grok Bot 比較：你的電腦，還是共用電腦",
       "metaDescription": "Grok Bot 的各個 Bot 共用一台雲端電腦，執行在 xAI 選定的模型上，需要 X Subscription。Stella（stella.sh）在你自己的電腦上幹活，可以免費用，也可以用你選擇的 ChatGPT、Claude 或 Gemini 方案。",
       "eyebrow": "Stella 對比 Grok Bot",
       "headline": "Stella 對比 Grok Bot。",
@@ -2120,7 +2135,7 @@
       ]
     },
     "stella-vs-t3-code": {
-      "metaTitle": "Stella 對比 T3 Code：程式設計代理工作台，還是助手",
+      "metaTitle": "Stella 與 T3 Code 比較：助理，還是程式開發工作台",
       "metaDescription": "T3 Code 是一個免費開源的視窗，用來駕馭 Claude Code 和 Codex 等程式設計代理。Stella（stella.sh）執行在同一個方案上，在你的檔案、瀏覽器和 App 裡親自完成日常工作。",
       "eyebrow": "Stella 對比 T3 Code",
       "headline": "Stella 對比 T3 Code。",
@@ -2190,7 +2205,7 @@
       ]
     },
     "stella-vs-perplexity-teammates": {
-      "metaTitle": "Stella 對比 Perplexity Teammates：本機幹活，還是雲端隊友",
+      "metaTitle": "Stella 與 Perplexity Teammates 比較：本機還是雲端",
       "metaDescription": "Perplexity Teammates 是雲端代理，需要每月 $200 的 Perplexity Max、Enterprise Pro 或 Enterprise Max。Stella（stella.sh）在你自己的電腦上執行，可以免費用，也可以用你已付費的 ChatGPT、Claude 或 Gemini 方案。",
       "eyebrow": "Stella 對比 Perplexity Teammates",
       "headline": "Stella 對比 Perplexity Teammates。",
@@ -2277,7 +2292,7 @@
     },
     "use-your-claude-plan-on-your-computer": {
       "metaTitle": "在電腦上使用 Claude 最簡單的方式",
-      "metaDescription": "你見過別人用 Claude 改遊戲 mod、整理檔案、做 App。Stella（stella.sh）在你的電腦上替你完成這些，用的是你的 Claude Pro、Max 或 Ultra 方案。Stella 本身免費。",
+      "metaDescription": "用你已經在付費的 Claude Pro、Max 或 Ultra 方案，在自己的電腦上整理檔案、解決電腦問題、製作 App。Stella 不另收費。",
       "eyebrow": "電腦上的 Claude",
       "headline": "使用 Claude 最簡單的方式。",
       "lede": "改遊戲 mod、整理檔案、想要一個 App 就能得到。你看到別人用 Claude 做的那些事，現在有人替你做。",
@@ -2341,7 +2356,7 @@
     },
     "use-your-chatgpt-plan-on-your-computer": {
       "metaTitle": "在電腦上使用 ChatGPT 最簡單的方式",
-      "metaDescription": "你見過別人用 ChatGPT 改遊戲 mod、整理檔案、做 App。Stella（stella.sh）在你的電腦上替你完成這些，用的是你的 ChatGPT 方案。Stella 本身免費。",
+      "metaDescription": "用你已經在付費的 ChatGPT 方案登入，Stella 就能在 Mac、Windows 和 Linux 上處理你的檔案、App 和瀏覽器。不另收費。",
       "eyebrow": "電腦上的 ChatGPT",
       "headline": "使用 ChatGPT 最簡單的方式。",
       "lede": "改遊戲 mod、整理檔案、想要一個 App 就能得到。你看到別人用 ChatGPT 做的那些事，現在有人替你做。",
@@ -2405,7 +2420,7 @@
     },
     "use-your-gemini-plan-on-your-computer": {
       "metaTitle": "在電腦上使用 Gemini 最簡單的方式",
-      "metaDescription": "你見過別人用 Gemini 改遊戲 mod、配置模擬器、做 App。Stella（stella.sh）在你的電腦上替你完成這些，用的是你的 Google AI Pro 或 Ultra 方案。Stella 本身免費。",
+      "metaDescription": "用 Google 登入，Stella 就能讓 Gemini 在 Mac、Windows 和 Linux 上處理你的檔案、App 和瀏覽器。免費，用你自己的 Google 方案。",
       "eyebrow": "電腦上的 Gemini",
       "headline": "使用 Gemini 最簡單的方式。",
       "lede": "改遊戲 mod、整理檔案、想要一個 App 就能得到。你看到別人用 Gemini 做的那些事，現在有人替你做。",
@@ -2604,8 +2619,8 @@
       ]
     },
     "assistant-that-uses-your-computer": {
-      "metaTitle": "一個會操作你電腦的 AI 助手",
-      "metaDescription": "Stella（stella.sh）是一個替你操作電腦的 AI 助手：它能看螢幕、點選、輸入，在 Mac、Windows 和 Linux（Omarchy 等 Hyprland 桌面）上的真實 App 裡幹活。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
+      "metaTitle": "能操作你電腦的免費 AI：Mac、Windows、Linux",
+      "metaDescription": "Stella 能看螢幕，在你真實的 App 裡點擊和輸入，直到把事情做完。Mac、Windows 和 Linux 上免費。",
       "eyebrow": "電腦操作",
       "headline": "一個會操作你電腦的 AI 助手。",
       "answer": "Stella（stella.sh）是一個能替你操作電腦的個人 AI 助手。在 Mac、Windows 和 Linux（Omarchy 等 Hyprland 桌面）上，它能看你的螢幕、點選、輸入、開啟 App、切換視窗，在你平常用的 App 裡完成真實的任務。在 Windows 上，以及 Linux 上向輔助功能開放控制元件的 App 裡，這一切在背景進行，你可以繼續在另一個窗口裡工作。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
@@ -2644,7 +2659,7 @@
     },
     "ai-assistant-for-windows": {
       "metaTitle": "能替你完成任務的 Windows 11 AI 助手",
-      "metaDescription": "Stella（stella.sh）是一個能替你完成任務的 Windows 11 AI 助手：它在你真實的 App 裡點選和輸入，處理你的檔案和瀏覽器，還能在背景持續工作。",
+      "metaDescription": "Stella 能在 Windows 10 和 11 上完成任務：在你真實的 App 裡點擊和輸入，處理檔案和瀏覽器，並在背景執行。免費。",
       "eyebrow": "Windows 11",
       "headline": "一個在你電腦上完成任務的 AI 助手。",
       "answer": "Stella（stella.sh）是一個 Windows 11 AI 助手，它不只回答問題，還會替你把事情做完。它在你真實的 App 裡點選和輸入，處理你的檔案和瀏覽器，在你的電腦本機轉寫聽寫，並在你忙別的事時在背景繼續工作。從 stella.sh 下載安裝，或用一條 PowerShell 命令安裝。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
@@ -2697,7 +2712,7 @@
       ]
     },
     "ai-assistant-for-mac": {
-      "metaTitle": "一個會操作你 Mac 的 AI 助手",
+      "metaTitle": "會操作你 App 的 Mac AI 助理",
       "metaDescription": "Stella（stella.sh）是一個 Mac AI 助手，能替你操作 App，在 macOS 裡點選和輸入，支援聽寫和「Hey Stella」喚醒詞。",
       "eyebrow": "Mac 版 Stella",
       "headline": "一個會操作你 Mac 的 AI 助手。",
@@ -2736,8 +2751,8 @@
       ]
     },
     "ai-assistant-for-linux": {
-      "metaTitle": "適用於 Linux、Arch 和 Omarchy 的 AI 助手",
-      "metaDescription": "Stella（stella.sh）是一個開源的 Linux AI 助手，一行指令即可安裝，並提供 Arch 和 Omarchy 軟體包。它能處理你的檔案、終端和瀏覽器，在 Hyprland 桌面上還能操作你的 App。",
+      "metaTitle": "Linux AI 助理：Arch、Omarchy、Ubuntu",
+      "metaDescription": "開放原始碼的 AI 助理，在 Arch、Omarchy 和 Ubuntu 上一行指令即可安裝。能處理檔案、終端機和瀏覽器，在 Hyprland 上還能操作你的 App。",
       "eyebrow": "Linux 版 Stella",
       "headline": "一個適用於 Linux 的 AI 助手。",
       "answer": "Stella（stella.sh）是一個[開源](https://github.com/stella-sh/stella) AI 助手，有 Linux 桌面 App。一條命令即可安裝，Arch 和 Omarchy 上也一樣，它能在一個持續的對話裡處理你的檔案、終端、瀏覽器和聊天。在 Omarchy 等 Hyprland 桌面上，它還能在背景操作你的其他 App。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
@@ -2776,7 +2791,7 @@
     },
     "open-source-ai-assistant": {
       "metaTitle": "一個適用於你電腦的開源 AI 助手",
-      "metaDescription": "Stella（stella.sh）是一個開源（MIT）AI 助手，支援 Mac、Windows 和 Linux，能操作你的電腦，可以免費使用，也可以執行在你已有的 ChatGPT、Claude 或 Gemini 方案上，還能自我修改。",
+      "metaDescription": "採用 MIT 授權的 AI 助理，支援 Mac、Windows 和 Linux。能操作你的電腦，用你選擇的 AI，還能改寫自己的 App。免費。",
       "eyebrow": "開源",
       "headline": "一個開源的 AI 助手。",
       "answer": "Stella（stella.sh）是一個採用 MIT 許可的[開源](https://github.com/stella-sh/stella)個人 AI 助手。它支援 Mac、Windows 和 Linux，能操作你的電腦、瀏覽器和檔案，並配合你選擇的 AI 工作：你的 ChatGPT 方案、透過 Claude Code 使用的 Claude 方案、你的 API 金鑰或本機模型。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
@@ -2849,8 +2864,8 @@
       ]
     },
     "wispr-flow-alternative": {
-      "metaTitle": "Stella、Wispr Flow 和 Handy：按系統對比桌面聽寫",
-      "metaDescription": "Stella 的聽寫只輸入到 Stella 裡，不會輸入到其他 App。Wispr Flow（雲端，Mac、Windows 和手機）和 Handy（免費、離線，Mac、Windows 和 Linux）可以輸入到任何 App。有來源，2026 年 12 月 6 日核實。",
+      "metaTitle": "Wispr Flow 替代選擇：Handy 與 Stella 比較",
+      "metaDescription": "Handy 免費、離線，可輸入到任何 App。Wispr Flow 還支援手機和雲端。Stella 的聽寫是在和助理對話。按系統逐一比較。",
       "eyebrow": "聽寫",
       "headline": "Stella、Wispr Flow 和 Handy 對比。",
       "answer": "Stella 的聽寫只輸入到 Stella 裡（它自己的輸入框，或你在別的 App 裡時它的桌面助手），不會輸入到其他 App，所以它不能替代 Wispr Flow。想把話直接輸入到任何 App 裡，可以選 Handy（免費、開源，在 Mac、Windows 和 Linux 上離線執行）或 Wispr Flow（雲端轉寫並自動潤色，支援 Mac、Windows、iPhone 和 Android；免費版有每週限額，Pro 每月 $15）。Stella 額外提供的，是用來和助手對話的免費聽寫，在你自己的電腦上轉寫：Windows 和 Linux 上用它自己的 Phonon 引擎，Mac 上在未登入時用 Apple 的裝置端語音辨識。",
@@ -3046,8 +3061,8 @@
       ]
     },
     "local-ai-app": {
-      "metaTitle": "在 Mac、Windows 或 Linux 上用本機 AI 模型執行 Stella（對比 LM Studio、Jan 和 Msty）",
-      "metaDescription": "Stella 本身不執行語言模型：它使用你的 Ollama、LM Studio、Jan、llama.cpp 或 vLLM 伺服器。哪些在你的電腦上執行，未登入和已登入時哪些留在本機，以及它和 LM Studio、Jan、Msty Studio 的對比。",
+      "metaTitle": "適用於 Ollama、LM Studio 和 Jan 的本機 AI 助理 App",
+      "metaDescription": "讓 Stella 連接你的 Ollama、LM Studio、Jan、llama.cpp 或 vLLM 伺服器，她就能用本機模型完成任務。哪些資料留在你的電腦上，我們已核實。",
       "eyebrow": "本機 AI",
       "headline": "用本機模型執行 Stella。",
       "answer": "Stella 本身不執行語言模型：它使用你已經在執行的本機模型伺服器（Ollama、LM Studio、Jan、llama.cpp 伺服器或 vLLM），並在它們常用的埠上自動找到。未登入時，你的對話、記憶和檔案都留在你的電腦上；使用本機模型時，AI 也在你的電腦上執行。有些東西仍會聯網：更新、Stella 語音模型的一次性下載、匿名使用統計（除非你關閉），以及你要求的任何網頁搜尋、瀏覽或已連線的服務。LM Studio、Jan 和 Msty Studio 在 App 內部下載和執行模型；Stella 是架在上面的助手，在你的檔案、App 和瀏覽器裡幹活。",
@@ -3295,8 +3310,8 @@
       ]
     },
     "self-modifying-ai-app": {
-      "metaTitle": "會自我修改的 AI App：Stella 檢視與修改 Stella 自身程式碼（以及 Claude artifacts）",
-      "metaDescription": "Stella 有兩種不同的改變方式：檢視，即她編寫並儲存在每台裝置上的原生小 App；以及修改她自己桌面 App 的原始碼，以經過檢查、可撤銷的草稿形式進行。各自如何運作，又和 Claude artifacts 有何不同。",
+      "metaTitle": "會自我修改的 AI App：Stella 如何改自己的程式碼",
+      "metaDescription": "Stella 會編寫可以長期保留的小 App，也會以經過檢查、可復原的草稿修改自己桌面 App 的原始碼。看看兩者如何運作，並與 Claude artifacts 比較。",
       "eyebrow": "檢視與自我修改",
       "headline": "你開口時，Stella 改變的是什麼。",
       "answer": "Stella 有兩種不同的改變方式，它們不是一回事。檢視是 Stella 用一個 TSX 檔案為你編寫的原生小 App（一個記錄工具、一個儀表板、一個小工具），由她自己繪製，儲存在你電腦、手機和網頁上的「App」或「檢視」裡；她自己的 App 保持不變。修改 Stella 本身則是重寫桌面 App 自己的原始碼：她先做成草稿，檢查 App 仍能啟動，然後自動生效，或在你點「更新」時生效，卡片上有「撤銷」。Claude artifact 最接近檢視：Claude 做出來、在聊天旁邊開啟的東西。",

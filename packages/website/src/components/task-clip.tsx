@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { preload } from "react-dom";
 import { siteEvent } from "@/components/download-button";
 import { fmt } from "@/i18n/format";
 import { TASK_CLIP_LABELS, clipPath, type TaskClip, type TaskClipLabels } from "@/lib/task-clips";
@@ -59,6 +60,10 @@ export function TaskClips({
   }, [visible, waiting, index]);
 
   if (!clip) return null;
+  const first = clips[0];
+  if (first && !(first.poster && first.phone)) {
+    preload(clipPath(first, first.poster ?? "poster.jpg"), { as: "image", fetchPriority: "high" });
+  }
   const style = {
     "--clip-ar": `${clip.w} / ${clip.h}`,
     "--clip-ar-phone": clip.phone ? "1 / 1" : `${clip.w} / ${clip.h}`,

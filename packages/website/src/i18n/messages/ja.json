@@ -1,8 +1,8 @@
 {
   "common": {
     "meta": {
-      "titleDefault": "Stella — ChatGPT、Claude、Gemini をあなたのコンピュータで。無料。",
-      "description": "Stella は、ChatGPT・Claude・Gemini をコンピュータで使ういちばん簡単な方法です。コンピュータを操作し、Web を閲覧し、ファイルを扱う。すべてひとつのチャットから。Mac、Windows、Linux、iPhone、Android、Web に対応。アカウントも AI プランも不要で無料、お持ちのプランも使えます。オープンソース。",
+      "titleDefault": "Stella AI: ChatGPT、Claude、Gemini をあなたのコンピュータで。無料。",
+      "description": "ChatGPT、Claude、Gemini をコンピュータで使ういちばん簡単な方法。Stella がひとつのチャットから、ファイル、アプリ、ブラウザで作業します。無料、オープンソース。",
       "shareImageAlt": "Stella — ブラウザでも、デスクトップでも、モバイルでも使えるあなた専用の AI アシスタント。"
     },
     "priceLine": "アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
@@ -591,9 +591,9 @@
   },
   "pricing": {
     "meta": {
-      "title": "料金",
+      "title": "料金: Stella は無料? はい。プランで増えることも紹介",
       "description": "Stella のプラン: {plans}。ひとつの予算で、Stella が実行するすべてをまかなえます。",
-      "planSummary": "{plan} — {price}、{tagline}",
+      "planSummary": "{plan}: {price}、{tagline}",
       "planSummaryTaglines": {
         "free": "Stella をお試し",
         "plus": "より多くの利用量と、クラウドタスク、ライブ音声",
@@ -754,7 +754,7 @@
   },
   "downloadPage": {
     "meta": {
-      "title": "ダウンロード",
+      "title": "Stella をダウンロード: Mac、Windows、Linux",
       "description": "Mac、Windows、Linux 版 Stella をダウンロード。ChatGPT、Claude、Gemini をコンピュータで使うベストな方法です。アカウントも AI プランも不要で、無料。iPhone と Android のアプリもあります。"
     },
     "hero": {
@@ -982,7 +982,7 @@
   },
   "voice": {
     "meta": {
-      "title": "音声",
+      "title": "音声: AI アシスタントに声で話しかける",
       "description": "Stella に声で話しかけよう。コンピュータ上または Stella のクラウドで文字起こしする音声入力、オプションのウェイクワード、そしてリアルタイムの音声会話。"
     },
     "finale": {
@@ -1051,7 +1051,7 @@
   },
   "oneChat": {
     "meta": {
-      "title": "ひとつのチャット",
+      "title": "すべてをひとつのチャットで。タスクはその裏で",
       "description": "Stella はずっと続くひとつの会話です。質問、タスク、フォローアップ、結果、予定されたことまで、すべてが一か所に。作業はバックグラウンドで進むのでチャットが止まらず、スレッド間で何かが埋もれることもありません。そもそもスレッドがないからです。"
     },
     "finale": {
@@ -1126,7 +1126,7 @@
   },
   "learnMore": {
     "meta": {
-      "title": "詳しく知る",
+      "title": "コンピュータとスマートフォンで Stella にできること",
       "description": "Stella でできること、使い方、最近の変更点をご紹介します。"
     },
     "finale": {
@@ -1340,7 +1340,7 @@
           "cells": {
             "stella": "使える。個人の Google アカウントでサインイン。Google AI Pro と Ultra なら最も多く使えます。",
             "cowork": "使えない。Claude のみ。",
-            "openclaw": "使えない。Gemini API キーか Vertex AI。",
+            "openclaw": "サインインすれば Google AI Ultra が使えます。それ以外は Gemini API キー。",
             "hermes": "使えない。Gemini API キーか Vertex AI。"
           }
         },
@@ -1502,11 +1502,11 @@
   },
   "aiPages": {
     "stella-vs-chatgpt-desktop-app": {
-      "metaTitle": "Stella と ChatGPT デスクトップアプリの比較: 同じプランで、Linux も、手元に残るツールも",
-      "metaDescription": "ChatGPT アプリは OpenAI 純正で、Mac と Windows で Chat、Work、Codex を使えます。Stella (stella.sh) は同じ ChatGPT のプランで動き、Linux にも対応。頼めば自分のアプリを書き換えることもできます。",
+      "metaTitle": "Stella と ChatGPT デスクトップアプリを比較、同じプランで",
+      "metaDescription": "どちらも ChatGPT のプランで動きます。OpenAI のアプリには Codex と Sites。Stella はオープンソースで、Claude と Gemini も使え、Linux のアプリも操作します。",
       "eyebrow": "Stella vs ChatGPT",
       "headline": "Stella と ChatGPT アプリ。",
-      "answer": "同じ ChatGPT のプランで、アプリは 2 つ。OpenAI のアプリは Mac と Windows で Chat、Work、Codex を使え、Sites でアプリを公開できます。Stella は Linux でも動き、Claude や Gemini にも切り替えられ、コンピュータに残る小さなアプリを作れます。",
+      "answer": "同じ ChatGPT のプランで、アプリは 2 つ。OpenAI のアプリは ChatGPT と Codex をひとつにまとめ、Sites でアプリを公開できます。Stella は Claude や Gemini に切り替えられ、Omarchy などの Linux デスクトップでアプリを操作し、自分自身のアプリも書き換えられます。",
       "compare": {
         "them": "ChatGPT アプリ",
         "proof": {
@@ -1526,7 +1526,7 @@
           {
             "label": "対応コンピュータ",
             "stella": "Mac、Windows、Linux",
-            "them": "Mac と Windows。ChatGPT アプリの Codex は Linux でプレビュー中。"
+            "them": "Mac と Windows。Linux はプレビュー版で、コンピュータ操作は非対応。"
           },
           {
             "label": "自分自身を変更",
@@ -1540,17 +1540,17 @@
           }
         ],
         "themBetter": [
-          "Chat、Work、Codex がひとつにまとまった OpenAI 純正アプリを使いたい。",
-          "Sites で小さなサイトを公開したい、またはコンピュータがスリープ中も Codex Cloud を動かしたい。"
+          "ChatGPT と Codex がひとつにまとまった、OpenAI 純正のアプリを使いたい。",
+          "小さなサイトを公開したい、またはコンピュータの電源が切れていても動き続けるクラウドタスクを、ChatGPT のプラン内で使いたい。"
         ],
         "stellaBetter": [
-          "Linux でも動き、Claude や Gemini にも切り替えられるアプリで ChatGPT のプランを使いたい。",
+          "ChatGPT のプランを、Claude や Gemini にも切り替えられ、Linux でほかのアプリも操作できるアプリで使いたい。",
           "自分だけの小さなツールを、コンピュータに残しておきたい。"
         ],
         "checked": "{date} に各社のヘルプ、ドキュメント、料金ページで確認。機能、プラン、料金は変わることがあります。古い情報があれば stella.sh でお知らせください。",
         "sources": [
           {
-            "label": "OpenAI ヘルプ: ChatGPT Work と Codex"
+            "label": "OpenAI ヘルプ: ChatGPT のエージェントツール"
           },
           {
             "label": "OpenAI ヘルプ: 他のアプリで ChatGPT のプランを使う"
@@ -1562,7 +1562,10 @@
             "label": "OpenAI ヘルプ: プラグイン"
           },
           {
-            "label": "OpenAI: Linux 版 ChatGPT アプリ (プレビュー)"
+            "label": "OpenAI: Linux 版 ChatGPT アプリ"
+          },
+          {
+            "label": "OpenAI: コンピュータ操作"
           }
         ]
       },
@@ -1578,11 +1581,11 @@
       ]
     },
     "stella-vs-claude-desktop-app": {
-      "metaTitle": "Stella と Claude デスクトップアプリの比較: ひとつの Claude プランを 2 通りに",
-      "metaDescription": "Claude Desktop は Anthropic 純正のアプリで、有料プランでは Cowork も使えます。Stella (stella.sh) は Claude Code 経由で Claude Pro、Max、Ultra のプランで動き、Linux でもアプリを操作でき、ChatGPT や Gemini にも対応します。",
+      "metaTitle": "Stella と Claude Desktop を比較: オープンソースの選択肢",
+      "metaDescription": "Claude Desktop は Anthropic 純正のアプリ。Stella は無料のオープンソースで、同じ Claude のプランで動き、ChatGPT と Gemini も使え、Linux のアプリも操作します。",
       "eyebrow": "Stella vs Claude",
       "headline": "Stella と Claude アプリ。",
-      "answer": "Claude Desktop は Anthropic 純正のアプリで、有料プランでは Cowork も使えます。Stella は Anthropic 純正ツールの Claude Code を通じて同じ Claude のプランで動き、Linux でもアプリを操作でき、ChatGPT や Gemini でも動きます。",
+      "answer": "Claude Desktop は Anthropic 純正のアプリです。チャットは無料で、有料プランでは Claude に作業を丸ごと任せられ、その作業は現在 Anthropic のクラウドで動きます。Stella は Claude Code を通じて同じ Claude のプランで動き、あなたのコンピュータ上で作業し、ChatGPT や Gemini でも動きます。",
       "compare": {
         "them": "Claude アプリ",
         "proof": {
@@ -1605,7 +1608,7 @@
           {
             "label": "アプリづくり",
             "stella": "コンピュータ、スマートフォン、Web で使い続けられるアプリ",
-            "them": "アーティファクト。アプリとしてのインストールは Mac と Windows でベータ版"
+            "them": "アーティファクト。アプリとしてのインストールは Mac、Windows、Linux でベータ版。開くにはオンラインでのサインインが必要です。"
           }
         ],
         "themBetter": [
@@ -1614,7 +1617,8 @@
         ],
         "stellaBetter": [
           "Linux でも Claude のプランでアプリを操作したい。",
-          "Claude が混み合っているときに、同じアプリで ChatGPT や Gemini を使いたい。"
+          "作業を自分のコンピュータで動かしたい。Claude アプリでは、Pro、Max、Ultra の新しい Cowork タスクはクラウドで動き、ローカルで動かす選択肢は Claude Code です。",
+          "Claude が混み合っているとき、同じアプリで ChatGPT や Gemini を使いたい。"
         ],
         "checked": "{date} に各社のヘルプ、ドキュメント、料金ページで確認。機能、プラン、料金は変わることがあります。古い情報があれば stella.sh でお知らせください。",
         "sources": [
@@ -1626,6 +1630,9 @@
           },
           {
             "label": "Claude ヘルプ: Cowork でのコンピュータ操作"
+          },
+          {
+            "label": "Claude ヘルプ: Web、デスクトップ、モバイルの Cowork"
           },
           {
             "label": "Claude ヘルプ: アーティファクトをアプリとしてインストール"
@@ -1642,13 +1649,13 @@
         },
         {
           "q": "Claude に Linux 版アプリはありますか?",
-          "a": "はい、Ubuntu と Debian 向けのベータ版があります。Cowork を含みますが (ハードウェア仮想化、約 25 GB の空きディスク、8 GB のメモリが必要)、コンピュータ操作と音声入力には対応していません。"
+          "a": "はい、Ubuntu と Debian 向けのベータ版があります。Cowork とチャットでの音声入力は使えますが、コンピュータ操作には対応していません。約 25 GB の空きディスクと 8 GB のメモリが必要です。"
         }
       ]
     },
     "stella-vs-microsoft-copilot": {
       "metaTitle": "Stella と Microsoft Copilot の比較: アプリでのタスクを、今すぐ",
-      "metaDescription": "Copilot には 3 つの顔があります。無料の Windows アプリ、Microsoft 365 に組み込まれた AI、そしてまだ Insider 向けの試験機能である Copilot Actions。Stella (stella.sh) は、無料で、または今お持ちの ChatGPT、Claude、Gemini のプランで、アプリでのタスクを今すぐこなします。",
+      "metaDescription": "Copilot が得意なのは Word、Excel、Outlook の中。Stella は PC のそれ以外の作業を今すぐこなします。無料でも、ChatGPT、Claude、Gemini のプランでも。",
       "eyebrow": "Stella vs Copilot",
       "headline": "Stella と Microsoft Copilot。",
       "answer": "Word、Excel、Outlook、Teams なら Copilot が最適です。でも PC のそれ以外の場所で作業をこなす Copilot Actions は、まだ Windows Insider 向けの試験機能。Stella なら、無料で、またはあなたの ChatGPT、Claude、Gemini のプランで今すぐできます。",
@@ -1738,7 +1745,7 @@
       ]
     },
     "stella-vs-gemini-app": {
-      "metaTitle": "Stella と Gemini アプリの比較: Google 組み込みか、自分だけのツールか",
+      "metaTitle": "Stella と Gemini アプリを比較、同じ Google プランで",
       "metaDescription": "Gemini アプリには Gmail、ドライブ、カレンダーが組み込まれています。Stella (stella.sh) は同じ Google AI Pro や Ultra のプランで動き、Linux にも対応。コンピュータに残る小さなツールも作れます。",
       "eyebrow": "Stella vs Gemini",
       "headline": "Stella と Gemini アプリ。",
@@ -1813,8 +1820,8 @@
       ]
     },
     "stella-vs-openclaw": {
-      "metaTitle": "Stella と OpenClaw の比較: デスクトップアプリか、自分で動かす Gateway か",
-      "metaDescription": "どちらもオープンソース。OpenClaw は自分で運用し、WhatsApp、Telegram、Slack から使う Gateway です。Stella (stella.sh) はダウンロードするアプリ。ChatGPT、Claude、Gemini のプランでサインインすれば、アプリの中で作業します。",
+      "metaTitle": "Stella と OpenClaw を比較: アプリか、自分で動かす Gateway か",
+      "metaDescription": "どちらも無料のオープンソース。OpenClaw は動かし続ける Gateway で、WhatsApp などのチャットアプリから使います。Stella はダウンロードして開くだけのアプリです。",
       "eyebrow": "Stella vs OpenClaw",
       "headline": "Stella と OpenClaw。",
       "answer": "どちらもオープンソースです。OpenClaw は自分で運用する Gateway が中心で、ダッシュボードや WhatsApp、Telegram などのチャットアプリから使います。Stella はダウンロードして、無料で、または ChatGPT、Claude、Gemini のプランで使うアプリです。",
@@ -1856,12 +1863,17 @@
           {
             "label": "自分自身を変更",
             "stella": "頼めば自分のアプリを書き換え、元に戻すことも可能",
-            "them": "コードを自分で編集するか、プラグインを追加"
+            "them": "自分のスキルを自分で書いて改善し、元に戻すことも可能。アプリ本体を変えるには、コードを編集するかプラグインを追加。"
+          },
+          {
+            "label": "使える AI プラン",
+            "stella": "お持ちの ChatGPT、Claude、Gemini のプラン、API キー、ローカルモデル",
+            "them": "ChatGPT でのサインイン、Claude のコマンドラインツール、Google AI Ultra。API キーも可。"
           },
           {
             "label": "オープンソース",
             "stella": "はい、MIT",
-            "them": "はい"
+            "them": "はい、MIT"
           }
         ],
         "themBetter": [
@@ -1869,8 +1881,8 @@
           "自分で運用し、常時稼働して自分で管理できる Gateway が欲しい。"
         ],
         "stellaBetter": [
-          "サーバーを運用せず、ダウンロードしてすぐ使えるアプリが欲しい。",
-          "今すぐ Windows や Linux のアプリで作業してほしい。"
+          "ダウンロードしてすぐ使えるアプリがいい。Gateway の設定も、動かし続ける手間もなしで。",
+          "Windows のアプリや、Omarchy などの Linux デスクトップで、実験的なプラグインを有効にせずに作業してほしい。"
         ],
         "checked": "{date} に各社のヘルプ、ドキュメント、料金ページで確認。機能、プラン、料金は変わることがあります。古い情報があれば stella.sh でお知らせください。",
         "sources": [
@@ -1890,6 +1902,9 @@
             "label": "OpenClaw ドキュメント: サブスクリプションでのサインイン"
           },
           {
+            "label": "OpenClaw ドキュメント: Google"
+          },
+          {
             "label": "OpenClaw ドキュメント: プラットフォーム"
           },
           {
@@ -1904,12 +1919,12 @@
         },
         {
           "q": "OpenClaw で ChatGPT や Claude のプランを使えますか?",
-          "a": "はい。OpenClaw のドキュメントでは ChatGPT でのサインインと Claude のコマンドラインツールの再利用がサポートされており、API キーも使えます。"
+          "a": "はい。OpenClaw のドキュメントでは、ChatGPT でのサインイン、Claude のコマンドラインツールの再利用、Google AI Ultra でのサインインがサポートされています。API キーも使えます。"
         }
       ]
     },
     "stella-vs-meta-muse": {
-      "metaTitle": "Stella と Meta Muse の比較: 自分の AI プランで、Windows と Linux でも",
+      "metaTitle": "Stella と Meta Muse を比較: 使える AI とコンピュータ",
       "metaDescription": "Muse は Meta のパーソナルエージェントで、Meta 独自のモデルで動きます。Mac アプリはありますが、Windows と Linux 版はありません。Stella (stella.sh) は無料で、または ChatGPT、Claude、Gemini のプランで、Mac、Windows、Linux で動きます。",
       "eyebrow": "Stella vs Muse",
       "headline": "Stella と Meta Muse。",
@@ -2022,7 +2037,7 @@
       ]
     },
     "stella-vs-grok-bot": {
-      "metaTitle": "Stella と Grok Bot の比較: 自分のコンピュータか、共有のクラウドコンピュータか",
+      "metaTitle": "Stella と Grok Bot を比較: 自分のコンピュータか、共有か",
       "metaDescription": "Grok Bot の Bot は 1 台のクラウドコンピュータを共有し、xAI が選ぶモデルで動きます (X Subscription に付属)。Stella (stella.sh) は、無料で、またはあなたが選んだ ChatGPT、Claude、Gemini のプランで、あなた自身のコンピュータ上で作業します。",
       "eyebrow": "Stella vs Grok Bot",
       "headline": "Stella と Grok Bot。",
@@ -2120,7 +2135,7 @@
       ]
     },
     "stella-vs-t3-code": {
-      "metaTitle": "Stella と T3 Code の比較: コーディングエージェントの作業台か、アシスタントか",
+      "metaTitle": "Stella と T3 Code を比較: アシスタントか、開発の作業台か",
       "metaDescription": "T3 Code は、Claude Code や Codex などのコーディングエージェント向けの無料のオープンソースのウィンドウです。Stella (stella.sh) は同じプランで動き、ファイル、ブラウザ、アプリの中で日々の作業を自らこなします。",
       "eyebrow": "Stella vs T3 Code",
       "headline": "Stella と T3 Code。",
@@ -2190,7 +2205,7 @@
       ]
     },
     "stella-vs-perplexity-teammates": {
-      "metaTitle": "Stella と Perplexity Teammates の比較: ローカルでの作業か、クラウドのチームメイトか",
+      "metaTitle": "Stella と Perplexity Teammates を比較: ローカルかクラウドか",
       "metaDescription": "Perplexity Teammates は、月額 $200 の Perplexity Max、Enterprise Pro、Enterprise Max で使えるクラウドエージェントです。Stella (stella.sh) は、無料で、またはすでにお支払い中の ChatGPT、Claude、Gemini のプランで、あなた自身のコンピュータ上で動きます。",
       "eyebrow": "Stella vs Perplexity Teammates",
       "headline": "Stella と Perplexity Teammates。",
@@ -2277,7 +2292,7 @@
     },
     "use-your-claude-plan-on-your-computer": {
       "metaTitle": "コンピュータで Claude を使ういちばん簡単な方法",
-      "metaDescription": "Claude でゲームを改造したり、ファイルを整理したり、アプリを作ったりしている人を見たことがあるはず。Stella (stella.sh) なら、Claude Pro、Max、Ultra のプランで、それをあなたのコンピュータで代わりにやってくれます。Stella 自体は無料です。",
+      "metaDescription": "すでにお支払い中の Claude Pro、Max、Ultra のプランで、自分のコンピュータのファイル整理、PC の修理、アプリ作りまで。Stella の追加料金はありません。",
       "eyebrow": "コンピュータで Claude を",
       "headline": "Claude を使う、いちばん簡単な方法。",
       "lede": "ゲームの改造も、ファイルの整理も、アプリづくりも頼むだけ。みんなが Claude でやっていることを、あなたの代わりに。",
@@ -2341,7 +2356,7 @@
     },
     "use-your-chatgpt-plan-on-your-computer": {
       "metaTitle": "コンピュータで ChatGPT を使ういちばん簡単な方法",
-      "metaDescription": "ChatGPT でゲームを改造したり、ファイルを整理したり、アプリを作ったりしている人を見たことがあるはず。Stella (stella.sh) なら、あなたの ChatGPT のプランで、それをコンピュータで代わりにやってくれます。Stella 自体は無料です。",
+      "metaDescription": "お支払い中の ChatGPT プランでサインインすれば、Stella が Mac、Windows、Linux のファイル、アプリ、ブラウザで作業します。追加料金なし。",
       "eyebrow": "コンピュータで ChatGPT を",
       "headline": "ChatGPT を使う、いちばん簡単な方法。",
       "lede": "ゲームの改造も、ファイルの整理も、アプリづくりも頼むだけ。みんなが ChatGPT でやっていることを、あなたの代わりに。",
@@ -2405,7 +2420,7 @@
     },
     "use-your-gemini-plan-on-your-computer": {
       "metaTitle": "コンピュータで Gemini を使ういちばん簡単な方法",
-      "metaDescription": "Gemini でゲームを改造したり、エミュレーターを設定したり、アプリを作ったりしている人を見たことがあるはず。Stella (stella.sh) なら、Google AI Pro や Ultra のプランで、それをあなたのコンピュータで代わりにやってくれます。Stella 自体は無料です。",
+      "metaDescription": "Google でサインインすれば、Stella が Gemini を使って Mac、Windows、Linux のファイル、アプリ、ブラウザで作業します。お持ちの Google プランで、無料。",
       "eyebrow": "コンピュータで Gemini を",
       "headline": "Gemini を使う、いちばん簡単な方法。",
       "lede": "ゲームの改造も、ファイルの整理も、アプリづくりも頼むだけ。みんなが Gemini でやっていることを、あなたの代わりに。",
@@ -2604,8 +2619,8 @@
       ]
     },
     "assistant-that-uses-your-computer": {
-      "metaTitle": "あなたのコンピュータを操作する AI アシスタント",
-      "metaDescription": "Stella (stella.sh) は、あなたの代わりにコンピュータを操作する AI アシスタントです。画面を見て、クリックし、入力し、Mac、Windows、Linux (Omarchy などの Hyprland デスクトップ) の実際のアプリで作業します。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
+      "metaTitle": "コンピュータを操作する無料の AI: Mac、Windows、Linux",
+      "metaDescription": "Stella は画面を見て、いつものアプリでクリックや入力をしながら作業をやり遂げます。Mac、Windows、Linux で無料。",
       "eyebrow": "コンピュータ操作",
       "headline": "あなたのコンピュータを操作する AI アシスタント。",
       "answer": "Stella (stella.sh) は、あなたの代わりにコンピュータを操作できるパーソナル AI アシスタントです。Mac、Windows、Linux (Omarchy などの Hyprland デスクトップ) で、画面を見て、クリックし、入力し、アプリを開き、ウィンドウを移動して、いつものアプリで実際のタスクを完了させます。Windows と、Linux でアクセシビリティにコントロールを公開しているアプリでは、あなたが別のウィンドウで作業を続けている間にバックグラウンドで進みます。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
@@ -2644,7 +2659,7 @@
     },
     "ai-assistant-for-windows": {
       "metaTitle": "タスクをこなしてくれる Windows 11 の AI アシスタント",
-      "metaDescription": "Stella (stella.sh) は、あなたの代わりにタスクをこなす Windows 11 の AI アシスタントです。実際のアプリでクリックや入力をし、ファイルやブラウザを扱い、バックグラウンドで作業を続けます。",
+      "metaDescription": "Stella は Windows 10 と 11 で作業をこなします。いつものアプリでクリックや入力をし、ファイルやブラウザも扱い、バックグラウンドで動きます。無料。",
       "eyebrow": "Windows 11",
       "headline": "PC でタスクをこなす AI アシスタント。",
       "answer": "Stella (stella.sh) は、答えるだけでなく実際にタスクをこなす Windows 11 の AI アシスタントです。実際のアプリでクリックや入力をし、ファイルやブラウザを扱い、PC 上で文字起こしする音声入力にも対応。あなたが別のことをしている間もバックグラウンドで作業を続けます。stella.sh から、または PowerShell のコマンド 1 つでインストールできます。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
@@ -2697,7 +2712,7 @@
       ]
     },
     "ai-assistant-for-mac": {
-      "metaTitle": "Mac を操作する AI アシスタント",
+      "metaTitle": "アプリを操作してくれる Mac 向け AI アシスタント",
       "metaDescription": "Stella (stella.sh) は、あなたの代わりにアプリを使う Mac 用 AI アシスタントです。macOS でクリックや入力をし、音声入力と「Hey Stella」ウェイクワードにも対応。",
       "eyebrow": "Mac 版 Stella",
       "headline": "Mac を操作する AI アシスタント。",
@@ -2736,8 +2751,8 @@
       ]
     },
     "ai-assistant-for-linux": {
-      "metaTitle": "Linux、Arch、Omarchy 向けの AI アシスタント",
-      "metaDescription": "Stella (stella.sh) は、1 行でインストールできる Linux 向けのオープンソース AI アシスタントで、Arch と Omarchy 向けのパッケージもあります。ファイル、ターミナル、ブラウザで作業し、Hyprland デスクトップではアプリも操作します。",
+      "metaTitle": "Linux 向け AI アシスタント: Arch、Omarchy、Ubuntu",
+      "metaDescription": "Arch、Omarchy、Ubuntu に 1 行でインストールできるオープンソースの AI アシスタント。ファイル、ターミナル、ブラウザに加え、Hyprland ではアプリも操作します。",
       "eyebrow": "Linux 版 Stella",
       "headline": "Linux のための AI アシスタント。",
       "answer": "Stella (stella.sh) は、Linux デスクトップアプリを備えた [オープンソース](https://github.com/stella-sh/stella) の AI アシスタントです。Arch や Omarchy を含め、コマンド 1 つでインストールでき、ずっと続くひとつの会話から、ファイル、ターミナル、ブラウザ、チャットを使って作業します。Omarchy などの Hyprland デスクトップでは、ほかのアプリもバックグラウンドで操作します。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
@@ -2776,7 +2791,7 @@
     },
     "open-source-ai-assistant": {
       "metaTitle": "コンピュータのためのオープンソース AI アシスタント",
-      "metaDescription": "Stella (stella.sh) は Mac、Windows、Linux 向けのオープンソース (MIT) の AI アシスタント。コンピュータを操作し、無料で、または今お持ちの ChatGPT、Claude、Gemini のプランで動き、自分自身を変更することもできます。",
+      "metaDescription": "Mac、Windows、Linux 向けの MIT ライセンスの AI アシスタント。コンピュータを操作し、好きな AI で動き、自分自身のアプリも書き換えられます。無料。",
       "eyebrow": "オープンソース",
       "headline": "オープンソースの AI アシスタント。",
       "answer": "Stella (stella.sh) は MIT ライセンスの [オープンソース](https://github.com/stella-sh/stella) のパーソナル AI アシスタントです。Mac、Windows、Linux で動き、コンピュータ、ブラウザ、ファイルを使い、あなたが選んだ AI で作業します。ChatGPT のプラン、Claude Code 経由の Claude のプラン、API キー、ローカルモデルに対応。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
@@ -2849,8 +2864,8 @@
       ]
     },
     "wispr-flow-alternative": {
-      "metaTitle": "Stella、Wispr Flow、Handy の比較: OS 別のデスクトップ音声入力",
-      "metaDescription": "Stella の音声入力が入力されるのは Stella の中だけで、ほかのアプリには入力されません。Wispr Flow (クラウド、Mac、Windows、スマートフォン) と Handy (無料、オフライン、Mac、Windows、Linux) はどのアプリにも入力できます。出典付き、2026年12月6日確認。",
+      "metaTitle": "Wispr Flow の代替アプリ: Handy と Stella を比較",
+      "metaDescription": "Handy は無料、オフラインで、どのアプリにも入力できます。Wispr Flow はスマートフォンとクラウドに対応。Stella の音声入力はアシスタントに話しかけるもの。OS 別に比較。",
       "eyebrow": "音声入力",
       "headline": "Stella、Wispr Flow、Handy の比較。",
       "answer": "Stella の音声入力が入力されるのは Stella の中だけ (自身のメッセージ欄、またはほかのアプリを使っているときはデスクトップコンパニオン) で、ほかのアプリには入力されないため、Wispr Flow の代わりにはなりません。どのアプリにも文字を入力したいなら、Handy (無料、オープンソース、Mac・Windows・Linux でオフライン動作) か Wispr Flow (Mac、Windows、iPhone、Android でクラウド文字起こしと整形。週ごとの上限付きで無料、Pro は月額 $15) を選んでください。Stella が提供するのは、アシスタントに話しかけるための無料の音声入力で、文字起こしはあなた自身のコンピュータ上で行われます。Windows と Linux では独自の Phonon エンジンで、Mac ではサインアウト中に Apple のデバイス上音声認識で処理します。",
@@ -3046,8 +3061,8 @@
       ]
     },
     "local-ai-app": {
-      "metaTitle": "Mac、Windows、Linux でローカル AI モデルと Stella を使う (LM Studio、Jan、Msty との比較)",
-      "metaDescription": "Stella 自体は言語モデルを実行せず、お使いの Ollama、LM Studio、Jan、llama.cpp、vLLM のサーバーを使います。コンピュータ上で何が動くか、サインアウト中とサインイン中で何が手元に残るか、そして LM Studio、Jan、Msty Studio との比較。",
+      "metaTitle": "Ollama、LM Studio、Jan で使うローカル AI アシスタント",
+      "metaDescription": "Stella を Ollama、LM Studio、Jan、llama.cpp、vLLM のサーバーにつなげば、ローカルモデルで作業をこなします。コンピュータに残るデータも検証しました。",
       "eyebrow": "ローカル AI",
       "headline": "ローカルモデルで使う Stella。",
       "answer": "Stella 自体は言語モデルを実行しません。すでに動かしているローカルのモデルサーバー (Ollama、LM Studio、Jan、llama.cpp のサーバー、vLLM) を使い、通常のポートで自動的に見つけます。サインアウト中は、会話、メモリ、ファイルはコンピュータ上に残り、ローカルモデルなら AI もそこで動きます。ただし、オンラインになるものもあります: アップデート、Stella の音声モデルの初回ダウンロード、オフにしない限り送られる匿名の利用回数、そして頼んだ Web 検索、閲覧、連携サービスです。LM Studio、Jan、Msty Studio はアプリ内でモデルをダウンロードして実行します。Stella はその上で、ファイル、アプリ、ブラウザを使って作業するアシスタントです。",
@@ -3295,8 +3310,8 @@
       ]
     },
     "self-modifying-ai-app": {
-      "metaTitle": "自己変更する AI アプリ: Stella のビューと Stella 自身のコード変更 (と Claude のアーティファクト)",
-      "metaDescription": "Stella は 2 通りの方法で変わります。Stella が書いてすべてのデバイスに保存するネイティブのミニアプリ「ビュー」と、チェック済みの下書きとして元に戻せる形で行う、デスクトップアプリ自身のソースコードの変更です。それぞれの仕組みと、Claude のアーティファクトとの違い。",
+      "metaTitle": "自分を書き換える AI アプリ: Stella が自身のコードを変える仕組み",
+      "metaDescription": "Stella はずっと使える小さなアプリを書き、自身のデスクトップアプリのソースもチェック済みの下書きとして変更します。元に戻すことも可能。仕組みを Claude のアーティファクトと比べて紹介。",
       "eyebrow": "ビューと自己変更",
       "headline": "Stella に頼むと、何が変わるのか。",
       "answer": "Stella は 2 通りの方法で変わり、両者は別物です。ビューは、Stella があなたのために 1 つの TSX ファイルとして書く小さなネイティブアプリ (トラッカー、ダッシュボード、ツール) で、Stella 自身が描画し、コンピュータ、スマートフォン、Web のアプリやビューに保存されます。Stella 自身のアプリはそのままです。一方、Stella 自身の変更は、デスクトップアプリ自体のソースコードを書き換えます。Stella が下書きとして用意し、アプリが起動することを確認したうえで、自動で、または「アップデート」を押したときに反映され、カードには「元に戻す」が付きます。Claude のアーティファクトに最も近いのはビューで、Claude が作り、チャットの横に開くものです。",

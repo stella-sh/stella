@@ -27,10 +27,10 @@ const planCopy = (id: BillingPlan) => ({
 /** /pricing. */
 export const pricing = {
   meta: {
-    title: "Pricing",
+    title: "Pricing: is Stella free? Yes, and what plans add",
     description: "Stella plans: {plans}. One budget pays for everything Stella runs for you.",
-    /** One plan in the description list, e.g. "Plus — $20/mo, more use, plus cloud tasks and live voice". */
-    planSummary: "{plan} — {price}, {tagline}",
+    /** One plan in the description list, e.g. "Plus: $20/mo, more use, plus cloud tasks and live voice". */
+    planSummary: "{plan}: {price}, {tagline}",
     /** Lowercase taglines as they read mid-sentence in the description. */
     planSummaryTaglines: Object.fromEntries(
       PLAN_ORDER.map((id) => [id, PLAN_CATALOG[id].tagline.toLowerCase()]),

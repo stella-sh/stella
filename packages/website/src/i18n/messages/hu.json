@@ -1,8 +1,8 @@
 {
   "common": {
     "meta": {
-      "titleDefault": "Stella — ChatGPT, Claude vagy Gemini a gépeden. Ingyen.",
-      "description": "A Stella a legegyszerűbb módja annak, hogy a ChatGPT-t, a Claude-ot vagy a Geminit a gépeden használd: a Stella kezeli a gépedet, böngészik a weben és dolgozik a fájljaiddal, mindezt egyetlen chatből. Mac, Windows, Linux, iPhone, Android és web. Ingyenes, fiók és AI-előfizetés nélkül, és a saját előfizetéseddel is működik. Nyílt forráskódú.",
+      "titleDefault": "Stella AI: ChatGPT, Claude vagy Gemini a gépeden. Ingyen.",
+      "description": "ChatGPT, Claude vagy Gemini a gépeden, a legegyszerűbben. A Stella a fájljaidban, appjaidban és böngésződben dolgozik. Ingyenes, nyílt forráskódú.",
       "shareImageAlt": "Stella — a személyes AI-asszisztensed a böngészőben, a gépeden és a telefonodon."
     },
     "priceLine": "Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
@@ -591,9 +591,9 @@
   },
   "pricing": {
     "meta": {
-      "title": "Árak",
+      "title": "Árak: ingyenes a Stella? Igen, és mit adnak a csomagok",
       "description": "Stella-csomagok: {plans}. Egyetlen keret fedez mindent, amit a Stella elvégez helyetted.",
-      "planSummary": "{plan} — {price}, {tagline}",
+      "planSummary": "{plan}: {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "próbáld ki a Stellát",
         "plus": "több használat, plusz felhőfeladatok és élő hang",
@@ -754,7 +754,7 @@
   },
   "downloadPage": {
     "meta": {
-      "title": "Letöltés",
+      "title": "Stella letöltése Macre, Windowsra és Linuxra",
       "description": "Töltsd le a Stellát Macre, Windowsra vagy Linuxra: a legjobb módja annak, hogy a ChatGPT-t, a Claude-ot vagy a Geminit a gépeden használd. Ingyenes, fiók és AI-előfizetés nélkül. iPhone- és Android-app is van."
     },
     "hero": {
@@ -989,7 +989,7 @@
   },
   "voice": {
     "meta": {
-      "title": "Hang",
+      "title": "Hang: beszélj az AI-asszisztenseddel",
       "description": "Beszélj a Stellához hangosan: diktálás, amit a gépeden vagy a Stella felhőjében írunk át, opcionális ébresztőszó és élő hangbeszélgetés."
     },
     "finale": {
@@ -1058,7 +1058,7 @@
   },
   "oneChat": {
     "meta": {
-      "title": "Egy chat",
+      "title": "Egy chat mindenre, mögötte a feladatokkal",
       "description": "A Stella egyetlen folyamatos beszélgetés. Kérdések, feladatok, visszakérdezések, eredmények és ütemezett dolgok, mind egy helyen. A munka a háttérben fut, a chat nem akad meg, és semmi sem vész el a szálak között, mert nincsenek szálak."
     },
     "finale": {
@@ -1133,7 +1133,7 @@
   },
   "learnMore": {
     "meta": {
-      "title": "Tudnivalók",
+      "title": "Mire képes a Stella a gépeden és a telefonodon",
       "description": "Mit tud a Stella, hogyan használd, és mi változott mostanában."
     },
     "finale": {
@@ -1347,7 +1347,7 @@
           "cells": {
             "stella": "Igen. Jelentkezz be személyes Google-fiókkal; a Google AI Pro és Ultra adja a legtöbb használatot.",
             "cowork": "Nem. Csak Claude.",
-            "openclaw": "Nem. Gemini API-kulcs vagy Vertex AI.",
+            "openclaw": "Google AI Ultra, bejelentkezéssel. Egyébként Gemini API-kulcs.",
             "hermes": "Nem. Gemini API-kulcs vagy Vertex AI."
           }
         },
@@ -1509,11 +1509,11 @@
   },
   "aiPages": {
     "stella-vs-chatgpt-desktop-app": {
-      "metaTitle": "Stella vs. a ChatGPT asztali app: egy előfizetés, Linux és saját eszközök",
-      "metaDescription": "A ChatGPT app az OpenAI saját appja, Chat, Work és Codex funkciókkal Macen és Windowson. A Stella (stella.sh) ugyanazon a ChatGPT-előfizetésen fut, Linuxon is, és kérésre át tudja írni a saját appját.",
+      "metaTitle": "Stella vs. a ChatGPT asztali app, egy előfizetéssel",
+      "metaDescription": "Mindkettő a ChatGPT-előfizetéseden fut. Az OpenAI-é Codexet és Sites-t ad. A Stella nyílt forráskódú, Claude-dal, Geminivel, és Linuxon is kezeli az appjaidat.",
       "eyebrow": "Stella vs. ChatGPT",
       "headline": "Stella vs. a ChatGPT app.",
-      "answer": "Egy ChatGPT-előfizetés, két app. Az OpenAI-é Chat, Work és Codex funkciókat kínál Macen és Windowson, valamint Sites-t a közzétehető appokhoz. A Stella Linuxon is fut, átvált Claude-ra vagy Geminire, és kis appokat készít, amelyek a gépeden maradnak.",
+      "answer": "Egy ChatGPT-előfizetés, két app. Az OpenAI-é egy helyre teszi a ChatGPT-t és a Codexet, a közzétehető appokhoz pedig ott a Sites. A Stella átvált Claude-ra vagy Geminire, kezeli az appjaidat Linuxon, például Omarchyn, és a saját appját is át tudja írni.",
       "compare": {
         "them": "ChatGPT-app",
         "proof": {
@@ -1533,7 +1533,7 @@
           {
             "label": "Gépek",
             "stella": "Mac, Windows és Linux",
-            "them": "Mac és Windows. A ChatGPT appban a Codex Linuxon előzetes verzióban érhető el."
+            "them": "Mac és Windows. Linuxon előzetes verzió, számítógép-vezérlés nélkül."
           },
           {
             "label": "Átírja önmagát",
@@ -1547,17 +1547,17 @@
           }
         ],
         "themBetter": [
-          "Az OpenAI saját appját szeretnéd, benne a Chat, a Work és a Codex egy helyen.",
-          "Kis oldalakat tennél közzé a Sites-szal, vagy a Codex Cloudot futtatnád, amíg a géped alszik."
+          "Az OpenAI saját appját szeretnéd, benne a ChatGPT és a Codex egy helyen.",
+          "Kis oldalakat tennél közzé, vagy olyan felhős feladatokat futtatnál, amelyek kikapcsolt gép mellett is mennek, a ChatGPT-előfizetésed részeként."
         ],
         "stellaBetter": [
-          "A ChatGPT-előfizetésedet egy olyan appban használnád, amely Linuxon is fut, és átvált Claude-ra vagy Geminire.",
+          "A ChatGPT-előfizetésedet egy olyan appban használnád, amely Claude-ra vagy Geminire is átvált, és Linuxon kezeli a többi appodat.",
           "Saját kis eszközöket szeretnél, a gépeden tárolva."
         ],
         "checked": "Ellenőrizve: {date}, az egyes cégek saját súgója, dokumentációja és árlistája alapján. A funkciók, csomagok és árak változnak; ha valami elavult, jelezd nekünk a stella.sh oldalon.",
         "sources": [
           {
-            "label": "OpenAI súgó: ChatGPT Work és Codex"
+            "label": "OpenAI súgó: Agentikus eszközök a ChatGPT-ben"
           },
           {
             "label": "OpenAI súgó: A ChatGPT-előfizetés használata más appokban"
@@ -1569,7 +1569,10 @@
             "label": "OpenAI súgó: Bővítmények"
           },
           {
-            "label": "OpenAI: a ChatGPT app Linuxra (előzetes)"
+            "label": "OpenAI: a ChatGPT app Linuxra"
+          },
+          {
+            "label": "OpenAI: Számítógép-vezérlés"
           }
         ]
       },
@@ -1585,11 +1588,11 @@
       ]
     },
     "stella-vs-claude-desktop-app": {
-      "metaTitle": "Stella vs. a Claude asztali app: egy Claude-előfizetés, kétféle használat",
-      "metaDescription": "A Claude Desktop az Anthropic saját appja, fizetős csomagokban Coworkkel. A Stella (stella.sh) a Claude Pro, Max vagy Ultra előfizetéseden fut a Claude Code-on keresztül, Linuxon is kezeli az appjaidat, és a ChatGPT-vel és a Geminivel is működik.",
+      "metaTitle": "Stella vs. Claude Desktop: nyílt forráskódú alternatíva",
+      "metaDescription": "A Claude Desktop az Anthropic appja. A Stella ingyenes, nyílt forráskódú, ugyanazon a Claude-előfizetésen fut, ChatGPT-vel és Geminivel is, Linuxon is.",
       "eyebrow": "Stella vs. Claude",
       "headline": "Stella vs. a Claude app.",
-      "answer": "A Claude Desktop az Anthropic saját appja, fizetős csomagokban Coworkkel. A Stella ugyanazon a Claude-előfizetésen fut a Claude Code-on, az Anthropic saját eszközén keresztül, emellett Linuxon is kezeli az appjaidat, és ChatGPT-n vagy Geminin is fut.",
+      "answer": "A Claude Desktop az Anthropic saját appja: a chat ingyenes, fizetős csomagban pedig egész feladatokat bízhatsz a Claude-ra, ezek már az Anthropic felhőjében futnak. A Stella ugyanazon a Claude-előfizetésen fut a Claude Code-on keresztül, a saját gépeden dolgozik, és ChatGPT-n vagy Geminin is működik.",
       "compare": {
         "them": "Claude-app",
         "proof": {
@@ -1612,7 +1615,7 @@
           {
             "label": "Appokat készít",
             "stella": "Appok, amelyek megmaradnak a gépeden, a telefonodon és a weben",
-            "them": "Artifactok; az artifact appként való telepítése béta Macen és Windowson"
+            "them": "Artifactok. Az appként való telepítés béta Macen, Windowson és Linuxon, a megnyitásukhoz pedig internet és bejelentkezés kell."
           }
         ],
         "themBetter": [
@@ -1621,6 +1624,7 @@
         ],
         "stellaBetter": [
           "Azt szeretnéd, hogy a Claude-előfizetésed Linuxon is kezelje az appjaidat.",
+          "Azt szeretnéd, hogy a munka a saját gépeden fusson. A Claude appban az új Cowork-feladatok Pro, Max és Ultra csomagban a felhőben futnak, a helyi megoldás a Claude Code.",
           "ChatGPT-t vagy Geminit szeretnél ugyanabban az appban, amikor a Claude túlterhelt."
         ],
         "checked": "Ellenőrizve: {date}, az egyes cégek saját súgója, dokumentációja és árlistája alapján. A funkciók, csomagok és árak változnak; ha valami elavult, jelezd nekünk a stella.sh oldalon.",
@@ -1633,6 +1637,9 @@
           },
           {
             "label": "Claude súgó: Számítógép-vezérlés a Coworkben"
+          },
+          {
+            "label": "Claude súgó: Cowork weben, asztali gépen és mobilon"
           },
           {
             "label": "Claude súgó: Artifact telepítése appként"
@@ -1649,13 +1656,13 @@
         },
         {
           "q": "Van a Claude-nak linuxos appja?",
-          "a": "Igen, béta Ubuntura és Debianra. Benne van a Cowork, amelyhez hardveres virtualizáció, nagyjából 25 GB szabad lemezhely és 8 GB memória kell, de nincs benne számítógép-vezérlés és diktálás."
+          "a": "Igen, béta Ubuntura és Debianra. Benne van a Cowork és a diktálás a chatekben, de a számítógép-vezérlés nincs. Nagyjából 25 GB szabad lemezhely és 8 GB memória kell hozzá."
         }
       ]
     },
     "stella-vs-microsoft-copilot": {
       "metaTitle": "Stella vs. Microsoft Copilot: feladatok az appjaidban, már ma",
-      "metaDescription": "A Copilot három dolog: egy ingyenes Windows-app, AI a Microsoft 365-ön belül, és a Copilot Actions, amely még Insider-kísérlet. A Stella (stella.sh) már ma feladatokat végez az appjaidban, ingyen vagy a már meglévő ChatGPT, Claude vagy Gemini előfizetéseddel.",
+      "metaDescription": "A Copilot Wordben, Excelben és Outlookban a legjobb. A Stella a géped többi részén dolgozik, ingyen vagy a ChatGPT-, Claude- vagy Gemini-előfizetéseddel.",
       "eyebrow": "Stella vs. Copilot",
       "headline": "Stella vs. Microsoft Copilot.",
       "answer": "A Copilot a jó választás a Wordhöz, Excelhez, Outlookhoz és Teamshez. A géped többi részén végzett munkára a Copilot Actions még csak kísérlet a Windows Insidereknek; a Stella ezt már ma megcsinálja, ingyen vagy a saját ChatGPT, Claude vagy Gemini előfizetéseddel.",
@@ -1745,7 +1752,7 @@
       ]
     },
     "stella-vs-gemini-app": {
-      "metaTitle": "Stella vs. a Gemini app: beépített Google vagy saját eszközök",
+      "metaTitle": "Stella vs. a Gemini app, ugyanazzal a Google-csomaggal",
       "metaDescription": "A Gemini appba be van építve a Gmail, a Drive és a Naptár. A Stella (stella.sh) ugyanazon a Google AI Pro vagy Ultra előfizetésen fut, Linuxon is, és kis eszközöket készít, amelyek a gépeden maradnak.",
       "eyebrow": "Stella vs. Gemini",
       "headline": "Stella vs. a Gemini app.",
@@ -1820,8 +1827,8 @@
       ]
     },
     "stella-vs-openclaw": {
-      "metaTitle": "Stella vs. OpenClaw: asztali app vagy saját Gateway",
-      "metaDescription": "Mindkettő nyílt forráskódú. Az OpenClaw egy általad futtatott gateway, amelyet WhatsAppról, Telegramról vagy Slackről érsz el. A Stella (stella.sh) letölthető app: jelentkezz be a ChatGPT, Claude vagy Gemini előfizetéseddel, és dolgozik az appjaidban.",
+      "metaTitle": "Stella vs. OpenClaw: app vagy saját Gateway",
+      "metaDescription": "Mindkettő ingyenes és nyílt forráskódú. Az OpenClaw egy folyamatosan futó Gateway, például WhatsApp-csevegéssel. A Stella egy app: letöltöd és megnyitod.",
       "eyebrow": "Stella vs. OpenClaw",
       "headline": "Stella vs. OpenClaw.",
       "answer": "Mindkettő nyílt forráskódú. Az OpenClaw középpontjában egy általad futtatott Gateway áll, amelyet a dashboardjáról vagy chatappokból, például WhatsAppról és Telegramról érsz el; a Stella egy letölthető app, amelyet ingyen vagy a ChatGPT, Claude vagy Gemini előfizetéseddel használsz.",
@@ -1863,12 +1870,17 @@
           {
             "label": "Átírja önmagát",
             "stella": "Kérd, és átírja a saját appját, visszavonási lehetőséggel",
-            "them": "Írd át a kódját magad, vagy adj hozzá bővítményeket"
+            "them": "Saját készségeket ír és fejleszt, visszavonási lehetőséggel. Magát az appot a kód átírásával vagy bővítményekkel módosíthatod."
+          },
+          {
+            "label": "Az AI-előfizetésed",
+            "stella": "A ChatGPT-, Claude- vagy Gemini-előfizetésed, API-kulcsok vagy helyi modellek",
+            "them": "ChatGPT-bejelentkezés, a Claude parancssori eszköze vagy Google AI Ultra. API-kulcsok is."
           },
           {
             "label": "Nyílt forráskód",
             "stella": "Igen, MIT",
-            "them": "Igen"
+            "them": "Igen, MIT"
           }
         ],
         "themBetter": [
@@ -1876,8 +1888,8 @@
           "Saját, mindig futó Gatewayt szeretnél, a te irányításod alatt."
         ],
         "stellaBetter": [
-          "Olyan appot szeretnél, amit letöltesz és használsz, szerver futtatása nélkül.",
-          "Azt szeretnéd, hogy már ma dolgozzon az appjaidban Windowson és Linuxon."
+          "Olyan appot szeretnél, amit letöltesz és használsz, Gateway beállítása és futtatása nélkül.",
+          "Azt szeretnéd, hogy a windowsos appjaidban vagy Linuxon, például Omarchyn dolgozzon, kísérleti bővítmény bekapcsolása nélkül."
         ],
         "checked": "Ellenőrizve: {date}, az egyes cégek saját súgója, dokumentációja és árlistája alapján. A funkciók, csomagok és árak változnak; ha valami elavult, jelezd nekünk a stella.sh oldalon.",
         "sources": [
@@ -1897,6 +1909,9 @@
             "label": "OpenClaw dokumentáció: Bejelentkezés előfizetéssel"
           },
           {
+            "label": "OpenClaw dokumentáció: Google"
+          },
+          {
             "label": "OpenClaw dokumentáció: Platformok"
           },
           {
@@ -1911,12 +1926,12 @@
         },
         {
           "q": "Használhatom a ChatGPT- vagy Claude-előfizetésemet az OpenClaw-val?",
-          "a": "Igen. Az OpenClaw dokumentációja szerint támogatja a ChatGPT-bejelentkezést és a Claude parancssori eszközének újrahasznosítását, és API-kulcsokat is elfogad."
+          "a": "Igen. Az OpenClaw dokumentációja szerint bejelentkezhetsz ChatGPT-vel, használhatod a Claude parancssori eszközét, és beléphetsz Google AI Ultrával. API-kulcsokat is elfogad."
         }
       ]
     },
     "stella-vs-meta-muse": {
-      "metaTitle": "Stella vs. Meta Muse: a saját AI-előfizetésed, Windowson és Linuxon is",
+      "metaTitle": "Stella vs. Meta Muse: melyik AI, melyik gépen",
       "metaDescription": "A Muse a Meta személyes agentje a Meta saját modelljein, Mac-appal, de Windowsra és Linuxra nincs appja. A Stella (stella.sh) ingyen vagy a ChatGPT, Claude vagy Gemini előfizetéseden fut Macen, Windowson és Linuxon.",
       "eyebrow": "Stella vs. Muse",
       "headline": "Stella vs. Meta Muse.",
@@ -2029,7 +2044,7 @@
       ]
     },
     "stella-vs-grok-bot": {
-      "metaTitle": "Stella vs. Grok Bot: a saját géped vagy egy közös felhős gép",
+      "metaTitle": "Stella vs. Grok Bot: a saját géped vagy egy közös",
       "metaDescription": "A Grok Bot botjai egyetlen közös felhős gépen dolgoznak, az xAI által választott modellen, az X-előfizetéssel. A Stella (stella.sh) a saját gépeden dolgozik, ingyen vagy az általad választott ChatGPT, Claude vagy Gemini előfizetéssel.",
       "eyebrow": "Stella vs. Grok Bot",
       "headline": "Stella vs. Grok Bot.",
@@ -2127,7 +2142,7 @@
       ]
     },
     "stella-vs-t3-code": {
-      "metaTitle": "Stella vs. T3 Code: munkapad kódoló agenteknek vagy asszisztens",
+      "metaTitle": "Stella vs. T3 Code: asszisztens vagy kódoló munkapad",
       "metaDescription": "A T3 Code ingyenes, nyílt forráskódú ablak kódoló agentekhez, mint a Claude Code és a Codex. A Stella (stella.sh) ugyanazon az előfizetésen fut, és maga végzi el a hétköznapi feladatokat a fájljaidban, a böngésződben és az appjaidban.",
       "eyebrow": "Stella vs. T3 Code",
       "headline": "Stella vs. T3 Code.",
@@ -2197,7 +2212,7 @@
       ]
     },
     "stella-vs-perplexity-teammates": {
-      "metaTitle": "Stella vs. Perplexity Teammates: helyi munka vagy felhős csapattársak",
+      "metaTitle": "Stella vs. Perplexity Teammates: helyben vagy felhőben",
       "metaDescription": "A Perplexity Teammates felhős agentek a havi 200 $-os Perplexity Maxban, az Enterprise Próban vagy az Enterprise Maxban. A Stella (stella.sh) a saját gépeden fut, ingyen vagy a már fizetett ChatGPT, Claude vagy Gemini előfizetéseden.",
       "eyebrow": "Stella vs. Perplexity Teammates",
       "headline": "Stella vs. Perplexity Teammates.",
@@ -2284,7 +2299,7 @@
     },
     "use-your-claude-plan-on-your-computer": {
       "metaTitle": "A legegyszerűbb módja, hogy a Claude-ot a gépeden használd",
-      "metaDescription": "Láttad már, ahogy mások a Claude-dal játékokat modolnak, fájlokat rendeznek és appokat készítenek. A Stella (stella.sh) megcsinálja helyetted a gépeden, a Claude Pro, Max vagy Ultra előfizetéseddel. Maga a Stella ingyenes.",
+      "metaDescription": "A Claude Pro, Max vagy Ultra csomag, amit már fizetsz, fájlokat rendez, gépet javít és appokat készít a saját gépeden. A Stella nem kér felárat.",
       "eyebrow": "Claude a gépeden",
       "headline": "A legegyszerűbb módja, hogy a Claude-ot használd.",
       "lede": "Modolj egy játékot, rendezd a fájljaidat, kérj egy appot, és megkapod. Amit másoktól látsz a Claude-dal, megcsinálja helyetted.",
@@ -2348,7 +2363,7 @@
     },
     "use-your-chatgpt-plan-on-your-computer": {
       "metaTitle": "A legegyszerűbb módja, hogy a ChatGPT-t a gépeden használd",
-      "metaDescription": "Láttad már, ahogy mások a ChatGPT-vel játékokat modolnak, fájlokat rendeznek és appokat készítenek. A Stella (stella.sh) megcsinálja helyetted a gépeden, a ChatGPT előfizetéseddel. Maga a Stella ingyenes.",
+      "metaDescription": "Jelentkezz be a meglévő ChatGPT-előfizetéseddel, és a Stella a fájljaidban, appjaidban és böngésződben dolgozik Macen, Windowson és Linuxon. Felár nélkül.",
       "eyebrow": "ChatGPT a gépeden",
       "headline": "A legegyszerűbb módja, hogy a ChatGPT-t használd.",
       "lede": "Modolj egy játékot, rendezd a fájljaidat, kérj egy appot, és megkapod. Amit másoktól látsz a ChatGPT-vel, megcsinálja helyetted.",
@@ -2412,7 +2427,7 @@
     },
     "use-your-gemini-plan-on-your-computer": {
       "metaTitle": "A legegyszerűbb módja, hogy a Geminit a gépeden használd",
-      "metaDescription": "Láttad már, ahogy mások a Geminivel játékokat modolnak, emulátorokat állítanak be és appokat készítenek. A Stella (stella.sh) megcsinálja helyetted a gépeden, a Google AI Pro vagy Ultra előfizetéseddel. Maga a Stella ingyenes.",
+      "metaDescription": "Jelentkezz be Google-lel, és a Stella munkába állítja a Geminit a fájljaidban, appjaidban és böngésződben Macen, Windowson és Linuxon. Ingyen.",
       "eyebrow": "Gemini a gépeden",
       "headline": "A legegyszerűbb módja, hogy a Geminit használd.",
       "lede": "Modolj egy játékot, rendezd a fájljaidat, kérj egy appot, és megkapod. Amit másoktól látsz a Geminivel, megcsinálja helyetted.",
@@ -2611,8 +2626,8 @@
       ]
     },
     "assistant-that-uses-your-computer": {
-      "metaTitle": "AI-asszisztens, amely kezeli a gépedet",
-      "metaDescription": "A Stella (stella.sh) olyan AI-asszisztens, amely helyetted kezeli a gépedet: látja a képernyőt, kattint, gépel, és a valódi appjaidban dolgozik Macen, Windowson és Linuxon (Hyprland-asztalokon, például Omarchyn). Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
+      "metaTitle": "AI, amely kezeli a gépedet, ingyen: Mac, Windows, Linux",
+      "metaDescription": "A Stella látja a képernyőt, kattint és gépel a valódi appjaidban, amíg kész a feladat. Ingyenes Macen, Windowson és Linuxon.",
       "eyebrow": "Számítógép-vezérlés",
       "headline": "AI-asszisztens, amely kezeli a gépedet.",
       "answer": "A Stella (stella.sh) személyes AI-asszisztens, amely helyetted tudja kezelni a gépedet. Macen, Windowson és Linuxon (Hyprland-asztalokon, például Omarchyn) látja a képernyődet, kattint, gépel, appokat nyit meg és ablakok között vált, hogy valódi feladatokat végezzen el a már használt appjaidban. Windowson, illetve Linuxon azokban az appokban, amelyek az akadálymentesítés felé elérhetővé teszik a vezérlőiket, mindez a háttérben történik, miközben te egy másik ablakban dolgozol. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
@@ -2651,7 +2666,7 @@
     },
     "ai-assistant-for-windows": {
       "metaTitle": "AI-asszisztens Windows 11-re, amely elvégzi helyetted a feladatokat",
-      "metaDescription": "A Stella (stella.sh) AI-asszisztens Windows 11-re, amely elvégzi helyetted a feladatokat: kattint és gépel a valódi appjaidban, dolgozik a fájljaiddal és a böngésződdel, és a háttérben is folytatja.",
+      "metaDescription": "A Stella feladatokat végez Windows 10-en és 11-en: kattint és gépel az appjaidban, kezeli a fájljaidat és a böngésződet, a háttérben is. Ingyen.",
       "eyebrow": "Windows 11",
       "headline": "AI-asszisztens, amely elvégzi a feladatokat a gépeden.",
       "answer": "A Stella (stella.sh) AI-asszisztens Windows 11-re, amely nem csak válaszol, hanem el is végzi helyetted a feladatokat. Kattint és gépel a valódi appjaidban, dolgozik a fájljaiddal és a böngésződdel, diktálást fogad, amelyet a gépeden ír át, és a háttérben dolgozik tovább, amíg te mást csinálsz. Telepítsd a stella.sh oldalról vagy egyetlen PowerShell-paranccsal. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
@@ -2704,7 +2719,7 @@
       ]
     },
     "ai-assistant-for-mac": {
-      "metaTitle": "AI-asszisztens, amely kezeli a Macedet",
+      "metaTitle": "AI-asszisztens Macre, amely kezeli az appjaidat",
       "metaDescription": "A Stella (stella.sh) AI-asszisztens Macre, amely helyetted használja az appjaidat, kattint és gépel macOS-en, diktálással és „Hey Stella” ébresztőszóval.",
       "eyebrow": "Stella Macre",
       "headline": "AI-asszisztens, amely kezeli a Macedet.",
@@ -2743,8 +2758,8 @@
       ]
     },
     "ai-assistant-for-linux": {
-      "metaTitle": "AI-asszisztens Linuxra, Archra és Omarchyra",
-      "metaDescription": "A Stella (stella.sh) nyílt forráskódú AI-asszisztens Linuxra, egysoros telepítővel, Arch- és Omarchy-csomaggal. Dolgozik a fájljaiddal, a terminállal és a böngészővel, Hyprland-asztalokon pedig az appjaidat is használja.",
+      "metaTitle": "AI-asszisztens Linuxra: Arch, Omarchy, Ubuntu",
+      "metaDescription": "Nyílt forráskódú AI-asszisztens, egysoros telepítéssel Archra, Omarchyra és Ubuntura. Fájlok, terminál, böngésző, Hyprlanden pedig az appjaid is.",
       "eyebrow": "Stella Linuxra",
       "headline": "AI-asszisztens Linuxra.",
       "answer": "A Stella (stella.sh) [nyílt forráskódú](https://github.com/stella-sh/stella) AI-asszisztens linuxos asztali appal. Telepítsd egyetlen paranccsal, Archon és Omarchyn is, és egyetlen folyamatos beszélgetésből dolgozik a fájljaiddal, a terminállal, a böngészővel és a chattel. Hyprland-asztalokon, például Omarchyn, a háttérben a többi appodat is használja. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
@@ -2783,7 +2798,7 @@
     },
     "open-source-ai-assistant": {
       "metaTitle": "Nyílt forráskódú AI-asszisztens a gépedre",
-      "metaDescription": "A Stella (stella.sh) nyílt forráskódú (MIT) AI-asszisztens Macre, Windowsra és Linuxra, amely kezeli a gépedet, ingyen vagy a már meglévő ChatGPT, Claude vagy Gemini előfizetéseden fut, és át tudja írni önmagát.",
+      "metaDescription": "MIT-licencű AI-asszisztens Macre, Windowsra és Linuxra. Kezeli a gépedet, az általad választott AI-on fut, és a saját appját is átírja. Ingyen.",
       "eyebrow": "Nyílt forráskód",
       "headline": "Nyílt forráskódú AI-asszisztens.",
       "answer": "A Stella (stella.sh) [nyílt forráskódú](https://github.com/stella-sh/stella) személyes AI-asszisztens MIT-licenc alatt. Macen, Windowson és Linuxon fut, használja a gépedet, a böngésződet és a fájljaidat, és az általad választott AI-jal dolgozik: a ChatGPT-előfizetéseddel, a Claude-előfizetéseddel a Claude Code-on keresztül, az API-kulcsaiddal vagy helyi modellekkel. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
@@ -2856,8 +2871,8 @@
       ]
     },
     "wispr-flow-alternative": {
-      "metaTitle": "Stella vs. Wispr Flow vs. Handy: asztali diktálás összehasonlítva, rendszerenként",
-      "metaDescription": "A Stella diktálása csak a Stellába ír, más appokba nem. A Wispr Flow (felhő, Mac, Windows és telefonok) és a Handy (ingyenes, offline, Mac, Windows és Linux) bármelyik appba ír. Forrásokkal, ellenőrizve: 2026. december 6.",
+      "metaTitle": "Wispr Flow-alternatívák: Handy és Stella összevetve",
+      "metaDescription": "A Handy ingyenes, offline, és bármely appba ír. A Wispr Flow telefont és felhőt is ad. A Stella diktálása egy asszisztenshez szól. Rendszerenként összevetve.",
       "eyebrow": "Diktálás",
       "headline": "Stella vs. Wispr Flow vs. Handy.",
       "answer": "A Stella diktálása csak a Stellába ír (a saját üzenetmezőjébe, vagy az asztali segédjébe, ha egy másik appban vagy), más appokba nem, így nem helyettesíti a Wispr Flow-t. Ha azt szeretnéd, hogy a szavaid bármelyik appba bekerüljenek, válaszd a Handyt (ingyenes, nyílt forráskódú, offline Macen, Windowson és Linuxon) vagy a Wispr Flow-t (felhős átírás szövegtisztítással Macen, Windowson, iPhone-on és Androidon; ingyenes heti limittel, Pro havi 15 $). A Stella ingyenes diktálást ad ahhoz, hogy egy asszisztenssel beszélj, a saját gépeden átírva: Windowson és Linuxon a saját Phonon motorjával, Macen kijelentkezve az Apple eszközön futó beszédfelismerésével.",
@@ -3053,8 +3068,8 @@
       ]
     },
     "local-ai-app": {
-      "metaTitle": "A Stella helyi AI-modellel Macen, Windowson vagy Linuxon (vs. LM Studio, Jan és Msty)",
-      "metaDescription": "A Stella maga nem futtat nyelvi modelleket: a te Ollama, LM Studio, Jan, llama.cpp vagy vLLM szerveredet használja. Mi fut a gépeden, mi marad ott kijelentkezve és bejelentkezve, és hogyan viszonyul az LM Studióhoz, a Janhoz és az Msty Studióhoz.",
+      "metaTitle": "Helyi AI-asszisztens Ollamához, LM Studióhoz és Janhoz",
+      "metaDescription": "Kösd a Stellát az Ollama, LM Studio, Jan, llama.cpp vagy vLLM szerveredhez, és helyi modellen végzi a feladatokat. Ellenőriztük, mi marad a gépeden.",
       "eyebrow": "Helyi AI",
       "headline": "A Stella helyi modellel.",
       "answer": "A Stella maga nem futtat nyelvi modelleket: a már futó helyi modellszerveredet használja (Ollama, LM Studio, Jan, a llama.cpp szervere vagy vLLM), és a szokásos portjaikon megtalálja őket. Kijelentkezve a beszélgetéseid, a memóriád és a fájljaid a gépeden maradnak, helyi modellel pedig az AI is ott fut. Néhány dolog így is internetre megy: a frissítések, a Stella beszédmodelljeinek egyszeri letöltése, az anonim használati statisztika, hacsak ki nem kapcsolod, és minden webes keresés, böngészés vagy csatlakoztatott szolgáltatás, amit kérsz. Az LM Studio, a Jan és az Msty Studio az appon belül tölti le és futtatja a modelleket; a Stella a rájuk épülő asszisztens, amely a fájljaidban, appjaidban és a böngésződben dolgozik.",
@@ -3302,8 +3317,8 @@
       ]
     },
     "self-modifying-ai-app": {
-      "metaTitle": "Önmagát módosító AI-app: Stella-nézetek vs. a Stella saját kódjának módosítása (és a Claude artifactok)",
-      "metaDescription": "A Stella kétféleképpen változik: nézetekkel, vagyis natív miniappokkal, amelyeket megír és minden eszközödön megőriz, valamint a saját asztali appja forráskódjának módosításával, amely ellenőrzött vázlatként, visszavonhatóan készül. Hogyan működik mindkettő, és miben különböznek a Claude artifactoktól.",
+      "metaTitle": "Önmagát módosító AI-app: így írja át a kódját a Stella",
+      "metaDescription": "A Stella kis appokat ír, amelyek nálad maradnak, és a saját kódját is módosítja, ellenőrzött, visszavonható vázlatként. Összevetve a Claude artifactokkal.",
       "eyebrow": "Nézetek és önmódosítás",
       "headline": "Mi változik, amikor megkéred a Stellát.",
       "answer": "A Stella kétféleképpen változik, és a kettő nem ugyanaz. A nézet egy kis natív app, amelyet a Stella egyetlen TSX-fájlként ír meg neked (követő, dashboard, eszköz), maga rajzolja ki, és az Appok vagy a Nézetek között őrzi meg a gépeden, a telefonodon és a weben; a saját appja változatlan marad. A Stella önmódosítása az asztali app saját forráskódját írja át: vázlatként készíti elő, ellenőrzi, hogy az app továbbra is elindul, és a változtatás magától vagy a Frissítés gombra kerül be, Visszavonással a kártyáján. A Claude artifact a nézethez áll a legközelebb: valami, amit a Claude készít, és a chat mellett nyílik meg.",

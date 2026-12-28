@@ -1,7 +1,7 @@
 /** /download. */
 export const downloadPage = {
   meta: {
-    title: "Download",
+    title: "Download Stella for Mac, Windows and Linux",
     description:
       "Download Stella for Mac, Windows or Linux: the best way to use ChatGPT, Claude or Gemini on your computer. Free, with no account or AI plan needed. iPhone and Android apps too.",
   },

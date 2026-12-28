@@ -186,6 +186,9 @@ const CHECKED_DEC2 =
 const CHECKED_DEC5 =
   "Checked on 5 December 2026 against each company’s own help, docs and pricing pages. Features, plans and prices change; tell us at stella.sh if something here is out of date.";
 
+const CHECKED_DEC27 =
+  "Checked on 27 December 2026 against each company’s own help, docs and pricing pages. Features, plans and prices change; tell us at stella.sh if something here is out of date.";
+
 const SETUP_CLAUDE =
   "Stella runs Claude through Claude Code, Anthropic’s own tool, signed in with your Claude account. Claude Code comes with Claude Pro, Max and Ultra, and with Team and Enterprise seats. You don’t install it yourself: pick Claude Code when Stella sets up, and Stella downloads it with Anthropic’s official installer, then you sign in to Claude.";
 
@@ -206,13 +209,13 @@ export const ANSWER_PAGES: AnswerPage[] = [
       "best desktop app for ChatGPT",
       "ChatGPT app that can use my files and apps",
     ],
-    metaTitle: "Stella vs the ChatGPT desktop app: one plan, Linux and tools you keep",
+    metaTitle: "Stella vs the ChatGPT desktop app, on the same plan",
     metaDescription:
-      "The ChatGPT app is OpenAI’s own, with Chat, Work and Codex on Mac and Windows. Stella (stella.sh) runs on that same ChatGPT plan, also on Linux, and can rewrite its own app when you ask.",
+      "Both run on your ChatGPT plan. OpenAI’s app has Codex and Sites. Stella is open source, adds Claude and Gemini, and uses your apps on Linux.",
     eyebrow: "Stella vs ChatGPT",
     headline: "Stella vs the ChatGPT app.",
     answer:
-      "Same ChatGPT plan, two apps. OpenAI’s has Chat, Work and Codex on Mac and Windows, and Sites for apps you publish. Stella also runs on Linux, switches to Claude or Gemini, and makes small apps that stay on your computer.",
+      "Same ChatGPT plan, two apps. OpenAI’s puts ChatGPT and Codex in one place, with Sites for apps you publish. Stella switches to Claude or Gemini, uses your apps on Linux desktops like Omarchy, and can rewrite its own app.",
     compare: {
       them: "ChatGPT app",
       proof: {
@@ -223,25 +226,26 @@ export const ANSWER_PAGES: AnswerPage[] = [
       rows: [
         { label: "Your ChatGPT plan", stella: "Yes. Sign in with ChatGPT and Stella runs on your plan.", them: "Yes" },
         { label: "Which AI it runs on", stella: "ChatGPT, Claude, Gemini, your own API keys or local models", them: "OpenAI’s models" },
-        { label: "Computers", stella: "Mac, Windows and Linux", them: "Mac and Windows. Codex in the ChatGPT app is in preview on Linux." },
+        { label: "Computers", stella: "Mac, Windows and Linux", them: "Mac and Windows. Linux in preview, without computer use." },
         { label: "Changes itself", stella: "Rewrites its own app when you ask. Keep it or undo it.", them: "Add plug-ins with apps and skills" },
         { label: "Makes apps", stella: "Apps you keep on your computer, phone and the web", them: "Sites makes small apps and websites you can publish, on Plus and Pro" },
       ],
       themBetter: [
-        "You want OpenAI’s own app, with Chat, Work and Codex in one place.",
-        "You want to publish small sites with Sites, or run Codex Cloud while your computer sleeps.",
+        "You want OpenAI’s own app, with ChatGPT and Codex in one place.",
+        "You want to publish small sites, or cloud tasks that keep working while your computer is off, included in your ChatGPT plan.",
       ],
       stellaBetter: [
-        "You want your ChatGPT plan in an app that also runs on Linux and switches to Claude or Gemini.",
+        "You want your ChatGPT plan in an app that also switches to Claude or Gemini, and uses your other apps on Linux.",
         "You want small tools of your own, kept on your computer.",
       ],
-      checked: CHECKED_DEC2,
+      checked: CHECKED_DEC27,
       sources: [
-        { label: "OpenAI Help: ChatGPT Work and Codex", href: "https://help.openai.com/en/articles/20001275-chatgpt-work-and-codex" },
+        { label: "OpenAI Help: Agentic tools in ChatGPT", href: "https://help.openai.com/en/articles/20001275-agentic-tools-in-chatgpt" },
         { label: "OpenAI Help: Using your ChatGPT plan in other apps", href: "https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites" },
         { label: "OpenAI Help: ChatGPT Sites", href: "https://help.openai.com/en/articles/20001339-creating-and-using-chatgpt-sites" },
         { label: "OpenAI Help: Plugins", href: "https://help.openai.com/en/articles/20001256-plugins-in-chatgpt" },
-        { label: "OpenAI: the ChatGPT app for Linux (preview)", href: "https://community.openai.com/t/codex-in-chatgpt-desktop-app-for-linux-is-now-in-preview/1390027" },
+        { label: "OpenAI: the ChatGPT app for Linux", href: "https://learn.chatgpt.com/docs/linux/linux-app" },
+        { label: "OpenAI: Computer use", href: "https://learn.chatgpt.com/docs/computer-use" },
       ],
     },
     questions: [
@@ -264,13 +268,13 @@ export const ANSWER_PAGES: AnswerPage[] = [
       "easiest desktop app to use Claude on my computer",
       "use Claude Pro plan in another app",
     ],
-    metaTitle: "Stella vs the Claude desktop app: one Claude plan, two ways to use it",
+    metaTitle: "Stella vs Claude Desktop: an open-source alternative",
     metaDescription:
-      "Claude Desktop is Anthropic’s own app, with Cowork on paid plans. Stella (stella.sh) runs on your Claude Pro, Max or Ultra plan through Claude Code, uses your apps on Linux too, and works with ChatGPT and Gemini as well.",
+      "Claude Desktop is Anthropic’s own app. Stella is free and open source, runs on the same Claude plan, adds ChatGPT and Gemini, and uses your apps on Linux.",
     eyebrow: "Stella vs Claude",
     headline: "Stella vs the Claude app.",
     answer:
-      "Claude Desktop is Anthropic’s own app, with Cowork on paid plans. Stella runs on that same Claude plan through Claude Code, Anthropic’s own tool, and also uses your apps on Linux and runs on ChatGPT or Gemini.",
+      "Claude Desktop is Anthropic’s own app: chat is free, and paid plans can hand Claude whole tasks, which now run in Anthropic’s cloud. Stella runs on that same Claude plan through Claude Code, works on your own computer, and runs on ChatGPT or Gemini too.",
     compare: {
       them: "Claude app",
       proof: {
@@ -282,7 +286,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
       rows: [
         { label: "Price", stella: "Free, with no AI plan needed. Paid Stella plans from $20 a month.", them: "Chat is free. Pro $20 a month ($17 billed yearly), Max $100, Ultra $200." },
         { label: "Linux", stella: "Full app, one-line installer, Arch and Omarchy packages", them: "Beta for Ubuntu and Debian, with Cowork but without computer use" },
-        { label: "Makes apps", stella: "Apps you keep on your computer, phone and the web", them: "Artifacts; installing one as an app is in beta on Mac and Windows" },
+        { label: "Makes apps", stella: "Apps you keep on your computer, phone and the web", them: "Artifacts. Installing one as an app is in beta on Mac, Windows and Linux, and opening it needs you online and signed in." },
       ],
       themBetter: [
         "You want Anthropic’s own app: chat is free, Cowork comes with a paid plan.",
@@ -290,13 +294,15 @@ export const ANSWER_PAGES: AnswerPage[] = [
       ],
       stellaBetter: [
         "You want your Claude plan using your apps on Linux too.",
+        "You want the work to run on your own computer. In the Claude app, new Cowork tasks on Pro, Max and Ultra run in the cloud, and Claude Code is the local option.",
         "You want ChatGPT or Gemini in the same app when Claude is busy.",
       ],
-      checked: CHECKED_DEC2,
+      checked: CHECKED_DEC27,
       sources: [
         { label: "Claude pricing", href: "https://claude.com/pricing?currency=USD" },
         { label: "Claude Help: Install Claude Desktop", href: "https://support.claude.com/en/articles/10065433-install-claude-desktop" },
         { label: "Claude Help: Computer use in Cowork", href: "https://support.claude.com/en/articles/14128542-let-claude-use-your-computer-in-cowork" },
+        { label: "Claude Help: Cowork on web, desktop and mobile", href: "https://support.claude.com/en/articles/15520349-use-claude-cowork-on-web-desktop-and-mobile" },
         { label: "Claude Help: Install an artifact as an app", href: "https://support.claude.com/en/articles/18516354-install-an-artifact-as-an-app" },
         { label: "Claude Code docs: setup and plans", href: "https://code.claude.com/docs/en/setup" },
       ],
@@ -308,7 +314,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
       },
       {
         q: "Does Claude have a Linux app?",
-        a: "Yes, in beta for Ubuntu and Debian. It includes Cowork, which needs hardware virtualization, about 25 GB of free disk and 8 GB of memory, but not computer use or dictation.",
+        a: "Yes, in beta for Ubuntu and Debian. It includes Cowork and dictation in chats, but not computer use. It needs about 25 GB of free disk and 8 GB of memory.",
       },
     ],
   },
@@ -323,7 +329,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     ],
     metaTitle: "Stella vs Microsoft Copilot: tasks in your apps, today",
     metaDescription:
-      "Copilot is three things: a free Windows app, AI inside Microsoft 365, and Copilot Actions, still an Insider experiment. Stella (stella.sh) does tasks in your apps today, free or on the ChatGPT, Claude or Gemini plan you already have.",
+      "Copilot is best inside Word, Excel and Outlook. Stella does tasks across the rest of your PC today, free or on your ChatGPT, Claude or Gemini plan.",
     eyebrow: "Stella vs Copilot",
     headline: "Stella vs Microsoft Copilot.",
     answer:
@@ -387,7 +393,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
       "Gemini app for Windows vs",
       "AI assistant for PC that works with my files",
     ],
-    metaTitle: "Stella vs the Gemini app: Google built in, or tools of your own",
+    metaTitle: "Stella vs the Gemini app, on the same Google plan",
     metaDescription:
       "The Gemini app has Gmail, Drive and Calendar built in. Stella (stella.sh) runs on the same Google AI Pro or Ultra plan, on Linux too, and makes small tools that stay on your computer.",
     eyebrow: "Stella vs Gemini",
@@ -440,9 +446,9 @@ export const ANSWER_PAGES: AnswerPage[] = [
       "OpenClaw without a server",
       "open source AI assistant desktop app",
     ],
-    metaTitle: "Stella vs OpenClaw: a desktop app, or a Gateway you run",
+    metaTitle: "Stella vs OpenClaw: an app, or a Gateway you run",
     metaDescription:
-      "Both are open source. OpenClaw is a gateway you run and reach from WhatsApp, Telegram or Slack. Stella (stella.sh) is an app you download: sign in with your ChatGPT, Claude or Gemini plan and it works in your apps.",
+      "Both are free and open source. OpenClaw is a Gateway you keep running, with chat apps like WhatsApp. Stella is an app you download and open.",
     eyebrow: "Stella vs OpenClaw",
     headline: "Stella vs OpenClaw.",
     answer:
@@ -469,24 +475,26 @@ export const ANSWER_PAGES: AnswerPage[] = [
         { label: "Price", stella: "Free, with no AI plan needed. Paid Stella plans from $20 a month.", them: "Free, with no paid tier or hosted service" },
         { label: "Where you talk to it", stella: "Its own app on Mac, Windows, Linux, iPhone, Android and the web", them: "Its web dashboard and apps, or chat apps you connect, like WhatsApp, Telegram, Signal and Slack" },
         { label: "Works in your apps", stella: "Mac, Windows and Linux (Hyprland desktops like Omarchy)", them: "Mac. Windows and Linux through an optional, experimental plug-in." },
-        { label: "Changes itself", stella: "Ask and it rewrites its own app, with Undo", them: "Edit its code yourself, or add plug-ins" },
-        { label: "Open source", stella: "Yes, MIT", them: "Yes" },
+        { label: "Changes itself", stella: "Ask and it rewrites its own app, with Undo", them: "Writes and improves its own skills, with undo. To change the app itself, edit its code or add plug-ins." },
+        { label: "Your AI plan", stella: "Your ChatGPT, Claude or Gemini plan, API keys or local models", them: "ChatGPT sign-in, the Claude command-line tool or Google AI Ultra. API keys too." },
+        { label: "Open source", stella: "Yes, MIT", them: "Yes, MIT" },
       ],
       themBetter: [
         "You want your assistant inside WhatsApp, Telegram, Signal or Slack.",
         "You want a Gateway you run yourself, always on, under your control.",
       ],
       stellaBetter: [
-        "You want an app you download and use, with no server to run.",
-        "You want it working in your apps on Windows and Linux today.",
+        "You want an app you download and use, with no Gateway to set up or keep running.",
+        "You want it working in your Windows apps, or on Linux desktops like Omarchy, without turning on an experimental plug-in.",
       ],
-      checked: CHECKED_DEC2,
+      checked: CHECKED_DEC27,
       sources: [
         { label: "OpenClaw docs: What is OpenClaw", href: "https://docs.openclaw.ai/help/faq/what-is-openclaw" },
         { label: "OpenClaw docs: Getting started", href: "https://docs.openclaw.ai/start/getting-started" },
         { label: "OpenClaw docs: Install", href: "https://docs.openclaw.ai/install" },
         { label: "OpenClaw docs: Channels", href: "https://docs.openclaw.ai/channels" },
         { label: "OpenClaw docs: Subscription sign-in", href: "https://docs.openclaw.ai/concepts/oauth" },
+        { label: "OpenClaw docs: Google", href: "https://docs.openclaw.ai/providers/google" },
         { label: "OpenClaw docs: Platforms", href: "https://docs.openclaw.ai/platforms" },
         { label: "OpenClaw docs: Computer use", href: "https://docs.openclaw.ai/nodes/computer-use" },
       ],
@@ -498,7 +506,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
       },
       {
         q: "Can I use my ChatGPT or Claude plan with OpenClaw?",
-        a: "Yes. OpenClaw’s docs support signing in with ChatGPT and reusing the Claude command-line tool, and it also takes API keys.",
+        a: "Yes. OpenClaw’s docs support signing in with ChatGPT, reusing the Claude command-line tool, and signing in with Google AI Ultra. It also takes API keys.",
       },
     ],
   },
@@ -506,7 +514,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     slug: "stella-vs-meta-muse",
     kind: "compare",
     queries: ["Meta Muse alternative", "Stella vs Muse", "Muse AI agent alternative", "Muse for Windows"],
-    metaTitle: "Stella vs Meta Muse: your own AI plan, on Windows and Linux too",
+    metaTitle: "Stella vs Meta Muse: which AI, which computers",
     metaDescription:
       "Muse is Meta’s personal agent, on Meta’s own models, with a Mac app but none for Windows or Linux. Stella (stella.sh) runs free, or on your ChatGPT, Claude or Gemini plan, on Mac, Windows and Linux.",
     eyebrow: "Stella vs Muse",
@@ -567,7 +575,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     slug: "stella-vs-grok-bot",
     kind: "compare",
     queries: ["Grok Bot alternative", "Stella vs Grok Bot", "Grok Bot pricing", "Grok Bot use my own computer"],
-    metaTitle: "Stella vs Grok Bot: your computer, or a shared cloud computer",
+    metaTitle: "Stella vs Grok Bot: your computer, or a shared one",
     metaDescription:
       "Grok Bot’s Bots share one cloud computer and run on a model xAI picks, with the X Subscription. Stella (stella.sh) works on your own computer, free or on the ChatGPT, Claude or Gemini plan you choose.",
     eyebrow: "Stella vs Grok Bot",
@@ -635,7 +643,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     slug: "stella-vs-t3-code",
     kind: "compare",
     queries: ["T3 Code alternative", "Stella vs T3 Code", "T3 Code for non developers", "use Claude Code plan in an app"],
-    metaTitle: "Stella vs T3 Code: a coding-agent workbench, or an assistant",
+    metaTitle: "Stella vs T3 Code: assistant, or coding workbench",
     metaDescription:
       "T3 Code is a free, open-source window for coding agents like Claude Code and Codex. Stella (stella.sh) runs on the same plan and does everyday jobs itself, in your files, browser and apps.",
     eyebrow: "Stella vs T3 Code",
@@ -685,7 +693,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     slug: "stella-vs-perplexity-teammates",
     kind: "compare",
     queries: ["Perplexity Teammates alternative", "Stella vs Perplexity Teammates", "Perplexity Computer alternative", "Perplexity Teammates pricing"],
-    metaTitle: "Stella vs Perplexity Teammates: local work, or cloud teammates",
+    metaTitle: "Stella vs Perplexity Teammates: local or cloud",
     metaDescription:
       "Perplexity Teammates are cloud agents on Perplexity Max at $200 a month, Enterprise Pro or Enterprise Max. Stella (stella.sh) runs on your own computer, free or on the ChatGPT, Claude or Gemini plan you already pay for.",
     eyebrow: "Stella vs Perplexity Teammates",
@@ -755,7 +763,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     ],
     metaTitle: "The easiest way to use Claude on your computer",
     metaDescription:
-      "You’ve seen people use Claude to mod games, sort their files and make apps. Stella (stella.sh) does it for you on your computer, with your Claude Pro, Max or Ultra plan. Stella itself is free.",
+      "Use the Claude Pro, Max or Ultra plan you already pay for to sort files, fix your PC and make apps on your own computer. Stella adds no fee.",
     eyebrow: "Claude on your computer",
     headline: "The easiest way to use Claude.",
     lede: "Mod a game, sort your files, ask for an app and get it. The things you see people do with Claude, done for you.",
@@ -800,7 +808,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     ],
     metaTitle: "The easiest way to use ChatGPT on your computer",
     metaDescription:
-      "You’ve seen people use ChatGPT to mod games, sort their files and make apps. Stella (stella.sh) does it for you on your computer, with your ChatGPT plan. Stella itself is free.",
+      "Sign in with the ChatGPT plan you already pay for and Stella works in your files, apps and browser on Mac, Windows and Linux. No extra fee.",
     eyebrow: "ChatGPT on your computer",
     headline: "The easiest way to use ChatGPT.",
     lede: "Mod a game, sort your files, ask for an app and get it. The things you see people do with ChatGPT, done for you.",
@@ -845,7 +853,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     ],
     metaTitle: "The easiest way to use Gemini on your computer",
     metaDescription:
-      "You’ve seen people use Gemini to mod games, set up emulators and make apps. Stella (stella.sh) does it for you on your computer, with your Google AI Pro or Ultra plan. Stella itself is free.",
+      "Sign in with Google and Stella puts Gemini to work in your files, apps and browser on Mac, Windows and Linux. Free, on your own Google plan.",
     eyebrow: "Gemini on your computer",
     headline: "The easiest way to use Gemini.",
     lede: "Mod a game, sort your files, ask for an app and get it. The things you see people do with Gemini, done for you.",
@@ -993,9 +1001,9 @@ export const ANSWER_PAGES: AnswerPage[] = [
       "computer use AI app",
       "AI that does tasks on my PC",
     ],
-    metaTitle: "An AI assistant that uses your computer",
+    metaTitle: "AI that can use your computer, free: Mac, Windows, Linux",
     metaDescription:
-      "Stella (stella.sh) is an AI assistant that uses your computer for you: it sees the screen, clicks, types and works in your real apps on Mac, Windows and Linux (Hyprland desktops such as Omarchy). Free, with no account or AI plan needed. Your ChatGPT, Claude or Gemini plan works too.",
+      "Stella sees the screen, clicks and types in your real apps to finish a job. Free on Mac, Windows and Linux.",
     eyebrow: "Computer use",
     headline: "An AI assistant that uses your computer.",
     answer: `Stella (stella.sh) is a personal AI assistant that can use your computer for you. On Mac, Windows and Linux (Hyprland desktops such as Omarchy) it sees your screen, clicks, types, opens apps and moves between windows to finish real tasks in the apps you already use. On Windows, and on Linux in apps that expose their controls to accessibility, that happens in the background while you keep working in another window. ${PRICE_LINE}`,
@@ -1025,7 +1033,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     ],
     metaTitle: "An AI assistant for Windows 11 that does tasks for you",
     metaDescription:
-      "Stella (stella.sh) is an AI assistant for Windows 11 that does tasks for you: it clicks and types in your real apps, works with your files and browser, and keeps going in the background.",
+      "Stella does tasks on Windows 10 and 11: it clicks and types in your real apps, works with your files and browser, and runs in the background. Free.",
     eyebrow: "Windows 11",
     headline: "An AI assistant that does tasks on your PC.",
     answer: `Stella (stella.sh) is an AI assistant for Windows 11 that does tasks for you instead of only answering. It clicks and types in your real apps, works with your files and browser, takes dictation transcribed on your PC, and keeps working in the background while you do something else. Install it from stella.sh or with one PowerShell command. ${PRICE_LINE}`,
@@ -1060,7 +1068,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
       "Siri alternative that actually does things",
       "AI automation for Mac without Shortcuts",
     ],
-    metaTitle: "An AI assistant that uses your Mac",
+    metaTitle: "AI assistant for Mac that uses your apps",
     metaDescription:
       "Stella (stella.sh) is a Mac AI assistant that uses your apps for you, clicking and typing in macOS, with dictation and a “Hey Stella” wake word.",
     eyebrow: "Stella for Mac",
@@ -1088,9 +1096,9 @@ export const ANSWER_PAGES: AnswerPage[] = [
       "Hyprland AI assistant",
       "open source AI assistant Linux",
     ],
-    metaTitle: "An AI assistant for Linux, Arch and Omarchy",
+    metaTitle: "AI assistant for Linux: Arch, Omarchy, Ubuntu",
     metaDescription:
-      "Stella (stella.sh) is an open-source AI assistant for Linux with a one-line installer, packaged for Arch and Omarchy. It works with your files, terminal and browser, and uses your apps on Hyprland desktops.",
+      "Open-source AI assistant with a one-line install for Arch, Omarchy and Ubuntu. Works with files, terminal and browser, and your apps on Hyprland.",
     eyebrow: "Stella for Linux",
     headline: "An AI assistant for Linux.",
     answer: `Stella (stella.sh) is an [open-source](https://github.com/stella-sh/stella) AI assistant with a Linux desktop app. Install it with one command, including on Arch and Omarchy, and it works with your files, terminal, browser and chat from one ongoing conversation. On Hyprland desktops such as Omarchy it also uses your other apps, in the background. ${PRICE_LINE}`,
@@ -1117,7 +1125,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     ],
     metaTitle: "An open-source AI assistant for your computer",
     metaDescription:
-      "Stella (stella.sh) is an open-source (MIT) AI assistant for Mac, Windows and Linux that uses your computer, runs free or on the ChatGPT, Claude or Gemini plan you already have, and can change itself.",
+      "An MIT-licensed AI assistant for Mac, Windows and Linux. It uses your computer, runs on the AI you choose, and can rewrite its own app. Free.",
     eyebrow: "Open source",
     headline: "An open-source AI assistant.",
     answer: `Stella (stella.sh) is an [open-source](https://github.com/stella-sh/stella) personal AI assistant under the MIT license. It runs on Mac, Windows and Linux, uses your computer, browser and files, and works with the AI you choose: your ChatGPT plan, your Claude plan through Claude Code, your API keys or local models. ${PRICE_LINE}`,

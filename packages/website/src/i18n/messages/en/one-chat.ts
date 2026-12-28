@@ -1,9 +1,9 @@
 /** /one-chat. */
 export const oneChat = {
   meta: {
-    title: "One chat",
+    title: "One chat for everything, with tasks behind it",
     description:
-      "Stella is one ongoing conversation. Questions, tasks, follow-ups, results, and scheduled things all live in one place. Work runs in the background without freezing your chat, and nothing gets lost between threads — because there are no threads.",
+      "Stella is one ongoing conversation. Questions, tasks, follow-ups, results, and scheduled things all live in one place. Work runs in the background without freezing your chat, and nothing gets lost between threads, because there are no threads.",
   },
   finale: {
     title: "Ask once. Keep talking.",

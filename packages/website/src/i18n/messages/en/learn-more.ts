@@ -1,7 +1,7 @@
 /** /learn-more (and /how-it-works, which redirects there). */
 export const learnMore = {
   meta: {
-    title: "Learn More",
+    title: "What Stella can do on your computer and phone",
     description: "Learn what Stella can do, how to use it, and what changed recently.",
   },
   finale: {

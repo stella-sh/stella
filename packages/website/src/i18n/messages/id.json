@@ -1,8 +1,8 @@
 {
   "common": {
     "meta": {
-      "titleDefault": "Stella — Pakai ChatGPT, Claude, atau Gemini di komputer Anda. Gratis.",
-      "description": "Stella adalah cara termudah memakai ChatGPT, Claude, atau Gemini di komputer Anda: Stella memakai komputer Anda, menjelajah web, dan mengolah file Anda, semuanya dari satu obrolan. Untuk Mac, Windows, Linux, iPhone, Android, dan web. Gratis, tanpa perlu akun atau paket AI, dan paket Anda sendiri juga bisa dipakai. Open source.",
+      "titleDefault": "Stella AI: pakai ChatGPT, Claude, atau Gemini di komputer Anda. Gratis.",
+      "description": "Cara termudah memakai ChatGPT, Claude, atau Gemini di komputer. Stella bekerja di file, aplikasi, dan browser Anda dari satu obrolan. Gratis dan open source.",
       "shareImageAlt": "Stella — asisten AI pribadi Anda di browser, desktop, dan ponsel."
     },
     "priceLine": "Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
@@ -591,9 +591,9 @@
   },
   "pricing": {
     "meta": {
-      "title": "Harga",
+      "title": "Harga: apakah Stella gratis? Ya, dan ini tambahan paketnya",
       "description": "Paket Stella: {plans}. Satu anggaran membayar semua yang dijalankan Stella untuk Anda.",
-      "planSummary": "{plan} — {price}, {tagline}",
+      "planSummary": "{plan}: {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "coba stella",
         "plus": "penggunaan lebih banyak, plus tugas cloud dan suara langsung",
@@ -754,7 +754,7 @@
   },
   "downloadPage": {
     "meta": {
-      "title": "Unduh",
+      "title": "Unduh Stella untuk Mac, Windows, dan Linux",
       "description": "Unduh Stella untuk Mac, Windows, atau Linux: cara terbaik memakai ChatGPT, Claude, atau Gemini di komputer Anda. Gratis, tanpa perlu akun atau paket AI. Ada juga aplikasi iPhone dan Android."
     },
     "hero": {
@@ -982,7 +982,7 @@
   },
   "voice": {
     "meta": {
-      "title": "Suara",
+      "title": "Suara: ngobrol langsung dengan asisten AI Anda",
       "description": "Bicara langsung dengan Stella: dikte yang ditranskripsi di komputer Anda atau di cloud Stella, kata pemicu opsional, dan percakapan suara langsung."
     },
     "finale": {
@@ -1051,7 +1051,7 @@
   },
   "oneChat": {
     "meta": {
-      "title": "Satu obrolan",
+      "title": "Satu obrolan untuk semuanya, tugas berjalan di baliknya",
       "description": "Stella adalah satu percakapan yang terus berlanjut. Pertanyaan, tugas, tindak lanjut, hasil, dan hal yang dijadwalkan semuanya ada di satu tempat. Pekerjaan berjalan di latar belakang tanpa membekukan obrolan Anda, dan tidak ada yang hilang di antara utas — karena memang tidak ada utas."
     },
     "finale": {
@@ -1126,7 +1126,7 @@
   },
   "learnMore": {
     "meta": {
-      "title": "Selengkapnya",
+      "title": "Yang bisa Stella lakukan di komputer dan ponsel Anda",
       "description": "Pelajari apa yang bisa dilakukan Stella, cara memakainya, dan apa yang baru berubah."
     },
     "finale": {
@@ -1340,7 +1340,7 @@
           "cells": {
             "stella": "Ya. Masuk dengan akun Google pribadi; Google AI Pro dan Ultra memberi pemakaian terbanyak.",
             "cowork": "Tidak. Hanya Claude.",
-            "openclaw": "Tidak. Kunci API Gemini atau Vertex AI.",
+            "openclaw": "Google AI Ultra, dengan masuk ke akun. Selain itu, kunci API Gemini.",
             "hermes": "Tidak. Kunci API Gemini atau Vertex AI."
           }
         },
@@ -1502,11 +1502,11 @@
   },
   "aiPages": {
     "stella-vs-chatgpt-desktop-app": {
-      "metaTitle": "Stella vs aplikasi desktop ChatGPT: satu paket, Linux, dan alat yang Anda simpan",
-      "metaDescription": "Aplikasi ChatGPT adalah milik OpenAI sendiri, dengan Chat, Work, dan Codex di Mac dan Windows. Stella (stella.sh) berjalan di paket ChatGPT yang sama, juga di Linux, dan bisa menulis ulang aplikasinya sendiri saat Anda minta.",
+      "metaTitle": "Stella vs aplikasi desktop ChatGPT, di paket yang sama",
+      "metaDescription": "Keduanya berjalan di paket ChatGPT Anda. Aplikasi OpenAI punya Codex dan Sites. Stella open source, plus Claude dan Gemini, dan memakai aplikasi Anda di Linux.",
       "eyebrow": "Stella vs ChatGPT",
       "headline": "Stella vs aplikasi ChatGPT.",
-      "answer": "Paket ChatGPT yang sama, dua aplikasi. Milik OpenAI punya Chat, Work, dan Codex di Mac dan Windows, serta Sites untuk aplikasi yang Anda publikasikan. Stella juga berjalan di Linux, bisa beralih ke Claude atau Gemini, dan membuat aplikasi kecil yang tetap ada di komputer Anda.",
+      "answer": "Paket ChatGPT yang sama, dua aplikasi. Milik OpenAI menyatukan ChatGPT dan Codex di satu tempat, dengan Sites untuk aplikasi yang Anda publikasikan. Stella bisa beralih ke Claude atau Gemini, memakai aplikasi Anda di desktop Linux seperti Omarchy, dan bisa menulis ulang aplikasinya sendiri.",
       "compare": {
         "them": "aplikasi ChatGPT",
         "proof": {
@@ -1526,7 +1526,7 @@
           {
             "label": "Komputer",
             "stella": "Mac, Windows, dan Linux",
-            "them": "Mac dan Windows. Codex di aplikasi ChatGPT masih pratinjau di Linux."
+            "them": "Mac dan Windows. Linux masih pratinjau, tanpa kendali komputer."
           },
           {
             "label": "Mengubah dirinya sendiri",
@@ -1540,17 +1540,17 @@
           }
         ],
         "themBetter": [
-          "Anda ingin aplikasi resmi OpenAI, dengan Chat, Work, dan Codex di satu tempat.",
-          "Anda ingin memublikasikan situs kecil dengan Sites, atau menjalankan Codex Cloud saat komputer tidur."
+          "Anda ingin aplikasi resmi OpenAI, dengan ChatGPT dan Codex di satu tempat.",
+          "Anda ingin memublikasikan situs kecil, atau tugas cloud yang tetap jalan saat komputer mati, sudah termasuk dalam paket ChatGPT Anda."
         ],
         "stellaBetter": [
-          "Anda ingin paket ChatGPT Anda di aplikasi yang juga berjalan di Linux dan bisa beralih ke Claude atau Gemini.",
+          "Anda ingin paket ChatGPT Anda di aplikasi yang juga bisa beralih ke Claude atau Gemini, dan memakai aplikasi Anda yang lain di Linux.",
           "Anda ingin alat kecil buatan sendiri, tersimpan di komputer Anda."
         ],
         "checked": "Diperiksa pada {date} berdasarkan halaman bantuan, dokumentasi, dan harga resmi tiap perusahaan. Fitur, paket, dan harga bisa berubah; kabari kami di stella.sh jika ada yang sudah tidak berlaku.",
         "sources": [
           {
-            "label": "OpenAI Help: ChatGPT Work dan Codex"
+            "label": "OpenAI Help: Alat agentik di ChatGPT"
           },
           {
             "label": "OpenAI Help: Memakai paket ChatGPT di aplikasi lain"
@@ -1562,7 +1562,10 @@
             "label": "OpenAI Help: Plugin"
           },
           {
-            "label": "OpenAI: aplikasi ChatGPT untuk Linux (pratinjau)"
+            "label": "OpenAI: aplikasi ChatGPT untuk Linux"
+          },
+          {
+            "label": "OpenAI: Kendali komputer"
           }
         ]
       },
@@ -1578,11 +1581,11 @@
       ]
     },
     "stella-vs-claude-desktop-app": {
-      "metaTitle": "Stella vs aplikasi desktop Claude: satu paket Claude, dua cara memakainya",
-      "metaDescription": "Claude Desktop adalah aplikasi resmi Anthropic, dengan Cowork di paket berbayar. Stella (stella.sh) berjalan di paket Claude Pro, Max, atau Ultra Anda lewat Claude Code, memakai aplikasi Anda juga di Linux, dan bisa dipakai dengan ChatGPT dan Gemini.",
+      "metaTitle": "Stella vs Claude Desktop: alternatif open source",
+      "metaDescription": "Claude Desktop adalah aplikasi resmi Anthropic. Stella gratis, open source, memakai paket Claude yang sama, plus ChatGPT, Gemini, dan aplikasi Anda di Linux.",
       "eyebrow": "Stella vs Claude",
       "headline": "Stella vs aplikasi Claude.",
-      "answer": "Claude Desktop adalah aplikasi resmi Anthropic, dengan Cowork di paket berbayar. Stella berjalan di paket Claude yang sama lewat Claude Code, alat resmi Anthropic, juga memakai aplikasi Anda di Linux, dan bisa berjalan di ChatGPT atau Gemini.",
+      "answer": "Claude Desktop adalah aplikasi resmi Anthropic: chat-nya gratis, dan di paket berbayar Anda bisa menyerahkan tugas utuh ke Claude, yang kini berjalan di cloud Anthropic. Stella berjalan di paket Claude yang sama lewat Claude Code, bekerja di komputer Anda sendiri, dan juga bisa berjalan di ChatGPT atau Gemini.",
       "compare": {
         "them": "aplikasi Claude",
         "proof": {
@@ -1605,7 +1608,7 @@
           {
             "label": "Membuat aplikasi",
             "stella": "Aplikasi yang Anda simpan di komputer, ponsel, dan web",
-            "them": "Artifacts; menginstalnya sebagai aplikasi masih beta di Mac dan Windows"
+            "them": "Artifacts. Menginstalnya sebagai aplikasi masih beta di Mac, Windows, dan Linux, dan untuk membukanya Anda harus online dan sudah masuk."
           }
         ],
         "themBetter": [
@@ -1614,6 +1617,7 @@
         ],
         "stellaBetter": [
           "Anda ingin paket Claude Anda memakai aplikasi Anda juga di Linux.",
+          "Anda ingin pekerjaan berjalan di komputer sendiri. Di aplikasi Claude, tugas Cowork baru pada paket Pro, Max, dan Ultra berjalan di cloud, dan Claude Code adalah opsi lokalnya.",
           "Anda ingin ChatGPT atau Gemini di aplikasi yang sama saat Claude sedang sibuk."
         ],
         "checked": "Diperiksa pada {date} berdasarkan halaman bantuan, dokumentasi, dan harga resmi tiap perusahaan. Fitur, paket, dan harga bisa berubah; kabari kami di stella.sh jika ada yang sudah tidak berlaku.",
@@ -1626,6 +1630,9 @@
           },
           {
             "label": "Claude Help: Kendali komputer di Cowork"
+          },
+          {
+            "label": "Claude Help: Cowork di web, desktop, dan ponsel"
           },
           {
             "label": "Claude Help: Menginstal artifact sebagai aplikasi"
@@ -1642,13 +1649,13 @@
         },
         {
           "q": "Apakah Claude punya aplikasi Linux?",
-          "a": "Ya, versi beta untuk Ubuntu dan Debian. Sudah termasuk Cowork, yang butuh virtualisasi perangkat keras, sekitar 25 GB ruang disk kosong, dan memori 8 GB, tapi tanpa kendali komputer atau dikte."
+          "a": "Ya, versi beta untuk Ubuntu dan Debian. Sudah termasuk Cowork dan dikte di obrolan, tapi tanpa kendali komputer. Butuh sekitar 25 GB ruang disk kosong dan memori 8 GB."
         }
       ]
     },
     "stella-vs-microsoft-copilot": {
       "metaTitle": "Stella vs Microsoft Copilot: tugas di aplikasi Anda, mulai hari ini",
-      "metaDescription": "Copilot itu tiga hal: aplikasi Windows gratis, AI di dalam Microsoft 365, dan Copilot Actions, yang masih eksperimen Insider. Stella (stella.sh) mengerjakan tugas di aplikasi Anda mulai hari ini, gratis atau dengan paket ChatGPT, Claude, atau Gemini yang sudah Anda punya.",
+      "metaDescription": "Copilot paling andal di dalam Word, Excel, dan Outlook. Stella mengerjakan tugas di bagian lain PC Anda, gratis atau dengan paket ChatGPT, Claude, atau Gemini.",
       "eyebrow": "Stella vs Copilot",
       "headline": "Stella vs Microsoft Copilot.",
       "answer": "Copilot adalah pilihan untuk Word, Excel, Outlook, dan Teams. Untuk mengerjakan tugas di bagian lain PC Anda, Copilot Actions masih eksperimen untuk Windows Insiders; Stella mengerjakannya hari ini, gratis atau dengan paket ChatGPT, Claude, atau Gemini Anda sendiri.",
@@ -1738,7 +1745,7 @@
       ]
     },
     "stella-vs-gemini-app": {
-      "metaTitle": "Stella vs aplikasi Gemini: Google bawaan, atau alat buatan sendiri",
+      "metaTitle": "Stella vs aplikasi Gemini, di paket Google yang sama",
       "metaDescription": "Aplikasi Gemini sudah punya Gmail, Drive, dan Calendar bawaan. Stella (stella.sh) berjalan di paket Google AI Pro atau Ultra yang sama, juga di Linux, dan membuat alat kecil yang tetap ada di komputer Anda.",
       "eyebrow": "Stella vs Gemini",
       "headline": "Stella vs aplikasi Gemini.",
@@ -1813,8 +1820,8 @@
       ]
     },
     "stella-vs-openclaw": {
-      "metaTitle": "Stella vs OpenClaw: aplikasi desktop, atau Gateway yang Anda jalankan",
-      "metaDescription": "Keduanya open source. OpenClaw adalah gateway yang Anda jalankan dan akses dari WhatsApp, Telegram, atau Slack. Stella (stella.sh) adalah aplikasi yang Anda unduh: masuk dengan paket ChatGPT, Claude, atau Gemini Anda dan Stella bekerja di aplikasi Anda.",
+      "metaTitle": "Stella vs OpenClaw: aplikasi, atau Gateway milik sendiri",
+      "metaDescription": "Keduanya gratis dan open source. OpenClaw adalah Gateway yang terus Anda jalankan, dengan aplikasi chat seperti WhatsApp. Stella tinggal diunduh dan dibuka.",
       "eyebrow": "Stella vs OpenClaw",
       "headline": "Stella vs OpenClaw.",
       "answer": "Keduanya open source. OpenClaw berpusat pada Gateway yang Anda jalankan, diakses dari dasbornya atau aplikasi chat seperti WhatsApp dan Telegram; Stella adalah aplikasi yang Anda unduh dan pakai gratis, atau dengan paket ChatGPT, Claude, atau Gemini Anda.",
@@ -1856,12 +1863,17 @@
           {
             "label": "Mengubah dirinya sendiri",
             "stella": "Minta, dan ia menulis ulang aplikasinya sendiri, dengan Urungkan",
-            "them": "Edit kodenya sendiri, atau tambahkan plugin"
+            "them": "Menulis dan menyempurnakan skill-nya sendiri, bisa diurungkan. Untuk mengubah aplikasinya, edit kodenya atau tambahkan plugin."
           },
           {
-            "label": "Sumber terbuka",
+            "label": "Paket AI Anda",
+            "stella": "Paket ChatGPT, Claude, atau Gemini Anda, kunci API, atau model lokal",
+            "them": "Masuk dengan ChatGPT, alat command-line Claude, atau Google AI Ultra. Kunci API juga bisa."
+          },
+          {
+            "label": "Open source",
             "stella": "Ya, MIT",
-            "them": "Ya"
+            "them": "Ya, MIT"
           }
         ],
         "themBetter": [
@@ -1869,8 +1881,8 @@
           "Anda ingin Gateway yang Anda jalankan sendiri, selalu menyala, di bawah kendali Anda."
         ],
         "stellaBetter": [
-          "Anda ingin aplikasi yang tinggal diunduh dan dipakai, tanpa server yang perlu dijalankan.",
-          "Anda ingin ia bekerja di aplikasi Anda di Windows dan Linux hari ini."
+          "Anda ingin aplikasi yang tinggal diunduh dan dipakai, tanpa Gateway yang harus disiapkan atau terus dijalankan.",
+          "Anda ingin ia bekerja di aplikasi Windows Anda, atau di desktop Linux seperti Omarchy, tanpa mengaktifkan plugin eksperimental."
         ],
         "checked": "Diperiksa pada {date} berdasarkan halaman bantuan, dokumentasi, dan harga resmi tiap perusahaan. Fitur, paket, dan harga bisa berubah; kabari kami di stella.sh jika ada yang sudah tidak berlaku.",
         "sources": [
@@ -1890,6 +1902,9 @@
             "label": "Dokumentasi OpenClaw: Masuk dengan langganan"
           },
           {
+            "label": "Dokumentasi OpenClaw: Google"
+          },
+          {
             "label": "Dokumentasi OpenClaw: Platform"
           },
           {
@@ -1904,12 +1919,12 @@
         },
         {
           "q": "Bisakah saya memakai paket ChatGPT atau Claude dengan OpenClaw?",
-          "a": "Bisa. Dokumentasi OpenClaw mendukung masuk dengan ChatGPT dan memakai ulang alat command-line Claude, dan juga menerima kunci API."
+          "a": "Bisa. Dokumentasi OpenClaw mendukung masuk dengan ChatGPT, memakai ulang alat command-line Claude, dan masuk dengan Google AI Ultra. OpenClaw juga menerima kunci API."
         }
       ]
     },
     "stella-vs-meta-muse": {
-      "metaTitle": "Stella vs Meta Muse: paket AI Anda sendiri, juga di Windows dan Linux",
+      "metaTitle": "Stella vs Meta Muse: AI yang mana, komputer yang mana",
       "metaDescription": "Muse adalah agen pribadi Meta, di model milik Meta, dengan aplikasi Mac tapi tanpa aplikasi Windows atau Linux. Stella (stella.sh) berjalan gratis, atau di paket ChatGPT, Claude, atau Gemini Anda, di Mac, Windows, dan Linux.",
       "eyebrow": "Stella vs Muse",
       "headline": "Stella vs Meta Muse.",
@@ -2022,7 +2037,7 @@
       ]
     },
     "stella-vs-grok-bot": {
-      "metaTitle": "Stella vs Grok Bot: komputer Anda, atau komputer cloud bersama",
+      "metaTitle": "Stella vs Grok Bot: komputer Anda, atau komputer bersama",
       "metaDescription": "Bots di Grok Bot berbagi satu komputer cloud dan berjalan di model pilihan xAI, dengan X Subscription. Stella (stella.sh) bekerja di komputer Anda sendiri, gratis atau dengan paket ChatGPT, Claude, atau Gemini pilihan Anda.",
       "eyebrow": "Stella vs Grok Bot",
       "headline": "Stella vs Grok Bot.",
@@ -2120,7 +2135,7 @@
       ]
     },
     "stella-vs-t3-code": {
-      "metaTitle": "Stella vs T3 Code: meja kerja agen coding, atau asisten",
+      "metaTitle": "Stella vs T3 Code: asisten, atau meja kerja coding",
       "metaDescription": "T3 Code adalah jendela gratis dan open source untuk agen coding seperti Claude Code dan Codex. Stella (stella.sh) berjalan di paket yang sama dan mengerjakan sendiri tugas sehari-hari, di file, browser, dan aplikasi Anda.",
       "eyebrow": "Stella vs T3 Code",
       "headline": "Stella vs T3 Code.",
@@ -2190,7 +2205,7 @@
       ]
     },
     "stella-vs-perplexity-teammates": {
-      "metaTitle": "Stella vs Perplexity Teammates: kerja lokal, atau rekan kerja di cloud",
+      "metaTitle": "Stella vs Perplexity Teammates: lokal atau cloud",
       "metaDescription": "Perplexity Teammates adalah agen cloud di Perplexity Max seharga $200 sebulan, Enterprise Pro, atau Enterprise Max. Stella (stella.sh) berjalan di komputer Anda sendiri, gratis atau di paket ChatGPT, Claude, atau Gemini yang sudah Anda bayar.",
       "eyebrow": "Stella vs Perplexity Teammates",
       "headline": "Stella vs Perplexity Teammates.",
@@ -2277,7 +2292,7 @@
     },
     "use-your-claude-plan-on-your-computer": {
       "metaTitle": "Cara termudah memakai Claude di komputer Anda",
-      "metaDescription": "Anda pernah melihat orang memakai Claude untuk me-mod game, merapikan file, dan membuat aplikasi. Stella (stella.sh) mengerjakannya untuk Anda di komputer, dengan paket Claude Pro, Max, atau Ultra Anda. Stella sendiri gratis.",
+      "metaDescription": "Pakai paket Claude Pro, Max, atau Ultra Anda untuk merapikan file, memperbaiki PC, dan membuat aplikasi di komputer sendiri. Tanpa biaya dari Stella.",
       "eyebrow": "Claude di komputer Anda",
       "headline": "Cara termudah memakai Claude.",
       "lede": "Mod game, rapikan file, minta aplikasi dan dapatkan. Hal-hal yang Anda lihat orang lakukan dengan Claude, dikerjakan untuk Anda.",
@@ -2341,7 +2356,7 @@
     },
     "use-your-chatgpt-plan-on-your-computer": {
       "metaTitle": "Cara termudah memakai ChatGPT di komputer Anda",
-      "metaDescription": "Anda pernah melihat orang memakai ChatGPT untuk me-mod game, merapikan file, dan membuat aplikasi. Stella (stella.sh) mengerjakannya untuk Anda di komputer, dengan paket ChatGPT Anda. Stella sendiri gratis.",
+      "metaDescription": "Masuk dengan paket ChatGPT yang sudah Anda bayar, dan Stella bekerja di file, aplikasi, dan browser Anda di Mac, Windows, dan Linux. Tanpa biaya tambahan.",
       "eyebrow": "ChatGPT di komputer Anda",
       "headline": "Cara termudah memakai ChatGPT.",
       "lede": "Mod game, rapikan file, minta aplikasi dan dapatkan. Hal-hal yang Anda lihat orang lakukan dengan ChatGPT, dikerjakan untuk Anda.",
@@ -2405,7 +2420,7 @@
     },
     "use-your-gemini-plan-on-your-computer": {
       "metaTitle": "Cara termudah memakai Gemini di komputer Anda",
-      "metaDescription": "Anda pernah melihat orang memakai Gemini untuk me-mod game, memasang emulator, dan membuat aplikasi. Stella (stella.sh) mengerjakannya untuk Anda di komputer, dengan paket Google AI Pro atau Ultra Anda. Stella sendiri gratis.",
+      "metaDescription": "Masuk dengan Google, dan Stella memakai Gemini di file, aplikasi, dan browser Anda di Mac, Windows, dan Linux. Gratis, dengan paket Google Anda sendiri.",
       "eyebrow": "Gemini di komputer Anda",
       "headline": "Cara termudah memakai Gemini.",
       "lede": "Mod game, rapikan file, minta aplikasi dan dapatkan. Hal-hal yang Anda lihat orang lakukan dengan Gemini, dikerjakan untuk Anda.",
@@ -2604,8 +2619,8 @@
       ]
     },
     "assistant-that-uses-your-computer": {
-      "metaTitle": "Asisten AI yang memakai komputer Anda",
-      "metaDescription": "Stella (stella.sh) adalah asisten AI yang memakai komputer Anda untuk Anda: melihat layar, mengklik, mengetik, dan bekerja di aplikasi asli Anda di Mac, Windows, dan Linux (desktop Hyprland seperti Omarchy). Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
+      "metaTitle": "AI gratis yang bisa memakai komputer: Mac, Windows, Linux",
+      "metaDescription": "Stella melihat layar, mengklik, dan mengetik di aplikasi asli Anda sampai tugas selesai. Gratis di Mac, Windows, dan Linux.",
       "eyebrow": "Kendali komputer",
       "headline": "Asisten AI yang memakai komputer Anda.",
       "answer": "Stella (stella.sh) adalah asisten AI pribadi yang bisa memakai komputer Anda untuk Anda. Di Mac, Windows, dan Linux (desktop Hyprland seperti Omarchy), Stella melihat layar, mengklik, mengetik, membuka aplikasi, dan berpindah jendela untuk menyelesaikan tugas nyata di aplikasi yang sudah Anda pakai. Di Windows, dan di Linux pada aplikasi yang membuka kontrolnya ke aksesibilitas, semua itu terjadi di latar belakang sementara Anda tetap bekerja di jendela lain. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
@@ -2644,7 +2659,7 @@
     },
     "ai-assistant-for-windows": {
       "metaTitle": "Asisten AI untuk Windows 11 yang mengerjakan tugas untuk Anda",
-      "metaDescription": "Stella (stella.sh) adalah asisten AI untuk Windows 11 yang mengerjakan tugas untuk Anda: mengklik dan mengetik di aplikasi asli Anda, bekerja dengan file dan browser Anda, dan terus berjalan di latar belakang.",
+      "metaDescription": "Stella mengerjakan tugas di Windows 10 dan 11: mengklik dan mengetik di aplikasi asli Anda, mengolah file dan browser, berjalan di latar belakang. Gratis.",
       "eyebrow": "Windows 11",
       "headline": "Asisten AI yang mengerjakan tugas di PC Anda.",
       "answer": "Stella (stella.sh) adalah asisten AI untuk Windows 11 yang mengerjakan tugas untuk Anda, bukan sekadar menjawab. Stella mengklik dan mengetik di aplikasi asli Anda, bekerja dengan file dan browser Anda, menerima dikte yang ditranskripsi di PC Anda, dan terus bekerja di latar belakang saat Anda melakukan hal lain. Instal dari stella.sh atau dengan satu perintah PowerShell. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
@@ -2697,7 +2712,7 @@
       ]
     },
     "ai-assistant-for-mac": {
-      "metaTitle": "Asisten AI yang memakai Mac Anda",
+      "metaTitle": "Asisten AI untuk Mac yang memakai aplikasi Anda",
       "metaDescription": "Stella (stella.sh) adalah asisten AI untuk Mac yang memakai aplikasi Anda untuk Anda, mengklik dan mengetik di macOS, dengan dikte dan kata pemicu “Hey Stella”.",
       "eyebrow": "Stella untuk Mac",
       "headline": "Asisten AI yang memakai Mac Anda.",
@@ -2736,8 +2751,8 @@
       ]
     },
     "ai-assistant-for-linux": {
-      "metaTitle": "Asisten AI untuk Linux, Arch, dan Omarchy",
-      "metaDescription": "Stella (stella.sh) adalah asisten AI open source untuk Linux dengan installer satu baris, dikemas untuk Arch dan Omarchy. Stella bekerja dengan file, terminal, dan browser Anda, dan memakai aplikasi Anda di desktop Hyprland.",
+      "metaTitle": "Asisten AI untuk Linux: Arch, Omarchy, Ubuntu",
+      "metaDescription": "Asisten AI open source dengan instalasi satu baris untuk Arch, Omarchy, dan Ubuntu. Mengolah file, terminal, dan browser, serta aplikasi Anda di Hyprland.",
       "eyebrow": "Stella untuk Linux",
       "headline": "Asisten AI untuk Linux.",
       "answer": "Stella (stella.sh) adalah asisten AI [open source](https://github.com/stella-sh/stella) dengan aplikasi desktop Linux. Instal dengan satu perintah, termasuk di Arch dan Omarchy, dan Stella bekerja dengan file, terminal, browser, dan obrolan Anda dari satu percakapan berkelanjutan. Di desktop Hyprland seperti Omarchy, Stella juga memakai aplikasi Anda yang lain, di latar belakang. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
@@ -2776,7 +2791,7 @@
     },
     "open-source-ai-assistant": {
       "metaTitle": "Asisten AI open source untuk komputer Anda",
-      "metaDescription": "Stella (stella.sh) adalah asisten AI open source (MIT) untuk Mac, Windows, dan Linux yang memakai komputer Anda, berjalan gratis atau di paket ChatGPT, Claude, atau Gemini yang sudah Anda punya, dan bisa mengubah dirinya sendiri.",
+      "metaDescription": "Asisten AI berlisensi MIT untuk Mac, Windows, dan Linux. Memakai komputer Anda, berjalan di AI pilihan Anda, dan bisa menulis ulang aplikasinya. Gratis.",
       "eyebrow": "Sumber terbuka",
       "headline": "Asisten AI open source.",
       "answer": "Stella (stella.sh) adalah asisten AI pribadi [open source](https://github.com/stella-sh/stella) dengan lisensi MIT. Stella berjalan di Mac, Windows, dan Linux, memakai komputer, browser, dan file Anda, serta bekerja dengan AI pilihan Anda: paket ChatGPT, paket Claude lewat Claude Code, kunci API, atau model lokal. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
@@ -2849,8 +2864,8 @@
       ]
     },
     "wispr-flow-alternative": {
-      "metaTitle": "Stella vs Wispr Flow vs Handy: perbandingan dikte desktop per OS",
-      "metaDescription": "Dikte Stella hanya mengetik ke Stella, bukan ke aplikasi lain. Wispr Flow (cloud, Mac, Windows, dan ponsel) dan Handy (gratis, offline, Mac, Windows, dan Linux) mengetik ke aplikasi apa pun. Bersumber, diperiksa 6 Desember 2026.",
+      "metaTitle": "Alternatif Wispr Flow: perbandingan Handy dan Stella",
+      "metaDescription": "Handy gratis, offline, dan mengetik ke aplikasi apa pun. Wispr Flow menambah ponsel dan cloud. Dikte Stella untuk bicara ke asisten. Dibandingkan per sistem.",
       "eyebrow": "Dikte",
       "headline": "Stella vs Wispr Flow vs Handy.",
       "answer": "Dikte Stella hanya mengetik ke Stella (kotak pesannya sendiri, atau pendamping desktopnya saat Anda di aplikasi lain), bukan ke aplikasi lain, jadi ini bukan pengganti Wispr Flow. Agar kata-kata Anda diketik ke aplikasi apa pun, pilih Handy (gratis, open source, offline di Mac, Windows, dan Linux) atau Wispr Flow (transkripsi cloud dengan perapian teks di Mac, Windows, iPhone, dan Android; gratis dengan batas mingguan, Pro $15 sebulan). Yang ditambahkan Stella adalah dikte gratis untuk berbicara dengan asisten, ditranskripsi di komputer Anda sendiri: di Windows dan Linux oleh mesin Phonon miliknya, dan di Mac dengan pengenalan suara bawaan Apple di perangkat selama Anda belum masuk.",
@@ -3046,8 +3061,8 @@
       ]
     },
     "local-ai-app": {
-      "metaTitle": "Jalankan Stella dengan model AI lokal di Mac, Windows, atau Linux (vs LM Studio, Jan, dan Msty)",
-      "metaDescription": "Stella tidak menjalankan model bahasa sendiri: Stella memakai server Ollama, LM Studio, Jan, llama.cpp, atau vLLM Anda. Apa yang berjalan di komputer Anda, apa yang tetap di sana saat belum masuk vs sudah masuk, dan perbandingannya dengan LM Studio, Jan, dan Msty Studio.",
+      "metaTitle": "Aplikasi asisten AI lokal untuk Ollama, LM Studio, dan Jan",
+      "metaDescription": "Hubungkan Stella ke server Ollama, LM Studio, Jan, llama.cpp, atau vLLM dan ia bekerja dengan model lokal. Yang tetap di komputer Anda sudah kami periksa.",
       "eyebrow": "AI lokal",
       "headline": "Stella dengan model lokal.",
       "answer": "Stella tidak menjalankan model bahasa sendiri: Stella memakai server model lokal yang sudah Anda jalankan (Ollama, LM Studio, Jan, server llama.cpp, atau vLLM) dan menemukannya di port biasanya. Saat belum masuk, percakapan, memori, dan file Anda tetap di komputer Anda, dan dengan model lokal, AI-nya juga berjalan di sana. Beberapa hal tetap online: pembaruan, unduhan model suara Stella sekali saja, statistik pemakaian anonim kecuali Anda mematikannya, serta pencarian web, penjelajahan, atau layanan terhubung yang Anda minta. LM Studio, Jan, dan Msty Studio mengunduh dan menjalankan model di dalam aplikasinya; Stella adalah asisten di atasnya yang bekerja di file, aplikasi, dan browser Anda.",
@@ -3295,8 +3310,8 @@
       ]
     },
     "self-modifying-ai-app": {
-      "metaTitle": "Aplikasi AI yang mengubah dirinya: Stella Views vs perubahan pada kode Stella sendiri (dan artifacts Claude)",
-      "metaDescription": "Stella berubah dengan dua cara berbeda: Views, aplikasi mini native yang ia tulis dan simpan di setiap perangkat, dan perubahan pada kode sumber aplikasi desktopnya sendiri, dibuat sebagai draf yang sudah diperiksa dengan Urungkan. Cara kerja masing-masing, dan bedanya dengan artifacts Claude.",
+      "metaTitle": "Aplikasi AI yang mengubah diri: cara Stella ubah kodenya",
+      "metaDescription": "Stella menulis aplikasi kecil untuk Anda simpan, dan mengubah kodenya sendiri lewat draf teruji yang bisa diurungkan. Bandingkan dengan artifacts Claude.",
       "eyebrow": "Views dan perubahan diri",
       "headline": "Apa yang berubah saat Anda meminta Stella.",
       "answer": "Stella berubah dengan dua cara berbeda, dan keduanya bukan hal yang sama. View adalah aplikasi native kecil yang ditulis Stella untuk Anda sebagai satu file TSX (pelacak, dasbor, alat) yang ia gambar sendiri dan simpan di Aplikasi atau Views di komputer, ponsel, dan web Anda; aplikasinya sendiri tetap seperti semula. Perubahan pada Stella sendiri menulis ulang kode sumber aplikasi desktopnya: ia menyiapkannya sebagai draf, memeriksa aplikasi masih bisa dibuka, lalu perubahan diterapkan otomatis atau saat Anda menekan Perbarui, dengan Urungkan di kartunya. Artifact Claude paling mirip dengan View: sesuatu yang dibuat Claude dan terbuka di samping obrolan.",
