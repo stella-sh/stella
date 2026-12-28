@@ -220,11 +220,14 @@ function imageBytes(image: bigint, bitmap: boolean): Buffer | null {
 
 /** Encode once for the whole conversation, at full size. The bitmap is an uncompressed handoff to Bun. */
 async function encode(image: bigint, pixels: Uint8Array): Promise<string | null> {
-  if (typeof Bun.Image === 'function' && mostlyFlat(pixels)) {
+  if (typeof Bun.Image === 'function') {
     const bitmap = imageBytes(image, true);
     if (bitmap) {
       try {
-        return `data:image/webp;base64,${await new Bun.Image(bitmap).webp({ lossless: true }).toBase64()}`;
+        // Preserve UI text exactly. For detailed screens, lossy WebP keeps the full resolution
+        // but costs much less to resend on each turn than ImageIO JPEG.
+        const options = mostlyFlat(pixels) ? { lossless: true } : { quality: 70 };
+        return `data:image/webp;base64,${await new Bun.Image(bitmap).webp(options).toBase64()}`;
       } catch {
         // A runtime without WebP can still use ImageIO.
       }
