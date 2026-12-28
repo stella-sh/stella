@@ -116,8 +116,11 @@ export class LiveVoice {
 
   private async listen(run: number): Promise<void> {
     if (!this.on || this.run !== run || this.session) return;
-    const words = (await this.events.words?.().catch(() => null)) ?? null;
-    const route = words ? "on-device" : await liveRoute();
+    // The standalone copy requests Muse explicitly. The orb can open before
+    // billing is published; don't cache that transient state as local dictation.
+    const muse = window.desktop?.platform === "win32" && await window.desktop.liveControl.usesMuse();
+    const words = muse ? null : (await this.events.words?.().catch(() => null)) ?? null;
+    const route = muse ? "streaming" : words ? "on-device" : await liveRoute();
     if (!this.on || this.run !== run || this.session) return;
     if (route === "needs-key") {
       this.stop();
@@ -128,7 +131,7 @@ export class LiveVoice {
     // The pause rule decides when to hand over a turn, not when to tear down
     // WASAPI. Phonon can deliver live words without a remote turn judge.
     const continuousLocal = window.desktop?.platform === "win32" && route === "on-device" && !words;
-    const session = new DictationSession({ handsFree: true, liveWords: true, continuousLocal, ...(words ? { words } : {}) });
+    const session = new DictationSession({ handsFree: true, liveWords: true, continuousLocal, muse, ...(words ? { words } : {}) });
     this.session = session;
     const mine = () => this.session === session && this.on && this.run === run;
     let partial = "";
@@ -232,7 +235,9 @@ export class LiveVoice {
     const tick = () => {
       if (!mine() || endedAt) return;
       const { audioMs, lastSpeechEndMs, speechMs } = session.speechSoFar();
-      if (this.gate.keepsListening && speechMs > takenSpeechMs && audioMs - lastSpeechEndMs >= CATCH_UP_QUIET_MS && lastSpeechEndMs > triedFor) {
+      // The voicing clock excludes consonants and whispering. Never replace
+      // that sound with artificial silence on the Muse socket.
+      if (!muse && this.gate.keepsListening && speechMs > takenSpeechMs && audioMs - lastSpeechEndMs >= CATCH_UP_QUIET_MS && lastSpeechEndMs > triedFor) {
         triedFor = lastSpeechEndMs;
         if (session.catchUp()) {
           caughtUpFor = lastSpeechEndMs;
@@ -248,8 +253,13 @@ export class LiveVoice {
         now.voiced = true;
         if ((session.wordsReachMs ?? -1) < lastSpeechEndMs) return;
       }
+      if (muse && this.gate === pauseGate) {
+        // The relay may hear a quiet word even when the meter misses it.
+        now.voiced = now.speechMs > 0 || !!now.partial.trim();
+        if (now.partial.trim() && !now.caughtUp) return;
+      }
       const verdict = this.gate.judge(now);
-      if (verdict === "done" && !now.partial.trim() && (continuousLocal || (this.gate.keepsListening && session.streamsWords && (partial.trim() || now.quietMs < NO_WORDS_MS || now.speechMs < REAL_SPEECH_MS)))) {
+      if (verdict === "done" && !now.partial.trim() && (continuousLocal || muse || (this.gate.keepsListening && session.streamsWords && (partial.trim() || now.quietMs < NO_WORDS_MS || now.speechMs < REAL_SPEECH_MS)))) {
         // A cough or a chair, not a turn. Reopening the recording for it would leave the next words waiting on a new connection.
         if (!continuousLocal && now.quietMs < NO_WORDS_MS) return;
         if (continuousLocal) session.takeWords();
@@ -257,7 +267,7 @@ export class LiveVoice {
         takenSpeechMs = speechMs;
         spoke = false;
         this.events.onPartial("");
-      } else if (verdict === "done" && (continuousLocal || this.gate.keepsListening) && session.streamsWords && now.partial.trim()) {
+      } else if (verdict === "done" && (continuousLocal || muse || this.gate.keepsListening) && session.streamsWords && now.partial.trim()) {
         this.trace?.("turn closed", { text: now.partial, quietMs: now.quietMs, soundQuietMs: now.soundQuietMs, sinceLastWordMs: Date.now() - wordsAt });
         takenWords = wordCount(partial);
         takenSpeechMs = speechMs;

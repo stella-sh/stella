@@ -25,6 +25,10 @@ const HOME_OF_COPY = process.platform === "win32" ? path.join(process.env.Progra
 const env: Record<string, string | undefined> = { ...process.env, STELLA_RUNE_RUN: RUN, STELLA_VERIFY_OWNER_PID: "none", STELLA_RUNE_RUNS_DIR: process.env.STELLA_RUNE_RUNS_DIR?.trim() || HOME_OF_COPY };
 for (const name of ["STELLA_TASK_PROCESS_LEDGER", "STELLA_TASK_PROCESS_OWNER", "RUNE_LIVE_CONTROL_ONLY", "RUNE_TEST_MIC_TAPE"]) delete env[name];
 
+// Match the Mac opener: a separate Pro test session for Muse, never the installed app's sign-in.
+const muse = process.platform === "win32";
+if (muse) env.RUNE_LIVE_MUSE = "1";
+
 const session = (...args: string[]) => {
   const { stdout, stderr, status } = spawnSync(process.execPath, [SESSION, ...args], { env, encoding: "utf8", windowsHide: true, maxBuffer: 32 * 1024 * 1024 });
   appendFileSync(LOG, `${new Date().toISOString()} ${args[0]} ${status}\n${status ? `${stdout}${stderr}\n` : ""}`);
@@ -73,7 +77,7 @@ const open = () => {
   const running = session("info");
   if (!running.ok || !(JSON.parse(running.stdout) as { healthy?: boolean }).healthy) {
     const mic = process.env.LIVE_MIC ?? "real";
-    const start = () => session("start", "--account", "signed-out", "--show", "--mic", mic, "--speakers", "--keep-data").ok;
+    const start = () => session("start", "--account", muse ? "pro" : "signed-out", "--show", "--mic", mic, "--speakers", "--keep-data").ok;
     // Windows can hold one of its files for a moment (a virus scan); the second try gets through.
     if (!start() && !start()) return tell(`Stella Live didn't start. What happened is in ${LOG}`);
   }

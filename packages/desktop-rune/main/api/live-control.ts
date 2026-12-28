@@ -209,6 +209,7 @@ export const createLiveControlApi = (options: Options) => {
           const dir = options.getDataDir();
           return dir ? judgeTurn(dir, data?.state, data?.questions) : null;
         })),
+        usesMuse: fromWindow(own(() => process.env.RUNE_LIVE_MUSE === '1')),
         canHear: fromWindow(own(async () => (await ears?.ready()) ?? false)),
         words: fromWindow(own(async (pcm: ArrayBuffer | Uint8Array) => (await ears?.words(pcm instanceof Uint8Array ? pcm : new Uint8Array(pcm))) ?? null)),
         tracing: fromWindow(own(() => !!log)),

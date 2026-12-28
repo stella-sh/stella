@@ -433,7 +433,7 @@ export class DictationSession {
    * `liveWords`: words arrive while they are being said even from this computer's own model.
    * `words`: that model, when it isn't the one dictation itself uses.
    */
-  constructor(private readonly options: { handsFree?: boolean; liveWords?: boolean; continuousLocal?: boolean; words?: LocalWords } = {}) {}
+  constructor(private readonly options: { handsFree?: boolean; liveWords?: boolean; continuousLocal?: boolean; muse?: boolean; words?: LocalWords } = {}) {}
 
   private state: DictationSessionState = "idle";
   private capture: CaptureHandle | null = null;
@@ -830,7 +830,7 @@ export class DictationSession {
     } else if (route === "streaming") {
       this.streaming = true;
       this.openStream();
-      this.onDeviceFallback = onDeviceDictationAvailable().catch(() => false);
+      if (!this.options.muse) this.onDeviceFallback = onDeviceDictationAvailable().catch(() => false);
     }
     for (const pcm of held) this.forward(pcm);
   }
@@ -954,7 +954,7 @@ export class DictationSession {
 
   private startTracking(): void {
     this.speech = createSpeechTracker();
-    this.endSpeech = this.options.continuousLocal ? liveSpeechClock() : this.options.handsFree ? createSpeechTracker(HANDS_FREE_SPEECH_TUNING) : null;
+    this.endSpeech = (this.options.continuousLocal || this.options.muse) ? liveSpeechClock() : this.options.handsFree ? createSpeechTracker(HANDS_FREE_SPEECH_TUNING) : null;
     this.tailPeek = null;
   }
 
@@ -1152,6 +1152,9 @@ export class DictationSession {
     speech: boolean,
     signal: AbortSignal,
   ): Promise<string> {
+    // A Muse-only session renews its socket on loss. Never race a local or
+    // batch transcription against the last words of a long recording.
+    if (this.options.muse) return this.finishStream();
     const stream = this.stream;
     const recordingId = this.recordingId;
     const batch = new AbortController();
