@@ -1136,6 +1136,10 @@ export function createLiveSession(options: LiveSessionOptions) {
     let steps = 0;
     let still = 0;
     let canvasMisses = 0;
+    // Delivery is not success. A later toolbar click cannot prove that a
+    // failed drag or point press worked. Keep its receipt across replies.
+    const unconfirmed = new Set<string>();
+    let unchangedInput = false;
     /** Presses in a row that got nowhere, and every state of the app this request has already been through. */
     let tries = 0;
     let been: Seen[] = [];
@@ -1181,6 +1185,8 @@ export function createLiveSession(options: LiveSessionOptions) {
       if (heard.length) {
         unmet.clear();
         taken.clear();
+        unconfirmed.clear();
+        unchangedInput = false;
         canvasMisses = 0;
         soon = 0;
         const cut = saidUntil > askedAt && heard[0]!.source === 'voice' && heard[0]!.startedAt !== undefined && heard[0]!.startedAt - saidUntil < SAME_BREATH_MS && !!lastSaid;
@@ -1247,6 +1253,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       const askNow = tries >= MAX_TRIES || canvasMisses >= 2;
       let ribbonOnly = true;
       let workedCanvas = false;
+      let sentInput = false;
       const moving = heard.length ? null : unsettled;
       unsettled = null;
       let moved = null as Seen | null;
@@ -1344,6 +1351,15 @@ export function createLiveSession(options: LiveSessionOptions) {
             fresh = false;
             const over = !!state.reply && command.verb !== 'say' && command.verb !== 'ask';
             if (over || state.marks !== lasting()) emit({ marks: lasting(), reply: over ? null : state.reply });
+          }
+          // Never stream a victory message ahead of the actual result, even
+          // when say and done are in the same answer as the action.
+          if (!MAC && command.verb === 'say' && sentInput) continue;
+          if (!MAC && (command.verb === 'say' || command.verb === 'done') && !sentInput && (unconfirmed.size || unchangedInput)) {
+            options.trace?.({ what: 'completion withheld', unconfirmed: [...unconfirmed], unchangedInput });
+            say('ask', 'I couldn’t verify a change in the app. Should I try another way?', true, true);
+            paused = true;
+            break;
           }
           if (command.verb === 'say' || command.verb === 'ask') {
             // One reply, however many lines it comes in: a second one would wipe the first before it could be read.
@@ -1478,6 +1494,7 @@ export function createLiveSession(options: LiveSessionOptions) {
           typed = command.verb === 'type';
           if (/^(?:click|double|right|drag|type|open)$/u.test(command.verb)) allSelected = false;
           if (early && line === early.line) {
+            sentInput = !MAC;
             // Taken while they were still talking.
             early = null;
             acted++;
@@ -1489,7 +1506,12 @@ export function createLiveSession(options: LiveSessionOptions) {
           }
           doing ||= !draws;
           const start = performance.now();
+          const gesture = !MAC && (command.verb === 'drag' || ((command.verb === 'click' || command.verb === 'double' || command.verb === 'right') && isSeen(command.at))) ? command.verb : null;
+          // Set before awaiting: helper refusals and timeouts throw.
+          if (gesture) unconfirmed.add(gesture);
+          if (!MAC && !draws) sentInput = true;
           const problem = await perform(command, view);
+          if (gesture && !problem) unconfirmed.delete(gesture);
           options.trace?.({ what: 'action', verb: command.verb, ms: Math.round(performance.now() - start), ...(problem ? { problem: problem.slice(0, 160) } : {}) });
           if (problem === GONE && changed < 3) {
             changed++;
@@ -1629,12 +1651,13 @@ export function createLiveSession(options: LiveSessionOptions) {
         did.push(...lines.filter((line) => STEP.test(line)).map((line) => line.slice(0, 80)));
         const after = await see();
         const idle = sameView(view!, after);
+        if (sentInput) unchangedInput = idle || !!results.length || !!late;
         if (idle) still++;
         else still = 0;
         const until = watching?.until;
         watching = null;
         soon = 0;
-        note = [note, `RESULT you did: ${acts.slice(0, 400)}. Then you looked again${until ? ` (you were waiting until ${until})` : ''}. ${idle ? 'The screen looks the same as before that step: it did not help, or it needs longer. ' : ''}Done so far since they spoke: ${tally(did)}. Their latest words: "${request.slice(-600)}". When the picture shows all of that, done. If not, go on with what is left. If it is still loading, only wait again.${again}`].filter(Boolean).join('\n');
+        note = [note, `RESULT you did: ${acts.slice(0, 400)}. Then you looked again${until ? ` (you were waiting until ${until})` : ''}. ${idle ? 'The screen looks the same as before that step: it did not help, or it needs longer. ' : ''}Steps attempted since they spoke: ${tally(did)}. Their latest words: "${request.slice(-600)}". When the picture shows all of that, done. If not, go on with what is left. If it is still loading, only wait again.${again}`].filter(Boolean).join('\n');
         if (still > MAX_STILL) return stuck(lines);
         continue;
       }
@@ -1715,7 +1738,11 @@ export function createLiveSession(options: LiveSessionOptions) {
       const unchanged = comparable && canvas === after.shot?.canvas;
       if (comparable && !unchanged) canvasMisses = 0;
       else if (workedCanvas && unchanged) canvasMisses++;
-      const quiet = workedCanvas && comparable ? unchanged : (!circled || !!canvas) && sameView(before, after);
+      const quiet = workedCanvas && comparable ? unchanged : (!MAC || !circled || !!canvas) && sameView(before, after);
+      if (sentInput) {
+        unchangedInput = !!quiet || !!results.length || !!late;
+        options.trace?.({ what: 'input result', changed: !quiet, confirmed: !unchangedInput && !unconfirmed.size, pending: [...unconfirmed] });
+      }
       // Back where it was before: a menu opened and closed again is not a step forward.
       const back = !quiet && been.some((old) => sameView(old, after));
       if (!been.some((old) => sameView(old, before))) been.push(before);
@@ -1726,13 +1753,13 @@ export function createLiveSession(options: LiveSessionOptions) {
         const last = lines.findLast((line) => /^(?:click|right) \d+/iu.test(line));
         const quietOne = last ? before.scene.controls[Number(/\d+/u.exec(last)![0]) - 1] : undefined;
         if (quietOne) deaf.add(nameFor(before.scene, quietOne));
-        note = [note, `RESULT after ${done} the app looks the same as before, or nearly. Done so far since they spoke: ${soFar}. Compare how it was before with how it is now: a small change where you pressed, one digit even, means it worked and counts. A tool you just picked may be on without showing it: then use it. Otherwise that did nothing`].filter(Boolean).join('\n');
+        note = [note, `RESULT after ${done} the app looks the same as before, or nearly. Steps attempted since they spoke: ${soFar}. Compare how it was before with how it is now: a small change where you pressed, one digit even, means it worked and counts. A tool you just picked may be on without showing it: then use it. Otherwise that did nothing`].filter(Boolean).join('\n');
         if (still >= MAX_STILL) note += '. Tell them what is in the way.';
       } else {
         still = 0;
         note ||= back
-          ? `RESULT after ${done} the app looks the way it did at an earlier step. Done so far since they spoke: ${soFar}. If they asked for going back and forth, count and go on; if not, that led nowhere: go another way. Their latest words: "${request.slice(-600)}".`
-          : `RESULT the screen changed after: ${done}. Done so far since they spoke: ${soFar}. Compare how it was before with how it is now: if what they asked for happened, only done; if it did not, do it another way or say what is in the way. Their latest words: "${request.slice(-600)}". If that is all those asked, done; anything from before them is over. Never do it again for the same request. Otherwise go on with the rest of it.`;
+          ? `RESULT after ${done} the app looks the way it did at an earlier step. Steps attempted since they spoke: ${soFar}. If they asked for going back and forth, count and go on; if not, that led nowhere: go another way. Their latest words: "${request.slice(-600)}".`
+          : `RESULT the screen changed after: ${done}. Steps attempted since they spoke: ${soFar}. Compare how it was before with how it is now: if what they asked for happened, only done; if it did not, do it another way or say what is in the way. Their latest words: "${request.slice(-600)}". If that is all those asked, done; anything from before them is over. Never do it again for the same request. Otherwise go on with the rest of it.`;
       }
       if (workedCanvas && comparable) {
         note += unchanged
@@ -1740,6 +1767,7 @@ export function createLiveSession(options: LiveSessionOptions) {
           : '\nThe drawing itself changed. Check the result and continue with the remaining regions, not the one just completed.';
         if (canvasMisses >= 2) note += ' Two attempts left the canvas unchanged. No more presses: finish if correct, otherwise ask what to change.';
       }
+      if (unconfirmed.size || unchangedInput) note += '\nThe last input has no verified result. Do not report completion. Check the actual target, try a different approach if safe, or ask.';
       note += again;
       if (tries >= MAX_TRIES) note += '\nThat is several tries that got nowhere. Stop: ask them, saying in a few plain words what you were after and what you see instead. No more presses.';
       else if (tries >= 2) note += '\nThat got nowhere twice. Go about it in a different way now: another tool, a menu item, a key or a command.';

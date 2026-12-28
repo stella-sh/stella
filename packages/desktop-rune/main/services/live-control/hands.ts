@@ -59,36 +59,20 @@ export function realHands(signal: () => AbortSignal, receiver: () => Promise<num
   };
 }
 
-const PRESS_MS = 110;
-
-/** Actions addressed to one window through its helper: Windows, until its hands work the real pointer too. */
+/** A Windows press is not complete until its helper answers. Racing the
+ * helper against a timer lets a later action (even done) outrun a refusal. */
 export function windowHands(helper: () => LiveHelper): Hands {
-  let late: unknown = null;
-  let landing = 0;
-  /** They said stop: no other way of doing it is tried, and it isn't told as a failure. */
   const stopped = (error: unknown) => error instanceof LiveHelperError && error.code === 'stopped';
-  /** A press can hold its app for a third of a second while the button animates; it has mostly landed long before. */
-  const press = async (done: Promise<unknown>) => {
-    let landed = false;
-    landing++;
-    void done
-      .catch((error: unknown) => {
-        if (landed && !stopped(error)) late = error;
-      })
-      .finally(() => landing--);
-    await Promise.race([done, delay(PRESS_MS)]);
-    landed = true;
-  };
   const windowOf = (scene: Scene) => {
     const { pid, windowId, windowFrame } = scene.snapshot;
     if (!windowId || !windowFrame) throw new Error('there is no window to work in');
     return { pid, windowId, frame: windowFrame };
   };
   const hands: Hands = {
-    click: (scene, at, control, side, count) =>
-      control
-        ? press(helper().act!(scene.snapshot, { kind: 'click', ref: control.ref, clickCount: count, mouseButton: side }))
-        : helper().clickAt!(windowOf(scene), at, side, count),
+    async click(scene, at, control, side, count) {
+      if (control) await helper().act!(scene.snapshot, { kind: 'click', ref: control.ref, clickCount: count, mouseButton: side });
+      else await helper().clickAt!(windowOf(scene), at, side, count);
+    },
     focus: async (scene, control) => void (await helper().act!(scene.snapshot, { kind: 'focus', ref: control.ref }).catch((error: unknown) => {
       if (stopped(error)) throw error;
       return helper().act!(scene.snapshot, { kind: 'click', ref: control.ref });
@@ -110,14 +94,10 @@ export function windowHands(helper: () => LiveHelper): Hands {
       else await hands.key(scene, { up: 'pageup', down: 'pagedown', left: 'left', right: 'right' }[direction]);
     },
     async drag(scene, places, ms) {
-      for (let i = 1; i < places.length; i++) await helper().dragBetween!(windowOf(scene), places[i - 1]!, places[i]!, ms / (places.length - 1));
+      await helper().dragThrough!(windowOf(scene), places, ms);
     },
-    failed: () => {
-      const error = late;
-      late = null;
-      return error;
-    },
-    landing: () => landing > 0,
+    failed: () => null,
+    landing: () => false,
   };
   return hands;
 }

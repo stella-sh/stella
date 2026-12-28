@@ -27,7 +27,10 @@ for (const name of ["STELLA_TASK_PROCESS_LEDGER", "STELLA_TASK_PROCESS_OWNER", "
 
 // Match the Mac opener: a separate Pro test session for Muse, never the installed app's sign-in.
 const muse = process.platform === "win32";
-if (muse) env.RUNE_LIVE_MUSE = "1";
+if (muse) {
+  env.RUNE_LIVE_MUSE = "1";
+  env.RUNE_LIVE_TRACE = "1"; // Local, disclosed in the session card, honoring its off switch.
+}
 
 const session = (...args: string[]) => {
   const { stdout, stderr, status } = spawnSync(process.execPath, [SESSION, ...args], { env, encoding: "utf8", windowsHide: true, maxBuffer: 32 * 1024 * 1024 });

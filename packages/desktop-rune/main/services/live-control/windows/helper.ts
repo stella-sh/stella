@@ -205,7 +205,7 @@ export function openWindowsHelper(name: 'hands' | 'eyes' | 'lens'): LiveHelper {
       }
     },
     clickAt: async (target, at, side, count) => void (await agent.ask({ op: 'clickAt', hwnd: target.windowId, at: toPixels(at), side, count })),
-    dragBetween: async (target, from, to, ms) => void (await agent.ask({ op: 'drag', hwnd: target.windowId, from: toPixels(from), to: toPixels(to), ms })),
+    dragThrough: async (target, places, ms) => void (await agent.ask({ op: 'drag', hwnd: target.windowId, places: places.map(toPixels), ms })),
     open: async (what) => (await agent.ask<{ pid: number }>({ op: 'open', name: what }, OPEN_MS)).pid,
   };
 }

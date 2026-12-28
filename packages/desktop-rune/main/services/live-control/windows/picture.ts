@@ -161,3 +161,36 @@ export function photograph(hwnd: number, popups: number[], longest: number, cove
     small.close();
   }
 }
+
+/** Look for the effect where the gesture went, not in the window title,
+ * toolbar, clock or caret. Compare uncompressed color patches, including thin
+ * strokes and changes between colors with the same luminance. No picture or
+ * pixel data from this check is stored or sent outside the helper. */
+export function gestureMarks(hwnd: number, path: { x: number; y: number }[]): Uint32Array | null {
+  const frame = frameOf(hwnd);
+  const capture = photograph(hwnd, [], 1024, []);
+  if (!capture) return null;
+  const { file } = capture;
+  const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
+  const width = view.getInt32(18, true);
+  const height = view.getInt32(22, true);
+  const stride = (width * 3 + 3) & ~3;
+  const marks: number[] = [];
+  for (let i = 0; i < path.length; i++) {
+    const a = path[Math.max(0, i - 1)]!;
+    const b = path[i]!;
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 10));
+    for (let j = 1; j <= steps; j++) {
+      const x = Math.round((a.x + (b.x - a.x) * j / steps - frame.x) * width / frame.width);
+      const y = Math.round((a.y + (b.y - a.y) * j / steps - frame.y) * height / frame.height);
+      const left = Math.max(0, x - 7);
+      const right = Math.min(width, x + 8);
+      if (right <= left) continue;
+      for (let row = Math.max(0, y - 7); row < Math.min(height, y + 8); row++) {
+        const at = FILE_HEADER + HEADER + (height - 1 - row) * stride;
+        marks.push(Bun.hash.crc32(file.subarray(at + left * 3, at + right * 3)));
+      }
+    }
+  }
+  return marks.length ? Uint32Array.from(marks) : null;
+}

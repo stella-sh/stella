@@ -8,7 +8,7 @@ const user32 = dlopen('user32.dll', {
   SetForegroundWindow: { args: [F.ptr], returns: F.i32 },
   ShowWindow: { args: [F.ptr, F.i32], returns: F.i32 },
   GetCursorPos: { args: [F.ptr], returns: F.i32 },
-  SetCursorPos: { args: [F.i32, F.i32], returns: F.i32 },
+  GetSystemMetrics: { args: [F.i32], returns: F.i32 },
   WindowFromPoint: { args: [F.u64], returns: F.ptr },
   GetAsyncKeyState: { args: [F.i32], returns: F.i16 },
   MapVirtualKeyW: { args: [F.u32, F.u32], returns: F.u32 },
@@ -220,10 +220,27 @@ export async function type(hwnd: number, text: string, replace: boolean): Promis
 type Place = { x: number; y: number };
 const spot = new Int32Array(2);
 const cursor = (): Place => {
-  user32.GetCursorPos(ptr(spot));
+  if (!user32.GetCursorPos(ptr(spot))) throw new InputRefused('Windows could not locate the pointer.');
   return { x: spot[0]!, y: spot[1]! };
 };
-const move = (at: Place) => void user32.SetCursorPos(Math.round(at.x), Math.round(at.y));
+// Absolute mouse packets make both the movement and its position part of the
+// same input stream. SetCursorPos followed by a zero-delta move is a warp;
+// applications consuming pointer history may never see the intervening path.
+const MOVE_ABSOLUTE = 0x8000 | 0x4000 | 0x2000 | 1; // absolute, virtual desk, no coalescing, move
+const coordinate = (pixel: number, origin: number, size: number) => {
+  const offset = Math.round(pixel) - origin;
+  if (offset < 0 || offset >= size) throw new InputRefused('The pointer target is outside the desktop.');
+  return Math.floor((offset + 0.5) * 65536 / size);
+};
+const move = (at: Place) => {
+  const x = coordinate(at.x, user32.GetSystemMetrics(76), user32.GetSystemMetrics(78));
+  const y = coordinate(at.y, user32.GetSystemMetrics(77), user32.GetSystemMetrics(79));
+  send([(event) => {
+    button(MOVE_ABSOLUTE)(event);
+    event.setInt32(8, x, true);
+    event.setInt32(12, y, true);
+  }]);
+};
 const near = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y) < 4;
 const windowAt = (at: Place): number => {
   spot[0] = Math.round(at.x);
@@ -235,6 +252,12 @@ const SIDES = { left: { down: 2, up: 4 }, right: { down: 8, up: 16 } };
 const LETS_GO_MS = 250;
 
 async function borrow(hwnd: number, at: Place, use: () => Promise<Place>): Promise<void> {
+  // Do not take over a gesture in progress or release the person's button.
+  for (let i = 0; isDown(1) || isDown(2); i++) {
+    goOn();
+    if (i >= 25) throw new InputRefused('The mouse is in use. Nothing was pressed.');
+    await delay(20);
+  }
   await take(hwnd);
   const top = windowAt(at);
   if (!belongs(top, hwnd) && !isHers(top)) throw new InputRefused('Something else is on top of that spot.');
@@ -248,12 +271,11 @@ async function borrow(hwnd: number, at: Place, use: () => Promise<Place>): Promi
     throw new InputRefused('Your own orb, or what hangs under it, is on top of that spot.');
   }
   // A move of its own, so what lights up under the pointer does before it is pressed.
-  send([button(1)]);
-  await delay(12);
+  await delay(16);
   // Focus and the pointer can move while the app is waking up. Don't let a
   // click meant for a swatch or canvas go to a different spot or window.
   const arrived = cursor();
-  if (!inFront(hwnd) || !near(arrived, at) || !belongs(windowAt(arrived), hwnd)) {
+  if (isDown(1) || isDown(2) || !inFront(hwnd) || !near(arrived, at) || !belongs(windowAt(arrived), hwnd)) {
     if (near(arrived, at)) move(before);
     throw new InputRefused('The pointer or window moved before the press.');
   }
@@ -270,32 +292,49 @@ export const clickAt = (hwnd: number, at: Place, side: 'left' | 'right', count: 
       if (n) await delay(40);
       if (calledOff()) break;
       send([button(SIDES[side].down)]);
-      await delay(24);
-      send([button(SIDES[side].up)]);
+      try {
+        await delay(24);
+        if (!isDown(side === 'left' ? 1 : 2)) throw new InputRefused('Windows did not retain the mouse press.');
+      } finally {
+        send([button(SIDES[side].up)]);
+      }
     }
     return at;
   });
 
-export const drag = (hwnd: number, from: Place, to: Place, ms: number): Promise<void> =>
-  borrow(hwnd, from, async () => {
-    if (calledOff()) return from;
+/** One gesture, including its corners: only the first point presses and only
+ * the last releases. Check for a lost button, focus or pointer at every step. */
+export async function drag(hwnd: number, places: Place[], ms: number): Promise<void> {
+  const from = places[0];
+  if (!from || places.length < 2) throw new InputRefused('The drag needs a path.');
+  const lengths = places.slice(1).map((to, i) => Math.hypot(to.x - places[i]!.x, to.y - places[i]!.y));
+  const total = lengths.reduce((sum, part) => sum + part, 0);
+  if (total < 1) throw new InputRefused('The drag has no distance.');
+  await borrow(hwnd, from, async () => {
+    goOn();
     send([button(SIDES.left.down)]);
+    let last = from;
     try {
-      const steps = Math.max(6, Math.round(ms / 12));
-      for (let i = 1; i <= steps; i++) {
-        await delay(12);
-        // Let go where it is.
-        if (calledOff()) return cursor();
-        move({ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps });
-        send([button(1)]);
+      await delay(16);
+      for (const [i, length] of lengths.entries()) {
+        const a = places[i]!;
+        const b = places[i + 1]!;
+        const steps = Math.max(1, Math.ceil(ms * length / total / 10));
+        for (let j = 1; j <= steps; j++) {
+          goOn();
+          if (!inFront(hwnd) || !isDown(1) || !near(cursor(), last)) throw new InputRefused('The drag was interrupted before it finished.');
+          last = { x: a.x + (b.x - a.x) * j / steps, y: a.y + (b.y - a.y) * j / steps };
+          move(last);
+          await delay(10);
+        }
       }
-      await delay(20);
+      if (!near(cursor(), last) || !inFront(hwnd) || !isDown(1)) throw new InputRefused('The drag did not reach its destination.');
     } finally {
       send([button(SIDES.left.up)]);
     }
-    return to;
+    return last;
   });
-
+}
 const WHEEL = { up: { flag: 0x0800, amount: 120 }, down: { flag: 0x0800, amount: -120 }, left: { flag: 0x1000, amount: -120 }, right: { flag: 0x1000, amount: 120 } };
 const NOTCHES = 5;
 export const wheel = (hwnd: number, at: Place, direction: keyof typeof WHEEL, pages: number): Promise<void> =>

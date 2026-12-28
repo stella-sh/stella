@@ -14,7 +14,7 @@ export type AgentRequest =
   | { op: 'type'; hwnd: number; text: string }
   | { op: 'scroll'; hwnd: number; ref: string | null; direction: 'up' | 'down' | 'left' | 'right'; pages: number }
   | { op: 'clickAt'; hwnd: number; at: Place; side: 'left' | 'right'; count: number }
-  | { op: 'drag'; hwnd: number; from: Place; to: Place; ms: number }
+  | { op: 'drag'; hwnd: number; places: Place[]; ms: number }
   | { op: 'open'; name: string }
   | { op: 'halt' };
 

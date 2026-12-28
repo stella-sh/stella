@@ -1,10 +1,10 @@
 import { startCom } from './com.js';
 import { closest, forgetApps, installedApps, launch, launchApp } from './apps.js';
-import { bringForward, CalledOff, callOffWhen, clickAt, drag, goOn, InputRefused, isDrawn, onDoubleEscape, press as pressKeys, type as typeText, wheel } from './input.js';
+import { bringForward, CalledOff, callOffWhen, clickAt, drag, goOn, inFront, InputRefused, isDrawn, onDoubleEscape, press as pressKeys, type as typeText, wheel } from './input.js';
 import { paintSurface } from './paint.js';
-import { photograph } from './picture.js';
+import { gestureMarks, photograph } from './picture.js';
 import { find, focus, frameNow, intoView, isEditable, isFocused, isRow, press, readRef, readWindow, scroll, secretFocused, selection, setValue } from './uia.js';
-import { appWindows, foreground, minimizedWindows, popupsOver, programOf, rootOf, useRealPixels, type AppWindow } from './windows.js';
+import { appWindows, exists, foreground, minimizedWindows, popupsOver, programOf, rootOf, useRealPixels, type AppWindow } from './windows.js';
 import type { AgentPicture, AgentRequest } from './protocol.js';
 import { privatePlaces } from '../scene.js';
 
@@ -120,6 +120,26 @@ async function open(name: string): Promise<{ pid: number }> {
   throw new InputRefused(`${name} was asked to open but no window has come up yet`);
 }
 
+/** SendInput reports insertion in the system queue, not acceptance by the
+ * target. Wait for a repaint after release, with the pointer put back. */
+async function gesture(hwnd: number, path: { x: number; y: number }[], apply: () => Promise<void>) {
+  const window = workable(hwnd);
+  if (!(await bringForward(hwnd))) throw new InputRefused('That window could not be brought to the front.');
+  const menus = path.length === 1 ? popupsOver(window).join(',') : null;
+  const before = gestureMarks(hwnd, path);
+  await apply();
+  const until = performance.now() + 320;
+  do {
+    goOn();
+    if (!inFront(hwnd) || !exists(hwnd)) return;
+    if (menus !== null && popupsOver(window).join(',') !== menus) return;
+    const after = gestureMarks(hwnd, path);
+    if (before && after && (before.length !== after.length || before.some((v, i) => after[i] !== v))) return;
+    await wait(32);
+  } while (performance.now() < until);
+  throw new InputRefused('The input was sent, but no visible change was confirmed at the target. Check the tool, window and location. Do not claim success or blindly repeat the action.');
+}
+
 async function answer(request: AgentRequest): Promise<unknown> {
   switch (request.op) {
     case 'windows':
@@ -172,11 +192,9 @@ async function answer(request: AgentRequest): Promise<unknown> {
       return wheel(window.hwnd, middle((element && frameNow(element)) || window.frame), request.direction, request.pages);
     }
     case 'clickAt':
-      workable(request.hwnd);
-      return clickAt(request.hwnd, request.at, request.side, request.count);
+      return gesture(request.hwnd, [request.at], () => clickAt(request.hwnd, request.at, request.side, request.count));
     case 'drag':
-      workable(request.hwnd);
-      return drag(request.hwnd, request.from, request.to, request.ms);
+      return gesture(request.hwnd, request.places, () => drag(request.hwnd, request.places, request.ms));
     case 'open':
       return open(request.name);
     case 'halt':
