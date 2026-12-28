@@ -2,6 +2,32 @@ import { GatewayError } from "./errors.js";
 import type { InlineDataSource } from "./inline-data.js";
 import { parseJsonObjectBytes, readBodyBytes } from "./request-util.js";
 
+// One per relay, shared by body and attachment callbacks. Catch at the read
+// boundary: fetch() can surface a failed upload as a generic network error,
+// and a provider disconnect can have exactly the same text as a lost input.
+export class RelayInput {
+  failure?: GatewayError;
+
+  check(): void {
+    if (this.failure) throw this.failure;
+  }
+
+  lost(): GatewayError {
+    return this.failure ??= new GatewayError(503, "internal", "The gateway lost the request body. Please retry.", {
+      retryable: true,
+    });
+  }
+
+  async read<T>(receive: () => Promise<T>): Promise<T> {
+    this.check();
+    try {
+      return await receive();
+    } catch {
+      throw this.lost();
+    }
+  }
+}
+
 /**
  * A relay request's body, read when it is parsed rather than held for the whole call.
  *
@@ -13,6 +39,7 @@ import { parseJsonObjectBytes, readBodyBytes } from "./request-util.js";
  * again from the Worker that received it when a hedge or fallback needs it.
  */
 export type RelayBody = {
+  readonly input?: RelayInput;
   /** Byte length when it is known before reading. */
   readonly byteLength: number | null;
   read(): Promise<Uint8Array>;

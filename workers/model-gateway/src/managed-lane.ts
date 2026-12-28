@@ -1614,6 +1614,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       (value) => ({ ok: true as const, value }),
       (error) => ({ ok: false as const, error }),
     );
+  const relayInput = args.body?.input;
   let relayBody = args.body ?? relayBodyFromRequest(request);
   let summarized: Promise<RequestSummary> | undefined = args.summary ? Promise.resolve(args.summary) : undefined;
   const summarizeRequest = (): Promise<RequestSummary> =>
@@ -1801,6 +1802,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
               maxBytes: deltaNewPayloadBytes,
               signal: deltaSignal,
             });
+            relayInput?.check();
             if (!deltaPayloads) return prevNotFound();
             for (const [marker, bytes] of deltaPayloads) {
               mergedPayloads.set(marker, bytes);
@@ -2497,6 +2499,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     // Parses the body again for each host: the parsed copy and shaped string live only until the
     // request to the host is built (see relay-body.ts).
     const shapeOnce = async (upstream: ManagedUpstream): Promise<Shaping> => {
+      relayInput?.check();
       const { json, lease } = await timing.measure("bodyParseMs", () => parseRelayBody(relayBody, request.signal));
       if (lease.waitedMs >= 250) {
         const budget = parseBudgetState();
@@ -2548,6 +2551,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         if (candidate.provider === "vertex") {
           headers.set("authorization", `Bearer ${await vertexAccessToken(candidate.apiKey, deps.fetch, deps.now(), signal)}`);
         }
+        relayInput?.check();
         return { url: shaped.url, headers, ...inlineData.bodyWithLength(shaped.body) };
       } finally {
         release();
@@ -2562,9 +2566,14 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
      * Worker: same request, same waits; the attempt's end (a Stop, a lost hedge, a give-up) cancels it there.
      */
     const sendOut = async (candidate: ManagedUpstream, signal: AbortSignal): Promise<Response> => {
-      if (!edgeFetch || !viaEdge.has(candidate)) return await deps.fetch(await outgoingRequest(candidate, signal));
+      if (!edgeFetch || !viaEdge.has(candidate)) {
+        const outgoing = await outgoingRequest(candidate, signal);
+        relayInput?.check();
+        return await deps.fetch(outgoing);
+      }
       const parts = await outgoingParts(candidate, signal);
       signal.throwIfAborted();
+      relayInput?.check();
       const call = await edgeFetch({
         url: parts.url,
         method: "POST",
@@ -3112,6 +3121,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     const refusedForNow = (response: Response): boolean =>
       upstreamRetryable(response.status) || noServingHost.has(response);
     const sendUpstream = async (candidate: ManagedUpstream, signal: AbortSignal): Promise<Response> => {
+      relayInput?.check();
       const injectedAnywhere = injectedFault(candidate);
       // A test refusal for where the gate is reaches only sends from the gate.
       const injected = injectedAnywhere === INJECTED_GATE_REGION && viaEdge.has(candidate) ? undefined : injectedAnywhere;
@@ -3239,7 +3249,14 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       repairs.set(candidate, repair);
       repair.set(kind, 0);
       dropShaping(candidate);
-      await peekShaped(candidate);
+      try {
+        await peekShaped(candidate);
+      } catch (error) {
+        // Repairs can run after a partial reply, outside the dispatch catch.
+        // Let that path finish its usage and reservation before reporting loss.
+        if (!relayInput?.failure) throw error;
+        return false;
+      }
       const left = repair.get(kind) ?? 0;
       console.warn(
         JSON.stringify({
@@ -3274,7 +3291,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       let response = await sendReadable(candidate, signal);
       if (!retries) return response;
       for (const [index, fallbackMs] of UPSTREAM_RETRY_DELAYS_MS.entries()) {
-        if (response.ok || !upstreamRetryable(response.status)) break;
+        if (response.ok || relayInput?.failure || !upstreamRetryable(response.status)) break;
         const delayMs = upstreamRetryDelayMs(response, fallbackMs);
         console.warn(
           `[model-gateway] trace=${traceId} upstream=${upstreamLabel(candidate)} upstream status=${response.status} retry=${index + 1} wait_ms=${delayMs}`,
@@ -3451,7 +3468,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           // Only when another host can take the request over; the last one waits as before.
           noHeaders:
             waits.headersGiveUpAfterMs !== null && pending.length > 0
-              ? setTimeout(() => abort.abort(NO_HEADERS), waits.headersGiveUpAfterMs)
+              ? setTimeout(() => { if (!relayInput?.failure) abort.abort(NO_HEADERS); }, waits.headersGiveUpAfterMs)
               : null,
           headersAt: null,
           startedAt: deps.now(),
@@ -3478,11 +3495,12 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           .catch(() => undefined);
         entry.abort.abort(reason);
       };
+      relayInput?.check();
       start();
       let last: { opening: Opening; candidate: ManagedUpstream } | null = null;
       let lastRefusal: { opening: Opening & { kind: "refused" }; candidate: ManagedUpstream } | null = null;
       while (true) {
-        const mayHedge = pending.length > 0;
+        const mayHedge = !relayInput?.failure && pending.length > 0;
         let hedgeTimer: ReturnType<typeof setTimeout> | undefined;
         const hedge = mayHedge
           ? new Promise<"hedge">((resolve) => {
@@ -3498,6 +3516,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         ]);
         if (hedgeTimer !== undefined) clearTimeout(hedgeTimer);
         if (next === "hedge") {
+          if (relayInput?.failure) continue;
           console.warn(
             `[model-gateway] trace=${traceId} upstream=${[...live].map((entry) => upstreamLabel(entry.candidate)).join(",")} no_data_ms=${newestHedgeAfterMs} headers_ms=${[...live].map((entry) => (entry.headersAt === null ? "none" : entry.headersAt - entry.startedAt)).join(",")} hedge=${upstreamLabel(pending[0]!)}`,
           );
@@ -3532,6 +3551,16 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         clearTimeout(entry.giveUp);
         clearTimeout(entry.noHeaders);
         live.delete(entry);
+        // A failed body callback is shared by every remaining route. An upload
+        // already accepted by another host can still answer. Keep its normal
+        // deadline and Stop signal, but don't trade it for another body read.
+        if (relayInput?.failure && (opening.kind !== "open" || !opening.response.ok)) {
+          if (opening.kind !== "failed") await opening.response.body?.cancel().catch(() => undefined);
+          if (lastRefusal) await lastRefusal.opening.response.body?.cancel().catch(() => undefined);
+          lastRefusal = null;
+          if (live.size === 0) throw relayInput.failure;
+          continue;
+        }
         if (opening.kind === "open") {
           for (const other of [...live]) {
             end(other, "outrun");
@@ -3617,6 +3646,11 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           for (const other of [...live]) end(other, "aborted");
           throw controller.signal.reason;
         }
+        if (relayInput?.failure) {
+          if (live.size > 0) continue;
+          if (lastRefusal) await lastRefusal.opening.response.body?.cancel().catch(() => undefined);
+          throw relayInput.failure;
+        }
         if (live.size === 0 && pending.length === 0) {
           const final = lastRefusal ?? last;
           return { kind: "exhausted", last: final.opening, candidate: final.candidate };
@@ -3666,9 +3700,10 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         }
       } catch (error) {
         controller.dispose();
+        const inputFailure = controller.cause() === null ? relayInput?.failure : undefined;
         const unreachable = providerDispatched && controller.cause() === null && !isGatewayError(error);
-        const failure = unreachable ? modelUnavailable(null) : abortedError();
-        console.warn(
+        const failure = inputFailure ?? (unreachable ? modelUnavailable(null) : abortedError());
+        if (!inputFailure) console.warn(
           `[model-gateway] trace=${traceId} upstream=${upstreamLabel(served)} upstream fetch failed cause=${controller.cause() ?? (error instanceof Error ? error.message : String(error))}`,
         );
         await finish(
@@ -3948,6 +3983,12 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       }
       if (assemblyFailure?.providerError || assemblyFailure?.endedEarly) {
         if (firstUpstreamByte) discardedProviderMicroCents += providerCostOf(served, usage, false);
+        if (relayInput?.failure) {
+          attemptAbort?.abort("failed_mid_reply");
+          controller.dispose();
+          await finish("failed", nothingBilled, upstream.status, true);
+          throw relayInput.failure;
+        }
         readmitOutrun();
         console.warn(
           `[model-gateway] trace=${traceId} upstream=${upstreamLabel(served)} ${brokeMidReply ? "connection broke" : assemblyFailure.endedEarly ? "stream ended early" : "provider error"} mid-reply: ${assemblyFailure.message} detail=${JSON.stringify(assemblyFailure.detail ?? null).slice(0, 2_000)} next=${pending.length > 0 ? upstreamLabel(pending[0]!) : "-"}`,
@@ -3973,13 +4014,13 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         ) {
           pending.unshift(served);
         }
-        if (pending.length > 0) {
+        if (!relayInput?.failure && pending.length > 0) {
           controller.touch();
           continue;
         }
         controller.dispose();
         await finish("failed", nothingBilled, upstream.status, true);
-        throw modelUnavailable(providerErrorStatus(assemblyFailure.detail));
+        throw relayInput?.failure ?? modelUnavailable(providerErrorStatus(assemblyFailure.detail));
       }
       controller.dispose();
       if (assemblyFailure || !assembled) {
@@ -4007,7 +4048,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       break;
     }
 
-    if (served.route.resolvedModel !== route.resolvedModel) {
+    if (!relayInput?.failure && served.route.resolvedModel !== route.resolvedModel) {
       const ownFirst = upstreams.find(entryIsOwnModel) ?? upstreams[0]!;
       const paused = ordered.demoted.find(({ upstream }) => entryIsOwnModel(upstream));
       if (ownModelFailure?.region) {
@@ -4188,6 +4229,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     }
   }
   } finally {
+    if (relayInput?.failure) console.warn(JSON.stringify({ event: "relay_input_lost", traceId }));
     releasePinnedImages();
     imageCapture?.release();
   }

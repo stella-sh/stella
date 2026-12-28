@@ -60,7 +60,7 @@ import {
   type ManagedCancellationIdentity,
 } from "../managed-cancellation.js";
 import type { EffortTrail } from "../stable-prefix.js";
-import { relayBodyFromBytes, relayBodyFromCaller, type RelayBody } from "../relay-body.js";
+import { relayBodyFromBytes, relayBodyFromCaller, RelayInput, type RelayBody } from "../relay-body.js";
 import { createResponsesContinuationCache } from "../responses-continuation.js";
 
 const MINUTE_MS = 60_000;
@@ -423,22 +423,28 @@ export class OwnerRelayGate extends DurableObject<Env> {
     const readBody = lifted ? lifted.readBody : input.readBody;
     const readData = lifted?.readData;
     const readDataSlice = lifted?.readDataSlice;
+    const source = new RelayInput();
     const inlineData = {
+      onReadError: () => source.lost(),
       markerFree: input.markerFree === true,
       items: lifted?.items ?? [],
-      ...(readData ? { read: (marker: string) => readData(marker) } : {}),
+      ...(readData ? { read: (marker: string) => source.read(() => readData(marker)) } : {}),
       ...(readData && readDataSlice
-        ? { readSlice: (marker: string, start: number, end: number) => readDataSlice(marker, start, end) }
+        ? { readSlice: (marker: string, start: number, end: number) => source.read(() => readDataSlice(marker, start, end)) }
         : {}),
     };
     // Not a closure over `input`: that would hold an inline body for the whole call.
-    const body = relayBodyFromCaller(lifted ? lifted.bodyBytes : input.bodyBytes, readBody, lifted ? lifted.body : input.body);
+    const body = relayBodyFromCaller(
+      lifted ? lifted.bodyBytes : input.bodyBytes,
+      () => source.read(readBody),
+      lifted ? lifted.body : input.body,
+    );
     const outerReadBody = input.readBody;
     // The Worker's callbacks are released as soon as the call ends, never left for collection.
     return this.dispatchRelayRequest(
       request,
       input.verified,
-      { ...body, inlineData },
+      { ...body, inlineData, input: source },
       input.summary,
       input.routeTraceId,
       typeof input.callerCountry === "string" && /^[A-Z0-9]{2}$/u.test(input.callerCountry) ? input.callerCountry : undefined,
@@ -446,6 +452,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
       input.edgeFetch,
       typeof input.metaHeld === "boolean" ? input.metaHeld : undefined,
     ).finally(() => {
+      body.forget();
       for (const stub of [outerReadBody, readBody, readData, readDataSlice, input.edgeFetch]) disposeRpcStub(stub);
     });
   }

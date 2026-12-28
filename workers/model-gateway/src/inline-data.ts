@@ -278,12 +278,15 @@ export type InlineDataSource = {
   /** True when the received body held no marker prefix, so every marker in a shaped body is one of ours. */
   markerFree: boolean;
   items: ReadonlyArray<readonly [string, number]>;
+  /** Only a failed read from the incoming RPC stream, never an outgoing write or cancel. */
+  onReadError?: () => Error;
   read?: (marker: string) => Promise<ReadableStream<Uint8Array>>;
   /** Bytes [start, end) of a marker's payload, at most INLINE_DATA_SLICE_BYTES (absent from a Worker on an older version). */
   readSlice?: (marker: string, start: number, end: number) => Promise<Uint8Array>;
 };
 
 type Item = {
+  onReadError?: () => Error;
   byteLength: number;
   open: () => Promise<ReadableStream<Uint8Array>>;
   slice?: (start: number, end: number) => Promise<Uint8Array>;
@@ -314,6 +317,7 @@ export class InlineDataTable {
       this.items.set(marker, {
         byteLength,
         open: () => read(marker),
+        onReadError: source.onReadError,
         ...(readSlice ? { slice: (start: number, end: number) => readSlice(marker, start, end) } : {}),
       });
     }
@@ -401,6 +405,11 @@ type SliceStep = {
   bytes?: Promise<Uint8Array>;
 };
 
+const readChunk = (reader: ReadableStreamDefaultReader<Uint8Array>, onReadError?: () => Error) =>
+  reader.read().catch((error: unknown) => {
+    throw onReadError?.() ?? error;
+  });
+
 const pump = async (pieces: Array<Uint8Array | Item>, writable: WritableStream<Uint8Array>): Promise<void> => {
   const writer = writable.getWriter();
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
@@ -448,7 +457,9 @@ const pump = async (pieces: Array<Uint8Array | Item>, writable: WritableStream<U
       try {
         reader = source.getReader();
         let sent = 0;
-        for (let next = await reader.read(); !next.done; next = await reader.read()) {
+        while (true) {
+          const next = await readChunk(reader, piece.onReadError);
+          if (next.done) break;
           sent += next.value.byteLength;
           await writer.write(next.value);
         }
@@ -526,13 +537,14 @@ const readStreamExact = async (
   stream: ReadableStream<Uint8Array>,
   expectedBytes: number,
   signal?: AbortSignal,
+  onReadError?: () => Error,
 ): Promise<Uint8Array | null> => {
   const reader = stream.getReader();
   const out = new Uint8Array(expectedBytes);
   let offset = 0;
   try {
     while (true) {
-      const next = await raceAbort(reader.read(), signal);
+      const next = await raceAbort(readChunk(reader, onReadError), signal);
       if (next.done) break;
       const chunk = next.value;
       if (offset + chunk.byteLength > expectedBytes) return null;
@@ -571,7 +583,7 @@ export const readInlineDataPayloads = async (
         if (bytes.byteLength !== byteLength) return null;
       } else {
         const stream = await raceAbort(source.read(marker), options.signal);
-        bytes = await readStreamExact(stream, byteLength, options.signal);
+        bytes = await readStreamExact(stream, byteLength, options.signal, source.onReadError);
         if (!bytes) return null;
       }
       payloads.set(marker, bytes);
