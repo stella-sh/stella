@@ -12,6 +12,7 @@ import { screen } from '../../../host/platform/index.ts';
 import { LiveHelperError, openHelper, type LiveHelper } from './helper.js';
 import type { LiveTrace } from './trace.js';
 import { WIPE, agrees, asksToClear, gaveWord, keepsSecrets, kindOf, needsWord, offLimits, repeats } from './risk.js';
+import { insideCanvas, paintChoice, paintSurface, selected } from './windows/paint.js';
 import { addPopup, readScene, type Control, type Scene } from './scene.js';
 import { defaultBrowser, lendClipboard, programOf, quitApp, unseen } from './apps.js';
 import { run, weigh as weighScript } from './shell.js';
@@ -647,6 +648,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       // A control is pressed by what it is, wherever it went. A place picked by eye is only right while the picture is.
       if (control || !lens?.alive()) return true;
       const now = await lens.picture!(scene.snapshot.pid).catch(() => undefined);
+      if (shot.canvas && scene.paint && insideCanvas(scene.paint.rect, at)) return now?.canvas === shot.canvas;
       return !now || samePlace(shot, now, { x: at.x - 32, y: at.y - 16, width: 64, height: 32 });
     }
     if (!sight) return true;
@@ -779,6 +781,19 @@ export function createLiveSession(options: LiveSessionOptions) {
         if (astray && !(astray === GONE && !windowGone && (await stillThere()))) return astray;
         acting();
         await body().click(scene, to, known, command.verb === 'right' ? 'right' : 'left', command.verb === 'double' ? 2 : 1);
+        const choice = command.verb === 'click' && known && paintChoice(scene.paint, known.ref);
+        if (choice) {
+          const until = performance.now() + 450;
+          for (;;) {
+            goOn();
+            const current = await reader().snapshot(scene.snapshot.pid);
+            const paint = paintSurface(current.bundleId, current.nodes);
+            if (current.windowId !== scene.snapshot.windowId || !paint || JSON.stringify(paint.rect) !== JSON.stringify(scene.paint?.rect)) return gone('the canvas moved');
+            if (selected(paint, choice)) break;
+            if (performance.now() >= until) return 'Paint did not confirm that selection. The canvas was not pressed. Check the active tool and color before proceeding.';
+            await delay(30, undefined, { signal: untilStop() });
+          }
+        }
         nowIn(scene, control?.editable ? control : null);
         if (MAC && !dock && over?.layer === 0 && over.pid !== scene.snapshot.pid) pressedIn = { pid: over.pid, secret: there?.role === 'AXSecureTextField' };
         return null;
@@ -1120,6 +1135,7 @@ export function createLiveSession(options: LiveSessionOptions) {
     let remaining = Infinity;
     let steps = 0;
     let still = 0;
+    let canvasMisses = 0;
     /** Presses in a row that got nowhere, and every state of the app this request has already been through. */
     let tries = 0;
     let been: Seen[] = [];
@@ -1165,6 +1181,7 @@ export function createLiveSession(options: LiveSessionOptions) {
       if (heard.length) {
         unmet.clear();
         taken.clear();
+        canvasMisses = 0;
         soon = 0;
         const cut = saidUntil > askedAt && heard[0]!.source === 'voice' && heard[0]!.startedAt !== undefined && heard[0]!.startedAt - saidUntil < SAME_BREATH_MS && !!lastSaid;
         const words = cut
@@ -1227,7 +1244,9 @@ export function createLiveSession(options: LiveSessionOptions) {
       let step = null as Message | null;
       let waited = false;
       let pressed = false;
-      const askNow = tries >= MAX_TRIES;
+      const askNow = tries >= MAX_TRIES || canvasMisses >= 2;
+      let ribbonOnly = true;
+      let workedCanvas = false;
       const moving = heard.length ? null : unsettled;
       unsettled = null;
       let moved = null as Seen | null;
@@ -1444,11 +1463,17 @@ export function createLiveSession(options: LiveSessionOptions) {
           // A place in the picture is only good until something changes: after a press she looks again first.
           const byEye = 'at' in command && command.at !== null && typeof command.at === 'object' && 'seen' in command.at && !draws;
           // Bare places one after another are points on a canvas, not things to find.
-          if (byEye && pressed && 'at' in command && command.at !== null && typeof command.at === 'object' && 'seen' in command.at && command.at.seen) {
+          const point = command.verb === 'click' && isSeen(command.at) && spot(view, command.at);
+          const onCanvas = !!(point && view.scene.paint && insideCanvas(view.scene.paint.rect, point));
+          const prepared = ribbonOnly && onCanvas && !!view.shot?.canvas;
+          if (!prepared && byEye && pressed && 'at' in command && command.at !== null && typeof command.at === 'object' && 'seen' in command.at && command.at.seen) {
             // Not done, so it isn't told as done: the next look decides on it again.
             lines.pop();
             break;
           }
+          // Once a drawing or a layout-changing action is made, subsequent
+          // named points need a new look. sameSpot still checks the target.
+          if (!draws && !(command.verb === 'click' && isControl(command.at) && paintChoice(view.scene.paint, controlAt(view.scene, command.at)?.ref ?? ''))) ribbonOnly = false;
           pressed ||= /^(?:click|double|right|drag)$/u.test(command.verb);
           typed = command.verb === 'type';
           if (/^(?:click|double|right|drag|type|open)$/u.test(command.verb)) allSelected = false;
@@ -1480,6 +1505,7 @@ export function createLiveSession(options: LiveSessionOptions) {
             acted++;
             break;
           }
+          workedCanvas ||= onCanvas;
           unmet.delete(command.verb);
           if (!draws) {
             acted++;
@@ -1672,17 +1698,24 @@ export function createLiveSession(options: LiveSessionOptions) {
       const soFar = tally(did);
       /** Several different steps of something done over and over may well end where they began. */
       const circled = !results.length && new Set(lines.filter((line) => /^(?:click|double|key|scroll)\b/iu.test(line))).size > 1;
-      const kept = { tries, still, been: [...been], note };
+      const kept = { tries, still, canvasMisses, been: [...been], note };
       const until = performance.now() + SETTLE_MS + STILL_MS;
       const weigh = (after: Seen) => {
-      ({ tries, still, note } = kept);
+      ({ tries, still, canvasMisses, note } = kept);
       been = [...kept.been];
       const done = lines
         .filter((line) => !/^(?:title|say)\b/iu.test(line))
         .map((line) => line.replace(/^picture\b.*/isu, 'picture (yours is in)').replace(/^(?:click|double|right) (\d+)$/u, (all, n: string) => (before.scene.controls[Number(n) - 1]?.label ? `${all.replace(` ${n}`, '')} "${before.scene.controls[Number(n) - 1]!.label}" (numbers may stand for other things now)` : all)))
         .join('; ')
         .slice(0, 400);
-      const quiet = !circled && sameView(before, after);
+      // A ribbon selection or a status-bar coordinate change is not a canvas
+      // edit. Conversely, a tiny patch of color can be the whole requested edit.
+      const canvas = before.shot?.canvas;
+      const comparable = canvas && after.shot?.canvas && before.scene.snapshot.windowId === after.scene.snapshot.windowId;
+      const unchanged = comparable && canvas === after.shot?.canvas;
+      if (comparable && !unchanged) canvasMisses = 0;
+      else if (workedCanvas && unchanged) canvasMisses++;
+      const quiet = workedCanvas && comparable ? unchanged : (!circled || !!canvas) && sameView(before, after);
       // Back where it was before: a menu opened and closed again is not a step forward.
       const back = !quiet && been.some((old) => sameView(old, after));
       if (!been.some((old) => sameView(old, before))) been.push(before);
@@ -1701,11 +1734,17 @@ export function createLiveSession(options: LiveSessionOptions) {
           ? `RESULT after ${done} the app looks the way it did at an earlier step. Done so far since they spoke: ${soFar}. If they asked for going back and forth, count and go on; if not, that led nowhere: go another way. Their latest words: "${request.slice(-600)}".`
           : `RESULT the screen changed after: ${done}. Done so far since they spoke: ${soFar}. Compare how it was before with how it is now: if what they asked for happened, only done; if it did not, do it another way or say what is in the way. Their latest words: "${request.slice(-600)}". If that is all those asked, done; anything from before them is over. Never do it again for the same request. Otherwise go on with the rest of it.`;
       }
+      if (workedCanvas && comparable) {
+        note += unchanged
+          ? '\nThe canvas pixels did NOT change. Ribbon changes are not progress. If that area already has the requested color, move on. Otherwise check the active tool, Color 1 and the target region; do not repeat this same sequence.'
+          : '\nThe drawing itself changed. Check the result and continue with the remaining regions, not the one just completed.';
+        if (canvasMisses >= 2) note += ' Two attempts left the canvas unchanged. No more presses: finish if correct, otherwise ask what to change.';
+      }
       note += again;
       if (tries >= MAX_TRIES) note += '\nThat is several tries that got nowhere. Stop: ask them, saying in a few plain words what you were after and what you see instead. No more presses.';
       else if (tries >= 2) note += '\nThat got nowhere twice. Go about it in a different way now: another tool, a menu item, a key or a command.';
       };
-      weigh(await glimpse(before, typed));
+      weigh(await glimpse(before, typed, workedCanvas));
       if (still > MAX_STILL) {
         if (lines.some((line) => /^(?:say|ask)\b/iu.test(line))) break;
         return stuck(lines);
@@ -1732,12 +1771,15 @@ export function createLiveSession(options: LiveSessionOptions) {
     const places = [a, b].flatMap(({ windows }) => windows.filter((w) => w.pid === scene.snapshot.pid).map((w) => w.frame));
     return sameShot(a, b, places.length ? places : null);
   };
-  async function glimpse(before: Seen, typed: boolean): Promise<Seen> {
+  async function glimpse(before: Seen, typed: boolean, workedCanvas = false): Promise<Seen> {
     let started = performance.now();
     let view = await see();
     // Until the press has landed, looking the same says nothing about it.
     const landing = () => body().landing() && !!(started = performance.now());
-    while (live() && !inbox.length && sameView(before, view) && (landing() || performance.now() - started < (typed ? 90 : FIRST_CHANGE_MS))) {
+    const unchanged = () => workedCanvas && before.shot?.canvas && view.shot?.canvas
+      ? before.shot.canvas === view.shot.canvas
+      : sameView(before, view);
+    while (live() && !inbox.length && unchanged() && (landing() || performance.now() - started < (typed ? 90 : FIRST_CHANGE_MS))) {
       await delay(20, undefined, { signal: life.signal });
       view = await see();
     }

@@ -93,7 +93,7 @@ function tilesOf(file: Uint8Array, width: number, height: number, stride: number
 }
 
 /** `covered` places, in screen pixels, come out blank. */
-export function photograph(hwnd: number, popups: number[], longest: number, covered: LiveRect[]): { file: Uint8Array; tiles: Uint8Array; across: number } | null {
+export function photograph(hwnd: number, popups: number[], longest: number, covered: LiveRect[], drawing?: LiveRect): { file: Uint8Array; canvas?: string; tiles: Uint8Array; across: number } | null {
   const frame: LiveRect = frameOf(hwnd);
   if (frame.width < 1 || frame.height < 1) return null;
   const whole = canvas(frame.width, frame.height);
@@ -138,7 +138,24 @@ export function photograph(hwnd: number, popups: number[], longest: number, cove
         file.fill(COVER, row + from * 3, row + to * 3);
       }
     }
-    return lit ? { file, ...tilesOf(file, width, height, stride) } : null;
+    // Hash the actual RGB image, not the screen-reader text or tile luminance:
+    // selecting a tool changes the ribbon, and equal-luminance fills still count.
+    let content: string | undefined;
+    if (drawing) {
+      const left = Math.max(0, Math.ceil((drawing.x - frame.x) * scale));
+      const right = Math.min(width, Math.floor((drawing.x + drawing.width - frame.x) * scale));
+      const top = Math.max(0, Math.ceil((drawing.y - frame.y) * scale));
+      const bottom = Math.min(height, Math.floor((drawing.y + drawing.height - frame.y) * scale));
+      if (right > left && bottom > top) {
+        let hash = 0n;
+        for (let y = top; y < bottom; y++) {
+          const row = FILE_HEADER + HEADER + (height - 1 - y) * stride;
+          hash = Bun.hash.wyhash(file.subarray(row + left * 3, row + right * 3), hash);
+        }
+        content = [left, top, right, bottom, hash.toString(36)].join(':');
+      }
+    }
+    return lit ? { file, canvas: content, ...tilesOf(file, width, height, stride) } : null;
   } finally {
     whole.close();
     small.close();

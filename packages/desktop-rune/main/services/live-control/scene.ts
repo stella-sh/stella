@@ -1,5 +1,6 @@
 import type { SnapshotDocument, SnapshotNode } from '@stella/node-shared/computer-use/mac-ax';
 import type { LiveRect } from '@stella/contracts/desktop/live-control';
+import { paintSurface } from './windows/paint.js';
 
 /** One thing on screen the model can name by number. */
 export type Control = {
@@ -19,6 +20,7 @@ export type Scene = {
   title: string;
   text: string;
   controls: Control[];
+  paint?: ReturnType<typeof paintSurface>;
   /** Whether the picture says more than the text does (a game, a canvas, a video). */
   thin: boolean;
   stamp: string;
@@ -158,6 +160,14 @@ export function readScene(snapshot: SnapshotDocument): Scene {
   };
   for (const node of snapshot.nodes) visit(node, '');
 
+  const paint = paintSurface(snapshot.bundleId, snapshot.nodes);
+  if (paint && area) {
+    const { x, y, width, height } = paint.rect;
+    const corner = (a: number, b: number) => '@' + Math.round(1000 * (a - area.x) / area.width) + ',' + Math.round(1000 * (b - area.y) / area.height);
+    const numbered = (nodes: SnapshotNode[]) => nodes.map(n => controls.findIndex(c => c.ref === n.ref) + 1).filter(Boolean).join(', ');
+    lines.push('CANVAS ' + corner(x, y) + ' to ' + corner(x + width, y + height) + ': ' + clean(paint.title, 110),
+      'TOOLS ' + numbered(paint.tools) + '; COLOR SLOTS ' + numbered(paint.slots) + '; SWATCHES ' + numbered(paint.swatches));
+  }
   const title = clean(snapshot.windowTitle, 120);
   const selected = clean(snapshot.selectedText, 400);
   const text = [`APP ${clean(snapshot.appName, 60)}${title ? ` · window "${title}"` : ''}`, ...lines, selected ? `SELECTED "${selected}"` : ''].filter(Boolean).join('\n');
@@ -167,6 +177,7 @@ export function readScene(snapshot: SnapshotDocument): Scene {
     title,
     text,
     controls,
+    paint,
     thin: controls.length < 5 || (words < 60 && controls.length < 9),
     stamp: Bun.hash(text).toString(36),
   };

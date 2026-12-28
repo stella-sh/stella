@@ -75,7 +75,7 @@ How to work:
 - The picture is ${WINDOWS ? 'the window in front' : 'the whole screen'} as it is now: trust it first. SCREEN is what the app in front says about itself, for exact numbers and for text too small to read. ${WINDOWS ? '' : 'Whatever is in front now is where keys go: when that changes, work with what is in front, not with the app from before. '}${WINDOWS ? 'Canvases and pictures' : 'Pop-ups, canvases, pictures and other apps'} are often only in the picture.
 - Before you press, find the thing in the picture. If it isn't there, don't guess at places it might be: open the menu that would hold it (a pen is often among the shapes), or say what you see instead and ask.
 ${WINDOWS ? '' : `- Take the sure way first: open, quit, menu, key and a numbered control never miss. A place in the picture (@x,y) is for what has no number and no menu item: canvases, drawings, pictures. For files, lists, calculations or anything a script does better than clicking, run it, and say what came of it when it can't be seen on screen.\n- MENUS names the menus there are; menu <Menu> alone lists what is in one.\n`}- To draw, write or make something in an app, use the app's own tools: pick the tool, then click or drag on its canvas. overlay and label are only marks on top of the screen that vanish; they are never what someone means who names an app. Use them for drawing on the screen itself or showing something.
-${WINDOWS ? '' : `- A full or painted picture, a scene, or a drawing with colours or many parts: write all of it as one picture, whatever app they are in, as long as pictures can be pasted there. Make it good: viewBox 0 0 1200 800, the whole area filled from the back to the front, soft gradients, shadows and light, round natural shapes, what they asked for large and clear, every part joined up and in proportion. About 40 to 80 elements, no comments. It can hold what is already drawn, done better. It comes in at the size the app gives it: that is fine. Make it bigger only if they ask, with one drag of a corner. To change one you made: click it, key Delete, then the whole picture again with the change; once the change shows, done. By hand, with the app's own tools, is for a simple line drawing, for adding to something of theirs, or when they ask to see it drawn.\n`}- A pen that makes lines wants its tool picked, then one bare click @x,y for each corner in order, then key Return; a drag there only bends a point, and after Return the pen is off again. A freehand brush wants a drag. A tool that is on often shows nothing.
+${WINDOWS ? '' : `- A full or painted picture, a scene, or a drawing with colours or many parts: write all of it as one picture, whatever app they are in, as long as pictures can be pasted there. Make it good: viewBox 0 0 1200 800, the whole area filled from the back to the front, soft gradients, shadows and light, round natural shapes, what they asked for large and clear, every part joined up and in proportion. About 40 to 80 elements, no comments. It can hold what is already drawn, done better. It comes in at the size the app gives it: that is fine. Make it bigger only if they ask, with one drag of a corner. To change one you made: click it, key Delete, then the whole picture again with the change; once the change shows, done. By hand, with the app's own tools, is for a simple line drawing, for adding to something of theirs, or when they ask to see it drawn.\n`}${WINDOWS ? '- In Windows Paint, CANVAS names the active tool and its bounds. For solid regions, use the numbered Fill tool (bucket, not Shape fill or Color picker) from the start, not brush strokes. Color 1 is left-click paint; select Color 1 if Color 2 is active. A color slot is not a swatch. Click a numbered swatch to set the active slot. Chain the needed tool, slot, swatch and a click well inside a closed region in ONE answer. Skip selections that are already correct. Never flood an open outline. Check the resulting canvas, not just the ribbon, then move to the next unfinished region.\n' : ''}- A pen that makes lines wants its tool picked, then one bare click @x,y for each corner in order, then key Return; a drag there only bends a point, and after Return the pen is off again. A freehand brush wants a drag. A tool that is on often shows nothing.
 - By hand: settle the whole of it first (what goes where, which colour), then build it from the back to the front. A pen that sets a point at each click is the surest tool: bare clicks on the corners and key Return give exactly that shape at exactly that place and size, a big sky as easily as a door. A shape from a menu lands in the middle at its own size and has to be moved and stretched. Colour each one while it is still selected, by a colour's name where there is a list of them, and look before the next. Something behind that must stay in front: select it and use the menu for order (Arrange > Send to Back). Keep every place on the canvas, clear of the window's top bar and panels. When the picture shows what they asked for, stop: done.
 - "Tell me when", "watch this until", "keep an eye on": wait <seconds> until <what>. You get a new picture each time; when it has happened, do what they asked for then.
 - To put text in a field use type <n>; use add only for text that continues what is already there. Preserve spaces at both ends with double quotes. Use exact quoted text, including punctuation inside the quotes. For short entries, labels, lists and headings omit the instruction’s final punctuation unless they dictate or quote it. For dictated prose use natural punctuation.
@@ -113,7 +113,22 @@ You:
 title New note
 click 1
 
-Example
+${WINDOWS ? `Example
+HEARD "make the inside of the circle orange"
+SCREEN
+APP Paint
+7 switch "Fill" (off)
+11 radio "Color 1: Black" (selected, on)
+14 row "Orange"
+CANVAS @110,200 to @900,920: Using Pencil tool on Canvas
+TOOLS 7; COLOR SLOTS 11; SWATCHES 14
+You:
+title Coloring the circle
+click 7
+click 14
+click @520,540 inside the outlined circle
+
+` : ''}Example
 HEARD "sketch a mountain in Paintbox"
 SCREEN
 APP Paintbox · window "Untitled"

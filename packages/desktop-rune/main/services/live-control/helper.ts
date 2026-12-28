@@ -46,7 +46,7 @@ export type LiveHelper = {
   /** `windowId`: one window by name, for an app whose own front window isn't the one meant. */
   snapshot: (pid: number, windowId?: number) => Promise<SnapshotDocument>;
   // Windows only, until its eyes and hands work the whole screen as the Mac's do.
-  picture?: (pid: number) => Promise<{ picture: string; tiles: Uint8Array; across: number } | undefined>;
+  picture?: (pid: number) => Promise<{ picture: string; canvas?: string; tiles: Uint8Array; across: number } | undefined>;
   act?: (snapshot: SnapshotDocument, action: HelperAction) => Promise<unknown>;
   type?: (snapshot: SnapshotDocument, text: string, signal: AbortSignal) => Promise<void>;
   clickAt?: (to: MouseTarget, at: Place, side: 'left' | 'right', count: number) => Promise<void>;

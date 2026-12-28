@@ -189,7 +189,7 @@ export function openWindowsHelper(name: 'hands' | 'eyes' | 'lens'): LiveHelper {
     },
     picture: async (pid: number) => {
       const taken = await agent.ask<AgentPicture | null>({ op: 'picture', pid });
-      return taken ? { picture: `data:image/jpeg;base64,${taken.jpeg}`, tiles: new Uint8Array(Buffer.from(taken.tiles, 'base64')), across: taken.across } : undefined;
+      return taken ? { picture: `data:image/jpeg;base64,${taken.jpeg}`, tiles: new Uint8Array(Buffer.from(taken.tiles, 'base64')), across: taken.across, canvas: taken.canvas } : undefined;
     },
     act: async (snapshot, action) => {
       if (!snapshot.windowId) throw new LiveHelperError('missing', 'There is no window to work in.');

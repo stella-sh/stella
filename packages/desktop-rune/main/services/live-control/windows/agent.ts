@@ -1,6 +1,7 @@
 import { startCom } from './com.js';
 import { closest, forgetApps, installedApps, launch, launchApp } from './apps.js';
 import { bringForward, CalledOff, callOffWhen, clickAt, drag, goOn, InputRefused, isDrawn, onDoubleEscape, press as pressKeys, type as typeText, wheel } from './input.js';
+import { paintSurface } from './paint.js';
 import { photograph } from './picture.js';
 import { find, focus, frameNow, intoView, isEditable, isFocused, isRow, press, readRef, readWindow, scroll, secretFocused, selection, setValue } from './uia.js';
 import { appWindows, foreground, minimizedWindows, popupsOver, programOf, rootOf, useRealPixels, type AppWindow } from './windows.js';
@@ -46,7 +47,7 @@ async function click(hwnd: number, ref: string, count: number, side: 'left' | 'r
     await clickAt(hwnd, at, side, count);
   };
   if (side === 'right' || count > 1) return byHand();
-  await bringForward(hwnd);
+  if (!(await bringForward(hwnd))) throw new InputRefused('That window could not be brought to the front.');
   if (isEditable(element)) {
     if (focus(element) && isFocused(element)) return;
     return byHand();
@@ -141,10 +142,11 @@ async function answer(request: AgentRequest): Promise<unknown> {
       // What can't be read can't be covered, so there is no picture of it.
       if (read.includes(null)) return null;
       const covered = privatePlaces(read.flatMap((nodes) => nodes ?? []));
-      const taken = photograph(window.hwnd, popups, PICTURE_EDGE, covered);
+      const canvas = !popups.length && read[0] ? paintSurface(window.app, read[0])?.rect : undefined;
+      const taken = photograph(window.hwnd, popups, PICTURE_EDGE, covered, canvas);
       if (!taken) return null;
       const jpeg = await new Bun.Image(Buffer.from(taken.file)).jpeg({ quality: 68 }).bytes();
-      return { jpeg: Buffer.from(jpeg).toString('base64'), tiles: Buffer.from(taken.tiles).toString('base64'), across: taken.across } satisfies AgentPicture;
+      return { jpeg: Buffer.from(jpeg).toString('base64'), tiles: Buffer.from(taken.tiles).toString('base64'), across: taken.across, canvas: taken.canvas } satisfies AgentPicture;
     }
     case 'click':
       return click(request.hwnd, request.ref, request.count, request.side);

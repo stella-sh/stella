@@ -250,6 +250,13 @@ async function borrow(hwnd: number, at: Place, use: () => Promise<Place>): Promi
   // A move of its own, so what lights up under the pointer does before it is pressed.
   send([button(1)]);
   await delay(12);
+  // Focus and the pointer can move while the app is waking up. Don't let a
+  // click meant for a swatch or canvas go to a different spot or window.
+  const arrived = cursor();
+  if (!inFront(hwnd) || !near(arrived, at) || !belongs(windowAt(arrived), hwnd)) {
+    if (near(arrived, at)) move(before);
+    throw new InputRefused('The pointer or window moved before the press.');
+  }
   const last = await use();
   await delay(14);
   if (near(cursor(), last)) move(before);

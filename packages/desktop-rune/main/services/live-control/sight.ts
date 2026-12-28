@@ -7,6 +7,8 @@ export type ScreenWindow = { pid: number; windowId: number; layer: number; owner
 /** One still of a whole display. `tiles` is how bright each small square of it is, for telling two apart. */
 export type Shot = {
   picture: string;
+  /** Windows Paint: just the drawing, excluding the ribbon and status text. */
+  canvas?: string;
   /** The display it shows, in screen points: places in the picture are places in this. */
   area: LiveRect;
   width: number;
@@ -131,6 +133,7 @@ const MOST = 3;
 
 /** Whether two stills show the same thing inside these places (everywhere when none are given). */
 export function sameShot(a: Shot, b: Shot, places: LiveRect[] | null): boolean {
+  if (a.canvas && b.canvas && a.canvas !== b.canvas) return false;
   if (a.tiles.length !== b.tiles.length || a.area.x !== b.area.x || a.area.y !== b.area.y) return false;
   const size = a.area.width / a.across;
   let changed = 0;
