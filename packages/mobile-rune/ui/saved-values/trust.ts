@@ -4,6 +4,7 @@
 // doesn't add up. Members let new devices in and take old ones off.
 
 import { useSyncExternalStore } from "react";
+import { retryIdempotent } from "@stella/contracts/request-deadline";
 import { SAVED_VALUES_HYBRID_CAPABILITY, type SavedValuesState } from "@stella/contracts/backend/saved-values";
 import type { SavedValuesListedDevice } from "@stella/contracts/saved-values";
 import {
@@ -571,12 +572,18 @@ export const answerSavedValuesJoin = async (joinId: string): Promise<void> => {
   };
   myAnswers.set(joinId, answer);
   try {
-    const result = await backendClient.call("savedValues.joinAnswer", {
-      joinId,
-      by: membership.keys.deviceId,
-      listedNonce: answer.nonce,
-      pin: answer.pin,
-    });
+    // Retry the same decision, never a new pairing challenge.
+    const mine = session;
+    const result = await retryIdempotent(async () => {
+      if (mine !== session || myAnswers.get(joinId) !== answer) return null;
+      return backendClient.call("savedValues.joinAnswer", {
+        joinId,
+        by: membership.keys.deviceId,
+        listedNonce: answer.nonce,
+        pin: answer.pin,
+      });
+    }, { attempts: 2 });
+    if (!result || mine !== session) return;
     if (result.listedNonce !== answer.nonce) myAnswers.delete(joinId);
   } catch (error) {
     myAnswers.delete(joinId);
@@ -601,7 +608,7 @@ export const allowSavedValuesJoin = async (joinId: string): Promise<void> => {
           at: serverNow(),
         }),
   );
-  await decide(joinId, "allowed").catch(() => decide(joinId, "allowed"));
+  await decide(joinId, "allowed");
 };
 
 export const declineSavedValuesJoin = (joinId: string): Promise<void> =>
@@ -611,12 +618,13 @@ const decide = async (
   joinId: string,
   decision: "allowed" | "declined",
 ): Promise<void> => {
+  const mine = session;
   const { deviceId } = await loadDeviceKeys();
-  await backendClient.call("savedValues.joinDecide", {
-    joinId,
-    by: deviceId,
-    state: decision,
-  });
+  await retryIdempotent(async () => {
+    if (mine !== session) return;
+    await backendClient.call("savedValues.joinDecide", { joinId, by: deviceId, state: decision });
+  }, { attempts: 2 });
+  if (mine !== session) return;
   decided.add(joinId);
   await settle();
 };
