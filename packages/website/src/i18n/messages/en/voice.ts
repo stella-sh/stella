@@ -1,7 +1,7 @@
 /** /voice. */
 export const voice = {
   meta: {
-    title: "Voice",
+    title: "Voice: talk to your AI assistant out loud",
     description:
       "Talk to Stella out loud: dictation transcribed on your computer or in Stella's cloud, an optional wake word, and live voice conversation.",
   },

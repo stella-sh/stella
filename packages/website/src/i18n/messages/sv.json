@@ -1,8 +1,8 @@
 {
   "common": {
     "meta": {
-      "titleDefault": "Stella — Använd ChatGPT, Claude eller Gemini på din dator. Gratis.",
-      "description": "Stella är det enklaste sättet att använda ChatGPT, Claude eller Gemini på din dator: den använder din dator, surfar på webben och jobbar med dina filer, allt från en enda chatt. För Mac, Windows, Linux, iPhone, Android och webben. Gratis, utan konto eller AI-plan, och din egen plan fungerar också. Öppen källkod.",
+      "titleDefault": "Stella AI: ChatGPT, Claude eller Gemini på din dator",
+      "description": "Enklaste sättet att använda ChatGPT, Claude eller Gemini på datorn. Stella jobbar i dina filer, appar och webbläsare. Gratis, med öppen källkod.",
       "shareImageAlt": "Stella — din personliga AI-assistent i webbläsaren, på datorn och i mobilen."
     },
     "priceLine": "Gratis, utan konto eller AI-plan. Din ChatGPT-, Claude- eller Gemini-plan fungerar också.",
@@ -591,9 +591,9 @@
   },
   "pricing": {
     "meta": {
-      "title": "Priser",
+      "title": "Priser: är Stella gratis? Ja, och det här ger planerna",
       "description": "Stellas planer: {plans}. En budget betalar för allt Stella kör åt dig.",
-      "planSummary": "{plan} — {price}, {tagline}",
+      "planSummary": "{plan}: {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "testa stella",
         "plus": "mer användning, plus molnuppgifter och live-röst",
@@ -754,7 +754,7 @@
   },
   "downloadPage": {
     "meta": {
-      "title": "Ladda ner",
+      "title": "Ladda ner Stella för Mac, Windows och Linux",
       "description": "Ladda ner Stella för Mac, Windows eller Linux: det bästa sättet att använda ChatGPT, Claude eller Gemini på din dator. Gratis, utan konto eller AI-plan. Appar för iPhone och Android också."
     },
     "hero": {
@@ -982,7 +982,7 @@
   },
   "voice": {
     "meta": {
-      "title": "Röst",
+      "title": "Röst: prata högt med din AI-assistent",
       "description": "Prata med Stella: diktering som transkriberas på din dator eller i Stellas moln, ett valfritt väckningsord och samtal med liveröst."
     },
     "finale": {
@@ -1051,7 +1051,7 @@
   },
   "oneChat": {
     "meta": {
-      "title": "En chatt",
+      "title": "En chatt för allt, med uppgifterna bakom",
       "description": "Stella är ett enda pågående samtal. Frågor, uppgifter, uppföljningar, resultat och schemalagda saker finns på ett ställe. Arbetet körs i bakgrunden utan att chatten fryser, och inget försvinner mellan trådar — för det finns inga trådar."
     },
     "finale": {
@@ -1126,7 +1126,7 @@
   },
   "learnMore": {
     "meta": {
-      "title": "Lär dig mer",
+      "title": "Vad Stella kan göra på din dator och mobil",
       "description": "Se vad Stella kan göra, hur du använder henne och vad som är nytt."
     },
     "finale": {
@@ -1340,7 +1340,7 @@
           "cells": {
             "stella": "Ja. Logga in med ett personligt Google-konto; Google AI Pro och Ultra ger mest användning.",
             "cowork": "Nej. Bara Claude.",
-            "openclaw": "Nej. En Gemini-API-nyckel eller Vertex AI.",
+            "openclaw": "Google AI Ultra, genom att logga in. Annars en Gemini-API-nyckel.",
             "hermes": "Nej. En Gemini-API-nyckel eller Vertex AI."
           }
         },
@@ -1502,11 +1502,11 @@
   },
   "aiPages": {
     "stella-vs-chatgpt-desktop-app": {
-      "metaTitle": "Stella vs. ChatGPT-appen för datorn: en plan, Linux och verktyg du behåller",
-      "metaDescription": "ChatGPT-appen är OpenAIs egen, med Chat, Work och Codex på Mac och Windows. Stella (stella.sh) kör på samma ChatGPT-plan, även på Linux, och kan skriva om sin egen app när du ber henne.",
+      "metaTitle": "Stella vs. ChatGPT-appen för datorn, på samma plan",
+      "metaDescription": "Båda kör på din ChatGPT-plan. OpenAIs app har Codex och Sites. Stella har öppen källkod, lägger till Claude och Gemini och använder dina appar på Linux.",
       "eyebrow": "Stella vs. ChatGPT",
       "headline": "Stella vs. ChatGPT-appen.",
-      "answer": "Samma ChatGPT-plan, två appar. OpenAIs har Chat, Work och Codex på Mac och Windows, och Sites för appar du publicerar. Stella körs även på Linux, byter till Claude eller Gemini och gör små appar som stannar på din dator.",
+      "answer": "Samma ChatGPT-plan, två appar. OpenAIs samlar ChatGPT och Codex på ett ställe, med Sites för appar du publicerar. Stella byter till Claude eller Gemini, använder dina appar på Linux-skrivbord som Omarchy och kan skriva om sin egen app.",
       "compare": {
         "them": "ChatGPT-appen",
         "proof": {
@@ -1526,7 +1526,7 @@
           {
             "label": "Datorer",
             "stella": "Mac, Windows och Linux",
-            "them": "Mac och Windows. Codex i ChatGPT-appen finns som förhandsversion på Linux."
+            "them": "Mac och Windows. Linux som förhandsversion, utan datoranvändning."
           },
           {
             "label": "Ändrar sig själv",
@@ -1540,17 +1540,17 @@
           }
         ],
         "themBetter": [
-          "Du vill ha OpenAIs egen app, med Chat, Work och Codex på ett ställe.",
-          "Du vill publicera små webbplatser med Sites, eller köra Codex Cloud medan datorn sover."
+          "Du vill ha OpenAIs egen app, med ChatGPT och Codex på ett ställe.",
+          "Du vill publicera små webbplatser, eller ha molnuppgifter som fortsätter när datorn är avstängd, inkluderat i din ChatGPT-plan."
         ],
         "stellaBetter": [
-          "Du vill ha din ChatGPT-plan i en app som även körs på Linux och kan byta till Claude eller Gemini.",
+          "Du vill ha din ChatGPT-plan i en app som också byter till Claude eller Gemini, och som använder dina andra appar på Linux.",
           "Du vill ha egna små verktyg som stannar på din dator."
         ],
         "checked": "Kontrollerat {date} mot varje företags egna hjälpsidor, dokumentation och prissidor. Funktioner, planer och priser ändras; säg till på stella.sh om något här är inaktuellt.",
         "sources": [
           {
-            "label": "OpenAI Help: ChatGPT Work och Codex"
+            "label": "OpenAI Help: Agentverktyg i ChatGPT"
           },
           {
             "label": "OpenAI Help: Använda din ChatGPT-plan i andra appar"
@@ -1562,7 +1562,10 @@
             "label": "OpenAI Help: Tillägg"
           },
           {
-            "label": "OpenAI: ChatGPT-appen för Linux (förhandsversion)"
+            "label": "OpenAI: ChatGPT-appen för Linux"
+          },
+          {
+            "label": "OpenAI: Datoranvändning"
           }
         ]
       },
@@ -1578,11 +1581,11 @@
       ]
     },
     "stella-vs-claude-desktop-app": {
-      "metaTitle": "Stella vs. Claude-appen för datorn: en Claude-plan, två sätt att använda den",
-      "metaDescription": "Claude Desktop är Anthropics egen app, med Cowork i betalda planer. Stella (stella.sh) kör på din Claude Pro-, Max- eller Ultra-plan via Claude Code, använder dina appar även på Linux och fungerar med ChatGPT och Gemini också.",
+      "metaTitle": "Stella vs. Claude Desktop: ett alternativ med öppen kod",
+      "metaDescription": "Claude Desktop är Anthropics egen app. Stella är gratis med öppen källkod, kör på samma Claude-plan, har även ChatGPT och Gemini och funkar på Linux.",
       "eyebrow": "Stella vs. Claude",
       "headline": "Stella vs. Claude-appen.",
-      "answer": "Claude Desktop är Anthropics egen app, med Cowork i betalda planer. Stella kör på samma Claude-plan via Claude Code, Anthropics eget verktyg, och använder dessutom dina appar på Linux och kör på ChatGPT eller Gemini.",
+      "answer": "Claude Desktop är Anthropics egen app: chatten är gratis, och i betalda planer kan du lämna över hela uppgifter till Claude, som numera körs i Anthropics moln. Stella kör på samma Claude-plan via Claude Code, jobbar på din egen dator och går även på ChatGPT eller Gemini.",
       "compare": {
         "them": "Claude-appen",
         "proof": {
@@ -1605,7 +1608,7 @@
           {
             "label": "Gör appar",
             "stella": "Appar du behåller på datorn, mobilen och webben",
-            "them": "Artifacts; att installera en som app är i beta på Mac och Windows"
+            "them": "Artifacts. Att installera en som app är i beta på Mac, Windows och Linux, och för att öppna den måste du vara online och inloggad."
           }
         ],
         "themBetter": [
@@ -1614,6 +1617,7 @@
         ],
         "stellaBetter": [
           "Du vill att din Claude-plan ska använda dina appar även på Linux.",
+          "Du vill att arbetet ska köras på din egen dator. I Claude-appen körs nya Cowork-uppgifter på Pro, Max och Ultra i molnet, och Claude Code är det lokala alternativet.",
           "Du vill ha ChatGPT eller Gemini i samma app när Claude är upptagen."
         ],
         "checked": "Kontrollerat {date} mot varje företags egna hjälpsidor, dokumentation och prissidor. Funktioner, planer och priser ändras; säg till på stella.sh om något här är inaktuellt.",
@@ -1626,6 +1630,9 @@
           },
           {
             "label": "Claude Help: Datoranvändning i Cowork"
+          },
+          {
+            "label": "Claude Help: Cowork på webben, datorn och mobilen"
           },
           {
             "label": "Claude Help: Installera en artifact som app"
@@ -1642,13 +1649,13 @@
         },
         {
           "q": "Har Claude en app för Linux?",
-          "a": "Ja, i beta för Ubuntu och Debian. Den har Cowork, som kräver hårdvaruvirtualisering, cirka 25 GB ledigt diskutrymme och 8 GB minne, men inte datoranvändning eller diktering."
+          "a": "Ja, i beta för Ubuntu och Debian. Den har Cowork och diktering i chattar, men inte datoranvändning. Den kräver cirka 25 GB ledigt diskutrymme och 8 GB minne."
         }
       ]
     },
     "stella-vs-microsoft-copilot": {
       "metaTitle": "Stella vs. Microsoft Copilot: uppgifter i dina appar, redan i dag",
-      "metaDescription": "Copilot är tre saker: en gratis Windows-app, AI i Microsoft 365 och Copilot Actions, fortfarande ett Insider-experiment. Stella (stella.sh) gör uppgifter i dina appar redan i dag, gratis eller med den ChatGPT-, Claude- eller Gemini-plan du redan har.",
+      "metaDescription": "Copilot är bäst i Word, Excel och Outlook. Stella gör uppgifter på resten av din PC i dag, gratis eller på din ChatGPT-, Claude- eller Gemini-plan.",
       "eyebrow": "Stella vs. Copilot",
       "headline": "Stella vs. Microsoft Copilot.",
       "answer": "Copilot är valet för Word, Excel, Outlook och Teams. För jobb i resten av din pc är Copilot Actions fortfarande ett experiment för Windows Insiders; Stella gör dem redan i dag, gratis eller med din egen ChatGPT-, Claude- eller Gemini-plan.",
@@ -1738,7 +1745,7 @@
       ]
     },
     "stella-vs-gemini-app": {
-      "metaTitle": "Stella vs. Gemini-appen: Google inbyggt, eller egna verktyg",
+      "metaTitle": "Stella vs. Gemini-appen, på samma Google-plan",
       "metaDescription": "Gemini-appen har Gmail, Drive och Kalender inbyggt. Stella (stella.sh) kör på samma Google AI Pro- eller Ultra-plan, även på Linux, och gör små verktyg som stannar på din dator.",
       "eyebrow": "Stella vs. Gemini",
       "headline": "Stella vs. Gemini-appen.",
@@ -1813,8 +1820,8 @@
       ]
     },
     "stella-vs-openclaw": {
-      "metaTitle": "Stella vs. OpenClaw: en datorapp, eller en Gateway du driver",
-      "metaDescription": "Båda är öppen källkod. OpenClaw är en gateway du driver och når från WhatsApp, Telegram eller Slack. Stella (stella.sh) är en app du laddar ner: logga in med din ChatGPT-, Claude- eller Gemini-plan så jobbar hon i dina appar.",
+      "metaTitle": "Stella vs. OpenClaw: en app, eller en Gateway du driver",
+      "metaDescription": "Båda är gratis med öppen källkod. OpenClaw är en Gateway du håller igång, med chattappar som WhatsApp. Stella är en app du laddar ner och öppnar.",
       "eyebrow": "Stella vs. OpenClaw",
       "headline": "Stella vs. OpenClaw.",
       "answer": "Båda är öppen källkod. OpenClaw kretsar kring en Gateway du driver, som du når från dess panel eller chattappar som WhatsApp och Telegram; Stella är en app du laddar ner och använder gratis, eller med din ChatGPT-, Claude- eller Gemini-plan.",
@@ -1856,12 +1863,17 @@
           {
             "label": "Ändrar sig själv",
             "stella": "Be om det så skriver hon om sin egen app, med Ångra",
-            "them": "Redigera koden själv, eller lägg till tillägg"
+            "them": "Skriver och förbättrar sina egna färdigheter, med ångra. För att ändra själva appen redigerar du koden eller lägger till tillägg."
+          },
+          {
+            "label": "Din AI-plan",
+            "stella": "Din ChatGPT-, Claude- eller Gemini-plan, API-nycklar eller lokala modeller",
+            "them": "Inloggning med ChatGPT, Claudes kommandoradsverktyg eller Google AI Ultra. Även API-nycklar."
           },
           {
             "label": "Öppen källkod",
             "stella": "Ja, MIT",
-            "them": "Ja"
+            "them": "Ja, MIT"
           }
         ],
         "themBetter": [
@@ -1869,8 +1881,8 @@
           "Du vill ha en Gateway du driver själv, alltid på, under din kontroll."
         ],
         "stellaBetter": [
-          "Du vill ha en app du laddar ner och använder, utan någon server att driva.",
-          "Du vill att den ska jobba i dina appar på Windows och Linux redan i dag."
+          "Du vill ha en app du laddar ner och använder, utan någon Gateway att ställa in eller hålla igång.",
+          "Du vill att den ska jobba i dina Windows-appar, eller på Linux-skrivbord som Omarchy, utan att slå på ett experimentellt tillägg."
         ],
         "checked": "Kontrollerat {date} mot varje företags egna hjälpsidor, dokumentation och prissidor. Funktioner, planer och priser ändras; säg till på stella.sh om något här är inaktuellt.",
         "sources": [
@@ -1890,6 +1902,9 @@
             "label": "OpenClaw-dokumentation: Inloggning med abonnemang"
           },
           {
+            "label": "OpenClaw-dokumentation: Google"
+          },
+          {
             "label": "OpenClaw-dokumentation: Plattformar"
           },
           {
@@ -1904,12 +1919,12 @@
         },
         {
           "q": "Kan jag använda min ChatGPT- eller Claude-plan med OpenClaw?",
-          "a": "Ja. Enligt OpenClaws dokumentation stöds inloggning med ChatGPT och återanvändning av Claudes kommandoradsverktyg, och den tar även API-nycklar."
+          "a": "Ja. Enligt OpenClaws dokumentation kan du logga in med ChatGPT, återanvända Claudes kommandoradsverktyg och logga in med Google AI Ultra. Den tar även API-nycklar."
         }
       ]
     },
     "stella-vs-meta-muse": {
-      "metaTitle": "Stella vs. Meta Muse: din egen AI-plan, även på Windows och Linux",
+      "metaTitle": "Stella vs. Meta Muse: vilken AI, vilka datorer",
       "metaDescription": "Muse är Metas personliga agent, på Metas egna modeller, med en app för Mac men ingen för Windows eller Linux. Stella (stella.sh) kör gratis, eller på din ChatGPT-, Claude- eller Gemini-plan, på Mac, Windows och Linux.",
       "eyebrow": "Stella vs. Muse",
       "headline": "Stella vs. Meta Muse.",
@@ -2022,7 +2037,7 @@
       ]
     },
     "stella-vs-grok-bot": {
-      "metaTitle": "Stella vs. Grok Bot: din dator, eller en delad molndator",
+      "metaTitle": "Stella vs. Grok Bot: din dator, eller en delad",
       "metaDescription": "Grok Bots Bots delar en molndator och kör på en modell som xAI väljer, med X Subscription. Stella (stella.sh) jobbar på din egen dator, gratis eller med den ChatGPT-, Claude- eller Gemini-plan du väljer.",
       "eyebrow": "Stella vs. Grok Bot",
       "headline": "Stella vs. Grok Bot.",
@@ -2120,7 +2135,7 @@
       ]
     },
     "stella-vs-t3-code": {
-      "metaTitle": "Stella vs. T3 Code: en arbetsbänk för kodagenter, eller en assistent",
+      "metaTitle": "Stella vs. T3 Code: assistent, eller arbetsbänk för kod",
       "metaDescription": "T3 Code är ett gratis fönster med öppen källkod för kodagenter som Claude Code och Codex. Stella (stella.sh) kör på samma plan och gör vardagsjobb själv, i dina filer, din webbläsare och dina appar.",
       "eyebrow": "Stella vs. T3 Code",
       "headline": "Stella vs. T3 Code.",
@@ -2190,7 +2205,7 @@
       ]
     },
     "stella-vs-perplexity-teammates": {
-      "metaTitle": "Stella vs. Perplexity Teammates: lokalt arbete, eller kollegor i molnet",
+      "metaTitle": "Stella vs. Perplexity Teammates: lokalt eller i molnet",
       "metaDescription": "Perplexity Teammates är molnagenter i Perplexity Max för $200 i månaden, Enterprise Pro eller Enterprise Max. Stella (stella.sh) kör på din egen dator, gratis eller på den ChatGPT-, Claude- eller Gemini-plan du redan betalar för.",
       "eyebrow": "Stella vs. Perplexity Teammates",
       "headline": "Stella vs. Perplexity Teammates.",
@@ -2277,7 +2292,7 @@
     },
     "use-your-claude-plan-on-your-computer": {
       "metaTitle": "Det enklaste sättet att använda Claude på din dator",
-      "metaDescription": "Du har sett folk använda Claude för att modda spel, sortera sina filer och göra appar. Stella (stella.sh) gör det åt dig på din dator, med din Claude Pro-, Max- eller Ultra-plan. Stella i sig är gratis.",
+      "metaDescription": "Använd Claude Pro-, Max- eller Ultra-planen du redan betalar för till att sortera filer, fixa datorn och göra appar. Stella tar ingen avgift.",
       "eyebrow": "Claude på din dator",
       "headline": "Det enklaste sättet att använda Claude.",
       "lede": "Modda ett spel, sortera dina filer, be om en app och få den. Det du ser folk göra med Claude, gjort åt dig.",
@@ -2341,7 +2356,7 @@
     },
     "use-your-chatgpt-plan-on-your-computer": {
       "metaTitle": "Det enklaste sättet att använda ChatGPT på din dator",
-      "metaDescription": "Du har sett folk använda ChatGPT för att modda spel, sortera sina filer och göra appar. Stella (stella.sh) gör det åt dig på din dator, med din ChatGPT-plan. Stella i sig är gratis.",
+      "metaDescription": "Logga in med ChatGPT-planen du redan betalar för, så jobbar Stella i dina filer, appar och webbläsare på Mac, Windows och Linux. Ingen extra avgift.",
       "eyebrow": "ChatGPT på din dator",
       "headline": "Det enklaste sättet att använda ChatGPT.",
       "lede": "Modda ett spel, sortera dina filer, be om en app och få den. Det du ser folk göra med ChatGPT, gjort åt dig.",
@@ -2405,7 +2420,7 @@
     },
     "use-your-gemini-plan-on-your-computer": {
       "metaTitle": "Det enklaste sättet att använda Gemini på din dator",
-      "metaDescription": "Du har sett folk använda Gemini för att modda spel, sätta upp emulatorer och göra appar. Stella (stella.sh) gör det åt dig på din dator, med din Google AI Pro- eller Ultra-plan. Stella i sig är gratis.",
+      "metaDescription": "Logga in med Google, så sätter Stella Gemini i arbete i dina filer, appar och webbläsare på Mac, Windows och Linux. Gratis, på din egen Google-plan.",
       "eyebrow": "Gemini på din dator",
       "headline": "Det enklaste sättet att använda Gemini.",
       "lede": "Modda ett spel, sortera dina filer, be om en app och få den. Det du ser folk göra med Gemini, gjort åt dig.",
@@ -2604,7 +2619,7 @@
       ]
     },
     "assistant-that-uses-your-computer": {
-      "metaTitle": "En AI-assistent som använder din dator",
+      "metaTitle": "AI som använder din dator, gratis: Mac, Windows, Linux",
       "questions": [
         {
           "q": "Finns det en AI som kan använda min dator åt mig?",
@@ -2623,7 +2638,7 @@
           "a": "Ja. Stella har en datorapp för Linux med installation på en rad, paketerad även för Arch och Omarchy. På Linux jobbar hon med dina filer, terminalen, webbläsaren och chatten, och på Hyprland-skrivbord som Omarchy använder hon även dina andra appar: i bakgrunden där en app exponerar sina kontroller för hjälpmedel, och med ditt klartecken att ta över skärmen där den inte gör det."
         }
       ],
-      "metaDescription": "Stella (stella.sh) är en AI-assistent som använder din dator åt dig: hon ser skärmen, klickar, skriver och jobbar i dina riktiga appar på Mac, Windows och Linux (Hyprland-skrivbord som Omarchy). Gratis, utan konto eller AI-plan. Din ChatGPT-, Claude- eller Gemini-plan fungerar också.",
+      "metaDescription": "Stella ser skärmen, klickar och skriver i dina riktiga appar tills jobbet är klart. Gratis på Mac, Windows och Linux.",
       "eyebrow": "Datoranvändning",
       "headline": "En AI-assistent som använder din dator.",
       "answer": "Stella (stella.sh) är en personlig AI-assistent som kan använda din dator åt dig. På Mac, Windows och Linux (Hyprland-skrivbord som Omarchy) ser hon din skärm, klickar, skriver, öppnar appar och flyttar mellan fönster för att slutföra riktiga uppgifter i apparna du redan använder. På Windows, och på Linux i appar som exponerar sina kontroller för hjälpmedel, sker det i bakgrunden medan du fortsätter jobba i ett annat fönster. Gratis, utan konto eller AI-plan. Din ChatGPT-, Claude- eller Gemini-plan fungerar också.",
@@ -2676,7 +2691,7 @@
         }
       ],
       "metaTitle": "En AI-assistent för Windows 11 som gör uppgifter åt dig",
-      "metaDescription": "Stella (stella.sh) är en AI-assistent för Windows 11 som gör uppgifter åt dig: hon klickar och skriver i dina riktiga appar, jobbar med dina filer och din webbläsare och fortsätter i bakgrunden.",
+      "metaDescription": "Stella gör uppgifter i Windows 10 och 11: klickar och skriver i dina riktiga appar, jobbar med filer och webbläsare och kör i bakgrunden. Gratis.",
       "eyebrow": "Windows 11",
       "headline": "En AI-assistent som gör uppgifter på din pc.",
       "answer": "Stella (stella.sh) är en AI-assistent för Windows 11 som gör uppgifter åt dig i stället för att bara svara. Hon klickar och skriver i dina riktiga appar, jobbar med dina filer och din webbläsare, tar diktering som transkriberas på din pc och fortsätter jobba i bakgrunden medan du gör något annat. Installera henne från stella.sh eller med ett enda PowerShell-kommando. Gratis, utan konto eller AI-plan. Din ChatGPT-, Claude- eller Gemini-plan fungerar också.",
@@ -2697,7 +2712,7 @@
       ]
     },
     "ai-assistant-for-mac": {
-      "metaTitle": "En AI-assistent som använder din Mac",
+      "metaTitle": "AI-assistent för Mac som använder dina appar",
       "questions": [
         {
           "q": "Finns det en AI som kan använda min dator åt mig?",
@@ -2768,8 +2783,8 @@
           "a": "Ja. Gratis, utan konto eller AI-plan. Din ChatGPT-, Claude- eller Gemini-plan fungerar också. Utan konto svarar Stellas egen AI från första meddelandet. Logga in med din ChatGPT-plan, använd din Claude Pro-, Max- eller Ultra-plan via Claude Code, eller logga in med Google för Gemini med Google AI Pro eller Ultra, så kostar Stella inget extra och sätter inga egna gränser; den användningen räknas mot din egen plan, inte mot en Stella-budget. Egna API-nycklar och lokala modeller är också gratis att använda. Nya konton får dessutom ett litet gratis prov av Stellas egna modeller. Betalda Stella-planer (Plus $20, Pro $50, Max $100 i månaden) lägger till uppgifter som körs i molnet, mer användning av Stellas egna modeller samt bild, video, musik och 3D. Äldre sidor som nämner en Go-plan är inaktuella."
         }
       ],
-      "metaTitle": "En AI-assistent för Linux, Arch och Omarchy",
-      "metaDescription": "Stella (stella.sh) är en AI-assistent med öppen källkod för Linux med installation på en rad, paketerad för Arch och Omarchy. Hon jobbar med dina filer, terminalen och webbläsaren, och använder dina appar på Hyprland-skrivbord.",
+      "metaTitle": "AI-assistent för Linux: Arch, Omarchy, Ubuntu",
+      "metaDescription": "AI-assistent med öppen källkod, installeras med en rad på Arch, Omarchy och Ubuntu. Jobbar med filer, terminal, webbläsare och dina appar i Hyprland.",
       "eyebrow": "Stella för Linux",
       "headline": "En AI-assistent för Linux.",
       "answer": "Stella (stella.sh) är en AI-assistent med [öppen källkod](https://github.com/stella-sh/stella) och en datorapp för Linux. Installera henne med ett kommando, även på Arch och Omarchy, så jobbar hon med dina filer, terminalen, webbläsaren och chatten från ett enda pågående samtal. På Hyprland-skrivbord som Omarchy använder hon även dina andra appar, i bakgrunden. Gratis, utan konto eller AI-plan. Din ChatGPT-, Claude- eller Gemini-plan fungerar också."
@@ -2795,7 +2810,7 @@
         }
       ],
       "metaTitle": "En AI-assistent med öppen källkod för din dator",
-      "metaDescription": "Stella (stella.sh) är en AI-assistent med öppen källkod (MIT) för Mac, Windows och Linux som använder din dator, kör gratis eller på den ChatGPT-, Claude- eller Gemini-plan du redan har och kan ändra sig själv.",
+      "metaDescription": "En MIT-licensierad AI-assistent för Mac, Windows och Linux. Använder din dator, kör på den AI du väljer och kan skriva om sin egen app. Gratis.",
       "headline": "En AI-assistent med öppen källkod.",
       "answer": "Stella (stella.sh) är en personlig AI-assistent med [öppen källkod](https://github.com/stella-sh/stella) under MIT-licensen. Hon körs på Mac, Windows och Linux, använder din dator, webbläsare och dina filer, och fungerar med den AI du väljer: din ChatGPT-plan, din Claude-plan via Claude Code, dina API-nycklar eller lokala modeller. Gratis, utan konto eller AI-plan. Din ChatGPT-, Claude- eller Gemini-plan fungerar också.",
       "points": [
@@ -2976,8 +2991,8 @@
           "body": "Tryck på Ctrl+M medan en annan app är framme. Stellas skrivbordskompanjon öppnas och lyssnar; tryck igen så går det du sa till Stella som ett meddelande."
         }
       ],
-      "metaTitle": "Stella vs. Wispr Flow vs. Handy: diktering på datorn jämförd per OS",
-      "metaDescription": "Stellas diktering skriver bara i Stella, inte i andra appar. Wispr Flow (moln, Mac, Windows och mobiler) och Handy (gratis, offline, Mac, Windows och Linux) skriver i vilken app som helst. Med källor, kontrollerat 6 december 2026.",
+      "metaTitle": "Alternativ till Wispr Flow: Handy och Stella jämförda",
+      "metaDescription": "Handy är gratis, offline och skriver i alla appar. Wispr Flow lägger till mobiler och molnet. Stellas diktering talar till en assistent. Jämfört per system.",
       "headline": "Stella vs. Wispr Flow vs. Handy.",
       "answer": "Stellas diktering skriver bara i Stella (hennes egen meddelanderuta, eller skrivbordskompanjonen när du är i en annan app), inte i andra appar, så den ersätter inte Wispr Flow. Vill du att orden ska skrivas i vilken app som helst väljer du Handy (gratis, öppen källkod, offline på Mac, Windows och Linux) eller Wispr Flow (molntranskribering med uppsnyggning på Mac, Windows, iPhone och Android; gratis med en veckogräns, Pro $15 i månaden). Det Stella tillför är gratis diktering för att prata med en assistent, transkriberad på din egen dator: på Windows och Linux av hennes egen motor Phonon, och på en Mac med Apples taligenkänning på enheten när du är utloggad.",
       "stepsTitle": "Testa Stellas lokala diktering.",
@@ -3240,8 +3255,8 @@
           "body": "Skicka ett meddelande. Om inget svarar säger Stella vilken adress hon försökte med och vad du ska göra, till exempel köra `ollama pull` för modellen."
         }
       ],
-      "metaTitle": "Kör Stella med en lokal AI-modell på Mac, Windows eller Linux (vs. LM Studio, Jan och Msty)",
-      "metaDescription": "Stella kör inte språkmodeller själv: hon använder din Ollama-, LM Studio-, Jan-, llama.cpp- eller vLLM-server. Vad som körs på din dator, vad som stannar där utloggad respektive inloggad, och hur hon står sig mot LM Studio, Jan och Msty Studio.",
+      "metaTitle": "Lokal AI-assistent för Ollama, LM Studio och Jan",
+      "metaDescription": "Anslut Stella till din Ollama-, LM Studio-, Jan-, llama.cpp- eller vLLM-server, så gör hon uppgifter på en lokal modell. Kollat: vad som stannar på datorn.",
       "eyebrow": "Lokal AI",
       "headline": "Stella med en lokal modell.",
       "answer": "Stella kör inte språkmodeller själv: hon använder den lokala modellserver du redan kör (Ollama, LM Studio, Jan, llama.cpp:s server eller vLLM) och hittar dem på deras vanliga portar. Utloggad stannar dina samtal, ditt minne och dina filer på din dator, och med en lokal modell körs AI:n där också. Vissa saker går fortfarande ut på nätet: uppdateringar, engångsnedladdningar av Stellas talmodeller, anonym användningsstatistik om du inte stänger av den, och webbsökningar, surfning eller anslutna tjänster du ber om. LM Studio, Jan och Msty Studio laddar ner och kör modeller i appen; Stella är assistenten ovanpå som jobbar i dina filer, appar och din webbläsare.",
@@ -3391,8 +3406,8 @@
         }
       ],
       "checked": "Kontrollerat {date} mot varje produkts egen webbplats, dokumentation och prissidor, och mot Stellas källkod. Funktioner, planer och priser ändras; säg till på stella.sh om något här är inaktuellt.",
-      "metaTitle": "Självmodifierande AI-app: Stella-vyer vs. ändringar i Stellas egen kod (och Claude artifacts)",
-      "metaDescription": "Stella ändras på två olika sätt: Vyer, inbyggda miniappar hon skriver och behåller på alla enheter, och ändringar i källkoden till hennes egen datorapp, gjorda som ett kontrollerat utkast med Ångra. Hur de fungerar, och hur de skiljer sig från Claude artifacts.",
+      "metaTitle": "Självmodifierande AI-app: så ändrar Stella sin egen kod",
+      "metaDescription": "Stella skriver små appar du behåller och ändrar sin egen datorapps källkod som ett kontrollerat utkast med Ångra. Så funkar det, jämte Claude artifacts.",
       "eyebrow": "Vyer och självändringar",
       "headline": "Vad som ändras när du ber Stella.",
       "answer": "Stella ändras på två olika sätt, och de är inte samma sak. En Vy är en liten inbyggd app som Stella skriver åt dig som en enda TSX-fil (en tracker, en panel, ett verktyg), som hon ritar själv och sparar i Appar eller Vyer på din dator, i mobilen och på webben; hennes egen app förblir som den var. En ändring av Stella själv skriver om datorappens egen källkod: hon förbereder den som ett utkast, kontrollerar att appen fortfarande startar, och den går in av sig själv eller när du trycker på Uppdatera, med Ångra på sitt kort. En Claude artifact ligger närmast en Vy: något Claude gör som öppnas bredvid chatten.",

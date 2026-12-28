@@ -1,9 +1,9 @@
 /** Strings every page shares: metadata defaults, header, footer, download buttons, language picker. */
 export const common = {
   meta: {
-    titleDefault: "Stella AI — Use ChatGPT, Claude or Gemini on your computer. Free.",
+    titleDefault: "Stella AI: use ChatGPT, Claude or Gemini on your computer. Free.",
     description:
-      "Stella is the easiest way to use ChatGPT, Claude or Gemini on your computer: it uses your computer, browses the web and works with your files, all from one chat. For Mac, Windows, Linux, iPhone, Android and the web. Free, with no account or AI plan needed, and your own plan works too. Open source.",
+      "The easiest way to use ChatGPT, Claude or Gemini on your computer. Stella works in your files, apps and browser from one chat. Free and open source.",
     shareImageAlt: "Stella — your personal AI assistant in your browser, on desktop, and on mobile.",
   },
   /** Also lib/answers' PRICE_LINE (the .md files and FAQ read it from here). */

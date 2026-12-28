@@ -8,7 +8,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
   {
     slug: "claude-for-game-modding",
     queries: ["Claude for game modding", "use Claude to mod games", "can Claude install mods", "Claude mod maker", "Claude Skyrim mods"],
-    metaTitle: "Use Claude to mod your games, right on your PC",
+    metaTitle: "How to use Claude to mod games, on your own PC",
     metaDescription:
       "Claude installs mods, fixes broken ones and makes new ones on your own PC when you run it through Stella (stella.sh). Free, no AI plan needed.",
     eyebrow: "Claude for game modding",
@@ -46,7 +46,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
   {
     slug: "claude-for-reverse-engineering",
     queries: ["Claude for reverse engineering", "Claude reverse engineering", "use Claude to decompile", "Claude Ghidra", "Claude Code reverse engineering"],
-    metaTitle: "Use Claude for reverse engineering on your own computer",
+    metaTitle: "How to decompile a game, EXE or APK with Claude",
     metaDescription:
       "Give Claude a program, app, game or file and it takes it apart on your computer when you run it through Stella (stella.sh). Free, no AI plan needed.",
     eyebrow: "Claude for reverse engineering",
@@ -161,7 +161,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
   {
     slug: "claude-for-pc-fixes",
     queries: ["Claude fix my PC", "use Claude to fix FPS drops", "Claude fix gaming PC", "Claude fix game stutter"],
-    metaTitle: "Use Claude to fix your gaming PC: FPS, stutter, crashes",
+    metaTitle: "Can Claude fix your computer? FPS, stutter and crashes",
     metaDescription:
       "Claude finds why games stutter, crash or drop frames and fixes drivers, settings and temps on your PC when you run it through Stella (stella.sh).",
     eyebrow: "Claude for PC fixes",
@@ -314,7 +314,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
   {
     slug: "ai-for-game-mods",
     queries: ["AI mods", "best AI for game modding", "AI for modding games", "AI that installs mods", "AI mod manager"],
-    metaTitle: "AI mods: the best AI for game modding, on your PC",
+    metaTitle: "AI mods: make, install and fix game mods with AI",
     metaDescription:
       "AI mods that work on your PC: Stella (stella.sh) finds mods for any game, checks them for malware, installs them, fixes clashes and makes new ones.",
     eyebrow: "Best AI for game modding",
@@ -358,7 +358,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
   {
     slug: "ai-for-reverse-engineering",
     queries: ["best AI for reverse engineering", "AI reverse engineering", "best AI agent for reverse engineering", "AI that can decompile an exe or APK"],
-    metaTitle: "The best AI for reverse engineering, on your own computer",
+    metaTitle: "Best AI for reverse engineering: EXE, APK and games",
     metaDescription:
       "The best AI for reverse engineering works on the real file: Gemini or Claude through Stella (stella.sh) decompiles, explains and patches on your computer.",
     eyebrow: "Best AI for reverse engineering",
@@ -516,7 +516,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
   {
     slug: "ai-for-fixing-your-pc",
     queries: ["best AI to fix my PC", "AI PC troubleshooter", "AI fix FPS drops", "AI that fixes computer problems", "AI fix game stutter"],
-    metaTitle: "The best AI for fixing your PC: FPS, stutter, crashes, drivers",
+    metaTitle: "The best AI for fixing your PC: FPS, stutter, crashes",
     metaDescription:
       "The best AI for fixing a gaming PC works on the PC itself: Claude through Stella (stella.sh) fixes drivers, FPS drops, crashes, temps and sound.",
     eyebrow: "Best AI for fixing your PC",

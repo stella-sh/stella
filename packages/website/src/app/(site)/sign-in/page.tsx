@@ -9,7 +9,7 @@ import { websiteOpenGraph } from "@/lib/social-metadata";
 export const metadata: Metadata = {
   title: "Sign In",
   description:
-    "Sign in to Stella with Google or a magic link — no password needed.",
+    "Sign in to Stella with Google or a magic link, no password needed.",
   alternates: { canonical: "/sign-in" },
   openGraph: websiteOpenGraph("/sign-in"),
   robots: {

@@ -234,7 +234,7 @@ conversation instead of becoming the project manager for your assistant.
 - **Use the web** — Browse, search, read pages, fill forms, and use browser context when it helps.
 - **Work with files** — Read, write, organize, summarize, and transform documents, spreadsheets, PDFs, presentations, images, and generated outputs.
 - **Create media** — Help make images, video, audio, 3D assets, small apps, games, mockups, and visual artifacts. Image, video, music, and 3D generation come with every paid plan.
-- **Listen and speak** — Use in-app dictation, OS-wide dictation, read-aloud, and realtime voice. Wake-word activation is optional. Dictation, read-aloud and wake word are on every plan; realtime voice comes with every paid plan.
+- **Listen and speak**: Use dictation, read-aloud, and realtime voice. The dictation shortcut works from any app and sends what you say to Stella. Wake-word activation is optional. Dictation, read-aloud and wake word are on every plan; realtime voice comes with every paid plan.
 - **Run routines** — Create reminders, recurring check-ins, scheduled work, and automations from plain English.
 - **Connect apps** — Use supported services, including the Stella mobile app, Google Workspace, and Store-backed integrations.
 - **Choose your model** — Use your ChatGPT, Claude or Gemini plan, Stella's own models, your own keys (OpenRouter included), or local models.
@@ -248,7 +248,7 @@ conversation instead of becoming the project manager for your assistant.
 - **Mobile app** — Chat and manage tasks from your phone. Connect the desktop app when you want Stella to work on that computer.
 - **Quick access on desktop** — Capture, chat, add context, or start voice from the app or page you are already using.
 - **Desktop companion** — A small Stella floating over your desktop for quick asks, dictation and voice, without opening the main window.
-- **Voice and dictation** — Dictate into Stella or talk in realtime. The desktop app also supports dictation into other apps.
+- **Voice and dictation**: Dictate into Stella or talk in realtime. From another app, the dictation shortcut opens the desktop companion and sends what you said to Stella.
 
 ## Your privacy
 Read our Privacy Policy for details on how Stella handles your information

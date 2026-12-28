@@ -1,8 +1,8 @@
 {
   "common": {
     "meta": {
-      "titleDefault": "Stella — Käytä ChatGPT:tä, Claudea tai Geminiä tietokoneellasi. Ilmaiseksi.",
-      "description": "Stella on helpoin tapa käyttää ChatGPT:tä, Claudea tai Geminiä tietokoneellasi: se käyttää tietokonettasi, selaa verkkoa ja työskentelee tiedostojesi kanssa – kaikki yhdestä keskustelusta. Macille, Windowsille, Linuxille, iPhonelle, Androidille ja verkkoon. Ilmainen, eikä tiliä tai tekoälytilausta tarvita, ja myös oma tilauksesi käy. Avointa lähdekoodia.",
+      "titleDefault": "Stella AI: ChatGPT, Claude tai Gemini tietokoneellasi",
+      "description": "Helpoin tapa käyttää ChatGPT:tä, Claudea tai Geminiä tietokoneella. Stella työskentelee tiedostoissasi, sovelluksissasi ja selaimessasi. Ilmainen ja avoin.",
       "shareImageAlt": "Stella — henkilökohtainen tekoälyavustajasi selaimessa, tietokoneella ja puhelimessa."
     },
     "priceLine": "Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
@@ -591,9 +591,9 @@
   },
   "pricing": {
     "meta": {
-      "title": "Hinnat",
+      "title": "Hinnat: onko Stella ilmainen? On, ja mitä tilaukset tuovat",
       "description": "Stellan tilaukset: {plans}. Yksi budjetti kattaa kaiken, mitä Stella tekee puolestasi.",
-      "planSummary": "{plan} — {price}, {tagline}",
+      "planSummary": "{plan}: {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "kokeile stellaa",
         "plus": "enemmän käyttöä sekä pilvitehtävät ja reaaliaikainen puhe",
@@ -754,7 +754,7 @@
   },
   "downloadPage": {
     "meta": {
-      "title": "Lataa",
+      "title": "Lataa Stella Macille, Windowsille ja Linuxille",
       "description": "Lataa Stella Macille, Windowsille tai Linuxille: paras tapa käyttää ChatGPT:tä, Claudea tai Geminiä tietokoneellasi. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös sovellukset iPhonelle ja Androidille."
     },
     "hero": {
@@ -982,7 +982,7 @@
   },
   "voice": {
     "meta": {
-      "title": "Ääni",
+      "title": "Ääni: puhu tekoälyavustajallesi",
       "description": "Puhu Stellalle ääneen: sanelu litteroidaan tietokoneellasi tai Stellan pilvessä, valinnainen herätesana ja reaaliaikainen puhekeskustelu."
     },
     "finale": {
@@ -1051,7 +1051,7 @@
   },
   "oneChat": {
     "meta": {
-      "title": "Yksi keskustelu",
+      "title": "Yksi keskustelu kaikkeen, tehtävät taustalla",
       "description": "Stella on yksi jatkuva keskustelu. Kysymykset, tehtävät, jatkokysymykset, tulokset ja ajastetut asiat ovat kaikki samassa paikassa. Työ tapahtuu taustalla jäädyttämättä keskustelua, eikä mikään huku ketjujen väliin — koska ketjuja ei ole."
     },
     "finale": {
@@ -1126,7 +1126,7 @@
   },
   "learnMore": {
     "meta": {
-      "title": "Tutustu",
+      "title": "Mitä Stella tekee tietokoneellasi ja puhelimessasi",
       "description": "Katso, mitä Stella osaa, miten häntä käytetään ja mitä on uutta."
     },
     "finale": {
@@ -1340,7 +1340,7 @@
           "cells": {
             "stella": "Kyllä. Kirjaudu henkilökohtaisella Google-tilillä; Google AI Pro ja Ultra antavat eniten käyttöä.",
             "cowork": "Ei. Vain Claude.",
-            "openclaw": "Ei. Gemini-API-avain tai Vertex AI.",
+            "openclaw": "Google AI Ultra kirjautumalla. Muuten Gemini-API-avain.",
             "hermes": "Ei. Gemini-API-avain tai Vertex AI."
           }
         },
@@ -1502,11 +1502,11 @@
   },
   "aiPages": {
     "stella-vs-chatgpt-desktop-app": {
-      "metaTitle": "Stella vs. ChatGPT:n työpöytäsovellus: yksi tilaus, Linux ja työkalut, jotka pysyvät",
-      "metaDescription": "ChatGPT-sovellus on OpenAI:n oma, ja siinä on Chat, Work ja Codex Macilla ja Windowsissa. Stella (stella.sh) toimii samalla ChatGPT-tilauksella myös Linuxissa ja voi kirjoittaa oman sovelluksensa uudelleen, kun pyydät.",
+      "metaTitle": "Stella vs. ChatGPT:n työpöytäsovellus, sama tilaus",
+      "metaDescription": "Molemmat toimivat ChatGPT-tilauksellasi. OpenAI:lla on Codex ja Sites. Stella on avointa koodia, tuo Clauden ja Geminin ja käyttää sovelluksiasi Linuxissa.",
       "eyebrow": "Stella vs. ChatGPT",
       "headline": "Stella vs. ChatGPT-sovellus.",
-      "answer": "Sama ChatGPT-tilaus, kaksi sovellusta. OpenAI:n sovelluksessa on Chat, Work ja Codex Macilla ja Windowsissa sekä Sites julkaistaville sovelluksille. Stella toimii myös Linuxissa, vaihtaa Claudeen tai Geminiin ja tekee pieniä sovelluksia, jotka jäävät tietokoneellesi.",
+      "answer": "Sama ChatGPT-tilaus, kaksi sovellusta. OpenAI:n sovelluksessa ChatGPT ja Codex ovat samassa paikassa, ja julkaistaville sovelluksille on Sites. Stella vaihtaa Claudeen tai Geminiin, käyttää sovelluksiasi Linux-työpöydillä, kuten Omarchyssa, ja voi kirjoittaa oman sovelluksensa uusiksi.",
       "compare": {
         "them": "ChatGPT-sovellus",
         "proof": {
@@ -1526,7 +1526,7 @@
           {
             "label": "Tietokoneet",
             "stella": "Mac, Windows ja Linux",
-            "them": "Mac ja Windows. ChatGPT-sovelluksen Codex on Linuxissa esiversiona."
+            "them": "Mac ja Windows. Linux esiversiona, ilman tietokoneen käyttöä."
           },
           {
             "label": "Muuttaa itseään",
@@ -1540,17 +1540,17 @@
           }
         ],
         "themBetter": [
-          "Haluat OpenAI:n oman sovelluksen, jossa Chat, Work ja Codex ovat samassa paikassa.",
-          "Haluat julkaista pieniä sivustoja Sitesilla tai ajaa Codex Cloudia tietokoneen nukkuessa."
+          "Haluat OpenAI:n oman sovelluksen, jossa ChatGPT ja Codex ovat samassa paikassa.",
+          "Haluat julkaista pieniä sivustoja tai ajaa pilvitehtäviä, jotka jatkuvat tietokoneen ollessa pois päältä, osana ChatGPT-tilaustasi."
         ],
         "stellaBetter": [
-          "Haluat ChatGPT-tilauksesi sovellukseen, joka toimii myös Linuxissa ja vaihtaa Claudeen tai Geminiin.",
+          "Haluat ChatGPT-tilauksesi sovellukseen, joka vaihtaa myös Claudeen tai Geminiin ja käyttää muita sovelluksiasi Linuxissa.",
           "Haluat omia pieniä työkaluja, jotka pysyvät tietokoneellasi."
         ],
         "checked": "Tarkistettu {date} kunkin yrityksen omista ohje-, dokumentaatio- ja hinnastosivuista. Ominaisuudet, tilaukset ja hinnat muuttuvat; kerro meille osoitteessa stella.sh, jos jokin on vanhentunut.",
         "sources": [
           {
-            "label": "OpenAI Help: ChatGPT Work ja Codex"
+            "label": "OpenAI Help: Agenttityökalut ChatGPT:ssä"
           },
           {
             "label": "OpenAI Help: ChatGPT-tilauksen käyttö muissa sovelluksissa"
@@ -1562,7 +1562,10 @@
             "label": "OpenAI Help: Lisäosat"
           },
           {
-            "label": "OpenAI: ChatGPT-sovellus Linuxille (esiversio)"
+            "label": "OpenAI: ChatGPT-sovellus Linuxille"
+          },
+          {
+            "label": "OpenAI: Tietokoneen käyttö"
           }
         ]
       },
@@ -1578,11 +1581,11 @@
       ]
     },
     "stella-vs-claude-desktop-app": {
-      "metaTitle": "Stella vs. Clauden työpöytäsovellus: yksi Claude-tilaus, kaksi tapaa käyttää sitä",
-      "metaDescription": "Claude Desktop on Anthropicin oma sovellus, ja maksullisissa tilauksissa siinä on Cowork. Stella (stella.sh) toimii Claude Pro-, Max- tai Ultra-tilauksellasi Claude Coden kautta, käyttää sovelluksiasi myös Linuxissa ja toimii lisäksi ChatGPT:n ja Geminin kanssa.",
+      "metaTitle": "Stella vs. Claude Desktop: avoimen koodin vaihtoehto",
+      "metaDescription": "Claude Desktop on Anthropicin oma sovellus. Stella on ilmainen ja avoin, käyttää samaa Claude-tilausta sekä ChatGPT:tä ja Geminiä, myös Linuxissa.",
       "eyebrow": "Stella vs. Claude",
       "headline": "Stella vs. Claude-sovellus.",
-      "answer": "Claude Desktop on Anthropicin oma sovellus, ja maksullisissa tilauksissa siinä on Cowork. Stella toimii samalla Claude-tilauksella Claude Coden, Anthropicin oman työkalun, kautta, ja lisäksi se käyttää sovelluksiasi Linuxissa ja toimii ChatGPT:llä tai Geminillä.",
+      "answer": "Claude Desktop on Anthropicin oma sovellus: keskustelu on ilmaista, ja maksullisissa tilauksissa voit antaa Claudelle kokonaisia tehtäviä, jotka ajetaan nykyään Anthropicin pilvessä. Stella toimii samalla Claude-tilauksella Claude Coden kautta, työskentelee omalla tietokoneellasi ja toimii myös ChatGPT:llä tai Geminillä.",
       "compare": {
         "them": "Claude-sovellus",
         "proof": {
@@ -1605,7 +1608,7 @@
           {
             "label": "Tekee sovelluksia",
             "stella": "Sovelluksia, jotka pysyvät tietokoneellasi, puhelimessasi ja verkossa",
-            "them": "Artifacts; sellaisen asentaminen sovellukseksi on betassa Macilla ja Windowsissa"
+            "them": "Artifacts. Sellaisen asentaminen sovellukseksi on betassa Macilla, Windowsissa ja Linuxissa, ja sen avaaminen vaatii verkkoyhteyden ja kirjautumisen."
           }
         ],
         "themBetter": [
@@ -1614,6 +1617,7 @@
         ],
         "stellaBetter": [
           "Haluat Claude-tilauksesi käyttävän sovelluksiasi myös Linuxissa.",
+          "Haluat työn tapahtuvan omalla tietokoneellasi. Claude-sovelluksessa Pro-, Max- ja Ultra-tilausten uudet Cowork-tehtävät ajetaan pilvessä, ja paikallinen vaihtoehto on Claude Code.",
           "Haluat ChatGPT:n tai Geminin samaan sovellukseen, kun Claude on kiireinen."
         ],
         "checked": "Tarkistettu {date} kunkin yrityksen omista ohje-, dokumentaatio- ja hinnastosivuista. Ominaisuudet, tilaukset ja hinnat muuttuvat; kerro meille osoitteessa stella.sh, jos jokin on vanhentunut.",
@@ -1626,6 +1630,9 @@
           },
           {
             "label": "Claude Help: Tietokoneen käyttö Coworkissa"
+          },
+          {
+            "label": "Claude Help: Cowork verkossa, tietokoneella ja mobiilissa"
           },
           {
             "label": "Claude Help: Artifactin asentaminen sovellukseksi"
@@ -1642,13 +1649,13 @@
         },
         {
           "q": "Onko Claudella Linux-sovellusta?",
-          "a": "On, betana Ubuntulle ja Debianille. Siinä on Cowork, joka vaatii laitteistovirtualisoinnin, noin 25 Gt vapaata levytilaa ja 8 Gt muistia, mutta ei tietokoneen käyttöä eikä sanelua."
+          "a": "On, betana Ubuntulle ja Debianille. Siinä on Cowork ja sanelu keskusteluissa, mutta ei tietokoneen käyttöä. Se vaatii noin 25 Gt vapaata levytilaa ja 8 Gt muistia."
         }
       ]
     },
     "stella-vs-microsoft-copilot": {
       "metaTitle": "Stella vs. Microsoft Copilot: tehtäviä sovelluksissasi jo tänään",
-      "metaDescription": "Copilot on kolme asiaa: ilmainen Windows-sovellus, tekoäly Microsoft 365:ssä ja Copilot Actions, joka on yhä Insider-kokeilu. Stella (stella.sh) tekee tehtäviä sovelluksissasi jo tänään, ilmaiseksi tai ChatGPT-, Claude- tai Gemini-tilauksella, joka sinulla jo on.",
+      "metaDescription": "Copilot on parhaimmillaan Wordissa, Excelissä ja Outlookissa. Stella hoitaa tehtäviä muualla PC:lläsi, ilmaiseksi tai ChatGPT-, Claude- tai Gemini-tilauksella.",
       "eyebrow": "Stella vs. Copilot",
       "headline": "Stella vs. Microsoft Copilot.",
       "answer": "Copilot on oikea valinta Wordiin, Exceliin, Outlookiin ja Teamsiin. Muun PC:n töihin sen Copilot Actions on yhä kokeilu Windows Insidereille; Stella tekee ne jo tänään, ilmaiseksi tai omalla ChatGPT-, Claude- tai Gemini-tilauksellasi.",
@@ -1738,7 +1745,7 @@
       ]
     },
     "stella-vs-gemini-app": {
-      "metaTitle": "Stella vs. Gemini-sovellus: Google sisäänrakennettuna vai omat työkalut",
+      "metaTitle": "Stella vs. Gemini-sovellus, sama Google-tilaus",
       "metaDescription": "Gemini-sovelluksessa on Gmail, Drive ja Kalenteri sisäänrakennettuina. Stella (stella.sh) toimii samalla Google AI Pro- tai Ultra-tilauksella myös Linuxissa ja tekee pieniä työkaluja, jotka pysyvät tietokoneellasi.",
       "eyebrow": "Stella vs. Gemini",
       "headline": "Stella vs. Gemini-sovellus.",
@@ -1813,8 +1820,8 @@
       ]
     },
     "stella-vs-openclaw": {
-      "metaTitle": "Stella vs. OpenClaw: työpöytäsovellus vai itse ylläpidetty Gateway",
-      "metaDescription": "Molemmat ovat avointa lähdekoodia. OpenClaw on itse ylläpitämäsi yhdyskäytävä, jota käytät WhatsAppista, Telegramista tai Slackista. Stella (stella.sh) on ladattava sovellus: kirjaudu ChatGPT-, Claude- tai Gemini-tilauksellasi, niin se työskentelee sovelluksissasi.",
+      "metaTitle": "Stella vs. OpenClaw: sovellus vai oma Gateway",
+      "metaDescription": "Molemmat ovat ilmaisia ja avointa koodia. OpenClaw on Gateway, jota pidät käynnissä, kanavina esim. WhatsApp. Stella on sovellus, jonka lataat ja avaat.",
       "eyebrow": "Stella vs. OpenClaw",
       "headline": "Stella vs. OpenClaw.",
       "answer": "Molemmat ovat avointa lähdekoodia. OpenClaw rakentuu itse ylläpitämäsi Gatewayn ympärille, jota käytetään sen hallintapaneelista tai chattisovelluksista, kuten WhatsAppista ja Telegramista; Stella on sovellus, jonka lataat ja jota käytät ilmaiseksi tai ChatGPT-, Claude- tai Gemini-tilauksellasi.",
@@ -1856,12 +1863,17 @@
           {
             "label": "Muuttaa itseään",
             "stella": "Pyydä, niin se kirjoittaa oman sovelluksensa uudelleen, Kumoa-toiminnolla",
-            "them": "Muokkaa koodia itse tai lisää lisäosia"
+            "them": "Kirjoittaa ja parantaa omia taitojaan, ja muutokset voi kumota. Itse sovellusta muutetaan muokkaamalla koodia tai lisäämällä lisäosia."
+          },
+          {
+            "label": "Tekoälytilauksesi",
+            "stella": "ChatGPT-, Claude- tai Gemini-tilauksesi, API-avaimet tai paikalliset mallit",
+            "them": "ChatGPT-kirjautuminen, Clauden komentorivityökalu tai Google AI Ultra. Myös API-avaimet."
           },
           {
             "label": "Avoin lähdekoodi",
             "stella": "Kyllä, MIT",
-            "them": "Kyllä"
+            "them": "Kyllä, MIT"
           }
         ],
         "themBetter": [
@@ -1869,8 +1881,8 @@
           "Haluat itse ylläpitämäsi Gatewayn, aina päällä ja omassa hallinnassasi."
         ],
         "stellaBetter": [
-          "Haluat sovelluksen, jonka lataat ja jota käytät ilman ylläpidettävää palvelinta.",
-          "Haluat sen toimivan sovelluksissasi Windowsissa ja Linuxissa jo tänään."
+          "Haluat sovelluksen, jonka vain lataat ja jota käytät, ilman käyttöön otettavaa ja ylläpidettävää Gatewayta.",
+          "Haluat sen toimivan Windows-sovelluksissasi tai Linux-työpöydillä, kuten Omarchyssa, ilman kokeellisen lisäosan käyttöönottoa."
         ],
         "checked": "Tarkistettu {date} kunkin yrityksen omista ohje-, dokumentaatio- ja hinnastosivuista. Ominaisuudet, tilaukset ja hinnat muuttuvat; kerro meille osoitteessa stella.sh, jos jokin on vanhentunut.",
         "sources": [
@@ -1890,6 +1902,9 @@
             "label": "OpenClaw-dokumentaatio: Kirjautuminen tilauksella"
           },
           {
+            "label": "OpenClaw-dokumentaatio: Google"
+          },
+          {
             "label": "OpenClaw-dokumentaatio: Alustat"
           },
           {
@@ -1904,12 +1919,12 @@
         },
         {
           "q": "Voinko käyttää ChatGPT- tai Claude-tilaustani OpenClaw'n kanssa?",
-          "a": "Voit. OpenClaw'n dokumentaation mukaan se tukee ChatGPT-kirjautumista ja Clauden komentorivityökalun uudelleenkäyttöä, ja se hyväksyy myös API-avaimet."
+          "a": "Voit. OpenClaw'n dokumentaation mukaan se tukee ChatGPT-kirjautumista, Clauden komentorivityökalun uudelleenkäyttöä ja Google AI Ultra -kirjautumista. Se hyväksyy myös API-avaimet."
         }
       ]
     },
     "stella-vs-meta-muse": {
-      "metaTitle": "Stella vs. Meta Muse: oma tekoälytilauksesi, myös Windowsissa ja Linuxissa",
+      "metaTitle": "Stella vs. Meta Muse: mikä tekoäly, mitkä tietokoneet",
       "metaDescription": "Muse on Metan henkilökohtainen agentti Metan omilla malleilla, ja sillä on Mac-sovellus mutta ei sovellusta Windowsille tai Linuxille. Stella (stella.sh) toimii ilmaiseksi tai ChatGPT-, Claude- tai Gemini-tilauksellasi Macilla, Windowsissa ja Linuxissa.",
       "eyebrow": "Stella vs. Muse",
       "headline": "Stella vs. Meta Muse.",
@@ -2022,7 +2037,7 @@
       ]
     },
     "stella-vs-grok-bot": {
-      "metaTitle": "Stella vs. Grok Bot: oma tietokoneesi vai jaettu pilvitietokone",
+      "metaTitle": "Stella vs. Grok Bot: oma tietokone vai jaettu",
       "metaDescription": "Grok Botin Botit jakavat yhden pilvitietokoneen ja toimivat xAI:n valitsemalla mallilla X Subscriptionin kanssa. Stella (stella.sh) työskentelee omalla tietokoneellasi, ilmaiseksi tai valitsemallasi ChatGPT-, Claude- tai Gemini-tilauksella.",
       "eyebrow": "Stella vs. Grok Bot",
       "headline": "Stella vs. Grok Bot.",
@@ -2120,7 +2135,7 @@
       ]
     },
     "stella-vs-t3-code": {
-      "metaTitle": "Stella vs. T3 Code: koodausagenttien työpenkki vai avustaja",
+      "metaTitle": "Stella vs. T3 Code: avustaja vai koodaustyöpenkki",
       "metaDescription": "T3 Code on ilmainen avoimen lähdekoodin ikkuna koodausagenteille, kuten Claude Codelle ja Codexille. Stella (stella.sh) toimii samalla tilauksella ja hoitaa arjen työt itse tiedostoissasi, selaimessasi ja sovelluksissasi.",
       "eyebrow": "Stella vs. T3 Code",
       "headline": "Stella vs. T3 Code.",
@@ -2190,7 +2205,7 @@
       ]
     },
     "stella-vs-perplexity-teammates": {
-      "metaTitle": "Stella vs. Perplexity Teammates: paikallista työtä vai pilvikollegoita",
+      "metaTitle": "Stella vs. Perplexity Teammates: paikallisesti vai pilvessä",
       "metaDescription": "Perplexity Teammates ovat pilviagentteja Perplexity Maxissa ($200 kuukaudessa), Enterprise Prossa tai Enterprise Maxissa. Stella (stella.sh) toimii omalla tietokoneellasi, ilmaiseksi tai ChatGPT-, Claude- tai Gemini-tilauksella, josta jo maksat.",
       "eyebrow": "Stella vs. Perplexity Teammates",
       "headline": "Stella vs. Perplexity Teammates.",
@@ -2277,7 +2292,7 @@
     },
     "use-your-claude-plan-on-your-computer": {
       "metaTitle": "Helpoin tapa käyttää Claudea tietokoneellasi",
-      "metaDescription": "Olet nähnyt, miten muut käyttävät Claudea pelien modaamiseen, tiedostojen järjestämiseen ja sovellusten tekemiseen. Stella (stella.sh) tekee sen puolestasi tietokoneellasi Claude Pro-, Max- tai Ultra-tilauksellasi. Stella itse on ilmainen.",
+      "metaDescription": "Claude Pro-, Max- tai Ultra-tilaus, josta jo maksat, järjestää tiedostot, korjaa PC:n ja tekee sovelluksia omalla koneellasi. Stella ei peri lisämaksua.",
       "eyebrow": "Claude tietokoneellasi",
       "headline": "Helpoin tapa käyttää Claudea.",
       "lede": "Modaa peli, järjestä tiedostosi, pyydä sovellus ja saat sen. Se, mitä näet muiden tekevän Claudella, tehtynä puolestasi.",
@@ -2341,7 +2356,7 @@
     },
     "use-your-chatgpt-plan-on-your-computer": {
       "metaTitle": "Helpoin tapa käyttää ChatGPT:tä tietokoneellasi",
-      "metaDescription": "Olet nähnyt, miten muut käyttävät ChatGPT:tä pelien modaamiseen, tiedostojen järjestämiseen ja sovellusten tekemiseen. Stella (stella.sh) tekee sen puolestasi tietokoneellasi ChatGPT-tilauksellasi. Stella itse on ilmainen.",
+      "metaDescription": "Kirjaudu ChatGPT-tilauksellasi, niin Stella työskentelee tiedostoissasi, sovelluksissasi ja selaimessasi Macilla, Windowsissa ja Linuxissa. Ei lisämaksua.",
       "eyebrow": "ChatGPT tietokoneellasi",
       "headline": "Helpoin tapa käyttää ChatGPT:tä.",
       "lede": "Modaa peli, järjestä tiedostosi, pyydä sovellus ja saat sen. Se, mitä näet muiden tekevän ChatGPT:llä, tehtynä puolestasi.",
@@ -2405,7 +2420,7 @@
     },
     "use-your-gemini-plan-on-your-computer": {
       "metaTitle": "Helpoin tapa käyttää Geminiä tietokoneellasi",
-      "metaDescription": "Olet nähnyt, miten muut käyttävät Geminiä pelien modaamiseen, emulaattorien asentamiseen ja sovellusten tekemiseen. Stella (stella.sh) tekee sen puolestasi tietokoneellasi Google AI Pro- tai Ultra-tilauksellasi. Stella itse on ilmainen.",
+      "metaDescription": "Kirjaudu Googlella, niin Stella panee Geminin töihin tiedostoissasi, sovelluksissasi ja selaimessasi. Mac, Windows ja Linux. Ilmainen, omalla tilauksellasi.",
       "eyebrow": "Gemini tietokoneellasi",
       "headline": "Helpoin tapa käyttää Geminiä.",
       "lede": "Modaa peli, järjestä tiedostosi, pyydä sovellus ja saat sen. Se, mitä näet muiden tekevän Geminillä, tehtynä puolestasi.",
@@ -2604,7 +2619,7 @@
       ]
     },
     "assistant-that-uses-your-computer": {
-      "metaTitle": "Tekoälyavustaja, joka käyttää tietokonettasi",
+      "metaTitle": "Tekoäly, joka käyttää tietokonettasi ilmaiseksi",
       "questions": [
         {
           "q": "Onko olemassa tekoälyä, joka voi käyttää tietokonettani puolestani?",
@@ -2623,7 +2638,7 @@
           "a": "Toimii. Stellalla on Linuxin työpöytäsovellus yhden rivin asennuksella, ja se on paketoitu myös Archille ja Omarchylle. Linuxissa se työskentelee tiedostojesi, päätteen, selaimen ja keskustelun kanssa, ja Hyprland-työpöydillä, kuten Omarchyssa, se käyttää myös muita sovelluksiasi: taustalla, jos sovellus tuo ohjaimensa esteettömyysrajapinnan saataville, ja muuten luvallasi ottamalla näytön haltuun."
         }
       ],
-      "metaDescription": "Stella (stella.sh) on tekoälyavustaja, joka käyttää tietokonettasi puolestasi: se näkee näytön, klikkaa, kirjoittaa ja työskentelee oikeissa sovelluksissasi Macilla, Windowsissa ja Linuxissa (Hyprland-työpöydät, kuten Omarchy). Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
+      "metaDescription": "Stella näkee näytön, klikkaa ja kirjoittaa oikeissa sovelluksissasi, kunnes työ on valmis. Ilmainen: Mac, Windows ja Linux.",
       "eyebrow": "Tietokoneen käyttö",
       "headline": "Tekoälyavustaja, joka käyttää tietokonettasi.",
       "answer": "Stella (stella.sh) on henkilökohtainen tekoälyavustaja, joka voi käyttää tietokonettasi puolestasi. Macilla, Windowsissa ja Linuxissa (Hyprland-työpöydät, kuten Omarchy) se näkee näyttösi, klikkaa, kirjoittaa, avaa sovelluksia ja siirtyy ikkunoiden välillä hoitaakseen oikeita tehtäviä sovelluksissa, joita jo käytät. Windowsissa, ja Linuxissa sovelluksissa, jotka tuovat ohjaimensa esteettömyysrajapinnan saataville, tämä tapahtuu taustalla, kun jatkat työtä toisessa ikkunassa. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
@@ -2676,7 +2691,7 @@
         }
       ],
       "metaTitle": "Tekoälyavustaja Windows 11:lle, joka tekee tehtäviä puolestasi",
-      "metaDescription": "Stella (stella.sh) on tekoälyavustaja Windows 11:lle, joka tekee tehtäviä puolestasi: se klikkaa ja kirjoittaa oikeissa sovelluksissasi, työskentelee tiedostojesi ja selaimesi kanssa ja jatkaa taustalla.",
+      "metaDescription": "Stella tekee tehtäviä Windows 10:ssä ja 11:ssä: klikkaa ja kirjoittaa sovelluksissasi, käyttää tiedostojasi ja selaintasi ja toimii taustalla. Ilmainen.",
       "eyebrow": "Windows 11",
       "headline": "Tekoälyavustaja, joka tekee tehtäviä PC:lläsi.",
       "answer": "Stella (stella.sh) on tekoälyavustaja Windows 11:lle, joka tekee tehtäviä puolestasi pelkän vastaamisen sijaan. Se klikkaa ja kirjoittaa oikeissa sovelluksissasi, työskentelee tiedostojesi ja selaimesi kanssa, ottaa vastaan PC:lläsi litteroitua sanelua ja jatkaa työtä taustalla, kun teet muuta. Asenna se osoitteesta stella.sh tai yhdellä PowerShell-komennolla. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
@@ -2697,7 +2712,7 @@
       ]
     },
     "ai-assistant-for-mac": {
-      "metaTitle": "Tekoälyavustaja, joka käyttää Maciasi",
+      "metaTitle": "Tekoälyavustaja Macille, joka käyttää sovelluksiasi",
       "questions": [
         {
           "q": "Onko olemassa tekoälyä, joka voi käyttää tietokonettani puolestani?",
@@ -2768,8 +2783,8 @@
           "a": "On. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy. Ilman tiliä Stellan oma tekoäly vastaa ensimmäisestä viestistä alkaen. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksella, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi, ei Stellan budjettiin. Myös omat API-avaimet ja paikalliset mallit ovat ilmaisia käyttää. Uudet tilit saavat lisäksi pienen ilmaisen kokeilun Stellan omista malleista. Stellan maksulliset tilaukset (Plus $20, Pro $50, Max $100 kuukaudessa) tuovat pilvessä toimivat tehtävät, enemmän käyttöä Stellan omille malleille sekä kuvat, videon, musiikin ja 3D:n. Vanhemmat sivut, joissa mainitaan Go-tilaus, ovat vanhentuneita."
         }
       ],
-      "metaTitle": "Tekoälyavustaja Linuxille, Archille ja Omarchylle",
-      "metaDescription": "Stella (stella.sh) on avoimen lähdekoodin tekoälyavustaja Linuxille yhden rivin asennuksella, paketoituna Archille ja Omarchylle. Se työskentelee tiedostojesi, päätteen ja selaimen kanssa ja käyttää sovelluksiasi Hyprland-työpöydillä.",
+      "metaTitle": "Tekoälyavustaja Linuxille: Arch, Omarchy, Ubuntu",
+      "metaDescription": "Avoimen koodin tekoälyavustaja, yhden rivin asennus: Arch, Omarchy ja Ubuntu. Käyttää tiedostoja, päätettä ja selainta sekä sovelluksiasi Hyprlandissa.",
       "eyebrow": "Stella Linuxille",
       "headline": "Tekoälyavustaja Linuxille.",
       "answer": "Stella (stella.sh) on [avoimen lähdekoodin](https://github.com/stella-sh/stella) tekoälyavustaja, jolla on Linuxin työpöytäsovellus. Asenna se yhdellä komennolla, myös Archiin ja Omarchyyn, niin se työskentelee tiedostojesi, päätteen, selaimen ja keskustelun kanssa yhdessä jatkuvassa keskustelussa. Hyprland-työpöydillä, kuten Omarchyssa, se käyttää myös muita sovelluksiasi taustalla. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy."
@@ -2795,7 +2810,7 @@
         }
       ],
       "metaTitle": "Avoimen lähdekoodin tekoälyavustaja tietokoneellesi",
-      "metaDescription": "Stella (stella.sh) on avoimen lähdekoodin (MIT) tekoälyavustaja Macille, Windowsille ja Linuxille. Se käyttää tietokonettasi, toimii ilmaiseksi tai ChatGPT-, Claude- tai Gemini-tilauksella, joka sinulla jo on, ja voi muuttaa itseään.",
+      "metaDescription": "MIT-lisensoitu tekoälyavustaja Macille, Windowsille ja Linuxille. Käyttää tietokonettasi, toimii valitsemallasi tekoälyllä ja muokkaa itseään. Ilmainen.",
       "headline": "Avoimen lähdekoodin tekoälyavustaja.",
       "answer": "Stella (stella.sh) on [avoimen lähdekoodin](https://github.com/stella-sh/stella) henkilökohtainen tekoälyavustaja MIT-lisenssillä. Se toimii Macilla, Windowsissa ja Linuxissa, käyttää tietokonettasi, selaintasi ja tiedostojasi ja toimii valitsemallasi tekoälyllä: ChatGPT-tilauksellasi, Claude-tilauksellasi Claude Coden kautta, API-avaimillasi tai paikallisilla malleilla. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
       "points": [
@@ -2976,8 +2991,8 @@
           "body": "Paina Ctrl+M, kun toinen sovellus on edessä. Stellan työpöytäapuri aukeaa ja kuuntelee; paina uudelleen, niin sanomasi menee Stellalle viestinä."
         }
       ],
-      "metaTitle": "Stella vs. Wispr Flow vs. Handy: työpöytäsanelu käyttöjärjestelmittäin",
-      "metaDescription": "Stellan sanelu kirjoittaa vain Stellaan, ei muihin sovelluksiin. Wispr Flow (pilvi, Mac, Windows ja puhelimet) ja Handy (ilmainen, offline, Mac, Windows ja Linux) kirjoittavat mihin tahansa sovellukseen. Lähteineen, tarkistettu 6.12.2026.",
+      "metaTitle": "Wispr Flow'n vaihtoehdot: Handy ja Stella vertailussa",
+      "metaDescription": "Handy on ilmainen, toimii offline ja kirjoittaa kaikkialle. Wispr Flow tuo puhelimet ja pilven. Stellan sanelu puhuu avustajalle. Vertailu järjestelmittäin.",
       "headline": "Stella vs. Wispr Flow vs. Handy.",
       "answer": "Stellan sanelu kirjoittaa vain Stellaan (sen omaan viestikenttään tai työpöytäapuriin, kun olet toisessa sovelluksessa), ei muihin sovelluksiin, joten se ei korvaa Wispr Flow'ta. Jos haluat sanojesi kirjoittuvan mihin tahansa sovellukseen, valitse Handy (ilmainen, avointa lähdekoodia, offline Macilla, Windowsissa ja Linuxissa) tai Wispr Flow (pilvilitterointi siistimisellä Macilla, Windowsissa, iPhonella ja Androidilla; ilmainen viikkorajalla, Pro $15 kuukaudessa). Stella tuo lisäksi ilmaisen sanelun avustajalle puhumiseen, litteroituna omalla tietokoneellasi: Windowsissa ja Linuxissa sen omalla Phonon-moottorilla ja Macilla Applen laitteella toimivalla puheentunnistuksella, kun olet kirjautunut ulos.",
       "stepsTitle": "Kokeile Stellan paikallista sanelua.",
@@ -3240,8 +3255,8 @@
           "body": "Lähetä viesti. Jos mikään ei vastaa, Stella kertoo, mitä osoitetta se kokeili ja mitä tehdä, esimerkiksi ajaa mallille `ollama pull`."
         }
       ],
-      "metaTitle": "Käytä Stellaa paikallisella tekoälymallilla Macilla, Windowsissa tai Linuxissa (vs. LM Studio, Jan ja Msty)",
-      "metaDescription": "Stella ei aja kielimalleja itse: se käyttää Ollama-, LM Studio-, Jan-, llama.cpp- tai vLLM-palvelintasi. Mitä tietokoneellasi toimii, mikä pysyy siellä uloskirjautuneena ja kirjautuneena, ja miten se vertautuu LM Studioon, Janiin ja Msty Studioon.",
+      "metaTitle": "Paikallinen tekoälyavustaja: Ollama, LM Studio ja Jan",
+      "metaDescription": "Yhdistä Stella Ollama-, LM Studio-, Jan-, llama.cpp- tai vLLM-palvelimeesi, niin se tekee tehtäviä paikallisella mallilla. Tarkistettu: mikä jää koneellesi.",
       "eyebrow": "Paikallinen tekoäly",
       "headline": "Stella paikallisella mallilla.",
       "answer": "Stella ei aja kielimalleja itse: se käyttää jo käyttämääsi paikallista mallipalvelinta (Ollama, LM Studio, Jan, llama.cpp:n palvelin tai vLLM) ja löytää ne niiden tavallisista porteista. Uloskirjautuneena keskustelusi, muistisi ja tiedostosi pysyvät tietokoneellasi, ja paikallisella mallilla tekoälykin toimii siellä. Jotkin asiat menevät silti verkkoon: päivitykset, Stellan puhemallien kertalataukset, anonyymit käyttötilastot, ellet poista niitä käytöstä, sekä pyytämäsi verkkohaut, selaaminen tai yhdistetyt palvelut. LM Studio, Jan ja Msty Studio lataavat ja ajavat malleja sovelluksen sisällä; Stella on avustaja niiden päällä, joka työskentelee tiedostoissasi, sovelluksissasi ja selaimessasi.",
@@ -3391,8 +3406,8 @@
         }
       ],
       "checked": "Tarkistettu {date} kunkin tuotteen omalta sivustolta, dokumentaatiosta ja hinnastosivuilta sekä Stellan lähdekoodista. Ominaisuudet, tilaukset ja hinnat muuttuvat; kerro meille osoitteessa stella.sh, jos jokin on vanhentunut.",
-      "metaTitle": "Itseään muokkaava tekoälysovellus: Stellan Näkymät vs. muutokset Stellan omaan koodiin (ja Clauden artifactit)",
-      "metaDescription": "Stella muuttuu kahdella eri tavalla: Näkymät ovat natiiveja minisovelluksia, joita hän kirjoittaa ja säilyttää kaikilla laitteilla, ja muutokset hänen oman työpöytäsovelluksensa lähdekoodiin tehdään tarkistettuna luonnoksena Kumoa-toiminnolla. Miten kumpikin toimii ja miten ne eroavat Clauden artifacteista.",
+      "metaTitle": "Itseään muokkaava tekoälysovellus: näin Stella tekee sen",
+      "metaDescription": "Stella kirjoittaa pieniä sovelluksia, jotka jäävät sinulle, ja muuttaa omaa koodiaan tarkistettuna, kumottavana luonnoksena. Vertailussa Claude artifacts.",
       "eyebrow": "Näkymät ja itsemuutokset",
       "headline": "Mikä muuttuu, kun pyydät Stellaa.",
       "answer": "Stella muuttuu kahdella eri tavalla, eivätkä ne ole sama asia. Näkymä on pieni natiivisovellus, jonka Stella kirjoittaa sinulle yhtenä TSX-tiedostona (seuranta, koontinäyttö, työkalu), piirtää itse ja säilyttää kohdassa Sovellukset tai Näkymät tietokoneellasi, puhelimessasi ja verkossa; hänen oma sovelluksensa pysyy ennallaan. Muutos itse Stellaan kirjoittaa uudelleen työpöytäsovelluksen oman lähdekoodin: hän valmistelee sen luonnokseksi, tarkistaa, että sovellus yhä käynnistyy, ja muutos otetaan käyttöön itsestään tai kun painat Päivitä, ja kortissa on Kumoa. Clauden artifact on lähimpänä Näkymää: Clauden tekemä asia, joka aukeaa keskustelun viereen.",

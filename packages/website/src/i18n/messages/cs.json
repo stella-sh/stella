@@ -1,8 +1,8 @@
 {
   "common": {
     "meta": {
-      "titleDefault": "Stella — ChatGPT, Claude nebo Gemini na vašem počítači. Zdarma.",
-      "description": "Stella je nejjednodušší způsob, jak používat ChatGPT, Claude nebo Gemini na počítači: ovládá váš počítač, prohlíží web a pracuje s vašimi soubory, a to vše z jednoho chatu. Pro Mac, Windows, Linux, iPhone, Android i web. Zdarma, bez účtu i bez AI předplatného, a funguje i s vaším vlastním předplatným. Open source.",
+      "titleDefault": "Stella AI: ChatGPT, Claude nebo Gemini v počítači. Zdarma",
+      "description": "Nejjednodušší způsob, jak na počítači používat ChatGPT, Claude nebo Gemini. Stella pracuje v souborech, aplikacích i prohlížeči. Zdarma a open source.",
       "shareImageAlt": "Stella — váš osobní AI asistent v prohlížeči, na počítači i v mobilu."
     },
     "priceLine": "Zdarma, bez účtu i bez AI předplatného. Funguje i s vaším předplatným ChatGPT, Claude nebo Gemini.",
@@ -591,9 +591,9 @@
   },
   "pricing": {
     "meta": {
-      "title": "Ceník",
+      "title": "Ceník: je Stella zdarma? Ano. A co přidávají plány",
       "description": "Plány Stella: {plans}. Jeden rozpočet pokryje vše, co pro vás Stella dělá.",
-      "planSummary": "{plan} — {price}, {tagline}",
+      "planSummary": "{plan}: {price}, {tagline}",
       "planSummaryTaglines": {
         "free": "vyzkoušejte Stella",
         "plus": "více využití, navíc cloudové úlohy a živý hlas",
@@ -754,7 +754,7 @@
   },
   "downloadPage": {
     "meta": {
-      "title": "Stáhnout",
+      "title": "Stáhnout aplikaci Stella pro Mac, Windows a Linux",
       "description": "Stáhněte si Stellu pro Mac, Windows nebo Linux: nejlepší způsob, jak používat ChatGPT, Claude nebo Gemini na počítači. Zdarma, bez účtu i bez AI předplatného. K dispozici i aplikace pro iPhone a Android."
     },
     "hero": {
@@ -989,7 +989,7 @@
   },
   "voice": {
     "meta": {
-      "title": "Hlas",
+      "title": "Hlas: mluvte se svým AI asistentem nahlas",
       "description": "Mluvte se Stellou nahlas: diktování přepisované ve vašem počítači nebo v cloudu Stella, volitelné probouzecí slovo a živý hlasový rozhovor."
     },
     "finale": {
@@ -1058,7 +1058,7 @@
   },
   "oneChat": {
     "meta": {
-      "title": "Jeden chat",
+      "title": "Jeden chat na všechno, úlohy běží za ním",
       "description": "Stella je jeden nepřetržitý rozhovor. Otázky, úlohy, doplňující dotazy, výsledky i naplánované věci jsou na jednom místě. Práce běží na pozadí, chat se nezasekne a nic se neztratí mezi vlákny — protože žádná vlákna nejsou."
     },
     "finale": {
@@ -1133,7 +1133,7 @@
   },
   "learnMore": {
     "meta": {
-      "title": "Další informace",
+      "title": "Co Stella umí na vašem počítači a telefonu",
       "description": "Co Stella umí, jak ji používat a co se v poslední době změnilo."
     },
     "finale": {
@@ -1347,7 +1347,7 @@
           "cells": {
             "stella": "Ano. Přihlaste se osobním účtem Google; nejvíc využití dávají Google AI Pro a Ultra.",
             "cowork": "Ne. Jen Claude.",
-            "openclaw": "Ne. API klíč Gemini nebo Vertex AI.",
+            "openclaw": "Google AI Ultra po přihlášení. Jinak API klíč Gemini.",
             "hermes": "Ne. API klíč Gemini nebo Vertex AI."
           }
         },
@@ -1509,11 +1509,11 @@
   },
   "aiPages": {
     "stella-vs-chatgpt-desktop-app": {
-      "metaTitle": "Stella vs desktopová aplikace ChatGPT: jedno předplatné, Linux a nástroje, které si necháte",
-      "metaDescription": "Aplikace ChatGPT je vlastní aplikace OpenAI s Chat, Work a Codex na Macu a Windows. Stella (stella.sh) běží na stejném předplatném ChatGPT, i na Linuxu, a na požádání umí přepsat vlastní aplikaci.",
+      "metaTitle": "Stella vs desktopová aplikace ChatGPT, stejné předplatné",
+      "metaDescription": "Obě běží na vašem předplatném ChatGPT. Aplikace OpenAI má Codex a Sites. Stella je open source, přidává Claude a Gemini a ovládá vaše aplikace na Linuxu.",
       "eyebrow": "Stella vs ChatGPT",
       "headline": "Stella vs aplikace ChatGPT.",
-      "answer": "Jedno předplatné ChatGPT, dvě aplikace. Ta od OpenAI má Chat, Work a Codex na Macu a Windows a Sites pro aplikace, které zveřejníte. Stella běží i na Linuxu, přepne na Claude nebo Gemini a vytváří malé aplikace, které zůstanou ve vašem počítači.",
+      "answer": "Jedno předplatné ChatGPT, dvě aplikace. Ta od OpenAI spojuje ChatGPT a Codex na jednom místě, se Sites pro aplikace, které zveřejníte. Stella přepne na Claude nebo Gemini, ovládá vaše aplikace na linuxových desktopech, jako je Omarchy, a umí přepsat vlastní aplikaci.",
       "compare": {
         "them": "Aplikace ChatGPT",
         "proof": {
@@ -1533,7 +1533,7 @@
           {
             "label": "Počítače",
             "stella": "Mac, Windows a Linux",
-            "them": "Mac a Windows. Codex v aplikaci ChatGPT je na Linuxu v preview."
+            "them": "Mac a Windows. Linux v preview, bez ovládání počítače."
           },
           {
             "label": "Mění sama sebe",
@@ -1547,17 +1547,17 @@
           }
         ],
         "themBetter": [
-          "Chcete vlastní aplikaci OpenAI s Chat, Work a Codex na jednom místě.",
-          "Chcete zveřejňovat malé weby přes Sites nebo spouštět Codex Cloud, zatímco počítač spí."
+          "Chcete vlastní aplikaci OpenAI s ChatGPT a Codex na jednom místě.",
+          "Chcete zveřejňovat malé weby nebo mít cloudové úlohy, které běží i při vypnutém počítači, v rámci předplatného ChatGPT."
         ],
         "stellaBetter": [
-          "Chcete své předplatné ChatGPT v aplikaci, která běží i na Linuxu a přepne na Claude nebo Gemini.",
+          "Chcete své předplatné ChatGPT v aplikaci, která přepne i na Claude nebo Gemini a na Linuxu ovládá vaše další aplikace.",
           "Chcete vlastní malé nástroje uložené ve svém počítači."
         ],
         "checked": "Ověřeno {date} podle nápovědy, dokumentace a ceníků jednotlivých společností. Funkce, plány i ceny se mění; pokud tu něco neplatí, napište nám na stella.sh.",
         "sources": [
           {
-            "label": "Nápověda OpenAI: ChatGPT Work a Codex"
+            "label": "Nápověda OpenAI: Agentní nástroje v ChatGPT"
           },
           {
             "label": "Nápověda OpenAI: Předplatné ChatGPT v jiných aplikacích"
@@ -1569,7 +1569,10 @@
             "label": "Nápověda OpenAI: Pluginy"
           },
           {
-            "label": "OpenAI: aplikace ChatGPT pro Linux (preview)"
+            "label": "OpenAI: aplikace ChatGPT pro Linux"
+          },
+          {
+            "label": "OpenAI: ovládání počítače"
           }
         ]
       },
@@ -1585,11 +1588,11 @@
       ]
     },
     "stella-vs-claude-desktop-app": {
-      "metaTitle": "Stella vs desktopová aplikace Claude: jedno předplatné Claude, dva způsoby použití",
-      "metaDescription": "Claude Desktop je vlastní aplikace Anthropicu s Cowork v placených plánech. Stella (stella.sh) běží na vašem předplatném Claude Pro, Max nebo Ultra přes Claude Code, ovládá vaše aplikace i na Linuxu a funguje také s ChatGPT a Gemini.",
+      "metaTitle": "Stella vs Claude Desktop: open-source alternativa",
+      "metaDescription": "Claude Desktop je aplikace Anthropicu. Stella je zdarma a open source, běží na stejném předplatném Claude, přidává ChatGPT a Gemini a funguje i na Linuxu.",
       "eyebrow": "Stella vs Claude",
       "headline": "Stella vs aplikace Claude.",
-      "answer": "Claude Desktop je vlastní aplikace Anthropicu s Cowork v placených plánech. Stella běží na stejném předplatném Claude přes Claude Code, vlastní nástroj Anthropicu, ovládá vaše aplikace i na Linuxu a běží také na ChatGPT nebo Gemini.",
+      "answer": "Claude Desktop je vlastní aplikace Anthropicu: chat je zdarma a v placených plánech můžete Claude předat celé úlohy, které teď běží v cloudu Anthropicu. Stella běží na stejném předplatném Claude přes Claude Code, pracuje na vašem vlastním počítači a běží také na ChatGPT nebo Gemini.",
       "compare": {
         "them": "Aplikace Claude",
         "proof": {
@@ -1612,7 +1615,7 @@
           {
             "label": "Vytváří aplikace",
             "stella": "Aplikace, které vám zůstanou v počítači, v telefonu i na webu",
-            "them": "Artefakty; instalace artefaktu jako aplikace je v betě na Macu a Windows"
+            "them": "Artefakty. Instalace artefaktu jako aplikace je v betě na Macu, Windows a Linuxu a k otevření musíte být online a přihlášení."
           }
         ],
         "themBetter": [
@@ -1621,6 +1624,7 @@
         ],
         "stellaBetter": [
           "Chcete, aby vaše předplatné Claude ovládalo aplikace i na Linuxu.",
+          "Chcete, aby práce běžela na vašem vlastním počítači. V aplikaci Claude běží nové úlohy Cowork v plánech Pro, Max a Ultra v cloudu a lokální možností je Claude Code.",
           "Chcete ChatGPT nebo Gemini ve stejné aplikaci, když je Claude přetížený."
         ],
         "checked": "Ověřeno {date} podle nápovědy, dokumentace a ceníků jednotlivých společností. Funkce, plány i ceny se mění; pokud tu něco neplatí, napište nám na stella.sh.",
@@ -1633,6 +1637,9 @@
           },
           {
             "label": "Nápověda Claude: Ovládání počítače v Cowork"
+          },
+          {
+            "label": "Nápověda Claude: Cowork na webu, počítači a mobilu"
           },
           {
             "label": "Nápověda Claude: Instalace artefaktu jako aplikace"
@@ -1649,13 +1656,13 @@
         },
         {
           "q": "Má Claude aplikaci pro Linux?",
-          "a": "Ano, v betě pro Ubuntu a Debian. Obsahuje Cowork, který potřebuje hardwarovou virtualizaci, asi 25 GB volného místa na disku a 8 GB paměti, ale ne ovládání počítače ani diktování."
+          "a": "Ano, v betě pro Ubuntu a Debian. Obsahuje Cowork a diktování v chatech, ale ne ovládání počítače. Potřebuje asi 25 GB volného místa na disku a 8 GB paměti."
         }
       ]
     },
     "stella-vs-microsoft-copilot": {
       "metaTitle": "Stella vs Microsoft Copilot: úlohy ve vašich aplikacích už dnes",
-      "metaDescription": "Copilot jsou tři věci: aplikace pro Windows zdarma, AI uvnitř Microsoft 365 a Copilot Actions, zatím experiment pro Insidery. Stella (stella.sh) plní úlohy ve vašich aplikacích už dnes, zdarma nebo na předplatném ChatGPT, Claude nebo Gemini, které už máte.",
+      "metaDescription": "Copilot je nejlepší ve Wordu, Excelu a Outlooku. Stella už dnes plní úlohy ve zbytku vašeho PC, zdarma nebo na předplatném ChatGPT, Claude nebo Gemini.",
       "eyebrow": "Stella vs Copilot",
       "headline": "Stella vs Microsoft Copilot.",
       "answer": "Copilot je volba pro Word, Excel, Outlook a Teams. Pro práci ve zbytku počítače je jeho Copilot Actions zatím jen experiment pro Windows Insidery; Stella to zvládá už dnes, zdarma nebo na vašem vlastním předplatném ChatGPT, Claude nebo Gemini.",
@@ -1745,7 +1752,7 @@
       ]
     },
     "stella-vs-gemini-app": {
-      "metaTitle": "Stella vs aplikace Gemini: vestavěný Google, nebo vlastní nástroje",
+      "metaTitle": "Stella vs aplikace Gemini, stejné předplatné Google",
       "metaDescription": "Aplikace Gemini má vestavěný Gmail, Disk a Kalendář. Stella (stella.sh) běží na stejném předplatném Google AI Pro nebo Ultra, i na Linuxu, a vytváří malé nástroje, které zůstanou ve vašem počítači.",
       "eyebrow": "Stella vs Gemini",
       "headline": "Stella vs aplikace Gemini.",
@@ -1820,8 +1827,8 @@
       ]
     },
     "stella-vs-openclaw": {
-      "metaTitle": "Stella vs OpenClaw: desktopová aplikace, nebo vlastní Gateway",
-      "metaDescription": "Obojí je open source. OpenClaw je brána, kterou si provozujete sami a oslovujete přes WhatsApp, Telegram nebo Slack. Stella (stella.sh) je aplikace ke stažení: přihlaste se předplatným ChatGPT, Claude nebo Gemini a pracuje ve vašich aplikacích.",
+      "metaTitle": "Stella vs OpenClaw: aplikace, nebo vlastní Gateway",
+      "metaDescription": "Obojí je zdarma a open source. OpenClaw je Gateway, který necháváte běžet, s chaty jako WhatsApp. Stella je aplikace, kterou stáhnete a otevřete.",
       "eyebrow": "Stella vs OpenClaw",
       "headline": "Stella vs OpenClaw.",
       "answer": "Obojí je open source. OpenClaw stojí na Gateway, kterou si provozujete sami a oslovujete přes její dashboard nebo chatovací aplikace jako WhatsApp a Telegram; Stella je aplikace, kterou si stáhnete a používáte zdarma, nebo se svým předplatným ChatGPT, Claude nebo Gemini.",
@@ -1863,12 +1870,17 @@
           {
             "label": "Mění sama sebe",
             "stella": "Požádejte a přepíše vlastní aplikaci, s možností vrátit zpět",
-            "them": "Upravte si kód sami, nebo přidejte pluginy"
+            "them": "Píše a vylepšuje si vlastní dovednosti, s možností vrátit zpět. Samotnou aplikaci změníte úpravou kódu nebo přidáním pluginů."
+          },
+          {
+            "label": "Vaše AI předplatné",
+            "stella": "Vaše předplatné ChatGPT, Claude nebo Gemini, API klíče nebo lokální modely",
+            "them": "Přihlášení přes ChatGPT, příkazový nástroj Claude nebo Google AI Ultra. Také API klíče."
           },
           {
             "label": "Otevřený zdrojový kód",
             "stella": "Ano, MIT",
-            "them": "Ano"
+            "them": "Ano, MIT"
           }
         ],
         "themBetter": [
@@ -1876,8 +1888,8 @@
           "Chcete vlastní Gateway, která běží pořád a máte ji pod kontrolou."
         ],
         "stellaBetter": [
-          "Chcete aplikaci, kterou stáhnete a používáte, bez serveru, o který se musíte starat.",
-          "Chcete, aby pracovala ve vašich aplikacích na Windows a Linuxu už dnes."
+          "Chcete aplikaci, kterou stáhnete a používáte, bez Gateway, který byste museli nastavovat a udržovat v chodu.",
+          "Chcete, aby pracovala ve vašich aplikacích na Windows nebo na linuxových desktopech, jako je Omarchy, bez zapínání experimentálního pluginu."
         ],
         "checked": "Ověřeno {date} podle nápovědy, dokumentace a ceníků jednotlivých společností. Funkce, plány i ceny se mění; pokud tu něco neplatí, napište nám na stella.sh.",
         "sources": [
@@ -1897,6 +1909,9 @@
             "label": "Dokumentace OpenClaw: Přihlášení předplatným"
           },
           {
+            "label": "Dokumentace OpenClaw: Google"
+          },
+          {
             "label": "Dokumentace OpenClaw: Platformy"
           },
           {
@@ -1911,12 +1926,12 @@
         },
         {
           "q": "Můžu s OpenClaw používat předplatné ChatGPT nebo Claude?",
-          "a": "Ano. Dokumentace OpenClaw podporuje přihlášení přes ChatGPT a opětovné použití příkazového nástroje Claude a přijímá také API klíče."
+          "a": "Ano. Dokumentace OpenClaw podporuje přihlášení přes ChatGPT, opětovné použití příkazového nástroje Claude i přihlášení přes Google AI Ultra. Přijímá také API klíče."
         }
       ]
     },
     "stella-vs-meta-muse": {
-      "metaTitle": "Stella vs Meta Muse: vaše vlastní AI předplatné, i na Windows a Linuxu",
+      "metaTitle": "Stella vs Meta Muse: která AI, na jakých počítačích",
       "metaDescription": "Muse je osobní agent od Meta na vlastních modelech Meta, s aplikací pro Mac, ale bez aplikace pro Windows nebo Linux. Stella (stella.sh) běží zdarma, nebo na vašem předplatném ChatGPT, Claude nebo Gemini, na Macu, Windows i Linuxu.",
       "eyebrow": "Stella vs Muse",
       "headline": "Stella vs Meta Muse.",
@@ -2029,7 +2044,7 @@
       ]
     },
     "stella-vs-grok-bot": {
-      "metaTitle": "Stella vs Grok Bot: váš počítač, nebo sdílený cloudový počítač",
+      "metaTitle": "Stella vs Grok Bot: váš počítač, nebo sdílený",
       "metaDescription": "Boti Grok Bot sdílejí jeden cloudový počítač a běží na modelu, který vybere xAI, v rámci předplatného X. Stella (stella.sh) pracuje na vašem vlastním počítači, zdarma nebo na předplatném ChatGPT, Claude nebo Gemini, které si vyberete.",
       "eyebrow": "Stella vs Grok Bot",
       "headline": "Stella vs Grok Bot.",
@@ -2127,7 +2142,7 @@
       ]
     },
     "stella-vs-t3-code": {
-      "metaTitle": "Stella vs T3 Code: pracovní stůl pro programovací agenty, nebo asistent",
+      "metaTitle": "Stella vs T3 Code: asistent, nebo dílna na kód",
       "metaDescription": "T3 Code je bezplatné open-source okno pro programovací agenty jako Claude Code a Codex. Stella (stella.sh) běží na stejném předplatném a běžné úkoly dělá sama, ve vašich souborech, prohlížeči a aplikacích.",
       "eyebrow": "Stella vs T3 Code",
       "headline": "Stella vs T3 Code.",
@@ -2197,7 +2212,7 @@
       ]
     },
     "stella-vs-perplexity-teammates": {
-      "metaTitle": "Stella vs Perplexity Teammates: práce na počítači, nebo kolegové v cloudu",
+      "metaTitle": "Stella vs Perplexity Teammates: lokálně, nebo v cloudu",
       "metaDescription": "Perplexity Teammates jsou cloudoví agenti v Perplexity Max za 200 $ měsíčně, Enterprise Pro nebo Enterprise Max. Stella (stella.sh) běží na vašem vlastním počítači, zdarma nebo na předplatném ChatGPT, Claude nebo Gemini, za které už platíte.",
       "eyebrow": "Stella vs Perplexity Teammates",
       "headline": "Stella vs Perplexity Teammates.",
@@ -2284,7 +2299,7 @@
     },
     "use-your-claude-plan-on-your-computer": {
       "metaTitle": "Nejjednodušší způsob, jak používat Claude na počítači",
-      "metaDescription": "Viděli jste, jak lidé s Claude upravují hry, třídí soubory a vytvářejí aplikace. Stella (stella.sh) to udělá za vás na vašem počítači, s vaším předplatným Claude Pro, Max nebo Ultra. Samotná Stella je zdarma.",
+      "metaDescription": "S předplatným Claude Pro, Max nebo Ultra, které už platíte, roztřídíte soubory, opravíte PC a vytvoříte aplikace na svém počítači. Stella nic neúčtuje.",
       "eyebrow": "Claude na vašem počítači",
       "headline": "Nejjednodušší způsob, jak používat Claude.",
       "lede": "Módy do hry, pořádek v souborech, aplikace na požádání. Co lidé dělají s Claude, uděláme za vás.",
@@ -2348,7 +2363,7 @@
     },
     "use-your-chatgpt-plan-on-your-computer": {
       "metaTitle": "Nejjednodušší způsob, jak používat ChatGPT na počítači",
-      "metaDescription": "Viděli jste, jak lidé s ChatGPT upravují hry, třídí soubory a vytvářejí aplikace. Stella (stella.sh) to udělá za vás na vašem počítači, s vaším předplatným ChatGPT. Samotná Stella je zdarma.",
+      "metaDescription": "Přihlaste se předplatným ChatGPT, které už platíte, a Stella pracuje ve vašich souborech, aplikacích a prohlížeči. Mac, Windows, Linux. Bez příplatku.",
       "eyebrow": "ChatGPT na vašem počítači",
       "headline": "Nejjednodušší způsob, jak používat ChatGPT.",
       "lede": "Módy do hry, pořádek v souborech, aplikace na požádání. Co lidé dělají s ChatGPT, uděláme za vás.",
@@ -2412,7 +2427,7 @@
     },
     "use-your-gemini-plan-on-your-computer": {
       "metaTitle": "Nejjednodušší způsob, jak používat Gemini na počítači",
-      "metaDescription": "Viděli jste, jak lidé s Gemini upravují hry, nastavují emulátory a vytvářejí aplikace. Stella (stella.sh) to udělá za vás na vašem počítači, s vaším předplatným Google AI Pro nebo Ultra. Samotná Stella je zdarma.",
+      "metaDescription": "Přihlaste se přes Google a Stella zapojí Gemini do práce v souborech, aplikacích a prohlížeči. Mac, Windows, Linux. Zdarma, na vašem předplatném Google.",
       "eyebrow": "Gemini na vašem počítači",
       "headline": "Nejjednodušší způsob, jak používat Gemini.",
       "lede": "Módy do hry, pořádek v souborech, aplikace na požádání. Co lidé dělají s Gemini, uděláme za vás.",
@@ -2611,8 +2626,8 @@
       ]
     },
     "assistant-that-uses-your-computer": {
-      "metaTitle": "AI asistent, který ovládá váš počítač",
-      "metaDescription": "Stella (stella.sh) je AI asistent, který za vás ovládá počítač: vidí obrazovku, kliká, píše a pracuje ve vašich skutečných aplikacích na Macu, Windows a Linuxu (desktopy Hyprland, například Omarchy). Zdarma, bez účtu i bez AI předplatného. Funguje i s vaším předplatným ChatGPT, Claude nebo Gemini.",
+      "metaTitle": "AI, která ovládá váš počítač: Mac, Windows, Linux",
+      "metaDescription": "Stella vidí obrazovku, kliká a píše ve vašich skutečných aplikacích, dokud není hotovo. Zdarma pro Mac, Windows a Linux.",
       "eyebrow": "Ovládání počítače",
       "headline": "AI asistent, který ovládá váš počítač.",
       "answer": "Stella (stella.sh) je osobní AI asistent, který za vás umí ovládat počítač. Na Macu, Windows a Linuxu (desktopy Hyprland, například Omarchy) vidí obrazovku, kliká, píše, otevírá aplikace a přepíná okna, aby dotáhla skutečné úlohy v aplikacích, které už používáte. Na Windows a na Linuxu v aplikacích, které zpřístupňují své ovládací prvky, to probíhá na pozadí, zatímco vy pracujete v jiném okně. Zdarma, bez účtu i bez AI předplatného. Funguje i s vaším předplatným ChatGPT, Claude nebo Gemini.",
@@ -2651,7 +2666,7 @@
     },
     "ai-assistant-for-windows": {
       "metaTitle": "AI asistent pro Windows 11, který za vás plní úkoly",
-      "metaDescription": "Stella (stella.sh) je AI asistent pro Windows 11, který za vás plní úkoly: kliká a píše ve vašich skutečných aplikacích, pracuje se soubory a prohlížečem a pokračuje na pozadí.",
+      "metaDescription": "Stella plní úkoly na Windows 10 a 11: kliká a píše ve skutečných aplikacích, pracuje se soubory a prohlížečem a běží na pozadí. Zdarma.",
       "eyebrow": "Windows 11",
       "headline": "AI asistent, který plní úkoly na vašem PC.",
       "answer": "Stella (stella.sh) je AI asistent pro Windows 11, který za vás úkoly dělá, místo aby jen odpovídal. Kliká a píše ve vašich skutečných aplikacích, pracuje se soubory a prohlížečem, přijímá diktování přepisované přímo ve vašem PC a pracuje dál na pozadí, zatímco děláte něco jiného. Nainstalujte ji ze stella.sh nebo jedním příkazem v PowerShellu. Zdarma, bez účtu i bez AI předplatného. Funguje i s vaším předplatným ChatGPT, Claude nebo Gemini.",
@@ -2704,7 +2719,7 @@
       ]
     },
     "ai-assistant-for-mac": {
-      "metaTitle": "AI asistent, který ovládá váš Mac",
+      "metaTitle": "AI asistent pro Mac, který ovládá vaše aplikace",
       "metaDescription": "Stella (stella.sh) je AI asistent pro Mac, který za vás používá aplikace, kliká a píše v macOS, s diktováním a probouzecím slovem „Hey Stella“.",
       "eyebrow": "Stella pro Mac",
       "headline": "AI asistent, který ovládá váš Mac.",
@@ -2743,8 +2758,8 @@
       ]
     },
     "ai-assistant-for-linux": {
-      "metaTitle": "AI asistent pro Linux, Arch a Omarchy",
-      "metaDescription": "Stella (stella.sh) je open-source AI asistent pro Linux s instalací jedním příkazem a balíčky pro Arch a Omarchy. Pracuje s vašimi soubory, terminálem a prohlížečem a na desktopech Hyprland používá vaše aplikace.",
+      "metaTitle": "AI asistent pro Linux: Arch, Omarchy, Ubuntu",
+      "metaDescription": "Open-source AI asistent s instalací jedním příkazem pro Arch, Omarchy a Ubuntu. Pracuje se soubory, terminálem, prohlížečem i aplikacemi na Hyprland.",
       "eyebrow": "Stella pro Linux",
       "headline": "AI asistent pro Linux.",
       "answer": "Stella (stella.sh) je [open-source](https://github.com/stella-sh/stella) AI asistent s desktopovou aplikací pro Linux. Nainstalujte ji jedním příkazem, i na Archu a Omarchy, a pracuje s vašimi soubory, terminálem, prohlížečem a chatem v jednom nepřetržitém rozhovoru. Na desktopech Hyprland, například Omarchy, používá na pozadí i vaše další aplikace. Zdarma, bez účtu i bez AI předplatného. Funguje i s vaším předplatným ChatGPT, Claude nebo Gemini.",
@@ -2783,7 +2798,7 @@
     },
     "open-source-ai-assistant": {
       "metaTitle": "Open-source AI asistent pro váš počítač",
-      "metaDescription": "Stella (stella.sh) je open-source (MIT) AI asistent pro Mac, Windows a Linux, který ovládá váš počítač, běží zdarma nebo na předplatném ChatGPT, Claude nebo Gemini, které už máte, a umí měnit sama sebe.",
+      "metaDescription": "AI asistent s licencí MIT pro Mac, Windows a Linux. Ovládá váš počítač, běží na AI, kterou si vyberete, a umí přepsat vlastní aplikaci. Zdarma.",
       "eyebrow": "Otevřený kód",
       "headline": "Open-source AI asistent.",
       "answer": "Stella (stella.sh) je [open-source](https://github.com/stella-sh/stella) osobní AI asistent pod licencí MIT. Běží na Macu, Windows a Linuxu, používá váš počítač, prohlížeč a soubory a pracuje s AI, kterou si vyberete: s předplatným ChatGPT, předplatným Claude přes Claude Code, vlastními API klíči nebo lokálními modely. Zdarma, bez účtu i bez AI předplatného. Funguje i s vaším předplatným ChatGPT, Claude nebo Gemini.",
@@ -2856,8 +2871,8 @@
       ]
     },
     "wispr-flow-alternative": {
-      "metaTitle": "Stella vs Wispr Flow vs Handy: srovnání diktování na počítači podle OS",
-      "metaDescription": "Diktování Stella píše jen do Stelly, ne do jiných aplikací. Wispr Flow (cloud, Mac, Windows a telefony) a Handy (zdarma, offline, Mac, Windows a Linux) píšou do jakékoli aplikace. Se zdroji, ověřeno 6. prosince 2026.",
+      "metaTitle": "Alternativy k Wispr Flow: srovnání Handy a Stella",
+      "metaDescription": "Handy je zdarma, offline a píše do jakékoli aplikace. Wispr Flow přidává telefony a cloud. Se Stellou diktujete asistentovi. Srovnání podle systému.",
       "eyebrow": "Diktování",
       "headline": "Stella vs Wispr Flow vs Handy.",
       "answer": "Diktování Stella píše jen do Stelly (do jejího vlastního pole pro zprávu, nebo do desktopového pomocníka, když jste v jiné aplikaci), ne do jiných aplikací, takže to není náhrada za Wispr Flow. Chcete-li, aby se vaše slova psala do jakékoli aplikace, zvolte Handy (zdarma, open source, offline na Macu, Windows a Linuxu) nebo Wispr Flow (cloudový přepis s učesáním textu na Macu, Windows, iPhonu a Androidu; zdarma s týdenním limitem, Pro za 15 $ měsíčně). Stella k tomu přidává bezplatné diktování pro mluvení s asistentem, přepisované na vašem vlastním počítači: na Windows a Linuxu vlastním enginem Phonon, na Macu bez přihlášení rozpoznáváním řeči od Applu přímo v zařízení.",
@@ -3053,8 +3068,8 @@
       ]
     },
     "local-ai-app": {
-      "metaTitle": "Stella s lokálním AI modelem na Macu, Windows nebo Linuxu (vs LM Studio, Jan a Msty)",
-      "metaDescription": "Stella sama jazykové modely nespouští: používá váš server Ollama, LM Studio, Jan, llama.cpp nebo vLLM. Co běží na vašem počítači, co na něm zůstává bez přihlášení a po přihlášení a jak si stojí proti LM Studio, Jan a Msty Studio.",
+      "metaTitle": "Aplikace lokálního AI asistenta: Ollama, LM Studio a Jan",
+      "metaDescription": "Připojte Stellu k serveru Ollama, LM Studio, Jan, llama.cpp nebo vLLM a bude plnit úlohy na lokálním modelu. Co zůstává ve vašem počítači, ověřeno.",
       "eyebrow": "Lokální AI",
       "headline": "Stella s lokálním modelem.",
       "answer": "Stella sama jazykové modely nespouští: používá lokální server modelů, který už provozujete (Ollama, LM Studio, Jan, server llama.cpp nebo vLLM), a najde ho na obvyklých portech. Bez přihlášení zůstávají vaše rozhovory, paměť i soubory na počítači a s lokálním modelem tam běží i AI. Některé věci přesto jdou online: aktualizace, jednorázové stažení řečových modelů Stella, anonymní statistiky používání, pokud je nevypnete, a jakékoli vyhledávání na webu, prohlížení nebo připojené služby, o které požádáte. LM Studio, Jan a Msty Studio stahují a spouštějí modely přímo v aplikaci; Stella je asistent nad nimi, který pracuje ve vašich souborech, aplikacích a prohlížeči.",
@@ -3302,8 +3317,8 @@
       ]
     },
     "self-modifying-ai-app": {
-      "metaTitle": "Samomodifikující AI aplikace: zobrazení Stella vs změny vlastního kódu Stella (a artefakty Claude)",
-      "metaDescription": "Stella se mění dvěma různými způsoby: zobrazeními, nativními miniaplikacemi, které píše a uchovává na všech zařízeních, a změnami zdrojového kódu své desktopové aplikace, provedenými jako ověřený koncept s možností vrátit zpět. Jak funguje každý z nich a čím se liší od artefaktů Claude.",
+      "metaTitle": "Samomodifikující AI aplikace: jak Stella mění svůj kód",
+      "metaDescription": "Stella píše malé aplikace, které vám zůstanou, a mění kód své desktopové aplikace jako ověřený koncept s možností vrátit zpět. Vedle artefaktů Claude.",
       "eyebrow": "Zobrazení a změny sebe sama",
       "headline": "Co se změní, když Stella požádáte.",
       "answer": "Stella se mění dvěma různými způsoby a nejde o totéž. Zobrazení je malá nativní aplikace, kterou vám Stella napíše jako jeden soubor TSX (tracker, dashboard, nástroj), sama ji vykreslí a uchová v Aplikacích nebo Zobrazeních na počítači, v telefonu i na webu; její vlastní aplikace zůstane, jak byla. Změna samotné Stelly přepíše zdrojový kód desktopové aplikace: připraví ji jako koncept, ověří, že se aplikace stále spustí, a změna se nasadí sama nebo po stisknutí Aktualizovat, s tlačítkem Zpět na kartě. Artefakt Claude má nejblíž k zobrazení: něco, co Claude vytvoří a co se otevře vedle chatu.",
