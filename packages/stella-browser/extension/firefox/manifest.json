@@ -1,0 +1,34 @@
+{
+  "manifest_version": 2,
+  "name": "Stella Browser – AI Assistant in Your Tabs",
+  "version": "1.2.20",
+  "description": "Your personal AI assistant, working in your own tabs with the logins you already have. Free. Pairs with the Stella app.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "stella-browser@stella.sh",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["browsingActivity", "websiteContent", "authenticationInfo"] }
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "tabs",
+    "tabGroups",
+    "cookies",
+    "storage",
+    "alarms",
+    "downloads",
+    "webNavigation",
+    "webRequest",
+    "webRequestBlocking",
+    "clipboardRead",
+    "clipboardWrite",
+    "<all_urls>"
+  ],
+  "background": { "page": "firefox/background.html" },
+  "browser_action": {
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+  },
+  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+}

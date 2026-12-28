@@ -12,6 +12,7 @@ import path from "node:path";
 
 export {
   STELLA_BROWSER_EXTENSION_ID,
+  STELLA_BROWSER_FIREFOX_EXTENSION_ID,
   STELLA_BROWSER_EXTENSION_STORE_URL,
 } from "@stella/contracts/browser-extension";
 

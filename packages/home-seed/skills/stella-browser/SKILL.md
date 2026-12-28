@@ -11,12 +11,14 @@ Drive browsers from `code`: its persistent runtime has a frozen `browser` object
 
 ## Which browser
 
-- **The user's own browser**, `browser.use("external")`, the default while the Stella Browser extension is connected: their real Chrome, Brave, Edge or Arc, signed in exactly as they are. Your tabs open in the background as ordinary tabs, and close by themselves after you finish.
+- **The user's own browser**, `browser.use("external")`, the default while the Stella Browser extension is connected: their real Chrome, Brave, Edge, Arc, Firefox or Zen, signed in exactly as they are. Your tabs open in the background as ordinary tabs, and close by themselves after you finish.
 - **Stella's browser**, `browser.use("in-app")`: when the extension isn't connected, or for work that should stay out of the user's browser (test sessions, anything that would disturb their tabs or sign them out). Its own profile, signed in only where someone signed in inside it.
 
 Without a `browser.use()` call the first browser call picks the user's browser if the extension is connected, else Stella's; `await browser.use()` returns the resolved `{ backend }`. Each handle keeps the backend that created it, so one task can use both.
 
 The extension can be connected in several browsers and profiles; `await browser.browsers()` lists them and `browser.use("external", { browser: "Brave" })` targets one (a label, id, browser or profile name). Leave the default unless the task needs a particular account. If your browser closes mid-task, commands fail naming it: `browser.tabs.new()` continues in another connected browser.
+
+In Firefox and Zen (`browser.browsers()` names the browser) the page sees made-up clicks and keys rather than real ones, so a site that checks for a real person may ignore them, menus that open on CSS hover alone stay shut, and file inputs and PDF export do not work: ask the user to do that step in their own tab. Some sites stay blank, or load slowly, in a tab that is not in front: if a page stays empty, call `tab.show()` and reload it.
 
 In the user's browser you are a guest: work only in tabs you opened, never reading, using or closing theirs; keep to one tab; and call `tab.show()` there only when they asked to see the page, since it brings their window to the front.
 
