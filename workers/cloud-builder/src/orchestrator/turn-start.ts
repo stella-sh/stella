@@ -851,11 +851,23 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
               CONVERSATION_EXECUTION_KEY,
             )
           : undefined;
-      const execution =
-        start.execution ??
-        (conversationExecution && allowed(conversationExecution)
-          ? conversationExecution
-          : snapshot.execution);
+      // Phone and web echo the saved picker value, even when that login exists only
+      // on a computer. Once placed in the cloud, honor the owner's runnable stand-in
+      // for that exact disconnected pick. Keep the original request for deduplication.
+      const picked = snapshot.picked;
+      const requested = start.execution;
+      const disconnectedPick =
+        placedHere && lane === "chat" && !start.piAgent && !start.hiddenMessage &&
+        requested && picked && !snapshotAllowsExecution(snapshot, requested) &&
+        requested.engine === picked.engine && requested.provider === picked.provider &&
+        requested.model === picked.model && requested.reasoningEffort === picked.reasoningEffort &&
+        Boolean(requested.fastMode) === Boolean(picked.fastMode);
+      const execution = disconnectedPick
+        ? snapshot.execution
+        : requested ??
+          (conversationExecution && allowed(conversationExecution)
+            ? conversationExecution
+            : snapshot.execution);
       if (start.piAgent?.ownPlan && !runsOnOwnAccountPlan(execution)) {
         log("info", "turn_refused_not_own_plan", { conversationId, turnId, engine: execution.engine });
         return await refuse(
@@ -881,6 +893,8 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
             turnId,
             lane,
           });
+        } else {
+          log("info", "turn_refused_execution", { turnId, lane, code: refusal.code, engine: execution.engine });
         }
         return await refuse(refusal.code, refusal.message, refusal.retryable);
       }
