@@ -14,6 +14,8 @@ export type TurnSignal = {
   busy: boolean;
   /** False while the live transcript may still be missing the last words said. */
   caughtUp?: boolean;
+  /** Speech onset already confirmed by the local voicing clock. */
+  voiced?: boolean;
 };
 
 /**
@@ -48,8 +50,8 @@ export const spokenText = (transcript: string): string => handsFreeMessage(trans
 export const hasWords = (text: string): boolean => wordsOf(text).length > 0;
 
 export const pauseGate: TurnGate = {
-  judge({ partial, quietMs, speechMs, asked }) {
-    if (speechMs < MIN_SPEECH_MS) return "more";
+  judge({ partial, quietMs, speechMs, asked, voiced }) {
+    if (!voiced && speechMs < MIN_SPEECH_MS) return "more";
     if (quietMs >= (asked ? ANSWER_MS : DONE_MS)) return "done";
     return quietMs >= SOON_MS && hasWords(partial) ? "soon" : "more";
   },

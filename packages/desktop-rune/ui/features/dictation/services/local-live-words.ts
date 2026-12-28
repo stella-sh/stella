@@ -9,6 +9,7 @@ const LONG_MS = 8_000;
 const BREATH_MS = 600;
 
 type Source = {
+  tailMs?: number;
   sampleCount(): number;
   audio(from: number): Int16Array;
   speech(): { audioMs: number; speechMs: number; lastSpeechEndMs: number };
@@ -40,7 +41,7 @@ export class LocalLiveWords {
 
   /** How far into the recording the words reach, in milliseconds. */
   get reachMs(): number {
-    return this.covered / PER_MS - TAIL_MS;
+    return this.covered / PER_MS - (this.source.tailMs ?? TAIL_MS);
   }
 
   heard(): void {
@@ -57,7 +58,7 @@ export class LocalLiveWords {
     }
     const to = this.source.sampleCount();
     // While they talk the model works half the time at most; the last words are fetched at once.
-    if (audioMs - lastSpeechEndMs < TAIL_MS && to - this.asked < Math.max(EVERY_MS, this.took * 2) * PER_MS) return;
+    if (audioMs - lastSpeechEndMs < (this.source.tailMs ?? TAIL_MS) && to - this.asked < Math.max(EVERY_MS, this.took * 2) * PER_MS) return;
     this.asked = to;
     this.busy = true;
     const round = this.round;
@@ -77,7 +78,8 @@ export class LocalLiveWords {
 
   /** The words so far were acted on. They are kept until the next breath: a word cut off from them is easily misheard. */
   take(): void {
-    this.taken = true;
+    if (this.source.tailMs && !this.busy && this.reachMs >= this.lastEndMs) this.settle();
+    else this.taken = true;
   }
 
   private settle(): void {

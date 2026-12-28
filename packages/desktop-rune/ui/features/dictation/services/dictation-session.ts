@@ -23,6 +23,7 @@ import {
   nativeMicrophoneUnavailable,
   warmNativeMicrophone,
 } from "./native-microphone";
+import { liveSpeechClock } from "./live-speech-clock";
 import { LocalLiveWords } from "./local-live-words";
 import { onDeviceDictationAvailable, OnDeviceDictationStream } from "./on-device-dictation";
 import { PcmRecording } from "./pcm-recording";
@@ -432,7 +433,7 @@ export class DictationSession {
    * `liveWords`: words arrive while they are being said even from this computer's own model.
    * `words`: that model, when it isn't the one dictation itself uses.
    */
-  constructor(private readonly options: { handsFree?: boolean; liveWords?: boolean; words?: LocalWords } = {}) {}
+  constructor(private readonly options: { handsFree?: boolean; liveWords?: boolean; continuousLocal?: boolean; words?: LocalWords } = {}) {}
 
   private state: DictationSessionState = "idle";
   private capture: CaptureHandle | null = null;
@@ -446,7 +447,7 @@ export class DictationSession {
   private callbacks: DictationCallbacks = {};
   private recording = new PcmRecording();
   private speech = createSpeechTracker();
-  private endSpeech: SpeechTracker | null = null;
+  private endSpeech: Pick<SpeechTracker, "push" | "audioMs" | "speechMs" | "lastSpeechEndMs"> | null = null;
   private transcription: AbortController | null = null;
   private streaming = false;
   private onDevice: LocalSpeech | null = null;
@@ -498,9 +499,7 @@ export class DictationSession {
     this.lastVoiceAt = 0;
     this.streaming = false;
     this.recording = new PcmRecording();
-    this.speech = createSpeechTracker();
-    this.endSpeech = this.options.handsFree ? createSpeechTracker(HANDS_FREE_SPEECH_TUNING) : null;
-    this.tailPeek = null;
+    this.startTracking();
     this.unrouted = [];
     this.meter.reset();
     this.resetStream();
@@ -955,7 +954,7 @@ export class DictationSession {
 
   private startTracking(): void {
     this.speech = createSpeechTracker();
-    this.endSpeech = this.options.handsFree ? createSpeechTracker(HANDS_FREE_SPEECH_TUNING) : null;
+    this.endSpeech = this.options.continuousLocal ? liveSpeechClock() : this.options.handsFree ? createSpeechTracker(HANDS_FREE_SPEECH_TUNING) : null;
     this.tailPeek = null;
   }
 
@@ -1066,7 +1065,9 @@ export class DictationSession {
   private forward(pcm: Int16Array): void {
     if (this.onDevice) {
       const stream = this.onDevice;
-      stream.send(pcm);
+      // Live Phonon transcribes the growing clip via peek. Don't also submit a
+      // second, ever-growing dictation for a final result it will never need.
+      if (!this.options.continuousLocal) stream.send(pcm);
       this.localWords?.heard();
       // Apple Speech keeps a cumulative hypothesis. Other local engines' peek
       // would run another transcription of just the tail, not a live result.
@@ -1121,6 +1122,7 @@ export class DictationSession {
     if (this.options.liveWords && !this.appleSpeech) {
       this.localWords = new LocalLiveWords(
         {
+          tailMs: this.options.continuousLocal ? 240 : undefined,
           sampleCount: () => this.recording.sampleCount,
           audio: (from) => this.recording.tail(this.recording.sampleCount - from),
           speech: () => this.speechSoFar(),
