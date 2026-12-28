@@ -5,7 +5,7 @@ import { readBackendAccountEpoch, readBackendAccountSubject } from "@/platform/b
 import { useBackendAccountEpoch, useBackendView } from "@/platform/backend/use-backend-view";
 import { forgetArtifactFileEntry, useFileEntries } from "@/features/workspace-display/files-index";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
-import { buildFileSearchIndexSteps, searchFileIndexSteps, type FileSearchHit, type FileSearchIndex } from "@/features/workspace-display/file-search";
+import { compareFileHits, fileSubstringHit, buildFileSearchIndexSteps, searchFileIndexSteps, type FileSearchHit, type FileSearchIndex } from "@/features/workspace-display/file-search";
 import { useSearchDriveFiles } from "@/features/workspace-display/work-files";
 import { openInList } from "@/shell/workspace-stage/viewer-siblings";
 import { AutomaticCopies, useHasAutomaticCopies } from "@/features/cloud/AutomaticCopies";
@@ -71,24 +71,23 @@ function* rankFiles(rows: readonly FileRow[], needle: string) {
   return yield* searchFileIndexSteps(index, needle);
 }
 
-// The field changes immediately. Only a settled edit starts work, and every edit
-// invalidates both a scheduled slice and any result queued for a later render.
-function useSettledQuery(needle: string) {
-  const edit = useMemo(() => needle ? { needle } : null, [needle]);
-  const [settled, setSettled] = useState<typeof edit>(null);
-  useLayoutEffect(() => {
-    if (!edit) {
-      setSettled(null);
-      return;
-    }
-    const timer = setTimeout(() => setSettled(edit), 160);
-    return () => clearTimeout(timer);
-  }, [edit]);
-  return { listDrive: Boolean(edit && settled), ready: edit === settled };
-}
-
+// Tiers 4–2 always precede every word or related hit. Show that exact prefix
+// in the input render, without waiting for the much costlier term index.
 function useFileMatches(rows: readonly FileRow[], needle: string) {
-  const request = useMemo(() => (needle ? { rows, needle } : null), [rows, needle]);
+  const searching = Boolean(needle);
+  const literals = useMemo(() => searching ? rows.map((row) => {
+    const name = row.title.toLowerCase();
+    return { name, haystack: name + " " + (row.inFolder ?? "").toLowerCase() };
+  }) : [], [rows, searching]);
+  const request = useMemo(() => {
+    if (!needle) return null;
+    const hits: FileSearchHit[] = [];
+    literals.forEach(({ name, haystack }, index) => {
+      const hit = fileSubstringHit(name, haystack, index, needle);
+      if (hit) hits.push(hit);
+    });
+    return { rows, needle, hits: hits.sort(compareFileHits) };
+  }, [rows, needle, literals]);
   const [result, setResult] = useState<{ request: typeof request; hits: FileSearchHit[] } | null>(null);
   useLayoutEffect(() => {
     if (!request) {
@@ -107,14 +106,17 @@ function useFileMatches(rows: readonly FileRow[], needle: string) {
       } while (Date.now() < until);
       timer = setTimeout(run, 0);
     };
-    let timer = setTimeout(run, 0);
+    // Only the additional word/related results wait for a pause in typing.
+    let timer = setTimeout(run, request.hits.length ? 100 : 0);
     return () => clearTimeout(timer);
   }, [request]);
-  return result?.request === request ? result.hits : null;
+  if (!request) return null;
+  if (result?.request === request && (!request.hits.length || result.hits.length !== request.hits.length)) return result.hits;
+  return request.hits.length ? request.hits : null;
 }
 
 const NO_MATCHES: FileRow[] = [];
-const SEARCH_PAGE_ROWS = 64;
+const SEARCH_PAGE_ROWS = 24;
 const safeId = (key: string): string => key.replace(/[^\w.-]+/gu, "_").slice(-80);
 
 // The rows on screen (the list's `onVisibleRows`), so only files near it fetch their thumbnails.
@@ -433,10 +435,14 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
   const trashState = useBackendView("drive.trash", session.isCloudConversationReady ? TRASH_VIEW_ARGS : "skip");
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
-  const { listDrive, ready } = useSettledQuery(active ? needle : "");
+  const [searchFocused, setSearchFocused] = useState(false);
+  // Start paging on focus, not after the last keystroke. Keep the ordinary
+  // Files list on the recent snapshot until there is a query.
+  const listDrive = active && (searchFocused || Boolean(needle));
   const recentDrive = (driveState.value as DriveListing[] | undefined) ?? NO_DRIVE;
   // While searching, the whole Drive (the view holds only its newest files).
-  const drive = useSearchDriveFiles(recentDrive, listDrive);
+  const searchDrive = useSearchDriveFiles(recentDrive, listDrive);
+  const drive = needle ? searchDrive : recentDrive;
   const driveReady = session.isCloudConversationReady && driveState.status === "ready";
   const driveWritable = driveReady && online;
   const liveDriveRef = useRef({ writable: driveWritable, drive });
@@ -598,7 +604,7 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
   );
   // Search: every file whose name and folder hold the query first (as before), best placed first,
   // then files whose words all match, then related files (other words, the same kind of file).
-  const hits = useFileMatches(candidates, active && !storage && ready ? needle : "");
+  const hits = useFileMatches(candidates, active && !storage ? needle : "");
   const { shown, relatedFrom } = useMemo(() => {
     const order = (list: FileRow[]) => {
       if (sortOrder === "oldest") return list.sort((a, b) => a.createdAt - b.createdAt);
@@ -698,10 +704,10 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
   // broad matches to it a page at a time, ahead of the viewport. The viewer
   // continues to have every match, and a new search starts at the first page.
   const [searchLimit, setSearchLimit] = useState(SEARCH_PAGE_ROWS);
-  useLayoutEffect(() => setSearchLimit(SEARCH_PAGE_ROWS), [hits]);
+  useLayoutEffect(() => setSearchLimit(SEARCH_PAGE_ROWS), [needle, candidates]);
   const onVisible = useCallback((range: { first: number; last: number }) => {
     noteVisible(range);
-    if (searching && searchLimit < items.length && range.last >= searchLimit - 20) {
+    if (searching && searchLimit < items.length && range.last >= searchLimit - 10) {
       setSearchLimit(searchLimit + SEARCH_PAGE_ROWS);
     }
   }, [items.length, searchLimit, searching]);
@@ -840,7 +846,7 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
           </list>
         )}
       </col>
-      <SearchStack active={active} bottom={bottom} query={query} onQuery={setQuery} sources={sources} source={sourceFilter} onSource={setSourceFilter} sort={sortOrder} onSort={setSortOrder} sourceLabel={sourceLabel} />
+      <SearchStack active={active} bottom={bottom} query={query} onQuery={setQuery} onFocus={setSearchFocused} sources={sources} source={sourceFilter} onSource={setSourceFilter} sort={sortOrder} onSort={setSortOrder} sourceLabel={sourceLabel} />
     </col>
   );
 }

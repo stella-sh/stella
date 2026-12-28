@@ -9,12 +9,13 @@ import type {
 import type { UserAskRecord } from "@stella/contracts/user-ask-deck";
 import { USER_ASK_CLOUD_ORIGIN_DEVICE_ID, userAskAwaitsAnswer } from "@stella/contracts/user-ask";
 import { getDesktopApi } from "@/platform/desktop/api";
-import { isWebsiteHost } from "@/platform/capabilities";
-import { backendClient, backendUrl } from "@/platform/backend/backend-client";
+import { isMobileRuneHost, isWebsiteHost } from "@/platform/capabilities";
+import { backendClient, backendUrl, readBackendAccountEpoch } from "@/platform/backend/backend-client";
 import { getAuthHeaders } from "@/global/auth/services/auth-token";
 import { hybridPinKey, hybridPinServer, sealUserAskValue, type UserAskHybridPeers } from "@stella/contracts/user-ask-seal";
 import {
   fetchWithDeadline,
+  withDeadline,
   REQUEST_BUDGET_MS,
 } from "@stella/contracts/request-deadline";
 
@@ -31,6 +32,9 @@ let refreshInFlight: Promise<void> | null = null;
 
 const listeners = new Set<() => void>();
 const answered = new Set<string>();
+// In-flight isn't answered. Filtering these from live snapshots loses the
+// form on a failed POST and makes the revision-conflict refresh drop itself.
+const sending = new Set<string>();
 
 const sameAsk = (a: UserAsk, b: UserAsk): boolean =>
   a === b ||
@@ -123,12 +127,14 @@ const relayedRows = (rows: unknown): readonly UserAsk[] =>
 const webAsksRequest = async (
   path: string,
   init?: { method: string; body?: unknown },
+  signal?: AbortSignal,
 ): Promise<Response | null> => {
   if (!backendUrl) return null;
   try {
     const method = init?.method ?? "GET";
+    const epoch = readBackendAccountEpoch();
     const headers = await getAuthHeaders({ "Content-Type": "application/json" });
-    if (!headers.Authorization) return null;
+    if (!headers.Authorization || signal?.aborted || epoch !== readBackendAccountEpoch()) return null;
     return await fetchWithDeadline(
       fetch,
       `${backendUrl.replace(/\/$/u, "")}/api/user-asks${path}`,
@@ -139,6 +145,7 @@ const webAsksRequest = async (
       },
       {
         label: "user asks",
+        signal,
         timeoutMs: method === "GET" ? REQUEST_BUDGET_MS.lookup : REQUEST_BUDGET_MS.call,
       },
     );
@@ -147,8 +154,8 @@ const webAsksRequest = async (
   }
 };
 
-const refreshWebAsks = async (): Promise<void> => {
-  const response = await webAsksRequest("");
+const refreshWebAsks = async (signal?: AbortSignal): Promise<void> => {
+  const response = await webAsksRequest("", undefined, signal);
   if (!response?.ok) return;
   const body = (await response.json().catch(() => null)) as {
     open?: unknown;
@@ -223,9 +230,21 @@ const refusal = async (response: Response): Promise<string | undefined> => {
   return typeof body?.error === "string" && body.error.trim() ? body.error.trim() : undefined;
 };
 
-const answerWebAsk = async (answer: UserAskAnswer): Promise<UserAskSendResult> => {
+// A phone returning from sleep can be waiting for auth or a stale connection.
+// Bound the whole action, including any revision refresh. A timed-out auth
+// lookup must never resume later and dispatch the write behind a retry.
+const phoneSubmission = <T>(send: (signal?: AbortSignal) => Promise<T>) =>
+  isMobileRuneHost() ? withDeadline({ label: "user ask", timeoutMs: 4_000 }, send) : send();
+
+const answerWebAsk = async (answer: UserAskAnswer, signal?: AbortSignal): Promise<UserAskSendResult> => {
   const ask = openAsks.find((candidate) => candidate.askId === answer.askId);
   if (!ask) return notSent(answer.askId, "the ask is no longer open here");
+  const epoch = readBackendAccountEpoch();
+  if (signal && answer.kind === "fields") {
+    // Hybrid sealing runs on the UI thread. Commit the busy frame first.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    if (signal.aborted || epoch !== readBackendAccountEpoch()) return { ok: false };
+  }
   let sealed: UserAskAnswer;
   try {
     sealed =
@@ -240,12 +259,17 @@ const answerWebAsk = async (answer: UserAskAnswer): Promise<UserAskSendResult> =
     await webAsksRequest(`/${encodeURIComponent(answer.askId)}/answer`, {
       method: "POST",
       body: { ...sealed, revision },
-    });
+    }, signal);
   let response = await post(ask.revision);
   if (response?.status === 409) {
-    await refreshWebAsks();
+    await refreshWebAsks(signal);
+    if (signal?.aborted || epoch !== readBackendAccountEpoch()) return { ok: false };
     const current = openAsks.find((candidate) => candidate.askId === answer.askId);
     if (!current) return notSent(answer.askId, "the ask closed while it was being answered");
+    if (current.revision === ask.revision || JSON.stringify(current.detail) !== JSON.stringify(ask.detail) ||
+        JSON.stringify(current.recipientKey) !== JSON.stringify(ask.recipientKey)) {
+      return notSent(answer.askId, "the ask changed while it was being answered");
+    }
     response = await post(current.revision);
   }
   if (!response) return notSent(answer.askId, "no response (offline, signed out or timed out)");
@@ -317,15 +341,21 @@ export const refreshUserAsks = async (): Promise<void> => {
 /** Sends an answer and says why when it didn't go (`answerUserAsk` for a yes or no). */
 export const sendUserAskAnswer = async (answer: UserAskAnswer): Promise<UserAskSendResult> => {
   if (answered.has(answer.askId)) return { ok: true };
+  if (sending.has(answer.askId)) return { ok: false };
   if (isWebsiteHost()) {
-    answered.add(answer.askId);
-    const result = await answerWebAsk(answer);
-    if (!result.ok) {
-      answered.delete(answer.askId);
+    sending.add(answer.askId);
+    try {
+      const result = await phoneSubmission((signal) => answerWebAsk(answer, signal));
+      if (result.ok) {
+        answered.add(answer.askId);
+        dropAsk(answer.askId);
+      }
       return result;
+    } catch {
+      return notSent(answer.askId, "answer failed or timed out");
+    } finally {
+      sending.delete(answer.askId);
     }
-    dropAsk(answer.askId);
-    return result;
   }
   const bridge = userAskBridge();
   if (!bridge?.answer) return notSent(answer.askId, "this window has no way to answer");
@@ -352,14 +382,16 @@ export const declineUserAsk = async (
   reason: string,
 ): Promise<boolean> => {
   if (answered.has(askId)) return true;
-  answered.add(askId);
+  if (sending.has(askId)) return false;
+  sending.add(askId);
   try {
     let ok = false;
     if (isWebsiteHost()) {
-      const response = await webAsksRequest(
+      const response = await phoneSubmission((signal) => webAsksRequest(
         `/${encodeURIComponent(askId)}/cancel`,
         { method: "POST", body: reason ? { reason } : {} },
-      );
+        signal,
+      ));
       ok = response?.ok === true;
     } else {
       const bridge = userAskBridge();
@@ -368,15 +400,14 @@ export const declineUserAsk = async (
         : null;
       ok = result?.ok === true;
     }
-    if (!ok) {
-      answered.delete(askId);
-      return false;
-    }
+    if (!ok) return false;
+    answered.add(askId);
     dropAsk(askId);
     return true;
   } catch {
-    answered.delete(askId);
     return false;
+  } finally {
+    sending.delete(askId);
   }
 };
 

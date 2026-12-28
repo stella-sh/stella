@@ -153,8 +153,9 @@ const useOwnCopyFolders = (localEntries: readonly FileEntry[], needed: boolean):
   return pathsKey ? (known ?? folders) : NO_FOLDERS;
 };
 
-const SEARCH_LIST_PAGE = 500;
-const SEARCH_LIST_MAX_PAGES = 40;
+// Use the server's full path page, keeping the same 20k-file search cap.
+const SEARCH_LIST_PAGE = 1_000;
+const SEARCH_LIST_MAX_PAGES = 20;
 
 // The whole Drive's file list for search, read once per change of the recent-files view (which
 // re-emits on every Drive change). Newest first, like drive.files.
