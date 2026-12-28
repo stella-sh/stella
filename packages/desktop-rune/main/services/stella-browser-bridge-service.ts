@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { chromiumUserDataRoots } from "../utils/chromium-browsers.js";
+import { isFirefoxExtensionInstalled } from "../utils/firefox-browsers.js";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import {
   accessSync,
@@ -16,6 +17,7 @@ import {
   STELLA_BROWSER_BRIDGE_SESSION,
   STELLA_BROWSER_BRIDGE_TOKEN,
   STELLA_BROWSER_EXTENSION_ID,
+  STELLA_BROWSER_FIREFOX_EXTENSION_ID,
   STELLA_NATIVE_MESSAGING_HOST_NAME,
 } from "@stella/node-shared/tools/stella-browser-bridge-config";
 import { registerStellaNativeMessagingHost } from "../utils/register-stella-native-messaging-host.js";
@@ -1521,8 +1523,8 @@ export const isStellaExtensionInstalled = (): boolean => {
   if (extensionInstalledCache && now < extensionInstalledCache.expiresAt) {
     return extensionInstalledCache.value;
   }
-  let installed = false;
-  for (const root of chromiumUserDataRoots()) {
+  let installed = isFirefoxExtensionInstalled(STELLA_BROWSER_FIREFOX_EXTENSION_ID);
+  for (const root of installed ? [] : chromiumUserDataRoots()) {
     let entries;
     try {
       entries = readdirSync(root, { withFileTypes: true });

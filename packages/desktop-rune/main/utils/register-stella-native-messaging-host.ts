@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import {
   STELLA_BROWSER_BRIDGE_SESSION,
   STELLA_BROWSER_EXTENSION_ID,
+  STELLA_BROWSER_FIREFOX_EXTENSION_ID,
   STELLA_NATIVE_MESSAGING_HOST_NAME,
   getStellaBrowserSocketDir,
 } from "@stella/node-shared/tools/stella-browser-bridge-config";
@@ -17,6 +18,10 @@ import {
   chromiumUserDataRoots,
   chromiumWindowsRegistryVendorKeys,
 } from "./chromium-browsers.js";
+import {
+  FIREFOX_WINDOWS_REGISTRY_VENDOR_KEY,
+  firefoxNativeMessagingHostsDir,
+} from "./firefox-browsers.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -70,6 +75,12 @@ function buildNativeHostManifest(hostPath: string): Record<string, unknown> {
   };
 }
 
+/** Firefox names the extensions it lets in; Chrome names their origins, and each refuses the other's file. */
+function buildFirefoxHostManifest(manifest: Record<string, unknown>): Record<string, unknown> {
+  const { allowed_origins: _origins, ...shared } = manifest;
+  return { ...shared, allowed_extensions: [STELLA_BROWSER_FIREFOX_EXTENSION_ID] };
+}
+
 function quoteForSh(value: string): string {
   return `'${value.replace(/'/g, `'"'"'`)}'`;
 }
@@ -112,18 +123,29 @@ exec ${quotedBinaryPath} native-host "$@"
   return { manifestPath, manifest };
 }
 
-async function installWindowsRegistry(manifestPath: string) {
-  const keys = chromiumWindowsRegistryVendorKeys().map(
-    (vendor) =>
-      `HKCU\\Software\\${vendor}\\NativeMessagingHosts\\${STELLA_NATIVE_MESSAGING_HOST_NAME}`,
+async function installWindowsRegistry(
+  manifestPath: string,
+  manifest: Record<string, unknown>,
+) {
+  const keyFor = (vendor: string) =>
+    `HKCU\\Software\\${vendor}\\NativeMessagingHosts\\${STELLA_NATIVE_MESSAGING_HOST_NAME}`;
+  const firefoxManifestPath = manifestPath.replace(/\.json$/, ".firefox.json");
+  writeFileSync(
+    firefoxManifestPath,
+    `${JSON.stringify(buildFirefoxHostManifest(manifest), null, 2)}\n`,
+    "utf8",
   );
+  const entries = [
+    ...chromiumWindowsRegistryVendorKeys().map((vendor) => [keyFor(vendor), manifestPath]),
+    [keyFor(FIREFOX_WINDOWS_REGISTRY_VENDOR_KEY), firefoxManifestPath],
+  ];
 
   await Promise.allSettled(
-    keys.map(async (key) => {
+    entries.map(async ([key, file]) => {
       try {
         await execFileAsync(
           "reg",
-          ["add", key, "/ve", "/t", "REG_SZ", "/d", manifestPath, "/f"],
+          ["add", key, "/ve", "/t", "REG_SZ", "/d", file, "/f"],
           { windowsHide: true },
         );
       } catch {}
@@ -149,6 +171,16 @@ function installUnixSymlinks(manifest: Record<string, unknown>) {
       writeFileSync(path.join(dir, fileName), payload, "utf8");
     } catch {}
   }
+
+  try {
+    const dir = firefoxNativeMessagingHostsDir();
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      path.join(dir, fileName),
+      `${JSON.stringify(buildFirefoxHostManifest(manifest), null, 2)}\n`,
+      "utf8",
+    );
+  } catch {}
 }
 
 export async function registerStellaNativeMessagingHost(): Promise<{
@@ -182,7 +214,7 @@ export async function registerStellaNativeMessagingHost(): Promise<{
     );
 
     if (os.platform() === "win32") {
-      await installWindowsRegistry(manifestPath);
+      await installWindowsRegistry(manifestPath, manifest);
     } else {
       installUnixSymlinks(manifest);
     }
