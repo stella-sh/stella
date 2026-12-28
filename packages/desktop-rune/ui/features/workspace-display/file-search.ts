@@ -515,15 +515,19 @@ const buildConcepts = (index: FileSearchIndex, query: string, keepStopWords: boo
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 /** Where a substring match sits: whole words beat word starts beat the inside of a word; the name's start first. */
-const exactPosition = (index: FileSearchIndex, d: number, q: string): number => {
-  const name = index.names[d]!;
-  const text = name.includes(q) ? name : index.haystacks[d]!;
+export function fileSubstringHit(name: string, haystack: string, d: number, q: string, base?: string): FileSearchHit | null {
+  if (!haystack.includes(q)) return null;
+  const tier = name === q || (base ?? baseName(name)) === q ? 4 : name.includes(q) ? 3 : 2;
+  const text = tier >= 3 ? name : haystack;
   const at = text.indexOf(q);
   const end = at + q.length;
   const startsWord = at === 0 || !WORD_CHAR.test(text[at - 1]!);
   const endsWord = end >= text.length || !WORD_CHAR.test(text[end]!) || !WORD_CHAR.test(q[q.length - 1]!);
-  return (startsWord ? 2 : 0) + (endsWord ? 1 : 0) + (text === name && at === 0 ? 0.5 : 0);
-};
+  const score = (startsWord ? 2 : 0) + (endsWord ? 1 : 0) + (text === name && at === 0 ? 0.5 : 0);
+  return { index: d, tier, score };
+}
+
+export const compareFileHits = (a: FileSearchHit, b: FileSearchHit) => b.tier - a.tier || b.score - a.score || a.index - b.index;
 
 /**
  * Ranks the indexed files for a query. Returns every matching document index, best first: all
@@ -540,10 +544,10 @@ export function* searchFileIndexSteps(index: FileSearchIndex, rawQuery: string):
   const taken = new Uint8Array(index.size);
   for (let d = 0; d < index.size; d += 1) {
     if (d % 512 === 0) yield;
-    if (!index.haystacks[d]!.includes(q)) continue;
+    const hit = fileSubstringHit(index.names[d]!, index.haystacks[d]!, d, q, index.bases[d]);
+    if (!hit) continue;
     taken[d] = 1;
-    const tier = index.names[d] === q || index.bases[d] === q ? 4 : index.names[d]!.includes(q) ? 3 : 2;
-    hits.push({ index: d, tier, score: exactPosition(index, d, q) });
+    hits.push(hit);
   }
   // A query that names a file exactly and carries a number ("Invoice-1042", "IMG_2034") wants that file, not lookalikes.
   // So does a name typed whole ("use-backend-view", "history-index.ts"): its words, stopwords included, may still
@@ -624,6 +628,6 @@ export function* searchFileIndexSteps(index: FileSearchIndex, rawQuery: string):
     }
     for (const hit of ranked) if (hit.tier === 1 || (!specific && hit.score >= top * 0.18)) hits.push(hit);
   }
-  hits.sort((a, b) => b.tier - a.tier || b.score - a.score || a.index - b.index);
+  hits.sort(compareFileHits);
   return hits;
 }
