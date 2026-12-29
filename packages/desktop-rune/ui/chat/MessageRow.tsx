@@ -37,7 +37,7 @@ import { markdownPlainText } from "./markdown-plain-text";
 import { shouldUseBoundedMarkdownPlaintext } from "@/features/chat/streaming/markdown-chunks";
 import { useT, translateNow } from "@/shared/i18n";
 import { eventRowEqual } from "@/features/chat/lib/row-equality";
-import { assistantRowHasVisibleContent, shownAgentLabelIds } from "@/features/chat/lib/assistant-row-content";
+import { assistantRowHasVisibleContent, onlyPastNextStep, shownAgentLabelIds } from "@/features/chat/lib/assistant-row-content";
 import type { AssistantRowViewModel, UserRowViewModel } from "@/features/chat/conversation-row-types";
 import { derive, fontSize, radius, useTokens, fixed } from "../theme";
 import { markdownHasTable, PhotoGallery } from "../kit";
@@ -855,7 +855,7 @@ export const AssistantMessageRow = memo(
       },
       [reportsFailures, failureKey],
     );
-    const hasBody = !row.reminder && bodyText.trim().length > 0 && blankText !== bodyText;
+    const hasBody = !row.reminder && bodyText.trim().length > 0 && blankText !== bodyText && (Boolean(row.welcome) || !onlyPastNextStep(bodyText, last));
     const blocks = hasBody && hasInlineBlocks(bodyText);
     const prose = blocks ? stripInlineViews(bodyText) : bodyText;
     // Drawn things and tables use the chat column's full width; plain text keeps hugging, and so does a reply that is only
