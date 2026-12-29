@@ -1,3 +1,4 @@
+import { encodeR2Key } from "./r2-path.js";
 import { betterAuthKeys } from "./secret-rotation.js";
 
 export const R2_PROXY_PATH_PREFIX = "/api/r2/";
@@ -91,15 +92,13 @@ export const r2ProxySigner = (env: unknown, bucketName: string | undefined): R2P
   return null;
 };
 
-const encodeKey = (key: string): string => key.split("/").map((segment) => encodeURIComponent(segment)).join("/");
-
 export const presignR2ProxyUrl = async (
   signer: R2ProxySigner,
   args: { method: "GET" | "PUT"; key: string; expiresInSeconds: number; now?: number; contentDisposition?: string },
 ): Promise<string> => {
   const expires = Math.floor((args.now ?? Date.now()) / 1000) + args.expiresInSeconds;
   const disposition = args.contentDisposition ?? "";
-  const url = new URL(`${signer.origin}${R2_PROXY_PATH_PREFIX}${signer.alias}/${encodeKey(args.key)}`);
+  const url = new URL(`${signer.origin}${R2_PROXY_PATH_PREFIX}${signer.alias}/${encodeR2Key(args.key)}`);
   url.searchParams.set("m", args.method);
   url.searchParams.set("e", String(expires));
   if (disposition) url.searchParams.set("d", disposition);

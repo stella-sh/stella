@@ -62,6 +62,7 @@ import {
   evidenceThumbnailDrivePath,
   isEvidenceThumbnailDrivePath,
 } from "@stella/contracts/chat-evidence-thumbnails";
+import { log } from "../../log.js";
 import {
   DRIVE_TRANSFER_RETENTION_MS,
   DRIVE_TRANSFERS_ROOT,
@@ -2176,6 +2177,8 @@ const finalizeUpload = async (
     return { result: { path, name, sizeBytes: stagedBytes, contentType, updatedAt: now }, installed: true };
   });
   if ("refused" in outcome) throw outcome.refused;
+  // Observe finalized literal, URL-looking names without logging any part of the path.
+  if (outcome.installed && /%(?:25)*(?:2f|5c|2e)/i.test(path)) log("info", "drive_escaped_name_finalized");
   if (outcome.installed && contentType.toLowerCase().startsWith("image/") && CHAT_UPLOAD_SOURCES.has(args.source ?? "")) {
     void prepareChatImage(ctx, { r2Key: finalKey, contentType, sizeBytes: stagedBytes, assumeMissing: true });
   }

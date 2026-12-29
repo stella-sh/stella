@@ -1,3 +1,4 @@
+import { encodeR2Key, encodeR2PathSegment, encodeRfc3986 } from "./r2-path.js";
 import {
   copyR2ProxyObject,
   presignR2ProxyUrl,
@@ -87,44 +88,6 @@ const cachedSigningCryptoKey = (
   return promise;
 };
 
-/** RFC 3986 encoding, as SigV4 canonicalization wants it. */
-const encodeRfc3986 = (value: string): string =>
-  encodeURIComponent(value).replace(
-    /[!'()*]/gu,
-    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
-
-const unsafeR2PathProjection = (value: string): string => {
-  let projection = value;
-  for (let depth = 0; depth <= value.length; depth += 1) {
-    const decoded = projection.replace(
-      /%(25|2e|2f|5c)/giu,
-      (_escape, code: string) => String.fromCharCode(Number.parseInt(code, 16)),
-    );
-    if (decoded === projection) return projection;
-    projection = decoded;
-  }
-  return projection;
-};
-
-const encodeR2PathSegment = (value: string, label: string): string => {
-  const unsafeProjection = unsafeR2PathProjection(value);
-  if (
-    !value ||
-    unsafeProjection === "." ||
-    unsafeProjection === ".." ||
-    unsafeProjection.includes("/") ||
-    unsafeProjection.includes("\\")
-  ) {
-    throw new Error(`R2 ${label} contains an unsafe path segment.`);
-  }
-  try {
-    return encodeRfc3986(value);
-  } catch {
-    throw new Error(`R2 ${label} is not valid Unicode.`);
-  }
-};
-
 const MAX_ENDPOINT_CACHE = 32;
 const validatedEndpointCache = new Map<
   string,
@@ -172,10 +135,7 @@ export const r2ObjectUrl = (
     signer.endpoint,
     signer.bucket,
   );
-  const encodedKey = key
-    .split("/")
-    .map((segment) => encodeR2PathSegment(segment, "key"))
-    .join("/");
+  const encodedKey = encodeR2Key(key);
   const expectedPathname = `/${encodedBucket}/${encodedKey}`;
   const url = new URL(origin);
   url.pathname = expectedPathname;
