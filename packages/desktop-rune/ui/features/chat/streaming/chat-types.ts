@@ -17,7 +17,8 @@ export type SendMessageArgs = {
   text: string
   selectedText: string | null
   chatContext: ChatContext | null
-  onClear: () => void
+  /** The composer can clear: the message is on its way as row `sent.id`, showing `sent.text`. */
+  onClear: (sent?: { id: string; text: string }) => void
   onOptimisticStart?: () => void
   onRestore?: () => void
   metadata?: MessageMetadata

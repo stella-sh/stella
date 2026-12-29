@@ -269,7 +269,7 @@ export function useStreamingChatCore({
       rememberSentAttachmentPreviews(optimisticUserMessageId, shownAttachments);
       setOptimisticEvents((current) => [...current, optimisticEvent]);
       setPendingUserMessageId(optimisticUserMessageId);
-      options.onClear();
+      options.onClear({ id: optimisticUserMessageId, text: optimisticText });
       options.onOptimisticStart?.();
 
       let needsEngine = false;

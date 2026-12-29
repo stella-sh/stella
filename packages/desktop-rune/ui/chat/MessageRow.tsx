@@ -73,6 +73,7 @@ import { getDisplayPayloadTitleText } from "@stella/contracts/desktop/display-pa
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
 import { previewCard, pillColors } from "./surfaces";
 import { useBubblePop } from "./bubble-pop";
+import { SEND_LIFT_MOTION, SEND_LIFT_RAISE, SendLiftGround, useSendLift } from "./send-lift";
 import { ChatColumnWidthContext, ChatRowLastContext } from "./row-visibility";
 import { drewSmall, replyAhead } from "../views/drawn-ahead";
 
@@ -321,7 +322,11 @@ export const UserMessageRow = memo(
     const tokens = useTokens();
     const surface = useChatSurfaceLook();
     const last = useContext(ChatRowLastContext);
-    const pop = useBubblePop(row.arrivedAt, USER_POP_ORIGIN, false);
+    // A message sent from this window's composer lifts out of it instead of popping in (send-lift.tsx).
+    const lift = useSendLift(row.id);
+    const held = lift?.phase === "hold";
+    const flying = lift?.phase === "fly";
+    const pop = useBubblePop(lift ? undefined : row.arrivedAt, USER_POP_ORIGIN, false);
     const voice = row.voice;
     const voiceShape = useLastDefined(row.voiceShape) ?? "";
     const { wasVoice, showsVoice } = useVoiceMorph(voice);
@@ -476,7 +481,7 @@ export const UserMessageRow = memo(
       ) : (
         <box key="text" enter={morphing && !lifted ? "none" : undefined} w={sized ? (textSized && natural ? natural.w - surface.user.px * 2 : "fit") : "full"} minW={0} shrink={false} {...(wasVoice && !lifted ? dictationTextLook(revealed, reducedMotion) : undefined)}>
           <ChatTextColor.Provider value={tokens.c.chatUserBubbleText}>
-            <UserMessageBody text={text} viewAction={row.viewAction} overflows={morphing ? measure?.overflows : undefined} />
+            <UserMessageBody text={text} viewAction={row.viewAction} overflows={morphing ? measure?.overflows : lift?.overflows} />
           </ChatTextColor.Provider>
         </box>
       );
@@ -506,6 +511,7 @@ export const UserMessageRow = memo(
             {text.trim() || voice ? (
               onPhone() ? (
               <HeldBubble
+                key={held ? "held" : "bubble"}
                 message={{ role: "user", messageKey: row.id, text: voice ? "" : text, shown: text, onReply: reply, readAloud: false }}
                 bubble={{
                   maxW: surface.user.maxW,
@@ -523,11 +529,16 @@ export const UserMessageRow = memo(
                   opacity: voice === "leaving" || (voice && !sized) ? 0 : 1,
                   scale: voice === "leaving" ? 0.84 : 1,
                   origin: USER_POP_ORIGIN,
-                  motion: voice === "leaving" ? CHAT_GLIDE : sized ? FRAME_AS_SET : undefined,
+                  motion: voice === "leaving" ? CHAT_GLIDE : sized ? FRAME_AS_SET : flying ? SEND_LIFT_MOTION : undefined,
+                  hidden: held ? true : undefined,
+                  exit: held ? "none" : undefined,
+                  matched: flying ? lift.source : undefined,
+                  raise: flying && !lift.landed ? SEND_LIFT_RAISE : undefined,
                 }}
               >
                 {(lifted) => (
                   <>
+                    {flying ? <SendLiftGround radius={surface.user.radius} fill={tokens.c.chatUserBubbleFill} /> : null}
                     {lifted ? null : reactionBadge}
                     {bubbleContent(lifted)}
                   </>
@@ -535,6 +546,10 @@ export const UserMessageRow = memo(
               </HeldBubble>
               ) : (
               <Surface slot="bubble.user" as="col" about={{ id: row.id, at: row.timestampMs, last }}
+                key={held ? "held" : "bubble"}
+                hidden={held ? true : undefined}
+                exit={held ? "none" : undefined}
+                matched={flying ? lift.source : undefined}
                 maxW={surface.user.maxW}
                 minW={0}
                 mt={reaction ? 14 : 0}
@@ -546,7 +561,7 @@ export const UserMessageRow = memo(
                 opacity={voice === "leaving" || (voice && !sized) ? 0 : 1}
                 scale={voice === "leaving" ? 0.84 : 1}
                 origin={USER_POP_ORIGIN}
-                motion={voice === "leaving" ? CHAT_GLIDE : sized ? FRAME_AS_SET : undefined}
+                motion={voice === "leaving" ? CHAT_GLIDE : sized ? FRAME_AS_SET : flying ? SEND_LIFT_MOTION : undefined}
                 w={sized ? eased.w : "fit"}
                 align={sized && !showsVoice ? "end" : undefined}
                 h={sized ? eased.h : undefined}
