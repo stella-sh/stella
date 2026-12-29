@@ -11,7 +11,7 @@ import { buildChatTimelineItems, type ChatTimelineItem } from "@/features/chat/l
 import { eventRowEqual } from "@/features/chat/lib/row-equality";
 import { timestampHeaders } from "@/features/chat/lib/message-time-labels";
 import type { EventRowViewModel } from "@/features/chat/conversation-row-types";
-import { shownAgentLabelIds } from "@/features/chat/lib/assistant-row-content";
+import { rowIsOnlyPastNextStep, shownAgentLabelIds } from "@/features/chat/lib/assistant-row-content";
 import { extractFileLinkTargets } from "@stella/contracts/local-file-links";
 import { replyAttachmentPlacement } from "@stella/contracts/reply-attachments";
 import { useConversationUserAskRecords } from "@/features/user-ask/user-ask-store";
@@ -167,7 +167,8 @@ const gapAfterItem = (current: ChatTimelineItem, next: ChatTimelineItem): number
   return nextRow?.kind === "assistant" && !hasReplyPreview(nextRow) ? ASSISTANT_RUN_GAP : ROW_GAP;
 };
 
-type TimelineListItem = ChatTimelineItem & { gapAfter: number; timeHeaderMs?: number };
+/** `closed`: a row with nothing left to show, which gives its room back on the list's growth spring rather than all at once. */
+type TimelineListItem = ChatTimelineItem & { gapAfter: number; timeHeaderMs?: number; closed: boolean };
 type TimelineMessageItem = Extract<TimelineListItem, { type: "message" }>;
 
 type UnseenState = { conversationId: string | null | undefined; known: string[]; unseen: Set<string>; opening: boolean };
@@ -290,7 +291,7 @@ type TimelineRowProps = {
 
 const sameItem = (a: TimelineListItem, b: TimelineListItem) => {
   if (a === b) return true;
-  if (a.id !== b.id || a.type !== b.type || a.gapAfter !== b.gapAfter || a.timeHeaderMs !== b.timeHeaderMs) return false;
+  if (a.id !== b.id || a.type !== b.type || a.gapAfter !== b.gapAfter || a.timeHeaderMs !== b.timeHeaderMs || a.closed !== b.closed) return false;
   if (a.type === "message" && b.type === "message") return eventRowEqual(a.row, b.row);
   if (a.type === "ask-record" && b.type === "ask-record") return a.record === b.record;
   return true;
@@ -300,6 +301,7 @@ const INITIAL_HYDRATE_ROWS = 16;
 const HYDRATE_OVERSCAN_ROWS = 8;
 
 const estimatedRowHeight = (item: TimelineListItem): number => {
+  if (item.closed) return 0;
   if (item.type !== "message") return 64 + item.gapAfter;
   const chars = item.row.text.length;
   const lines = Math.max(1, Math.min(24, Math.ceil(chars / 72)));
@@ -313,7 +315,7 @@ const TimelineRow = memo(
     if (!hydrated) {
       return <box id={`chat-row:${item.id}`} w="full" h={estimatedRowHeight(item)} />;
     }
-    const leaving = item.type === "message" && item.row.kind === "user" && item.row.voice === "leaving";
+    const leaving = item.closed || (item.type === "message" && item.row.kind === "user" && item.row.voice === "leaving");
     return (
       <col
         id={`chat-row:${rowKey}`}
@@ -496,16 +498,21 @@ export const ChatTimeline = memo(function ChatTimeline({
       askRecords,
       olderHidden: Boolean(hasOlderEvents) || pending,
     });
+    const lastRow = rows.at(-1);
+    const isClosed = (item: ChatTimelineItem) => item.type === "message" && rowIsOnlyPastNextStep(item.row, item.row === lastRow);
     const messageEntries: Array<{ id: string; timestampMs?: number }> = [];
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i]!;
-      if (item.type === "message") messageEntries.push({ id: item.id, timestampMs: item.row.timestampMs });
+      if (item.type === "message" && !isClosed(item)) messageEntries.push({ id: item.id, timestampMs: item.row.timestampMs });
     }
     const timeHeaders = timestampHeaders(messageEntries);
     const prevById = prevListItemsRef.current;
     const nextById = new Map<string, TimelineListItem>();
     const out = items.map((item, index): TimelineListItem => {
-      const next = items[index + 1];
+      const closed = isClosed(item);
+      let after = index + 1;
+      while (after < items.length && isClosed(items[after]!)) after += 1;
+      const next = closed ? undefined : items[after];
       const timeHeaderMs = item.type === "message" ? timeHeaders.get(item.id) : undefined;
       let gapAfter = 0;
       if (next && item.type !== "working-indicator") {
@@ -517,6 +524,7 @@ export const ChatTimeline = memo(function ChatTimeline({
         prev &&
         prev.type === item.type &&
         prev.gapAfter === gapAfter &&
+        prev.closed === closed &&
         prev.timeHeaderMs === timeHeaderMs &&
         (item.type !== "message" || (prev.type === "message" && prev.row === item.row)) &&
         (item.type !== "ask-record" || (prev.type === "ask-record" && prev.record === item.record))
@@ -524,7 +532,7 @@ export const ChatTimeline = memo(function ChatTimeline({
         nextById.set(item.id, prev);
         return prev;
       }
-      const created: TimelineListItem = item.type === "message" ? { ...item, gapAfter, timeHeaderMs } : { ...item, gapAfter };
+      const created: TimelineListItem = item.type === "message" ? { ...item, gapAfter, timeHeaderMs, closed } : { ...item, gapAfter, closed };
       nextById.set(item.id, created);
       return created;
     });
