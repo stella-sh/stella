@@ -4485,6 +4485,9 @@ private func captureWindowImage(pid: Int32, surfaces: [WindowSurface], bounds: C
             // Newly created panels can lag by one WindowServer update.
             let allContent = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
             windows = matches(in: allContent)
+            if windows.count == surfaces.count {
+                ShareableContentCache.shared.set(allContent)
+            }
             return (allContent, windows, false)
         }
         func configuration(_ size: CGSize, gpuScale: Bool) -> SCStreamConfiguration {
@@ -6163,7 +6166,7 @@ func simulateLeftClick(at point: CGPoint, clickCount: Int = 1, button: CGMouseBu
         downType = .otherMouseDown
         upType = .otherMouseUp
     }
-    func post(_ type: CGEventType) -> Bool {
+    func post(_ type: CGEventType, clickState: Int, sleepAfter: TimeInterval) -> Bool {
         guard let event = CGEvent(
             mouseEventSource: source,
             mouseType: type,
@@ -6172,13 +6175,18 @@ func simulateLeftClick(at point: CGPoint, clickCount: Int = 1, button: CGMouseBu
         ) else {
             return false
         }
-        event.setIntegerValueField(.mouseEventClickState, value: Int64(count))
+        event.setIntegerValueField(.mouseEventClickState, value: Int64(clickState))
         event.post(tap: .cghidEventTap)
-        Thread.sleep(forTimeInterval: 0.03)
+        if sleepAfter > 0 {
+            Thread.sleep(forTimeInterval: sleepAfter)
+        }
         return true
     }
-    for _ in 0..<count {
-        guard post(.mouseMoved), post(downType), post(upType) else {
+    for index in 1...count {
+        let afterUp: TimeInterval = index < count ? 0.05 : 0
+        guard post(.mouseMoved, clickState: index, sleepAfter: 0.006),
+              post(downType, clickState: index, sleepAfter: 0.012),
+              post(upType, clickState: index, sleepAfter: afterUp) else {
             return false
         }
     }
@@ -6862,7 +6870,7 @@ func simulateDrag(from start: CGPoint, to end: CGPoint) -> Bool {
     guard let source = CGEventSource(stateID: .hidSystemState) else {
         return false
     }
-    func post(_ type: CGEventType, at point: CGPoint) -> Bool {
+    func post(_ type: CGEventType, at point: CGPoint, sleepAfter: TimeInterval = 0.012) -> Bool {
         guard let event = CGEvent(
             mouseEventSource: source,
             mouseType: type,
@@ -6873,7 +6881,9 @@ func simulateDrag(from start: CGPoint, to end: CGPoint) -> Bool {
         }
         event.setIntegerValueField(.mouseEventClickState, value: 1)
         event.post(tap: .cghidEventTap)
-        Thread.sleep(forTimeInterval: 0.03)
+        if sleepAfter > 0 {
+            Thread.sleep(forTimeInterval: sleepAfter)
+        }
         return true
     }
     guard post(.mouseMoved, at: start),
@@ -6890,7 +6900,7 @@ func simulateDrag(from start: CGPoint, to end: CGPoint) -> Bool {
             return false
         }
     }
-    guard post(.leftMouseUp, at: end) else {
+    guard post(.leftMouseUp, at: end, sleepAfter: 0) else {
         return false
     }
     trace("input:drag path=cgevent")

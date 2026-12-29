@@ -1,4 +1,4 @@
-import { DBusConnection, DBusError, variant } from "./dbus.js";
+import { DBusConnection, variant } from "./dbus.js";
 
 // Follows Cua's platform-linux driver (MIT, trycua/cua); see LICENSE-cua beside this file.
 
@@ -150,9 +150,6 @@ export type ReadTreeOptions = Readonly<{
 }>;
 
 export class AtspiClient {
-  /** Apps that refuse Properties.GetAll on the Accessible interface (Qt). */
-  private readonly noGetAll = new Set<string>();
-
   private constructor(private readonly bus: DBusConnection) {}
 
   static async connect(): Promise<AtspiClient> {
@@ -225,28 +222,9 @@ export class AtspiClient {
   }
 
   private async accessibleProps(ref: AtspiRef) {
-    if (!this.noGetAll.has(ref.bus)) {
-      try {
-        const [props] = await this.call(
-          ref,
-          "org.freedesktop.DBus.Properties",
-          "GetAll",
-          "s",
-          [`${IFACE}.Accessible`],
-        );
-        const record = props as Record<string, unknown>;
-        if ("Name" in record) {
-          return {
-            name: String(record.Name ?? ""),
-            description: String(record.Description ?? ""),
-            childCount: Number(record.ChildCount ?? 0),
-          };
-        }
-      } catch (error) {
-        if (!(error instanceof DBusError)) throw error;
-      }
-      this.noGetAll.add(ref.bus);
-    }
+    // Pipeline individual Get calls instead of Properties.GetAll: Qt5 crashes
+    // on GetAll, GTK/LibreOffice bridges can evaluate Locale during GetAll and
+    // terminate the app on defunct nodes, and Chromium answers Get faster.
     const [name, description, childCount] = await Promise.all([
       this.property(ref, `${IFACE}.Accessible`, "Name").catch(() => ""),
       this.property(ref, `${IFACE}.Accessible`, "Description").catch(() => ""),

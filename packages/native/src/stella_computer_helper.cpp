@@ -1848,32 +1848,91 @@ struct Still {
     }
 };
 
-static std::string capture(HWND hwnd, int width, int height, int* widthOut, int* heightOut) {
-    ComPtr<IGraphicsCaptureItemInterop> factory;
-    ComPtr<Capture::IGraphicsCaptureItem> item;
-    Graphics::SizeInt32 size = {};
-    if (FAILED(RoGetActivationFactory(HStringReference(RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureItem).Get(),
-                                     IID_PPV_ARGS(&factory))) ||
-        FAILED(factory->CreateForWindow(hwnd, IID_PPV_ARGS(&item))) || FAILED(item->get_Size(&size)) ||
-        size.Width != width || size.Height != height) return {};
-
+struct WgcCache {
+    ComPtr<IGraphicsCaptureItemInterop> itemFactory;
+    ComPtr<Capture::IDirect3D11CaptureFramePoolStatics2> poolFactory;
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
-    ComPtr<IDXGIDevice> dxgi;
-    ComPtr<IInspectable> wrapped;
     ComPtr<Dx::Direct3D11::IDirect3DDevice> direct3d;
-    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                                 nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context)) ||
-        FAILED(device.As(&dxgi)) || FAILED(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(), &wrapped)) ||
-        FAILED(wrapped.As(&direct3d))) return {};
+    ComPtr<ID3D11Texture2D> staging;
+    UINT stagingWidth = 0;
+    UINT stagingHeight = 0;
 
-    ComPtr<Capture::IDirect3D11CaptureFramePoolStatics2> pools;
+    void resetDevice() {
+        staging.Reset();
+        stagingWidth = 0;
+        stagingHeight = 0;
+        direct3d.Reset();
+        context.Reset();
+        device.Reset();
+    }
+
+    bool ensureReady() {
+        if (!itemFactory && FAILED(RoGetActivationFactory(
+                HStringReference(RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureItem).Get(),
+                IID_PPV_ARGS(&itemFactory)))) return false;
+        if (!poolFactory && FAILED(RoGetActivationFactory(
+                HStringReference(RuntimeClass_Windows_Graphics_Capture_Direct3D11CaptureFramePool).Get(),
+                IID_PPV_ARGS(&poolFactory)))) return false;
+        if (device && FAILED(device->GetDeviceRemovedReason())) resetDevice();
+        if (!device) {
+            ComPtr<IDXGIDevice> dxgi;
+            ComPtr<IInspectable> wrapped;
+            if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                                         nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context)) ||
+                FAILED(device.As(&dxgi)) || FAILED(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(), &wrapped)) ||
+                FAILED(wrapped.As(&direct3d))) {
+                resetDevice();
+                return false;
+            }
+        }
+        return true;
+    }
+
+    ID3D11Texture2D* ensureStaging(const D3D11_TEXTURE2D_DESC& srcDesc) {
+        if (staging && stagingWidth == srcDesc.Width && stagingHeight == srcDesc.Height) {
+            return staging.Get();
+        }
+        staging.Reset();
+        stagingWidth = 0;
+        stagingHeight = 0;
+        D3D11_TEXTURE2D_DESC desc = srcDesc;
+        desc.BindFlags = desc.MiscFlags = 0;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        desc.Usage = D3D11_USAGE_STAGING;
+        if (FAILED(device->CreateTexture2D(&desc, nullptr, &staging))) {
+            staging.Reset();
+            return nullptr;
+        }
+        stagingWidth = srcDesc.Width;
+        stagingHeight = srcDesc.Height;
+        return staging.Get();
+    }
+};
+
+static WgcCache g_wgcCache;
+
+static std::string capture(HWND hwnd, int width, int height, int* widthOut, int* heightOut) {
+    if (!g_wgcCache.ensureReady()) return {};
+
+    ComPtr<Capture::IGraphicsCaptureItem> item;
+    Graphics::SizeInt32 size = {};
+    if (FAILED(g_wgcCache.itemFactory->CreateForWindow(hwnd, IID_PPV_ARGS(&item))) ||
+        FAILED(item->get_Size(&size)) ||
+        size.Width != width || size.Height != height) return {};
+
     Still still;
-    if (FAILED(RoGetActivationFactory(HStringReference(RuntimeClass_Windows_Graphics_Capture_Direct3D11CaptureFramePool).Get(),
-                                     IID_PPV_ARGS(&pools))) ||
-        FAILED(pools->CreateFreeThreaded(direct3d.Get(), static_cast<Dx::DirectXPixelFormat>(DXGI_FORMAT_B8G8R8A8_UNORM),
-                                         1, size, &still.pool)) ||
-        FAILED(still.pool->CreateCaptureSession(item.Get(), &still.session))) return {};
+    HRESULT poolHr = g_wgcCache.poolFactory->CreateFreeThreaded(
+        g_wgcCache.direct3d.Get(), static_cast<Dx::DirectXPixelFormat>(DXGI_FORMAT_B8G8R8A8_UNORM),
+        1, size, &still.pool);
+    if (FAILED(poolHr)) {
+        g_wgcCache.resetDevice();
+        if (!g_wgcCache.ensureReady() ||
+            FAILED(g_wgcCache.poolFactory->CreateFreeThreaded(
+                g_wgcCache.direct3d.Get(), static_cast<Dx::DirectXPixelFormat>(DXGI_FORMAT_B8G8R8A8_UNORM),
+                1, size, &still.pool))) return {};
+    }
+    if (FAILED(still.pool->CreateCaptureSession(item.Get(), &still.session))) return {};
     ComPtr<Capture::IGraphicsCaptureSession2> cursor;
     if (SUCCEEDED(still.session.As(&cursor))) cursor->put_IsCursorCaptureEnabled(false);
     if (FAILED(still.session->StartCapture())) return {};
@@ -1881,7 +1940,7 @@ static std::string capture(HWND hwnd, int width, int height, int* widthOut, int*
     const ULONGLONG deadline = GetTickCount64() + 250;
     do {
         if (FAILED(still.pool->TryGetNextFrame(&frame))) return {};
-        if (!frame) Sleep(4);
+        if (!frame) Sleep(1);
     } while (!frame && GetTickCount64() < deadline);
     ComPtr<Dx::Direct3D11::IDirect3DSurface> surface;
     ComPtr<Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess> access;
@@ -1893,14 +1952,17 @@ static std::string capture(HWND hwnd, int width, int height, int* widthOut, int*
     D3D11_TEXTURE2D_DESC desc = {};
     texture->GetDesc(&desc);
     if (desc.Width != (UINT)width || desc.Height != (UINT)height || desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM) return {};
-    desc.BindFlags = desc.MiscFlags = 0;
-    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    desc.Usage = D3D11_USAGE_STAGING;
-    ComPtr<ID3D11Texture2D> staging;
-    if (FAILED(device->CreateTexture2D(&desc, nullptr, &staging))) return {};
-    context->CopyResource(staging.Get(), texture.Get());
+    ID3D11Texture2D* staging = g_wgcCache.ensureStaging(desc);
+    if (!staging) {
+        g_wgcCache.resetDevice();
+        return {};
+    }
+    g_wgcCache.context->CopyResource(staging, texture.Get());
     D3D11_MAPPED_SUBRESOURCE mapped = {};
-    if (FAILED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped))) return {};
+    if (FAILED(g_wgcCache.context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped))) {
+        g_wgcCache.resetDevice();
+        return {};
+    }
     BYTE* data = static_cast<BYTE*>(mapped.pData);
     bool visible = false;
     for (int y = 0; y < height && !visible; y += std::max(1, height / 20)) {
@@ -1914,7 +1976,7 @@ static std::string capture(HWND hwnd, int width, int height, int* widthOut, int*
         Gdiplus::Bitmap pixels(width, height, mapped.RowPitch, PixelFormat32bppRGB, data);
         result = encodeBitmapPngBase64(pixels, widthOut, heightOut);
     }
-    context->Unmap(staging.Get(), 0);
+    g_wgcCache.context->Unmap(staging, 0);
     return result;
 }
 }
@@ -2657,12 +2719,13 @@ static void sendMouseClick(HWND hwnd, POINT screen, const std::string& button, i
         downFlag = MK_MBUTTON;
     }
     LPARAM lp = toLParam(client.x, client.y);
-    for (int i = 0; i < std::max(1, count); i++) {
+    int clicks = std::max(1, count);
+    for (int i = 0; i < clicks; i++) {
         PostMessageW(target, WM_MOUSEMOVE, 0, lp);
         PostMessageW(target, down, downFlag, lp);
-        Sleep(35);
+        Sleep(12);
         PostMessageW(target, up, 0, lp);
-        Sleep(50);
+        if (i + 1 < clicks) Sleep(50);
     }
 }
 
@@ -2678,7 +2741,7 @@ static void sendDrag(HWND hwnd, POINT from, POINT to) {
         int x = (int)std::round(start.x + (end.x - start.x) * i / 12.0);
         int y = (int)std::round(start.y + (end.y - start.y) * i / 12.0);
         PostMessageW(target, WM_MOUSEMOVE, MK_LBUTTON, toLParam(x, y));
-        Sleep(20);
+        Sleep(10);
     }
     PostMessageW(target, WM_LBUTTONUP, 0, toLParam(end.x, end.y));
 }
@@ -2696,7 +2759,7 @@ static void sendScroll(HWND hwnd, POINT screen, const std::string& direction, do
 static void sendText(HWND hwnd, const std::wstring& text) {
     for (wchar_t ch : text) {
         PostMessageW(hwnd, WM_CHAR, (WPARAM)ch, 0);
-        Sleep(8);
+        Sleep(4);
     }
 }
 
@@ -2826,12 +2889,13 @@ static void sendForegroundClick(HWND hwnd, POINT screen, const std::string& butt
         down = MOUSEEVENTF_MIDDLEDOWN;
         up = MOUSEEVENTF_MIDDLEUP;
     }
-    for (int i = 0; i < std::max(1, count); i++) {
+    int clicks = std::max(1, count);
+    for (int i = 0; i < clicks; i++) {
         guardForegroundPoint(hwnd, screen, state);
         mouse_event(down, 0, 0, 0, 0);
-        Sleep(35);
+        Sleep(12);
         mouse_event(up, 0, 0, 0, 0);
-        Sleep(50);
+        if (i + 1 < clicks) Sleep(50);
     }
     restoreInputState(state);
 }
@@ -2850,7 +2914,7 @@ static void sendForegroundDrag(HWND hwnd, POINT from, POINT to) {
         int x = (int)std::round(from.x + (to.x - from.x) * i / 16.0);
         int y = (int)std::round(from.y + (to.y - from.y) * i / 16.0);
         SetCursorPos(x, y);
-        Sleep(20);
+        Sleep(10);
     }
     mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
     restoreInputState(state);
@@ -2961,7 +3025,7 @@ static void sendForegroundText(HWND hwnd, const std::wstring& text) {
         inputs[1].ki.wScan = ch;
         inputs[1].ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
         SendInput(2, inputs, sizeof(INPUT));
-        Sleep(8);
+        Sleep(4);
     }
     restoreInputState(state);
 }
@@ -3174,7 +3238,7 @@ static bool invokeScroll(IUIAutomationElement* element, const std::string& direc
     bool ok = true;
     for (int i = 0; i < repeat; i++) {
         ok = SUCCEEDED(scroll->Scroll(horizontal, vertical)) && ok;
-        Sleep(40);
+        if (i + 1 < repeat) Sleep(40);
     }
     scroll->Release();
     return ok;
