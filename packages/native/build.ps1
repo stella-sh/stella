@@ -29,7 +29,7 @@ function Build-WithMSVC($vcvars, $srcFile, $outFile, $libs) {
     }
     $cwd = (Get-Location).Path
     $libArgs = ($libs -join " ")
-    $cmd = "call `"$vcvars`" && cd /d `"$cwd`" && cl /O2 /EHsc /nologo `"$srcFile`" /link $libArgs /OUT:`"$outFile`""
+    $cmd = "call `"$vcvars`" && cd /d `"$cwd`" && cl /O2 /std:c++17 /EHsc /nologo `"$srcFile`" /link $libArgs /OUT:`"$outFile`""
     # Stream cmd's stdout/stderr to the host so they don't bleed into the
     # function's pipeline output (which would make the returned boolean
     # array-truthy regardless of actual success).
@@ -44,7 +44,7 @@ function Build-WithGpp($srcFile, $outFile, $gccLibs) {
     if (Test-Path $outFile) {
         Remove-Item $outFile -Force
     }
-    & g++ -O2 -static $srcFile -o $outFile @gccLibs 2>&1 | ForEach-Object { Write-Host $_ }
+    & g++ -std=c++17 -O2 -static $srcFile -o $outFile @gccLibs 2>&1 | ForEach-Object { Write-Host $_ }
     $exit = $LASTEXITCODE
     $exists = Test-Path $outFile
     Write-Host "    g++ exit=$exit, output exists=$exists, target=$outFile"
@@ -55,7 +55,7 @@ function Build-WithClang($srcFile, $outFile, $gccLibs) {
     if (Test-Path $outFile) {
         Remove-Item $outFile -Force
     }
-    & clang++ -O2 $srcFile -o $outFile @gccLibs 2>&1 | ForEach-Object { Write-Host $_ }
+    & clang++ -std=c++17 -O2 $srcFile -o $outFile @gccLibs 2>&1 | ForEach-Object { Write-Host $_ }
     $exit = $LASTEXITCODE
     $exists = Test-Path $outFile
     Write-Host "    clang++ exit=$exit, output exists=$exists, target=$outFile"
