@@ -3,6 +3,7 @@ import { ALWAYS_ON_CAPABILITY, type AlwaysOnChoice } from "@stella/contracts/alw
 import { topTierPlansFrom } from "@stella/contracts/always-on-status";
 import type { BackendClient } from "@stella/contracts/backend/client";
 import { deviceEngineOfModel } from "@stella/contracts/execution-context";
+import { MORNING_BRIEF_FOR_EVERYONE } from "@stella/contracts/morning-brief";
 import { typedTextAsPasted } from "@stella/contracts/pasted-text";
 import { getAgentRuntimeEngine, getModelOverride } from "@stella/node-shared/preferences/local-preferences.js";
 import { steadyNow } from "@stella/contracts/server-clock";
@@ -2637,7 +2638,15 @@ export class StellaRuntimeHost {
       },
     );
     // Whoever writes in a chat that waited takes it on, and its schedules with it.
-    if (admitsTurn && request.conversationId.startsWith("local_")) this.tellSchedulerAccount();
+    if (admitsTurn && request.conversationId.startsWith("local_")) {
+      this.tellSchedulerAccount();
+      if (MORNING_BRIEF_FOR_EVERYONE && request.op === "submit" && this.scheduleAccount() === null && !this.options.disableLocalScheduler) {
+        const id = request.conversationId;
+        void this.ensureSchedulerAsync().then(scheduler => scheduler.noteMorningBriefInput(id)).catch(error => {
+          console.warn("[runtime-host] Could not prepare the morning brief", error);
+        });
+      }
+    }
     if (request?.op === "importLocal" && (answer as { answering?: boolean } | undefined)?.answering === false) this.followCopiedChats(request.fromConversationId);
     return answer;
   }

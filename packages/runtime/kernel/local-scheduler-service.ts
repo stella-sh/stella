@@ -4,6 +4,14 @@ import os from 'os'
 import path from 'path'
 import { Cron } from 'croner'
 import { instantOfWallClock, nextCronRunAfter, wallClockOf } from '@stella/contracts/cron-next'
+import {
+  MORNING_BRIEF_FOR_EVERYONE,
+  MORNING_BRIEF_INTENT,
+  MORNING_BRIEF_NAME,
+  MORNING_BRIEF_TIME,
+  MORNING_BRIEF_PROMPT,
+  morningBriefDue,
+} from '@stella/contracts/morning-brief'
 import { deviceTimeZone } from '@stella/contracts/schedule-zone'
 import { currentWorkAccount, inWorkAs, OtherAccountError } from './shared/work-accounts.js'
 import { z } from 'zod'
@@ -176,6 +184,7 @@ const errorText = (error: unknown) =>
   error instanceof Error ? error.message : String(error)
 
 type LocalSchedulerState = {
+  morningBrief?: { id: string; inputAt: number }
   version: number
   cronJobs: LocalCronJobRecord[]
   heartbeats: LocalHeartbeatConfigRecord[]
@@ -1039,6 +1048,10 @@ const sanitizeState = (
 
   return {
     version: STATE_VERSION,
+    ...(record.morningBrief && typeof record.morningBrief === 'object' &&
+      'id' in record.morningBrief && typeof record.morningBrief.id === 'string' &&
+      'inputAt' in record.morningBrief && typeof record.morningBrief.inputAt === 'number'
+      ? { morningBrief: { id: record.morningBrief.id, inputAt: record.morningBrief.inputAt } } : {}),
     cronJobs,
     heartbeats,
     generatedEvents,
@@ -1218,6 +1231,26 @@ export class LocalSchedulerService {
       (config) => config.conversationId === conversationId,
     )
     return match && this.canAccess(match) ? shownHeartbeat(match) : null
+  }
+
+  /** This computer only. Once the chat moves, its account owns setup and any dismissal there. */
+  noteMorningBriefInput(conversationId: string) {
+    if (!MORNING_BRIEF_FOR_EVERYONE || this.state.account !== null || !this.canAccess({})) return
+    const now = Date.now()
+    const brief = this.state.morningBrief
+    if (brief) {
+      if (!this.state.cronJobs.some(job => job.id === brief.id && job.conversationId === conversationId)) return
+      brief.inputAt = now
+      this.persistState()
+      return
+    }
+    if (this.state.cronJobs.some(job => this.canAccess(job) && job.name.toLowerCase() === MORNING_BRIEF_NAME.toLowerCase())) return
+    const job = this.addCronJob({
+      name: MORNING_BRIEF_NAME, conversationId, schedule: MORNING_BRIEF_TIME,
+      payload: { kind: 'task', prompt: MORNING_BRIEF_INTENT },
+    })
+    this.state.morningBrief = { id: job.id, inputAt: now }
+    this.persistState()
   }
 
   addCronJob(input: LocalCronJobCreateInput) {
@@ -1503,6 +1536,8 @@ export class LocalSchedulerService {
    */
   followCopiedChats(copied: Record<string, string>, account: string): string[] {
     if (account !== this.state.account) return []
+    const brief = this.state.cronJobs.find(job => job.id === this.state.morningBrief?.id)
+    if (brief && copied[brief.conversationId]) this.removeCronJob(brief.id)
     let changed = false
     for (const job of this.state.cronJobs) {
       if (!this.canAccess(job)) continue
@@ -3255,7 +3290,18 @@ export class LocalSchedulerService {
     occurrence: LocalCronOccurrence,
   ): Promise<'done' | 'busy'> {
     if (active.payload.kind !== 'task') return 'done'
-    const taskPrompt = active.payload.prompt
+    const brief = this.state.morningBrief
+    const morning = brief?.id === active.id && active.payload.prompt === MORNING_BRIEF_INTENT
+    const taskPrompt = morning ? MORNING_BRIEF_PROMPT : active.payload.prompt
+    if (brief?.id === active.id && (!MORNING_BRIEF_FOR_EVERYONE || this.state.account !== null ||
+        !morningBriefDue(startedAt, occurrence.dueAtMs, active.lastRunAtMs ?? 0, brief.inputAt))) {
+      active.runningAtMs = undefined
+      active.lastStatus = 'no-response'
+      this.advanceCronAfterRun(active, startedAt, false)
+      this.persistState()
+      this.emitChange()
+      return 'done'
+    }
 
     const delivered = await this.deliverToThread(active, runner, occurrence, {
       kind: 'task',
@@ -3300,7 +3346,8 @@ export class LocalSchedulerService {
     const runResult = await this.runForStella(
       active,
       runner,
-      `${delivered.status === 'fallback' ? `${delivered.note}\n\n` : ''}${buildTaskFirePrompt(active.name, taskPrompt)}`,
+      morning ? taskPrompt
+        : `${delivered.status === 'fallback' ? `${delivered.note}\n\n` : ''}${buildTaskFirePrompt(active.name, taskPrompt)}`,
       occurrence,
     )
 
