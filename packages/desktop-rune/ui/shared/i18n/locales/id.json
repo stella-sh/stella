@@ -2364,8 +2364,6 @@
         "description": "Stella ini tidak menyertakan dikte. Tambahkan kunci API OpenRouter milik Anda dan Stella akan mentranskripsi dengannya. Kunci tetap di komputer ini.",
         "getKey": "Dapatkan kunci di openrouter.ai/keys",
         "inputLabel": "Kunci API OpenRouter",
-        "openSystemSettings": "Buka Pengaturan Sistem",
-        "systemDictationOff": "Atau tanpa kunci: nyalakan Dikte di Pengaturan Sistem dan Stella mentranskripsi di Mac ini.",
         "openStella": "Buka Stella dan tekan mikrofon di sana untuk menambahkan kunci OpenRouter untuk dikte.",
         "save": "Simpan dan mulai",
         "saveFailed": "Stella tidak dapat menyimpan kunci itu.",
@@ -2388,10 +2386,11 @@
         "transcribing": "Mentranskripsi pesan suara Anda"
       },
       "setup": {
+        "prompt": "Unduh dikte lokal?",
+        "detail": "Cukup unduh {size} MB sekali. Dikte dimulai setelah selesai dan audio tetap di komputer ini.",
+        "download": "Unduh",
         "title": "Mengunduh dikte · {percent}%",
-        "body": "Yang Anda ucapkan sekarang akan ditulis setelah selesai.",
-        "failedTitle": "Tidak dapat mengunduh dikte",
-        "failedBody": "Stella akan mencoba lagi sebentar lagi."
+        "failedTitle": "Tidak dapat mengunduh dikte"
       },
       "errors": {
         "audioReleased": "Audio dikte dilepas saat memulai.",

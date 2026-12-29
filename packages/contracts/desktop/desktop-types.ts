@@ -145,12 +145,7 @@ export type RealtimeVoiceSession =
 
 export type OnDeviceDictationUnavailableReason =
   | "platform"
-  | "missing-helper"
   | "unsupported"
-  | "dictation-off"
-  | "speech-denied"
-  | "speech-restricted"
-  | "no-usage-description"
   | "failed";
 
 export type OnDeviceDictationSetup = {
@@ -162,7 +157,7 @@ export type OnDeviceDictationSetup = {
 export type OnDeviceDictationStatus =
   | {
       available: true;
-      engine: "analyzer" | "sfspeech" | "phonon";
+      engine: "cohere";
       locale: string;
       locales: string[];
       setup?: OnDeviceDictationSetup;

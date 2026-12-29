@@ -2391,8 +2391,6 @@
         "description": "Questo Stella non include la dettatura. Aggiungi la tua chiave API OpenRouter e Stella trascriverà con quella. La chiave resta su questo computer.",
         "getKey": "Ottieni una chiave su openrouter.ai/keys",
         "inputLabel": "Chiave API OpenRouter",
-        "openSystemSettings": "Apri Impostazioni di Sistema",
-        "systemDictationOff": "Oppure senza chiave: attiva la Dettatura in Impostazioni di Sistema e Stella trascrive su questo Mac.",
         "openStella": "Apri Stella e premi il microfono lì per aggiungere una chiave OpenRouter per la dettatura.",
         "save": "Salva e inizia",
         "saveFailed": "Stella non è riuscita a salvare la chiave.",
@@ -2415,10 +2413,11 @@
         "transcribing": "Trascrizione del messaggio vocale in corso"
       },
       "setup": {
+        "prompt": "Scaricare la dettatura locale?",
+        "detail": "Scarica {size} MB una sola volta. La dettatura si avvia al termine e l’audio resta su questo computer.",
+        "download": "Scarica",
         "title": "Download della dettatura · {percent}%",
-        "body": "Quello che dici ora verrà scritto appena è pronta.",
-        "failedTitle": "Impossibile scaricare la dettatura",
-        "failedBody": "Stella riproverà a breve."
+        "failedTitle": "Impossibile scaricare la dettatura"
       },
       "errors": {
         "audioReleased": "L'audio della dettatura è stato rilasciato durante l'avvio.",

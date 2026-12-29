@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import type { MeetingPiece } from "@stella/contracts/desktop/meetings";
 import { transcribeDictation } from "@/features/dictation/services/dictation-transcriber";
-import { localModelDictation, onDeviceDictationAvailable, transcribeOnDevice } from "@/features/dictation/services/on-device-dictation";
+import { onDeviceDictationAvailable, transcribeOnDevice } from "@/features/dictation/services/on-device-dictation";
 import { meetingsApi, reportTranscribeError } from "./meetings-store";
 
 const POLL_MS = 5_000;
@@ -10,7 +10,7 @@ const MAX_BACKOFF_MS = 60_000;
 const spoken = (text: string): string => (/^\s*(?:[[(][^\])]*[\])][\s.]*)+$/.test(text) ? "" : text.trim());
 
 const transcribePiece = async (piece: MeetingPiece): Promise<string> => {
-  const local = (await localModelDictation()) || (await onDeviceDictationAvailable());
+  const local = await onDeviceDictationAvailable();
   if (local) return spoken((await transcribeOnDevice(piece.wav)).text);
   return spoken(await transcribeDictation(piece.wav));
 };

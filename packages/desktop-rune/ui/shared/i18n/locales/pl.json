@@ -2421,8 +2421,6 @@
         "description": "Ta Stella nie zawiera dyktowania. Dodaj własny klucz API OpenRouter, a Stella będzie z nim transkrybować. Klucz zostaje na tym komputerze.",
         "getKey": "Uzyskaj klucz na openrouter.ai/keys",
         "inputLabel": "Klucz API OpenRouter",
-        "openSystemSettings": "Otwórz Ustawienia systemowe",
-        "systemDictationOff": "Albo bez klucza: włącz Dyktowanie w Ustawieniach systemowych, a Stella będzie transkrybować na tym Macu.",
         "openStella": "Otwórz Stellę i naciśnij tam mikrofon, aby dodać klucz OpenRouter do dyktowania.",
         "save": "Zapisz i zacznij",
         "saveFailed": "Stella nie mogła zapisać tego klucza.",
@@ -2445,10 +2443,11 @@
         "transcribing": "Przepisywanie wiadomości głosowej"
       },
       "setup": {
+        "prompt": "Pobrać lokalne dyktowanie?",
+        "detail": "Wystarczy raz pobrać {size} MB. Potem rozpocznie się dyktowanie, a dźwięk pozostanie na tym komputerze.",
+        "download": "Pobierz",
         "title": "Pobieranie dyktowania · {percent}%",
-        "body": "To, co teraz powiesz, zostanie zapisane, gdy pobieranie się skończy.",
-        "failedTitle": "Nie udało się pobrać dyktowania",
-        "failedBody": "Stella wkrótce spróbuje ponownie."
+        "failedTitle": "Nie udało się pobrać dyktowania"
       },
       "errors": {
         "audioReleased": "Dźwięk dyktowania został zwolniony podczas uruchamiania.",

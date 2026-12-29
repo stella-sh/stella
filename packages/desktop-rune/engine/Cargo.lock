@@ -9095,6 +9095,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
+name = "stella-cohere"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "stella-engine"
 version = "0.1.0"
 dependencies = [
@@ -9129,11 +9136,11 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "stella-cohere",
  "stella-htmlpage",
  "stella-jsvm",
  "stella-native",
  "stella-p2p",
- "stella-phonon",
  "stella-transpile",
  "stella-wake",
  "symphonia",
@@ -9287,15 +9294,6 @@ dependencies = [
  "tokio-stream",
  "x-wing",
  "x25519-dalek",
-]
-
-[[package]]
-name = "stella-phonon"
-version = "0.1.0"
-dependencies = [
- "libc",
- "serde",
- "serde_json",
 ]
 
 [[package]]

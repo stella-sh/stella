@@ -2421,8 +2421,6 @@
         "description": "Tato instalace Stelly diktování nezahrnuje. Přidejte vlastní klíč OpenRouter API a Stella s ním bude přepisovat. Klíč zůstane v tomto počítači.",
         "getKey": "Získat klíč na openrouter.ai/keys",
         "inputLabel": "Klíč OpenRouter API",
-        "openSystemSettings": "Otevřít Nastavení systému",
-        "systemDictationOff": "Nebo klíč přeskočte: zapněte Diktování v Nastavení systému a Stella bude přepisovat přímo na tomto Macu.",
         "openStella": "Otevřete Stellu a stiskněte tam mikrofon, abyste přidali klíč OpenRouter pro diktování.",
         "save": "Uložit a začít",
         "saveFailed": "Stella nedokázala tento klíč uložit.",
@@ -2445,10 +2443,11 @@
         "transcribing": "Přepisuji vaši hlasovou zprávu"
       },
       "setup": {
+        "prompt": "Stáhnout místní diktování?",
+        "detail": "Jednorázově se stáhne {size} MB. Pak se spustí diktování. Zvuk zůstane na tomto počítači.",
+        "download": "Stáhnout",
         "title": "Stahuje se diktování · {percent} %",
-        "body": "Co teď řeknete, se přepíše, jakmile bude hotovo.",
-        "failedTitle": "Diktování se nepodařilo stáhnout",
-        "failedBody": "Stella to brzy zkusí znovu."
+        "failedTitle": "Diktování se nepodařilo stáhnout"
       },
       "errors": {
         "audioReleased": "Zvuk diktování byl při spouštění uvolněn.",

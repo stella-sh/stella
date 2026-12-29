@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useT } from "@/shared/i18n";
 import { invalidateDictationRoute } from "@/features/dictation/services/dictation-transcriber";
-import { invalidateOnDeviceDictation, onDeviceDictationStatus, openSystemDictationSettings } from "@/features/dictation/services/on-device-dictation";
 import { Button, Dialog, DialogBody, DialogTitle, Icons, TextField } from "../kit";
 import { font, fontSize, look as textLook, useTokens } from "../theme";
 
@@ -28,17 +27,12 @@ export function DictationKeyDialog() {
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [systemDictationOff, setSystemDictationOff] = useState(false);
 
   useEffect(() => {
     const show = () => {
       setDraft("");
       setError(null);
-      setSystemDictationOff(false);
       setOpen(true);
-      void onDeviceDictationStatus().then((status) => {
-        setSystemDictationOff(status?.available === false && status.reason === "dictation-off");
-      });
     };
     mountedHosts += 1;
     window.addEventListener(DICTATION_KEY_NEEDED_EVENT, show);
@@ -70,20 +64,6 @@ export function DictationKeyDialog() {
     }
   };
 
-  useEffect(() => {
-    if (!open || !systemDictationOff) return;
-    const recheck = () => {
-      invalidateOnDeviceDictation();
-      void onDeviceDictationStatus().then((status) => {
-        if (!status?.available) return;
-        invalidateDictationRoute();
-        setOpen(false);
-      });
-    };
-    window.addEventListener("focus", recheck);
-    return () => window.removeEventListener("focus", recheck);
-  }, [open, systemDictationOff]);
-
   if (!open) return null;
   return (
     <Dialog id="dictation-key-dialog" open fit label={t("features.dictation.keyDialog.title")} onOpenChange={(next) => (next ? null : setOpen(false))}>
@@ -95,18 +75,6 @@ export function DictationKeyDialog() {
       </col>
       <DialogBody>
         <col w="full" pt={14} px={PAD_X} pb={20} gap={10} align="stretch">
-          {systemDictationOff ? (
-            <row wrap align="end" gap={8} rowGap={4} mb={4}>
-              <text size={fontSize.sm} lineHeight={fontSize.sm * 1.5} color={c.textBase}>
-                {t("features.dictation.keyDialog.systemDictationOff")}
-              </text>
-              <box selfAlign="start">
-                <Button variant="secondary" size="sm" onPress={openSystemDictationSettings}>
-                  {t("features.dictation.keyDialog.openSystemSettings")}
-                </Button>
-              </box>
-            </row>
-          ) : null}
           <TextField
             id="dictation-key-field"
             icon={Icons.stella.KeyRound}

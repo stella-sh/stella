@@ -2383,8 +2383,6 @@
         "description": "Deze Stella heeft geen dicteren. Voeg je eigen OpenRouter API-sleutel toe en Stella transcribeert ermee. De sleutel blijft op deze computer.",
         "getKey": "Vraag een sleutel aan op openrouter.ai/keys",
         "inputLabel": "OpenRouter API-sleutel",
-        "openSystemSettings": "Open Systeeminstellingen",
-        "systemDictationOff": "Of sla de sleutel over: zet Dicteren aan in Systeeminstellingen en Stella transcribeert op deze Mac.",
         "openStella": "Open Stella en druk daar op de microfoon om een OpenRouter-sleutel voor dicteren toe te voegen.",
         "save": "Opslaan en starten",
         "saveFailed": "Stella kon die sleutel niet opslaan.",
@@ -2407,10 +2405,11 @@
         "transcribing": "Je spraakbericht wordt getranscribeerd"
       },
       "setup": {
+        "prompt": "Lokale dicteerfunctie downloaden?",
+        "detail": "De eenmalige download is {size} MB. Daarna start het dicteren en blijft de audio op deze computer.",
+        "download": "Downloaden",
         "title": "Dicteren wordt gedownload · {percent}%",
-        "body": "Wat je nu zegt, wordt uitgeschreven zodra het klaar is.",
-        "failedTitle": "Dicteren kon niet worden gedownload",
-        "failedBody": "Stella probeert het zo opnieuw."
+        "failedTitle": "Dicteren kon niet worden gedownload"
       },
       "errors": {
         "audioReleased": "De audio voor dicteren is tijdens het starten vrijgegeven.",

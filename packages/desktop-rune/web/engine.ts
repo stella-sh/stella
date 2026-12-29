@@ -208,6 +208,7 @@ export const webEngine: Engine = {
     unload: async () => ({ loaded: false }),
     start: () => unsupported("dictation"),
     push: () => {},
+    preview: () => unsupported("dictation"),
     pushAcked: () => unsupported("dictation"),
     finish: () => unsupported("dictation"),
     cancel: async (gen) => ({ cancelled: false, gen }),

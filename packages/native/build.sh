@@ -113,10 +113,6 @@ echo "Building dictation_bridge (macOS)..."
 build_swift_universal "dictation_bridge" "src/dictation_bridge.swift" -framework ApplicationServices -framework AppKit -framework AudioToolbox -framework Carbon -framework CoreAudio
 echo "Build successful: $OUTPUT_DIR/dictation_bridge"
 
-echo "Building speech_transcriber (macOS)..."
-build_swift_universal "speech_transcriber" "src/speech_transcriber.swift" -framework AVFoundation -framework Foundation -framework Speech
-echo "Build successful: $OUTPUT_DIR/speech_transcriber"
-
 echo "Building mic_capture (macOS)..."
 build_swift_universal "mic_capture" "src/mic_capture.swift" -framework CoreAudio -framework Foundation
 echo "Build successful: $OUTPUT_DIR/mic_capture"

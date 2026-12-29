@@ -2383,8 +2383,6 @@
         "description": "Ez a Stella nem tartalmaz diktálást. Add meg a saját OpenRouter API-kulcsodat, és a Stella azzal ír át. A kulcs ezen a számítógépen marad.",
         "getKey": "Kulcs igénylése: openrouter.ai/keys",
         "inputLabel": "OpenRouter API-kulcs",
-        "openSystemSettings": "Rendszerbeállítások megnyitása",
-        "systemDictationOff": "Vagy kulcs nélkül: kapcsold be a Diktálást a Rendszerbeállításokban, és a Stella ezen a Macen írja le.",
         "openStella": "Nyisd meg a Stellát, és ott nyomd meg a mikrofont, hogy OpenRouter-kulcsot adj meg a diktáláshoz.",
         "save": "Mentés és indítás",
         "saveFailed": "A Stella nem tudta menteni a kulcsot.",
@@ -2407,10 +2405,11 @@
         "transcribing": "Hangüzenet átírása folyamatban"
       },
       "setup": {
+        "prompt": "Letölti a helyi diktálást?",
+        "detail": "Az egyszeri letöltés mérete {size} MB. Ezután elindul a diktálás, a hang pedig ezen a számítógépen marad.",
+        "download": "Letöltés",
         "title": "Diktálás letöltése · {percent}%",
-        "body": "Amit most mondasz, leírjuk, amint elkészült.",
-        "failedTitle": "Nem sikerült letölteni a diktálást",
-        "failedBody": "A Stella hamarosan újra próbálkozik."
+        "failedTitle": "Nem sikerült letölteni a diktálást"
       },
       "errors": {
         "audioReleased": "A diktálás hangforrása indítás közben felszabadult.",

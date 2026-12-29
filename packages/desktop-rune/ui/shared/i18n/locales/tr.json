@@ -2383,8 +2383,6 @@
         "description": "Bu Stella dikte içermiyor. Kendi OpenRouter API anahtarınızı ekleyin, Stella onunla yazıya döksün. Anahtar bu bilgisayarda kalır.",
         "getKey": "openrouter.ai/keys adresinden anahtar alın",
         "inputLabel": "OpenRouter API anahtarı",
-        "openSystemSettings": "Sistem Ayarları'nı aç",
-        "systemDictationOff": "Ya da anahtarsız: Sistem Ayarları'nda Dikte'yi açın, Stella bu Mac'te yazıya döker.",
         "openStella": "Dikte için OpenRouter anahtarı eklemek üzere Stella'yı açın ve oradaki mikrofona basın.",
         "save": "Kaydet ve başlat",
         "saveFailed": "Stella bu anahtarı kaydedemedi.",
@@ -2407,10 +2405,11 @@
         "transcribing": "Sesli mesajın yazıya dökülüyor"
       },
       "setup": {
+        "prompt": "Yerel dikte indirilsin mi?",
+        "detail": "Bir defaya mahsus {size} MB indirilir. Ardından dikte başlar ve ses bu bilgisayarda kalır.",
+        "download": "İndir",
         "title": "Dikte indiriliyor · %{percent}",
-        "body": "Şimdi söyledikleriniz, indirme biter bitmez yazılacak.",
-        "failedTitle": "Dikte indirilemedi",
-        "failedBody": "Stella kısa süre içinde yeniden deneyecek."
+        "failedTitle": "Dikte indirilemedi"
       },
       "errors": {
         "audioReleased": "Dikte sesi başlatılırken serbest bırakıldı.",

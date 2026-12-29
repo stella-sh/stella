@@ -1,3 +1,4 @@
+import { DictationDownloadDialog } from "@/chat/DictationDownloadDialog";
 import { lookMaterial, Surface, useLook } from "../looks/seams";
 import { chromeGlass, COMPOSER_GLASS_ID, composerGroupGlass } from "../shell/glass";
 import { COMPOSER_COLUMN_PAD_BOTTOM, COMPOSER_DOCK_GAP, COMPOSER_DOCK_ROW_H } from "../shell/dock/composer-dock-metrics";
@@ -726,6 +727,7 @@ function ComposerImpl({
 
   return (
     <col w="full" shrink={false} align="center" justify="end" {...column} onSize={useBesideW ? undefined : onColumnSize}>
+      {dictation.setup ? <DictationDownloadDialog {...dictation.setup} /> : null}
       <ComposerLeadRow replyPeek={replyPeek} maxW={shellMaxW} />
       <ComposerFilesLine chatContext={chatContext} conversationId={conversationId} />
       <row w="full" maxW={shellMaxW} align="end" gap={10}>
