@@ -95,6 +95,14 @@ const keepReplicasWarm = (env: ReplicaEnv): void => {
   waitUntil(Promise.allSettled(REGIONS.map((region) => readFrom(env, region, [{ sql: "SELECT 1", params: [] }]))));
 };
 
+// One isolate can see many unrelated sign-in reads during a D1 pause. After a replica
+// had to answer, give subsequent reads a short head start on failover. Still issue the
+// primary and use exactly the same freshness and revocation checks. A fast hedge alone
+// never extends the window, so ordinary cross-region latency can't keep it open.
+const PAUSE_HINT_MS = 5_000;
+const PAUSED_PRIMARY_WAIT_MS = 200;
+let pauseHintUntil = 0;
+
 type Answer<T> = { from: "primary" | "replica"; value: T };
 
 /**
@@ -120,9 +128,10 @@ export const primaryOrReplica = async <T>(
       return null;
     },
   );
+  const delay = Date.now() < pauseHintUntil ? Math.min(PAUSED_PRIMARY_WAIT_MS, waitMs) : waitMs;
   let stopTimer = (): void => undefined;
   const silent = new Promise<null>((resolve) => {
-    stopTimer = forkDelayed(waitMs, () => resolve(null));
+    stopTimer = forkDelayed(delay, () => resolve(null));
   });
   const early = await Promise.race([fromPrimary, silent]);
   stopTimer();
@@ -139,7 +148,10 @@ export const primaryOrReplica = async <T>(
     fromReplica.then((found) => found ?? fromPrimary),
   ]);
   if (!answer) throw (failure as { error: unknown } | null)?.error;
-  if (answer.from === "replica") log("info", "d1_replica_answered", { read, primaryFailed: failure !== null });
+  if (answer.from === "replica") {
+    if (delay === waitMs && !failure) pauseHintUntil = Date.now() + PAUSE_HINT_MS;
+    log("info", "d1_replica_answered", { read, primaryFailed: failure !== null, waitMs: delay });
+  }
   return answer.value;
 };
 
