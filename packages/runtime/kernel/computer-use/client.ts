@@ -46,7 +46,7 @@ export type ClickArgs = CommonAction & {
 };
 
 export type DragArgs = CommonAction & {
-  path?: Array<{ x: number; y: number }>;
+  path?: readonly (readonly [number, number] | { x: number; y: number })[];
   from_x?: number;
   from_y?: number;
   to_x?: number;
@@ -262,21 +262,33 @@ const dragAction = (args: DragArgs): ComputerUseAction => {
         "drag must use either path or from/to coordinates, not both.",
       );
     }
-    if (!Array.isArray(args.path) || args.path.length < 2) {
-      throw new Error("path must contain at least two points.");
+    if (
+      !Array.isArray(args.path) ||
+      args.path.length < 2 ||
+      args.path.length > 400
+    ) {
+      throw new Error("path must contain 2–400 points.");
     }
-    const first = args.path[0]!;
-    const last = args.path[args.path.length - 1]!;
+    const points = Array.from(args.path, (point, index) => {
+      if (Array.isArray(point) && point.length !== 2) {
+        throw new Error(`path[${index}] must be an [x, y] pair.`);
+      }
+      return {
+        x: requireFinite(
+          Array.isArray(point) ? point[0] : point?.x,
+          `path[${index}].x`,
+        ),
+        y: requireFinite(
+          Array.isArray(point) ? point[1] : point?.y,
+          `path[${index}].y`,
+        ),
+      };
+    });
     return {
       type: "drag",
-      from: {
-        x: requireFinite(first.x, "path[0].x"),
-        y: requireFinite(first.y, "path[0].y"),
-      },
-      to: {
-        x: requireFinite(last.x, `path[${args.path.length - 1}].x`),
-        y: requireFinite(last.y, `path[${args.path.length - 1}].y`),
-      },
+      from: points[0]!,
+      ...(points.length > 2 ? { via: points.slice(1, -1) } : {}),
+      to: points[points.length - 1]!,
     };
   }
   return {

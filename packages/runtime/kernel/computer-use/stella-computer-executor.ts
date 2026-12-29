@@ -170,11 +170,11 @@ Usage:
   stella-computer [--session ID] focus <element> [--defer-observation] [--no-screenshot] [--no-inline-screenshot] [--no-overlay]
   stella-computer [--session ID] secondary-action <element> <action> [--defer-observation] [--no-screenshot] [--no-inline-screenshot] [--no-overlay]
   stella-computer [--session ID] scroll <element> <up|down|left|right> [--pages N] [--defer-observation] [--no-screenshot] [--no-inline-screenshot] [--no-overlay]
-  stella-computer [--session ID] drag <from_x> <from_y> <to_x> <to_y> [--allow-hid] [--raise] [--no-screenshot] [--no-inline-screenshot]
+  stella-computer [--session ID] drag <from_x> <from_y> <to_x> <to_y> [<x> <y> ...] [--allow-hid] [--raise] [--no-screenshot] [--no-inline-screenshot]
   stella-computer [--session ID] drag-element <source-element> (<dest-element> | <to_x> <to_y> | --to-ref REF | --to-x N --to-y N) [--type file|url|text] [--operation copy|link|move|every] [--allow-hid] [--no-screenshot] [--no-inline-screenshot]
   stella-computer [--session ID] click-point <x> <y> [--mouse-button left|right|middle] [--click-count N] [--no-screenshot] [--no-inline-screenshot]
   stella-computer [--session ID] click-screenshot <x_px> <y_px> [--mouse-button left|right|middle] [--click-count N] [--no-screenshot] [--no-inline-screenshot]
-  stella-computer [--session ID] drag-screenshot <from_x_px> <from_y_px> <to_x_px> <to_y_px> [--allow-hid] [--raise] [--no-screenshot] [--no-inline-screenshot]
+  stella-computer [--session ID] drag-screenshot <from_x_px> <from_y_px> <to_x_px> <to_y_px> [<x_px> <y_px> ...] [--allow-hid] [--raise] [--no-screenshot] [--no-inline-screenshot]
   stella-computer [--session ID] type <text> [--allow-hid] [--raise] [--no-screenshot] [--no-inline-screenshot]
   stella-computer [--session ID] press <key> [--allow-hid] [--raise] [--no-screenshot] [--no-inline-screenshot]
   stella-computer [--session ID] shutdown-session [--json]
@@ -574,39 +574,24 @@ const translateScreenshotCoordinateCommand = (
     };
   }
 
-  if (positionals.length < 4) {
-    throw new Error(
-      "drag-screenshot requires from_x_px, from_y_px, to_x_px, and to_y_px.",
-    );
+  const coordinates: string[] = [];
+  if (
+    positionals.length < 4 ||
+    positionals.length > 800 ||
+    positionals.length % 2
+  ) {
+    throw new Error("drag-screenshot requires 2–400 x y pairs.");
   }
-
-  const fromX = Number(positionals[0]);
-  const fromY = Number(positionals[1]);
-  const toX = Number(positionals[2]);
-  const toY = Number(positionals[3]);
-  const fromPoint = screenshotPixelToScreenPoint(snapshot, fromX, fromY);
-  if (!fromPoint.point) {
-    throw new Error(
-      fromPoint.error ?? "Failed to map drag start screenshot coordinates.",
+  for (let i = 0; i < positionals.length; i += 2) {
+    const { point, error } = screenshotPixelToScreenPoint(
+      snapshot,
+      Number(positionals[i]),
+      Number(positionals[i + 1]),
     );
+    if (!point) throw new Error(error ?? "Failed to map drag coordinates.");
+    coordinates.push(String(point.x), String(point.y));
   }
-  const toPoint = screenshotPixelToScreenPoint(snapshot, toX, toY);
-  if (!toPoint.point) {
-    throw new Error(
-      toPoint.error ?? "Failed to map drag end screenshot coordinates.",
-    );
-  }
-
-  return {
-    command: "drag",
-    args: [
-      String(fromPoint.point.x),
-      String(fromPoint.point.y),
-      String(toPoint.point.x),
-      String(toPoint.point.y),
-      ...options,
-    ],
-  };
+  return { command: "drag", args: [...coordinates, ...options] };
 };
 
 const ensureCommandPaths = (command: string, args: string[]) => {
@@ -1358,6 +1343,10 @@ const typedNativeAction = (
       const to = screenPointForAction(snapshot, action.to.x, action.to.y);
       return {
         kind: "drag",
+        via: action.via?.map(({ x, y }) => {
+          const point = screenPointForAction(snapshot, x, y);
+          return [point.x, point.y];
+        }),
         fromX: from.x,
         fromY: from.y,
         toX: to.x,

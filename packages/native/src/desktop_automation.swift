@@ -394,6 +394,7 @@ struct TypedDaemonAction: Codable, Equatable {
     let pages: Int?
     let x: Double?
     let y: Double?
+    let via: [[Double]]?
     let fromX: Double?
     let fromY: Double?
     let toX: Double?
@@ -6789,43 +6790,53 @@ func simulateKeyChordToPid(_ keySpec: String, pid: pid_t) -> Bool {
     return true
 }
 
-// AppKit's drag tracking expects a fixed count of leftMouseDragged steps.
-func simulateDragToWindow(from start: CGPoint, to end: CGPoint, window: WindowEntry) -> Bool {
-    guard let source = CGEventSource(stateID: .combinedSessionState) else {
+// Keep AppKit's ten steps for a straight drag. Dense paths already supply
+// movement samples; only subdivide longer segments, always landing on corners.
+func dragSamples(_ points: [CGPoint]) -> [CGPoint] {
+    // Bound total movement sleeps even for 400 widely separated points.
+    let segmentLimit = min(10, 800 / (points.count - 1))
+    var samples = [points[0]]
+    for (from, to) in zip(points, points.dropFirst()) {
+        let dx = to.x - from.x, dy = to.y - from.y
+        let steps = points.count == 2 ? 10 : Int(min(CGFloat(segmentLimit), max(1, ceil(hypot(dx, dy) / 24))))
+        for step in 1..<steps {
+            let t = CGFloat(step) / CGFloat(steps)
+            samples.append(CGPoint(x: from.x + dx * t, y: from.y + dy * t))
+        }
+        samples.append(to)
+    }
+    return samples
+}
+
+func simulateDrag(_ samples: [CGPoint], window: WindowEntry?, pid: pid_t) -> Bool {
+    guard let source = CGEventSource(stateID: window == nil ? .hidSystemState : .combinedSessionState) else {
         return false
     }
     func post(_ type: CGEventType, at point: CGPoint) -> Bool {
-        guard let event = CGEvent(
-            mouseEventSource: source,
-            mouseType: type,
-            mouseCursorPosition: point,
-            mouseButton: .left
-        ) else {
-            return false
-        }
+        guard let event = CGEvent(mouseEventSource: source, mouseType: type,
+                                  mouseCursorPosition: point, mouseButton: .left) else { return false }
         event.setIntegerValueField(.mouseEventClickState, value: 1)
-        event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowID))
-        event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowID))
-        guard postPidMouseEvent(event, pid: window.pid, windowLocalPoint: windowLocalPoint(point, in: window)) else { return false }
-        Thread.sleep(forTimeInterval: 0.012)
+        if let window {
+            event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowID))
+            event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowID))
+            guard postPidMouseEvent(event, pid: pid, windowLocalPoint: windowLocalPoint(point, in: window)) else { return false }
+        } else {
+            if type != .leftMouseUp && activeAppPid() != pid { return false }
+            event.post(tap: .cghidEventTap)
+        }
+        if type != .leftMouseUp { Thread.sleep(forTimeInterval: 0.012) }
         return true
     }
-    guard post(.mouseMoved, at: start),
-          post(.leftMouseDown, at: start) else {
-        return false
-    }
-    for step in 1...10 {
-        let progress = CGFloat(step) / 10
-        let point = CGPoint(
-            x: start.x + ((end.x - start.x) * progress),
-            y: start.y + ((end.y - start.y) * progress)
-        )
+    var last = samples[0]
+    guard post(.mouseMoved, at: last), post(.leftMouseDown, at: last) else { return false }
+    for point in samples.dropFirst() {
         guard post(.leftMouseDragged, at: point) else {
-            _ = post(.leftMouseUp, at: point)
+            _ = post(.leftMouseUp, at: last)
             return false
         }
+        last = point
     }
-    return post(.leftMouseUp, at: end)
+    return post(.leftMouseUp, at: last)
 }
 
 func simulateScrollToWindow(at point: CGPoint, direction: String, pages: Double, window: WindowEntry) -> Bool {
@@ -6866,64 +6877,27 @@ func simulateScrollToWindow(at point: CGPoint, direction: String, pages: Double,
     return postPidMouseEvent(event, pid: window.pid, windowLocalPoint: windowLocalPoint(point, in: window))
 }
 
-func simulateDrag(from start: CGPoint, to end: CGPoint) -> Bool {
-    guard let source = CGEventSource(stateID: .hidSystemState) else {
-        return false
-    }
-    func post(_ type: CGEventType, at point: CGPoint, sleepAfter: TimeInterval = 0.012) -> Bool {
-        guard let event = CGEvent(
-            mouseEventSource: source,
-            mouseType: type,
-            mouseCursorPosition: point,
-            mouseButton: .left
-        ) else {
-            return false
-        }
-        event.setIntegerValueField(.mouseEventClickState, value: 1)
-        event.post(tap: .cghidEventTap)
-        if sleepAfter > 0 {
-            Thread.sleep(forTimeInterval: sleepAfter)
-        }
-        return true
-    }
-    guard post(.mouseMoved, at: start),
-          post(.leftMouseDown, at: start) else {
-        return false
-    }
-    for step in 1...10 {
-        let progress = CGFloat(step) / 10
-        let point = CGPoint(
-            x: start.x + ((end.x - start.x) * progress),
-            y: start.y + ((end.y - start.y) * progress)
-        )
-        guard post(.leftMouseDragged, at: point) else {
-            return false
-        }
-    }
-    guard post(.leftMouseUp, at: end, sleepAfter: 0) else {
-        return false
-    }
-    trace("input:drag path=cgevent")
-    return true
-}
-
 func postDrag(
-    from start: CGPoint,
-    to end: CGPoint,
+    points: [CGPoint],
     target: AppTarget,
     snapshot: SnapshotDocument,
     raise: Bool = false
 ) -> InputDispatchResult? {
-    if !raise || !target.app.isListed {
-        guard let window = windowForInput(snapshot, at: start),
-              windowForInput(snapshot, at: end) != nil,
-              simulateDragToWindow(from: start, to: end, window: window) else {
-            return nil
-        }
-        trace("input:drag path=cgevent-postToPid pid=\(target.app.processIdentifier)")
+    let foreground = raise && target.app.isListed
+    let windows = enumerateOnScreenWindows(includeTransient: true).filter { foreground || $0.pid == snapshot.pid }
+    let samples = dragSamples(points)
+    // Validate the entire stroke against one current window stack before mouse-down.
+    guard let start = windows.first(where: { $0.frame.contains(points[0]) }),
+          samples.allSatisfy({ point in
+              guard let expected = snapshot.surfaces?.first(where: { rectToCGRect($0.frame).contains(point) }),
+                    let current = windows.first(where: { $0.frame.contains(point) }) else { return false }
+              return current.pid == snapshot.pid && WindowSurface(current) == expected
+          }), simulateDrag(samples, window: foreground ? nil : start, pid: snapshot.pid) else { return nil }
+    if !foreground {
+        trace("input:drag path=cgevent-postToPid pid=\(snapshot.pid)")
         return InputDispatchResult(usedAction: "cgevent-postToPid", dispatch: .perPid)
     }
-    guard simulateDrag(from: start, to: end) else { return nil }
+    trace("input:drag path=cgevent")
     return InputDispatchResult(usedAction: "global-drag", dispatch: .globalHid)
 }
 
@@ -9253,14 +9227,13 @@ func executeCommandInternal(args: [String]) throws -> CommandExecutionResult {
             ])
         }
         let positional = positionalArguments(commandArgs)
-        guard positional.count >= 4,
-              let fromX = Double(positional[0]),
-              let fromY = Double(positional[1]),
-              let toX = Double(positional[2]),
-              let toY = Double(positional[3]) else {
-            throw NSError(domain: "desktop_automation", code: 24, userInfo: [
-                NSLocalizedDescriptionKey: "drag requires from_x, from_y, to_x, and to_y."
-            ])
+        guard (4...800).contains(positional.count), positional.count.isMultiple(of: 2) else {
+            throw failure("drag requires 2–400 x y pairs.")
+        }
+        let points = try stride(from: 0, to: positional.count, by: 2).map { index -> CGPoint in
+            guard let x = Double(positional[index]), let y = Double(positional[index + 1]),
+                  x.isFinite, y.isFinite else { throw failure("drag coordinates must be finite.") }
+            return CGPoint(x: x, y: y)
         }
         let (snapshot, target) = stateContext(for: options.statePath)
         guard let snapshot, let target else {
@@ -9268,8 +9241,7 @@ func executeCommandInternal(args: [String]) throws -> CommandExecutionResult {
         }
         try prepareTargetForAction(target, statePath: options.statePath, raise: options.raise, requiresActiveWindow: true)
         try ensureSafeActionContext(snapshot: snapshot, target: target)
-        let dragStart = CGPoint(x: fromX, y: fromY)
-        let dragEnd = CGPoint(x: toX, y: toY)
+        let dragStart = points[0], dragEnd = points[points.count - 1]
         let dragDispatch = withUnifiedActionOverlay(
             enabled: overlayEnabled(options),
             quickGlide: options.quickGlide,
@@ -9281,8 +9253,7 @@ func executeCommandInternal(args: [String]) throws -> CommandExecutionResult {
             interactionKind: "drag"
         ) {
             postDrag(
-                from: dragStart,
-                to: dragEnd,
+                points: points,
                 target: target,
                 snapshot: snapshot,
                 raise: options.raise
@@ -9316,7 +9287,7 @@ func executeCommandInternal(args: [String]) throws -> CommandExecutionResult {
             actionSuccessPayload(
                 action: "drag",
                 ref: nil,
-                message: "Dragged pointer from (\(fromX), \(fromY)) to (\(toX), \(toY)).",
+                message: "Dragged pointer from \(dragStart) to \(dragEnd).",
                 matchedRef: nil,
                 usedAction: dragDispatch.usedAction,
                 warnings: warnings,
@@ -10224,7 +10195,7 @@ func validateTypedOperationWireShape(
             allowed: [
                 "kind", "ref", "text", "name", "key", "direction", "selection",
                 "prefix", "suffix", "mouseButton", "clickCount", "pages", "x", "y",
-                "fromX", "fromY", "toX", "toY", "toRef", "dragType",
+                "fromX", "fromY", "via", "toX", "toY", "toRef", "dragType",
                 "dragOperation", "options",
             ],
             path: "\(path).action"
@@ -10434,6 +10405,11 @@ func validateTypedAction(_ action: TypedDaemonAction) throws {
             ("fromX", action.fromX), ("fromY", action.fromY),
             ("toX", action.toX), ("toY", action.toY),
         ])
+        if let via = action.via {
+            guard via.count <= 398, via.allSatisfy({ $0.count == 2 && $0.allSatisfy(\.isFinite) }) else {
+                throw typedProtocolFailure("invalid_action", "drag accepts at most 398 finite intermediate pairs.")
+            }
+        }
         guard options?.allowHid == true else {
             throw typedProtocolFailure("invalid_action", "drag requires action.options.allowHid=true.")
         }
@@ -10671,10 +10647,9 @@ func typedActionArguments(_ action: TypedDaemonAction) throws -> [String] {
     case "click_point":
         args = ["click-point", String(action.x!), String(action.y!)]
     case "drag":
-        args = [
-            "drag", String(action.fromX!), String(action.fromY!),
-            String(action.toX!), String(action.toY!),
-        ]
+        args = ["drag", String(action.fromX!), String(action.fromY!)]
+        for point in action.via ?? [] { args += [String(point[0]), String(point[1])] }
+        args += [String(action.toX!), String(action.toY!)]
     case "drag_element":
         args = ["drag-element", action.ref!]
         if let toRef = action.toRef {

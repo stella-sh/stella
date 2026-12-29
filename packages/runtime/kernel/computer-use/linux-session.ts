@@ -331,7 +331,8 @@ const actionPoints = (
 ): readonly ComputerUsePoint[] => {
   const action = command.action;
   if (action.type === "click_point") return [action.point];
-  if (action.type === "drag") return [action.from, action.to];
+  if (action.type === "drag")
+    return [action.from, ...(action.via ?? []), action.to];
   return [];
 };
 
@@ -1745,10 +1746,10 @@ export const createLinuxComputerUseSession = (
         return await foregroundRoute(
           "wayland.virtual_pointer.drag",
           async (desktop) => {
-            await desktop.foreground.drag([
-              toScreen(action.from),
-              toScreen(action.to),
-            ]);
+            await desktop.foreground.drag(
+              window,
+              actionPoints(command).map(toScreen),
+            );
           },
         );
       }
@@ -2036,6 +2037,30 @@ export const createLinuxComputerUseSession = (
           hint: COORDINATE_STALE_HINT,
         },
       );
+    }
+    // Window-only skips pixel comparisons, never the bounds check. Validate
+    // before focusing or moving the pointer, including every intermediate point.
+    if (command.action.type === "drag") {
+      const width = Math.min(
+        live.window.width,
+        observed.screenshot?.width ?? Infinity,
+      );
+      const height = Math.min(
+        live.window.height,
+        observed.screenshot?.height ?? Infinity,
+      );
+      for (const { x, y } of actionPoints(command)) {
+        if (
+          x < 0 ||
+          y < 0 ||
+          Math.round(x) >= width ||
+          Math.round(y) >= height
+        ) {
+          throw new Error(
+            "Drag point outside the observed window. Observe again.",
+          );
+        }
+      }
     }
     if (windowOnly) return live;
     if (!live.screenshot || !observed.screenshot) {

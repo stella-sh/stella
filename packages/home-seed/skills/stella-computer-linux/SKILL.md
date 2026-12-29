@@ -89,6 +89,12 @@ await sky.click({
 });
 ```
 
+```js
+await sky.drag({ app, path: [[30, 50], [120, 50], [120, 140]], state_id, observation_id, delivery: "foreground" })
+```
+
+A drag holds the left button from the first screenshot pixel through every waypoint and releases at the last. Use 2–400 finite `[x, y]` pairs (`{ x, y }` also works), or `from_x, from_y, to_x, to_y` for a straight drag, never both.
+
 Coordinate actions in an animated window can pass `stale_check: "window"` (same window and size only).
 
 ## Protected apps

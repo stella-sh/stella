@@ -187,7 +187,8 @@ const actionPoints = (
 ): readonly ComputerUsePoint[] => {
   const action = command.action;
   if (action.type === "click_point") return [action.point];
-  if (action.type === "drag") return [action.from, action.to];
+  if (action.type === "drag")
+    return [action.from, ...(action.via ?? []), action.to];
   return [];
 };
 
@@ -421,10 +422,14 @@ const actionOperation = (
       return {
         ...shared,
         tool: "drag",
-        from_x: action.from.x,
-        from_y: action.from.y,
-        to_x: action.to.x,
-        to_y: action.to.y,
+        ...(action.via?.length
+          ? { path: actionPoints(command).map(({ x, y }) => [x, y] as const) }
+          : {
+              from_x: action.from.x,
+              from_y: action.from.y,
+              to_x: action.to.x,
+              to_y: action.to.y,
+            }),
         screenshot_width: snapshot.screenshot?.widthPx ?? undefined,
         screenshot_height: snapshot.screenshot?.heightPx ?? undefined,
       };

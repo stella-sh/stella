@@ -58,7 +58,10 @@ export interface LinuxDesktop {
     focus(window: LinuxWindow): Promise<void>;
     movePointer(x: number, y: number): Promise<void>;
     click(button: "left" | "right" | "middle", count: number): Promise<void>;
-    drag(path: readonly { x: number; y: number }[]): Promise<void>;
+    drag(
+      window: LinuxWindow,
+      path: readonly { x: number; y: number }[],
+    ): Promise<void>;
     scroll(dx: number, dy: number): Promise<void>;
     pressKey(window: LinuxWindow, chord: LinuxKeyChord): Promise<void>;
     typeText(window: LinuxWindow, text: string): Promise<void>;

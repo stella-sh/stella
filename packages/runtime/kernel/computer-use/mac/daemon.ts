@@ -82,6 +82,7 @@ export type TypedAutomationAction = {
   pages?: number;
   x?: number;
   y?: number;
+  via?: number[][];
   fromX?: number;
   fromY?: number;
   toX?: number;

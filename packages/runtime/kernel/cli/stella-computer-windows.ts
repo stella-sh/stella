@@ -133,6 +133,7 @@ export type WinHelperRequest = {
   element?: WinElementRecord;
   x?: number;
   y?: number;
+  path?: readonly (readonly [number, number])[];
   from_x?: number;
   from_y?: number;
   to_x?: number;
@@ -268,7 +269,7 @@ Usage:
   stella-computer [--session ID] secondary-action <element> <action> [--app NAME|--window-id HWND]
   stella-computer [--session ID] scroll <element> <up|down|left|right> [--app NAME|--window-id HWND] [--pages N] [--dispatch background|foreground]
   stella-computer [--session ID] click-screenshot <x_px> <y_px> [--app NAME|--window-id HWND] [--mouse-button left|right|middle] [--click-count N] [--dispatch background|foreground]
-  stella-computer [--session ID] drag-screenshot <from_x_px> <from_y_px> <to_x_px> <to_y_px> [--app NAME|--window-id HWND] [--dispatch background|foreground]
+  stella-computer [--session ID] drag-screenshot <from_x_px> <from_y_px> <to_x_px> <to_y_px> [<x_px> <y_px> ...] [--app NAME|--window-id HWND] [--dispatch background|foreground]
   stella-computer [--session ID] type <text> [--app NAME|--window-id HWND] [--dispatch background|foreground]
   stella-computer [--session ID] press <key> [--app NAME|--window-id HWND] [--dispatch background|foreground]
   stella-computer [--session ID] shutdown-session [--json]
@@ -1695,16 +1696,22 @@ const runWindowsStellaComputerForSession = async (
   if (command === "drag-screenshot") {
     const target = appFromActionArgs(sessionId, args);
     const positionals = splitWindowsArgs(target.args);
-    if (positionals.length < 4) {
-      throw new Error(
-        "drag-screenshot requires from_x_px, from_y_px, to_x_px, and to_y_px.",
-      );
+    if (
+      positionals.length < 4 ||
+      positionals.length > 800 ||
+      positionals.length % 2
+    ) {
+      throw new Error("drag-screenshot requires 2–400 x y pairs.");
     }
     const snapshot = requiredSnapshot(sessionId, target.app);
-    const [fromX, fromY, toX, toY] = positionals.slice(0, 4).map(Number);
-    if (![fromX, fromY, toX, toY].every(Number.isFinite)) {
+    const coords = positionals.map(Number);
+    if (!coords.every(Number.isFinite)) {
       throw new Error("drag-screenshot coordinates must be finite numbers.");
     }
+    const path = Array.from(
+      { length: coords.length / 2 },
+      (_, i) => [coords[2 * i]!, coords[2 * i + 1]!] as const,
+    );
     await runAction(
       sessionId,
       target.app,
@@ -1713,10 +1720,14 @@ const runWindowsStellaComputerForSession = async (
           tool: "drag",
           app: target.app,
           windowId: target.windowId ?? snapshot.windowId,
-          from_x: fromX,
-          from_y: fromY,
-          to_x: toX,
-          to_y: toY,
+          ...(path.length > 2
+            ? { path }
+            : {
+                from_x: coords[0],
+                from_y: coords[1],
+                to_x: coords[2],
+                to_y: coords[3],
+              }),
           windowBounds: snapshot.windowBounds ?? null,
           dispatch: getDispatchOption(target.args),
           screenshot_width: snapshot.screenshot?.widthPx ?? undefined,

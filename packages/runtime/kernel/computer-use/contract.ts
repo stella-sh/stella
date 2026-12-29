@@ -48,6 +48,7 @@ export type ComputerUseAction =
   | Readonly<{
       type: "drag";
       from: ComputerUsePoint;
+      via?: readonly ComputerUsePoint[];
       to: ComputerUsePoint;
     }>
   | Readonly<{
@@ -431,7 +432,18 @@ export const assertComputerUseAction: (
       positiveInteger(candidate.clickCount, `${context}.clickCount`);
       return;
     case "drag":
-      exactKeys(candidate, ["type", "from", "to"], context);
+      exactKeys(candidate, ["type", "from", "via", "to"], context);
+      if (candidate.via !== undefined) {
+        if (!Array.isArray(candidate.via) || candidate.via.length > 398) {
+          fail(
+            `${context}.via`,
+            "must contain at most 398 intermediate points.",
+          );
+        }
+        for (const [i, point] of candidate.via.entries()) {
+          assertPoint(point, `${context}.via[${i}]`);
+        }
+      }
       assertPoint(candidate.from, `${context}.from`);
       assertPoint(candidate.to, `${context}.to`);
       return;

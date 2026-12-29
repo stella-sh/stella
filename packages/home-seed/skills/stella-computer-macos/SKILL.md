@@ -36,9 +36,12 @@ sky.scroll({ app, element_index, direction: "down", pages: 1, state_id })
 sky.press_key({ app, key: "cmd+shift+t", state_id })
 sky.type_text({ app, text, state_id })
 sky.select_text({ app, element_index, text, prefix?, suffix?, selection_type?, state_id })  // "text" | "cursor-before" | "cursor-after"
-sky.drag({ app, from_x, from_y, to_x, to_y, state_id, observation_id })                  // or path: [{ x, y }, …]
+sky.drag({ app, from_x, from_y, to_x, to_y, state_id, observation_id })
+sky.drag({ app, path: [[30, 50], [120, 50], [120, 140]], state_id, observation_id })
 sky.batch([{ type: "click", app, element_index, state_id }, …])
 ```
+
+A drag holds the left button from the first screenshot pixel through every waypoint and releases at the last. Use 2–400 finite `[x, y]` pairs (`{ x, y }` also works), or `from_x, from_y, to_x, to_y` for a straight drag, never both.
 
 - Keys: `Return`, `Escape`, `Tab`, `Space`, `Delete`, `Up`/`ArrowUp`, `PageDown`, `F5`, a letter, digit or punctuation, with `cmd`, `ctrl`, `alt` or `shift` joined by `+`.
 - Use `select_text` rather than repeated arrow keys; prefix and suffix disambiguate repeated matches.

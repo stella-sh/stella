@@ -2570,34 +2570,54 @@ static POINT screenPointFromFrame(const Frame& local, const Frame& window) {
 
 struct PointerTarget {
     bool present = false;
-    POINT start = {}, end = {};
+    POINT start = {};
+    std::vector<POINT> path;
 };
 
 static PointerTarget pointerTarget(const Json& operation, const Frame& bounds) {
     const std::string tool = operation.str("tool");
     if (!operation.get("element") && tool != "click" && tool != "drag" && tool != "scroll") return {};
     if (!bounds.present) throw std::runtime_error("Target bounds unavailable. Observe the window again.");
+    if (tool == "drag" && operation.get("element")) throw std::runtime_error("Drag requires coordinates.");
     const Frame element = parseFrame(operation.get("element"));
     if (element.present) {
         POINT p = screenPointFromFrame(element, bounds);
-        return {true, p, p};
+        return {true, p, {}};
     }
     if (tool == "scroll") {
         POINT p = {(LONG)std::round(bounds.x + bounds.width / 2), (LONG)std::round(bounds.y + bounds.height / 2)};
-        return {true, p, p};
+        return {true, p, {}};
     }
     if (operation.get("element")) return {};
     const double width = operation.num("screenshot_width", bounds.width);
     const double height = operation.num("screenshot_height", bounds.height);
-    auto point = [&](const char* xName, const char* yName) -> POINT {
-        const double x = operation.num(xName, -1), y = operation.num(yName, -1);
+    auto point = [&](double x, double y) -> POINT {
         if (!(x >= 0 && x < width && y >= 0 && y < height)) throw std::runtime_error("Point outside the observed screenshot.");
         return {(LONG)std::min(bounds.x + bounds.width - 1, std::round(bounds.x + x * bounds.width / width)),
                 (LONG)std::min(bounds.y + bounds.height - 1, std::round(bounds.y + y * bounds.height / height))};
     };
-    if (tool == "drag") return {true, point("from_x", "from_y"), point("to_x", "to_y")};
-    POINT p = point("x", "y");
-    return {true, p, p};
+    if (tool == "drag") {
+        std::vector<POINT> points;
+        if (const Json* path = operation.get("path")) {
+            if (operation.get("from_x") || operation.get("from_y") || operation.get("to_x") || operation.get("to_y") ||
+                path->type != Json::Array || path->arrayValue.size() < 2 || path->arrayValue.size() > 400) {
+                throw std::runtime_error("Drag requires either 2-400 path points or from/to coordinates.");
+            }
+            for (const Json& pair : path->arrayValue) {
+                const auto& xy = pair.arrayValue;
+                if (pair.type != Json::Array || xy.size() != 2 || xy[0].type != Json::Number || xy[1].type != Json::Number) {
+                    throw std::runtime_error("Drag points must be [x, y] pairs.");
+                }
+                points.push_back(point(xy[0].numberValue, xy[1].numberValue));
+            }
+        } else {
+            points = {point(operation.num("from_x", -1), operation.num("from_y", -1)),
+                      point(operation.num("to_x", -1), operation.num("to_y", -1))};
+        }
+        return {true, points.front(), std::move(points)};
+    }
+    POINT p = point(operation.num("x", -1), operation.num("y", -1));
+    return {true, p, {}};
 }
 
 static std::string dispatchBlocker(const WindowProcess& target, const Json& operation, const Frame& bounds,
@@ -2613,7 +2633,8 @@ static std::string dispatchBlocker(const WindowProcess& target, const Json& oper
     PopupLayout layout(target);
     for (const auto& popup : layout.windows) {
         if (!IsWindowEnabled(target.hwnd) || (pointer.present &&
-            (PtInRect(&popup.second, pointer.start) || PtInRect(&popup.second, pointer.end)))) {
+            (PtInRect(&popup.second, pointer.start) || std::any_of(pointer.path.begin(), pointer.path.end(),
+                [&](POINT p) { return PtInRect(&popup.second, p); })))) {
             return "A popup blocks the target. Observe and act on window_id=" + std::to_string(hwndValue(popup.first)) + ".";
         }
     }
@@ -2729,21 +2750,44 @@ static void sendMouseClick(HWND hwnd, POINT screen, const std::string& button, i
     }
 }
 
-static void sendDrag(HWND hwnd, POINT from, POINT to) {
+// Preserve legacy pacing for straight drags. Dense strokes need no extra
+// samples between nearby points, but always visit each supplied waypoint.
+static std::vector<POINT> dragSamples(const std::vector<POINT>& path, int straightSteps) {
+    std::vector<POINT> samples;
+    // Bound movement sleeps to 800 samples even on long zigzags.
+    const int segmentLimit = std::min(10, 800 / (int)(path.size() - 1));
+    for (size_t i = 1; i < path.size(); ++i) {
+        POINT from = path[i - 1], to = path[i];
+        double dx = to.x - from.x, dy = to.y - from.y;
+        int steps = path.size() == 2 ? straightSteps : std::clamp((int)std::ceil(std::hypot(dx, dy) / 24), 1, segmentLimit);
+        for (int step = 1; step <= steps; ++step) {
+            samples.push_back({(LONG)std::round(from.x + dx * step / steps),
+                               (LONG)std::round(from.y + dy * step / steps)});
+        }
+    }
+    return samples;
+}
+
+static void sendDrag(HWND hwnd, const std::vector<POINT>& path) {
     POINT start = {};
-    HWND target = resolveMessageTarget(hwnd, from, &start);
-    POINT end = to;
-    ScreenToClient(target, &end);
-    LPARAM startParam = toLParam(start.x, start.y);
-    PostMessageW(target, WM_MOUSEMOVE, 0, startParam);
-    PostMessageW(target, WM_LBUTTONDOWN, MK_LBUTTON, startParam);
-    for (int i = 1; i <= 12; i++) {
-        int x = (int)std::round(start.x + (end.x - start.x) * i / 12.0);
-        int y = (int)std::round(start.y + (end.y - start.y) * i / 12.0);
-        PostMessageW(target, WM_MOUSEMOVE, MK_LBUTTON, toLParam(x, y));
+    HWND target = resolveMessageTarget(hwnd, path.front(), &start);
+    auto samples = dragSamples(path, 12);
+    for (auto& point : samples) {
+        if (!ScreenToClient(target, &point)) throw std::runtime_error("Drag target is no longer available.");
+    }
+    LPARAM last = toLParam(start.x, start.y);
+    if (!PostMessageW(target, WM_MOUSEMOVE, 0, last) || !PostMessageW(target, WM_LBUTTONDOWN, MK_LBUTTON, last)) {
+        throw std::runtime_error("Could not start drag.");
+    }
+    for (POINT p : samples) {
+        if (!PostMessageW(target, WM_MOUSEMOVE, MK_LBUTTON, toLParam(p.x, p.y))) {
+            PostMessageW(target, WM_LBUTTONUP, 0, last);
+            throw std::runtime_error("Could not continue drag.");
+        }
+        last = toLParam(p.x, p.y);
         Sleep(10);
     }
-    PostMessageW(target, WM_LBUTTONUP, 0, toLParam(end.x, end.y));
+    if (!PostMessageW(target, WM_LBUTTONUP, 0, last)) throw std::runtime_error("Could not end drag.");
 }
 
 static void sendScroll(HWND hwnd, POINT screen, const std::string& direction, double pages) {
@@ -2900,24 +2944,29 @@ static void sendForegroundClick(HWND hwnd, POINT screen, const std::string& butt
     restoreInputState(state);
 }
 
-static void sendForegroundDrag(HWND hwnd, POINT from, POINT to) {
+static void sendForegroundDrag(HWND hwnd, const std::vector<POINT>& path) {
+    const auto samples = dragSamples(path, 16);
     InputState state = captureInputState();
     ensureForegroundInputTarget(hwnd);
-    SetCursorPos(from.x, from.y);
-    guardForegroundPoint(hwnd, from, state);
-    if (!withinRoot(hwnd, WindowFromPoint(to))) {
+    auto covered = [&](POINT p) { return !withinRoot(hwnd, WindowFromPoint(p)); };
+    if (std::any_of(samples.begin(), samples.end(), covered)) {
         restoreInputState(state);
-        throw std::runtime_error("Drag endpoint is covered or outside the target window. Observe again.");
+        throw std::runtime_error("Drag path is covered or outside the target window. Observe again.");
     }
+    SetCursorPos(path.front().x, path.front().y);
+    guardForegroundPoint(hwnd, path.front(), state);
     mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
-    for (int i = 1; i <= 16; i++) {
-        int x = (int)std::round(from.x + (to.x - from.x) * i / 16.0);
-        int y = (int)std::round(from.y + (to.y - from.y) * i / 16.0);
-        SetCursorPos(x, y);
+    bool complete = true;
+    for (POINT p : samples) {
+        if (GetForegroundWindow() != hwnd || covered(p) || !SetCursorPos(p.x, p.y)) {
+            complete = false;
+            break;
+        }
         Sleep(10);
     }
     mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
     restoreInputState(state);
+    if (!complete) throw std::runtime_error("Drag interrupted by a foreground window change. Observe again.");
 }
 
 static void sendForegroundScroll(HWND hwnd, POINT screen, const std::string& direction, double pages) {
@@ -4126,13 +4175,12 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
             }
         }
     } else if (tool == "drag") {
-        POINT from = pointer.start, to = pointer.end;
         if (shouldUseForegroundDispatch(process, "drag", dispatch)) {
-            sendForegroundDrag(process.hwnd, from, to);
+            sendForegroundDrag(process.hwnd, pointer.path);
             route = "foreground.sendinput.drag";
         } else {
             ensureCanPostMessages(process.pid);
-            sendDrag(process.hwnd, from, to);
+            sendDrag(process.hwnd, pointer.path);
             route = "hwnd.postmessage.drag";
         }
     } else if (tool == "type_text") {

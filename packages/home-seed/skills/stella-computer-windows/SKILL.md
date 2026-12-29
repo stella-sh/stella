@@ -35,9 +35,12 @@ sky.scroll({ app, element_index, direction: "down", pages: 1, state_id })
 sky.press_key({ app, key: "ctrl+shift+t", state_id })
 sky.type_text({ app, text, state_id })
 sky.select_text({ app, element_index, text, prefix?, suffix?, selection_type?, state_id })  // "text" | "cursor-before" | "cursor-after"
-sky.drag({ app, from_x, from_y, to_x, to_y, state_id, observation_id })                  // or path: [{ x, y }, …]
+sky.drag({ app, from_x, from_y, to_x, to_y, state_id, observation_id })
+sky.drag({ app, path: [[30, 50], [120, 50], [120, 140]], state_id, observation_id })
 sky.batch([{ type: "click", app, element_index, state_id }, …])
 ```
+
+A drag holds the left button from the first screenshot pixel through every waypoint and releases at the last. Use 2–400 finite `[x, y]` pairs (`{ x, y }` also works), or `from_x, from_y, to_x, to_y` for a straight drag, never both.
 
 - On Windows, `press_key` accepts `hold_ms` (1–2000 whole milliseconds, default 25) for the entire chord. For example, `sky.press_key({ app, key: "right", hold_ms: 150, state_id })`. Use `rctrl`, `ralt`, `rshift` or `rwin` for right-hand modifiers.
 - After any action attempt, observe again before another standalone action: a failed or interrupted dispatch may still have changed the app. Ordered actions from one observation, with no result needed in between, go together in `batch`.

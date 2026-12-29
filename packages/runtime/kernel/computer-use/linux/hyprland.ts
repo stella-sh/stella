@@ -686,20 +686,29 @@ export class HyprlandDesktop implements LinuxDesktop {
         if (index + 1 < count) await sleep(60);
       }
     },
-    drag: async (points: readonly { x: number; y: number }[]) => {
+    drag: async (
+      window: LinuxWindow,
+      points: readonly { x: number; y: number }[],
+    ) => {
       const [first, ...rest] = points;
       const last = rest[rest.length - 1];
       if (!first || !last) return;
       const device = await this.virtualPointer();
       await this.foreground.movePointer(first.x, first.y);
+      if ((await this.focusedWindowId()) !== window.id) {
+        throw new Error("Drag target lost focus. Observe again.");
+      }
       device.button("left", true);
-      await device.roundtrip();
       try {
+        await device.roundtrip();
         let from = first;
         for (const point of rest) {
-          const steps = Math.max(
-            4,
-            Math.ceil(Math.hypot(point.x - from.x, point.y - from.y) / 24),
+          const steps = Math.min(
+            Math.floor(800 / rest.length),
+            Math.max(
+              points.length === 2 ? 4 : 1,
+              Math.ceil(Math.hypot(point.x - from.x, point.y - from.y) / 24),
+            ),
           );
           for (let step = 1; step <= steps; step += 1) {
             await sleep(8);
