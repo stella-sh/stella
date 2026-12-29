@@ -21,7 +21,7 @@ import { fontSize, radius, ReplyScope, useTokens } from "../theme";
 import { ChatTimeDivider } from "./ChatTimeDivider";
 import { InlineWorkingIndicator, type InlineIndicatorPhase, type InlineWorkingIndicatorMountProps } from "./InlineWorkingIndicator";
 import { ASSISTANT_RUN_GAP, AssistantMessageRow, UserMessageRow, rowViewPayloads } from "./MessageRow";
-import { SendLiftGhosts } from "./send-lift";
+import { sendLift } from "./send-lift";
 import { useDrawnRows } from "./use-drawn-rows";
 import { UserAskRecordCard } from "./UserAskRecordCard";
 import { panelSurface } from "./surfaces";
@@ -702,9 +702,11 @@ export const ChatTimeline = memo(function ChatTimeline({
     (r: Layout) => {
       const innerW = Math.max(0, r.w - padding.pl - padding.pr);
       const colW = columnMaxW !== undefined ? Math.min(innerW, columnMaxW) : innerW;
-      if (colW > 0) columnWidthStore.update(colW);
+      if (colW <= 0) return;
+      columnWidthStore.update(colW);
+      sendLift.noteColumn(surfaceVariant, colW);
     },
-    [columnMaxW, columnWidthStore, padding.pl, padding.pr],
+    [columnMaxW, columnWidthStore, padding.pl, padding.pr, surfaceVariant],
   );
   const onFallbackLayout = useCallback(
     (r: Layout) => {
@@ -863,7 +865,6 @@ export const ChatTimeline = memo(function ChatTimeline({
             </>,
           )}
           </ChatFoldContext.Provider>
-          <SendLiftGhosts />
           {stage}
           </ChatColumnWidthContext.Provider>
         </ChatRowVisibilityContext.Provider>

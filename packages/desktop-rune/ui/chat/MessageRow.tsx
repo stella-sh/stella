@@ -47,7 +47,7 @@ import { MessageActions } from "./MessageActions";
 import { USER_MESSAGE_TOGGLE_H, UserMessageBody, UserMessageMeasure, type UserMessageSize } from "./UserMessageBody";
 import { dictationTextLook, useVoiceMorph, VoiceFailedMark, VoicePlaceholder } from "./VoiceSendBubble";
 import { CHAT_GLIDE } from "./glide";
-import { SEND_LIFT_MOTION, sendLift, sendLiftKey, useSendLiftPhase } from "./send-lift";
+import { SEND_LIFT_MOTION, SendLiftGround, useSendLift } from "./send-lift";
 import { isBrowserUploadId, SendFailedMark, UploadFailedMark } from "./SendFailureMarks";
 import { ReplyPreview } from "./ReplyPreview";
 import { UserAskRecordCard } from "./UserAskRecordCard";
@@ -300,7 +300,7 @@ export const UserMessageRow = memo(
     const surface = useChatSurfaceLook();
     const last = useContext(ChatRowLastContext);
     // A message sent from this window's composer lifts out of it instead of popping in (send-lift.tsx).
-    const lift = useSendLiftPhase(row.id);
+    const lift = useSendLift(row.id);
     const pop = useBubblePop(lift ? undefined : row.arrivedAt, USER_POP_ORIGIN, false);
     const voice = row.voice;
     const voiceShape = useLastDefined(row.voiceShape) ?? "";
@@ -420,11 +420,10 @@ export const UserMessageRow = memo(
             {showsVoice ? null : <MessageActions text={text} messageKey={row.id} align="end" timestampMs={row.timestampMs} copyAttachment={copyAttachment ?? undefined} onReply={reply ?? undefined} />}
             {text.trim() || voice ? (
               <Surface slot="bubble.user" as="col" about={{ id: row.id, at: row.timestampMs, last }}
-                key={lift === "hold" ? "held" : "bubble"}
-                hidden={lift === "hold" ? true : undefined}
-                exit={lift === "hold" ? "none" : undefined}
-                matched={lift === "fly" ? sendLiftKey(row.id) : undefined}
-                onLayout={lift === "hold" ? () => sendLift.fly(row.id) : undefined}
+                key={lift?.phase === "hold" ? "held" : "bubble"}
+                hidden={lift?.phase === "hold" ? true : undefined}
+                exit={lift?.phase === "hold" ? "none" : undefined}
+                matched={lift?.phase === "fly" ? lift.source : undefined}
                 maxW={surface.user.maxW}
                 minW={0}
                 mt={reaction ? 14 : 0}
@@ -436,7 +435,7 @@ export const UserMessageRow = memo(
                 opacity={voice === "leaving" || (voice && !sized) ? 0 : 1}
                 scale={voice === "leaving" ? 0.84 : 1}
                 origin={USER_POP_ORIGIN}
-                motion={voice === "leaving" ? CHAT_GLIDE : sized ? FRAME_AS_SET : lift === "fly" ? SEND_LIFT_MOTION : undefined}
+                motion={voice === "leaving" ? CHAT_GLIDE : sized ? FRAME_AS_SET : lift?.phase === "fly" ? SEND_LIFT_MOTION : undefined}
                 w={sized ? eased.w : "fit"}
                 align={sized && !showsVoice ? "end" : undefined}
                 h={sized ? eased.h : undefined}
@@ -444,6 +443,7 @@ export const UserMessageRow = memo(
                 onContextMenu={voice ? undefined : userMenu}
                 onPress={voice ? undefined : guardPress}
               >
+                {lift?.phase === "fly" && !tokens.look?.surfaces?.["bubble.user"] ? <SendLiftGround radius={surface.user.radius} fill={tokens.c.chatUserBubbleFill} /> : null}
                 {reaction ? (
                   <box
                     key={reaction}
@@ -486,7 +486,7 @@ export const UserMessageRow = memo(
                 ) : (
                   <box key="text" enter={morphing ? "none" : undefined} w={sized ? (textSized && natural ? natural.w - surface.user.px * 2 : "fit") : "full"} minW={0} shrink={false} {...(wasVoice ? dictationTextLook(revealed, reducedMotion) : undefined)}>
                     <ChatTextColor.Provider value={tokens.c.chatUserBubbleText}>
-                      <UserMessageBody text={text} viewAction={row.viewAction} overflows={morphing ? measure?.overflows : undefined} />
+                      <UserMessageBody text={text} viewAction={row.viewAction} overflows={morphing ? measure?.overflows : lift?.overflows} />
                     </ChatTextColor.Provider>
                   </box>
                 )}
