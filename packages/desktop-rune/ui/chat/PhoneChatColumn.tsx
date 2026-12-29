@@ -28,6 +28,7 @@ import { SessionPausedBanner } from "@/global/local-mode/SessionPausedBanner";
 import { WaitingMessages } from "@/global/local-mode/WaitingMessages";
 import { Icon, Icons, withStroke } from "../kit";
 import { derive, mix, useTokens, fixed, radius } from "../theme";
+import { sendLift } from "./send-lift";
 import { TimelineEndClearanceContext, TimelineTopLiftContext, UnderGlassContext, type LegendContentStyle } from "./ChatTimeline";
 import { CHAT_GLIDE } from "./glide";
 import { CHAT_TOP_PAD, PHONE_TOPBAR_H, SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
@@ -470,10 +471,14 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
   // list pads by the footer's height and stays on its end.
   const stackHRef = useRef(0);
   const keepEndRef = useRef(false);
+  const emptyStackH = useRef<number | null>(null);
+  // A sent message empties the composer: the thread makes room for the row and takes back the composer's in one move.
+  useEffect(() => sendLift.onBegin(() => setComposerStackH((h) => Math.min(h, emptyStackH.current ?? h))), []);
   const onComposerStackLayout = useCallback(
     (r: Layout) => {
       if (onPhone()) notePhoneComposerStack(r);
       const before = stackHRef.current;
+      if (!sendLift.hasWords()) emptyStackH.current = r.h;
       if (Math.abs(before - r.h) < 0.5) return;
       stackHRef.current = r.h;
       const state = list.ref.current?.getState();

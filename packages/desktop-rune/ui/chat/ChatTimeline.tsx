@@ -41,6 +41,7 @@ import {
 import { hasPendingContextMenu } from "./context-menu";
 import { minimizedTray } from "../shell/dock/minimized-tray-store";
 import { CHAT_GLIDE } from "./glide";
+import { sendLift } from "./send-lift";
 import { SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
 
 type LegendSummedPadding = "padding" | "paddingTop" | "paddingRight" | "paddingBottom" | "paddingLeft";
@@ -409,11 +410,45 @@ function useContinuousKeys(items: readonly TimelineListItem[], enabled: boolean)
   }, [enabled, items]);
 }
 
+/** How long a sent message's recorded copy may stand beside it before it counts as a message of its own. */
+const ECHO_MS = 1_500;
+
+/**
+ * The runtime's copy of a sent message can reach the list just above the message itself, a moment
+ * before that one leaves. Shown, it would make room for a second bubble and take it back at once.
+ */
+function useWithoutEchoes(rows: EventRowViewModel[], enabled: boolean): EventRowViewModel[] {
+  const known = useRef<Set<string> | null>(null);
+  const echoes = useRef(new Map<string, number>());
+  const [ended, setEnded] = useState(0);
+  const shown = useMemo(() => {
+    if (!enabled) return rows;
+    const now = performance.now();
+    const before = known.current;
+    const out = rows.filter((row, index) => {
+      const next = rows[index + 1];
+      if (row.kind !== "user" || next?.kind !== "user" || !before?.has(next.id) || before.has(row.id) || row.text !== next.text) return true;
+      const since = echoes.current.get(row.id) ?? now;
+      echoes.current.set(row.id, since);
+      return now - since >= ECHO_MS;
+    });
+    known.current = new Set(out.map((row) => row.id));
+    return out.length === rows.length ? rows : out;
+  }, [enabled, rows, ended]);
+  const hiding = shown !== rows;
+  useEffect(() => {
+    if (!hiding) return;
+    const timer = setTimeout(() => setEnded((n) => n + 1), ECHO_MS + 16);
+    return () => clearTimeout(timer);
+  }, [hiding, rows]);
+  return shown;
+}
+
 /** How soon a refused history request is made again while the chat is short. */
 const SEEK_HISTORY_RETRY_MS = 1_000;
 
 export const ChatTimeline = memo(function ChatTimeline({
-  rows: incomingRows,
+  rows: receivedRows,
   conversationId,
   hasOlderEvents,
   isLoadingOlder,
@@ -434,6 +469,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   const t = useT();
   const phone = onPhone();
   const settling = useSettledLanding(phone ? settledLandingAt : undefined);
+  const incomingRows = useWithoutEchoes(receivedRows, phone);
   const tokens = useTokens();
   const columnWidthStore = useMemo(() => createColumnWidthStore(), []);
   const columnWidth = useSyncExternalStore(columnWidthStore.subscribe, columnWidthStore.get);
@@ -832,9 +868,11 @@ export const ChatTimeline = memo(function ChatTimeline({
     (r: Layout) => {
       const innerW = Math.max(0, r.w - padding.pl - padding.pr);
       const colW = columnMaxW !== undefined ? Math.min(innerW, columnMaxW) : innerW;
-      if (colW > 0) columnWidthStore.update(colW);
+      if (colW <= 0) return;
+      columnWidthStore.update(colW);
+      sendLift.noteColumn(surfaceVariant, colW);
     },
-    [columnMaxW, columnWidthStore, padding.pl, padding.pr],
+    [columnMaxW, columnWidthStore, padding.pl, padding.pr, surfaceVariant],
   );
   const onFallbackLayout = useCallback(
     (r: Layout) => {

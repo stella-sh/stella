@@ -3,7 +3,7 @@
 // ComposerAddMenu, DictationRecordingBar, ComposerLeadRow, ComposerContextRow) and differ in layout.
 import { phoneViewerMaterial } from "../shell/phone-viewer-material";
 import { chromeGlass, COMPOSER_GLASS_ID, composerGroupGlass } from "../shell/glass";
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useComposerModelPinned } from "@/features/chat/composer-model-pin-store";
 import { useOptimisticStop } from "@/features/chat/hooks/use-optimistic-stop";
@@ -31,6 +31,7 @@ import { ComposerContextRow } from "./ComposerContextRow";
 import { ComposerLeadRow } from "./ComposerLeadRow";
 import type { AssistantReplyPeekProps } from "./AssistantReplyPeek";
 import { ComposerAddMenu } from "./ComposerAddMenu";
+import { sendLift, SendLiftSources, useSendLiftHolding } from "./send-lift";
 import { ComposerMicButton, ComposerRealtimeVoiceButton, ComposerSubmitButton, ComposerTextarea, PHONE_BUTTON, PHONE_HIT_PAD } from "./ComposerPrimitives";
 import { ScreenshotPreviewOverlay, useScreenshotPreview } from "./ScreenshotPreview";
 import { BrowserAttachmentTray } from "./BrowserAttachmentTray";
@@ -348,6 +349,32 @@ function useWrapReserve(message: string, expanded: boolean, padX: number) {
   return { measure, minLines, noteFieldW };
 }
 
+const ANDROID = (globalThis as { __native?: { env?: { platform?: string } } }).__native?.env?.platform === "android";
+
+/** Past the display frame the commit came in, and before the canvas has drawn it. */
+const LEAVING_MS = 6;
+
+/**
+ * Android's text field draws a frame ahead of the canvas: cleared with the commit a sent message leaves
+ * in, it would stand empty for that frame. It lets the words go a frame later, as the bubble appears.
+ */
+function useLeavingText(value: string, lifting: boolean): string {
+  const words = useRef(value);
+  const [gone, setGone] = useState(true);
+  const leaving = ANDROID && lifting && value === "" && !gone;
+  useLayoutEffect(() => {
+    if (value === "") return;
+    words.current = value;
+    setGone(false);
+  }, [value]);
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(() => setGone(true), LEAVING_MS);
+    return () => clearTimeout(timer);
+  }, [leaving]);
+  return leaving ? words.current : value;
+}
+
 function ComposerImpl({
   message,
   setMessage,
@@ -561,11 +588,16 @@ function ComposerImpl({
   const onFieldFocus = useCallback(
     (isFocused: boolean) => {
       fieldFocus.current = { focused: isFocused, blurredAt: isFocused ? 0 : Date.now() };
+      if (isFocused) sendLift.noteActive(inputId);
       if (isFocused) dictation.prewarm();
       else setModelMentionTrigger(null);
     },
-    [dictation.prewarm],
+    [dictation.prewarm, inputId],
   );
+  useEffect(() => {
+    sendLift.addField(inputId);
+    return () => sendLift.dropField(inputId);
+  }, [inputId]);
   const onMicHover = useCallback((inside: boolean) => {
     if (inside) dictation.prewarm();
   }, [dictation.prewarm]);
@@ -608,24 +640,30 @@ function ComposerImpl({
     },
     [column.pb],
   );
+  const liftHolding = useSendLiftHolding(inputId);
+  const shownValue = useLeavingText(fieldValue, liftHolding);
+  const fieldPadTop = isExpanded ? (dictationField ? DICTATION_FIELD.padTop : phone ? PHONE_FIELD_PAD_TOP : FIELD_PAD_TOP) : sidebar ? 2 : phone ? 3 : 3.5;
   const field = (
     // `clip`: Rune's stand-in for the native text (drawn while something covers the field, as the
     // viewer does) lays out every line of the draft; clipped here it stays inside the field's box,
     // as the native view's text does, and never draws over the dictation bar or the toolbar.
-    <box key="field" grow={1} minW={0} w={isExpanded ? "full" : undefined} selfAlign={isExpanded ? "stretch" : "center"} clip={0} onSize={onFieldSize}>
+    // What a sent bubble flies from stands outside that clip: the bubble is bigger than the words.
+    <box key="field" grow={1} minW={0} w={isExpanded ? "full" : undefined} selfAlign={isExpanded ? "stretch" : "center"}>
+      {inputHidden || dictationField || sentFromDictation ? null : <SendLiftSources field={inputId} text={fieldValue} x={fieldPadX} y={fieldPadTop} />}
+      <box w="full" clip={0} onSize={onFieldSize}>
       {pill.measure}
       {wrap.measure}
       {inputHidden ? null : (
         <ComposerTextarea
           id={inputId}
-          value={sentFromDictation ? "" : fieldValue}
+          value={sentFromDictation ? "" : shownValue}
           dictationPartial={sentFromDictation ? "" : dictation.partial}
-          placeholder={placeholder}
+          placeholder={liftHolding ? "" : placeholder}
           disabled={!conversationId && !platformCapabilities.website}
           text={phone ? (isExpanded ? PHONE_EXPANDED_TEXT : PHONE_PILL_TEXT) : undefined}
           minH={isExpanded ? FIELD_MIN_H : sidebar ? 26 : 28}
           minLines={isExpanded ? wrap.minLines : undefined}
-          pt={isExpanded ? (dictationField ? DICTATION_FIELD.padTop : phone ? PHONE_FIELD_PAD_TOP : FIELD_PAD_TOP) : sidebar ? 2 : phone ? 3 : 3.5}
+          pt={fieldPadTop}
           pb={isExpanded ? (dictationField ? DICTATION_FIELD.padBottom : FIELD_PAD_BOTTOM) : sidebar ? 2 : phone ? 3 : 3.5}
           px={fieldPadX}
           maxH={INPUT_MAX_H}
@@ -640,20 +678,24 @@ function ComposerImpl({
           onFocus={onFieldFocus}
         />
       )}
+      </box>
     </box>
   );
   // The controls move between the pill row and the expanded bottom row (a remount): `matched`
   // carries each from where it was drawn on the shell's spring, so it never jumps a frame ahead.
   // While dictation owns the controls this row is empty: matched from there, the buttons would
   // grow out of a zero-width frame, so they fade in where they land instead.
+  // On the phone the send button goes as the field empties, which would stretch the row's match over
+  // the mic alone, so there each control is carried by itself.
+  const carried = (part: string, own: boolean) => (own && !dictationOwnsControls ? { matched: `${inputId}-${part}`, matchedInPlace: true, motion: SHELL_SPRING } : undefined);
   const rightControls = (
     // On the phone the mic and send sit a 44 pt pitch apart, so each one's 44 pt press box
     // (PHONE_HIT_PAD) ends where the other's starts and neither reaches the other's circle.
-    <row key="right" shrink={false} align="center" gap={phone ? 2 * PHONE_HIT_PAD : 8} matched={dictationOwnsControls ? undefined : `${inputId}-right`} matchedInPlace motion={SHELL_SPRING}>
+    <row key="right" shrink={false} align="center" gap={phone ? 2 * PHONE_HIT_PAD : 8} {...carried("right", !phone)}>
       {modelPinned || computerChat ? <MiniModelPicker /> : null}
       {dictationOwnsControls ? null : (
         <>
-          <row align="center" gap={2}>
+          <row align="center" gap={2} {...carried("mic", phone)}>
             {transcribingShown ? <DictationCancelButton onClick={cancelDictation} /> : null}
             {nativeMicrophoneSupported() ? (
               <MemoComposerMicButton
@@ -669,7 +711,11 @@ function ComposerImpl({
             {showRealtimeVoice ? <ComposerRealtimeVoiceButton active={realtimeVoice.active} onPress={realtimeVoice.toggle} /> : null}
           </row>
           {/* packages/mobile's pill composer shows its send button only once there is something to send. */}
-          {showRealtimeVoice || (onPhone() && !isExpanded && !canSubmitWithDictation) ? null : <MemoComposerSubmitButton disabled={!canSubmitWithDictation} animated onPress={submitPress} keepsKeyboard={phone} />}
+          {showRealtimeVoice || (onPhone() && !isExpanded && !canSubmitWithDictation) ? null : (
+            <box {...carried("send", phone)}>
+              <MemoComposerSubmitButton disabled={!canSubmitWithDictation} animated onPress={submitPress} keepsKeyboard={phone} />
+            </box>
+          )}
         </>
       )}
     </row>
