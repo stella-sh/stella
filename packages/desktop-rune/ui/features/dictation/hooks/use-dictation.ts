@@ -109,26 +109,21 @@ interface UseDictationOptions {
   api?: DictationApi;
 }
 
-// A rolling hypothesis belongs to the field, never to the persisted draft or
-// the voice-send snapshot. Project a native edit back onto just the draft.
-export function useDictationInput(draft: string, value: string, onEdit: (text: string) => void) {
+// Once the person edits the visible hypothesis, the whole edited field belongs
+// to them. Even a deletion to the empty string is a real draft, not a delta.
+export function useDictationInput(dictation: UseDictationResult, value: string, onEdit: (text: string) => void) {
+  const { partial, takePartial } = dictation;
   const onInput = useCallback((next: string) => {
     if (next === value) return;
-    let start = 0;
-    while (start < value.length && value[start] === next[start]) start++;
-    let end = value.length;
-    let nextEnd = next.length;
-    while (end > start && nextEnd > start && value[end - 1] === next[nextEnd - 1]) {
-      end--;
-      nextEnd--;
-    }
-    onEdit(draft.slice(0, start) + next.slice(start, nextEnd) + draft.slice(end));
-  }, [draft, onEdit, value]);
-  return value === draft ? onEdit : onInput;
+    takePartial();
+    onEdit(next);
+  }, [onEdit, takePartial, value]);
+  return partial ? onInput : onEdit;
 }
 
 interface UseDictationResult {
   partial: string;
+  takePartial: () => void;
   prewarm: (intent?: { microphone?: boolean }) => void;
   arm: (event: { button: number }) => void;
   isRecording: boolean;
@@ -227,6 +222,11 @@ export const useDictation = ({
       if (timer) clearTimeout(timer);
     };
   }, [state]);
+
+  const takePartial = useCallback(() => {
+    setPartial("");
+    sessionRef.current?.continueAfterEdit();
+  }, []);
 
   const stop = useCallback(async () => {
     if (pendingStartRef.current) pendingStartRef.current.stopRequested = true;
@@ -688,6 +688,7 @@ export const useDictation = ({
 
   return {
     arm,
+    takePartial,
     partial: sendPending ? "" : partial,
     isRecording: state === "listening",
     isRecordingVisible: state === "listening" && showRecordingBar,
