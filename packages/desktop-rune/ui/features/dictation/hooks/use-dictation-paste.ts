@@ -8,7 +8,7 @@ import {
 
 type UseDictationPasteOptions = {
   active: boolean;
-  setMessage: Dispatch<SetStateAction<string>>;
+  appendText: (text: string) => void;
   setChatContext: Dispatch<SetStateAction<ChatContext | null>>;
 };
 
@@ -21,12 +21,12 @@ const isEditableTarget = (target: EventTarget | null): boolean => {
 
 export const useDictationPaste = ({
   active,
-  setMessage,
+  appendText,
   setChatContext,
 }: UseDictationPasteOptions): void => {
-  const setMessageRef = useRef(setMessage);
+  const appendTextRef = useRef(appendText);
   const setChatContextRef = useRef(setChatContext);
-  setMessageRef.current = setMessage;
+  appendTextRef.current = appendText;
   setChatContextRef.current = setChatContext;
 
   useEffect(() => {
@@ -48,7 +48,7 @@ export const useDictationPaste = ({
         attachPastedText(text, setChatContextRef.current);
         return;
       }
-      setMessageRef.current((current) => `${current}${text}`);
+      appendTextRef.current(text);
     };
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);

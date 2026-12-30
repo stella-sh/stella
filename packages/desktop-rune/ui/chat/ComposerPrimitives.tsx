@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { DictationInk, useDictationInk } from "./DictationInk";
 import { useT } from "@/shared/i18n";
 import { platformCapabilities } from "@/platform/capabilities";
@@ -102,6 +102,23 @@ export function ComposerTextarea({ dictationPartial = "", dictating = false, ton
   const marks = ink.length
     ? [...(props.marks ?? []), ...ink.map(({ start, end }) => ({ start, end, color: "transparent" }))]
     : props.marks;
+  // Replacing a Rune input's value moves the caret to the end. Preserve an
+  // edit in progress if another hypothesis lands between selection and typing.
+  const selection = useRef<{ start: number; end: number; all: boolean } | null>(null);
+  const trackSelection = dictating && !fieldScrollsItself && !!dictationPartial;
+  const onSelection = (range: { start: number; end: number }) => {
+    const length = props.value.length;
+    selection.current = range.start === length && range.end === length
+      ? null
+      : { ...range, all: range.start === 0 && range.end === length };
+    props.onSelection?.(range);
+  };
+  useLayoutEffect(() => {
+    if (!trackSelection) selection.current = null;
+    const range = selection.current;
+    if (!range) return;
+    void rune().input.select(props.id, range.start, range.all ? props.value.length : range.end).catch(() => {});
+  }, [props.id, props.value, trackSelection]);
   const scrollId = `scroll:${props.id}`;
   useEffect(() => {
     if (!dictating || fieldScrollsItself) return;
@@ -114,6 +131,7 @@ export function ComposerTextarea({ dictationPartial = "", dictating = false, ton
     <>
       <input
         {...props}
+        onSelection={trackSelection ? onSelection : props.onSelection}
         {...(fieldScrollsItself ? { ...box, minLines } : { minLines: minLines ?? 1 })}
         label={props.label ?? props.placeholder}
         {...style}
