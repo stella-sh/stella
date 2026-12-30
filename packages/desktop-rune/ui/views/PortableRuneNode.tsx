@@ -94,7 +94,7 @@ export function PortableRuneNode({ node, openLink, driveLinks, t, id, still, dis
     }
     case "vector": {
       const drawing = runeVector(p);
-      return drawing ? <vector {...drawing} noLook inert clip={0} /> : null;
+      return drawing ? <vector {...drawing} maxW={box.maxW} noLook inert clip={0} /> : null;
     }
     case "icon": {
       const size = typeof p.size === "number" && Number.isFinite(p.size) ? Math.min(512, Math.max(1, p.size)) : 16;

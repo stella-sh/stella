@@ -1263,7 +1263,7 @@ export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = tru
   const page = rune && !bodyText;
   const flowing = Boolean(mode?.flowing);
   const sizing = flowing ? {} : maxHeight === undefined ? { grow: 1, minH: 0 } : page ? { h: maxHeight } : { maxH: maxHeight };
-  const overflow = flowing ? { ...(rune ? { noLook: true } : {}) } : page ? { clip: 0, noLook: true } : { ...(rune ? { noLook: true } : {}), scrollY: true, scrollFade: still || !scrollFade ? undefined : ROOT_FADE };
+  const overflow = flowing ? (rune ? { noLook: true, clip: 0 } : {}) : page ? { clip: 0, noLook: true } : { ...(rune ? { noLook: true } : {}), scrollY: true, scrollFade: still || !scrollFade ? undefined : ROOT_FADE };
   const shown = useMemo(() => centreViewContent(tree), [tree]);
   return (
     <RenderCtx.Provider value={ctx}>

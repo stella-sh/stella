@@ -96,7 +96,7 @@ function isCompact(tree: ViewNode): boolean {
 /** A tree of a few fixed-size controls or one figure, with nothing to stretch. */
 export const isCompactView = (tree: ViewChild | null): boolean => isNode(tree) && isCompact(tree);
 
-const fitted = new WeakMap<ViewNode, ViewChild>();
+const fitted = new WeakMap<ViewNode, { room: number; out: ViewChild }>();
 
 // Its own width limits go (it is narrower than they are anyway), and its columns centre what they hold.
 const balance = (node: ViewNode): ViewNode => {
@@ -171,7 +171,8 @@ const openScrolls = (node: ViewNode): ViewNode => {
   return out;
 };
 
-const stacks = new WeakMap<ViewNode, ViewNode>();
+const boxes = new WeakMap<ViewNode, { room: number; out: ViewNode; flexible: boolean }>();
+const points = (value: unknown): number => typeof value === "number" ? value : 0;
 const full = (w: unknown): boolean => w === "full" || w === "100%";
 const flowingIn = (node: ViewNode): ViewNode[] => (node.c ?? []).filter((child): child is ViewNode => isNode(child) && !child.p?.pin);
 
@@ -180,37 +181,70 @@ const takesLine = (node: ViewNode): boolean =>
   full(node.p?.w) || (node.p?.w === undefined && (node.p?.runeTag === "box" || node.p?.runeTag === "col") && flowingIn(node).some(takesLine));
 
 /**
- * A plain box lays its children side by side, so one as wide as the reply (a slider, cards, a chart) pushes the next
- * off the edge. In a reply such a box is a column. One made to scroll sideways, to wrap or as a grid stays as written.
+ * A Rune box is a row. Stack full-line children, and let other rows break between items before squeezing one
+ * oversized item. Bound each child by its own parent's content width (after padding), not the chat viewport:
+ * a column in a box would otherwise take its longest unwrapped line. Pins and horizontal scrollers place their
+ * own content. Keeping the constraints relative lets the engine reflow on resize without a second JS layout.
  */
-const stackBoxes = (node: ViewNode): ViewNode => {
-  if (node.t !== "Rune" || !node.c) return node;
-  const seen = stacks.get(node);
-  if (seen) return seen;
+const fitBoxes = (node: ViewNode, room: number): ViewNode => {
+  if (node.t !== "Rune" || node.p?.pin) return node;
   const p = node.p ?? {};
+  const cached = boxes.get(node);
+  if (cached?.room === room) return cached.out;
   const kids = flowingIn(node);
   const stack = p.runeTag === "box" && !p.scrollX && !p.wrap && !p.cols && kids.length > 1 && kids.some(takesLine);
-  let changed = stack;
-  const c = node.c.map((child) => {
-    if (!isNode(child)) return child;
-    let next = stackBoxes(child);
-    if (stack && !child.p?.pin && !full(child.p?.w) && takesLine(child)) next = { ...next, p: { ...next.p, w: "full" } };
-    if (next !== child) changed = true;
-    return next;
+  const across = !stack && !p.scrollX && !p.cols && (p.runeTag === "row" || p.runeTag === "box");
+  const props: Record<string, unknown> = { ...p, maxW: p.maxW ?? "full" };
+  // A numeric minimum beats maxW in flex layout. Cap explicit sizes that can't be expressed relative to
+  // the parent, including artwork whose original coordinate system must survive the resize.
+  const margin = points(p.ml ?? p.mx ?? p.m) + points(p.mr ?? p.mx ?? p.m);
+  const limit = Math.max(1, room - margin);
+  if (points(p.minW) > limit) props.minW = limit;
+  if (points(p.maxW) > limit) props.maxW = "full";
+  if (p.runeTag === "icon" && points(p.size) > limit) props.size = limit;
+  if (typeof p.w === "number" && p.w > limit) {
+    props.w = limit;
+    if ((p.runeTag === "vector" || p.runeTag === "video" || p.runeTag === "image") && typeof p.h === "number") {
+      if (p.runeTag === "vector") props.viewBox ??= [0, 0, p.w, p.h];
+      props.h = Math.max(1, p.h * limit / p.w);
+    }
+  }
+  const inset = points(p.pl ?? p.px ?? p.pad) + points(p.pr ?? p.px ?? p.pad) + 2 * points(p.borderWidth);
+  const width = typeof p.w === "string" && p.w.endsWith("%") ? limit * parseFloat(p.w) / 100 : points(p.w);
+  const inner = Math.max(1, Math.min(limit, width || limit, points(p.maxW) || limit) - inset);
+  if (stack) {
+    props.runeTag = "col";
+    props.gap = typeof p.gap === "number" && p.gap >= 8 ? p.gap : 12;
+  } else if (across && kids.length > 1) props.wrap = true;
+  const words = p.runeTag === "text" || p.runeTag === "rich";
+  if (words && !p.truncate && !p.fadeOut) {
+    delete props.noWrap;
+    delete props.wrap;
+  }
+  let flexible = words || (across && kids.length > 1);
+  const c = p.scrollX ? node.c : node.c?.map((child) => {
+    if (!isNode(child) || child.p?.pin) return child;
+    const next = fitBoxes(child, inner);
+    if (boxes.get(child)?.flexible) flexible = true;
+    if (stack && !full(child.p?.w) && takesLine(child)) return { ...next, p: { ...next.p, w: "full" } };
+    return across ? { ...next, p: { ...next.p, shrink: true } } : next;
   });
-  const out = changed ? { ...node, p: stack ? { ...p, runeTag: "col", gap: typeof p.gap === "number" && p.gap >= 8 ? p.gap : 12 } : p, c } : node;
-  stacks.set(node, out);
-  return out;
+  // Fixed heights around flowing text or wrapped rows must grow with their lines, not cover the next item.
+  const out = { ...node, p: props, c };
+  const result = flexible && typeof p.h === "number" ? heightless(out, c) : out;
+  boxes.set(node, { room, out: result, flexible });
+  return result;
 };
+
 /**
  * A view drawn in a reply fills the bubble's width; a small one that can't sensibly stretch (a couple of buttons, one
  * figure) sits centred in it rather than at its left edge.
  */
-export function fitReplyView(source: ViewChild | null): ViewChild | null {
+export function fitReplyView(source: ViewChild | null, room = 0): ViewChild | null {
   if (!isNode(source)) return source;
   const cached = fitted.get(source);
-  if (cached) return cached;
-  const tree = stackBoxes(openScrolls(source));
+  if (cached?.room === room) return cached.out;
+  const tree = fitBoxes(openScrolls(source), room > 0 ? room : Infinity);
   if (tree.t === "Rune") {
     // The bubble sizes itself from the tree. A page-style root must not force it to fill the room it is told it has.
     const p = tree.p ?? {};
@@ -221,10 +255,10 @@ export function fitReplyView(source: ViewChild | null): ViewChild | null {
       ? { ...tree, p: { ...p, grow: undefined, h: fillHeight ? undefined : p.h, w: hug ? undefined : p.w } }
       : tree;
     const out: ViewNode = compact ? { t: "Rune", p: { runeTag: "col", align: "center" }, c: [root] } : root;
-    fitted.set(source, out);
+    fitted.set(source, { room, out });
     return out;
   }
   const out: ViewChild = isCompact(tree) ? { t: "Column", p: { align: "center" }, c: [balance(tree)] } : (unbound(tree, 0) ?? tree);
-  fitted.set(source, out);
+  fitted.set(source, { room, out });
   return out;
 }
