@@ -220,6 +220,7 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-30",
+    at: "2026-12-30T04:28:40.583Z",
     release: 156,
     showOnUpdate: true,
     title: "Offline dictation and smoother chats",
