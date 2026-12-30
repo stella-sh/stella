@@ -490,7 +490,7 @@ export const classifyStellaProviderError = (
   if (
     includesAny(normalized, signInRequiredMatchers) ||
     signInRequiredCodePattern.test(normalized) ||
-    /\b(?:stella is not signed in|this computer is not signed in to stella)\b/.test(normalized)
+    /\b(?:stella is not signed in|this computer is not signed in to stella)(?=$|[.!?])/.test(normalized)
   ) {
     return { kind: 'sign-in-required', message }
   }
