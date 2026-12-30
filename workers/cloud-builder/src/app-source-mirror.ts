@@ -23,7 +23,7 @@ const currentRune = async (artifacts: Artifacts) => {
 const published = async (remote: string, pin: MirrorPin, signal: AbortSignal) => {
   // The publisher writes info/refs last. Only advertise a complete public
   // snapshot, including the signing notes. Never follow redirects or send auth.
-  const response = await fetch(`${remote}/info/refs`, { redirect: "error", signal });
+  const response = await fetch(`${remote}/info/refs`, { redirect: "manual", signal });
   if (response.status !== 200 || Number(response.headers.get("content-length")) > 1024) {
     await response.body?.cancel();
     return false;
