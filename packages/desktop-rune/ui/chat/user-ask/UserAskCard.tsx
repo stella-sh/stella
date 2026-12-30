@@ -37,30 +37,33 @@ export const useUserAskLook = () => {
 };
 
 /** `.user-ask`: the card centred over the composer at min(50rem, 100% − 96px), in legible glass so the chat behind never reads through. */
-/** `shrinks`: the card may get shorter than its content, which then scrolls inside it (the phone's
- *  composer stack, which stops under the top bar). `overlay` floats over the card without taking room. */
-export function UserAskFrame({ dismissed, label, gap = 12, keys, onKey, shrinks, overlay, children }: { dismissed?: boolean; label?: string; gap?: number; keys?: string[]; onKey?: (k: { key: string; chord: string }) => void; shrinks?: boolean; overlay?: ReactNode; children: ReactNode }) {
+/** On phones the outer row owns the entrance and gives way to the keyboard. Both forms
+ * scroll their body inside the available space, keeping the action row outside the clip. */
+export function UserAskFrame({ dismissed, label, gap = 12, keys, onKey, overlay, children }: { dismissed?: boolean; label?: string; gap?: number; keys?: string[]; onKey?: (k: { key: string; chord: string }) => void; overlay?: ReactNode; children: ReactNode }) {
   const t = useTokens();
   const surface = floatingCard(t);
+  const phone = onPhone();
   const narrow = useComposerCardWidth() < NARROW_W;
   return (
     <row
       w="full"
       justify="center"
+      enter={phone ? "none" : undefined}
+      instant={phone}
       hidden={dismissed}
       absolute={dismissed ? { top: 0, left: 0 } : undefined}
       px={narrow ? 8 : 48}
       mb={10}
-      shrink={shrinks}
-      minH={shrinks ? 0 : undefined}
+      shrink={phone}
+      minH={phone ? 0 : undefined}
     >
       <col
         role="group"
         label={label}
         w="full"
         maxW={800}
-        shrink={shrinks}
-        minH={shrinks ? 0 : undefined}
+        shrink={phone}
+        minH={phone ? 0 : undefined}
         gap={gap}
         pt={narrow ? 16 + 1 : 18 + 1}
         pb={narrow ? 10 + 1 : 12 + 1}
@@ -73,7 +76,7 @@ export function UserAskFrame({ dismissed, label, gap = 12, keys, onKey, shrinks,
         focusable={Boolean(keys)}
         keys={keys}
         onKey={onKey}
-        enter={onPhone() ? "none" : surface.enter}
+        enter={phone ? undefined : surface.enter}
       >
         {children}
         {overlay}
@@ -225,37 +228,47 @@ function PrivacyBadge({ sensitive, relayed }: { sensitive: boolean; relayed: boo
   );
 }
 
-/**
- * The phone card's scroll viewport in window points, null while nothing scrolls. A phone field is a
- * native text view laid over the card, and a native view isn't clipped by the card's scroll: one
- * scrolled out of sight would still draw (and take taps) over the buttons, the composer or the
- * chat. So a field is the real native field only while it's wholly in view (or has focus), and
- * otherwise a drawn look-alike that turns into the real one, focused, when tapped.
- */
-const PhoneCardViewport = createContext<{ top: number; bottom: number } | null>(null);
+/** Native editors are OS overlays, not clipped by Rune. Keep the keyboard and selection
+ * when the user scrolls the current editor away, but move its native view off screen. */
+const Viewport = createContext<Layout | null>(null);
 
-function useWhollyInView(): [(r: Layout) => void, boolean] {
-  const viewport = useContext(PhoneCardViewport);
-  const rect = useRef<Layout | null>(null);
-  const [inView, setInView] = useState(true);
-  const judge = (r: Layout | null) => !viewport || !r || (r.y >= viewport.top - 0.5 && r.y + r.h <= viewport.bottom + 0.5);
-  const onLayout = (r: Layout) => {
-    rect.current = r;
-    const next = judge(r);
-    setInView((was) => (was === next ? was : next));
-  };
-  // The viewport itself moved (the keyboard, the card's room): judge the last rect against it.
-  const now = judge(rect.current);
-  return [onLayout, viewport ? inView && now : true];
+export function AskScroll({ children, inset, gap, question }: { children: ReactNode; inset: number; gap?: number; question?: boolean }) {
+  const phone = onPhone();
+  const [viewport, setViewport] = useState<Layout | null>(null);
+  return (
+    <col
+      w="full"
+      gap={gap}
+      scrollY={phone}
+      shrink={phone}
+      minH={phone ? 0 : undefined}
+      px={phone ? inset : undefined}
+      mx={phone ? -inset : undefined}
+      onLayout={phone ? setViewport : undefined}
+      enter={phone ? "none" : question ? { opacity: 0, x: 10, dur: 0.18, bounce: 0 } : undefined}
+    >
+      <Viewport.Provider value={viewport}>{children}</Viewport.Provider>
+    </col>
+  );
 }
 
-/** A field's look while it's out of view: its frame, and its text, dots or placeholder, drawn. */
-function FieldLookalike({ text, placeholder, masked, mono, minH = 34, px = 13, radius: r = 8, border, onPress }: { text: string; placeholder?: string; masked: boolean; mono?: boolean; minH?: number; px?: number; radius?: number; border?: boolean; onPress: () => void }) {
+function useEditorPosition(editing: boolean) {
+  const viewport = useContext(Viewport);
+  const [clipped, setClipped] = useState(false);
+  const track = (r: Layout) => {
+    if (viewport) setClipped(r.y < viewport.y - 0.5 || r.y + r.h > viewport.y + viewport.h + 0.5);
+  };
+  return { onLayout: editing ? track : undefined, x: editing && clipped ? -window.innerWidth : undefined };
+}
+
+/** An idle native editor sits above Rune: it catches drags and paints outside the scroll clip.
+ * Draw the same resting field inside the card; a tap mounts the native editor with focus. */
+function RestingField({ label, text, placeholder, masked, mono, onPress }: { label: string; text: string; placeholder?: string; masked: boolean; mono: boolean; onPress?: () => void }) {
   const tokens = useTokens();
   const shown = text ? (masked ? "\u2022".repeat(text.length) : text) : (placeholder ?? "");
   return (
-    <row w="full" minH={minH} px={px} align="center" radius={r} fill={border ? tokens.c.background : undefined} border={border ? tokens.c.border : undefined} onPress={onPress}>
-      <text size={border ? fontSize.md : fontSize.base} family={mono && text ? "mono" : "sans"} tracking={mono && text ? 0.14 * fontSize.md : APP_TRACKING} color={text ? tokens.c.foreground : tokens.c.mutedForeground} maxLines={1} truncate>
+    <row w="full" minH={34} px={13} align="center" radius={radius.md} fill={tokens.c.background} border={tokens.c.border} role="button" label={label} focusable onPress={onPress}>
+      <text size={fontSize.md} family={mono && text ? "mono" : "sans"} tracking={mono && text ? 0.14 * fontSize.md : APP_TRACKING} color={text ? tokens.c.foreground : tokens.c.mutedForeground} maxLines={1} truncate>
         {shown}
       </text>
     </row>
@@ -270,9 +283,8 @@ const PHONE_CODE_INPUT = { ...CODE_INPUT, px: 0 } as const;
 function UserAskFieldRow({ field, value, busy, relayed, narrow, onValueChange }: { field: UserAskField; value: string; busy: boolean; relayed: boolean; narrow: boolean; onValueChange: (next: string) => void }) {
   const t = useT();
   const phone = onPhone();
-  const [trackView, inView] = useWhollyInView();
-  const [focused, setFocused] = useState(false);
   const [wantFocus, setWantFocus] = useState(false);
+  const position = useEditorPosition(wantFocus);
   const tokens = useTokens();
   const label = field.optional ? `${field.label} · ${t("userAsk.secureInput.optional")}` : field.label;
   const input = inputPropsForField(field);
@@ -295,50 +307,61 @@ function UserAskFieldRow({ field, value, busy, relayed, narrow, onValueChange }:
           onValueChange={onValueChange}
         />
       ) : (
-        <box w="full" maxW={field.type === "code" && !narrow ? 176 : undefined} onLayout={phone ? trackView : undefined}>
-          {phone && !inView && !focused && !wantFocus ? (
-            <FieldLookalike text={value} placeholder={field.placeholder} masked={input.type === "password"} mono={field.type === "code"} radius={radius.md} border onPress={busy ? () => {} : () => setWantFocus(true)} />
-          ) : (
-          <TextField
-            label={label}
-            hideLabel
-            aria-label={label}
-            description={field.hint}
-            type={input.type}
-            maxLength={input.maxLength}
-            spellCheck={false}
-            inputMode={input.inputMode}
-            autoComplete={input.autofill}
-            autoCapitalize={input.autocapitalize}
-            autoCorrect={input.autocorrect === undefined ? undefined : input.autocorrect ? "on" : "off"}
-            placeholder={field.placeholder}
-            value={value}
-            disabled={busy}
-            // On a phone the field's side padding sits on its frame, not in the input: iOS's one-line
-            // native field (UITextField, 1.1.8) draws its text from its own left edge whatever the
-            // padding, so the code sat on the border and jumped 12 pt as the field took focus.
-            wrapperStyle={phone ? PHONE_FIELD_FRAME : undefined}
-            inputStyle={field.type === "code" ? (phone ? PHONE_CODE_INPUT : CODE_INPUT) : phone ? PHONE_INPUT : undefined}
-            autoFocus={wantFocus || undefined}
-            onFocus={() => setFocused(true)}
-            onBlur={() => {
-              setFocused(false);
-              setWantFocus(false);
-            }}
-            onChange={(event) => onValueChange(event.target.value)}
-          />
-          )}
-        </box>
+        <col w="full" gap={8} maxW={field.type === "code" && !narrow ? 176 : undefined}>
+          <box w="full" onLayout={position.onLayout}>
+            {phone && !wantFocus ? (
+              <RestingField label={label} text={value} placeholder={field.placeholder} masked={input.type === "password"} mono={field.type === "code"} onPress={busy ? undefined : () => setWantFocus(true)} />
+            ) : (
+              <TextField
+                label={label}
+                hideLabel
+                aria-label={label}
+                description={phone ? undefined : field.hint}
+                type={input.type}
+                maxLength={input.maxLength}
+                spellCheck={false}
+                inputMode={input.inputMode}
+                autoComplete={input.autofill}
+                autoCapitalize={input.autocapitalize}
+                autoCorrect={input.autocorrect === undefined ? undefined : input.autocorrect ? "on" : "off"}
+                placeholder={field.placeholder}
+                value={value}
+                disabled={busy}
+                // On a phone the field's side padding sits on its frame, not in the input: iOS's one-line
+                // native field (UITextField, 1.1.8) draws its text from its own left edge whatever the
+                // padding, so the code sat on the border and jumped 12 pt as the field took focus.
+                wrapperStyle={phone ? { ...PHONE_FIELD_FRAME, x: position.x } : undefined}
+                inputStyle={field.type === "code" ? (phone ? PHONE_CODE_INPUT : CODE_INPUT) : phone ? PHONE_INPUT : undefined}
+                autoFocus={wantFocus || undefined}
+                onBlur={() => setWantFocus(false)}
+                onChange={(event) => onValueChange(event.target.value)}
+              />
+            )}
+          </box>
+          {phone && field.hint ? <T size={fontSize.sm} lh={1.5} color={tokens.c.mutedForeground}>{field.hint}</T> : null}
+        </col>
       )}
     </col>
   );
 }
 
 /** `.user-ask__other-input` in its `.user-ask__note` row, or as the deck's "something else" field. */
-export function AskTextArea({ value, placeholder, disabled, maxLength, size = fontSize.lg, py = 8.5, autoFocus, onChange, onEnter, onFocus }: { value: string; placeholder: string; disabled: boolean; maxLength?: number; size?: number; py?: number; autoFocus?: boolean; onChange: (next: string) => void; onEnter: () => void; onFocus?: (focused: boolean) => void }) {
+export function AskTextArea({ value, placeholder, disabled, maxLength, size = fontSize.lg, py = 8.5, onChange, onEnter, onFocus }: { value: string; placeholder: string; disabled: boolean; maxLength?: number; size?: number; py?: number; onChange: (next: string) => void; onEnter: () => void; onFocus?: (focused: boolean) => void }) {
   const tokens = useTokens();
+  const [editing, setEditing] = useState(false);
+  const position = useEditorPosition(editing);
+  if (onPhone() && !editing) {
+    return (
+      <box grow={1} minW={0} py={py} role="button" label={placeholder} focusable onPress={disabled ? undefined : () => setEditing(true)}>
+        <text size={size} lineHeight={size * 1.4} tracking={-0.01 * size} color={value ? tokens.c.textStrong : tokens.c.textWeak} maxLines={Math.floor((160 - 2 * py) / (size * 1.4))}>
+          {value || placeholder}
+        </text>
+      </box>
+    );
+  }
   return (
     <input
+      {...position}
       multiline
       minLines={1}
       maxH={160}
@@ -350,7 +373,7 @@ export function AskTextArea({ value, placeholder, disabled, maxLength, size = fo
       placeholderColor={tokens.c.textWeak}
       label={placeholder}
       readOnly={disabled}
-      autoFocus={autoFocus || undefined}
+      autoFocus={editing || undefined}
       size={size}
       lineHeight={size * 1.4}
       family="sans"
@@ -359,7 +382,10 @@ export function AskTextArea({ value, placeholder, disabled, maxLength, size = fo
       caretColor={tokens.c.textStrong}
       onInput={(next) => onChange(maxLength ? next.slice(0, maxLength) : next)}
       onSubmit={() => onEnter()}
-      onFocus={onFocus ? (focused) => onFocus(focused) : undefined}
+      onFocus={(focused) => {
+        if (!focused) setEditing(false);
+        onFocus?.(focused);
+      }}
     />
   );
 }
@@ -417,18 +443,13 @@ function UserAskSecureInputBody({
   // On a phone the card can be squeezed under the top bar (the composer stack's room): the header,
   // fields and note then scroll inside it and the buttons stay put under them.
   const phone = onPhone();
-  const [viewport, setViewport] = useState<{ top: number; bottom: number } | null>(null);
-  const trackViewport = useCallback((r: Layout) => {
-    setViewport((was) => (was && Math.abs(was.top - r.y) < 0.5 && Math.abs(was.bottom - (r.y + r.h)) < 0.5 ? was : { top: r.y, bottom: r.y + r.h }));
-  }, []);
   // Keep only the draft hooks alive for a failed delivery; native text fields
   // must actually unmount to resign the keyboard and stop intercepting taps.
   if (phone && busy) return null;
   return (
-    <PhoneCardViewport.Provider value={phone ? viewport : null}>
     <Form onSubmit={submit} gap={10} shrink={phone} minH={phone ? 0 : undefined}>
       {/* The scroll clips at its edges: 3 pt each side (given back by the margin) keep a field's focus ring whole. */}
-      <col w="full" gap={12} scrollY={phone} shrink={phone} minH={phone ? 0 : undefined} px={phone ? 3 : undefined} mx={phone ? -3 : undefined} onLayout={phone ? trackViewport : undefined}>
+      <AskScroll gap={12} inset={3}>
         {header}
         <col w="full" gap={narrow ? 8 : 10} pl={narrow ? 0 : 44}>
           {saveNote ? (
@@ -472,7 +493,7 @@ function UserAskSecureInputBody({
           {missing ? <UserAskError size={12}>{missing}</UserAskError> : null}
           <UserAskNoteRow note={note} busy={busy} narrow={narrow} onChange={setNote} onEnter={submit} />
         </col>
-      </col>
+      </AskScroll>
       <row w="full" align="center" justify="end" gap={6} wrap shrink={false} pl={narrow ? 0 : 44}>
         {offersRemember ? (
           <row grow={1} minW={0} shrink>
@@ -524,7 +545,6 @@ function UserAskSecureInputBody({
         </row>
       </row>
     </Form>
-    </PhoneCardViewport.Provider>
   );
 }
 
@@ -534,31 +554,20 @@ function UserAskNoteRow({ note, busy, narrow, onChange, onEnter }: { note: strin
   const tokens = useTokens();
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const [wantFocus, setWantFocus] = useState(false);
-  const [trackView, inView] = useWhollyInView();
-  const phone = onPhone();
   const placeholder = t("userAsk.secureInput.note");
   return (
-    <row w="full" minH={narrow ? 34 : 36} mt={narrow ? -4 : -2} px={narrow ? 13 : 12} radius={radius.xl} fill={focused || hovered ? tokens.c.selectFill : undefined} onHover={setHovered} motion={{ dur: 0.12, bounce: 0 }} onLayout={phone ? trackView : undefined}>
-      {phone && !inView && !focused && !wantFocus ? (
-        <FieldLookalike text={note} placeholder={placeholder} masked={false} minH={narrow ? 34 : 36} px={0} onPress={busy ? () => {} : () => setWantFocus(true)} />
-      ) : (
-        <AskTextArea
-          value={note}
-          placeholder={placeholder}
-          disabled={busy}
-          maxLength={USER_ASK_MAX_NOTE}
-          size={fontSize.base}
-          py={narrow ? 7 : 8}
-          autoFocus={wantFocus}
-          onChange={onChange}
-          onEnter={onEnter}
-          onFocus={(next) => {
-            setFocused(next);
-            if (!next) setWantFocus(false);
-          }}
-        />
-      )}
+    <row w="full" minH={narrow ? 34 : 36} mt={narrow ? -4 : -2} px={narrow ? 13 : 12} radius={radius.xl} fill={focused || hovered ? tokens.c.selectFill : undefined} onHover={setHovered} motion={{ dur: 0.12, bounce: 0 }}>
+      <AskTextArea
+        value={note}
+        placeholder={placeholder}
+        disabled={busy}
+        maxLength={USER_ASK_MAX_NOTE}
+        size={fontSize.base}
+        py={narrow ? 7 : 8}
+        onChange={onChange}
+        onEnter={onEnter}
+        onFocus={setFocused}
+      />
     </row>
   );
 }
@@ -656,7 +665,7 @@ export function UserAskSecureInputCard({ ask, detail }: { ask: UserAsk; detail: 
   // On a phone a failed send floats over the card's top edge with × instead of adding a line under
   // the buttons, which pushed the card up past the top bar.
   return phone ? (
-    <UserAskFrame dismissed={dismissed} label={detail.purpose} shrinks overlay={error ? <UserAskErrorBanner message={error} onDismiss={() => setError(null)} /> : null}>
+    <UserAskFrame dismissed={dismissed} label={detail.purpose} overlay={error ? <UserAskErrorBanner message={error} onDismiss={() => setError(null)} /> : null}>
       {body}
     </UserAskFrame>
   ) : (

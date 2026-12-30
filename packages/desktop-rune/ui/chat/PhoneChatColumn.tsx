@@ -110,7 +110,7 @@ const AboveComposerCards = memo(function AboveComposerCards({ conversationId, fl
   const overViewer = Boolean(useFileViewer().fileId);
   const away = useChatScrollFlag(flags, "showScrollButton") && onPhone() && !overViewer;
   // On the phone this column gives way when the stack meets the top of its room (PhoneChatColumn's
-  // maxH): the cards that can scroll inside themselves (a secure-input card) shrink, the rest keep their size.
+  // maxH): request cards scroll inside themselves, the rest keep their size.
   return (
     <ComposerCardColumn shrink>
       <ComputerLinkNotice conversationId={conversationId} />

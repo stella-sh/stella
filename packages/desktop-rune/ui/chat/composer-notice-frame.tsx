@@ -36,11 +36,10 @@ export function ComposerAlignedRow({ mb = 10, hidden, children }: { mb?: number;
       justify="center"
       px={narrow ? 8 : (chat?.composerPadX ?? COMPOSER_CAPPED_PAD_X)}
       mb={mb}
-      opacity={hidden ? 0 : 1}
       inert={hidden}
-      motion={hidden === undefined ? undefined : HIDE_MOTION}
     >
-      <row w="full" maxW={narrow ? undefined : (chat?.composerMaxW ?? COMPOSER_MAX_W)} justify="center" minW={0} enter={ENTER}>
+      {/* Fade the contents, not the row that moves when a request arrives above it. */}
+      <row w="full" maxW={narrow ? undefined : (chat?.composerMaxW ?? COMPOSER_MAX_W)} justify="center" minW={0} enter={ENTER} opacity={hidden ? 0 : 1} motion={hidden === undefined ? undefined : HIDE_MOTION}>
         {children}
       </row>
     </row>

@@ -19,7 +19,7 @@ import { deliverPhoneCard, useCardError, usePhoneDeliveries } from "@/features/u
 import { answerUserAsk, recordUserAskAnswer } from "@/features/user-ask/user-ask-store";
 import { Button, Icon, IconButton, Icons, withStroke } from "../../kit";
 import { fontSize, useTokens, radius } from "../../theme";
-import { AskTextArea, UserAskError, UserAskFrame, UserAskTiming, useUserAskLook } from "./UserAskCard";
+import { AskScroll, AskTextArea, UserAskError, UserAskFrame, UserAskTiming, useUserAskLook } from "./UserAskCard";
 
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 const DECK_KEYS = ["ArrowLeft", "ArrowRight", ...DIGITS];
@@ -88,7 +88,7 @@ function DeckQuestion({ entry, draft, busy, onPick, onType, onConfirmText, onTex
   const otherQuiet = quiet(options.length - 1) || textChosen || otherFocused;
 
   return (
-    <col w="full" enter={{ opacity: 0, x: 10, dur: 0.18, bounce: 0 }}>
+    <AskScroll question inset={8}>
       <text size={fontSize.xl} weight={600} lineHeight={fontSize.xl * 1.35} tracking={-0.17} color={tokens.c.textStrong} role="heading">
         {question.question}
       </text>
@@ -133,7 +133,7 @@ function DeckQuestion({ entry, draft, busy, onPick, onType, onConfirmText, onTex
           ) : null}
         </row>
       </col>
-    </col>
+    </AskScroll>
   );
 }
 
@@ -226,7 +226,7 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
         onTextFocus={setTyping}
       />
       {error ? <UserAskError>{error}</UserAskError> : null}
-      <row w="full" align="center" gap={12} minH={34}>
+      <row w="full" align="center" gap={12} minH={34} shrink={false}>
         <row grow={1} w={0} minW={0} align="center">
           {busy ? (
             <text size={fontSize.base} color={tokens.c.textBase} nowrap>{t("userAsk.question.sending")}</text>
