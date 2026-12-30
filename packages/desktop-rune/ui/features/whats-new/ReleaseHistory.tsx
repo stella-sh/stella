@@ -396,6 +396,10 @@ export const ReleaseHistory = () => {
   }, [chosen, days]);
   const selected = days[selectedIndex];
   const selectedKey = selected?.key ?? null;
+  // Pin the implicit first day too: the next host may have a newer release at the top.
+  useEffect(() => {
+    if (!chosen && selectedKey) whatsNewDialog.select(selectedKey);
+  }, [chosen, selectedKey]);
   const [renderedCount, setRenderedCount] = useState(() =>
     Math.min(days.length, Math.max(INITIAL_RAIL_DAYS, selectedIndex + 12)),
   );
@@ -421,12 +425,16 @@ export const ReleaseHistory = () => {
     else void stella.engine.scroll.to(PANE_ID, 0, { spring: 0 });
   }, [selectedKey, target]);
 
+  // On a retained window the modal takes focus at first layout, after mount effects.
+  const focusInitialDay = useCallback(() => {
+    if (!firstRender.current || !selectedKey) return;
+    firstRender.current = false;
+    void stella.engine.focus(dayId(selectedKey));
+  }, [selectedKey]);
+
   useEffect(() => {
     if (!selectedKey) return;
-    if (firstRender.current) {
-      firstRender.current = false;
-      void stella.engine.focus(dayId(selectedKey));
-    } else if (pendingFocusKeyRef.current === selectedKey) {
+    if (pendingFocusKeyRef.current === selectedKey) {
       pendingFocusKeyRef.current = null;
       void stella.engine.focus(dayId(selectedKey), true);
     }
@@ -464,7 +472,7 @@ export const ReleaseHistory = () => {
     <row {...s.whatsNew}>
       <col {...s.whatsNewRail} role="navigation" label={t("shell.whatsNew.releases")}>
         <text {...s.whatsNewTitle}>{t("shell.whatsNew.title")}</text>
-        <col id={LIST_ID} w="full" {...s.whatsNewList} role="tablist" keys={LIST_KEYS} onKey={({ key }) => move(key)}>
+        <col id={LIST_ID} onSize={focusInitialDay} w="full" {...s.whatsNewList} role="tablist" keys={LIST_KEYS} onKey={({ key }) => move(key)}>
           {visibleDays.map((day) => (
             <DayRailRow key={day.key} day={day} locale={locale} active={day.key === selectedKey} />
           ))}

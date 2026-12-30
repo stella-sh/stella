@@ -1,5 +1,6 @@
 import { command, request, bridgeDialogOpen } from "../kernel/bridge-io";
 import { hostDialogs, hostSwapHooks } from "../kernel/platform-vault";
+import { prepareModalRestore } from "../reconciler";
 import { drawnMenus } from "./drawn-menus";
 import { pauseAllForHostSwap } from "./swap-pauses";
 
@@ -18,8 +19,7 @@ const checkWindow = async () => {
   if (!canRetainHost() || state.retiring) throw new Error("The engine cannot replace the host");
   const check = await hostSwapHooks.checkCanTeardown?.();
   if (!check?.ok) throw new Error(`Host replacement busy: ${check?.reason ?? "host not ready"}`);
-  const { stella } = globalThis as { stella?: { modalOpen?: () => boolean } };
-  if (hostDialogs.pending.size || bridgeDialogOpen() || drawnMenus.pending().length || stella?.modalOpen?.()) throw new Error("Host replacement busy: a dialog or menu is open");
+  if (hostDialogs.pending.size || bridgeDialogOpen() || drawnMenus.pending().length || !prepareModalRestore()) throw new Error("Host replacement busy: a dialog or menu is open");
 };
 
 export async function stageRetainedHost(appDir: string): Promise<void> {

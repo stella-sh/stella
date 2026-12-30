@@ -42,6 +42,18 @@ export const flushViewState = () => {
   uiState.flush();
 };
 
+/** A retained host starts with a new window journal, so a queued retry is not enough. */
+export const persistViewStateForRestore = (): boolean => {
+  try {
+    flushViewState();
+    if (uiState.hasPendingWrites() || !window.desktop?.uiState.write) return false;
+    window.desktop.uiState.write();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const store = (key: string, value: unknown) => {
   parsed.set(key, value);
   unwritten.set(key, value);
