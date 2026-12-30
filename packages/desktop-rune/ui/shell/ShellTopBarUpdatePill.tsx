@@ -19,7 +19,7 @@ export const ShellTopBarUpdatePill = memo(function ShellTopBarUpdatePill() {
   const offer = state ? versionOffer(state) : null;
   if (!state) return null;
   // An update that waits for nobody to be at the computer is the user's to put in now, whatever else is going on.
-  const idle = state.autoUpdate && state.awaitsIdle === true;
+  const idle = state.awaitsApproval || (state.autoUpdate && state.awaitsIdle === true);
   const updating = pending === IDLE_KEY;
   if (!idle && !updating) {
     // The top bar is a shortcut for a finished update that needs a click, not a progress indicator.
@@ -40,7 +40,7 @@ export const ShellTopBarUpdatePill = memo(function ShellTopBarUpdatePill() {
       size="lg"
       icon={Icons.stella.Download}
       label={t("shell.appSource.update")}
-      title={updating ? (waiting ?? t("shell.appSource.updating")) : idle ? t("shell.appSource.whenIdle") : t("shell.appSource.updateAvailable")}
+      title={updating ? (waiting ?? t("shell.appSource.updating")) : idle && !state.awaitsApproval ? t("shell.appSource.whenIdle") : t("shell.appSource.updateAvailable")}
       disabled={pending !== null}
       titleSide="bottom"
       noWindowDrag

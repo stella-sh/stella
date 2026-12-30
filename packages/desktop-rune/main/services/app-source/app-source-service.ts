@@ -1,3 +1,7 @@
+import {
+  CHANGE_PROOFS, PROOF_FETCH, RECEIVED_PROOFS, markAuthored, proofRefspec, verifyChange,
+  type ChangeSigner, type ChangeVerifier,
+} from "./change-proof.js";
 import type { HostHandoff } from "./host-handoff.js";
 import { savedAgeMs, serverNow, steadyNow } from "@stella/contracts/server-clock";
 import { friendlyDeviceName } from "@stella/contracts/device-files";
@@ -184,6 +188,8 @@ import { readReleaseSlots } from "./release-slots.js";
 import { PlainUpdateRefused, ReleaseUpdater, type InstallLayout } from "./release-updater.js";
 
 type AppSourceServiceOptions = {
+  signAppChange?: ChangeSigner;
+  verifyAppChange?: ChangeVerifier;
   /** The editable source checkout (drafts, `modify-stella`): <installRoot>/app when Stella runs from a release slot. */
   stellaAppDir: string;
   /** Where Stella runs from and its install root (#105 release slots); omitted for a developer checkout. */
@@ -1355,8 +1361,8 @@ export class AppSourceService {
 
   private async applyAccountNow(change: AppSourceService["accountChange"]): Promise<AppSourceActionResult> {
     const record = change ? await this.preparer.peek(change.head, change.tip) : null;
-    if (!change || !installsItself(record)) return { ok: true, background: true };
-    return await this.exclusive((cwd) => this.takeAccount(cwd, change, record.to, true));
+    if (!change) return { ok: true, background: true };
+    return await this.exclusive((cwd) => this.takeAccount(cwd, change, record?.to ?? null, true));
   }
 
   /** Hands the drafts a press left for a task to one task, all together. What went wrong, or null. */
@@ -1906,7 +1912,7 @@ export class AppSourceService {
   private async takeAccount(
     cwd: string,
     change: NonNullable<AppSourceService["accountChange"]>,
-    approved: string | false,
+    approved: string | false | null,
     asked = false,
   ) {
     if (!this.forkBranch) throw new PlainFailure("not-ready", "Your other computers' changes aren't fetched yet.");
@@ -2054,6 +2060,11 @@ export class AppSourceService {
     }
     await this.assertReleaseGate(cwd, head, tip, "take");
     const prepared = await this.preparer.recordFor(head, tip);
+    const account = source.kind === "remote" || (source.kind === "upstream" && source.ref !== UPSTREAM_REF);
+    const unasked = account && (source.recheck || source.wanted?.auto || (source.wanted?.kind === "version" && source.wanted.from));
+    if (unasked && !prepared?.verifiedMerge && !prepared?.verifiedChange) {
+      throw new PlainFailure("nothing", "This change needs Update on this computer.");
+    }
     const plan = prepared?.plan ?? (await classifyUpdate(cwd, head, tip));
     this.mark("plan");
     this.options.log("app-source.take-planned", {
@@ -2151,6 +2162,7 @@ export class AppSourceService {
         source.receipt,
         {
           kind: "apply",
+          requireProof: Boolean(unasked),
           wanted: source.kind === "upstream" ? source.wanted : undefined,
           label: `${source.kind}:${source.pendingDraft || to.slice(0, 12)}`,
           automatic: source.automatic ?? source.wanted,
@@ -2929,6 +2941,7 @@ export class AppSourceService {
     receipt?: Receipt,
     meta?: {
       kind?: "apply" | "revert";
+      requireProof?: boolean;
       wanted?: Wanted;
       undo?: UndoSettle;
       label?: string;
@@ -2978,6 +2991,14 @@ export class AppSourceService {
     const proof = prepared?.verifiedMerge;
     const parents = proof && preparedMatches ? await this.verifiedForkParents(from, to).catch(() => null) : null;
     if (proof && (!parents || parents.release !== proof.release || parents.upstream !== proof.upstream)) prepared = null;
+    const signed = prepared?.verifiedChange;
+    const verify = this.options.verifyAppChange;
+    if (signed && (!preparedMatches || !verify || !prepared?.tree ||
+      !await verifyChange(cwd, to, prepared.tree, verify, undefined, signed).catch(() => null))) {
+      // An explicit local click may start an ordinary fresh build, never adopt revoked bundles.
+      prepared = null;
+    }
+    if (meta?.requireProof && !prepared) throw new PlainFailure("nothing", "This change needs Update on this computer.");
     const checked = Boolean(preparedMatches && prepared?.bundles);
     let bootBundles = preparedMatches ? prepared?.bootBundles : undefined;
     // A change to what the runtime worker runs goes in only once its runtime has started (checkRuntimeStarts): a host
@@ -3101,6 +3122,13 @@ export class AppSourceService {
           throw new PlainFailure("in-progress", "The update changed. Stella will check it again.");
         }
         await this.recordRelease(cwd, to, { ok: true, raise: current.raise });
+      }
+      if (prepared?.verifiedChange && verify && !await verify(prepared.verifiedChange.digest, prepared.verifiedChange.proof).catch(() => false)) {
+        if (meta?.requireProof) throw new PlainFailure("nothing", "This change needs Update on this computer.");
+        throw new PlainFailure("in-progress", "Device pairing changed. Press Update to build here.");
+      }
+      if (meta?.applied?.source === "draft" && this.options.signAppChange) {
+        await markAuthored(cwd, to).catch(() => undefined);
       }
       hostSwapHooks.uiBridge?.setWatcherPaused?.(true);
       await this.moveHead(cwd, from, to, receipt, paths, () => this.automaticAllowed(meta?.automatic), !restart);
@@ -4421,9 +4449,10 @@ export class AppSourceService {
       return owned ? { ...rest, byItself: true as const } : rest;
     });
     const awaitsIdle = [...this.waits.values()].some((wait) => wait.idle);
-    if (!changed && awaitsIdle === (state.awaitsIdle === true)) return state;
-    const { awaitsIdle: _awaitsIdle, ...rest } = state;
-    return { ...rest, autoUpdate, waiting, ...(awaitsIdle ? { awaitsIdle: true as const } : {}) };
+    const awaitsApproval = [...this.waits.values()].some((wait) => wait.on === "approval");
+    if (!changed && awaitsIdle === (state.awaitsIdle === true) && awaitsApproval === (state.awaitsApproval === true)) return state;
+    const { awaitsIdle: _awaitsIdle, awaitsApproval: _approval, ...rest } = state;
+    return { ...rest, autoUpdate, waiting, ...(awaitsIdle ? { awaitsIdle: true as const } : {}), ...(awaitsApproval ? { awaitsApproval: true as const } : {}) };
   }
 
   refresh(): Promise<void> {
@@ -4608,6 +4637,13 @@ export class AppSourceService {
         ...job, head, identityEnv, ...(clean ? { clean } : {}),
         stageEngine: async (launcher, signal) => this.plainUpdater?.stageMatchingEngine(launcher, signal),
         verifyParents: () => this.verifiedForkParents(head, job.tip),
+        verifyChange: async (tree, signal) => {
+          const verify = this.options.verifyAppChange;
+          if (!verify || !this.options.installed || !this.options.beforeAction) return null;
+          await this.options.beforeAction(cwd);
+          if (await git(cwd, ["for-each-ref", "--format=%(refname)", "refs/replace/"])) return null;
+          return verifyChange(cwd, job.tip, tree, verify, signal);
+        },
       });
       return await this.preparer.isReady(head, job.tip, job.resolve, job.lane);
     };
@@ -4643,7 +4679,7 @@ export class AppSourceService {
     let offeredPhase: AppSourceService["offeredPhase"] = "other";
     if (version) {
       const target = await this.updateTarget(cwd, head, version);
-      const resolve = await this.resolveLevel(head, version, target.tip);
+      const resolve = target.ref === UPSTREAM_REF ? await this.resolveLevel(head, version, target.tip) : "none";
       const ready = await preparedFor(
         {
           tip: target.tip,
@@ -4672,7 +4708,7 @@ export class AppSourceService {
         // Merges without a conflict, but doesn't build or start together with the person's changes: shown as what it is.
         if (ready && record?.to && record.gate && !record.gate.ok) conflicts = { files: [], why: "unsure" };
       }
-      if (ready && (target.ref === UPSTREAM_REF || installsItself(record))) this.autoVersion = version;
+      if (ready && (target.ref === UPSTREAM_REF || (installsItself(record) && (record.verifiedChange || record.verifiedMerge)))) this.autoVersion = version;
     }
     const wantedVersion =
       version !== null &&
@@ -5051,7 +5087,7 @@ export class AppSourceService {
   private async updateTarget(cwd: string, head: string, version: string) {
     const result = this.updates.get(version)?.result ?? null;
     const own = result ? await this.preparer.peek(head, version) : null;
-    if (result && own?.to !== result.sha) {
+    if (result && /^[0-9a-f]{40}$/.test(result.sha) && own?.to !== result.sha) {
       const known = (await gitRaw(cwd, ["cat-file", "-e", `${result.sha}^{commit}`])).code === 0;
       if (!known) {
         void this.fetchResult(version, result.sha);
@@ -5092,7 +5128,7 @@ export class AppSourceService {
       if (!fork) return;
       if (fork.share) await fork.share.sync();
       for (const tag of [updateResultObjectTag(sha), updateResultTag(version)]) {
-        const fetched = await this.fetchArtifacts(cwd, fork, [`+refs/tags/${tag}:${RESULT_REF}`], "update-result", FORK_NEGOTIATION_TIPS).then(
+        const fetched = await this.fetchArtifacts(cwd, fork, [`+refs/tags/${tag}:${RESULT_REF}`, PROOF_FETCH], "update-result", FORK_NEGOTIATION_TIPS).then(
           () => null,
           (error: unknown) => errorMessage(error),
         );
@@ -5227,7 +5263,7 @@ export class AppSourceService {
     const me = this.options.getDeviceId?.();
     const baseUrl = this.backendUrl();
     if (!me || !baseUrl || !this.options.hasConnectedAccount()) return;
-    const merged = Boolean(record.to && record.resolvedBy);
+    const merged = Boolean(record.to && record.tip === version && record.resolvedBy && record.gate?.ok);
     const gaveUp = !record.to && record.resolve === "model";
     if (!merged && !gaveUp) return;
     const update = this.updates.get(version) ?? null;
@@ -5270,7 +5306,8 @@ export class AppSourceService {
         if (!fork) throw new Error("No fork to share the merged version through.");
         await git(
           this.options.stellaAppDir,
-          ["push", "--quiet", fork.remote, `+${to}:refs/tags/${updateResultObjectTag(to)}`],
+          ["push", "--quiet", fork.remote, `+${to}:refs/tags/${updateResultObjectTag(to)}`,
+            ...await this.changeProof(to, true)],
           { env: pushEnv(fork.token), timeoutMs: 5 * 60_000 },
         );
         if (fork.share) await fork.share.publish(accountDeviceName());
@@ -6103,21 +6140,22 @@ export class AppSourceService {
     if (current?.tip !== change.tip || current.head !== change.head) return;
     if (this.busy || this.state.merging) return;
     const record = await this.preparer.peek(change.head, change.tip);
-    const installs = installsItself(record);
-    let restart: boolean | null = null;
-    let moment: Moment | null = null;
-    if (installs) {
-      const impact = await this.disrupts(record.to).catch(() => "restart" as const);
-      restart = impact === "restart";
-      moment = await this.autoMoment(key, impact, `account:${change.tip.slice(0, 12)}`);
-      if (!moment) return;
-    }
-    this.options.log("app-source.account-change", {
-      tip: change.tip.slice(0, 12),
-      ...(installs ? { restart, moment } : { merge: true }),
-    });
-    const approved = installs ? record.to : false;
-    const result = await this.exclusive((cwd) => this.takeAccount(cwd, change, approved));
+    // Auto-update and account-sent requests are not local approval. Keep the Update action
+    // available, but never let the idle timer approve untrusted or subsequently revoked code.
+    const requireClick = () => {
+      this.auto.finish(key);
+      const now = Date.now();
+      this.waits.set(`account:${change.tip.slice(0, 12)}`, { key, idle: true, on: "approval", since: now, loggedAt: now });
+      this.options.log("app-source.update-waiting", { what: `account:${change.tip.slice(0, 12)}`, waitingOn: "approval" });
+      this.publish(this.state);
+    };
+    if (!installsItself(record) || (!record.verifiedChange && !record.verifiedMerge) || !this.autoUpdateOn()) return requireClick();
+    const impact = await this.disrupts(record.to).catch(() => "restart" as const);
+    const moment = await this.autoMoment(key, impact, `account:${change.tip.slice(0, 12)}`);
+    if (!moment) return;
+    this.options.log("app-source.account-change", { tip: change.tip.slice(0, 12), restart: impact === "restart", moment });
+    const result = await this.exclusive((cwd) => this.takeAccount(cwd, change, record.to));
+    if (!result.ok && result.reason === "nothing" && this.accountChange?.tip === change.tip) return requireClick();
     if (!result.ok && RETRYABLE.has(result.reason ?? "unexpected")) {
       const { failures, inMs } = this.retryUpdate(key, result);
       if (failures) this.options.log("app-source.account-change-retry", { tip: change.tip.slice(0, 12), failures, inMs });
@@ -7306,6 +7344,7 @@ export class AppSourceService {
       fork,
       [
         `+refs/heads/${fork.branch}:${INCOMING_REF}`,
+        PROOF_FETCH,
         `+${CHANGE_TAG_PREFIX}*:${moved ? FORK_CHANGES_FRESH_PREFIX : FORK_CHANGES_PREFIX}*`,
       ],
       "fork",
@@ -7718,6 +7757,12 @@ export class AppSourceService {
     this.pushFailures = 0;
   }
 
+  private async changeProof(commit: string, localResolution = false) {
+    const sign = this.options.signAppChange;
+    if (!sign) return [];
+    return proofRefspec(this.options.stellaAppDir, commit, sign, localResolution).catch(() => []);
+  }
+
   /**
    * Whether it changed the fork. Just after a push the fork can still answer a fetch with what it held before, so the
    * same push is made again; announced as new, it had two computers answering each other until the server refused more.
@@ -7732,6 +7777,7 @@ export class AppSourceService {
           ...(lease ? [`--force-with-lease=refs/heads/${fork.branch}:${lease}`] : []),
           fork.remote,
           `${commit}:refs/heads/${fork.branch}`,
+          ...await this.changeProof(commit),
         ],
         { env: pushEnv(fork.token), timeoutMs: 5 * 60_000 },
       );
@@ -8117,6 +8163,8 @@ export class AppSourceService {
         const [name, sha] = line.split(" ");
         if (name && sha) refs[`${CHANGE_TAG_PREFIX}${name.slice(FORK_CHANGES_PREFIX.length)}`] = sha;
       }
+      const proof = await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${RECEIVED_PROOFS}${tip}`]);
+      if (proof.code === 0) refs[`${CHANGE_PROOFS}${tip}`] = proof.stdout.trim();
       await share.share.copyFork(refs, ["refs/heads/", CHANGE_TAG_PREFIX], accountDeviceName());
     } catch (error) {
       this.options.log("app-source.share-copy-failed", { message: errorMessage(error) });

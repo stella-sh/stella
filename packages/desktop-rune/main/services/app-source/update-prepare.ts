@@ -1,3 +1,5 @@
+import { touchesRuntimeSource } from "@stella/node-shared/shared/runtime-source-stamp.js";
+import type { ChangeProof } from "./change-proof.js";
 import { randomBytes } from "node:crypto";
 import { existsSync, promises as fs, readFileSync } from "node:fs";
 import path from "node:path";
@@ -40,7 +42,7 @@ export type ResolveLevel = "none" | "rerere" | "model";
 const LEVELS: ResolveLevel[] = ["none", "rerere", "model"];
 const rank = (level: ResolveLevel | undefined) => LEVELS.indexOf(level ?? "none");
 
-/** Versions from Stella's own release line: the only candidates whose build scripts run before the user applies them. */
+/** Versions from Stella's own release line. Account results use the separate proof gate below. */
 const UPSTREAM_REF_PREFIX = "refs/remotes/stella-upstream/";
 
 export type PrepareJob = {
@@ -49,6 +51,7 @@ export type PrepareJob = {
   ref: string;
   subject: string;
   trustIdenticalTree: boolean;
+  verifyChange?: (tree: string, signal: AbortSignal) => Promise<ChangeProof | null>;
   verifyParents?: () => Promise<VerifiedMerge | null>;
   stageEngine?: (launcher: string, signal: AbortSignal) => Promise<void>;
   identityEnv: () => Promise<NodeJS.ProcessEnv | undefined>;
@@ -76,6 +79,7 @@ export type PreparedUpdate = {
   /** The check started this version's runtime (checkRuntimeStarts) and it came up. */
   runtimeChecked?: boolean;
   bootBundles?: string;
+  verifiedChange?: ChangeProof;
   verifiedMerge?: VerifiedMerge;
   stagedTree?: { skipped: number };
   dir: string;
@@ -1013,7 +1017,10 @@ export class UpdatePreparer {
     if (plan.kind === "none" || plan.tip !== job.tip) {
       throw new Error("The version changed while it was being prepared.");
     }
-    const level = job.resolve ?? "none";
+    // A shared AI result also arrives in the version lane. It is account code, not a release.
+    const runsCandidateBuild = job.lane === "version" && job.ref === `${UPSTREAM_REF_PREFIX}main`;
+    const account = job.lane === "fork" || (job.lane === "version" && !runsCandidateBuild);
+    const level = account ? "none" : job.resolve ?? "none";
     let to: string;
     let resolvedBy: "rerere" | "model" | undefined;
     if (plan.kind === "conflict") {
@@ -1059,14 +1066,13 @@ export class UpdatePreparer {
     ]);
     const cls = await classifyChangeSet(cwd, job.head, to, paths, signal, { canonical: true });
     const install = cls.hasDeps;
-    const runsCandidateBuild = job.ref.startsWith(UPSTREAM_REF_PREFIX);
     // A version that restarts Stella is built ahead with its own packages, and the boot bundles of that build are kept,
     // so the restart boots from them (scratch build → adoptBootBundles) instead of building on first start.
     const needsHostBuild = runsCandidateBuild && cls.mode === "restart";
     const checked =
       runsCandidateBuild &&
       (plan.kind === "conflict" || (plan.kind === "clean" && !(job.trustIdenticalTree && plan.identical)));
-    const warmsPackages = job.lane !== "fork" && install && !checked && !needsHostBuild;
+    const warmsPackages = !account && install && !checked && !needsHostBuild;
     steps.expect([...(checked || needsHostBuild ? (["check"] as const) : []), ...(warmsPackages ? (["download"] as const) : [])]);
     let gate: GateResult | null = null;
     let bundles = false;
@@ -1102,23 +1108,32 @@ export class UpdatePreparer {
       await warmDependencies({ cwd, from: job.head, to, scratch: `${scratch}-deps`, log: this.log, signal });
     }
     // A synced update is often just the published release applied to this computer's own HEAD.
-    // Reconstruct it independently. The remote target is a comparison only, never a build input.
+    // Prefer independent reconstruction; otherwise only a paired signature can authorize the exact target.
+    let verifiedChange: ChangeProof | undefined;
     let verifiedMerge: VerifiedMerge | undefined;
     let stagedTree: { skipped: number } | undefined;
-    if (job.lane === "fork" && cls.mode === "restart") {
+    if (account) {
       const prepareFork = async () => {
+        const restart = cls.mode === "restart";
         const source = await privateTreeSource(cwd, path.join(workRoot, "source"), signal);
-        if (!install && plan.kind === "fast-forward" && job.verifyParents) {
-          const verified = await job.verifyParents().catch(() => null);
-          const derived = verified && await deriveReleaseTree(source, job.head, verified.release, to, signal).catch(() => null);
-          if (verified && derived && derived === tree && !signal.aborted) {
-            const bun = !hostRunsInEngine() ? await nextVersionBun(source.dir, derived, null, this.log, signal) : null;
+        if (plan.kind === "fast-forward") {
+          const parents = restart && !install && job.verifyParents ? await job.verifyParents().catch(() => null) : null;
+          const derived = parents && await deriveReleaseTree(source, job.head, parents.release, to, signal).catch(() => null);
+          const independent = parents && derived === tree ? parents : null;
+          const signed = !independent && job.verifyChange ? await job.verifyChange(tree, signal).catch(() => null) : null;
+          if ((independent || signed) && !signal.aborted) {
+            if (!restart && !touchesRuntimeSource(paths)) {
+              verifiedChange = signed ?? undefined;
+              return;
+            }
+            const bun = restart && !hostRunsInEngine() ? await nextVersionBun(source.dir, tree, null, this.log, signal) : null;
             const keep = bun ? { into: path.join(dir, "boot-bundles"), env: launchEnv(), log: this.log, bun } : undefined;
-            const built = await checkMergedUpdate(source.dir, derived, scratch, this.log, {
-              ...options, gitEnv: source.env, nodeModulesSource: cwd, files: paths, keepBootBundles: keep, release: true,
+            const built = await checkMergedUpdate(source.dir, tree, scratch, this.log, {
+              ...options, gitEnv: source.env, ...(!install ? { nodeModulesSource: cwd } : {}), files: paths, keepBootBundles: keep, release: true,
             });
             if (built.ok && (!keep || built.bootBundles)) {
-              verifiedMerge = { release: verified.release, upstream: verified.upstream };
+              if (independent) verifiedMerge = { release: independent.release, upstream: independent.upstream };
+              verifiedChange = signed ?? undefined;
               gate = built;
               bundles = true;
               bootBundles = built.bootBundles;
@@ -1126,6 +1141,7 @@ export class UpdatePreparer {
             }
           }
         }
+        if (!restart) return;
         // Private edit, conflict, missing proof or failed preflight: stage files only. No scripts,
         // dependency links or environment files before the existing approval point.
         stagedTree = await writeTree(source.dir, to, path.join(dir, "g"), { ...options, stage: true, gitEnv: source.env });
@@ -1142,6 +1158,7 @@ export class UpdatePreparer {
     const done = record({
       plan,
       ...(stagedTree ? { stagedTree } : {}),
+      ...(verifiedChange ? { verifiedChange } : {}),
       ...(verifiedMerge ? { verifiedMerge } : {}),
       to,
       tree,
@@ -1160,6 +1177,7 @@ export class UpdatePreparer {
       gate: gate ? gate.ok : null,
       bundles,
       stagedTree: Boolean(stagedTree),
+      verifiedChange: Boolean(verifiedChange),
       verifiedMerge: Boolean(verifiedMerge),
       runtimeChecked: Boolean(gate?.ok && gate.runtimeChecked),
       bootBundles: Boolean(bootBundles),
