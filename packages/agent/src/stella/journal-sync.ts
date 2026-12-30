@@ -486,9 +486,13 @@ const journalEntryDraft = (record: JournalMessage): EntryDraft => {
     const data: ReactionEntryData = { ...reaction, at: record.message.timestamp, journalSeq: record.seq };
     return { kind: REACTION_ENTRY_KIND, data };
   }
+  const data = {
+    journalSeq: record.seq,
+    ...(record.role === "assistant" && record.turnId.startsWith("desktop:") ? { mirroredDesktop: true } : {}),
+  };
   return record.role === "user" && isContextHandoffText(messageText(record.message))
-    ? { kind: ResetEntry.kind, head: "self", model: [asWritten(record)], data: { journalSeq: record.seq } }
-    : { kind: ENTRY_KIND[record.role], model: [asWritten(record)], data: { journalSeq: record.seq } };
+    ? { kind: ResetEntry.kind, head: "self", model: [asWritten(record)], data }
+    : { kind: ENTRY_KIND[record.role], model: [asWritten(record)], data };
 };
 
 /**

@@ -256,6 +256,8 @@ export type BoxProps = {
   a11yHidden?: boolean;
   anchor?: { to: string; side?: Side; align?: "start" | "center" | "end"; gap?: number; fit?: boolean };
   /** Escape and (optionally) an outside click call `onDismiss`; traps focus, makes the rest inert. */
+  /** Host-only. A read-only modal may allow replacement after persisting its view state. */
+  prepareModalRestore?: () => boolean;
   modal?: { clickOutside?: boolean; wheelOutside?: boolean; /** `false`: closing leaves nothing focused (a Radix `onCloseAutoFocus` that prevents the return). */ returnFocus?: boolean; /** Native pages under it stay live and take their own presses, as under a non-modal Radix popover. */ livePages?: boolean };
   onPress?: () => void;
   /** A menu trigger: the mouse's primary button presses it as it goes down, not on release (as native menus and Radix/Kobalte triggers open). Keys, touch and assistive tech still press on the click. Set for you on every element a menu registers as its trigger (`useMenuTriggerPress`). */

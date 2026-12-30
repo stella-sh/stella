@@ -105,7 +105,7 @@ const armThumbs = () => {
  * Draws the page into a fresh canvas and swaps it in only once pdf.js has finished,
  * so a page on screen keeps its last bitmap (stretched to the box) instead of going blank while it re-renders.
  */
-const draw = async (box, cssWidth) => {
+const draw = async (box, cssWidth, retry = false) => {
   if (!pdf || cssWidth <= 0 || rangeFailed) return;
   const had = jobs.get(box);
   if (had && had.width === cssWidth) return;
@@ -128,15 +128,37 @@ const draw = async (box, cssWidth) => {
   const base = page.getViewport({ scale: 1 });
   syncPageSize(n, base);
   const viewport = page.getViewport({ scale: cssWidth / base.width });
-  const ratio = window.devicePixelRatio || 1;
+  const ratio = retry ? 1 : window.devicePixelRatio || 1;
   const canvas = document.createElement("canvas");
-  canvas.width = Math.floor(viewport.width * ratio);
-  canvas.height = Math.floor(viewport.height * ratio);
-  job.task = page.render({ canvas, viewport, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined });
-  const done = await job.task.promise.then(() => true, () => false);
+  // Losing a 2D context also erases an already completed page. A restored context
+  // starts empty; the intersection and width can both be unchanged on returning.
+  const recover = () => {
+    if (jobs.get(box) !== job) return;
+    jobs.delete(box);
+    job.task?.cancel();
+    if (retry) {
+      if (!box.dataset.thumb && !rangeFailed) {
+        rangeFailed = true;
+        post({ type: "stella:pdf-error" });
+      }
+      return;
+    }
+    if (box.dataset.thumb || nearPages.has(box)) void draw(box, cssWidth, true);
+  };
+  canvas.addEventListener("contextlost", recover, { once: true });
+  try {
+    canvas.width = Math.floor(viewport.width * ratio);
+    canvas.height = Math.floor(viewport.height * ratio);
+    job.task = page.render({ canvas, viewport, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined });
+    await job.task.promise;
+  } catch {
+    recover();
+    return release(canvas);
+  }
   if (jobs.get(box) !== job) return release(canvas);
   job.task = null;
-  if (!done) { jobs.delete(box); return release(canvas); }
+  // A later eviction is a new incident, not a second failed attempt.
+  retry = false;
   const old = box.firstChild;
   if (old) { box.replaceChild(canvas, old); release(old); } else box.appendChild(canvas);
   if (!box.dataset.thumb && !firstPainted) {
@@ -149,8 +171,7 @@ const draw = async (box, cssWidth) => {
 /** Drops a page's bitmap once it is far from view, so a long document holds a few pages' pixels, not all of them. */
 const forget = (box) => {
   const job = jobs.get(box);
-  if (!job) return;
-  job.task?.cancel();
+  job?.task?.cancel();
   jobs.delete(box);
   const canvas = box.firstChild;
   if (canvas) { box.removeChild(canvas); release(canvas); }
@@ -180,8 +201,13 @@ const farThumbs = new IntersectionObserver((entries) => {
 const layoutPages = () => {
   const next = Math.floor(scroll.getBoundingClientRect().width);
   if (next <= 0 || next === width) return;
+  // Keep the same part of the page in view when the host changes size (including
+  // while a different App fills the window). Pixel offsets belong to the old size.
+  const anchor = pages[current - 1];
+  const offset = anchor && anchor.offsetHeight ? (scroll.getBoundingClientRect().top - anchor.getBoundingClientRect().top) / anchor.offsetHeight : 0;
   width = next;
   for (let i = 0; i < pages.length; i++) sizeBox(pages[i], i + 1, width);
+  if (anchor) scroll.scrollTop += anchor.getBoundingClientRect().top - scroll.getBoundingClientRect().top + offset * anchor.offsetHeight;
   for (const box of nearPages) draw(box, width);
 };
 

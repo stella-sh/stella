@@ -37,7 +37,7 @@ export function CompanionComposer({ message, setMessage, attachments, setAttachm
   const filesOver = tooManyFiles({ count: (attachments?.files?.length ?? 0) + (attachments?.regionScreenshots?.length ?? 0) });
   const canSubmit = !filesOver && (hasText || attached || dictationInFlight);
   const value = joinTranscriptOntoBase(message, dictation.partial);
-  const onInput = useDictationInput(message, value, setMessage);
+  const onInput = useDictationInput(dictation, value, setMessage);
   const recording = dictation.isRecordingVisible;
 
   useEffect(() => {

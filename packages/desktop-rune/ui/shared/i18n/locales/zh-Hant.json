@@ -1766,6 +1766,8 @@
         "description": "你需要重新連接帳號，Stella 才能繼續。"
       },
       "providerAccess": {
+        "gatewayRefused": "Stella 已暫停此帳號或網路對其模型的存取權。",
+        "paymentRequired": "需要付款。請檢查供應商的帳單或選擇其他模型。",
         "title": "需要供應商存取權",
         "description": "請重新連接所選供應商，或選擇其他模型以繼續。"
       },

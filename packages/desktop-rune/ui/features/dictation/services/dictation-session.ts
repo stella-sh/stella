@@ -640,6 +640,30 @@ export class DictationSession {
     await this.stop();
   }
 
+  // A partial has no stable word offsets: the next result (or a batch retry)
+  // can rewrite the entire utterance. Keep the microphone and its timers live,
+  // but give recognition and recovery only audio captured after this edit.
+  continueAfterEdit(): void {
+    if (this.state === "transcribing") {
+      // The person edited the preview after pressing Done. No more speech is
+      // expected, and the outstanding final no longer owns any of the field.
+      void this.cancel();
+      return;
+    }
+    if (this.state !== "listening" || this.cancelled) return;
+    const local = this.onDevice !== null;
+    this.stream?.cancel();
+    this.onDevice?.cancel();
+    this.resetStream();
+    this.resetOnDevice();
+    this.recording = new PcmRecording();
+    this.recordingId = crypto.randomUUID();
+    this.speech = createSpeechTracker();
+    this.tailPeek = null;
+    this.nextLocalPreview = 0;
+    this.applyRoute(local ? "on-device" : "streaming");
+  }
+
   handOff(callbacks: DictationCallbacks): void {
     this.callbacks = callbacks;
   }
@@ -873,9 +897,11 @@ export class DictationSession {
   }
 
   private async failWhileListening(error: Error): Promise<void> {
+    const recordingId = this.recordingId;
     const recordingIsEnough =
       !this.onDevice &&
       (!(error instanceof DictationRefusedError) || (await this.onDeviceFallback));
+    if (recordingId !== this.recordingId || this.cancelled) return;
     if (recordingIsEnough) {
       console.warn("[dictation] relay failed; the recording will be transcribed instead:", error.message);
       return;
@@ -907,8 +933,9 @@ export class DictationSession {
       if (this.state === "listening" && performance.now() >= this.nextLocalPreview) {
         this.nextLocalPreview = Infinity;
         void stream.peek(new Int16Array(0)).then((text) => {
+          if (this.onDevice !== stream) return;
           this.nextLocalPreview = performance.now() + 200;
-          if (text !== null && this.onDevice === stream && this.state === "listening" && !this.cancelled) {
+          if (text !== null && this.state === "listening" && !this.cancelled) {
             this.callbacks.onPartialTranscript?.(text.trim());
           }
         });

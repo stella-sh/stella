@@ -1781,6 +1781,8 @@
         "description": "Stella trenger at du kobler til kontoen din på nytt før du fortsetter."
       },
       "providerAccess": {
+        "gatewayRefused": "Stella har stanset tilgangen til modellene sine for denne kontoen eller dette nettverket.",
+        "paymentRequired": "Betaling kreves. Sjekk faktureringen hos leverandøren eller velg en annen modell.",
         "title": "Tilgang til leverandøren kreves",
         "description": "Koble til den valgte leverandøren på nytt, eller velg en annen modell for å fortsette."
       },

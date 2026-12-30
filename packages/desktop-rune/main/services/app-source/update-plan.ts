@@ -37,6 +37,17 @@ const RUNTIME_PREFIXES = [
 
 export const LAUNCHER_MANIFEST = "packages/desktop/launcher.json";
 
+/** A new window engine doesn't require killing the worker. Default to shutdown on unreadable pins
+ * or any other launcher change (in particular another Bun executable). */
+export const sameWorkerLauncher = (before: string, after: string): boolean => {
+  const worker = (manifest: string) => {
+    const { stellaEngine: _engine, ...rest } = JSON.parse(manifest);
+    if (!rest.bun?.version) throw new Error("Missing Bun pin");
+    return JSON.stringify(rest);
+  };
+  return worker(before) === worker(after);
+};
+
 export const runtimeChange = (file: string) =>
   RUNTIME_PREFIXES.some((prefix) => file.startsWith(prefix));
 

@@ -1782,6 +1782,8 @@
       },
       "providerAccess": {
         "title": "Provider access needed",
+        "gatewayRefused": "Stella has suspended access to its models for this account or network.",
+        "paymentRequired": "Payment is required. Check provider billing or choose another model.",
         "description": "Reconnect the selected provider or choose another model to continue."
       },
       "chatGptModelRestriction": {

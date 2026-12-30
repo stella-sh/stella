@@ -594,6 +594,8 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         const runningAppDir = state.stellaAppDir ?? config.stellaAppDir;
         const installLayout = resolveInstallLayout(runningAppDir, resolveSourceAppDir(runningAppDir));
         const appSourceService = new AppSourceService({
+            signAppChange: (digest) => services.userAskService.sync.signAppChange(digest),
+            verifyAppChange: (digest, proof) => services.userAskService.sync.verifyAppChange(digest, proof),
             stellaAppDir: installLayout.sourceAppDir,
             installLayout,
             applyRelease: (slotDir) => state.rendererSource?.applyRelease(slotDir),
@@ -713,14 +715,17 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                         log("app-source.merge-model-ended", { msAfterCancel: Date.now() - cancelledAt });
                 }
             },
-            agentRunning: async ({ conversationId, threadId }) => {
+            agentRunning: async ({ conversationId, threadId }, purpose) => {
                 const runner = lifecycle.getRunner();
                 const inConversation = conversationId || services.uiStateService.state.conversationId;
                 if (!runner || !inConversation) return null;
                 const { agents } = await runner.piChat({ op: "agents", conversationId: inConversation });
                 const agent = agents.find((entry) => entry.threadId === threadId);
                 if (!agent) return conversationId ? false : null;
-                return agent.status === "running" || agent.status === "waiting";
+                // A task parked on a helper, timer or message may itself be waiting for its finished
+                // draft to go in. Only an active turn holds that offer. Keep waiting tasks' worktrees
+                // and unfinished merge jobs protected by the stricter ownership check.
+                return agent.status === "running" || (purpose !== "finished-draft" && agent.status === "waiting");
             },
             hasConnectedAccount: () => services.authService.getHostHasConnectedAccount(),
             getBackendUrl: () => services.authService.getBackendUrl(),

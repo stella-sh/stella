@@ -1781,6 +1781,8 @@
         "description": "Yhdistä tilisi uudelleen, jotta Stella voi jatkaa."
       },
       "providerAccess": {
+        "gatewayRefused": "Stella on estänyt tämän tilin tai verkon pääsyn malleihinsa.",
+        "paymentRequired": "Maksu vaaditaan. Tarkista palveluntarjoajan laskutus tai valitse toinen malli.",
         "title": "Palveluntarjoajan käyttöoikeus tarvitaan",
         "description": "Yhdistä valittu palveluntarjoaja uudelleen tai valitse toinen malli jatkaaksesi."
       },

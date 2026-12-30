@@ -1,5 +1,6 @@
 import { command, request, bridgeDialogOpen } from "../kernel/bridge-io";
 import { hostDialogs, hostSwapHooks } from "../kernel/platform-vault";
+import { prepareModalRestore } from "../reconciler";
 import { drawnMenus } from "./drawn-menus";
 import { pauseAllForHostSwap } from "./swap-pauses";
 
@@ -14,16 +15,16 @@ export const canRetainHost = () =>
   Boolean(process.env.STELLA_RUNE_BRIDGE_IN_FD && process.env.STELLA_RUNE_BRIDGE_OUT_FD) &&
   (process.env.STELLA_LAUNCHER !== "1" || Boolean((process.platform === "win32" ? process.env.STELLA_LAUNCHER_PIPE : process.env.STELLA_LAUNCHER_SOCKET)?.trim()));
 
-const checkWindow = async () => {
+/** Admission only: never pause the old host or stage its successor here. */
+export const checkRetainedHostWindow = async () => {
   if (!canRetainHost() || state.retiring) throw new Error("The engine cannot replace the host");
   const check = await hostSwapHooks.checkCanTeardown?.();
   if (!check?.ok) throw new Error(`Host replacement busy: ${check?.reason ?? "host not ready"}`);
-  const { stella } = globalThis as { stella?: { modalOpen?: () => boolean } };
-  if (hostDialogs.pending.size || bridgeDialogOpen() || drawnMenus.pending().length || stella?.modalOpen?.()) throw new Error("Host replacement busy: a dialog or menu is open");
+  if (hostDialogs.pending.size || bridgeDialogOpen() || drawnMenus.pending().length || !prepareModalRestore()) throw new Error("Host replacement busy: a dialog or menu is open");
 };
 
 export async function stageRetainedHost(appDir: string): Promise<void> {
-  await checkWindow();
+  await checkRetainedHostWindow();
   if (state.ticket !== null) throw new Error("A host is already staged");
   const resume = await pauseAllForHostSwap();
   state.resume = resume;
@@ -50,7 +51,7 @@ export function cancelRetainedHost(): void {
 
 /** After this fence, the old host must run relaunch cleanup and exit 75. Only its successor can draw again. */
 export async function commitRetainedHost(): Promise<void> {
-  await checkWindow();
+  await checkRetainedHostWindow();
   if (state.ticket === null) throw new Error("No host staged");
   await request("host.commit", { ticket: state.ticket });
   state.retiring = true;

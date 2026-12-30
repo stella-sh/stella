@@ -101,6 +101,8 @@ export type AppSourceState = {
   autoUpdate: boolean;
   /** An update that relaunches Stella is in its 5-minute idle wait (one from another computer may have no entry in `waiting`). */
   awaitsIdle?: true;
+  /** An account change requires a local click, even after the idle timer. */
+  awaitsApproval?: true;
   /** What the update going in right now waits for before it can go on. */
   heldFor?: Exclude<AppSourceWaitsFor, "idle">;
   arrived?: {

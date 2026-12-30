@@ -1781,6 +1781,8 @@
         "description": "Stella'nın devam edebilmesi için hesabını yeniden bağlaman gerekiyor."
       },
       "providerAccess": {
+        "gatewayRefused": "Stella bu hesap veya ağ için modellerine erişimi askıya aldı.",
+        "paymentRequired": "Ödeme gerekiyor. Sağlayıcının faturalandırmasını kontrol edin veya başka bir model seçin.",
         "title": "Sağlayıcı erişimi gerekli",
         "description": "Devam etmek için seçili sağlayıcıyı yeniden bağla veya başka bir model seç."
       },

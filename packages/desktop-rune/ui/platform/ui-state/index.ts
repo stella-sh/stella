@@ -219,6 +219,10 @@ export const uiState = {
     flushPending();
   },
 
+  hasPendingWrites(): boolean {
+    return journal.clearPending || Object.keys(journal.pending).length > 0;
+  },
+
   keys(): string[] {
     return [...memory.keys()];
   },

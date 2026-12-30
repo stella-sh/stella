@@ -561,7 +561,7 @@ function serialize(inst: Instance, reactProps: Record<string, any>): string {
   let handlers: Handlers | undefined;
   for (const k in props) {
     const v = props[k];
-    if (k === "children" || k === "ref" || v === undefined || v === null || (v === false && !KEEPS_FALSE.has(k))) continue;
+    if (k === "children" || k === "ref" || k === "prepareModalRestore" || v === undefined || v === null || (v === false && !KEEPS_FALSE.has(k))) continue;
     if (isEventProp(k, v)) {
       const name = eventName(k);
       (handlers ??= {})[name] = v;
@@ -992,6 +992,14 @@ function place(inst: Instance) {
 
 const modals = new Set<number>();
 export const modalOpen = () => modals.size > 0;
+/** Only a lone, explicitly restorable dialog can cross a host replacement. Never dismiss it. */
+export function prepareModalRestore(): boolean {
+  if (!modalOpen()) return true;
+  if (modals.size !== 1) return false;
+  const [id] = modals;
+  const inst = instances.get(id!);
+  return inst?.scope === "" && inst.react.prepareModalRestore?.() === true;
+}
 const noteModal = (inst: Instance, props: any) => { if (props.modal) modals.add(inst.id); else modals.delete(inst.id); };
 
 function release(inst: Instance) {

@@ -275,11 +275,13 @@ const presentEvents = (conversationId: string, events: readonly PiChatEvent[], r
     if (message.stopReason === "error") {
       if (!askingAgain) {
         const { kind, detail } = classifyStellaProviderError(message.errorMessage);
-        recordAnonymousCount({
-          type: "turn_error",
-          kind,
-          cause: turnErrorCause(message.errorMessage ?? null),
-        });
+        if (!(event.entry.data as { mirroredDesktop?: boolean } | undefined)?.mirroredDesktop) {
+          recordAnonymousCount({
+            type: "turn_error",
+            kind,
+            cause: turnErrorCause(message.errorMessage ?? null),
+          });
+        }
         if (presentAllowanceConnectPlan(message.errorMessage ?? null, conversationId)) continue;
         // The chat's own line already says it, a retry can't change it and there is nothing else to offer.
         if (kind === "model-unavailable" && modelUnavailableIsFinal(message.errorMessage)) continue;

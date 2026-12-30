@@ -67,11 +67,19 @@ Stella works in the background: the user keeps their pointer, keyboard focus and
 - If a background action changed nothing, the next state says so. Stella does not switch to foreground on its own.
 - Foreground brings the window to the front, sends real OS input at the pointer, then puts the user's previous window and pointer back. Use it only when the user asked Stella to take over the screen (for example "go ahead and use my screen"); otherwise tell the user what you could not do in the background.
 
-### Windows that expose no elements
+### Painted lists, timelines and canvases
+
+A window can expose its toolbar and a single panel, but not the items drawn inside. Auto capture looks for large gaps in the accessibility layout; it can omit the image on later reads. If the target is missing, request `screenshot_policy: "always"` on the exact `window_id`, and use the fresh image and `observation_id` to click the item itself, not its enclosing panel. Confirm the selection before dragging. Check the destination afterward. If a request times out, observe again before acting: the helper may have switched to image-only capture and a previous action may already have landed.
 
 When the state says the window draws its own content or its Chromium accessibility tree stayed empty, element indices will not appear: work from `screenshot_policy: "always"` screenshots with x/y clicks, drags, `press_key` and `type_text`. Stella already asked Chromium windows to turn their accessibility tree on; when that works the web content is listed as elements and you should use them.
 
 A state without a screenshot says why (minimized, off-screen, or black pixels from exclusive fullscreen or protected content). Do not guess coordinates without a screenshot.
+
+### DaVinci Resolve
+
+For timeline assembly or export, prefer Resolve's installed scripting API if already available (see the local `Developer/Scripting/README.txt`). Match imported Media Pool items by file path, not display order. Use `AppendToTimeline` on the intended timeline and verify the returned items and actual track order. For MP4, check the available formats and codecs, render only the new job by ID, then check its final status and the output file. Don't enable external scripting or change security settings.
+
+For painted Media Pool rows, verify the selected clip by name before dragging its thumbnail to an empty spot on the intended track. Shift+F12 depends on focus and keyboard mapping; don't repeat it or a drop without checking for an insertion.
 
 ### Errors that mean input was refused
 

@@ -1787,6 +1787,8 @@
         "description": "A Stella precisa que você reconecte sua conta antes de continuar."
       },
       "providerAccess": {
+        "gatewayRefused": "A Stella suspendeu o acesso aos seus modelos para esta conta ou rede.",
+        "paymentRequired": "É necessário pagar. Confira a cobrança do provedor ou escolha outro modelo.",
         "title": "Acesso ao provedor necessário",
         "description": "Reconecte o provedor selecionado ou escolha outro modelo para continuar."
       },

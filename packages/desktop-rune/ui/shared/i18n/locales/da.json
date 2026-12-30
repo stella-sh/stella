@@ -1781,6 +1781,8 @@
         "description": "Stella har brug for, at du tilslutter din konto igen, før du fortsætter."
       },
       "providerAccess": {
+        "gatewayRefused": "Stella har suspenderet adgangen til sine modeller for denne konto eller dette netværk.",
+        "paymentRequired": "Betaling kræves. Tjek faktureringen hos udbyderen, eller vælg en anden model.",
         "title": "Adgang til udbyderen påkrævet",
         "description": "Tilslut den valgte udbyder igen, eller vælg en anden model for at fortsætte."
       },

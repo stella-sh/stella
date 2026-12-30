@@ -1766,6 +1766,8 @@
         "description": "你需要重新连接账户，Stella 才能继续。"
       },
       "providerAccess": {
+        "gatewayRefused": "Stella 已暂停此账号或网络对其模型的访问。",
+        "paymentRequired": "需要付款。请检查服务商的账单或选择其他模型。",
         "title": "需要提供商访问权限",
         "description": "请重新连接所选提供商，或选择其他模型以继续。"
       },

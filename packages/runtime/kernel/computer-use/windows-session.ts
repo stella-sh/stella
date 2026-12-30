@@ -610,7 +610,7 @@ const snapshotState = (
     ? windowsSnapshotDiff(options.previous, snapshot)
     : null;
   const useDiff =
-    options.disableDiff !== true && Boolean(diff && shouldUseDiffOnly(diff));
+    options.disableDiff !== true && !snapshot.warnings?.length && Boolean(diff && shouldUseDiffOnly(diff));
   const stateId = windowsSnapshotStateId(snapshot);
   const visualStateId = windowsVisualStateId(snapshot);
   const baseStateId =

@@ -154,6 +154,7 @@ export type WinHelperRequest = {
   start_minimized?: boolean;
   defer_observation?: boolean;
   resolve_only?: boolean;
+  visual_only?: boolean;
   popup_state?: string;
   screenshot_policy?: ScreenshotPolicy;
   screenshot_width?: number;
@@ -238,6 +239,8 @@ class WindowsDaemonChannelError extends Error {
     this.name = "WindowsDaemonChannelError";
   }
 }
+
+class WindowsDaemonTimeoutError extends WindowsDaemonChannelError {}
 
 const windowsHelperName = "stella-computer-helper";
 const windowsHelperTimeoutMs = 30_000;
@@ -881,7 +884,7 @@ export const exchangeWindowsDaemonRequest = (
     const cancelTimer = forkTimeoutFiber(options.timeoutMs, () => {
       options.onTimeoutOrAbort?.();
       settle(
-        new WindowsDaemonChannelError(
+        new WindowsDaemonTimeoutError(
           `Windows stella-computer daemon timed out after ${options.timeoutMs}ms`,
         ),
       );
@@ -977,9 +980,9 @@ export const requestWindowsComputerHelper = async (
     transportOverrides.exchangeRequest ?? exchangeWindowsDaemonRequest;
   const stopDaemon = transportOverrides.stopDaemon ?? stopWindowsDaemonUnlocked;
 
-  const attempt = async (): Promise<WinHelperResponse> => {
+  const attempt = async (operation = request): Promise<WinHelperResponse> => {
     const seq = Date.now() * 1000 + Math.floor(Math.random() * 1000);
-    const payload = encodeWindowsDaemonPayload(seq, request);
+    const payload = encodeWindowsDaemonPayload(seq, operation);
     const socket = await connectDaemon(sessionId, signal);
     if (!socket) {
       throw new Error(
@@ -1031,7 +1034,9 @@ export const requestWindowsComputerHelper = async (
       );
     }
     try {
-      return await attempt();
+      const visualRetry = error instanceof WindowsDaemonTimeoutError &&
+        request.tool === "get_app_state" && !request.resolve_only;
+      return await attempt(visualRetry ? { ...request, visual_only: true } : request);
     } catch (retryError) {
       if (signal?.aborted) throw retryError;
       throw new WindowsDaemonChannelError(

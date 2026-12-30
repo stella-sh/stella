@@ -1,3 +1,7 @@
+import {
+  CHANGE_PROOFS, PROOF_FETCH, RECEIVED_PROOFS, markAuthored, proofRefspec, verifyChange,
+  type ChangeSigner, type ChangeVerifier,
+} from "./change-proof.js";
 import type { HostHandoff } from "./host-handoff.js";
 import { savedAgeMs, serverNow, steadyNow } from "@stella/contracts/server-clock";
 import { friendlyDeviceName } from "@stella/contracts/device-files";
@@ -124,6 +128,7 @@ import {
   interfaceOnly,
   LOCALE_CATALOG_PREFIX,
   LAUNCHER_MANIFEST,
+  sameWorkerLauncher,
   disturbs,
   restartsRuntime,
   waitsForIdle,
@@ -142,7 +147,6 @@ import {
   prepareInstallAhead,
 } from "./update-gate.js";
 import {
-  engineStagesSettled,
   nextVersionBun,
   UpdatePreparer,
   type PrepareJob,
@@ -179,9 +183,13 @@ import { reloadMainCatalogs, t } from "../i18n-service.js";
 import { readerOf } from "@stella/node-shared/storage-formats/probation";
 import { applyStepBack, describeStepBack, needsStepBack, planStepBack } from "@stella/node-shared/storage-formats/step-back";
 import { ActivationFailed, activateLive, requireIdleRuntime, type ExtensionsReload, type LiveActivation } from "./live-activation.js";
+import { isLauncherPresent } from "../../launcher-client.js";
+import { readReleaseSlots } from "./release-slots.js";
 import { PlainUpdateRefused, ReleaseUpdater, type InstallLayout } from "./release-updater.js";
 
 type AppSourceServiceOptions = {
+  signAppChange?: ChangeSigner;
+  verifyAppChange?: ChangeVerifier;
   /** The editable source checkout (drafts, `modify-stella`): <installRoot>/app when Stella runs from a release slot. */
   stellaAppDir: string;
   /** Where Stella runs from and its install root (#105 release slots); omitted for a developer checkout. */
@@ -232,7 +240,7 @@ type AppSourceServiceOptions = {
   updateScratchDir: string;
   dispatchAgentBrief?: (brief: AgentBrief) => Promise<DispatchedAgent>;
   tellAgent?: (agentId: string, messageId: string, text: string) => Promise<boolean>;
-  agentRunning?: (agent: DispatchedAgent) => Promise<boolean | null>;
+  agentRunning?: (agent: DispatchedAgent, purpose?: "finished-draft") => Promise<boolean | null>;
   getDeviceId?: () => string | null;
   modelResolve?: ModelResolve;
   onUpdateFailed?: (version: string, cause: UpdateFailureCause) => void;
@@ -253,6 +261,8 @@ type TakeSource = {
   ref: string;
   tip: string;
   approved?: string | null | false;
+  /** Only a fresh click on this exact account target, never a saved intent for its release. */
+  localApproval?: string | null;
   version?: string;
   emptyMessage: string;
   subject: string;
@@ -740,6 +750,8 @@ export class AppSourceService {
   private syncTimer: NodeJS.Timeout | null = null;
   private published: string | null = null;
   private syncedFor: string | null = null;
+  /** A signed slot owns this notice; not syncedFor until its source is actually here. */
+  private deferredUpstream: string | null = null;
   private readonly upstreamBranch: UpstreamBranch = upstreamBranchFromEnv(process.env, RUNE_UPSTREAM_BRANCH);
   private followedBranch: UpstreamBranch = this.upstreamBranch;
   /** A checkout, a test copy or an unpublished launcher: test-only overrides (keys, budgets, bundle host) apply. */
@@ -776,6 +788,7 @@ export class AppSourceService {
   private shareAgain = false;
   private upstreamTracked = false;
   private linkedCheckout: boolean | null = null;
+  private launchedHead: string | null = null;
   private linkedCheck: Promise<void> | null = null;
   private checkoutWired = false;
   private checkoutReadying: Promise<boolean> | null = null;
@@ -853,6 +866,7 @@ export class AppSourceService {
   private versionReady: string | null = null;
   private versionConflicts: AppSourceConflicts | null = null;
   private offeredVersion: string | null = null;
+  private offeredAccountTarget: string | null = null;
   private offeredPhase: "preparing" | "merge" | "ready" | "other" = "other";
   private readonly ancestorCache = new Map<string, boolean>();
   private readonly inVersionCache = new Map<string, { version: string | null } | "looking">();
@@ -1232,6 +1246,7 @@ export class AppSourceService {
   // that restart Stella last (a restart ends this run of the loop; what is left is offered again), then a waiting
   // version. A draft made stale by one before it is rebased by its task, as its own Update would, and then goes in.
   async applyAll(): Promise<AppSourceActionResult> {
+    const localApproval = this.offeredAccountTarget;
     const waiting = this.state.waiting;
     const weight = (offer: AppSourceDraftOffer) =>
       (offer.stale ? 4 : 0) + (offer.restart ? 2 : 0) + (offer.interfaceOnly ? 0 : 1);
@@ -1260,7 +1275,7 @@ export class AppSourceService {
     failed = (await this.handOverStale(stale)) ?? failed;
     if (failed) return failed;
     if (version && !this.disposed) {
-      const result = version.draft ? await this.applyDraft(version.draft) : await this.applyUpstream();
+      const result = version.draft ? await this.applyDraft(version.draft) : await this.applyUpstream(localApproval);
       if (!result.ok && result.reason !== "nothing") return result;
       if (result.ok && result.background) background = true;
     }
@@ -1270,9 +1285,19 @@ export class AppSourceService {
   /** Update, pressed while updates wait for nobody to be at the computer: those go in now. */
   async applyIdle(): Promise<AppSourceActionResult> {
     // Only what is still offered: a wait whose change went in, was replaced or is gone is dropped first, not pressed.
+    this.options.log("app-source.apply-idle-pressed", {});
     this.pruneWaits();
     const isVersion = (what: string) => !what.startsWith("draft:") && !what.startsWith("account:");
+    const localApproval = this.offeredAccountTarget;
     const waits = [...this.waits].filter(([, wait]) => wait.idle);
+    // Don't batch a new approval into an unrelated idle action or substitute a newer tip.
+    const approval = waits.find(([, wait]) => wait.on === "approval");
+    if (approval) {
+      if (this.idleTarget(approval[0], approval[1].key)?.kind !== "account") {
+        return { ok: false, reason: "gone", error: "This change is no longer waiting." };
+      }
+      return this.applyAccountNow(this.accountChange);
+    }
     const changes = waits.filter(([what]) => !isVersion(what));
     // The user's own changes first: the drafts among them that need a task are handed over together before a version,
     // which may relaunch Stella.
@@ -1301,7 +1326,7 @@ export class AppSourceService {
           ? await this.applyAccountNow(this.accountChange)
           : target.kind === "draft"
             ? await this.applyDraft(target.name, stale)
-            : await this.applyUpstream();
+            : await this.applyUpstream(localApproval);
       // Gone meanwhile (taken in another way, removed, replaced): nothing is left to put in, so nothing to say.
       if (!result.ok && result.reason === "gone") {
         this.dropWait(what, "gone");
@@ -1324,7 +1349,10 @@ export class AppSourceService {
    * waiting matches it any more.
    */
   private idleTarget(what: string, key: string): { kind: "draft"; name: string } | { kind: "account" } | { kind: "version" } | null {
-    if (what.startsWith("account:")) return this.accountChange ? { kind: "account" } : null;
+    if (what.startsWith("account:")) {
+      const change = this.accountChange;
+      return change && key === `account:${change.head}:${change.tip}` ? { kind: "account" } : null;
+    }
     if (what.startsWith("draft:")) {
       if (key.startsWith("wanted:")) {
         const name = what.slice("draft:".length);
@@ -1349,8 +1377,8 @@ export class AppSourceService {
 
   private async applyAccountNow(change: AppSourceService["accountChange"]): Promise<AppSourceActionResult> {
     const record = change ? await this.preparer.peek(change.head, change.tip) : null;
-    if (!change || !installsItself(record)) return { ok: true, background: true };
-    return await this.exclusive((cwd) => this.takeAccount(cwd, change, record.to, true));
+    if (!change) return { ok: true, background: true };
+    return await this.exclusive((cwd) => this.takeAccount(cwd, change, record?.to ?? null, true));
   }
 
   /** Hands the drafts a press left for a task to one task, all together. What went wrong, or null. */
@@ -1900,14 +1928,14 @@ export class AppSourceService {
   private async takeAccount(
     cwd: string,
     change: NonNullable<AppSourceService["accountChange"]>,
-    approved: string | false,
+    approved: string | false | null,
     asked = false,
   ) {
     if (!this.forkBranch) throw new PlainFailure("not-ready", "Your other computers' changes aren't fetched yet.");
     const ref = `${FORK_REF_PREFIX}${this.forkBranch}`;
     const tip = change.tip;
     const head = await git(cwd, ["rev-parse", "HEAD"]);
-    if (head !== change.head) {
+    if (head !== change.head || await git(cwd, ["rev-parse", "--verify", ref]) !== tip) {
       throw new PlainFailure("in-progress", "Stella changed here while that change was being checked.");
     }
     if (await this.bringsReturnedFrom(cwd, head, ref, tip)) {
@@ -1929,7 +1957,7 @@ export class AppSourceService {
       ref,
       tip,
       approved,
-      ...(asked ? {} : { recheck: "moment" as const }),
+      ...(asked ? { localApproval: `${head}:${tip}` } : { recheck: "moment" as const }),
       change: mergedChange,
       emptyMessage: "Nothing new from your other computers.",
       subject: `${REMOTE_MERGE_SUBJECT} ${tip.slice(0, 12)}`,
@@ -1950,6 +1978,11 @@ export class AppSourceService {
     if (cached && Date.now() - cached.at < PLAIN_VERDICT_MS) return cached.plain;
     const verdict = await plain.plain().catch(() => false);
     this.plainVerdict = { plain: verdict, at: Date.now() };
+    // A draft or fork landed before the slot did. The merge path now needs the branch and its release notes.
+    if (!verdict && this.deferredUpstream) {
+      this.deferredUpstream = null;
+      this.wantSync("published");
+    }
     return verdict;
   }
 
@@ -1959,11 +1992,13 @@ export class AppSourceService {
    */
   private applyPlain(auto: boolean): Promise<AppSourceActionResult> {
     const plain = this.plainUpdater!;
+    const offer = plain.offered();
+    if (!offer?.staged) return Promise.resolve({ ok: false, reason: "not-ready", error: "The next update isn't ready yet." });
     const run = this.queue.then(async (): Promise<AppSourceActionResult> => {
       if (this.disposed) return { ok: false, error: "Stella is closing.", reason: "in-progress" };
       this.setBusy(true);
       try {
-        const done = await plain.apply({ auto });
+        const done = await plain.apply({ auto, preparedCommit: offer.commit });
         if (done.mode === "runtime" && done.from) {
           await this.recordApplied(this.options.stellaAppDir, done.from, done.to, { source: "upstream", version: done.to, automatic: auto }, "runtime");
         }
@@ -1985,21 +2020,21 @@ export class AppSourceService {
     return run;
   }
 
-  async applyUpstream(): Promise<AppSourceActionResult> {
+  async applyUpstream(localApproval = this.offeredAccountTarget): Promise<AppSourceActionResult> {
     if (this.plainUpdater && (await this.onPlainPath())) {
       if (this.plainUpdater.offered()) return this.applyPlain(false);
       // From a release slot only a finished release can go in: moving the checkout wouldn't change what starts.
       if (this.plainUpdater.runsFromSlot) return { ok: false, error: "No update is available.", reason: "nothing" };
     }
     const version = this.offeredVersion;
-    const result = await this.exclusive((cwd) => this.startUpstream(cwd, false));
+    const result = await this.exclusive((cwd) => this.startUpstream(cwd, false, localApproval));
     if (!result.ok && version && result.reason !== "nothing" && !RETRYABLE.has(result.reason ?? "unexpected")) {
       this.options.onUpdateFailed?.(version, updateFailureCause(result.reason));
     }
     return result;
   }
 
-  private async startUpstream(cwd: string, auto: boolean) {
+  private async startUpstream(cwd: string, auto: boolean, localApproval?: string | null) {
     if (!this.upstreamTracked) throw new PlainFailure("nothing", "No update is available.");
     const version = await git(cwd, ["rev-parse", "--verify", `${UPSTREAM_REF}^{commit}`]);
     const head = await git(cwd, ["rev-parse", "HEAD"]);
@@ -2024,7 +2059,7 @@ export class AppSourceService {
         return { background: true as const };
       }
     }
-    return await this.takeUpstream(cwd, version, auto ? { wanted, approved: false } : {});
+    return await this.takeUpstream(cwd, version, auto ? { wanted, approved: false } : { localApproval });
   }
 
   private async take(
@@ -2041,6 +2076,11 @@ export class AppSourceService {
     }
     await this.assertReleaseGate(cwd, head, tip, "take");
     const prepared = await this.preparer.recordFor(head, tip);
+    const account = source.kind === "remote" || (source.kind === "upstream" && source.ref !== UPSTREAM_REF);
+    const unasked = account && source.localApproval !== `${head}:${tip}`;
+    if (unasked && !prepared?.verifiedMerge && !prepared?.verifiedChange) {
+      throw new PlainFailure("nothing", "This change needs Update on this computer.");
+    }
     const plan = prepared?.plan ?? (await classifyUpdate(cwd, head, tip));
     this.mark("plan");
     this.options.log("app-source.take-planned", {
@@ -2088,6 +2128,9 @@ export class AppSourceService {
         return await handOff(plan, prepared.gate.output);
       }
     } else if (plan.kind === "clean") {
+      // Without a prepared merge the gate below builds on demand, before swapIn. Check
+      // the merged tree first, before even minting a throwaway commit on every retry.
+      if (this.options.handoff) await this.classifyForApply(cwd, head, plan.tree);
       to = await git(
         cwd,
         [
@@ -2135,6 +2178,7 @@ export class AppSourceService {
         source.receipt,
         {
           kind: "apply",
+          requireProof: Boolean(unasked),
           wanted: source.kind === "upstream" ? source.wanted : undefined,
           label: `${source.kind}:${source.pendingDraft || to.slice(0, 12)}`,
           automatic: source.automatic ?? source.wanted,
@@ -2456,6 +2500,25 @@ export class AppSourceService {
       changes.push({ sha, subject, ...(threadId ? { threadId } : {}) });
     }
     return changes;
+  }
+
+  // Only for personal offers whose worktree has already been removed. A status read caught
+  // in a runtime change must not monopolize the auto-taker or the refresh loop. Defer on
+  // transport errors/timeouts and ask the current worker again, never race the apply itself.
+  private async draftTaskRunning(threadId: string): Promise<boolean> {
+    if (!this.options.agentRunning) return false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const running = await Promise.race([
+        this.options.agentRunning({ conversationId: "", threadId }, "finished-draft"),
+        new Promise<true>((resolve) => { timer = setTimeout(() => resolve(true), AUTO_UPDATE_POLL_MS); }),
+      ]);
+      return running === true;
+    } catch {
+      return true;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private async agentRunning(agent: DispatchedAgent) {
@@ -2867,6 +2930,23 @@ export class AppSourceService {
     }
   }
 
+  // A synced change or personal draft can be ready without any boot bundles. A busy
+  // retained window is an admission delay, not a failed build or a reason to restart.
+  private async classifyForApply(cwd: string, from: string, to: string, knownPaths?: string[]) {
+    const paths = knownPaths ?? (await git(cwd, ["diff", "--name-only", "-z", "--no-renames", from, to])).split("\0").filter(Boolean);
+    const cls = await classifyChangeSet(cwd, from, to, paths, undefined, { canonical: true });
+    const handoff = this.options.handoff;
+    const retain = handoff?.allows(to, cls) ?? false;
+    if (retain && handoff) {
+      try {
+        await handoff.preflight();
+      } catch (error) {
+        throw new PlainFailure("in-progress", errorMessage(error));
+      }
+    }
+    return { paths, cls, retain };
+  }
+
   private async swapIn(
     cwd: string,
     from: string,
@@ -2877,6 +2957,7 @@ export class AppSourceService {
     receipt?: Receipt,
     meta?: {
       kind?: "apply" | "revert";
+      requireProof?: boolean;
       wanted?: Wanted;
       undo?: UndoSettle;
       label?: string;
@@ -2885,13 +2966,8 @@ export class AppSourceService {
       applied?: AppliedFacts;
     },
   ) {
-    const paths =
-      meta?.paths ??
-      (await git(cwd, ["diff", "--name-only", "-z", "--no-renames", from, to]))
-        .split("\0")
-        .filter(Boolean);
+    const { paths, cls, retain } = await this.classifyForApply(cwd, from, to, meta?.paths);
     this.mark("diff");
-    const cls = await classifyChangeSet(cwd, from, to, paths, undefined, { canonical: true });
     const slotsMove: SlotsMove | null = this.plainUpdater?.installRoot
       ? meta?.kind === "revert"
         ? "undo"
@@ -2904,7 +2980,6 @@ export class AppSourceService {
     const leavesFolder =
       Boolean(this.plainUpdater?.runsFromSlot) || (slotsMove === "undo" && (await this.plainUpdater?.slotsMode()) === "custom");
     const restart = cls.mode === "restart";
-    const retain = restart && this.options.handoff?.allows(to, cls);
     const undoSlot = (!restart || retain) && slotsMove === "undo" ? await this.plainUpdater?.undoSlot(to) ?? null : null;
     const workerTrees = `${this.options.updateScratchDir}-workers`;
     // Only the runtime's extensions change (tools, skills, agent definitions, prompts): the running runtime loads them
@@ -2916,10 +2991,12 @@ export class AppSourceService {
     const install = cls.hasDeps;
     // Whether the runtime worker runs new code after this update. It stays attached across the relaunch either way: the
     // next host sees its build stamp differ from the checkout's and restarts it at once (~30 ms), where quitting it from
-    // the old app first held the relaunch on a 4 s work-interrupt timeout. Only a new launcher manifest (another bun)
-    // stops it with the old app.
+    // the old app first held the relaunch on a 4 s work-interrupt timeout. An engine-only pin change is safe too.
     const runtimeRestarts = install || restartsRuntime(paths);
-    const keepRuntime = !paths.includes(LAUNCHER_MANIFEST);
+    const keepRuntime = !paths.includes(LAUNCHER_MANIFEST) || (restart && !leavesFolder && await Promise.all([
+      git(cwd, ["show", `${from}:${LAUNCHER_MANIFEST}`]),
+      git(cwd, ["show", `${to}:${LAUNCHER_MANIFEST}`]),
+    ]).then(([before, after]) => sameWorkerLauncher(before, after)).catch(() => false));
 
     const preparedMatches = Boolean(
       prepared &&
@@ -2927,6 +3004,17 @@ export class AppSourceService {
         prepared.head === from &&
         prepared.tree === (await git(cwd, ["rev-parse", `${to}^{tree}`]).catch(() => null)),
     );
+    const proof = prepared?.verifiedMerge;
+    const parents = proof && preparedMatches ? await this.verifiedForkParents(from, to).catch(() => null) : null;
+    if (proof && (!parents || parents.release !== proof.release || parents.upstream !== proof.upstream)) prepared = null;
+    const signed = prepared?.verifiedChange;
+    const verify = this.options.verifyAppChange;
+    if (signed && (!preparedMatches || !verify || !prepared?.tree ||
+      !await verifyChange(cwd, to, prepared.tree, verify, undefined, signed).catch(() => null))) {
+      // An explicit local click may start an ordinary fresh build, never adopt revoked bundles.
+      prepared = null;
+    }
+    if (meta?.requireProof && !prepared) throw new PlainFailure("nothing", "This change needs Update on this computer.");
     const checked = Boolean(preparedMatches && prepared?.bundles);
     let bootBundles = preparedMatches ? prepared?.bootBundles : undefined;
     // A change to what the runtime worker runs goes in only once its runtime has started (checkRuntimeStarts): a host
@@ -2949,6 +3037,9 @@ export class AppSourceService {
         cwd,
         commit: to,
         scratch: `${this.options.updateScratchDir}-apply`,
+        ...(preparedMatches && prepared?.stagedTree
+          ? { stagedTree: { dir: path.join(prepared.dir, "g"), skipped: prepared.stagedTree.skipped, log: this.options.log } }
+          : {}),
         // Built against the version's own packages, so its boot bundles hold what the restart installs.
         installPackages: install,
         ...runtimeCheck(),
@@ -3029,9 +3120,32 @@ export class AppSourceService {
         this.options.log("app-source.auto-update-stopped", { to: to.slice(0, 12), at: "move" });
         throw new AutomaticOff();
       }
-      if (retain) await this.checkHandoff(recheck ? disturbs(cls, true) : null);
+      if (retain) {
+        await this.checkHandoff(recheck ? disturbs(cls, true) : null);
+        // A dialog may have opened during the build. Leave HEAD alone in that case.
+        await this.options.handoff?.preflight();
+      }
       if (liveWorker) await this.requireIdleWorker();
       if (!restart && cls.hasUi) covering = this.options.coverRenderer?.() ?? null;
+      if (checked && proof && parents) {
+        // A fork can arrive before the matching upstream ref. Preserve the signed release's
+        // downgrade floor even when the ordinary Git gate still sees only its predecessor.
+        const [current, tree] = await Promise.all([
+          this.verifiedForkParents(from, to).catch(() => null),
+          git(cwd, ["--no-replace-objects", "rev-parse", `${to}^{tree}`]).catch(() => null),
+        ]);
+        if (!current || current.release !== proof.release || current.upstream !== proof.upstream || tree !== prepared?.tree) {
+          throw new PlainFailure("in-progress", "The update changed. Stella will check it again.");
+        }
+        await this.recordRelease(cwd, to, { ok: true, raise: current.raise });
+      }
+      if (prepared?.verifiedChange && verify && !await verify(prepared.verifiedChange.digest, prepared.verifiedChange.proof).catch(() => false)) {
+        if (meta?.requireProof) throw new PlainFailure("nothing", "This change needs Update on this computer.");
+        throw new PlainFailure("in-progress", "Device pairing changed. Press Update to build here.");
+      }
+      if (meta?.applied?.source === "draft" && this.options.signAppChange) {
+        await markAuthored(cwd, to).catch(() => undefined);
+      }
       hostSwapHooks.uiBridge?.setWatcherPaused?.(true);
       await this.moveHead(cwd, from, to, receipt, paths, () => this.automaticAllowed(meta?.automatic), !restart);
       phase = "moved";
@@ -3134,11 +3248,8 @@ export class AppSourceService {
         await this.recordApplied(cwd, from, to, meta?.applied, "relaunch");
         const settling = settled();
         const adopting = bootBundles ? adoptBootBundles(cwd, bootBundles, this.options.log) : null;
-        // The restarted runtime worker loads its bytecode instead of transforming its sources; it is stamped by the
-        // files on disk, so it is built here, after the move and the install.
-        // Into another folder (a release slot → the checkout) the bytecode is built there whatever changed: the
-        // checkout's own was never built.
-        const runtimeBuilt = runtimeRestarts || leavesFolder ? this.buildRuntimeBytecodeFor(cwd, to) : null;
+        // The checkout's optional bytecode cache is stamped after files move. Don't hold a full
+        // restart on a second compile: the worker starts from source and warms it after startup.
         const setUp = this.options.launcherPreparesOnRelaunch
           ? await prepareInstallAhead(cwd, this.options.log)
           : false;
@@ -3146,10 +3257,6 @@ export class AppSourceService {
         if (adopting) {
           await adopting;
           this.mark("boot-bundles");
-        }
-        if (runtimeBuilt) {
-          await runtimeBuilt;
-          this.mark("runtime-bytecode");
         }
         if (this.options.launcherPreparesOnRelaunch) {
           this.options.reportPrepared?.({
@@ -3159,10 +3266,6 @@ export class AppSourceService {
         }
         await settling;
         if (slotsMove && !slotsFollowed) await this.noteSlotsMoved(to, slotsMove);
-        // The next version's engine may still be downloading (an unfocused automatic update gets here ~60 ms after
-        // it was prepared); relaunching now would leave the launcher to download it again.
-        const stageWaitMs = await engineStagesSettled(30_000);
-        if (stageWaitMs > 0) this.options.log("app-source.engine-stage-waited", { ms: stageWaitMs });
         await (await holding)?.commit().catch((error: unknown) =>
           this.options.log("app-source.hold-commit-failed", { message: errorMessage(error) }),
         );
@@ -3421,6 +3524,7 @@ export class AppSourceService {
         git(cwd, ["rev-parse", "HEAD"]),
         gitRaw(cwd, ["rev-parse", "--verify", "--quiet", "refs/stella/returned-from^{commit}"]).then((result) => result.stdout.trim() || null),
       ]);
+      this.launchedHead = head;
       const own = Boolean(wentBackFrom) && (await this.plainUpdater?.slotsMode()) === "custom";
       const under = own ? await this.plainUpdater?.releaseUnder(head) : null;
       await noteRunningHead(dataDir, head, wentBackFrom, own ? "with" : undefined, under ? await this.releaseNumber(cwd, under) : undefined);
@@ -3706,8 +3810,8 @@ export class AppSourceService {
       run: async () => {
         if (!this.state.waiting.some((entry) => offered(entry) && entry.sha === offer.sha) || this.state.merging) return;
         if (!this.autoUpdateOn()) return;
-        if (offer.agentId && (await this.agentRunning({ conversationId: "", threadId: offer.agentId })) === true) {
-          this.auto.wait(key, AUTO_UPDATE_POLL_MS);
+        if (offer.agentId && await this.draftTaskRunning(offer.agentId)) {
+          this.waitForMoment(key, key, "nothing", { moment: null, waitingOn: "task", detail: "The task making this change is still active or being checked." });
           return;
         }
         const impact = await this.draftDisrupts(offer.sha).catch(() => null);
@@ -4361,9 +4465,10 @@ export class AppSourceService {
       return owned ? { ...rest, byItself: true as const } : rest;
     });
     const awaitsIdle = [...this.waits.values()].some((wait) => wait.idle);
-    if (!changed && awaitsIdle === (state.awaitsIdle === true)) return state;
-    const { awaitsIdle: _awaitsIdle, ...rest } = state;
-    return { ...rest, autoUpdate, waiting, ...(awaitsIdle ? { awaitsIdle: true as const } : {}) };
+    const awaitsApproval = [...this.waits.values()].some((wait) => wait.on === "approval");
+    if (!changed && awaitsIdle === (state.awaitsIdle === true) && awaitsApproval === (state.awaitsApproval === true)) return state;
+    const { awaitsIdle: _awaitsIdle, awaitsApproval: _approval, ...rest } = state;
+    return { ...rest, autoUpdate, waiting, ...(awaitsIdle ? { awaitsIdle: true as const } : {}), ...(awaitsApproval ? { awaitsApproval: true as const } : {}) };
   }
 
   refresh(): Promise<void> {
@@ -4544,7 +4649,18 @@ export class AppSourceService {
       // Skipping one only spares it preparing; it is still listed (under skipped) only when it could go in.
       if (keys.some((key) => skippedNow.has(key))) return true;
       const clean = gate.ok && job.lane === "version" ? await this.cleanRelease(cwd, head, job, gate) : undefined;
-      jobs.push({ ...job, head, identityEnv, ...(clean ? { clean } : {}) });
+      jobs.push({
+        ...job, head, identityEnv, ...(clean ? { clean } : {}),
+        stageEngine: async (launcher, signal) => this.plainUpdater?.stageMatchingEngine(launcher, signal),
+        verifyParents: () => this.verifiedForkParents(head, job.tip),
+        verifyChange: async (tree, signal) => {
+          const verify = this.options.verifyAppChange;
+          if (!verify || !this.options.installed || !this.options.beforeAction) return null;
+          await this.options.beforeAction(cwd);
+          if (await git(cwd, ["for-each-ref", "--format=%(refname)", "refs/replace/"])) return null;
+          return verifyChange(cwd, job.tip, tree, verify, signal);
+        },
+      });
       return await this.preparer.isReady(head, job.tip, job.resolve, job.lane);
     };
     const shown: FoundDraft[] = [];
@@ -4575,11 +4691,12 @@ export class AppSourceService {
     const plainOffered = this.plainUpdater && (await this.onPlainPath()) ? this.plainUpdater.offered() : null;
     const version =
       !plainOffered && upstreamOffer?.real && (await this.releaseGate(cwd, head, upstreamOffer.tip, "offer")).ok ? upstreamOffer.tip : null;
+    let offeredAccountTarget: string | null = null;
     let preparing: AppSourcePreparing | null = null;
     let offeredPhase: AppSourceService["offeredPhase"] = "other";
     if (version) {
       const target = await this.updateTarget(cwd, head, version);
-      const resolve = await this.resolveLevel(head, version, target.tip);
+      const resolve = target.ref === UPSTREAM_REF ? await this.resolveLevel(head, version, target.tip) : "none";
       const ready = await preparedFor(
         {
           tip: target.tip,
@@ -4591,6 +4708,7 @@ export class AppSourceService {
         },
         [`version:${version}`],
       );
+      if (ready && target.ref !== UPSTREAM_REF) offeredAccountTarget = `${head}:${target.tip}`;
       if (!ready) preparing = this.preparer.progressFor(head, target.tip);
       offeredPhase = ready ? "other" : preparing?.merge ? "merge" : "preparing";
       if (preparing?.merge && this.autoUpdateOn()) preparing = null;
@@ -4608,7 +4726,7 @@ export class AppSourceService {
         // Merges without a conflict, but doesn't build or start together with the person's changes: shown as what it is.
         if (ready && record?.to && record.gate && !record.gate.ok) conflicts = { files: [], why: "unsure" };
       }
-      if (ready && (target.ref === UPSTREAM_REF || installsItself(record))) this.autoVersion = version;
+      if (ready && (target.ref === UPSTREAM_REF || (installsItself(record) && (record.verifiedChange || record.verifiedMerge)))) this.autoVersion = version;
     }
     const wantedVersion =
       version !== null &&
@@ -4706,9 +4824,7 @@ export class AppSourceService {
       if (isStellaDraft(draft.name)) continue;
       const { subject, ...rest } = draft;
       const includedIn = await this.includingDraft(cwd, draft, shown);
-      const taskRunning =
-        draft.agentId !== undefined &&
-        (await this.agentRunning({ conversationId: "", threadId: draft.agentId })) === true;
+      const taskRunning = draft.agentId !== undefined && await this.draftTaskRunning(draft.agentId);
       offered.push({
         kind: "draft",
         key: `draft:${draft.sha}`,
@@ -4747,6 +4863,7 @@ export class AppSourceService {
     }
     this.offeredKeys = offered.map((offer) => offer.key);
     this.offeredVersion = version;
+    this.offeredAccountTarget = offeredAccountTarget;
     this.offeredPhase = offeredPhase;
     const skipped = skippedNow;
     await this.pruneWanted(cwd, head, intent, drafts, worktrees);
@@ -4989,7 +5106,7 @@ export class AppSourceService {
   private async updateTarget(cwd: string, head: string, version: string) {
     const result = this.updates.get(version)?.result ?? null;
     const own = result ? await this.preparer.peek(head, version) : null;
-    if (result && own?.to !== result.sha) {
+    if (result && /^[0-9a-f]{40}$/.test(result.sha) && own?.to !== result.sha) {
       const known = (await gitRaw(cwd, ["cat-file", "-e", `${result.sha}^{commit}`])).code === 0;
       if (!known) {
         void this.fetchResult(version, result.sha);
@@ -5030,7 +5147,7 @@ export class AppSourceService {
       if (!fork) return;
       if (fork.share) await fork.share.sync();
       for (const tag of [updateResultObjectTag(sha), updateResultTag(version)]) {
-        const fetched = await this.fetchArtifacts(cwd, fork, [`+refs/tags/${tag}:${RESULT_REF}`], "update-result", FORK_NEGOTIATION_TIPS).then(
+        const fetched = await this.fetchArtifacts(cwd, fork, [`+refs/tags/${tag}:${RESULT_REF}`, PROOF_FETCH], "update-result", FORK_NEGOTIATION_TIPS).then(
           () => null,
           (error: unknown) => errorMessage(error),
         );
@@ -5165,7 +5282,7 @@ export class AppSourceService {
     const me = this.options.getDeviceId?.();
     const baseUrl = this.backendUrl();
     if (!me || !baseUrl || !this.options.hasConnectedAccount()) return;
-    const merged = Boolean(record.to && record.resolvedBy);
+    const merged = Boolean(record.to && record.tip === version && record.resolvedBy && record.gate?.ok);
     const gaveUp = !record.to && record.resolve === "model";
     if (!merged && !gaveUp) return;
     const update = this.updates.get(version) ?? null;
@@ -5208,7 +5325,8 @@ export class AppSourceService {
         if (!fork) throw new Error("No fork to share the merged version through.");
         await git(
           this.options.stellaAppDir,
-          ["push", "--quiet", fork.remote, `+${to}:refs/tags/${updateResultObjectTag(to)}`],
+          ["push", "--quiet", fork.remote, `+${to}:refs/tags/${updateResultObjectTag(to)}`,
+            ...await this.changeProof(to, true)],
           { env: pushEnv(fork.token), timeoutMs: 5 * 60_000 },
         );
         if (fork.share) await fork.share.publish(accountDeviceName());
@@ -6041,21 +6159,22 @@ export class AppSourceService {
     if (current?.tip !== change.tip || current.head !== change.head) return;
     if (this.busy || this.state.merging) return;
     const record = await this.preparer.peek(change.head, change.tip);
-    const installs = installsItself(record);
-    let restart: boolean | null = null;
-    let moment: Moment | null = null;
-    if (installs) {
-      const impact = await this.disrupts(record.to).catch(() => "restart" as const);
-      restart = impact === "restart";
-      moment = await this.autoMoment(key, impact, `account:${change.tip.slice(0, 12)}`);
-      if (!moment) return;
-    }
-    this.options.log("app-source.account-change", {
-      tip: change.tip.slice(0, 12),
-      ...(installs ? { restart, moment } : { merge: true }),
-    });
-    const approved = installs ? record.to : false;
-    const result = await this.exclusive((cwd) => this.takeAccount(cwd, change, approved));
+    // Auto-update and account-sent requests are not local approval. Keep the Update action
+    // available, but never let the idle timer approve untrusted or subsequently revoked code.
+    const requireClick = () => {
+      this.auto.finish(key);
+      const now = Date.now();
+      this.waits.set(`account:${change.tip.slice(0, 12)}`, { key, idle: true, on: "approval", since: now, loggedAt: now });
+      this.options.log("app-source.update-waiting", { what: `account:${change.tip.slice(0, 12)}`, waitingOn: "approval" });
+      this.publish(this.state);
+    };
+    if (!installsItself(record) || (!record.verifiedChange && !record.verifiedMerge) || !this.autoUpdateOn()) return requireClick();
+    const impact = await this.disrupts(record.to).catch(() => "restart" as const);
+    const moment = await this.autoMoment(key, impact, `account:${change.tip.slice(0, 12)}`);
+    if (!moment) return;
+    this.options.log("app-source.account-change", { tip: change.tip.slice(0, 12), restart: impact === "restart", moment });
+    const result = await this.exclusive((cwd) => this.takeAccount(cwd, change, record.to));
+    if (!result.ok && result.reason === "nothing" && this.accountChange?.tip === change.tip) return requireClick();
     if (!result.ok && RETRYABLE.has(result.reason ?? "unexpected")) {
       const { failures, inMs } = this.retryUpdate(key, result);
       if (failures) this.options.log("app-source.account-change-retry", { tip: change.tip.slice(0, 12), failures, inMs });
@@ -6313,6 +6432,12 @@ export class AppSourceService {
       }
       return judged.moment;
     }
+    return this.waitForMoment(key, what, impact, judged);
+  }
+
+  private waitForMoment(key: string, what: string, impact: Disturbs, judged: Extract<MomentJudgement, { moment: null }>) {
+    const now = Date.now();
+    const was = this.waits.get(what);
     // A long reply must not leave a runtime swap on the admission backoff (up to 40 s)
     // after chat goes quiet. Keep the backoff for actual refusals at the worker boundary.
     if (judged.waitingOn === "reply" && impact !== "runtime") this.auto.defer(key);
@@ -6348,7 +6473,7 @@ export class AppSourceService {
   private async takeUpstream(
     cwd: string,
     version: string,
-    options: { wanted?: VersionWanted; saved?: boolean; approved?: TakeSource["approved"] } = {},
+    options: { wanted?: VersionWanted; saved?: boolean; approved?: TakeSource["approved"]; localApproval?: string | null } = {},
   ) {
     if (!this.upstreamTracked) throw new PlainFailure("nothing", "No update is available.");
     const published = await git(cwd, ["rev-parse", "--verify", `${UPSTREAM_REF}^{commit}`]);
@@ -6364,6 +6489,7 @@ export class AppSourceService {
       tip: target.tip,
       version,
       approved: options.approved,
+      localApproval: options.localApproval,
       ...(options.approved !== undefined && options.approved !== false ? { recheck: "moment" as const } : {}),
       emptyMessage: "No update is available.",
       subject: `Merge the published Stella update ${version.slice(0, 12)}`,
@@ -6976,18 +7102,38 @@ export class AppSourceService {
 
   private onPublished(version: string | null) {
     this.published = version;
-    if (this.plainUpdater) void this.plainUpdater.check();
+    if (this.deferredUpstream !== version) this.deferredUpstream = null;
+    const plain = this.plainUpdater;
+    const check = plain?.check().catch(() => null);
     if (!version || version === this.syncedFor) return;
     void gitRaw(this.options.stellaAppDir, ["rev-parse", "--verify", "--quiet", UPSTREAM_REF])
-      .then((result) => {
+      .then(async (result) => {
+        if (this.disposed || this.published !== version) return;
         if (result.code === 0 && result.stdout.trim() === version) {
+          this.deferredUpstream = null;
           this.syncedFor = version;
           return;
         }
+        // The slot syncer fetches the exact release after activation. Don't race it with a branch + notes
+        // fetch. A missing/mismatched signed offer, old launcher or custom install keeps the git path.
+        if (
+          plain &&
+          (await plain.usesReleaseSlots()) &&
+          (await plain.plain()) &&
+          (plain.runningRelease === version || (await check)?.commit === version)
+        ) {
+          if (this.disposed || this.published !== version) return;
+          this.deferredUpstream = version;
+          this.options.log("app-source.published-slot", { version });
+          return;
+        }
+        if (this.disposed || this.published !== version) return;
         this.options.log("app-source.published", { version });
         this.wantSync("published");
       })
-      .catch(() => this.wantSync("published"));
+      .catch(() => {
+        if (!this.disposed && this.published === version) this.wantSync("published");
+      });
   }
 
   private onForkPush(pushedAt: number | null) {
@@ -7084,11 +7230,21 @@ export class AppSourceService {
         reason !== "stale" &&
         reason !== "retry" &&
         reason !== "account" &&
-        Boolean(target && target === this.syncedFor) &&
-        (await this.localUpstreamMatches(cwd, target!));
-      if (releaseAlreadyCurrent) {
+        target !== null &&
+        (target === this.syncedFor || target === this.deferredUpstream || target === this.plainUpdater?.runningRelease) &&
+        (await this.localUpstreamMatches(cwd, target));
+      // A notice can arrive during the launch delay. Keep following the checkout's current release in
+      // that case, without marking the new release synced or suppressing account/fork work.
+      const launchOnPrevious =
+        reason === "launch" &&
+        !upstreamOverdue &&
+        !releaseAlreadyCurrent &&
+        target !== null &&
+        target === this.deferredUpstream &&
+        (await this.localUpstreamMatches(cwd, await git(cwd, ["rev-parse", "HEAD"])).catch(() => false));
+      if (releaseAlreadyCurrent || launchOnPrevious) {
         this.upstreamTracked = true;
-        upstreamConfirmedLocal = true;
+        upstreamConfirmedLocal = releaseAlreadyCurrent;
         if (!this.options.hasConnectedAccount()) {
           this.knownOwner = null;
           outcome = "done";
@@ -7098,9 +7254,10 @@ export class AppSourceService {
       const skipUpstreamFetch =
         !upstreamOverdue &&
         (releaseAlreadyCurrent ||
+          launchOnPrevious ||
           (!upstreamRequested &&
             this.upstreamTracked &&
-            (!target || target === this.syncedFor)));
+            (!target || target === this.syncedFor || target === this.deferredUpstream)));
       const access = await this.sourceAccess();
       if (!access) {
         outcome = "done";
@@ -7158,6 +7315,7 @@ export class AppSourceService {
         this.syncFailures = 0;
         if (realUpstreamFetched || upstreamConfirmedLocal) {
           this.syncedFor = target;
+          if (target === this.deferredUpstream) this.deferredUpstream = null;
         }
         if (realUpstreamFetched) {
           this.upstreamCheckedAt = Date.now();
@@ -7206,6 +7364,7 @@ export class AppSourceService {
       fork,
       [
         `+refs/heads/${fork.branch}:${INCOMING_REF}`,
+        PROOF_FETCH,
         `+${CHANGE_TAG_PREFIX}*:${moved ? FORK_CHANGES_FRESH_PREFIX : FORK_CHANGES_PREFIX}*`,
       ],
       "fork",
@@ -7289,6 +7448,37 @@ export class AppSourceService {
       this.options.log("app-source.release-signature-absent", facts);
     }
     return verdict;
+  }
+
+  /** An account tip is not trusted as a release. Only the running, launcher-accepted HEAD and
+   * a separately signed release can be parents of a locally rebuilt candidate. No network here. */
+  private async verifiedForkParents(head: string, tip: string) {
+    const root = this.plainUpdater?.installRoot;
+    const cwd = this.options.stellaAppDir;
+    if (!root || !this.forkBranch || this.plainUpdater?.runsFromSlot || !isLauncherPresent() || !this.options.beforeAction) return null;
+    if (this.launchedHead !== head || this.linkedCheckout !== false || process.env.STELLA_DRAFT_COPY === "1") return null;
+    const [slots, refs, parents, refused, localBranch] = await Promise.all([
+      readReleaseSlots(root),
+      git(cwd, ["rev-parse", "HEAD", `${FORK_REF_PREFIX}${this.forkBranch}`, UPSTREAM_REF]),
+      git(cwd, ["--no-replace-objects", "rev-list", "--parents", "-1", tip]),
+      git(cwd, ["for-each-ref", "--format=%(objectname)", REFUSED_RELEASE_PREFIX, "refs/replace/"]),
+      git(cwd, ["symbolic-ref", "--quiet", "HEAD"]),
+      this.options.beforeAction(cwd),
+    ]);
+    if (!localBranch.startsWith("refs/heads/") || localBranch.startsWith("refs/heads/draft/")) return null;
+    if (refused || slots.kind !== "ok" || slots.state.pendingHost || slots.state.mode !== "custom" ||
+      slots.state.active !== head || slots.state.knownGood !== head || slots.state.knownGoodPath !== "app") return null;
+    const [running, incoming, upstream] = refs.split("\n");
+    const [merge, base, release, extra] = parents.split(" ");
+    if (running !== head || incoming !== tip || merge !== tip || base !== head || extra || !release || !upstream) return null;
+    const [verdict, gate, advances] = await Promise.all([
+      this.judgeRelease(cwd, release, "prepare"),
+      this.releaseGate(cwd, head, release, "prepare"),
+      this.isAncestorOf(cwd, upstream, release),
+    ]);
+    if (!verdict.ok || !verdict.signed || !gate.ok || !advances) return null;
+    const { keyId, issuedAt, namespace, branch } = verdict;
+    return { release, upstream, raise: { keyId, issuedAt, namespace, branch, version: release } };
   }
 
   private async refusedReleaseTips(cwd: string): Promise<string[]> {
@@ -7587,6 +7777,12 @@ export class AppSourceService {
     this.pushFailures = 0;
   }
 
+  private async changeProof(commit: string, localResolution = false) {
+    const sign = this.options.signAppChange;
+    if (!sign) return [];
+    return proofRefspec(this.options.stellaAppDir, commit, sign, localResolution).catch(() => []);
+  }
+
   /**
    * Whether it changed the fork. Just after a push the fork can still answer a fetch with what it held before, so the
    * same push is made again; announced as new, it had two computers answering each other until the server refused more.
@@ -7601,6 +7797,7 @@ export class AppSourceService {
           ...(lease ? [`--force-with-lease=refs/heads/${fork.branch}:${lease}`] : []),
           fork.remote,
           `${commit}:refs/heads/${fork.branch}`,
+          ...await this.changeProof(commit),
         ],
         { env: pushEnv(fork.token), timeoutMs: 5 * 60_000 },
       );
@@ -7986,6 +8183,8 @@ export class AppSourceService {
         const [name, sha] = line.split(" ");
         if (name && sha) refs[`${CHANGE_TAG_PREFIX}${name.slice(FORK_CHANGES_PREFIX.length)}`] = sha;
       }
+      const proof = await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${RECEIVED_PROOFS}${tip}`]);
+      if (proof.code === 0) refs[`${CHANGE_PROOFS}${tip}`] = proof.stdout.trim();
       await share.share.copyFork(refs, ["refs/heads/", CHANGE_TAG_PREFIX], accountDeviceName());
     } catch (error) {
       this.options.log("app-source.share-copy-failed", { message: errorMessage(error) });

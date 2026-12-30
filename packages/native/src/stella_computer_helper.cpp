@@ -2073,6 +2073,8 @@ struct TargetState {
     unsigned long long lastActionBaselineEventCount = 0;
     int pendingActionCount = 0;
     bool visualContextNeeded = false;
+    std::vector<unsigned> lastCapturedGapLayout;
+    bool visualOnly = false;
     bool handlersInstalled = false;
 
     void clearLiveElements() {
@@ -2119,9 +2121,11 @@ static void releaseAllTargetStates(IUIAutomation* uia) {
 }
 
 static bool validateTargetState(TargetState& state, const WindowProcess& process) {
-    if (!state.root || !IsWindow(process.hwnd) || process.hwnd != state.process.hwnd || process.pid != state.process.pid) {
+    if (!IsWindow(process.hwnd) || process.hwnd != state.process.hwnd || process.pid != state.process.pid) {
         return false;
     }
+    if (state.visualOnly) return true;
+    if (!state.root) return false;
     int rootPid = 0;
     UIA_HWND rootHwnd = NULL;
     return SUCCEEDED(state.root->get_CurrentProcessId(&rootPid)) &&
@@ -2173,7 +2177,7 @@ static void installTargetHandlers(IUIAutomation* uia, TargetState& state) {
     state.handlersInstalled = SUCCEEDED(structureResult) || SUCCEEDED(propertyResult) || automationInstalled;
 }
 
-static TargetState& targetStateFor(IUIAutomation* uia, const WindowProcess& process) {
+static TargetState& targetStateFor(IUIAutomation* uia, const WindowProcess& process, bool visualOnly = false) {
     long long key = hwndValue(process.hwnd);
     auto existing = targetStates.find(key);
     if (existing != targetStates.end() && !validateTargetState(*existing->second, process)) {
@@ -2196,10 +2200,13 @@ static TargetState& targetStateFor(IUIAutomation* uia, const WindowProcess& proc
     }
     std::unique_ptr<TargetState> state(new TargetState());
     state->process = process;
-    if (FAILED(uia->ElementFromHandle(process.hwnd, &state->root)) || !state->root) {
-        throw std::runtime_error("No top-level UI Automation window is available for " + toUtf8(process.processName));
+    state->visualOnly = visualOnly;
+    if (!visualOnly) {
+        if (FAILED(uia->ElementFromHandle(process.hwnd, &state->root)) || !state->root) {
+            throw std::runtime_error("No top-level UI Automation window is available for " + toUtf8(process.processName));
+        }
+        installTargetHandlers(uia, *state);
     }
-    installTargetHandlers(uia, *state);
     TargetState& result = *state;
     targetStates[key] = std::move(state);
     return result;
@@ -2276,7 +2283,7 @@ static AdaptiveSettle waitForTargetQuiet(
 
 static std::unordered_map<HWND, ULONGLONG> g_printWindowBlankUntil;
 
-static void captureSnapshotImage(Snapshot& snapshot, HWND hwnd) {
+static void captureSnapshotImage(Snapshot& snapshot, HWND hwnd, bool visualOnly) {
     const Frame& bounds = snapshot.windowBounds;
     if (!bounds.present || bounds.width <= 0 || bounds.height <= 0 || bounds.width * bounds.height > 33554432 ||
         !IsWindowVisible(hwnd) || IsIconic(hwnd)) {
@@ -2286,7 +2293,7 @@ static void captureSnapshotImage(Snapshot& snapshot, HWND hwnd) {
     ULONGLONG now = GetTickCount64();
     auto cachedBlank = g_printWindowBlankUntil.find(hwnd);
     bool skipPrintWindow = (cachedBlank != g_printWindowBlankUntil.end() && now < cachedBlank->second);
-    if (!skipPrintWindow) {
+    if (!visualOnly && !skipPrintWindow) {
         snapshot.captureMethod = "printwindow";
         snapshot.screenshotBase64 = capturePrintWindowPngBase64(hwnd, bounds, &snapshot.screenshotWidth, &snapshot.screenshotHeight);
         if (snapshot.screenshotBase64.empty()) {
@@ -2322,6 +2329,10 @@ static Snapshot materializeSnapshot(IUIAutomation* uia, TargetState& state, cons
     snapshot.appInstructions = appInstructionsFor(state.process.processName);
     snapshot.cacheKey = "hwnd:" + std::to_string(snapshot.windowId);
     snapshot.uiaEventsObserved = state.handlersInstalled;
+    if (state.visualOnly) {
+        snapshot.warnings.push_back("After a timeout Stella is using window capture without accessibility for this window. Use fresh screenshot coordinates, not element indices.");
+        return snapshot;
+    }
     state.clearLiveElements();
     std::set<std::string> visited;
     renderTreeVisit(
@@ -2347,6 +2358,54 @@ static Snapshot materializeSnapshot(IUIAutomation* uia, TargetState& state, cons
     return snapshot;
 }
 
+// A provider can expose a toolbar and one huge invokable pane, but none of
+// the rows painted inside it. A real item/button inside that pane still wins.
+static bool isSurfaceContainer(const ElementRecord& record, const Frame& bounds) {
+    const auto& f = record.frame;
+    const auto& type = record.controlType;
+    if (type == L"ControlType.Window") return true;
+    if (f.width < 96 || f.height < 64 || f.width * f.height < bounds.width * bounds.height / 16) return false;
+    return type == L"ControlType.Pane" || type == L"ControlType.Group" || type == L"ControlType.Custom" ||
+           type == L"ControlType.List" || type == L"ControlType.Tree" || type == L"ControlType.Table" ||
+           type == L"ControlType.DataGrid" || type == L"ControlType.Tab" || type == L"ControlType.Image" ||
+           (type == L"ControlType.Document" && record.value.empty()) ||
+           (type == L"ControlType.Button" && (record.name.empty() || f.width * f.height >= bounds.width * bounds.height / 2));
+}
+
+// Sample window-relative UIA frames, not summed areas (nested controls overlap).
+// Look for one contiguous gap, not the padding between rows in an ordinary form.
+static std::vector<unsigned> uncoveredLayout(const Snapshot& snapshot) {
+    const auto& bounds = snapshot.windowBounds;
+    if (!bounds.present || bounds.width < 96 || bounds.height < 64) return {};
+    constexpr int cols = 24, rows = 16;
+    std::vector<unsigned> covered(rows);
+    for (const auto& record : snapshot.elements) {
+        const auto& f = record.frame;
+        if (!f.present || isSurfaceContainer(record, bounds)) continue;
+        auto cell = [](double pos, double size, int count) {
+            return (int)std::clamp(std::ceil(pos * count / size - 0.5), 0.0, (double)count);
+        };
+        int left = cell(f.x, bounds.width, cols), right = cell(f.x + f.width, bounds.width, cols);
+        int top = cell(f.y, bounds.height, rows), bottom = cell(f.y + f.height, bounds.height, rows);
+        unsigned mask = (1u << right) - (1u << left);
+        for (int y = top; y < bottom; ++y) covered[y] |= mask;
+    }
+    for (int top = 0; top < rows; ++top) {
+        unsigned occupied = 0;
+        for (int y = top; y < rows; ++y) {
+            occupied |= covered[y];
+            int height = y - top + 1;
+            if (height < 3) continue;
+            int width = 0;
+            for (int x = 0; x < cols; ++x) {
+                width = (occupied & (1u << x)) ? 0 : width + 1;
+                if (width >= 4 && width * height >= cols * rows / 8) return covered;
+            }
+        }
+    }
+    return {};
+}
+
 static Snapshot snapshotForTarget(IUIAutomation* uia, TargetState& state, const std::string& screenshotPolicy) {
     unsigned long long revision = state.tracker ? state.tracker->revision.load() : 0;
     const Frame bounds = windowBounds(state.process.hwnd, state.root);
@@ -2364,10 +2423,15 @@ static Snapshot snapshotForTarget(IUIAutomation* uia, TargetState& state, const 
     snapshot.pendingActionCount = state.pendingActionCount;
     snapshot.screenshotPolicy = screenshotPolicy;
     layout.describe(snapshot);
+    auto gaps = screenshotPolicy == "auto" ? uncoveredLayout(snapshot) : std::vector<unsigned>{};
+    bool newGap = !gaps.empty() && gaps != state.lastCapturedGapLayout;
     bool capture = screenshotPolicy == "always" ||
-                   (screenshotPolicy == "auto" && (state.visualContextNeeded || snapshot.elements.size() < 3 ||
+                   (screenshotPolicy == "auto" && (state.visualContextNeeded || newGap || snapshot.elements.size() < 3 ||
                                                     !layout.windows.empty() || popupOwner(state.process.hwnd)));
-    if (capture) captureSnapshotImage(snapshot, state.process.hwnd);
+    if (capture) captureSnapshotImage(snapshot, state.process.hwnd, state.visualOnly);
+    if (screenshotPolicy == "auto" && (gaps.empty() || !snapshot.screenshotBase64.empty())) {
+        state.lastCapturedGapLayout = std::move(gaps);
+    }
     return snapshot;
 }
 
@@ -2376,9 +2440,9 @@ static Snapshot buildSnapshot(
     const std::wstring& query,
     long long windowId = 0,
     const std::string& screenshotPolicy = "always",
-    AdaptiveSettle* settleOut = nullptr) {
+    bool visualOnly = false) {
     WindowProcess process = resolveApp(uia, query, windowId);
-    TargetState& state = targetStateFor(uia, process);
+    TargetState& state = targetStateFor(uia, process, visualOnly);
     AdaptiveSettle pendingSettle;
     bool settledPendingActions = false;
     if (state.pendingActionCount > 0) {
@@ -2388,7 +2452,6 @@ static Snapshot buildSnapshot(
             state.pendingBaselineRevision,
             state.pendingBaselineEventCount);
         settledPendingActions = true;
-        if (settleOut) *settleOut = pendingSettle;
     }
     Snapshot snapshot = snapshotForTarget(uia, state, screenshotPolicy);
     if (settledPendingActions) {
@@ -3003,10 +3066,18 @@ static bool invokePreferredClick(IUIAutomationElement* element) {
     return false;
 }
 
-static bool elementContainsScreenPoint(IUIAutomationElement* element, DWORD pid, POINT screen, const Frame& windowFrame, double* areaOut) {
+static bool elementContainsScreenPoint(IUIAutomationElement* element, const WindowProcess& target, POINT screen, const Frame& windowFrame, double* areaOut) {
     if (!element) return false;
     int elementPid = 0;
-    if (FAILED(element->get_CurrentProcessId(&elementPid)) || (DWORD)elementPid != pid) return false;
+    if (FAILED(element->get_CurrentProcessId(&elementPid)) || elementPid <= 0) return false;
+    if ((DWORD)elementPid != target.pid) {
+        // Hosted controls can belong to a different process. Require its live
+        // child window at the actual point, not just an overlapping UIA frame.
+        HWND child = deepestChildFromPoint(target.hwnd, screen);
+        DWORD owner = 0;
+        if (!IsChild(target.hwnd, child) || !GetWindowThreadProcessId(child, &owner) || owner != (DWORD)elementPid) return false;
+        ensureCanPostMessages(owner);
+    }
     RECT rect = {};
     if (FAILED(element->get_CurrentBoundingRectangle(&rect))) return false;
     if (rect.right <= rect.left || rect.bottom <= rect.top) return false;
@@ -3027,13 +3098,14 @@ static bool invokeClickableElementAtPoint(TargetState& state, POINT screen, cons
         const Frame& f = record.frame;
         if (!f.present || screen.x < bounds.x + f.x || screen.x >= bounds.x + f.x + f.width ||
             screen.y < bounds.y + f.y || screen.y >= bounds.y + f.y + f.height) continue;
+        if (isSurfaceContainer(record, bounds)) continue;
         if (std::none_of(record.actions.begin(), record.actions.end(), [](const std::string& action) {
             return action == "Invoke" || action == "Select" || action == "Toggle" || action == "Expand" || action == "Collapse";
         })) continue;
         auto entry = state.liveElements.find(runtimeIdKey(record.runtimeId));
         if (entry == state.liveElements.end()) continue;
         double area = 0;
-        if (elementContainsScreenPoint(entry->second, state.process.pid, screen, bounds, &area) && area < bestArea) {
+        if (elementContainsScreenPoint(entry->second, state.process, screen, bounds, &area) && area < bestArea) {
             best = entry->second;
             bestArea = area;
         }
@@ -3958,7 +4030,7 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
             identity.windowId = hwndValue(process.hwnd);
             return okSnapshotJson(identity);
         }
-        return okSnapshotJson(buildSnapshot(uia, app, windowId, operationScreenshotPolicy(operation)));
+        return okSnapshotJson(buildSnapshot(uia, app, windowId, operationScreenshotPolicy(operation), operationBool(operation, "visual_only")));
     }
     if (tool == "launch_app") {
         const Json* startMinimizedValue = operation.get("start_minimized");
@@ -3976,12 +4048,12 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
     WindowProcess process = resolveApp(uia, app, windowId);
     TargetState& targetState = targetStateFor(uia, process);
     IUIAutomationElement* root = targetState.root;
-    root->AddRef();
+    if (root) root->AddRef();
     IUIAutomationElement* element = nullptr;
     try {
     const Json* elementJsonValue = operation.get("element");
     element = findValidatedCachedElement(targetState, elementJsonValue);
-    if (!element) element = findElement(uia, root, elementJsonValue);
+    if (!element && root) element = findElement(uia, root, elementJsonValue);
     if (elementJsonValue && !element) throw std::runtime_error("The selected element disappeared. Observe the window again.");
     Frame windowFrame = parseFrame(&operation, "windowBounds");
     if (!windowFrame.present) windowFrame = windowBounds(process.hwnd, root);
@@ -4024,7 +4096,7 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
             if (!pointer.present) throw std::runtime_error("The element has no clickable bounds. Observe the window again.");
             POINT point = pointer.start;
             int clickCount = (int)operation.num("click_count", 1);
-            if (pointerClass != L"ComboLBox" && button == "left" && clickCount == 1) {
+            if (dispatch != "foreground" && pointerClass != L"ComboLBox" && button == "left" && clickCount == 1) {
                 handled = invokeClickableElementAtPoint(targetState, point, windowFrame);
                 if (handled) route = "uia.hit_test.click";
             }
@@ -4073,7 +4145,7 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
         }
     } else if (tool == "type_text") {
         std::wstring text = toWide(operation.str("text"));
-        if (invokeTypeText(uia, root, process, text)) route = "uia_or_hwnd.text_target";
+        if (root && invokeTypeText(uia, root, process, text)) route = "uia_or_hwnd.text_target";
         else {
             if (shouldUseForegroundDispatch(process, "text", dispatch)) {
                 sendForegroundText(process.hwnd, text);

@@ -60,6 +60,12 @@ const platformKey =
         ? "darwin-x64"
         : "");
 
+// #157 ships the Windows control helper without replacing the shared manifest for older clients.
+if (platformKey === "win-x64" && !process.env.STELLA_NATIVE_HELPERS_MANIFEST_URL &&
+    manifestUrl === "https://dl.stella.sh/native-helpers/current.json" && !args.includes("--manifest-url") && !manifestFile) {
+  manifestUrl = "https://dl.stella.sh/native-helpers/31ab447d93fb9c5b54eb2e0d8e16bf0cea1aa7f2/manifest.json";
+}
+
 if (!platformKey) {
   process.stdout.write(
     `No native helpers are published for ${process.platform}/${process.arch}; nothing to download. Pass --platform to fetch another platform's.\n`,

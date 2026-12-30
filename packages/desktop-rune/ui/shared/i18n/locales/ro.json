@@ -1796,6 +1796,8 @@
         "description": "Stella are nevoie să-ți reconectezi contul înainte de a continua."
       },
       "providerAccess": {
+        "gatewayRefused": "Stella a suspendat accesul la modelele sale pentru acest cont sau această rețea.",
+        "paymentRequired": "Este necesară o plată. Verifică facturarea la furnizor sau alege alt model.",
         "title": "Este necesar accesul la furnizor",
         "description": "Reconectează furnizorul selectat sau alege alt model ca să continui."
       },

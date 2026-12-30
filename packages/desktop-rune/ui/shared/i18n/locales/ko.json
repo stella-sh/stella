@@ -1766,6 +1766,8 @@
         "description": "계속하려면 계정을 다시 연결해야 합니다."
       },
       "providerAccess": {
+        "gatewayRefused": "Stella가 이 계정 또는 네트워크의 Stella 모델 이용을 정지했습니다.",
+        "paymentRequired": "결제가 필요합니다. 제공업체의 청구 정보를 확인하거나 다른 모델을 선택하세요.",
         "title": "제공업체 액세스 필요",
         "description": "계속하려면 선택한 제공업체를 다시 연결하거나 다른 모델을 선택하세요."
       },
