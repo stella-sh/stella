@@ -1,3 +1,4 @@
+import { selectedLocalLanguage } from "./local-languages";
 import { translateNow } from "@/shared/i18n";
 import type {
   OnDeviceDictationStatus,
@@ -7,6 +8,8 @@ import type {
 const languageOf = (tag: string): string => tag.split(/[-_]/)[0]?.toLowerCase() ?? "";
 
 export const dictationLocales = (): string[] => {
+  const selected = selectedLocalLanguage();
+  if (selected) return [selected];
   const stella = document.documentElement.dataset.stellaLocale ?? "";
   const system = typeof navigator === "undefined" ? [] : [...(navigator.languages ?? [])];
   const out: string[] = [];
@@ -14,8 +17,8 @@ export const dictationLocales = (): string[] => {
     if (tag && !out.includes(tag)) out.push(tag);
   };
   if (stella) {
-    for (const tag of system) if (languageOf(tag) === languageOf(stella)) add(tag);
     add(stella);
+    for (const tag of system) if (languageOf(tag) === languageOf(stella)) add(tag);
   } else {
     for (const tag of system) add(tag);
   }
@@ -54,11 +57,11 @@ export const onDeviceDictationAvailable = async (): Promise<boolean> => {
 
 export const localModelDictation = async (): Promise<boolean> => {
   const status = await onDeviceDictationStatus();
-  return status?.available === true && status.engine === "cohere";
+  return status?.available === true && (status.engine === "tinyasr" || status.engine === "cohere");
 };
 
 export const warmOnDeviceDictation = (): void => {
-  api()?.onDeviceWarm?.();
+  api()?.onDeviceWarm?.({ locales: dictationLocales() });
 };
 
 

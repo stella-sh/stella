@@ -3646,6 +3646,8 @@
       "stellaDefaultWithModel": "ค่าเริ่มต้นของ Stella ({model})"
     },
     "audio": {
+      "localLanguage": "ภาษาสำหรับการป้อนตามคำบอกในเครื่อง",
+      "appLanguage": "ภาษาของแอป",
       "dictationSounds": {
         "description": "เล่นเสียงเมื่อการบอกตามคำพูดเริ่มและหยุด",
         "label": "เสียงการบอกตามคำพูด"

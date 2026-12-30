@@ -3709,6 +3709,8 @@
       "stellaDefaultWithModel": "Domyślny Stelli ({model})"
     },
     "audio": {
+      "localLanguage": "Język dyktowania lokalnego",
+      "appLanguage": "Język aplikacji",
       "dictationSounds": {
         "description": "Odtwarza dźwięk, gdy dyktowanie się zaczyna i kończy.",
         "label": "Dźwięki dyktowania"

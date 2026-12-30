@@ -3688,6 +3688,8 @@
       "stellaDefaultWithModel": "ברירת המחדל של Stella ({model})"
     },
     "audio": {
+      "localLanguage": "שפת ההכתבה המקומית",
+      "appLanguage": "שפת האפליקציה",
       "dictationSounds": {
         "description": "השמעת צליל כשההכתבה מתחילה ונעצרת.",
         "label": "צלילי הכתבה"

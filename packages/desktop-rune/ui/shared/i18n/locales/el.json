@@ -3667,6 +3667,8 @@
       "stellaDefaultWithModel": "Προεπιλογή Stella ({model})"
     },
     "audio": {
+      "localLanguage": "Γλώσσα τοπικής υπαγόρευσης",
+      "appLanguage": "Γλώσσα εφαρμογής",
       "dictationSounds": {
         "description": "Αναπαράγει έναν ήχο όταν ξεκινά και σταματά η υπαγόρευση.",
         "label": "Ήχοι υπαγόρευσης"

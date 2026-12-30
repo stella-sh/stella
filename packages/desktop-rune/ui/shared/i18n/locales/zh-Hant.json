@@ -3646,6 +3646,8 @@
       "stellaDefaultWithModel": "Stella 預設（{model}）"
     },
     "audio": {
+      "localLanguage": "本機聽寫語言",
+      "appLanguage": "應用程式語言",
       "dictationSounds": {
         "description": "在聽寫開始和停止時播放聲音。",
         "label": "聽寫聲音"

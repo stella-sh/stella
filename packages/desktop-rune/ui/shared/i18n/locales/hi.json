@@ -3667,6 +3667,8 @@
       "stellaDefaultWithModel": "Stella डिफ़ॉल्ट ({model})"
     },
     "audio": {
+      "localLanguage": "स्थानीय डिक्टेशन की भाषा",
+      "appLanguage": "ऐप की भाषा",
       "dictationSounds": {
         "description": "श्रुतलेखन शुरू और बंद होने पर एक ध्वनि बजाएँ।",
         "label": "श्रुतलेखन ध्वनियाँ"

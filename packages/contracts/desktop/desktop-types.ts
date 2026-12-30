@@ -157,7 +157,7 @@ export type OnDeviceDictationSetup = {
 export type OnDeviceDictationStatus =
   | {
       available: true;
-      engine: "cohere";
+      engine: "cohere" | "tinyasr";
       locale: string;
       locales: string[];
       setup?: OnDeviceDictationSetup;

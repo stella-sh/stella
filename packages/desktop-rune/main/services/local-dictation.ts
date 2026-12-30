@@ -8,7 +8,9 @@ import os from "node:os";
 import path from "node:path";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger";
 import { engine } from "../../host/platform/engine.ts";
-import { CohereModel, COHERE_MODEL } from "./local-dictation-model.js";
+import { DictationModel, COHERE_MODEL } from "./local-dictation-model.js";
+import { tinyLanguage, tinyLanguages, VAD } from "./tinyasr-packs.js";
+import type { ModelFileSpec } from "./model-download.js";
 import { t } from "./i18n-service.js";
 
 const IDLE_UNLOAD_MS = 3 * 60_000;
@@ -21,8 +23,12 @@ const LANGUAGES = new Set(["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko",
 
 const languageOf = (tag: string): string => tag.split(/[-_]/)[0]?.toLowerCase() ?? "";
 
-export const engineHasLocalDictation = (): boolean =>
-  (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("cohere-dictation");
+const hasFeature = (feature: string): boolean =>
+  (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes(feature);
+const tiny = () => hasFeature("tinyasr-dictation");
+export const engineHasLocalDictation = (): boolean => tiny() || hasFeature("cohere-dictation");
+
+type Selection = { language: string; model: DictationModel; vad?: DictationModel };
 
 class LocalDictationError extends Error {
   constructor(
@@ -34,6 +40,7 @@ class LocalDictationError extends Error {
 }
 
 type Session = {
+  selection: Selection;
   id: string;
   owner: number;
   gen: number;
@@ -123,7 +130,21 @@ const writeDebugWav = async (chunks: Buffer[], gen: number): Promise<void> => {
 const notRunning = () => new LocalDictationError("Stella's engine isn't running.", "engine");
 
 export class LocalDictation {
-  private readonly model = new CohereModel();
+  private readonly models = new Map<ModelFileSpec, DictationModel>();
+
+  private modelFor(spec: ModelFileSpec): DictationModel {
+    const existing = this.models.get(spec);
+    if (existing) return existing;
+    const model = new DictationModel(spec);
+    this.models.set(spec, model);
+    return model;
+  }
+
+  private select(locales: readonly string[]): Selection {
+    if (!tiny()) return { language: locales.find((tag) => LANGUAGES.has(languageOf(tag))) ?? "auto", model: this.modelFor(COHERE_MODEL) };
+    const { language, model } = tinyLanguage(locales);
+    return { language, model: this.modelFor(model), vad: this.modelFor(VAD) };
+  }
   private readonly sessions = new Map<string, Session>();
   private nextGen = Math.floor(Date.now() / 1000) % 1_000_000;
   private turn: Promise<void> = Promise.resolve();
@@ -153,39 +174,41 @@ export class LocalDictation {
     if (!engineHasLocalDictation() || !engine()) {
       return Promise.resolve({ available: false, reason: "platform", locales: [] });
     }
-    // Cohere detects speech language, independent of the interface locale.
-    const spoken = locales.find((tag) => LANGUAGES.has(languageOf(tag))) ?? "auto";
-    const state = this.model.current();
-    const setup = state.phase === "ready" ? undefined : {
-      receivedBytes: state.phase === "downloading" ? state.receivedBytes : 0,
-      totalBytes: COHERE_MODEL.bytes,
-    };
+    const { language, model, vad } = this.select(locales);
+    const assets = vad ? [model, vad] : [model];
+    const missing = assets.filter((asset) => asset.current().phase !== "ready");
+    const totalBytes = missing.reduce((sum, asset) => sum + asset.target.bytes, 0);
+    const receivedBytes = missing.reduce((sum, asset) => {
+      const state = asset.current();
+      return sum + (state.phase === "downloading" ? state.receivedBytes : 0);
+    }, 0);
     return Promise.resolve({
       available: true,
-      engine: "cohere",
-      locale: spoken,
-      locales: [...LANGUAGES],
-      setup,
+      engine: tiny() ? "tinyasr" : "cohere",
+      locale: language,
+      locales: tiny() ? tinyLanguages : [...LANGUAGES],
+      setup: totalBytes ? { receivedBytes, totalBytes } : undefined,
     });
   }
 
-  async install(): Promise<void> {
+  async install(locales: readonly string[]): Promise<void> {
     if (!engineHasLocalDictation() || !engine()) throw notRunning();
-    await this.loadForUse(await this.model.install());
-    this.touch();
+    const { model, vad } = this.select(locales);
+    await Promise.all([model.install(), vad?.install()]);
+    this.warm(locales);
   }
 
-  warm(): void {
+  warm(locales: readonly string[]): void {
     if (!engineHasLocalDictation() || !engine()) return;
-    const state = this.model.current();
-    if (state.phase !== "ready") return;
+    const selection = this.select(locales);
+    if (selection.model.current().phase !== "ready" || (selection.vad && selection.vad.current().phase !== "ready")) return;
     if (this.sessions.size > 0 || this.busy > 0) return;
-    void this.loadForUse(state.path)
+    void this.loadForUse(selection, true)
       .then(() => this.touch())
       .catch(() => undefined);
   }
 
-  start(owner: number, sessionId: string, _locales: readonly string[]): void {
+  start(owner: number, sessionId: string, locales: readonly string[]): void {
     if (!engineHasLocalDictation() || !engine()) {
       throw new LocalDictationError("Dictation on this computer needs a newer Stella engine.", "unsupported");
     }
@@ -197,6 +220,7 @@ export class LocalDictation {
       release = resolve;
     });
     const session: Session = {
+      selection: this.select(locales),
       id: sessionId,
       owner,
       gen: (this.nextGen += 1),
@@ -293,14 +317,14 @@ export class LocalDictation {
     if (!api) return null;
     try {
       if (pcm.byteLength === 0) return await api.dictation.preview(session.gen);
-      const result = await withTimeout(api.dictation.transcribePcm(toBase64(pcm)), PEEK_TIMEOUT_MS, t("desktop.dictation.tooSlow"));
+      const result = await withTimeout(api.dictation.transcribePcm(toBase64(pcm), session.selection.language), PEEK_TIMEOUT_MS, t("desktop.dictation.tooSlow"));
       return { text: (result.text ?? "").trim() };
     } catch {
       return null;
     }
   }
 
-  async transcribeWav(wav: ArrayBuffer | Uint8Array, _locales: readonly string[]): Promise<OnDeviceTranscript> {
+  async transcribeWav(wav: ArrayBuffer | Uint8Array, locales: readonly string[]): Promise<OnDeviceTranscript> {
     if (!engineHasLocalDictation() || !engine()) {
       throw new LocalDictationError("Dictation on this computer needs a newer Stella engine.", "unsupported");
     }
@@ -317,11 +341,11 @@ export class LocalDictation {
     try {
       await fs.writeFile(file, bytes, { mode: 0o600 });
       await previous;
-      const model = this.model.installed();
-      await this.loadForUse(model);
+      const selection = this.select(locales);
+      await this.loadForUse(selection);
       const api = engine();
       if (!api) throw notRunning();
-      const result = await withTimeout(api.dictation.transcribe(file), FINISH_TIMEOUT_MS * 4, t("desktop.dictation.tooSlow"));
+      const result = await withTimeout(api.dictation.transcribe(file, selection.language), FINISH_TIMEOUT_MS * 4, t("desktop.dictation.tooSlow"));
       return { text: (result.text ?? "").trim(), words: words(result.words) };
     } finally {
       release();
@@ -334,7 +358,7 @@ export class LocalDictation {
   async dispose(): Promise<void> {
     for (const id of [...this.sessions.keys()]) this.cancel(id);
     this.clearIdle();
-    await this.model.dispose();
+    await Promise.all([...this.models.values()].map((model) => model.dispose()));
   }
 
   private forget(session: Session): void {
@@ -346,13 +370,12 @@ export class LocalDictation {
   private async open(session: Session): Promise<void> {
     const current = () => this.sessions.get(session.id) === session;
     if (!current()) return;
-    const file = this.model.installed();
-    await this.loadForUse(file);
+    await this.loadForUse(session.selection);
     if (!current()) return;
     const api = engine();
     if (!api) throw notRunning();
     session.startIssued = true;
-    await api.dictation.start(session.gen);
+    await api.dictation.start(session.gen, session.selection.language);
     if (!current()) {
       void api.dictation.cancel(session.gen).catch(() => undefined);
       return;
@@ -368,15 +391,18 @@ export class LocalDictation {
     }
   }
 
-  private async loadForUse(file: string): Promise<void> {
-    if (!(await this.model.verifyTargetOnDisk())) {
-      await this.model.invalidateTarget("sha256 mismatch before load");
-      throw new LocalDictationError(t("desktop.dictation.onDeviceMissing"), "invalid-model");
-    }
-    await this.load(file);
-  }
-
-  private async load(file: string): Promise<void> {
+  private async loadForUse({ model, vad }: Selection, speculative = false): Promise<void> {
+    const verify = async (asset: DictationModel): Promise<string> => {
+      const file = asset.installed();
+      if (!(await asset.verifyTargetOnDisk())) {
+        await asset.invalidateTarget("sha256 mismatch before load");
+        throw new LocalDictationError(t("desktop.dictation.onDeviceMissing"), "invalid-model");
+      }
+      return file;
+    };
+    const [file, vadPath] = await Promise.all([verify(model), vad && verify(vad)]);
+    // A delayed hover must never swap the model out of an active stream.
+    if (speculative && (this.sessions.size || this.busy || this.loading)) return;
     while (this.loading) {
       if (this.loadingPath === file) return this.loading;
       await this.loading.catch(() => undefined);
@@ -386,7 +412,7 @@ export class LocalDictation {
     if (!api) throw notRunning();
     const started = Date.now();
     const loading = api.dictation
-      .load(file)
+      .load(file, vadPath)
       .then((result) => {
         this.loaded = file;
         const loadMs = Date.now() - started;

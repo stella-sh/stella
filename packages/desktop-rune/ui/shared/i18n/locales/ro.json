@@ -3688,6 +3688,8 @@
       "stellaDefaultWithModel": "Implicit Stella ({model})"
     },
     "audio": {
+      "localLanguage": "Limba pentru dictarea locală",
+      "appLanguage": "Limba aplicației",
       "dictationSounds": {
         "description": "Redă un sunet când dictarea pornește și se oprește.",
         "label": "Sunete de dictare"

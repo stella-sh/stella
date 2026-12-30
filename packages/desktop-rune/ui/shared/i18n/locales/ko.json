@@ -3646,6 +3646,8 @@
       "stellaDefaultWithModel": "Stella 기본값({model})"
     },
     "audio": {
+      "localLanguage": "기기 내 받아쓰기 언어",
+      "appLanguage": "앱 언어",
       "dictationSounds": {
         "description": "받아쓰기가 시작되고 멈출 때 소리를 재생합니다.",
         "label": "받아쓰기 소리"

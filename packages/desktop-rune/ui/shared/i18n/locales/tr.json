@@ -3667,6 +3667,8 @@
       "stellaDefaultWithModel": "Stella Varsayılanı ({model})"
     },
     "audio": {
+      "localLanguage": "Yerel dikte dili",
+      "appLanguage": "Uygulama dili",
       "dictationSounds": {
         "description": "Dikte başladığında ve durduğunda bir ses çalar.",
         "label": "Dikte sesleri"

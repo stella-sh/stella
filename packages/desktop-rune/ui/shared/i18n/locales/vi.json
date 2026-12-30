@@ -3646,6 +3646,8 @@
       "stellaDefaultWithModel": "Mặc định của Stella ({model})"
     },
     "audio": {
+      "localLanguage": "Ngôn ngữ đọc chính tả trên thiết bị",
+      "appLanguage": "Ngôn ngữ ứng dụng",
       "dictationSounds": {
         "description": "Phát âm thanh khi đọc chính tả bắt đầu và dừng.",
         "label": "Âm thanh đọc chính tả"

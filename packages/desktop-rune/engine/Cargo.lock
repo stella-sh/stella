@@ -9095,19 +9095,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
-name = "stella-cohere"
-version = "0.1.0"
-dependencies = [
- "libc",
-]
-
-[[package]]
 name = "stella-engine"
 version = "0.1.0"
 dependencies = [
  "block2",
  "cpal",
  "dispatch2",
+ "flate2",
  "gtk",
  "image",
  "libc",
@@ -9136,7 +9130,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "stella-cohere",
  "stella-htmlpage",
  "stella-jsvm",
  "stella-native",
@@ -9144,6 +9137,7 @@ dependencies = [
  "stella-transpile",
  "stella-wake",
  "symphonia",
+ "tinyasr",
  "wayland-client",
  "wayland-protocols",
  "wayland-server",
@@ -10067,6 +10061,10 @@ dependencies = [
  "bytemuck",
  "strict-num",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
 
 [[package]]
 name = "tinystr"

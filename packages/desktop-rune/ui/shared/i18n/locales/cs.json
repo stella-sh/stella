@@ -3709,6 +3709,8 @@
       "stellaDefaultWithModel": "Výchozí Stella ({model})"
     },
     "audio": {
+      "localLanguage": "Jazyk místního diktování",
+      "appLanguage": "Jazyk aplikace",
       "dictationSounds": {
         "description": "Přehraje zvuk, když diktování začne a skončí.",
         "label": "Zvuky diktování"

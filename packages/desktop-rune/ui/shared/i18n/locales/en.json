@@ -3667,6 +3667,8 @@
       "stellaDefaultWithModel": "Stella Default ({model})"
     },
     "audio": {
+      "localLanguage": "Local dictation language",
+      "appLanguage": "App language",
       "dictationSounds": {
         "description": "Play a sound when dictation starts and stops.",
         "label": "Dictation sounds"

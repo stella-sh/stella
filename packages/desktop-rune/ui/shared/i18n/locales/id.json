@@ -3646,6 +3646,8 @@
       "stellaDefaultWithModel": "Default Stella ({model})"
     },
     "audio": {
+      "localLanguage": "Bahasa dikte lokal",
+      "appLanguage": "Bahasa aplikasi",
       "dictationSounds": {
         "description": "Memutar suara saat dikte dimulai dan berhenti.",
         "label": "Suara dikte"

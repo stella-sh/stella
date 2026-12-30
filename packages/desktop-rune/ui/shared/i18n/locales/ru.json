@@ -3709,6 +3709,8 @@
       "stellaDefaultWithModel": "Stella по умолчанию ({model})"
     },
     "audio": {
+      "localLanguage": "Язык локальной диктовки",
+      "appLanguage": "Язык приложения",
       "dictationSounds": {
         "description": "Воспроизводить звук при начале и остановке диктовки.",
         "label": "Звуки диктовки"

@@ -121,7 +121,7 @@ export function useDictationInput(dictation: UseDictationResult, value: string, 
 }
 
 interface UseDictationResult {
-  setup: { size: number; finish: (ready: boolean) => void } | null;
+  setup: { size: number; language?: string; finish: (ready: boolean) => void } | null;
   partial: string;
   takePartial: () => void;
   prewarm: (intent?: { microphone?: boolean }) => void;
@@ -358,7 +358,7 @@ export const useDictation = ({
             setState("idle");
             dictationApiOf(apiRef)?.activeChanged({ active: false });
             const size = status.setup.totalBytes;
-            const ready = await new Promise<boolean>((finish) => setSetup({ size, finish }));
+            const ready = await new Promise<boolean>((finish) => setSetup({ size, language: status.engine === "tinyasr" ? status.locale : undefined, finish }));
             setSetup(null);
             if (!ready) pending.stopRequested = true;
             else void reportDictationReady(true);

@@ -3667,6 +3667,8 @@
       "stellaDefaultWithModel": "Stella-standard ({model})"
     },
     "audio": {
+      "localLanguage": "Språk för lokal diktering",
+      "appLanguage": "Appens språk",
       "dictationSounds": {
         "description": "Spelar upp ett ljud när dikteringen startar och stoppar.",
         "label": "Dikteringsljud"

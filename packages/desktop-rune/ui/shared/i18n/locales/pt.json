@@ -3677,6 +3677,8 @@
       "stellaDefaultWithModel": "Padrão da Stella ({model})"
     },
     "audio": {
+      "localLanguage": "Idioma do ditado local",
+      "appLanguage": "Idioma do aplicativo",
       "dictationSounds": {
         "description": "Toca um som quando o ditado começa e para.",
         "label": "Sons do ditado"

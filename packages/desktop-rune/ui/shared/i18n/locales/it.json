@@ -3677,6 +3677,8 @@
       "stellaDefaultWithModel": "Predefinito di Stella ({model})"
     },
     "audio": {
+      "localLanguage": "Lingua della dettatura locale",
+      "appLanguage": "Lingua dell’app",
       "dictationSounds": {
         "description": "Riproduce un suono quando la dettatura inizia e si ferma.",
         "label": "Suoni della dettatura"

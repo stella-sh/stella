@@ -3646,6 +3646,8 @@
       "stellaDefaultWithModel": "Stella のデフォルト（{model}）"
     },
     "audio": {
+      "localLanguage": "端末上の音声入力言語",
+      "appLanguage": "アプリの言語",
       "dictationSounds": {
         "description": "音声入力の開始時と停止時にサウンドを再生します。",
         "label": "音声入力のサウンド"

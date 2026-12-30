@@ -3751,6 +3751,8 @@
       "stellaDefaultWithModel": "افتراضي Stella ({model})"
     },
     "audio": {
+      "localLanguage": "لغة الإملاء المحلي",
+      "appLanguage": "لغة التطبيق",
       "dictationSounds": {
         "description": "تشغيل صوت عند بدء الإملاء وتوقّفه.",
         "label": "أصوات الإملاء"

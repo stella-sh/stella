@@ -1,10 +1,11 @@
+import { localLanguageNames } from "@/features/dictation/services/local-languages";
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, DialogBody, DialogTitle } from "@/kit";
 import { useT } from "@/shared/i18n";
 import { fontSize, useTokens } from "@/theme";
 import { dictationLocales, invalidateOnDeviceDictation } from "@/features/dictation/services/on-device-dictation";
 
-export function DictationDownloadDialog({ size, finish }: { size: number; finish: (ready: boolean) => void }) {
+export function DictationDownloadDialog({ size, language, finish }: { size: number; language?: string; finish: (ready: boolean) => void }) {
   const t = useT();
   const { c } = useTokens();
   const [percent, setPercent] = useState<number | null>(null);
@@ -25,21 +26,22 @@ export function DictationDownloadDialog({ size, finish }: { size: number; finish
   const download = async () => {
     const api = window.desktop?.dictation;
     if (!api || busy) return;
+    const locales = language ? [language] : dictationLocales();
     setPercent(0);
     setFailed(false);
     let polling = false;
     const timer = setInterval(() => {
       if (polling || closed.current) return;
       polling = true;
-      void api.onDeviceStatus({ locales: dictationLocales() }).then((status) => {
+      void api.onDeviceStatus({ locales }).then((status) => {
         if (status.available && status.setup) {
-          const progress = Math.min(99, Math.floor((status.setup.receivedBytes / size) * 100));
+          const progress = Math.min(99, Math.floor(((size - status.setup.totalBytes + status.setup.receivedBytes) / size) * 100));
           setPercent((current) => current === null ? null : Math.max(current, progress));
         }
       }).catch(() => undefined).finally(() => { polling = false; });
     }, 300);
     try {
-      await api.onDeviceDownload();
+      await api.onDeviceDownload({ locales });
       invalidateOnDeviceDictation();
       close(true);
     } catch {
@@ -50,8 +52,9 @@ export function DictationDownloadDialog({ size, finish }: { size: number; finish
     }
   };
 
-  const title = busy ? t("features.dictation.setup.title", { percent: String(percent) })
+  const prompt = busy ? t("features.dictation.setup.title", { percent: String(percent) })
     : t(failed ? "features.dictation.setup.failedTitle" : "features.dictation.setup.prompt");
+  const title = language && !busy && !failed ? `${prompt} · ${localLanguageNames[language] ?? language}` : prompt;
   return (
     <Dialog id="dictation-download" open fit label={title} onOpenChange={(open) => { if (!open) close(false); }}>
       <DialogBody>

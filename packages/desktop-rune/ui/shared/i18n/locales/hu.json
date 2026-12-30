@@ -3667,6 +3667,8 @@
       "stellaDefaultWithModel": "Stella alapértelmezett ({model})"
     },
     "audio": {
+      "localLanguage": "Helyi diktálás nyelve",
+      "appLanguage": "Alkalmazás nyelve",
       "dictationSounds": {
         "description": "Hangot játszik le, amikor a diktálás elindul és leáll.",
         "label": "Diktálási hangok"
