@@ -945,7 +945,7 @@ export class ReleaseUpdater {
     // Under the #105 supervisor a plain install still starting its checkout (one a launcher from before #105 made, which
     // the supervisor took into slots.json at activePath "app") moves onto the release's slot as well, so it stops
     // mirroring releases into the checkout it runs from. It restarts into the slot: its main process runs from app.
-    const slotsMode = supervisorStartsSlots() && (this.runsFromSlot || (await this.slotsMode()) === "slot");
+    const slotsMode = await this.usesReleaseSlots();
     const fromDir = this.currentDir;
     const { paths, via } = await this.changedPaths(from, to, fromDir, staged.slotDir);
     const cls = await classifyChangeSet(this.options.layout.sourceAppDir, from ?? to, to, paths, undefined, {
@@ -1143,6 +1143,11 @@ export class ReleaseUpdater {
     if (!head || head === this.current || !fled.has(head)) return null;
     const { customized } = await classifyInstallCustomization({ installRoot: root, sourceAppDir: source, upstreamBranch: this.options.branch() });
     return customized ? { running: this.current, left: head } : null;
+  }
+
+  /** Only a supervisor that starts the slot can activate it without the checkout's history. */
+  async usesReleaseSlots(): Promise<boolean> {
+    return supervisorStartsSlots() && (this.runsFromSlot || (await this.slotsMode()) === "slot");
   }
 
   /** slots.json's mode now, or null without one. */

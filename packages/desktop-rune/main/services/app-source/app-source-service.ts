@@ -740,6 +740,8 @@ export class AppSourceService {
   private syncTimer: NodeJS.Timeout | null = null;
   private published: string | null = null;
   private syncedFor: string | null = null;
+  /** A signed slot owns this notice; not syncedFor until its source is actually here. */
+  private deferredUpstream: string | null = null;
   private readonly upstreamBranch: UpstreamBranch = upstreamBranchFromEnv(process.env, RUNE_UPSTREAM_BRANCH);
   private followedBranch: UpstreamBranch = this.upstreamBranch;
   /** A checkout, a test copy or an unpublished launcher: test-only overrides (keys, budgets, bundle host) apply. */
@@ -1950,6 +1952,11 @@ export class AppSourceService {
     if (cached && Date.now() - cached.at < PLAIN_VERDICT_MS) return cached.plain;
     const verdict = await plain.plain().catch(() => false);
     this.plainVerdict = { plain: verdict, at: Date.now() };
+    // A draft or fork landed before the slot did. The merge path now needs the branch and its release notes.
+    if (!verdict && this.deferredUpstream) {
+      this.deferredUpstream = null;
+      this.wantSync("published");
+    }
     return verdict;
   }
 
@@ -6976,18 +6983,38 @@ export class AppSourceService {
 
   private onPublished(version: string | null) {
     this.published = version;
-    if (this.plainUpdater) void this.plainUpdater.check();
+    if (this.deferredUpstream !== version) this.deferredUpstream = null;
+    const plain = this.plainUpdater;
+    const check = plain?.check().catch(() => null);
     if (!version || version === this.syncedFor) return;
     void gitRaw(this.options.stellaAppDir, ["rev-parse", "--verify", "--quiet", UPSTREAM_REF])
-      .then((result) => {
+      .then(async (result) => {
+        if (this.disposed || this.published !== version) return;
         if (result.code === 0 && result.stdout.trim() === version) {
+          this.deferredUpstream = null;
           this.syncedFor = version;
           return;
         }
+        // The slot syncer fetches the exact release after activation. Don't race it with a branch + notes
+        // fetch. A missing/mismatched signed offer, old launcher or custom install keeps the git path.
+        if (
+          plain &&
+          (await plain.usesReleaseSlots()) &&
+          (await plain.plain()) &&
+          (plain.runningRelease === version || (await check)?.commit === version)
+        ) {
+          if (this.disposed || this.published !== version) return;
+          this.deferredUpstream = version;
+          this.options.log("app-source.published-slot", { version });
+          return;
+        }
+        if (this.disposed || this.published !== version) return;
         this.options.log("app-source.published", { version });
         this.wantSync("published");
       })
-      .catch(() => this.wantSync("published"));
+      .catch(() => {
+        if (!this.disposed && this.published === version) this.wantSync("published");
+      });
   }
 
   private onForkPush(pushedAt: number | null) {
@@ -7084,11 +7111,21 @@ export class AppSourceService {
         reason !== "stale" &&
         reason !== "retry" &&
         reason !== "account" &&
-        Boolean(target && target === this.syncedFor) &&
-        (await this.localUpstreamMatches(cwd, target!));
-      if (releaseAlreadyCurrent) {
+        target !== null &&
+        (target === this.syncedFor || target === this.deferredUpstream || target === this.plainUpdater?.runningRelease) &&
+        (await this.localUpstreamMatches(cwd, target));
+      // A notice can arrive during the launch delay. Keep following the checkout's current release in
+      // that case, without marking the new release synced or suppressing account/fork work.
+      const launchOnPrevious =
+        reason === "launch" &&
+        !upstreamOverdue &&
+        !releaseAlreadyCurrent &&
+        target !== null &&
+        target === this.deferredUpstream &&
+        (await this.localUpstreamMatches(cwd, await git(cwd, ["rev-parse", "HEAD"])).catch(() => false));
+      if (releaseAlreadyCurrent || launchOnPrevious) {
         this.upstreamTracked = true;
-        upstreamConfirmedLocal = true;
+        upstreamConfirmedLocal = releaseAlreadyCurrent;
         if (!this.options.hasConnectedAccount()) {
           this.knownOwner = null;
           outcome = "done";
@@ -7098,9 +7135,10 @@ export class AppSourceService {
       const skipUpstreamFetch =
         !upstreamOverdue &&
         (releaseAlreadyCurrent ||
+          launchOnPrevious ||
           (!upstreamRequested &&
             this.upstreamTracked &&
-            (!target || target === this.syncedFor)));
+            (!target || target === this.syncedFor || target === this.deferredUpstream)));
       const access = await this.sourceAccess();
       if (!access) {
         outcome = "done";
@@ -7158,6 +7196,7 @@ export class AppSourceService {
         this.syncFailures = 0;
         if (realUpstreamFetched || upstreamConfirmedLocal) {
           this.syncedFor = target;
+          if (target === this.deferredUpstream) this.deferredUpstream = null;
         }
         if (realUpstreamFetched) {
           this.upstreamCheckedAt = Date.now();
