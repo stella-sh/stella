@@ -1768,6 +1768,8 @@
         "description": "Kamu perlu menghubungkan ulang akunmu sebelum Stella bisa melanjutkan."
       },
       "providerAccess": {
+        "gatewayRefused": "Stella menangguhkan akses ke modelnya untuk akun atau jaringan ini.",
+        "paymentRequired": "Pembayaran diperlukan. Periksa tagihan penyedia atau pilih model lain.",
         "title": "Akses penyedia diperlukan",
         "description": "Hubungkan ulang penyedia yang dipilih atau pilih model lain untuk melanjutkan."
       },

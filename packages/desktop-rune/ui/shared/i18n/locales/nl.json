@@ -1783,6 +1783,8 @@
         "description": "Je moet je account opnieuw koppelen voordat Stella verder kan."
       },
       "providerAccess": {
+        "gatewayRefused": "Stella heeft de toegang tot haar modellen voor dit account of netwerk opgeschort.",
+        "paymentRequired": "Betaling vereist. Controleer de facturering bij de aanbieder of kies een ander model.",
         "title": "Toegang tot provider nodig",
         "description": "Koppel de gekozen provider opnieuw of kies een ander model om door te gaan."
       },

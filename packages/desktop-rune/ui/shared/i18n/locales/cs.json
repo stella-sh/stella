@@ -1813,6 +1813,8 @@
         "description": "Než bude Stella pokračovat, musíte znovu připojit svůj účet."
       },
       "providerAccess": {
+        "gatewayRefused": "Stella pozastavila přístup ke svým modelům pro tento účet nebo síť.",
+        "paymentRequired": "Je nutná platba. Zkontrolujte fakturaci u poskytovatele nebo zvolte jiný model.",
         "title": "Je potřeba přístup k poskytovateli",
         "description": "Chcete-li pokračovat, znovu připojte vybraného poskytovatele, nebo vyberte jiný model."
       },

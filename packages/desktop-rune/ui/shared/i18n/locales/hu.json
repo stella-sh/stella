@@ -1783,6 +1783,8 @@
         "description": "A Stella csak akkor tud folytatni, ha újra csatlakoztatod a fiókodat."
       },
       "providerAccess": {
+        "gatewayRefused": "A Stella felfüggesztette a modelljeihez való hozzáférést ennél a fióknál vagy hálózatnál.",
+        "paymentRequired": "Fizetés szükséges. Ellenőrizd a szolgáltató számlázását, vagy válassz másik modellt.",
         "title": "Szolgáltatói hozzáférés szükséges",
         "description": "A folytatáshoz csatlakoztasd újra a kiválasztott szolgáltatót, vagy válassz másik modellt."
       },

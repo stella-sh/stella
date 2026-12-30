@@ -1783,6 +1783,8 @@
         "description": "Du musst dein Konto neu verbinden, bevor Stella weitermachen kann."
       },
       "providerAccess": {
+        "gatewayRefused": "Stella hat den Zugriff auf ihre Modelle für dieses Konto oder Netzwerk gesperrt.",
+        "paymentRequired": "Zahlung erforderlich. Prüfe die Abrechnung beim Anbieter oder wähle ein anderes Modell.",
         "title": "Anbieterzugriff erforderlich",
         "description": "Verbinde den ausgewählten Anbieter neu oder wähle ein anderes Modell, um fortzufahren."
       },

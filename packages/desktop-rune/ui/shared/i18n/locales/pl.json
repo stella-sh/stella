@@ -1813,6 +1813,8 @@
         "description": "Zanim Stella będzie kontynuować, musisz ponownie połączyć swoje konto."
       },
       "providerAccess": {
+        "gatewayRefused": "Stella zawiesiła dostęp do swoich modeli dla tego konta lub tej sieci.",
+        "paymentRequired": "Wymagana płatność. Sprawdź rozliczenia u dostawcy lub wybierz inny model.",
         "title": "Potrzebny dostęp do dostawcy",
         "description": "Połącz ponownie wybranego dostawcę lub wybierz inny model, aby kontynuować."
       },

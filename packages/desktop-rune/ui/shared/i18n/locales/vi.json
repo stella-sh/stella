@@ -1768,6 +1768,8 @@
         "description": "Stella cần bạn kết nối lại tài khoản trước khi tiếp tục."
       },
       "providerAccess": {
+        "gatewayRefused": "Stella đã tạm ngưng quyền truy cập vào các mô hình của mình đối với tài khoản hoặc mạng này.",
+        "paymentRequired": "Cần thanh toán. Hãy kiểm tra hóa đơn của nhà cung cấp hoặc chọn mô hình khác.",
         "title": "Cần quyền truy cập nhà cung cấp",
         "description": "Hãy kết nối lại nhà cung cấp đã chọn hoặc chọn mô hình khác để tiếp tục."
       },

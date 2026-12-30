@@ -1789,6 +1789,8 @@
         "description": "Stella necesita que vuelvas a conectar tu cuenta antes de continuar."
       },
       "providerAccess": {
+        "gatewayRefused": "Stella ha suspendido el acceso a sus modelos para esta cuenta o red.",
+        "paymentRequired": "Se requiere un pago. Revisa la facturación del proveedor o elige otro modelo.",
         "title": "Se necesita acceso al proveedor",
         "description": "Vuelve a conectar el proveedor seleccionado o elige otro modelo para continuar."
       },

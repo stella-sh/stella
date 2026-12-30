@@ -1783,6 +1783,8 @@
         "description": "Du behöver ansluta ditt konto igen innan Stella kan fortsätta."
       },
       "providerAccess": {
+        "gatewayRefused": "Stella har stängt av åtkomsten till sina modeller för det här kontot eller nätverket.",
+        "paymentRequired": "Betalning krävs. Kontrollera faktureringen hos leverantören eller välj en annan modell.",
         "title": "Åtkomst till leverantören krävs",
         "description": "Anslut den valda leverantören igen eller välj en annan modell för att fortsätta."
       },

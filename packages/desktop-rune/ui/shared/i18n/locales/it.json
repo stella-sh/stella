@@ -1789,6 +1789,8 @@
         "description": "Stella ha bisogno che ricolleghi il tuo account prima di continuare."
       },
       "providerAccess": {
+        "gatewayRefused": "Stella ha sospeso l’accesso ai suoi modelli per questo account o questa rete.",
+        "paymentRequired": "Pagamento richiesto. Controlla la fatturazione del fornitore o scegli un altro modello.",
         "title": "Serve l'accesso al provider",
         "description": "Ricollega il provider selezionato oppure scegli un altro modello per continuare."
       },
