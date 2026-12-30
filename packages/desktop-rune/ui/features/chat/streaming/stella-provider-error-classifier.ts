@@ -51,6 +51,7 @@ export type StellaProviderErrorClassification = {
   message: string
   detail?: string
   capability?: Capability
+  accessRefusedByGateway?: boolean
 }
 
 const signInRequiredMatchers = [
@@ -488,7 +489,8 @@ export const classifyStellaProviderError = (
   }
   if (
     includesAny(normalized, signInRequiredMatchers) ||
-    signInRequiredCodePattern.test(normalized)
+    signInRequiredCodePattern.test(normalized) ||
+    /\b(?:stella is not signed in|this computer is not signed in to stella)\b/.test(normalized)
   ) {
     return { kind: 'sign-in-required', message }
   }
@@ -533,8 +535,22 @@ export const classifyStellaProviderError = (
       ...(capability ? { capability } : {}),
     }
   }
+  // The gateway can refuse access for the account or its network. Don't infer
+  // a Terms violation from the code, or offer a different key as a remedy.
+  if (normalized.includes('stella model gateway') && /\bowner_suspended\b/.test(normalized)) {
+    return {
+      kind: 'provider-access',
+      message,
+      detail: translateNow('chat.providerError.providerAccess.gatewayRefused'),
+      accessRefusedByGateway: true,
+    }
+  }
   if (includesAny(normalized, providerUsageLimitMatchers)) {
     return { kind: 'provider-usage-limit', message }
+  }
+  // Payment required doesn't say which account, or that a quota ran out.
+  if (statusCode === 402) {
+    return { kind: 'provider-access', message, detail: translateNow('chat.providerError.providerAccess.paymentRequired') }
   }
   if (includesAny(normalized, stellaRateLimitMatchers)) {
     return { kind: 'rate-limit', message, detail: translateNow('chat.providerError.rateLimit.stellaDetail') }
@@ -557,6 +573,7 @@ export const classifyStellaProviderError = (
   }
   if (
     includesAny(normalized, providerCredentialMatchers) ||
+    /\bauthentication_error\b/.test(normalized) ||
     statusCode === 401 ||
     statusCode === 403
   ) {

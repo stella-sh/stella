@@ -397,7 +397,7 @@ export const resolveStellaProviderErrorToast = (
         description: classification.detail ?? translateNow('chat.providerError.providerAccess.description'),
         variant: 'error',
         duration: 9000,
-        action: chooseModelAction(),
+        ...(classification.accessRefusedByGateway ? {} : { action: chooseModelAction() }),
         ...(classification.detail ? {} : { secondaryAction: BYOK_TOAST_ACTION }),
       }
     case 'model-restriction':
