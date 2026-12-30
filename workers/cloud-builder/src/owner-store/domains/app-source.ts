@@ -342,7 +342,7 @@ const publicHost = (url: string | undefined): string => {
 const upstreamRemote = async (ctx: OwnerContext, forceRefresh = false): Promise<AppSourceRemote> => {
   const host = publicHost(ctx.env.CLOUD_BUILDER_PUBLIC_URL);
   try {
-    return await readUpstreamRemote(ctx.env.ARTIFACTS, host, { forceRefresh });
+    return await readUpstreamRemote(ctx.env.ARTIFACTS, host, { forceRefresh, mirror: ctx.env });
   } catch (error) {
     const code = artifactsCode(error);
     if (code === "NOT_FOUND" || code === "UNAUTHORIZED" || code === "FORBIDDEN") {

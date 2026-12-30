@@ -28,7 +28,7 @@ export async function bootstrap(backend = PROD_BACKEND): Promise<Access> {
   let r: Response | undefined;
   for (let attempt = 0; attempt < 5; attempt++) {
     if (attempt) await new Promise((resolve) => setTimeout(resolve, 3_000 * attempt));
-    r = await fetch(`${backend}/api/app-source/bootstrap`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: AbortSignal.timeout(30_000) }).catch(() => undefined);
+    r = await fetch(`${backend}/api/app-source/bootstrap?staged=1`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: AbortSignal.timeout(30_000) }).catch(() => undefined);
     if (r && (r.ok || r.status < 500)) break;
   }
   if (!r?.ok) throw new Error(`bootstrap ${r?.status ?? "unreachable"}`);

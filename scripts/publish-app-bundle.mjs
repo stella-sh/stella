@@ -170,7 +170,7 @@ const head = async (url) => {
 
 const upstreamAccess = async () => {
   if (option("source")) return { remote: option("source"), env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } };
-  const response = await fetch(`${backend}/api/app-source/bootstrap`, { method: "POST", signal: AbortSignal.timeout(30_000) });
+  const response = await fetch(`${backend}/api/app-source/bootstrap?staged=1`, { method: "POST", signal: AbortSignal.timeout(30_000) });
   const body = response.ok ? await response.json() : null;
   if (!body?.upstream?.remote || !body.upstream.token) fail(`${backend} gave no upstream access (HTTP ${response.status}).`);
   return {

@@ -1,3 +1,4 @@
+import { publicUpstream, type MirrorEnvironment } from "./app-source-mirror.js";
 import type { AppSourceRemote } from "@stella/contracts/backend/app-source";
 import { errorMessage, log } from "./build-session/shared/keys.js";
 
@@ -103,6 +104,7 @@ const mint = async (artifacts: Artifacts): Promise<AppSourceRemote> => {
 };
 
 export type ReadUpstreamOptions = {
+  mirror?: MirrorEnvironment;
   waitUntil?: (promise: Promise<unknown>) => void;
   forceRefresh?: boolean;
 };
@@ -119,6 +121,10 @@ export const readUpstreamRemote = async (
   host: string,
   options?: ReadUpstreamOptions | ((promise: Promise<unknown>) => void),
 ): Promise<AppSourceRemote> => {
+  if (typeof options !== "function" && options?.mirror) {
+    const offered = await publicUpstream(artifacts, options.mirror);
+    if (offered) return offered;
+  }
   const waitUntil = typeof options === "function" ? options : options?.waitUntil;
   const forceRefresh = typeof options === "function" ? false : options?.forceRefresh === true;
   const state = stateFor(artifacts);
@@ -182,7 +188,7 @@ const channelOffers = (runeManifest: string | undefined) => {
 
 export const handleAppSourceBootstrap = async (
   request: Request,
-  env: { ARTIFACTS: Artifacts; APP_BUNDLE_MANIFEST_URL?: string; APP_BUNDLE_MANIFEST_URL_RUNE?: string },
+  env: MirrorEnvironment & { ARTIFACTS: Artifacts; APP_BUNDLE_MANIFEST_URL?: string },
   ctx?: ExecutionContext,
 ): Promise<Response | null> => {
   const url = new URL(request.url);
@@ -198,6 +204,7 @@ export const handleAppSourceBootstrap = async (
   try {
     const upstream = await readUpstreamRemote(env.ARTIFACTS, url.host, {
       ...(ctx ? { waitUntil: (promise) => ctx.waitUntil(promise) } : {}),
+      ...(url.searchParams.get("staged") === "1" ? {} : { mirror: env }),
       forceRefresh,
     });
     return Response.json(
