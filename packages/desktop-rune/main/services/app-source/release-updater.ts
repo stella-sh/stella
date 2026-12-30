@@ -21,6 +21,7 @@ import {
   discoverPrebuiltRelease,
   fetchAndStagePrebuiltRelease,
   inspectPrebuiltRelease,
+  stageMatchingReleaseEngine,
   mirrorPrebuiltSlotToAppCheckout,
   PrebuiltReleaseError,
   readSlotMark,
@@ -48,7 +49,7 @@ import { pruneUnusedRuntimes } from "./runtime-pruner.js";
 import { readRefFromFiles } from "./source-hygiene.js";
 import { syncLocalSourceToRelease, type SourceSyncResult } from "./source-syncer.js";
 import { activateLive, requireIdleRuntime, type LiveActivation } from "./live-activation.js";
-import { classifyChangeSet, disturbs, LOCALE_CATALOG_PREFIX, type ChangeSetClassification, type Disturbs } from "./update-plan.js";
+import { classifyChangeSet, disturbs, LAUNCHER_MANIFEST, LOCALE_CATALOG_PREFIX, sameWorkerLauncher, type ChangeSetClassification, type Disturbs } from "./update-plan.js";
 
 /**
  * Where this Stella runs from and where its editable source is (#105):
@@ -221,6 +222,10 @@ export const changedBetweenTrees = async (fromDir: string, toDir: string): Promi
 export class ReleaseUpdater {
   private offer: DiscoveredRelease | null = null;
   private staged: StagedPrebuiltRelease | null = null;
+  private slotPlan?: {
+    from: string | null; fromDir: string; staged: StagedPrebuiltRelease; paths: string[];
+    via: "git" | "trees"; cls: ChangeSetClassification; keepRuntime: boolean;
+  };
   private preparing: Promise<StagedPrebuiltRelease | null> | null = null;
   private lastError: string | null = null;
   private current: string | null;
@@ -447,6 +452,13 @@ export class ReleaseUpdater {
 
   private stateFile() {
     return releaseStateFile(this.installRoot ?? path.join(this.options.layout.sourceAppDir, ".git"));
+  }
+
+  async stageMatchingEngine(launcher: string, signal: AbortSignal) {
+    const options = await this.fetchOptions(null);
+    if (!options) return;
+    const engine = await stageMatchingReleaseEngine({ ...options, signal: AbortSignal.any([signal, options.signal, AbortSignal.timeout(120_000)]) }, launcher);
+    this.options.log("app-source.engine-match", { version: engine?.version ?? null, staged: engine?.staged ?? false });
   }
 
   private async fetchOptions(commit: string | null) {
@@ -823,6 +835,7 @@ export class ReleaseUpdater {
       this.ledger?.begin(head, PLAIN_LANE, offer.commit, "bundle", `plain-${process.pid}`);
       try {
         const staged = await fetchAndStagePrebuiltRelease({ ...options_, baseCommit: this.current, expectedGeneration: offer.generation });
+        if (this.runsFromSlot) await this.activationPlan(this.current, staged);
         this.staged = staged;
         this.lastError = null;
         this.ledger?.succeeded(head, PLAIN_LANE, offer.commit, "bundle", Date.now() - startedAt);
@@ -860,6 +873,7 @@ export class ReleaseUpdater {
     })().finally(() => {
       this.preparing = null;
       this.options.onChange();
+      if (!this.life.signal.aborted && this.offer && this.offer.commit !== offer.commit) void this.prepare();
     });
     this.preparing = run;
     this.options.onChange();
@@ -891,6 +905,27 @@ export class ReleaseUpdater {
     return { paths: await changedBetweenTrees(fromDir, slotDir), via: "trees" };
   }
 
+  /** Only immutable slots are reusable: a checkout can change under us. The slot diff may otherwise
+   * walk and read thousands of files when the editable Git mirror hasn't caught up yet. */
+  private async activationPlan(from: string | null, staged: StagedPrebuiltRelease) {
+    const fromDir = this.currentDir;
+    const cached = this.slotPlan;
+    if (cached && cached.from === from && cached.fromDir === fromDir && cached.staged === staged) return cached;
+    const { paths, via } = await this.changedPaths(from, staged.commit, fromDir, staged.slotDir);
+    const cls = await classifyChangeSet(this.options.layout.sourceAppDir, from ?? staged.commit, staged.commit, paths, undefined, {
+      canonical: Boolean(from),
+      trees: { from: fromDir, to: staged.slotDir },
+    });
+    // Slot workers share the source checkout's control key. The new host checks the attached
+    // worker's build stamp and replaces it if necessary, just as on a checkout relaunch.
+    const keepRuntime = this.runsFromSlot && cls.mode === "restart" && await Promise.all([
+      fs.readFile(path.join(fromDir, LAUNCHER_MANIFEST), "utf8"),
+      fs.readFile(path.join(staged.slotDir, LAUNCHER_MANIFEST), "utf8"),
+    ]).then(([before, after]) => sameWorkerLauncher(before, after)).catch(() => false);
+    const plan = { from, fromDir, staged, paths, via, cls, keepRuntime };
+    if (this.runsFromSlot && from && !(cls.mode === "restart" && cls.transient)) this.slotPlan = plan;
+    return plan;
+  }
   /** A move to a version that reads older storage formats steps the data back first, or is refused (G1). */
   private async stepDataBackTo(slotDir: string, to: string) {
     const dataDir = this.options.stellaDataDir;
@@ -914,11 +949,7 @@ export class ReleaseUpdater {
     const staged = this.staged;
     if (!staged || staged.commit !== this.offer?.commit) return null;
     const from = await this.runningCommit();
-    const { paths } = await this.changedPaths(from, staged.commit, this.currentDir, staged.slotDir);
-    const cls = await classifyChangeSet(this.options.layout.sourceAppDir, from ?? staged.commit, staged.commit, paths, undefined, {
-      canonical: Boolean(from),
-      trees: { from: this.currentDir, to: staged.slotDir },
-    });
+    const { cls } = await this.activationPlan(from, staged);
     // A release slot is never written in place: an extensions-only release replaces the worker like any runtime change.
     const swapped = (what: Disturbs): Disturbs => (cls.mode === "runtime" ? "runtime" : what);
     if (this.options.handoff?.allows(staged.commit, cls) && this.runsFromSlot) return swapped(disturbs(cls, true));
@@ -929,11 +960,15 @@ export class ReleaseUpdater {
    * Uses the lightest verified path to the staged release: interface, worker, retained host or a cold start.
    * `auto` never takes a version the supervisor fled.
    */
-  async apply(options: { auto: boolean; classify?: (cls: ChangeSetClassification, paths: string[]) => void }): Promise<PlainApplyResult> {
+  async apply(options: { auto: boolean; preparedCommit?: string; classify?: (cls: ChangeSetClassification, paths: string[]) => void }): Promise<PlainApplyResult> {
     const root = this.installRoot;
     if (!root) throw new PlainUpdateRefused("nothing", "No update is available.");
     if (!(await this.plain())) throw new PlainUpdateRefused("customized", "This install carries its own changes.");
-    const staged = (await this.prepare({ asked: !options.auto })) ?? null;
+    // A button belongs to a particular finished version. A newer offer while the action queued
+    // mustn't turn it into a foreground download (or take a different release on the old click).
+    const staged = options.preparedCommit
+      ? this.offer?.commit === options.preparedCommit && this.staged?.commit === options.preparedCommit ? this.staged : null
+      : await this.prepare({ asked: !options.auto });
     if (!staged) throw new PlainUpdateRefused("nothing", this.lastError ?? "No update is available.");
     const to = staged.commit;
     if (options.auto && (await this.fled()).has(to)) {
@@ -946,12 +981,7 @@ export class ReleaseUpdater {
     // the supervisor took into slots.json at activePath "app") moves onto the release's slot as well, so it stops
     // mirroring releases into the checkout it runs from. It restarts into the slot: its main process runs from app.
     const slotsMode = await this.usesReleaseSlots();
-    const fromDir = this.currentDir;
-    const { paths, via } = await this.changedPaths(from, to, fromDir, staged.slotDir);
-    const cls = await classifyChangeSet(this.options.layout.sourceAppDir, from ?? to, to, paths, undefined, {
-      canonical: Boolean(from),
-      trees: { from: fromDir, to: staged.slotDir },
-    });
+    const { paths, via, cls, keepRuntime } = await this.activationPlan(from, staged);
     options.classify?.(cls, paths);
     const live = slotsMode && this.runsFromSlot ? this.options.live : undefined;
     const swap = cls.mode === "ui-swap" && !slotsMode;
@@ -1017,7 +1047,7 @@ export class ReleaseUpdater {
       }
       await this.stepDataBackTo(staged.slotDir, to);
       await select();
-      await this.restartInto(to, paths.length, startedAt);
+      await this.restartInto(to, paths.length, startedAt, keepRuntime);
       return { mode: "restart", to, from, files: paths.length };
     }
     if (!swap) await this.stepDataBackTo(staged.slotDir, to);
@@ -1082,13 +1112,13 @@ export class ReleaseUpdater {
     void this.prune();
   }
 
-  private async restartInto(to: string, files: number, startedAt: number) {
+  private async restartInto(to: string, files: number, startedAt: number, keepRuntime = false) {
     const holding = (await this.options.beforeRelaunch?.().catch(() => null)) ?? null;
     await holding?.commit().catch((error: unknown) => this.options.log("app-source.hold-commit-failed", { message: errorText(error) }));
-    this.options.log("app-source.applied", { files, mode: "restart", how: "slot", to: to.slice(0, 12), ms: Date.now() - startedAt });
+    this.options.log("app-source.applied", { files, mode: "restart", how: "slot", keepRuntime, to: to.slice(0, 12), ms: Date.now() - startedAt });
     this.options.holdStateForRelaunch();
     // Comes back as the window is now (ipc.js relaunchKeepingWindow): an automatic restart never takes the focus.
-    this.options.relaunch();
+    this.options.relaunch({ keepRuntime });
   }
 
   /** The newest release `commit` holds: its closest merge base with the releases the checkout follows. Null when git can't tell. */

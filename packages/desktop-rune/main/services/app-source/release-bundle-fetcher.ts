@@ -608,6 +608,38 @@ export const inspectPrebuiltRelease = async (options: FetchPrebuiltOptions & { a
 };
 
 type LoadedRelease = Awaited<ReturnType<typeof loadRelease>>;
+const stageLoadedEngine = async (options: FetchPrebuiltOptions, loaded: LoadedRelease, delta?: DeltaPlan) => {
+  const { platform, statement, entry } = loaded;
+  const { installRoot, signal, log } = options;
+  const allowLocal = options.allowLocalBaseUrl === true;
+  let engine: StagedEngine | null = null;
+  const signedEngine = statement.platforms[platform]?.engine ?? null;
+  const pinned = signedEngine ? { version: signedEngine.version, sha256: signedEngine.sha256, member: signedEngine.member ?? null } : null;
+  if (pinned && options.stageEngine !== false) {
+    const url = entry.engine?.url;
+    if (!url) throw new PrebuiltReleaseError("engine", `the ${platform} entry pins stella-engine ${pinned.version} with nowhere to get it`);
+    // The bundle names its macOS app outside the signed statement (only the archive's bytes are signed), so it is
+    // taken only from the entry that names the signed version and archive.
+    const sameEntry = entry.engine?.version === pinned.version && entry.engine?.sha256?.toLowerCase() === pinned.sha256.toLowerCase();
+    const app = sameEntry && typeof entry.engine?.app === "string" ? entry.engine.app : null;
+    const plan = app || pinned.member ? delta : undefined;
+    engine = await stageReleaseEngine({ plan, runtimesDir: options.runtimesDir ?? path.join(installRoot, "runtimes"), ...pinned, app, url, allowLocal, signal, log });
+  }
+  return engine;
+};
+
+/** A synced change can carry a published engine even when its own scripts aren't trusted. Read only its
+ * requested pin; the channel signature, ratchet, archive URL and extraction instructions come from the
+ * release, never the fork. Don't activate the release, raise its floor or start the binary here. */
+export const stageMatchingReleaseEngine = async (options: FetchPrebuiltOptions, launcher: string): Promise<StagedEngine | null> => {
+  const requested = (JSON.parse(launcher) as { stellaEngine?: { version?: string; assets?: Record<string, ManifestEngine> } }).stellaEngine;
+  if (!requested?.version) return null;
+  const loaded = await loadRelease(options);
+  const pin = loaded.statement.platforms[loaded.platform]?.engine;
+  const asset = requested.assets?.[loaded.platform];
+  if (!pin || pin.version !== requested.version || pin.sha256 !== asset?.sha256 || (pin.member ?? null) !== (asset.member ?? null)) return null;
+  return stageLoadedEngine(options, loaded);
+};
 type DeltaPlans = { app?: DeltaPlan; engine?: DeltaPlan };
 const MAX_DELTA_STEPS = 6;
 
@@ -731,19 +763,7 @@ export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions
     }
   }
 
-  let engine: StagedEngine | null = null;
-  const signedEngine = statement.platforms[platform]?.engine ?? null;
-  const pinned = signedEngine ? { version: signedEngine.version, sha256: signedEngine.sha256, member: signedEngine.member ?? null } : null;
-  if (pinned && options.stageEngine !== false) {
-    const url = entry.engine?.url;
-    if (!url) throw new PrebuiltReleaseError("engine", `the ${platform} entry pins stella-engine ${pinned.version} with nowhere to get it`);
-    // The bundle names its macOS app outside the signed statement (only the archive's bytes are signed), so it is
-    // taken only from the entry that names the signed version and archive.
-    const sameEntry = entry.engine?.version === pinned.version && entry.engine?.sha256?.toLowerCase() === pinned.sha256.toLowerCase();
-    const app = sameEntry && typeof entry.engine?.app === "string" ? entry.engine.app : null;
-    const plan = app || pinned.member ? plans.engine : undefined;
-    engine = await stageReleaseEngine({ plan, runtimesDir: options.runtimesDir ?? path.join(installRoot, "runtimes"), ...pinned, app, url, allowLocal, signal, log });
-  }
+  const engine = await stageLoadedEngine(options, loaded, plans.engine);
 
   log?.("app-source.prebuilt-staged", { commit: commit.slice(0, 12), platform, reused, resumed, keyId: verified.keyId, generation, engine: engine?.version ?? null });
   return {

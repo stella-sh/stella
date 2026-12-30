@@ -6,6 +6,7 @@ import { removeScratchDir, removeTree } from "@stella/node-shared/app-source/dir
 import { git, gitRaw } from "@stella/node-shared/app-source/git.js";
 import {
   buildOnScratch,
+  writeTree,
   checkMergedUpdate,
   warmDependencies,
   type GateResult,
@@ -13,7 +14,7 @@ import {
   type KeepBootBundles,
   type WarmUnits,
 } from "./update-gate.js";
-import { classifyChangeSet, classifyUpdate, installs, type UpdatePlan } from "./update-plan.js";
+import { classifyChangeSet, classifyUpdate, installs, LAUNCHER_MANIFEST, type UpdatePlan } from "./update-plan.js";
 import { mergeInBackground, type ModelResolve } from "./update-merge.js";
 import { preparingProgress, type AppSourcePreparing } from "@stella/contracts/desktop/app-source";
 import { launchEnv } from "../../../host/services/ui-env.ts";
@@ -31,6 +32,7 @@ import {
   type PrepareStep,
 } from "./prepare-ledger.js";
 import { DEFAULT_APP_BUNDLES_URL, prepareFromBundle, type VerifiedRelease } from "./prepare-bundle.js";
+import { deriveReleaseTree, privateTreeSource, type VerifiedMerge } from "./fork-release.js";
 import { releaseFetch } from "./release-fetch.js";
 
 export type ResolveLevel = "none" | "rerere" | "model";
@@ -47,6 +49,8 @@ export type PrepareJob = {
   ref: string;
   subject: string;
   trustIdenticalTree: boolean;
+  verifyParents?: () => Promise<VerifiedMerge | null>;
+  stageEngine?: (launcher: string, signal: AbortSignal) => Promise<void>;
   identityEnv: () => Promise<NodeJS.ProcessEnv | undefined>;
   resolve?: ResolveLevel;
   /**
@@ -72,6 +76,8 @@ export type PreparedUpdate = {
   /** The check started this version's runtime (checkRuntimeStarts) and it came up. */
   runtimeChecked?: boolean;
   bootBundles?: string;
+  verifiedMerge?: VerifiedMerge;
+  stagedTree?: { skipped: number };
   dir: string;
   job: string;
   tree: string | null;
@@ -198,28 +204,6 @@ async function extractZip(archive: string, dir: string, member: string, signal: 
 /** The launcher's record beside an installed engine (launchers' installEngineAsset). */
 const ENGINE_MARK = ".sha256";
 
-/** Engine downloads this process has under way (download, unpack, record; not the warm run after). */
-const engineStages = new Set<Promise<void>>();
-
-/**
- * Waits (at most `maxMs`) for the engines being staged to be in place, so a relaunch right after a prepare doesn't
- * leave the launcher to download the same engine again (an unfocused automatic update restarts ~60 ms after
- * `prepared`). Resolves with how long it waited.
- */
-export async function engineStagesSettled(maxMs: number): Promise<number> {
-  if (engineStages.size === 0) return 0;
-  const started = Date.now();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    Promise.allSettled([...engineStages]),
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, maxMs);
-    }),
-  ]);
-  clearTimeout(timer);
-  return Date.now() - started;
-}
-
 /** Download and unpack leftovers of a stage whose process ended mid-way (`.<name>-<version>.<pid>-<hex8>.download|partial`). */
 async function sweepStagingLeftovers(runtimes: string): Promise<void> {
   const names = await fs.readdir(runtimes).catch(() => [] as string[]);
@@ -263,14 +247,6 @@ async function prewarmStagedEngine(
   if (!launcherRoot) return;
   const started = Date.now();
   const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(45_000)]);
-  let stageDone = () => {};
-  const stage = new Promise<void>((resolve) => {
-    stageDone = () => {
-      engineStages.delete(stage);
-      resolve();
-    };
-  });
-  engineStages.add(stage);
   try {
     const [manifestText, engineMain] = await Promise.all([
       git(cwd, ["show", `${commit}:packages/desktop/launcher.json`], { signal }),
@@ -341,7 +317,6 @@ async function prewarmStagedEngine(
       }
     }
 
-    stageDone();
     if (signal.aborted || !target.warms() || !(await target.binarySupports(targetBin))) {
       if (downloaded) log("app-source.engine-staged", { version, ms: Date.now() - started });
       return;
@@ -361,8 +336,6 @@ async function prewarmStagedEngine(
         ms: Date.now() - started,
       });
     }
-  } finally {
-    stageDone();
   }
 }
 
@@ -988,6 +961,21 @@ export class UpdatePreparer {
     });
     if (!before && this.ledger.givenUp(job.head, job.lane, job.tip)) this.onPrepared();
   }
+  /** Finish staging before publishing readiness, not in the relaunch handler. Only the release
+   * lane may run the engine's optional warm-up; a fork can request signed bytes, never execution. */
+  private async prepareEngine(job: PrepareJob, to: string, signal: AbortSignal) {
+    if (job.stageEngine) {
+      try {
+        const launcher = await git(this.cwd, ["show", `${to}:${LAUNCHER_MANIFEST}`], { background: true, signal });
+        await job.stageEngine(launcher, signal);
+      } catch (error) {
+        // Offline or private engines retain the launcher's verified fallback after approval.
+        this.log("app-source.engine-match-failed", { message: String(error).slice(0, 300) });
+      }
+    }
+    if (job.ref.startsWith(UPSTREAM_REF_PREFIX)) await prewarmStagedEngine(this.cwd, to, job.ref, this.log, signal);
+  }
+
   private async prepare(
     job: PrepareJob,
     signal: AbortSignal,
@@ -1078,7 +1066,7 @@ export class UpdatePreparer {
     const checked =
       runsCandidateBuild &&
       (plan.kind === "conflict" || (plan.kind === "clean" && !(job.trustIdenticalTree && plan.identical)));
-    const warmsPackages = install && !checked && !needsHostBuild;
+    const warmsPackages = job.lane !== "fork" && install && !checked && !needsHostBuild;
     steps.expect([...(checked || needsHostBuild ? (["check"] as const) : []), ...(warmsPackages ? (["download"] as const) : [])]);
     let gate: GateResult | null = null;
     let bundles = false;
@@ -1113,10 +1101,48 @@ export class UpdatePreparer {
       track("install");
       await warmDependencies({ cwd, from: job.head, to, scratch: `${scratch}-deps`, log: this.log, signal });
     }
+    // A synced update is often just the published release applied to this computer's own HEAD.
+    // Reconstruct it independently. The remote target is a comparison only, never a build input.
+    let verifiedMerge: VerifiedMerge | undefined;
+    let stagedTree: { skipped: number } | undefined;
+    if (job.lane === "fork" && cls.mode === "restart") {
+      const prepareFork = async () => {
+        const source = await privateTreeSource(cwd, path.join(workRoot, "source"), signal);
+        if (!install && plan.kind === "fast-forward" && job.verifyParents) {
+          const verified = await job.verifyParents().catch(() => null);
+          const derived = verified && await deriveReleaseTree(source, job.head, verified.release, to, signal).catch(() => null);
+          if (verified && derived && derived === tree && !signal.aborted) {
+            const bun = !hostRunsInEngine() ? await nextVersionBun(source.dir, derived, null, this.log, signal) : null;
+            const keep = bun ? { into: path.join(dir, "boot-bundles"), env: launchEnv(), log: this.log, bun } : undefined;
+            const built = await checkMergedUpdate(source.dir, derived, scratch, this.log, {
+              ...options, gitEnv: source.env, nodeModulesSource: cwd, files: paths, keepBootBundles: keep, release: true,
+            });
+            if (built.ok && (!keep || built.bootBundles)) {
+              verifiedMerge = { release: verified.release, upstream: verified.upstream };
+              gate = built;
+              bundles = true;
+              bootBundles = built.bootBundles;
+              return;
+            }
+          }
+        }
+        // Private edit, conflict, missing proof or failed preflight: stage files only. No scripts,
+        // dependency links or environment files before the existing approval point.
+        stagedTree = await writeTree(source.dir, to, path.join(dir, "g"), { ...options, stage: true, gitEnv: source.env });
+      };
+      await Promise.all([
+        prepareFork().catch((error: unknown) => this.log("app-source.prepare-tree-failed", { message: String(error).slice(0, 300) })),
+        paths.includes(LAUNCHER_MANIFEST) ? this.prepareEngine(job, to, signal) : undefined,
+      ]);
+    } else if ((gate?.ok ?? true) && job.lane === "version" && paths.includes(LAUNCHER_MANIFEST)) {
+      await this.prepareEngine(job, to, signal);
+    }
     if (signal.aborted) throw new Error("Stopped.");
     track("record");
     const done = record({
       plan,
+      ...(stagedTree ? { stagedTree } : {}),
+      ...(verifiedMerge ? { verifiedMerge } : {}),
       to,
       tree,
       gate,
@@ -1133,14 +1159,13 @@ export class UpdatePreparer {
       files: paths.length,
       gate: gate ? gate.ok : null,
       bundles,
+      stagedTree: Boolean(stagedTree),
+      verifiedMerge: Boolean(verifiedMerge),
       runtimeChecked: Boolean(gate?.ok && gate.runtimeChecked),
       bootBundles: Boolean(bootBundles),
       install,
       ms: done.ms,
     });
-    if ((gate?.ok ?? true) && paths.includes("packages/desktop/launcher.json")) {
-      void prewarmStagedEngine(cwd, to, job.ref, this.log, signal);
-    }
     return done;
   }
   /**
@@ -1193,6 +1218,7 @@ export class UpdatePreparer {
       // The next version's Bun, staged the way a local prepare stages it (best effort; the launcher fetches it otherwise).
       track("bun");
       await nextVersionBun(cwd, to, job.ref, this.log, signal);
+      if (paths.includes(LAUNCHER_MANIFEST)) await this.prepareEngine(job, to, signal);
     }
     if (signal.aborted) throw new Error("Stopped.");
     track("record");
@@ -1225,9 +1251,6 @@ export class UpdatePreparer {
       archiveBytes: fetched.archiveBytes,
       ms: done.ms,
     });
-    if (paths.includes("packages/desktop/launcher.json")) {
-      void prewarmStagedEngine(cwd, to, job.ref, this.log, signal);
-    }
     return done;
   }
 }

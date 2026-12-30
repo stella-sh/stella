@@ -51,12 +51,12 @@ export const writeTree = async (
   cwd: string,
   commit: string,
   scratch: string,
-  options: ScratchOptions & { filter?: boolean },
+  options: ScratchOptions & { filter?: boolean; stage?: boolean; gitEnv?: NodeJS.ProcessEnv },
 ): Promise<{ skipped: number }> => {
   await removeScratchDir(scratch);
   await fs.mkdir(scratch, { recursive: true });
   const index = `${scratch}.index`;
-  const env = { GIT_INDEX_FILE: index };
+  const env = { ...options.gitEnv, GIT_INDEX_FILE: index };
   const gitOptions = { env, background: options.background, signal: options.signal };
   try {
     await git(cwd, ["read-tree", commit], gitOptions);
@@ -67,6 +67,15 @@ export const writeTree = async (
     const allFiles = (await git(cwd, ["ls-files", "-z"], gitOptions)).split("\0").filter(Boolean);
     const kept = allFiles.filter(keepInHostScratch);
     const skipped = allFiles.length - kept.length;
+    if (options.stage) {
+      // A private index with the filtered checkout's stat cache. At take time detect edits,
+      // dropped files and untracked additions (including ignored files) before running anything.
+      const omitted = allFiles.filter((file) => !keepInHostScratch(file));
+      if (omitted.length) await git(cwd, ["update-index", "--force-remove", "-z", "--stdin"], { ...gitOptions, input: `${omitted.join("\0")}\0` });
+      await git(cwd, [`--work-tree=${scratch}`, "checkout-index", "-a", "-u"], gitOptions);
+      await fs.rename(index, `${scratch}.ready`);
+      return { skipped };
+    }
     if (kept.length > 0) {
       await git(cwd, ["checkout-index", "-f", "-z", "--stdin", `--prefix=${scratch}${path.sep}`], {
         ...gitOptions,
@@ -496,6 +505,8 @@ export const buildOnScratch = async (args: {
   checkRuntime?: { log: Log; interfaceOnly?: boolean };
   /** Only the runtime check: for a change the host bundle doesn't take. */
   skipHostBuild?: boolean;
+  stagedTree?: { dir: string; skipped: number; log: Log };
+  gitEnv?: NodeJS.ProcessEnv;
 }): Promise<ScratchBuild> => {
   const { cwd, commit, scratch } = args;
   const options = { background: args.background, signal: args.signal };
@@ -503,7 +514,21 @@ export const buildOnScratch = async (args: {
   // Built once for both attempts: the set depends on the commit, not on which files the scratch tree holds.
   let packageSet: ReturnType<typeof commitPackageSet> | undefined;
   const runAttempt = async (filter: boolean, install = Boolean(args.installPackages)) => {
-    const { skipped } = await writeTree(cwd, commit, scratch, { ...options, filter });
+    let staged = false;
+    if (filter && args.stagedTree) {
+      const { dir, log } = args.stagedTree;
+      await removeScratchDir(scratch);
+      try {
+        // Consume once, outside the preparer's ownership, before linking in any live packages.
+        await fs.rename(dir, scratch);
+        const changes = await git(cwd, [`--work-tree=${scratch}`, "ls-files", "--modified", "--others", "-z"], {
+          env: { GIT_INDEX_FILE: `${dir}.ready` },
+        });
+        staged = !changes;
+      } catch { /* Evicted or incomplete: reconstruct from the approved Git object. */ }
+      log("app-source.scratch-adopted", { staged, ms: Date.now() - startedAt });
+    }
+    const { skipped } = staged ? args.stagedTree! : await writeTree(cwd, commit, scratch, { ...options, filter, gitEnv: args.gitEnv });
     if (install) {
       packageSet ??= commitPackageSet(cwd, commit, `${scratch}-deps`, args.signal);
       const set = await packageSet;
@@ -514,26 +539,38 @@ export const buildOnScratch = async (args: {
     } else {
       await linkNodeModules(args.nodeModulesSource ?? cwd, scratch);
     }
-    await copyEnvFiles(cwd, scratch);
+    await copyEnvFiles(args.nodeModulesSource ?? cwd, scratch);
     const builder = path.join(scratch, RUNE_HOST_BUILDER);
-    const result = args.skipHostBuild
-      ? { code: 0, stdout: "", stderr: "" }
-      : await run(bunExecutable(), [builder], {
-          cwd: path.dirname(builder),
-          timeoutMs: BUILD_TIMEOUT_MS,
-          ...options,
-        });
-    if (result.code !== 0 || !args.checkRuntime || args.signal?.aborted) return { result, skipped, filter, runtimeChecked: false };
-    const started = await checkRuntimeStarts(scratch, args.checkRuntime.log, {
-      ...options,
-      work: `${scratch}-start-check`,
-      ...(args.checkRuntime.interfaceOnly ? { interfaceOnly: true } : {}),
-      why: filter ? "check" : "check (whole tree)",
-    });
+    // The runtime check has its own work directory. It doesn't consume the host or UI caches.
+    // Join both (even on failure) before tearing down or retrying the scratch checkout.
+    const build = async () => {
+      const result = args.skipHostBuild
+        ? { code: 0, stdout: "", stderr: "" }
+        : await run(bunExecutable(), [builder], { cwd: path.dirname(builder), timeoutMs: BUILD_TIMEOUT_MS, ...options });
+      const bootBundles = result.code === 0 && args.keepBootBundles && !args.signal?.aborted
+        ? await keepBootBundlesFrom(scratch, args.keepBootBundles, options, filter && skipped > 0)
+        : undefined;
+      return { result, bootBundles };
+    };
+    const [built, checked] = await Promise.allSettled([
+      build(),
+      args.checkRuntime && !args.signal?.aborted ? checkRuntimeStarts(scratch, args.checkRuntime.log, {
+        ...options,
+        work: `${scratch}-start-check`,
+        ...(args.checkRuntime.interfaceOnly ? { interfaceOnly: true } : {}),
+        why: filter ? "check" : "check (whole tree)",
+      }) : null,
+    ]);
+    if (built.status === "rejected") throw built.reason;
+    if (checked.status === "rejected") throw checked.reason;
+    const { result, bootBundles } = built.value;
+    const started = checked.value;
     // Asked about the interface alone, only that answer counts: a check that couldn't run holds nothing back.
-    if (args.checkRuntime.interfaceOnly && (started.ok || started.step !== "interface")) return { result, skipped, filter, runtimeChecked: false };
+    if (result.code !== 0 || !started || (args.checkRuntime?.interfaceOnly && (started.ok || started.step !== "interface"))) {
+      return { result, skipped, filter, runtimeChecked: false, bootBundles };
+    }
     return started.ok
-      ? { result, skipped, filter, runtimeChecked: true }
+      ? { result, skipped, filter, runtimeChecked: true, bootBundles }
       : { result: { code: 1, stdout: "", stderr: started.output }, skipped, filter, runtimeChecked: false };
   };
   try {
@@ -555,7 +592,7 @@ export const buildOnScratch = async (args: {
       return { ok: false, ms: Date.now() - startedAt, output: output.slice(-OUTPUT_LIMIT) };
     }
     const ms = Date.now() - startedAt;
-    const bootBundles = args.keepBootBundles ? await keepBootBundlesFrom(scratch, args.keepBootBundles, options, attempt.filter && attempt.skipped > 0) : undefined;
+    const bootBundles = "bootBundles" in attempt ? attempt.bootBundles : undefined;
     if (args.warmUnits) {
       await fs.cp(path.join(cwd, GRAPH_CONFIGS), path.join(scratch, GRAPH_CONFIGS), { recursive: true }).catch(() => {});
       await warmEngineUnits(args.warmUnits.engine, scratch, args.warmUnits.log, { ...options, unitsInto: cwd });
@@ -699,7 +736,7 @@ export const checkMergedUpdate = async (
   commit: string,
   scratch: string,
   log: Log,
-  options: { background?: boolean; signal?: AbortSignal; nodeModulesSource?: string; files?: string[]; keepBootBundles?: KeepBootBundles; warmUnits?: WarmUnits; release?: boolean } = {},
+  options: { background?: boolean; signal?: AbortSignal; gitEnv?: NodeJS.ProcessEnv; nodeModulesSource?: string; files?: string[]; keepBootBundles?: KeepBootBundles; warmUnits?: WarmUnits; release?: boolean } = {},
 ): Promise<GateResult> => {
   // A release merged onto the person's changes (`release`) always has its interface started, whatever files it touches.
   const files = options.files ?? (await changedFiles(cwd, "HEAD", commit));
