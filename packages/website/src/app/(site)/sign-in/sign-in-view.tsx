@@ -165,7 +165,7 @@ function MagicLinkPanel({ appRequestId }: { appRequestId: string | null }) {
         </Link>
 
         {sent ? (
-          <SentPanel email={email} onReset={reset} />
+          <SentPanel email={email} fromApp={Boolean(appRequestId)} onReset={reset} />
         ) : (
           <>
             <h1 className={styles.title}>Sign in to Stella</h1>
@@ -444,7 +444,11 @@ function AppHandoffPanel({
   );
 }
 
-function SentPanel({ email, onReset }: { email: string; onReset: () => void }) {
+function SentPanel({ email, fromApp, onReset }: {
+  email: string;
+  fromApp: boolean;
+  onReset: () => void;
+}) {
   return (
     <>
       <h1 className={styles.title}>Check your inbox</h1>
@@ -457,7 +461,9 @@ function SentPanel({ email, onReset }: { email: string; onReset: () => void }) {
           </p>
         </div>
         <p className={styles.statusFootnote}>
-          Click the link in the email to finish signing in.
+          {fromApp
+            ? "Open the email on this computer and follow the link in this same browser."
+            : "Click the link in the email to finish signing in."}
         </p>
       </div>
 
