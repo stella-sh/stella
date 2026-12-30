@@ -366,7 +366,6 @@ function ComposerImpl({
   const dictationShown = dictationInFlight && !sentFromDictation;
   const transcribingShown = dictation.isTranscribing && !sentFromDictation;
   const canSubmitWithDictation = canSubmit || dictationShown;
-  useDictationPaste({ active: dictationInFlight, setMessage, setChatContext });
   const hasText = message.length > 0 && NON_WHITESPACE_RE.test(message);
   const fieldValue = joinTranscriptOntoBase(message, dictation.partial);
   const dictationBelow = dictation.isRecordingVisible && !sentFromDictation;
@@ -468,7 +467,8 @@ function ComposerImpl({
     [refreshModelMentionTrigger, setMessage],
   );
 
-  const onInput = useDictationInput(message, fieldValue, onEdit);
+  const onInput = useDictationInput(dictation, fieldValue, onEdit);
+  useDictationPaste({ active: dictationInFlight, appendText: (text) => onInput(fieldValue + text), setChatContext });
   const onSelection = useCallback(
     (sel: { start: number; end: number }) => {
       caretRef.current = sel.start;

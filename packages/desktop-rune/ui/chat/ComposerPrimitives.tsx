@@ -1,5 +1,5 @@
 import { Surface } from "../looks/seams";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { DictationInk, useDictationInk } from "./DictationInk";
 import { useT } from "@/shared/i18n";
 import type { InputKeyEvent } from "../../host/rune-jsx/props";
@@ -7,6 +7,7 @@ import { Icon, Icons, withStroke, type IconData } from "../kit";
 import { APP_TRACKING } from "../kit/compat";
 import { chromeGlass, GlassSheen } from "../shell/glass";
 import { alpha, derive, fontSize, mix, mixOklch, readablePlaceholder, useTokens } from "../theme";
+import { rune } from "./engine";
 import { onPhone } from "../shell/phone";
 
 const BUTTON = 32;
@@ -253,6 +254,7 @@ export function ComposerSubmitButton({ animated = false, disabled, children, id,
 }
 
 export type ComposerTextareaProps = {
+  transcriptReader?: boolean;
   dictationPartial?: string;
   id: string;
   value: string;
@@ -285,13 +287,30 @@ export type ComposerTextareaProps = {
 };
 
 /** `.chat-composer-field.chat-composer-textarea`: 14/1.5, strong text, weaker placeholder, wraps. */
-export function ComposerTextarea({ dictationPartial = "", tone = "default", disabled, color, text, ...props }: ComposerTextareaProps) {
+export function ComposerTextarea({ transcriptReader, dictationPartial = "", tone = "default", disabled, color, text, ...props }: ComposerTextareaProps) {
   const tokens = useTokens();
   const foreground = color ?? (tone === "orb" ? tokens.c.foreground : tokens.c.textStrong);
   const style = text ?? { size: fontSize.md, lineHeight: fontSize.md * 1.5, tracking: APP_TRACKING };
   const phone = onPhone();
-  const phoneInk = phone && !!dictationPartial && !!props.value;
-  const ink = useDictationInk(dictationPartial, props.value, phone);
+  // Replacing a Rune input's value moves the caret to the end. Preserve an
+  // edit in progress if another hypothesis lands between selection and typing.
+  const selection = useRef<{ start: number; end: number; all: boolean } | null>(null);
+  const trackSelection = !!dictationPartial;
+  const onSelection = (range: { start: number; end: number }) => {
+    const length = props.value.length;
+    selection.current = range.start === length && range.end === length
+      ? null
+      : { ...range, all: range.start === 0 && range.end === length };
+    props.onSelection?.(range);
+  };
+  useLayoutEffect(() => {
+    if (!trackSelection) selection.current = null;
+    const range = selection.current;
+    if (!range) return;
+    void rune().input.select(props.id, Math.min(range.start, props.value.length), range.all ? props.value.length : Math.min(range.end, props.value.length)).catch(() => {});
+  }, [props.id, props.value, trackSelection]);
+  const phoneInk = phone && !transcriptReader && !!dictationPartial && !!props.value;
+  const ink = useDictationInk(transcriptReader ? "" : dictationPartial, props.value, phone);
   const marks = !phone && ink.length
     ? [...(props.marks ?? []), ...ink.map(({ start, end }) => ({ start, end, color: "transparent" }))]
     : props.marks;
@@ -299,16 +318,19 @@ export function ComposerTextarea({ dictationPartial = "", tone = "default", disa
     <>
       <input
         {...props}
+        onSelection={trackSelection ? onSelection : props.onSelection}
         {...style}
+        // Leave the real input mounted to preserve an open keyboard.
+        {...(transcriptReader ? { absolute: { left: 0, top: 0 }, h: 1, minH: 0, pt: 0, pb: 0 } : {})}
         marks={marks}
         multiline
         spellcheck
         autocorrect
         autocapitalize="sentences"
         readOnly={disabled}
-        color={phoneInk ? "transparent" : foreground}
+        color={phoneInk || transcriptReader ? "transparent" : foreground}
         placeholderColor={phone ? readablePlaceholder(tokens) : tokens.c.textWeaker}
-        caretColor={tokens.c.textStrong}
+        caretColor={transcriptReader ? "transparent" : tokens.c.textStrong}
         w="full"
         minW={0}
       />

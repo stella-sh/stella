@@ -57,7 +57,7 @@ export const VOICE_LEAVE_MS = 360;
 export const joinTranscriptOntoBase = (base: string, transcript: string): string => {
   if (!transcript) return base;
   if (!base) return transcript;
-  return `${base.replace(/\s+$/, "")} ${transcript}`;
+  return /\s$/.test(base) ? base + transcript : `${base} ${transcript}`;
 };
 
 const entries = new Map<string, VoiceSend>();
