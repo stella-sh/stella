@@ -2,7 +2,6 @@ import {
   isStellaUsageLimitReason,
   type StellaUsageLimitReason,
 } from "@stella/contracts/stella-usage-limit";
-import { MORNING_BRIEF_FIRE_PREFIX } from "@stella/contracts/morning-brief";
 import type { OwnerKeks } from "./secret-rotation.js";
 import type { AgentMessage } from "@stella/runtime/kernel/agent-core/types.js";
 import { erasedMessage, readableMessage } from "@stella/contracts/erased-message";
@@ -2905,8 +2904,8 @@ export class Journal {
     limit = 5_000,
   ): { background: number; posted: number; running: number } {
     const rows = this.sql
-      .exec<{ kind: string; turn_id: string; client_msg_id: string | null; role: string | null; hidden: number; lane: string | null; payload_json: string; spill_key: string | null }>(
-        `SELECT kind, turn_id, client_msg_id, role, hidden, lane, payload_json, spill_key FROM journal
+      .exec<{ kind: string; turn_id: string; role: string | null; hidden: number; lane: string | null; payload_json: string; spill_key: string | null }>(
+        `SELECT kind, turn_id, role, hidden, lane, payload_json, spill_key FROM journal
           WHERE ((kind = 'message' AND role IN ('user', 'assistant')) OR (kind = 'turn' AND lane IS NOT NULL))
             AND created_at > ? AND created_at <= ?
           ORDER BY seq ASC LIMIT ?`,
@@ -2934,8 +2933,8 @@ export class Journal {
     if (late.length > 0) {
       rows.push(
         ...this.sql
-          .exec<{ kind: string; turn_id: string; client_msg_id: string | null; role: string | null; hidden: number; lane: string | null; payload_json: string; spill_key: string | null }>(
-            `SELECT kind, turn_id, client_msg_id, role, hidden, lane, payload_json, spill_key FROM journal
+          .exec<{ kind: string; turn_id: string; role: string | null; hidden: number; lane: string | null; payload_json: string; spill_key: string | null }>(
+            `SELECT kind, turn_id, role, hidden, lane, payload_json, spill_key FROM journal
               WHERE turn_id IN (SELECT value FROM json_each(?))
                 AND ((kind = 'message' AND role IN ('user', 'assistant')) OR (kind = 'turn' AND lane IS NOT NULL))
               ORDER BY seq ASC LIMIT ?`,
@@ -2945,8 +2944,6 @@ export class Journal {
           .toArray(),
       );
     }
-    // A quiet morning brief found nothing. It isn't a report held for the user's return.
-    const morning = new Set<string>();
     const turns = new Map<string, { woke: boolean; hiddenInput: boolean; userInput: boolean; posted: boolean }>();
     for (const row of rows) {
       let turn = turns.get(row.turn_id);
@@ -2956,7 +2953,6 @@ export class Journal {
         continue;
       }
       if (row.role === "user") {
-        if (row.hidden && row.client_msg_id?.startsWith(`schedule:${MORNING_BRIEF_FIRE_PREFIX}`)) morning.add(row.turn_id);
         if (row.hidden) turn.hiddenInput = true;
         else turn.userInput = true;
         continue;
@@ -2967,7 +2963,6 @@ export class Journal {
     let posted = 0;
     let running = 0;
     for (const [turnId, turn] of turns) {
-      if (morning.has(turnId)) continue;
       if (!turn.woke && (!turn.hiddenInput || turn.userInput)) continue;
       background += 1;
       if (turn.posted || (inWindow.has(turnId) && this.postedAfter(turnId, until))) posted += 1;

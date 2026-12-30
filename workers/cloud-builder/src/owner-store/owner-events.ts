@@ -7,8 +7,8 @@ import { checkConversationReports } from "./domains/agent-reports.js";
 import { applyConversationEvent } from "./domains/conversations.js";
 import { noteAlwaysOnActivity } from "./domains/always-on.js";
 import { noteMemoryActivity } from "./domains/memory-upkeep.js";
-import { followScheduledRuns, noteMorningBriefInput } from "./domains/schedules.js";
-import { noteUserTurn, userTurnSurface } from "./domains/presence.js";
+import { followScheduledRuns } from "./domains/schedules.js";
+import { noteUserTurn } from "./domains/presence.js";
 import { noteRepeatedAskTurn } from "./domains/repeated-asks.js";
 import type { OwnerContext } from "./registry.js";
 
@@ -61,9 +61,6 @@ export const applyOwnerEventsToStore = (
         applyAgentThreadEvent(db, event, effects, ctx.jobs);
         break;
     }
-  }
-  if (ordered.some((event) => event.kind === "chat.message" || (event.kind === "turn.started" && userTurnSurface(event)))) {
-    noteMorningBriefInput(ctx);
   }
   followScheduledRuns(ctx, ordered);
   if (ordered.some((event) => event.kind === "turn.started" || event.kind === "thread.completed")) {

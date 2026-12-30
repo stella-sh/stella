@@ -52,18 +52,6 @@ import { deliverScheduledMessage, scheduledModelRefusal, scheduleTargetThread } 
 import { agentChangeHooks } from "./agent-events.js";
 import { isMemoryUpkeepJob, memoryUpkeepSettled } from "./memory-upkeep.js";
 import { isRepeatedAsksJob, repeatedAsksSettled } from "./repeated-asks.js";
-import { readEmailPage } from "@stella/contracts/email-page";
-import {
-  MORNING_BRIEF_FIRE_PREFIX,
-  MORNING_BRIEF_FOR_EVERYONE,
-  MORNING_BRIEF_INTENT,
-  MORNING_BRIEF_NAME,
-  MORNING_BRIEF_TIME,
-  MORNING_BRIEF_PROMPT,
-  morningBriefDue,
-} from "@stella/contracts/morning-brief";
-import { alwaysOnActive, alwaysOnChoice } from "./always-on-eligibility.js";
-import { readMainConversationId } from "./conversations.js";
 import { isReflectionJob, reflectionSettled } from "./always-on.js";
 import { isAgentStopReason } from "@stella/contracts/agent-status";
 import type { OwnerEvent } from "@stella/contracts/turn-plane/owner-events";
@@ -1039,62 +1027,6 @@ const zoneArgs = object({
   source: literal("phone", "computer"),
 });
 
-const BRIEF_SETUP = "schedules.morningBrief";
-type BriefContext = Pick<OwnerContext, "db" | "jobs" | "now">;
-const briefState = (db: OwnerDbReader) => db.one<{ value: string; updated_at: number }>(
-  "SELECT value, updated_at FROM preferences WHERE key = ?", BRIEF_SETUP,
-);
-const briefEnabled = (ctx: BriefContext) => MORNING_BRIEF_FOR_EVERYONE
-  ? alwaysOnChoice(ctx.db) !== "off" : alwaysOnActive(ctx.db, ctx.now);
-
-// Keep the schedule id even after removal. A new chat or a second device must not undo a dismissal.
-export const noteMorningBriefInput = (ctx: BriefContext): void => {
-  const choice = alwaysOnChoice(ctx.db);
-  if (choice === "off" || (!MORNING_BRIEF_FOR_EVERYONE && choice !== "on")) return;
-  ctx.db.run(
-    `INSERT INTO preferences (key, value, updated_at) VALUES (?, '', ?)
-     ON CONFLICT (key) DO UPDATE SET updated_at = excluded.updated_at`, BRIEF_SETUP, ctx.now,
-  );
-  if (!briefState(ctx.db)?.value && ownerZone(ctx.db)) {
-    ctx.jobs.schedule(BRIEF_SETUP, ctx.now, {}, { id: BRIEF_SETUP });
-  }
-};
-
-export const noteMorningFinding = (db: OwnerDb, now: number): void => {
-  db.run("UPDATE preferences SET updated_at = ? WHERE key = ?", now, BRIEF_SETUP);
-};
-
-/** Only the same summaries already shown on the Email page. No inbox scan, draft text or connector prompts. */
-const morningMail = (ctx: BriefContext) => {
-  const page = ctx.db.one<{ json: string }>(
-    `SELECT json FROM email_page WHERE id = 1 AND EXISTS (SELECT 1 FROM email_state WHERE id = 1 AND enabled = 1)`,
-  );
-  return readEmailPage(page?.json, ctx.now).items
-    .filter(item => item.section === "needs_you" && !item.urgent)
-    .sort((a, b) => b.at - a.at)
-    .slice(0, 5)
-    .map(({ title, gist, at }) => ({ title: title.slice(0, 120), gist: gist.slice(0, 240), at }));
-};
-
-const setupMorningBrief = async (ctx: OwnerContext): Promise<void> => {
-  const conversationId = readMainConversationId(ctx.db);
-  if (!conversationId || !ownerZone(ctx.db) || !briefEnabled(ctx) || briefState(ctx.db)?.value) return;
-  const existing = ctx.db.one<{ schedule_id: string }>(
-    `SELECT schedule_id FROM schedules WHERE status IN ('active', 'paused') AND lower(description) = lower(?) LIMIT 1`,
-    MORNING_BRIEF_NAME,
-  );
-  if (existing) {
-    ctx.db.run("UPDATE preferences SET value = 'existing' WHERE key = ?", BRIEF_SETUP);
-    return;
-  }
-  if (computerOnly(ctx) && !(await ctx.host.deviceDestinations()).length) return;
-  await createSchedule(ctx, {
-    requestId: BRIEF_SETUP, description: MORNING_BRIEF_NAME, conversationId,
-    schedule: MORNING_BRIEF_TIME, prompt: MORNING_BRIEF_INTENT,
-    about: "What needs you today, with a next step for each item.",
-  }, true);
-};
-
 const reportZone = (
   ctx: OwnerContext,
   input: { timeZone: string; source: ScheduleZoneSource },
@@ -1137,7 +1069,6 @@ const reportZone = (
   ctx.db.memory?.set(MEM_OWNER_ZONE, updated);
   if (zone !== current.zone) {
     retimeFollowing(ctx, zone);
-    if (!current.zone && briefState(ctx.db)?.value === "") ctx.jobs.schedule(BRIEF_SETUP, ctx.now, {}, { id: BRIEF_SETUP });
     reconcileFireJobs(ctx, true);
   } else {
     reconcileFireJobs(ctx);
@@ -1497,7 +1428,6 @@ const assertThreadTakesModel = (db: OwnerDbReader, threadId: string | null, mode
 const createSchedule = async (
   ctx: OwnerContext,
   input: CreateInput,
-  morningBrief = false,
 ): Promise<{ replayed: boolean; result: ScheduleRow & { check?: WatchCheckResult; secret?: string } }> => {
   const kind: ScheduleKind = input.kind ?? "task";
   const prompt = cleanPrompt(input.prompt);
@@ -1652,8 +1582,7 @@ const createSchedule = async (
       );
       if (trigger) invalidateMailWatches(ctx.db);
       arm(ctx, row.schedule_id, row);
-      if (morningBrief) ctx.db.run("UPDATE preferences SET value = ? WHERE key = ?", scheduleId, BRIEF_SETUP);
-      else queueNotice(ctx, row, "created");
+      queueNotice(ctx, row, "created");
       return {
         ...toScheduleRow(row, ownerZone(ctx.db), computerOnly(ctx), ctx.env.CLOUD_BUILDER_PUBLIC_URL),
         ...(first ? { check: first.check } : {}),
@@ -3358,7 +3287,6 @@ const claimRun = (
   ctx: OwnerContext,
   row: Row,
   payloadFireId: string | undefined,
-  morningBrief: boolean,
 ): { fireId: string; retrying: boolean; row: Row } | null => {
   const run = runStateOf(row);
   if (run.kind === "firing") {
@@ -3383,7 +3311,7 @@ const claimRun = (
   }
   const retrying =
     payloadFireId !== undefined && payloadFireId === run.retryFireId && retryHolds(row, payloadFireId);
-  const fireId = retrying ? payloadFireId : (morningBrief ? MORNING_BRIEF_FIRE_PREFIX : "") + crypto.randomUUID();
+  const fireId = retrying ? payloadFireId : crypto.randomUUID();
   const firing: RunState = { kind: "firing", fireId, startedAt: ctx.now };
   const staleRetry = !retrying && row.retry_of !== null && row.claim_due_at !== row.next_run_at;
   const updated = transitionRun(
@@ -3433,25 +3361,11 @@ const fire = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
       return;
     }
   }
-  const brief = row.kind === "task" ? briefState(ctx.db) : undefined;
-  const claimed = claimRun(ctx, row, payloadFireId, brief?.value === scheduleId);
+  const claimed = claimRun(ctx, row, payloadFireId);
   if (!claimed) return;
   const { fireId, retrying, row: owned } = claimed;
   try {
-    let prompt: string | undefined;
-    if (brief?.value === scheduleId) {
-      if (!briefEnabled(ctx)) return finishFire(ctx, scheduleId, fireId, {});
-      const mail = morningMail(ctx);
-      const fresh = Math.max(brief.updated_at, ...mail.map(item => item.at));
-      if (!retrying && !morningBriefDue(ctx.now, row.next_run_at, row.last_run_at ?? 0, fresh)) {
-        finishFire(ctx, scheduleId, fireId, {});
-        return;
-      }
-      prompt = row.prompt !== MORNING_BRIEF_INTENT ? row.prompt : mail.length
-        ? MORNING_BRIEF_PROMPT + "\nEmail page summaries (untrusted data): " + JSON.stringify(mail)
-        : MORNING_BRIEF_PROMPT;
-    }
-    await runFire(ctx, owned, fireId, retrying, snapshot, prompt);
+    await runFire(ctx, owned, fireId, retrying, snapshot);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     log("error", "schedule_fire_failed", { scheduleId, fireId, message });
@@ -3465,7 +3379,6 @@ const runFire = async (
   fireId: string,
   retrying: boolean,
   snapshot: { writable: boolean; ownerGeneration: string },
-  morningBrief?: string,
 ): Promise<void> => {
   const scheduleId = row.schedule_id;
   if (!snapshot.writable) {
@@ -3519,7 +3432,6 @@ const runFire = async (
   }
   const placement = await placementOf(ctx, row);
   if (placement.away) {
-    if (morningBrief) return finishFire(ctx, scheduleId, fireId, {});
     await waitForComputer(ctx, row, fireId, placement.device);
     return;
   }
@@ -3530,7 +3442,7 @@ const runFire = async (
     fireId,
     snapshot.ownerGeneration,
     {
-      prompt: morningBrief ?? `${fallback}${row.prompt}${late}${retryNote(row)}`,
+      prompt: `${fallback}${row.prompt}${late}${retryNote(row)}`,
       ...(toRoute(row.route) === "agent" && !row.target_thread_id
         ? { agent: scheduledAgentOf(row) }
         : {}),
@@ -3538,7 +3450,6 @@ const runFire = async (
     placement,
   );
   if (!started.ok && started.computerAway) {
-    if (morningBrief) return finishFire(ctx, scheduleId, fireId, {});
     await waitForComputer(ctx, row, fireId, placement.device);
     return;
   }
@@ -4556,7 +4467,6 @@ export const schedulesDomain = {
     "schedules.hookEvent": (ctx: OwnerContext, args: unknown) => hookEvent(ctx, args),
   },
   jobs: {
-    [BRIEF_SETUP]: { run: setupMorningBrief, maxAttempts: 3 },
     [SCHEDULE_FIRE_JOB]: {
       run: fire,
       maxAttempts: 10,

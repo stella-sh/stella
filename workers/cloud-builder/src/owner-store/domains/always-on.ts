@@ -35,8 +35,7 @@ import { chatGptPlanModels } from "./engines.js";
 import { memoryIsOpen, upkeepMemoryFiles } from "./home.js";
 import { alwaysOnTurnedOffHooks, alwaysOnTurnedOnHooks } from "./preferences.js";
 import { presenceActiveHooks, readPresence } from "./presence.js";
-import { isSilentReplyText } from "@stella/contracts/reply-refs";
-import { ownerZone, noteMorningBriefInput, noteMorningFinding } from "./schedules.js";
+import { ownerZone } from "./schedules.js";
 
 export const REFLECTION_JOB = "alwaysOn.reflection";
 const JOB_ID = "alwaysOn.reflection";
@@ -339,7 +338,7 @@ const queueCheckInDb = (db: OwnerDb, at: number): void => {
   );
 };
 
-alwaysOnTurnedOnHooks.push(alwaysOnTurnedOn, (ctx) => noteMorningBriefInput(ctx));
+alwaysOnTurnedOnHooks.push(alwaysOnTurnedOn);
 presenceActiveHooks.push(noteAlwaysOnActivity);
 
 const pendingThreadStatus = (db: OwnerDbReader, row: ReflectionRow): string | null =>
@@ -451,7 +450,6 @@ const settleWith = (db: OwnerDb, now: number, outcome: "ended" | "failed", repor
   const row = readRow(db);
   const failed = outcome === "failed";
   if (failed) noteOutOfUsage(db, row.pending_thread_id, now);
-  else if (!isSilentReplyText(readReflectionNext(report).text)) noteMorningFinding(db, now);
   const plan: NextPlan = failed
     ? { next_at: now + RETRY_MS, next_source: "retry", next_why: row.next_why, next_asked: null }
     : planNext(report, row.ran_at, now);
