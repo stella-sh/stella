@@ -85,7 +85,7 @@ const connect = async (session: string, scope: string, headers: Headers, signal:
 const encoder = new TextEncoder();
 // Return undefined only before submission or on an explicit rejection. An ambiguous disconnect
 // after response.create may already have incurred usage; never replay it as a second HTTP call.
-const exchange = (socket: WebSocket, frame: string, signal: AbortSignal, timeout: number, prefix: Prefix) =>
+const exchange = (socket: WebSocket, frame: string, signal: AbortSignal, timeout: number, prefix: Prefix, continuing: boolean) =>
   new Promise<Response | undefined>((resolve) => {
     let stream: ReadableStreamDefaultController<Uint8Array> | undefined;
     const detach = () => {
@@ -106,12 +106,17 @@ const exchange = (socket: WebSocket, frame: string, signal: AbortSignal, timeout
     socket.onmessage = ({ data }) => {
       try {
         const event = JSON.parse(data);
+        // ChatGPT may announce metadata even for a rejected request. It is not an accepted response.
+        if (!stream && event.type === "codex.response.metadata") return;
         if (!stream && event.type === "error") {
           detach();
           socket.close();
           const error = event.error ?? event;
-          if (error.code === "previous_response_not_found" || error.code === "websocket_connection_limit_reached" ||
-              (error.type === "invalid_request_error" && error.param === "previous_response_id")) {
+          // Some sockets reject an unavailable ID without a structured code or parameter.
+          const rejectedId = error.code === "previous_response_not_found" ||
+            (error.type === "invalid_request_error" && (error.param === "previous_response_id" ||
+              /^invalid [`'"]?previous_response_id\b/i.test(error.message ?? "")));
+          if (error.code === "websocket_connection_limit_reached" || (continuing && rejectedId)) {
             resolve(undefined);
           } else {
             const status = event.status >= 400 && event.status < 600 ? event.status : 400;
@@ -212,7 +217,7 @@ const direct = <O extends StreamOptions>(
       socket.close();
       return http();
     }
-    const response = await exchange(socket, frame, signal, options.timeoutMs ?? 600_000, prefix);
+    const response = await exchange(socket, frame, signal, options.timeoutMs ?? 600_000, prefix, from > 0);
     if (response) return response;
     pending = undefined;
     return http();
