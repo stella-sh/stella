@@ -2135,6 +2135,7 @@ struct TargetState {
     unsigned long long lastActionBaselineEventCount = 0;
     int pendingActionCount = 0;
     bool visualContextNeeded = false;
+    std::vector<unsigned> lastCapturedGapLayout;
     bool visualOnly = false;
     bool handlersInstalled = false;
 
@@ -2419,8 +2420,52 @@ static Snapshot materializeSnapshot(IUIAutomation* uia, TargetState& state, cons
     return snapshot;
 }
 
-static bool isResolve(const WindowProcess& process) {
-    return lowerW(process.processName) == L"resolve";
+// A provider can expose a toolbar and one huge invokable pane, but none of
+// the rows painted inside it. A real item/button inside that pane still wins.
+static bool isSurfaceContainer(const ElementRecord& record, const Frame& bounds) {
+    const auto& f = record.frame;
+    const auto& type = record.controlType;
+    if (type == L"ControlType.Window") return true;
+    if (f.width < 96 || f.height < 64 || f.width * f.height < bounds.width * bounds.height / 16) return false;
+    return type == L"ControlType.Pane" || type == L"ControlType.Group" || type == L"ControlType.Custom" ||
+           type == L"ControlType.List" || type == L"ControlType.Tree" || type == L"ControlType.Table" ||
+           type == L"ControlType.DataGrid" || type == L"ControlType.Tab" || type == L"ControlType.Image" ||
+           (type == L"ControlType.Document" && record.value.empty()) ||
+           (type == L"ControlType.Button" && (record.name.empty() || f.width * f.height >= bounds.width * bounds.height / 2));
+}
+
+// Sample window-relative UIA frames, not summed areas (nested controls overlap).
+// Look for one contiguous gap, not the padding between rows in an ordinary form.
+static std::vector<unsigned> uncoveredLayout(const Snapshot& snapshot) {
+    const auto& bounds = snapshot.windowBounds;
+    if (!bounds.present || bounds.width < 96 || bounds.height < 64) return {};
+    constexpr int cols = 24, rows = 16;
+    std::vector<unsigned> covered(rows);
+    for (const auto& record : snapshot.elements) {
+        const auto& f = record.frame;
+        if (!f.present || isSurfaceContainer(record, bounds)) continue;
+        auto cell = [](double pos, double size, int count) {
+            return (int)std::clamp(std::ceil(pos * count / size - 0.5), 0.0, (double)count);
+        };
+        int left = cell(f.x, bounds.width, cols), right = cell(f.x + f.width, bounds.width, cols);
+        int top = cell(f.y, bounds.height, rows), bottom = cell(f.y + f.height, bounds.height, rows);
+        unsigned mask = (1u << right) - (1u << left);
+        for (int y = top; y < bottom; ++y) covered[y] |= mask;
+    }
+    for (int top = 0; top < rows; ++top) {
+        unsigned occupied = 0;
+        for (int y = top; y < rows; ++y) {
+            occupied |= covered[y];
+            int height = y - top + 1;
+            if (height < 3) continue;
+            int width = 0;
+            for (int x = 0; x < cols; ++x) {
+                width = (occupied & (1u << x)) ? 0 : width + 1;
+                if (width >= 4 && width * height >= cols * rows / 8) return covered;
+            }
+        }
+    }
+    return {};
 }
 
 static Snapshot snapshotForTarget(IUIAutomation* uia, TargetState& state, const std::string& screenshotPolicy) {
@@ -2440,10 +2485,15 @@ static Snapshot snapshotForTarget(IUIAutomation* uia, TargetState& state, const 
     snapshot.pendingActionCount = state.pendingActionCount;
     snapshot.screenshotPolicy = screenshotPolicy;
     layout.describe(snapshot);
+    auto gaps = screenshotPolicy == "auto" ? uncoveredLayout(snapshot) : std::vector<unsigned>{};
+    bool newGap = !gaps.empty() && gaps != state.lastCapturedGapLayout;
     bool capture = screenshotPolicy == "always" ||
-                   (screenshotPolicy == "auto" && (state.visualContextNeeded || isResolve(state.process) || snapshot.elements.size() < 3 ||
+                   (screenshotPolicy == "auto" && (state.visualContextNeeded || newGap || snapshot.elements.size() < 3 ||
                                                     !layout.windows.empty() || popupOwner(state.process.hwnd)));
     if (capture) captureSnapshotImage(snapshot, state.process.hwnd, state.visualOnly);
+    if (screenshotPolicy == "auto" && (gaps.empty() || !snapshot.screenshotBase64.empty())) {
+        state.lastCapturedGapLayout = std::move(gaps);
+    }
     return snapshot;
 }
 
@@ -3153,6 +3203,7 @@ static bool invokeClickableElementAtPoint(TargetState& state, POINT screen, cons
         const Frame& f = record.frame;
         if (!f.present || screen.x < bounds.x + f.x || screen.x >= bounds.x + f.x + f.width ||
             screen.y < bounds.y + f.y || screen.y >= bounds.y + f.y + f.height) continue;
+        if (isSurfaceContainer(record, bounds)) continue;
         if (std::none_of(record.actions.begin(), record.actions.end(), [](const std::string& action) {
             return action == "Invoke" || action == "Select" || action == "Toggle" || action == "Expand" || action == "Collapse";
         })) continue;
@@ -4150,8 +4201,7 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
             if (!pointer.present) throw std::runtime_error("The element has no clickable bounds. Observe the window again.");
             POINT point = pointer.start;
             int clickCount = (int)operation.num("click_count", 1);
-            // A painted Media Pool row can sit inside a larger actionable UIA container.
-            if (dispatch != "foreground" && !isResolve(process) && pointerClass != L"ComboLBox" && button == "left" && clickCount == 1) {
+            if (dispatch != "foreground" && pointerClass != L"ComboLBox" && button == "left" && clickCount == 1) {
                 handled = invokeClickableElementAtPoint(targetState, point, windowFrame);
                 if (handled) route = "uia.hit_test.click";
             }
