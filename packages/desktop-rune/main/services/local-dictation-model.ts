@@ -13,7 +13,6 @@ import {
   withDownloadLock,
 } from "./model-download.js";
 import { t } from "./i18n-service.js";
-
 import { TINYASR_REVISION } from "./tinyasr-packs.js";
 
 export { ModelDownloadError };
@@ -37,7 +36,10 @@ const tinyModelUrl = (spec: ModelFileSpec): string =>
   `https://raw.githubusercontent.com/dkaraush/tinyasr/${TINYASR_REVISION}/models/${spec.name}`;
 
 export const modelDir = (): string => path.join(installRoot(), "models", "dictation");
-export const modelPath = (spec: ModelFileSpec): string => path.join(modelDir(), spec === COHERE_MODEL ? `${spec.name}-${spec.sha256.slice(0, 12)}.gguf` : `${spec.sha256.slice(0, 12)}-${spec.name}`);
+const modelPath = (spec: ModelFileSpec): string => path.join(
+  modelDir(),
+  spec === COHERE_MODEL ? `${spec.name}-${spec.sha256.slice(0, 12)}.gguf` : `${spec.sha256.slice(0, 12)}-${spec.name}`,
+);
 
 const STALL_MS = 60_000;
 

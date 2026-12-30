@@ -2,7 +2,7 @@ import { LOCALE_NATIVE_LABELS } from "@stella/contracts/locales";
 import { uiState } from "@/platform/ui-state";
 
 export const localLanguageKey = "local-dictation-language";
-export const supportsLocalLanguages = (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("tinyasr-dictation");
+export const supportsLocalLanguages = typeof process !== "undefined" && (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("tinyasr-dictation");
 export const selectedLocalLanguage = (): string => supportsLocalLanguages ? uiState.getItem(localLanguageKey) ?? "" : "";
 
 // Keep the spoken language independent of Stella's interface. Use native

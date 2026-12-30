@@ -193,9 +193,10 @@ export class LocalDictation {
 
   async install(locales: readonly string[]): Promise<void> {
     if (!engineHasLocalDictation() || !engine()) throw notRunning();
-    const { model, vad } = this.select(locales);
-    await Promise.all([model.install(), vad?.install()]);
-    this.warm(locales);
+    const selection = this.select(locales);
+    await Promise.all([selection.model.install(), selection.vad?.install()]);
+    await this.loadForUse(selection, () => !this.sessions.size && !this.busy);
+    this.touch();
   }
 
   warm(locales: readonly string[]): void {
@@ -203,7 +204,7 @@ export class LocalDictation {
     const selection = this.select(locales);
     if (selection.model.current().phase !== "ready" || (selection.vad && selection.vad.current().phase !== "ready")) return;
     if (this.sessions.size > 0 || this.busy > 0) return;
-    void this.loadForUse(selection, true)
+    void this.loadForUse(selection, () => !this.sessions.size && !this.busy)
       .then(() => this.touch())
       .catch(() => undefined);
   }
@@ -370,7 +371,7 @@ export class LocalDictation {
   private async open(session: Session): Promise<void> {
     const current = () => this.sessions.get(session.id) === session;
     if (!current()) return;
-    await this.loadForUse(session.selection);
+    await this.loadForUse(session.selection, current);
     if (!current()) return;
     const api = engine();
     if (!api) throw notRunning();
@@ -391,7 +392,7 @@ export class LocalDictation {
     }
   }
 
-  private async loadForUse({ model, vad }: Selection, speculative = false): Promise<void> {
+  private async loadForUse({ model, vad }: Selection, current: () => boolean = () => true): Promise<void> {
     const verify = async (asset: DictationModel): Promise<string> => {
       const file = asset.installed();
       if (!(await asset.verifyTargetOnDisk())) {
@@ -401,16 +402,19 @@ export class LocalDictation {
       return file;
     };
     const [file, vadPath] = await Promise.all([verify(model), vad && verify(vad)]);
-    // A delayed hover must never swap the model out of an active stream.
-    if (speculative && (this.sessions.size || this.busy || this.loading)) return;
+    // A delayed hover or cancelled start must never swap the model out of a newer stream.
+    if (!current()) return;
     while (this.loading) {
       if (this.loadingPath === file) return this.loading;
       await this.loading.catch(() => undefined);
+      if (!current()) return;
     }
     if (this.loaded === file) return;
     const api = engine();
     if (!api) throw notRunning();
     const started = Date.now();
+    // A failed switch also unloads the previous model in the worker.
+    this.loaded = null;
     const loading = api.dictation
       .load(file, vadPath)
       .then((result) => {
