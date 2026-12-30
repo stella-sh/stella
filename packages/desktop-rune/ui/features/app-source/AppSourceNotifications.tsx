@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useEffect, useMemo } from "react";
 import { localizeRelease, releaseKey, releaseSummary } from "@stella/contracts/stella-releases";
 import type {
   AppSourceActionResult,
@@ -20,6 +20,7 @@ import {
   versionOffer,
 } from "./app-source-store";
 import { describeChange, deviceLabel, RELEASE_REFUSED_KEYS, useAppSourceAction, useNow } from "./AppSourceCards";
+import { uiState } from "@/platform/ui-state";
 import { releaseNewIn } from "@/features/whats-new/release-news";
 import { whatsNewDialog } from "@/features/whats-new/whats-new-store";
 
@@ -56,6 +57,13 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
   const api = appSourceApi();
   const arrivedSha = state?.arrived && !state.arrived.change ? state.arrived.sha : null;
   const news = useMemo(() => (arrivedSha ? releaseNewIn(arrivedSha) : null), [arrivedSha]);
+  const roundup = news?.showOnUpdate && state?.arrived && !state.arrived.undone && !state.wentBack &&
+    now - state.arrived.date < ARRIVED_SHOWN_MS ? releaseKey(news) : null;
+  useEffect(() => {
+    if (!roundup || uiState.getItem("stella.whatsNew.openedRoundup") === roundup) return;
+    whatsNewDialog.open(roundup);
+    uiState.setItem("stella.whatsNew.openedRoundup", roundup);
+  }, [roundup]);
   const items: NotificationInput[] = [];
 
   const { run } = useAppSourceAction();
@@ -118,8 +126,8 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
               },
             }
           : {}),
-        // Every update that went in toasts once, however it went in; one undone or put back by hand doesn't.
-        toast: !arrived.quiet && !arrived.undone,
+        // A featured roundup opens instead of a second toast. Keep the bell entry either way.
+        toast: !roundup && !arrived.quiet && !arrived.undone,
         createdAt: arrived.date,
         busy: pending === key,
         busyLabel: arrived.undone ? t("shell.appSource.updating") : t("shell.appSource.updates.undoing"),
