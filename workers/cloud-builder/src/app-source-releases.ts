@@ -26,8 +26,11 @@ const RELEASE_TRAILER = /^Stella-Release:\s*(\S+)\s*$/mu;
 // it hears, and an Artifacts repo shares its work across the fetches in flight and fails every request still running
 // at 60 s: on a copy of production upstream, 16 desktops fetching #115 at once all finished in 30 s, 40 at once had 35
 // fail with HTTP 500 at 61 s. Production told 60-84 desktops at once, so from Dec 15 every release failed 188-484
-// fetches for 5-26 minutes, each failure retried by every desktop at once. 6 every 15 s keeps about a dozen in flight.
-const ROLLOUT_WAVE = 6;
+// fetches for 5-26 minutes, each failure retried by every desktop at once. The later 6-per-wave rollout hit the same limit on #154:
+// 111 connected, successful pulls averaging 36 s in the second minute, then a cascade of 60 s failures.
+// Keep at most eight newly notified sockets in a 60 s window, leaving room for launcher pulls, checkout
+// sync, reconnects and retries. Installed desktops can fetch more than once per notice.
+const ROLLOUT_WAVE = 2;
 const ROLLOUT_INTERVAL_MS = 15_000;
 const ROLLOUT_KEY = "rollout";
 
