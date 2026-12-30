@@ -2103,7 +2103,7 @@ export class AppSourceService {
     } else if (plan.kind === "clean") {
       // Without a prepared merge the gate below builds on demand, before swapIn. Check
       // the merged tree first, before even minting a throwaway commit on every retry.
-      if (this.options.handoff && !plan.identical) await this.classifyForApply(cwd, head, plan.tree);
+      if (this.options.handoff) await this.classifyForApply(cwd, head, plan.tree);
       to = await git(
         cwd,
         [
