@@ -170,7 +170,7 @@ function PdfViewerCardSwitch(props: PdfViewerCardProps & { onRetry: () => void }
       />
     );
   }
-  return <BufferedPdfViewerCard {...props} />;
+  return <BufferedPdfViewerCard key={source?.key ?? conversationId} {...props} />;
 }
 
 function BufferedPdfViewerCard(props: PdfViewerCardProps & { onRetry: () => void }) {
@@ -178,6 +178,10 @@ function BufferedPdfViewerCard(props: PdfViewerCardProps & { onRetry: () => void
   const { bytes, error: fileError, missing: fileMissing } = useDisplayFileBytes(props.filePath, t("app.chat.pdfViewer.hostRequired"));
   return (
     <PdfViewerCardContent
+      // A fast re-read can remove and replace the browser between two frames.
+      // Mount a fresh reader (and Rune id), not a new node at the old id and
+      // unchanged bounds: Rune won't report another layout to create its WebView.
+      key={bytes ? "loaded" : "pending"}
       {...props}
       bytes={bytes}
       streamSizeBytes={0}
