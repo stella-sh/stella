@@ -98,7 +98,7 @@ const changesRuntimeItself = (paths: string[]) =>
   paths.some((file) => runtimeChange(file) && !file.startsWith("packages/runtime/extensions/"));
 
 /**
- * What an update going in now would disturb, which decides when it goes in by itself (Rahul's rule, #156262, for the
+ * What an update going in now would disturb, which decides when it goes in by itself (rule #156262, for the
  * user's own changes and Stella's releases alike): `unseen` (only the runtime's extensions change: they load again in
  * place) at once, even mid-reply. `nothing` (the window swaps in place, or the host is replaced under the window that
  * stays) and `runtime` (the runtime worker is replaced: running tasks carry on from their journal on the next one, and

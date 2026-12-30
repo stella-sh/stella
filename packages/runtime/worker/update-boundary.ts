@@ -17,7 +17,7 @@ const PROTECTED = new Set(["sign-in-callback", "lent-ai"]);
 export type UpdateStep = "check" | "retire";
 
 /**
- * Whether the worker may be replaced now (Rahul, #156262: runtime updates go in right away, also while tasks run; their
+ * Whether the worker may be replaced now (#156262: runtime updates go in right away, also while tasks run; their
  * runs carry on from the journal on the next worker). What holds it: a reply being written (never cut mid-text); a
  * sign-in callback or lent AI; and on "retire", a tool call that doesn't end within 8 s of holding new ones
  * (update-drain.ts): a call is never cut (a payment or a send can't be safely redone), so the update tries again later,

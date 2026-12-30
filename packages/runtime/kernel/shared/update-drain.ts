@@ -1,5 +1,5 @@
 /**
- * The safe boundary a runtime update waits for (Rahul, #156262: runtime updates go in right away, even while tasks
+ * The safe boundary a runtime update waits for (#156262: runtime updates go in right away, even while tasks
  * run, and never cut a step that can't be safely redone). Every tool call a model makes is counted while it runs; an
  * update closes the gate so no new one starts, waits a few seconds for the ones running to end, and only then replaces
  * the worker. Calls held at the gate resume when the update gives up, or come back "not run" when the worker goes, so

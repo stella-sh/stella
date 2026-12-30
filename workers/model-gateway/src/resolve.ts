@@ -66,7 +66,7 @@ export const assertAgentTypeAllowed = (
 };
 
 /**
- * No route runs a model whose provider trains on what is sent (Rahul, 2026-12-05), whoever asks
+ * No route runs a model whose provider trains on what is sent (policy of 2026-12-05), whoever asks
  * and however it was picked: the non-training model answers instead.
  */
 const withoutTraining = (config: ModelConfig): ModelConfig =>

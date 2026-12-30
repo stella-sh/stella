@@ -346,7 +346,7 @@ const STATE_SAFETY_POLL_MS = 5 * 60_000;
 const PLAIN_CHECK_MS = 15 * 60_000;
 const PLAIN_VERDICT_MS = 30_000;
 const staleAfterMs = () => UPSTREAM_STALE_MS + Math.floor(Math.random() * UPSTREAM_STALE_JITTER_MS);
-/** Everything short of a relaunch goes in once the chat has been this quiet (Rahul, #156262). */
+/** Everything short of a relaunch goes in once the chat has been this quiet (#156262). */
 const CHAT_QUIET_MS = 5_000;
 const AUTO_APPLY_RETRY_MS = 500;
 const PLAIN_WAIT = "plain update";
@@ -6285,7 +6285,7 @@ export class AppSourceService {
   }
 
   /**
-   * Rahul's one wait for everything short of a relaunch (#156262): the chat has been quiet for 5 s. Nothing sent or
+   * The single wait for everything short of a relaunch (#156262): the chat has been quiet for 5 s. Nothing sent or
    * received in Stella's chat, no reply arriving (checked before this) and no typing or other input to Stella's window.
    * Text left in the composer doesn't hold it: it comes through the swap. Null when quiet, else what isn't.
    */
@@ -7469,7 +7469,7 @@ export class AppSourceService {
    * the remote can have (refs under `tipPatterns` that exist here). With every local ref, git's first round of haves
    * is this install's newest commits (personal changes, drafts, other computers' change tags), none of them on the
    * remote; Artifacts' v2 negotiation then answers "ready" on the first common commit it sees, even an unrelated
-   * release-notes commit, and sends the whole history: on a copy of Rahul's Mac install at #102, 178 MB in 145 s for
+   * release-notes commit, and sends the whole history: on a copy of a Mac install at #102, 178 MB in 145 s for
    * #103, and on his install itself an HTTP 500 "expected 'acknowledgments'" after ~62 s, seven times running. With
    * the remote's own refs as tips the first round acknowledges the version installed and the pack is only what's new
    * (2 MB, 3.8 s). A v2 fetch the server still fails (serverSideFetchFailure) is tried once more on protocol v1, whose
