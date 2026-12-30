@@ -2381,8 +2381,6 @@
         "description": "Denne Stella har ikke diktering med. Tilføj din egen OpenRouter API-nøgle, så transskriberer Stella med den. Nøglen bliver på denne computer.",
         "getKey": "Få en nøgle på openrouter.ai/keys",
         "inputLabel": "OpenRouter API-nøgle",
-        "openSystemSettings": "Åbn Systemindstillinger",
-        "systemDictationOff": "Eller spring nøglen over: slå Diktering til i Systemindstillinger, så transskriberer Stella på denne Mac.",
         "openStella": "Åbn Stella, og tryk på mikrofonen der for at tilføje en OpenRouter-nøgle til diktering.",
         "save": "Gem og start",
         "saveFailed": "Stella kunne ikke gemme nøglen.",
@@ -2405,10 +2403,11 @@
         "transcribing": "Transskriberer din talebesked"
       },
       "setup": {
+        "prompt": "Hent lokal diktering?",
+        "detail": "Du skal hente {size} MB én gang. Diktering starter bagefter, og lyden bliver på denne computer.",
+        "download": "Hent",
         "title": "Henter diktering · {percent} %",
-        "body": "Det, du siger nu, bliver skrevet ud, når den er færdig.",
-        "failedTitle": "Kunne ikke hente diktering",
-        "failedBody": "Stella prøver igen om lidt."
+        "failedTitle": "Kunne ikke hente diktering"
       },
       "errors": {
         "audioReleased": "Lyden til diktering blev frigivet under opstarten.",

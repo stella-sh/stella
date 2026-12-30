@@ -2362,8 +2362,6 @@
         "description": "この Stella には音声入力が含まれていません。ご自身の OpenRouter API キーを追加すると、Stella がそれを使って文字起こしします。キーはこのコンピュータに保存されます。",
         "getKey": "openrouter.ai/keys でキーを取得",
         "inputLabel": "OpenRouter API キー",
-        "openSystemSettings": "システム設定を開く",
-        "systemDictationOff": "キーなしでも使えます：システム設定で音声入力をオンにすると、Stella がこの Mac 上で文字起こしします。",
         "openStella": "Stella を開いてマイクを押し、音声入力用の OpenRouter キーを追加してください。",
         "save": "保存して開始",
         "saveFailed": "Stella はこのキーを保存できませんでした。",
@@ -2386,10 +2384,11 @@
         "transcribing": "ボイスメッセージを文字起こし中"
       },
       "setup": {
+        "prompt": "ローカル音声入力をダウンロードしますか？",
+        "detail": "初回のみ {size} MB のダウンロードが必要です。完了すると音声入力が始まります。音声はこのコンピュータの外に送信されません。",
+        "download": "ダウンロード",
         "title": "音声入力をダウンロード中 · {percent}%",
-        "body": "今話した内容は、完了しだい文字になります。",
-        "failedTitle": "音声入力をダウンロードできませんでした",
-        "failedBody": "Stella がまもなく再試行します。"
+        "failedTitle": "音声入力をダウンロードできませんでした"
       },
       "errors": {
         "audioReleased": "音声入力の開始中にオーディオが解放されました。",

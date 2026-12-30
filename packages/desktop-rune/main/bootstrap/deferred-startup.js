@@ -55,17 +55,6 @@ const scheduleVoiceModelsPrefetch = (context) => {
             if (engineHasWakeWord()) {
                 await prefetchWakeModels();
             }
-            if (context.state.isQuitting || context.state.processRuntime.isShuttingDown()) {
-                return;
-            }
-            if (await isMeteredConnection()) {
-                getMainLogger()?.process("voice-models.prefetch-deferred-metered");
-                return;
-            }
-            if (context.state.isQuitting || context.state.processRuntime.isShuttingDown()) {
-                return;
-            }
-            context.state.prefetchLocalDictationModel?.();
         })().catch((error) => {
             console.debug("[startup] Voice model prefetch failed:", error instanceof Error ? error.message : String(error));
         });

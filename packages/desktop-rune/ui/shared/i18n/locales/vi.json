@@ -2362,8 +2362,6 @@
         "description": "Stella này không có tính năng đọc chính tả. Thêm khóa OpenRouter API của bạn và Stella sẽ dùng nó để chép lời. Khóa được giữ trên máy tính này.",
         "getKey": "Lấy khóa tại openrouter.ai/keys",
         "inputLabel": "Khóa OpenRouter API",
-        "openSystemSettings": "Mở Cài đặt hệ thống",
-        "systemDictationOff": "Hoặc bỏ qua khóa: bật Đọc chính tả trong Cài đặt hệ thống và Stella sẽ chép lời ngay trên máy Mac này.",
         "openStella": "Mở Stella và nhấn micrô ở đó để thêm khóa OpenRouter cho đọc chính tả.",
         "save": "Lưu và bắt đầu",
         "saveFailed": "Stella không thể lưu khóa đó.",
@@ -2386,10 +2384,11 @@
         "transcribing": "Đang chép lời tin nhắn thoại của bạn"
       },
       "setup": {
+        "prompt": "Tải tính năng đọc chính tả cục bộ?",
+        "detail": "Bạn chỉ cần tải {size} MB một lần. Khi tải xong, tính năng đọc chính tả sẽ bắt đầu và âm thanh vẫn ở trên máy tính này.",
+        "download": "Tải xuống",
         "title": "Đang tải xuống tính năng đọc chính tả · {percent}%",
-        "body": "Những gì bạn nói bây giờ sẽ được viết ra ngay khi tải xong.",
-        "failedTitle": "Không tải xuống được tính năng đọc chính tả",
-        "failedBody": "Stella sẽ thử lại sau ít phút."
+        "failedTitle": "Không tải xuống được tính năng đọc chính tả"
       },
       "errors": {
         "audioReleased": "Âm thanh đọc chính tả đã bị giải phóng trong lúc khởi động.",

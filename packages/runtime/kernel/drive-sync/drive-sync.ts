@@ -3031,9 +3031,13 @@ export const startDriveSync = (deps: {
       } else movedFrom.add(src);
     }
     for (const [src] of movedTo) if (!bases.has(src)) movedTo.delete(src);
+    // The scan uses the disk's spelling, but the synced row uses the Drive's. A placeholder
+    // under Media/ for a row under media/ is still at home, not a rename to hydrate and
+    // upload. Use the same spelling decision as the planner, including distinct local files.
+    const onlineAt = (rel: string) => bases.get(spelling?.chosen.get(caseKey(rel)) ?? rel)?.online;
     const arrivedByIno = new Map<string, string[]>();
     for (const [rel, entry] of local) {
-      if (!entry.placeholder || bases.get(rel)?.online || !onlineByIno.has(entry.ino)) continue;
+      if (!entry.placeholder || onlineAt(rel) || !onlineByIno.has(entry.ino)) continue;
       arrivedByIno.set(entry.ino, [...(arrivedByIno.get(entry.ino) ?? []), rel]);
     }
     const sourceOf = new Map<string, string>();
@@ -3065,10 +3069,10 @@ export const startDriveSync = (deps: {
       }
     }
     for (const [rel, entry] of local) {
-      if (!entry.placeholder || bases.get(rel)?.online || inFlight.has(rel)) continue;
+      if (!entry.placeholder || onlineAt(rel) || inFlight.has(rel)) continue;
       const src = sourceOf.get(rel);
       const listed = src !== undefined ? snapshot.get(src) : undefined;
-      if (src !== undefined && src !== rel && listed && !local.has(src)) {
+      if (src !== undefined && caseKey(src) !== caseKey(rel) && listed && !local.has(src) && (await localGap(src))) {
         movedPlaceholders.push({ rel, src, entry: listed, local: entry });
         movedFrom.add(src);
       } else if (!collisionsLogged.has(`placeholder:${rel}`)) {
@@ -3130,7 +3134,11 @@ export const startDriveSync = (deps: {
         if (holds === null || holds === "unread" || (holds === "zeros" && localMoved)) continue;
         // Only zeros with the noted time, on a disk that keeps no rights: planned below like any untouched one.
         if (holds !== "zeros") {
-          if (r) bringBack(rel, r, b);
+          // A previous worker may already have hydrated a case alias without recording it.
+          // Compare against the actual Drive bytes (download with no trusted local version)
+          // before making another copy. A genuinely different edit is still kept beside it.
+          if (r && chosen && !local.has(rel) && !l.placeholder && l.size === r.size) downloads.push({ rel, entry: r, expected: null, base: b });
+          else if (r) bringBack(rel, r, b);
           else uploads.push({ rel, local: l, base: null, replace: false });
           continue;
         }

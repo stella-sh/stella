@@ -13,11 +13,11 @@ import { linkMenu } from "@/platform/context-menu";
 import { BUBBLE_FEATURES, useChatSurfaceLook } from "./chat-text";
 import { ChatColumnWidthContext } from "./row-visibility";
 
-const CLAMP_LINES = 4;
+export const CLAMP_LINES = 4;
 const SHADOW_ABSOLUTE = { left: 0, top: 0, right: -1 } as const;
 const NOOP_SUBSCRIBE = () => () => {};
 
-const classifyClampLines = (
+export const classifyClampLines = (
   rawText: string,
   columnW: number,
   fontSizePx: number,

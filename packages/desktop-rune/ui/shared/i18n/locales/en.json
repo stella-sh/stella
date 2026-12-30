@@ -2382,11 +2382,9 @@
         "getKey": "Get a key at openrouter.ai/keys",
         "inputLabel": "OpenRouter API key",
         "openStella": "Open Stella and press the mic there to add an OpenRouter key for dictation.",
-        "openSystemSettings": "Open System Settings",
         "save": "Save and start",
         "saveFailed": "Stella couldn't save that key.",
         "saving": "Saving…",
-        "systemDictationOff": "Or skip the key: turn on Dictation in System Settings and Stella transcribes on this Mac.",
         "title": "Turn on dictation",
         "unavailable": "Saving keys isn't available in this window."
       },
@@ -2405,10 +2403,11 @@
         "transcribing": "Transcribing your voice message"
       },
       "setup": {
+        "prompt": "Download local dictation?",
+        "detail": "The one-time download is {size} MB. Dictation starts when it’s ready, and your audio stays on this computer.",
+        "download": "Download",
         "title": "Downloading dictation · {percent}%",
-        "body": "What you say now is written out once it's done.",
-        "failedTitle": "Couldn't download dictation",
-        "failedBody": "Stella will try again shortly."
+        "failedTitle": "Couldn't download dictation"
       },
       "errors": {
         "audioReleased": "Dictation audio was released while starting.",

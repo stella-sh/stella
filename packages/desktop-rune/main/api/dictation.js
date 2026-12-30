@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, systemPreferences } from "../../host/platform/index.ts";
+import { app, BrowserWindow, systemPreferences } from "../../host/platform/index.ts";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -7,7 +7,6 @@ import { getDictationSoundEffectsEnabled, loadLocalPreferences, updateLocalPrefe
 import { runNativeHelper } from "../native-helper.js";
 import { hasOpenRouterDictationKey, transcribeWithOpenRouter, } from "../services/dictation-openrouter.js";
 import { applyShortcutRegistration, } from "./shortcut-registration.js";
-import { OnDeviceDictation, SYSTEM_DICTATION_SETTINGS_URL, } from "../services/on-device-dictation.js";
 import { LocalDictation } from "../services/local-dictation.js";
 import { MicrophoneCapture } from "../../host/services/microphone-capture.ts";
 import { fromWindow, notify, notifyFromWindow, subscribe } from "./define.js";
@@ -356,7 +355,7 @@ export const createDictationApi = (options) => {
     let openRouterTranscription = null;
 
 
-    const onDevice = process.platform === "darwin" ? new OnDeviceDictation() : new LocalDictation();
+    const onDevice = new LocalDictation();
     const watchedSenders = new Set();
     const watchSender = (sender) => {
         if (watchedSenders.has(sender.id))
@@ -378,7 +377,6 @@ export const createDictationApi = (options) => {
 
 
 
-    app.on("browser-window-focus", () => onDevice.invalidate());
     app.once("will-quit", () => void onDevice.dispose());
     app.once("will-quit", () => capture.dispose());
     let captureOwner = null;
@@ -410,14 +408,7 @@ export const createDictationApi = (options) => {
             currentShortcut === TAP_DICTATION_SHORTCUT,
         toggle: toggleDictation,
         isActive: () => dictationActive || Boolean(openRouterTranscription),
-        dispose: async () => {
-            if (onDevice instanceof LocalDictation)
-                await onDevice.dispose();
-        },
-        prefetchModel: () => {
-            if (onDevice instanceof LocalDictation)
-                onDevice.prefetchModel();
-        },
+        dispose: () => onDevice.dispose(),
         api: {
             dictation: {
                 /** @type {(payload: { requestId: string; wav: ArrayBuffer }) => { text: string } | Promise<{ text: string }>} */
@@ -440,14 +431,7 @@ export const createDictationApi = (options) => {
                             openRouterTranscription = null;
                     }
                 },
-                openSystemDictationSettings: notify(
-                    /** @type {() => unknown} */ (() => {
-                        if (process.platform !== "darwin")
-                            return;
-                        onDevice.invalidate();
-                        void shell.openExternal(SYSTEM_DICTATION_SETTINGS_URL);
-                    }),
-                ),
+                onDeviceDownload: () => onDevice.install(),
                 onToggle: subscribe(dictationToggle),
                 onCaptureAudio: subscribe(dictationCaptureAudio),
                 onCaptureEvent: subscribe(dictationCaptureEvent),
@@ -533,8 +517,7 @@ export const createDictationApi = (options) => {
                 ),
                 onDeviceWarm: notify(
                     /** @type {() => unknown} */ (() => {
-                        if (onDevice instanceof LocalDictation)
-                            onDevice.warm();
+                        onDevice.warm();
                     }),
                 ),
                 captureArm: notify(

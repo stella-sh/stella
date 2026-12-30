@@ -1,17 +1,20 @@
 import { useEffect, useState } from "react";
 import type { Loop } from "../../host/rune-jsx/props";
+import { CHAT_GLIDE } from "./glide";
 
 export const BUBBLE_POP_MS = 360;
 const FADE_MS = 120;
-const RISE = 14;
-const FROM_SCALE = 0.84;
-const SPRING = [0, 0.069, 0.222, 0.403, 0.577, 0.725, 0.841, 0.924, 0.979, 1.012, 1.029, 1.034, 1.033, 1.028, 1.022, 1.016, 1.011, 1.006, 1];
+const RISE = 10;
+const FROM_SCALE = 0.92;
 const STEP_MS = 10;
 
-const spring = (t: number) => {
-  const x = Math.min(1, Math.max(0, t)) * (SPRING.length - 1);
-  const i = Math.min(SPRING.length - 2, Math.floor(x));
-  return SPRING[i]! + (SPRING[i + 1]! - SPRING[i]!) * (x - i);
+/** CHAT_GLIDE's own curve (critically damped, so it never passes its place), landing at `t` 1. */
+const glide = (t: number) => {
+  const at = (ms: number) => {
+    const x = (2 * Math.PI * ms) / (CHAT_GLIDE.dur * 1000);
+    return 1 - (1 + x) * Math.exp(-x);
+  };
+  return at(Math.min(1, Math.max(0, t)) * BUBBLE_POP_MS) / at(BUBBLE_POP_MS);
 };
 
 const easeOut = (t: number) => {
@@ -34,7 +37,7 @@ export function bubblePopLoop(fromMs: number, origin: [number, number], fade = t
   const span = BUBBLE_POP_MS - start;
   const frames = [];
   for (let ms = start; ms <= BUBBLE_POP_MS; ms += STEP_MS) {
-    const p = spring(ms / BUBBLE_POP_MS);
+    const p = glide(ms / BUBBLE_POP_MS);
     frames.push({ at: (ms - start) / span, opacity: fade ? easeOut(ms / FADE_MS) : 1, y: RISE * (1 - p), scale: FROM_SCALE + (1 - FROM_SCALE) * p });
   }
   return { kind: "sequence", period: span / 1000, times: 1, ease: "linear", frames, origin };

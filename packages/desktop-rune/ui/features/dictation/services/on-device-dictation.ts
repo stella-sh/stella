@@ -54,17 +54,13 @@ export const onDeviceDictationAvailable = async (): Promise<boolean> => {
 
 export const localModelDictation = async (): Promise<boolean> => {
   const status = await onDeviceDictationStatus();
-  return status?.available === true && status.engine === "phonon";
+  return status?.available === true && status.engine === "cohere";
 };
 
 export const warmOnDeviceDictation = (): void => {
   api()?.onDeviceWarm?.();
 };
 
-export const openSystemDictationSettings = (): void => {
-  invalidateOnDeviceDictation();
-  api()?.openSystemDictationSettings?.();
-};
 
 export const transcribeOnDevice = async (wav: ArrayBuffer): Promise<OnDeviceTranscript> => {
   const transcribe = api()?.onDeviceTranscribeFile;

@@ -2400,8 +2400,6 @@
         "description": "Acest Stella nu include dictarea. Adaugă propria cheie API OpenRouter și Stella va transcrie cu ea. Cheia rămâne pe acest computer.",
         "getKey": "Obține o cheie de la openrouter.ai/keys",
         "inputLabel": "Cheie API OpenRouter",
-        "openSystemSettings": "Deschide Configurări sistem",
-        "systemDictationOff": "Sau fără cheie: activează Dictarea în Configurări sistem și Stella transcrie pe acest Mac.",
         "openStella": "Deschide Stella și apasă microfonul acolo pentru a adăuga o cheie OpenRouter pentru dictare.",
         "save": "Salvează și începe",
         "saveFailed": "Stella nu a putut salva cheia.",
@@ -2424,10 +2422,11 @@
         "transcribing": "Se transcrie mesajul vocal"
       },
       "setup": {
+        "prompt": "Descarci dictarea locală?",
+        "detail": "Descarci {size} MB o singură dată. Dictarea începe apoi, iar sunetul rămâne pe acest computer.",
+        "download": "Descarcă",
         "title": "Se descarcă dictarea · {percent}%",
-        "body": "Ce spui acum va fi scris imediat ce se termină.",
-        "failedTitle": "Dictarea nu a putut fi descărcată",
-        "failedBody": "Stella va încerca din nou în curând."
+        "failedTitle": "Dictarea nu a putut fi descărcată"
       },
       "errors": {
         "audioReleased": "Sunetul dictării a fost eliberat în timpul pornirii.",

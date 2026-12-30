@@ -19,10 +19,10 @@ import {
   armNativeMicrophone,
   discardNativeCapture,
   nativeMicrophoneReady,
+  reportDictationReady,
 } from "@/features/dictation/services/native-microphone";
 import { prewarmDictationSocket } from "@/features/dictation/services/dictation-stream";
-import { warmOnDeviceDictation } from "@/features/dictation/services/on-device-dictation";
-import { followLocalDictationSetup } from "@/features/dictation/services/local-dictation-setup";
+import { dictationLocales, warmOnDeviceDictation } from "@/features/dictation/services/on-device-dictation";
 import type { SpokenEstimate } from "@stella/contracts/dictation-estimate";
 import {
   joinTranscriptOntoBase,
@@ -127,6 +127,7 @@ export function useDictationInput(draft: string, value: string, onEdit: (text: s
 }
 
 interface UseDictationResult {
+  setup: { size: number; finish: (ready: boolean) => void } | null;
   partial: string;
   prewarm: (intent?: { microphone?: boolean }) => void;
   arm: (event: { button: number }) => void;
@@ -159,6 +160,7 @@ export const useDictation = ({
   const t = useT();
   const [state, setState] = useState<DictationSessionState>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [setup, setSetup] = useState<UseDictationResult["setup"]>(null);
   const [partial, setPartial] = useState("");
   const [elapsedMs, setElapsedMs] = useState(0);
   const [showControls, setShowControls] = useState(false);
@@ -342,9 +344,33 @@ export const useDictation = ({
       } else {
         route = cached ? Promise.resolve(cached) : resolveDictationRoute();
       }
-      void route.then((resolved) => {
-        if (resolved === "on-device") void followLocalDictationSetup();
-      }, () => undefined);
+      if (cached === null || cached === "on-device" || cached === "needs-key") {
+        const pending = { stopRequested: false };
+        pendingStartRef.current = pending;
+        const resolved = await route.catch(() => "needs-key" as const);
+        if (resolved === "on-device" && !pending.stopRequested) {
+          const status = await window.desktop?.dictation?.onDeviceStatus({ locales: dictationLocales() }).catch(() => null);
+          if (status?.available && status.setup && !pending.stopRequested) {
+            // A shortcut may already have armed capture. Never keep that audio
+            // or leave a live mic behind the download prompt.
+            discardNativeCapture(captureId);
+            disarmBrowserMicrophone();
+            setState("idle");
+            dictationApiOf(apiRef)?.activeChanged({ active: false });
+            const size = status.setup.totalBytes;
+            const ready = await new Promise<boolean>((finish) => setSetup({ size, finish }));
+            setSetup(null);
+            if (!ready) pending.stopRequested = true;
+            else void reportDictationReady(true);
+            captureId = crypto.randomUUID();
+          }
+        }
+        pendingStartRef.current = null;
+        if (pending.stopRequested || disabledRef.current) {
+          discardNativeCapture(captureId);
+          return;
+        }
+      }
       if (!warmedRef.current) {
         warmedRef.current = true;
         if (isDictationSuperFastEnabled()) {
@@ -499,6 +525,7 @@ export const useDictation = ({
       pendingStartRef.current ||
       stateRef.current === "transcribing" ||
       route === null ||
+      (route === "on-device" && !nativeMicrophoneReady()) ||
       route === "needs-key"
     ) {
       return;
@@ -674,12 +701,13 @@ export const useDictation = ({
       }, () => undefined);
     } else prewarmDictation();
     if (route === "on-device" && intent.microphone) warmOnDeviceDictation();
-    if (!disabledRef.current && route !== null && route !== "needs-key") {
+    if (!disabledRef.current && route !== null && route !== "needs-key" && (route !== "on-device" || nativeMicrophoneReady())) {
       warmDictationAudio(intent);
     }
   }, []);
 
   return {
+    setup,
     arm,
     partial: sendPending ? "" : partial,
     isRecording: state === "listening",

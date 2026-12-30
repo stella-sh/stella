@@ -1,3 +1,4 @@
+import { DictationDownloadDialog } from "@/chat/DictationDownloadDialog";
 import { lookMaterial, Surface, useLook } from "../looks/seams";
 import { chromeGlass, COMPOSER_GLASS_ID, composerGroupGlass } from "../shell/glass";
 import { COMPOSER_COLUMN_PAD_BOTTOM, COMPOSER_DOCK_GAP, COMPOSER_DOCK_ROW_H } from "../shell/dock/composer-dock-metrics";
@@ -40,7 +41,7 @@ import { attachPathsToContext } from "./attach-paths";
 import { rune } from "./engine";
 import { useComputerModelKnown } from "../settings/model-preferences";
 import { CHAT_GLIDE } from "./glide";
-import { sendLift, useSendLiftHolding } from "./send-lift";
+import { sendLift, SendLiftSources, useSendLiftHolding } from "./send-lift";
 import { composerTabMemory } from "../shell/composer-tab-memory";
 import { passToWindowKeys } from "../shell/window-keys";
 import { estimateTextWidth } from "@stella/views/format";
@@ -537,7 +538,10 @@ function ComposerImpl({
   const onMicFocus = useCallback((isFocused: boolean) => {
     if (isFocused) dictationRef.current.prewarm({ microphone: true });
   }, []);
-  useEffect(() => () => sendLift.dropField(inputId), [inputId]);
+  useEffect(() => {
+    sendLift.addField(inputId);
+    return () => sendLift.dropField(inputId);
+  }, [inputId]);
   const onEarlySubmit = useCallback((text: string, sent: boolean, now?: string) => {
     // Text that comes back goes into this field, which may not have been laid out or focused yet.
     sendLift.noteActive(inputId);
@@ -665,21 +669,12 @@ function ComposerImpl({
   const addTitle = t("app.chat.composer.add");
   const addMenu = <ComposerAddMenu title={addTitle} setChatContext={setChatContext} />;
   const dictationErrorTitle = dictation.error ? t("app.chat.composer.dictationError", { error: dictation.error }) : undefined;
-  // Where the field's first line of text starts, for a sent message's lift out of it (send-lift.tsx).
   const liftHolding = useSendLiftHolding(inputId);
   const fieldPadX = PILL_INPUT_PAD_X;
   const fieldPadTop = COMPACT_PAD_TOP;
-  const fieldInset = useRef({ x: fieldPadX, top: fieldPadTop });
-  fieldInset.current = { x: fieldPadX, top: fieldPadTop };
-  const onFieldLayout = useCallback(
-    (r: { x: number; y: number; w: number; h: number }) => {
-      const inset = fieldInset.current;
-      sendLift.noteField(inputId, { x: r.x + inset.x, y: r.y + inset.top, w: Math.max(0, r.w - inset.x * 2), h: r.h });
-    },
-    [inputId],
-  );
   const field = (
-    <box key="field" grow={1} minW={0} selfAlign="start" onSize={onFieldSize} onLayout={onFieldLayout}>
+    <box key="field" grow={1} minW={0} selfAlign="start" onSize={onFieldSize}>
+      <SendLiftSources field={inputId} text={fieldValue} x={fieldPadX} y={fieldPadTop} />
       {pill.measure}
       {wrap.measure}
       <ComposerTextarea
@@ -732,6 +727,7 @@ function ComposerImpl({
 
   return (
     <col w="full" shrink={false} align="center" justify="end" {...column} onSize={useBesideW ? undefined : onColumnSize}>
+      {dictation.setup ? <DictationDownloadDialog {...dictation.setup} /> : null}
       <ComposerLeadRow replyPeek={replyPeek} maxW={shellMaxW} />
       <ComposerFilesLine chatContext={chatContext} conversationId={conversationId} />
       <row w="full" maxW={shellMaxW} align="end" gap={10}>

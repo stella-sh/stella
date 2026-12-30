@@ -2362,8 +2362,6 @@
         "description": "此 Stella 不包含听写功能。添加你自己的 OpenRouter API 密钥，Stella 会用它进行转写。密钥只保存在这台电脑上。",
         "getKey": "在 openrouter.ai/keys 获取密钥",
         "inputLabel": "OpenRouter API 密钥",
-        "openSystemSettings": "打开系统设置",
-        "systemDictationOff": "也可以不用密钥：在系统设置中打开听写，Stella 会在这台 Mac 上转写。",
         "openStella": "打开 Stella 并在那里点按麦克风，为听写添加 OpenRouter 密钥。",
         "save": "保存并开始",
         "saveFailed": "Stella 无法保存该密钥。",
@@ -2386,10 +2384,11 @@
         "transcribing": "正在转写你的语音消息"
       },
       "setup": {
+        "prompt": "下载本地听写功能？",
+        "detail": "只需下载一次，大小为 {size} MB。完成后将自动开始听写，音频不会离开这台电脑。",
+        "download": "下载",
         "title": "正在下载听写 · {percent}%",
-        "body": "你现在说的话会在下载完成后转成文字。",
-        "failedTitle": "无法下载听写",
-        "failedBody": "Stella 稍后会重试。"
+        "failedTitle": "无法下载听写"
       },
       "errors": {
         "audioReleased": "听写音频在启动时被释放。",

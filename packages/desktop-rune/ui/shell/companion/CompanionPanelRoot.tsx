@@ -1,3 +1,4 @@
+import { DictationDownloadDialog } from "@/chat/DictationDownloadDialog";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   COMPANION_MARK_BOTTOM_INSET,
@@ -248,6 +249,7 @@ export function CompanionPanelRoot() {
 
   return (
     <box w="full" h="full" clip={0}>
+      {dictation.setup ? <DictationDownloadDialog {...dictation.setup} /> : null}
       <col
         absolute={stackPlace}
         w={STACK_WIDTH}

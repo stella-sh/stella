@@ -2389,8 +2389,6 @@
         "description": "Este Stella não inclui ditado. Adicione sua própria chave de API do OpenRouter e o Stella transcreverá com ela. A chave fica neste computador.",
         "getKey": "Obtenha uma chave em openrouter.ai/keys",
         "inputLabel": "Chave de API do OpenRouter",
-        "openSystemSettings": "Abrir Ajustes do Sistema",
-        "systemDictationOff": "Ou dispense a chave: ative o Ditado nos Ajustes do Sistema e o Stella transcreve neste Mac.",
         "openStella": "Abra o Stella e toque no microfone lá para adicionar uma chave do OpenRouter para o ditado.",
         "save": "Salvar e começar",
         "saveFailed": "O Stella não conseguiu salvar essa chave.",
@@ -2413,10 +2411,11 @@
         "transcribing": "Transcrevendo sua mensagem de voz"
       },
       "setup": {
+        "prompt": "Baixar o ditado local?",
+        "detail": "O download de {size} MB é feito uma única vez. O ditado começa em seguida e o áudio fica neste computador.",
+        "download": "Baixar",
         "title": "A transferir o ditado · {percent}%",
-        "body": "O que disser agora será escrito assim que terminar.",
-        "failedTitle": "Não foi possível transferir o ditado",
-        "failedBody": "A Stella vai tentar novamente em breve."
+        "failedTitle": "Não foi possível transferir o ditado"
       },
       "errors": {
         "audioReleased": "O áudio do ditado foi liberado durante a inicialização.",

@@ -2400,8 +2400,6 @@
         "description": "Stella הזה לא כולל הכתבה. הוסיפו מפתח OpenRouter API משלכם ו-Stella יתמלל באמצעותו. המפתח נשאר במחשב הזה.",
         "getKey": "קבלו מפתח ב-openrouter.ai/keys",
         "inputLabel": "מפתח OpenRouter API",
-        "openSystemSettings": "פתח את הגדרות המערכת",
-        "systemDictationOff": "או בלי מפתח: הפעל הכתבה בהגדרות המערכת ו־Stella יתמלל על ה־Mac הזה.",
         "openStella": "פתחו את Stella ולחצו שם על המיקרופון כדי להוסיף מפתח OpenRouter להכתבה.",
         "save": "שמירה והתחלה",
         "saveFailed": "Stella לא הצליח לשמור את המפתח.",
@@ -2424,10 +2422,11 @@
         "transcribing": "ההודעה הקולית שלך מתומללת"
       },
       "setup": {
+        "prompt": "להוריד הכתבה מקומית?",
+        "detail": "ההורדה החד־פעמית היא בגודל {size} מ״ב. ההכתבה תתחיל בסיום ההורדה והשמע יישאר במחשב הזה.",
+        "download": "הורדה",
         "title": "מוריד הכתבה · {percent}%",
-        "body": "מה שתגידו עכשיו ייכתב ברגע שההורדה תסתיים.",
-        "failedTitle": "לא ניתן היה להוריד את ההכתבה",
-        "failedBody": "Stella תנסה שוב בקרוב."
+        "failedTitle": "לא ניתן היה להוריד את ההכתבה"
       },
       "errors": {
         "audioReleased": "שמע ההכתבה שוחרר במהלך ההפעלה.",

@@ -665,7 +665,11 @@ const connectWindowsDaemon = async (
   if (process.platform !== "win32") return null;
 
   const helperPath = resolveNativeHelperPath(windowsHelperName);
-  if (!helperPath) return null;
+  if (!helperPath) {
+    throw new Error(
+      "Windows stella-computer-helper.exe was not found in the running or installed app. Restart Stella to reload its native helpers.",
+    );
+  }
 
   const pidPath = windowsDaemonPidPath(sessionId);
   const pipeName = windowsDaemonPipeName(sessionId);

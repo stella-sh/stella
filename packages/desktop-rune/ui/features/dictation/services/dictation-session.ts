@@ -660,7 +660,6 @@ export class DictationSession {
   async tailText(): Promise<string | null> {
     if (this.state !== "listening") return null;
     if (this.onDevice) {
-      if (window.desktop?.platform === "darwin") return await this.onDevice.peek(new Int16Array(0));
       const speechEndMs = this.speechSoFar().lastSpeechEndMs;
       if (this.tailPeek?.speechEndMs !== speechEndMs) {
         this.tailPeek = { speechEndMs, text: this.onDevice.peek(this.recording.tail(TAIL_TEXT_SAMPLES)) };
@@ -898,18 +897,17 @@ export class DictationSession {
     else this.forward(pcm);
   }
 
-  private nextApplePreview = 0;
+  private nextLocalPreview = 0;
 
   private forward(pcm: Int16Array): void {
     if (this.onDevice) {
       const stream = this.onDevice;
       stream.send(pcm);
-      // Apple Speech keeps a cumulative hypothesis. Other local engines' peek
-      // would run another transcription of just the tail, not a live result.
-      if (window.desktop?.platform === "darwin" && this.state === "listening" && performance.now() >= this.nextApplePreview) {
-        this.nextApplePreview = Infinity;
+      // An empty peek reads the accumulated clauses without running inference.
+      if (this.state === "listening" && performance.now() >= this.nextLocalPreview) {
+        this.nextLocalPreview = Infinity;
         void stream.peek(new Int16Array(0)).then((text) => {
-          this.nextApplePreview = performance.now() + 200;
+          this.nextLocalPreview = performance.now() + 200;
           if (text !== null && this.onDevice === stream && this.state === "listening" && !this.cancelled) {
             this.callbacks.onPartialTranscript?.(text.trim());
           }

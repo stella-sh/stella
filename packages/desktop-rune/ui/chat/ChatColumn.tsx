@@ -32,6 +32,7 @@ import { Icon, Icons, withStroke } from "../kit";
 import { derive, mix, useTokens } from "../theme";
 import { TimelineEndClearanceContext, UnderGlassContext, type LegendContentStyle } from "./ChatTimeline";
 import { CHAT_GLIDE } from "./glide";
+import { sendLift } from "./send-lift";
 import { SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
 import { useSidePaneSnap } from "../shell/workspace-stage/side-split";
 import { parseWelcomeMark } from "@stella/contracts/welcome-message";
@@ -327,9 +328,13 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
   );
   const startMeasure = atStart ? (lookChatMaxW ?? CHAT_COLUMN_MAX_W) : undefined;
   const [composerStackH, setComposerStackH] = useState(64);
+  const emptyStackH = useRef<number | null>(null);
   const onComposerStackLayout = useCallback((r: Layout) => {
+    if (!sendLift.hasWords()) emptyStackH.current = r.h;
     setComposerStackH((h) => (Math.abs(h - r.h) < 0.5 ? h : r.h));
   }, []);
+  // A sent message empties the composer: the thread makes room for the row and takes back the composer's in one move.
+  useEffect(() => sendLift.onBegin(() => setComposerStackH((h) => Math.min(h, emptyStackH.current ?? h))), []);
   const endClearance = composerStackH + COMPOSER_BOTTOM + (composerGround ? COMPOSER_GROUND_RISE : -COMPOSER_OVERLAP);
   const [timelineBox, setTimelineBox] = useState<{ top: number; h: number }>({ top: 0, h: 0 });
   const onTimelineLayout = useCallback((r: Layout) => {

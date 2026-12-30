@@ -2381,8 +2381,6 @@
         "description": "Diese Stella enthält kein Diktat. Füge deinen eigenen OpenRouter-API-Schlüssel hinzu, dann transkribiert Stella damit. Der Schlüssel bleibt auf diesem Computer.",
         "getKey": "Schlüssel unter openrouter.ai/keys holen",
         "inputLabel": "OpenRouter-API-Schlüssel",
-        "openSystemSettings": "Systemeinstellungen öffnen",
-        "systemDictationOff": "Oder ohne Schlüssel: Schalte das Diktat in den Systemeinstellungen ein, dann transkribiert Stella auf diesem Mac.",
         "openStella": "Öffne Stella und tippe dort auf das Mikrofon, um einen OpenRouter-Schlüssel fürs Diktat hinzuzufügen.",
         "save": "Speichern und starten",
         "saveFailed": "Stella konnte den Schlüssel nicht speichern.",
@@ -2405,10 +2403,11 @@
         "transcribing": "Sprachnachricht wird transkribiert"
       },
       "setup": {
+        "prompt": "Lokale Diktierfunktion herunterladen?",
+        "detail": "Der einmalige Download ist {size} MB groß. Danach startet die Diktierfunktion. Dein Audio bleibt auf diesem Computer.",
+        "download": "Herunterladen",
         "title": "Diktierfunktion wird geladen · {percent} %",
-        "body": "Was du jetzt sagst, wird geschrieben, sobald sie fertig ist.",
-        "failedTitle": "Diktierfunktion konnte nicht geladen werden",
-        "failedBody": "Stella versucht es gleich noch einmal."
+        "failedTitle": "Diktierfunktion konnte nicht geladen werden"
       },
       "errors": {
         "audioReleased": "Das Diktat-Audio wurde beim Starten freigegeben.",

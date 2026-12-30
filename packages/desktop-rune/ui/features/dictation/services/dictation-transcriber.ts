@@ -79,7 +79,9 @@ export const resolveDictationRoute = async (): Promise<DictationRoute> => {
   const audience = readBillingAudience();
   const paid = audience !== null && audience !== "free";
   const token = await getAuthToken().catch(() => null);
-  const localModel = process.platform !== "darwin" && !(token && paid) && (await localModelDictation());
+  // Keep the existing signed-in cloud preference, including on macOS.
+  const preferCloud = token && (paid || process.platform === "darwin");
+  const localModel = !preferCloud && (await localModelDictation());
   const cloud = token !== null && !localModel;
   const managed = cloud ? await loadManagedAvailability() : null;
   const route: DictationRoute =
@@ -89,13 +91,14 @@ export const resolveDictationRoute = async (): Promise<DictationRoute> => {
         ? "managed"
         : (await hasOpenRouterKey())
           ? "openrouter"
-          : localModel || (await onDeviceDictationAvailable())
+          : localModel || (await localModelDictation())
             ? "on-device"
             : "needs-key";
+  const ready = route === "on-device" ? await onDeviceDictationAvailable() : route !== "needs-key";
   if (generation === routeGeneration) {
     lastRoute = route;
     lastRouteAudience = audience;
-    void reportDictationReady(route !== "needs-key");
+    void reportDictationReady(ready);
   }
   return route;
 };
@@ -173,7 +176,7 @@ const transcribeWithFallback = async (
   signal?: AbortSignal,
 ): Promise<string> => {
   if (signal?.aborted || !(await onDeviceDictationAvailable())) throw error;
-  console.warn("[dictation] transcribing on this Mac instead:", (error as Error)?.message);
+  console.warn("[dictation] transcribing on this computer instead:", (error as Error)?.message);
   return (await transcribeOnDevice(wav)).text;
 };
 

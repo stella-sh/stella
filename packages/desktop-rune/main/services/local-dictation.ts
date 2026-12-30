@@ -8,8 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger";
 import { engine } from "../../host/platform/engine.ts";
-import { PhononModel, type ModelState } from "./local-dictation-model.js";
-import { isMeteredConnection } from "./model-download.js";
+import { CohereModel, COHERE_MODEL } from "./local-dictation-model.js";
 import { t } from "./i18n-service.js";
 
 const IDLE_UNLOAD_MS = 3 * 60_000;
@@ -18,16 +17,12 @@ const PEEK_TIMEOUT_MS = 5_000;
 const SETUP_WAIT_MS = 15 * 60_000;
 const MAX_HELD_BYTES = 15 * 60 * 32_000;
 
-const LANGUAGES = new Set([
-  "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt",
-  "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk",
-]);
+const LANGUAGES = new Set(["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"]);
 
 const languageOf = (tag: string): string => tag.split(/[-_]/)[0]?.toLowerCase() ?? "";
 
 export const engineHasLocalDictation = (): boolean =>
-  process.platform !== "darwin" &&
-  (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("local-dictation");
+  (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("cohere-dictation");
 
 class LocalDictationError extends Error {
   constructor(
@@ -128,30 +123,21 @@ const writeDebugWav = async (chunks: Buffer[], gen: number): Promise<void> => {
 const notRunning = () => new LocalDictationError("Stella's engine isn't running.", "engine");
 
 export class LocalDictation {
-  private readonly model = new PhononModel();
+  private readonly model = new CohereModel();
   private readonly sessions = new Map<string, Session>();
   private nextGen = Math.floor(Date.now() / 1000) % 1_000_000;
   private turn: Promise<void> = Promise.resolve();
   private loaded: string | null = null;
   private loading: Promise<void> | null = null;
   private loadingPath: string | null = null;
-  private statusKnown = false;
-  private reconciling = false;
-  private unsubscribeModel: (() => void) | null = null;
   private busy = 0;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     if (!engineHasLocalDictation()) return;
-    this.unsubscribeModel = this.model.onChange((state) => {
-      if (state.phase === "ready" && this.model.isTargetPath(state.path)) {
-        this.reconcileUpgradedModel();
-      }
-    });
     void engine()
       ?.dictation.status()
       .then((status) => {
-        this.statusKnown = true;
         if (status.activeSession && typeof status.sessionGen === "number" && this.sessions.size === 0) {
           void engine()?.dictation.cancel(status.sessionGen).catch(() => undefined);
         }
@@ -159,7 +145,6 @@ export class LocalDictation {
           this.loaded = status.modelPath;
           this.touch();
         }
-        this.reconcileUpgradedModel();
       })
       .catch(() => undefined);
   }
@@ -168,40 +153,32 @@ export class LocalDictation {
     if (!engineHasLocalDictation() || !engine()) {
       return Promise.resolve({ available: false, reason: "platform", locales: [] });
     }
-    const spoken = locales.length === 0 ? "en" : locales.find((tag) => LANGUAGES.has(languageOf(tag)));
-    if (!spoken) return Promise.resolve({ available: false, reason: "unsupported", locales: [...LANGUAGES] });
+    // Cohere detects speech language, independent of the interface locale.
+    const spoken = locales.find((tag) => LANGUAGES.has(languageOf(tag))) ?? "auto";
     const state = this.model.current();
-    if (!this.model.hasTarget()) this.model.scheduleBackground();
+    const setup = state.phase === "ready" ? undefined : {
+      receivedBytes: state.phase === "downloading" ? state.receivedBytes : 0,
+      totalBytes: COHERE_MODEL.bytes,
+    };
     return Promise.resolve({
       available: true,
-      engine: "phonon",
+      engine: "cohere",
       locale: spoken,
       locales: [...LANGUAGES],
-      ...(state.phase === "ready" ? {} : { setup: setupOf(state, this.model.targetBytes()) }),
+      setup,
     });
   }
 
-  invalidate(): void {}
-
-  prefetchModel(): void {
-    if (!engineHasLocalDictation()) return;
-    this.model.prefetchNow();
+  async install(): Promise<void> {
+    if (!engineHasLocalDictation() || !engine()) throw notRunning();
+    await this.loadForUse(await this.model.install());
+    this.touch();
   }
 
   warm(): void {
     if (!engineHasLocalDictation() || !engine()) return;
     const state = this.model.current();
-    if (state.phase !== "ready") {
-      void isMeteredConnection().then((metered) => {
-        if (!metered) void this.model.ensure().catch(() => undefined);
-      });
-      return;
-    }
-    if (!this.model.isTargetPath(state.path)) {
-      void isMeteredConnection().then((metered) => {
-        if (!metered) this.model.triggerBackgroundUpgrade();
-      });
-    }
+    if (state.phase !== "ready") return;
     if (this.sessions.size > 0 || this.busy > 0) return;
     void this.loadForUse(state.path)
       .then(() => this.touch())
@@ -311,10 +288,11 @@ export class LocalDictation {
 
   async peek(owner: number, sessionId: string, pcm: ArrayBuffer | Uint8Array): Promise<{ text: string } | null> {
     const session = this.sessions.get(sessionId);
-    if (!session || session.owner !== owner || !session.live || session.closed || pcm.byteLength === 0) return null;
+    if (!session || session.owner !== owner || !session.live || session.closed) return null;
     const api = engine();
     if (!api) return null;
     try {
+      if (pcm.byteLength === 0) return await api.dictation.preview(session.gen);
       const result = await withTimeout(api.dictation.transcribePcm(toBase64(pcm)), PEEK_TIMEOUT_MS, t("desktop.dictation.tooSlow"));
       return { text: (result.text ?? "").trim() };
     } catch {
@@ -339,7 +317,7 @@ export class LocalDictation {
     try {
       await fs.writeFile(file, bytes, { mode: 0o600 });
       await previous;
-      const model = await withTimeout(this.model.ensure(), SETUP_WAIT_MS, t("desktop.dictation.slowToGetReady"));
+      const model = this.model.installed();
       await this.loadForUse(model);
       const api = engine();
       if (!api) throw notRunning();
@@ -350,13 +328,10 @@ export class LocalDictation {
       await fs.rm(file, { force: true }).catch(() => undefined);
       this.busy -= 1;
       this.touch();
-      this.reconcileUpgradedModel();
     }
   }
 
   async dispose(): Promise<void> {
-    this.unsubscribeModel?.();
-    this.unsubscribeModel = null;
     for (const id of [...this.sessions.keys()]) this.cancel(id);
     this.clearIdle();
     await this.model.dispose();
@@ -366,14 +341,12 @@ export class LocalDictation {
     if (this.sessions.get(session.id) === session) this.sessions.delete(session.id);
     session.release();
     this.touch();
-    this.reconcileUpgradedModel();
   }
 
   private async open(session: Session): Promise<void> {
     const current = () => this.sessions.get(session.id) === session;
     if (!current()) return;
-    const file = await this.model.ensure();
-    if (!current()) return;
+    const file = this.model.installed();
     await this.loadForUse(file);
     if (!current()) return;
     const api = engine();
@@ -396,32 +369,9 @@ export class LocalDictation {
   }
 
   private async loadForUse(file: string): Promise<void> {
-    if (this.model.isTargetPath(file)) {
-      const checking = Date.now();
-      const hashOk = await this.model.verifyTargetOnDisk();
-      const verifyMs = Date.now() - checking;
-      if (verifyMs > 0) getFileLogger()?.process("local-dictation.model-verified", { verifyMs, ok: hashOk });
-      if (!hashOk) {
-        await this.model.invalidateTarget("sha256 mismatch before load");
-        const fallback = await this.model.ensure();
-        await this.load(fallback);
-        return;
-      }
-      try {
-        await this.load(file);
-        if (this.model.hasSuperseded()) {
-          void this.model.removeSuperseded().catch(() => undefined);
-        }
-        return;
-      } catch (error) {
-        await this.model.invalidateTarget((error as Error)?.message ?? String(error));
-        const next = this.model.current();
-        if (next.phase === "ready" && next.path !== file) {
-          await this.load(next.path);
-          return;
-        }
-        throw error;
-      }
+    if (!(await this.model.verifyTargetOnDisk())) {
+      await this.model.invalidateTarget("sha256 mismatch before load");
+      throw new LocalDictationError(t("desktop.dictation.onDeviceMissing"), "invalid-model");
     }
     await this.load(file);
   }
@@ -439,21 +389,13 @@ export class LocalDictation {
       .load(file)
       .then((result) => {
         this.loaded = file;
-        this.statusKnown = true;
         const loadMs = Date.now() - started;
-        const storage = result.storageMode
-          ? `, storage=${result.storageMode}${result.readMbps != null ? ` ${Math.round(result.readMbps)} MiB/s` : ""}${result.storageReason ? ` (${result.storageReason})` : ""}`
-          : "";
         getFileLogger()?.process("local-dictation.model-loaded", {
           loadMs,
           tier: result.tier,
           threads: result.threads,
-          storageMode: result.storageMode ?? null,
-          readMbps: result.readMbps ?? null,
-          rotational: result.rotational ?? null,
-          storageReason: result.storageReason ?? null,
         });
-        console.error(`[local-dictation] model loaded in ${loadMs} ms (${result.tier}, ${result.threads} threads${storage})`);
+        console.error(`[local-dictation] model loaded in ${loadMs} ms (${result.tier}, ${result.threads} threads)`);
       })
       .finally(() => {
         if (this.loading === loading) {
@@ -464,36 +406,6 @@ export class LocalDictation {
     this.loading = loading;
     this.loadingPath = file;
     return loading;
-  }
-
-  private reconcileUpgradedModel(): void {
-    if (this.reconciling || !this.statusKnown || !this.model.hasTarget() || !this.model.hasSuperseded()) return;
-    if (this.sessions.size > 0 || this.busy > 0 || this.loading) return;
-    const api = engine();
-    if (!api) return;
-    const targetFile = this.model.targetPath();
-    this.reconciling = true;
-    void (async () => {
-      try {
-        if (this.sessions.size > 0 || this.busy > 0 || this.loading) return;
-        const hashOk = await this.model.verifyTargetOnDisk();
-        if (!hashOk) {
-          await this.model.invalidateTarget("sha256 mismatch during upgrade reconcile");
-          return;
-        }
-        if (this.sessions.size > 0 || this.busy > 0 || this.loading) return;
-        if (this.loaded !== targetFile) {
-          await this.load(targetFile);
-          console.error("[local-dictation] switched engine from superseded v1 to verified v2");
-          this.touch();
-        }
-        await this.model.removeSuperseded();
-      } catch (error) {
-        await this.model.invalidateTarget((error as Error)?.message ?? String(error));
-      } finally {
-        this.reconciling = false;
-      }
-    })();
   }
 
   private clearIdle(): void {
@@ -518,7 +430,6 @@ export class LocalDictation {
         .unload()
         .then(() => {
           this.loaded = null;
-          this.statusKnown = true;
           console.error("[local-dictation] model unloaded after idle");
         })
         .catch(() => {
@@ -536,14 +447,3 @@ export class LocalDictation {
     this.idleTimer.unref?.();
   }
 }
-
-const setupOf = (state: ModelState, targetBytes: number) => {
-  switch (state.phase) {
-    case "downloading":
-      return { receivedBytes: state.receivedBytes, totalBytes: state.totalBytes };
-    case "failed":
-      return { receivedBytes: state.receivedBytes, totalBytes: state.totalBytes, error: state.error };
-    default:
-      return { receivedBytes: 0, totalBytes: targetBytes };
-  }
-};

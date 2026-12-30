@@ -66,7 +66,6 @@ for pair in "$@"; do
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Stella uses your microphone for voice conversations and screen recordings.</string>
-  <key>NSSpeechRecognitionUsageDescription</key><string>Stella turns your dictation into text on this Mac.</string>
 </dict>
 </plist>
 PLIST
