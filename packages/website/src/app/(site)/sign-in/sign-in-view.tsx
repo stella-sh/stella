@@ -10,8 +10,6 @@ import {
 } from "react";
 import { ArrowRight, MailCheck } from "lucide-react";
 import {
-  APP_SIGN_IN_LAUNCH_PARAM,
-  APP_SIGN_IN_LAUNCH_PATTERN,
   APP_SIGN_IN_REQUEST_ID_PATTERN,
   APP_SIGN_IN_REQUEST_PARAM,
   appSignInLink,
@@ -26,6 +24,7 @@ import {
 import { useMagicLinkAuth } from "@/lib/use-magic-link-auth";
 import { isBackendConfigured } from "@/lib/backend-url";
 import { SocialSignInButtons } from "@/components/auth/social-sign-in-buttons";
+import { autoContinues, forgetLaunch, keepLaunch, readLaunch, setAutoContinue } from "./pending-sign-in";
 import styles from "./sign-in.module.css";
 import { StellaMark } from "@/components/stella-mark";
 
@@ -78,66 +77,7 @@ const subscribeNothing = () => () => {};
 const useAppRequestId = (): string | null | undefined =>
   useSyncExternalStore(subscribeNothing, readAppRequestId, () => undefined);
 
-const AUTO_CONTINUE_KEY = "stella:app-sign-in:continue";
 const HANDBACK_KEY = "stella:app-sign-in:code";
-const LAUNCH_KEY = "stella:app-sign-in:launch";
-
-const launchInAddress = (): string | null => {
-  const value =
-    new URLSearchParams(window.location.hash.slice(1))
-      .get(APP_SIGN_IN_LAUNCH_PARAM)
-      ?.trim() ?? "";
-  return APP_SIGN_IN_LAUNCH_PATTERN.test(value) ? value : null;
-};
-
-const keepLaunch = (requestId: string) => {
-  const launch = launchInAddress();
-  if (!launch) return;
-  try {
-    window.localStorage.setItem(LAUNCH_KEY, JSON.stringify({ requestId, launch }));
-  } catch {}
-  window.history.replaceState(
-    window.history.state,
-    "",
-    `${window.location.pathname}${window.location.search}`,
-  );
-};
-
-const readLaunch = (requestId: string): string | null => {
-  const inAddress = launchInAddress();
-  if (inAddress) return inAddress;
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(LAUNCH_KEY) ?? "null") as {
-      requestId?: unknown;
-      launch?: unknown;
-    } | null;
-    return saved?.requestId === requestId && typeof saved.launch === "string"
-      ? saved.launch
-      : null;
-  } catch {
-    return null;
-  }
-};
-
-const markAutoContinue = (requestId: string) => {
-  try {
-    window.localStorage.setItem(AUTO_CONTINUE_KEY, requestId);
-  } catch {}
-};
-
-const autoContinues = (requestId: string): boolean => {
-  try {
-    return window.localStorage.getItem(AUTO_CONTINUE_KEY) === requestId;
-  } catch {
-    return false;
-  }
-};
-
-const clearAutoContinue = () => {
-  try {
-    window.localStorage.removeItem(AUTO_CONTINUE_KEY);
-  } catch {}
-};
 
 const readHandback = (requestId: string): string | null => {
   try {
@@ -208,7 +148,7 @@ function MagicLinkPanel({ appRequestId }: { appRequestId: string | null }) {
         : {},
     );
   const continueToApp = useCallback(() => {
-    if (appRequestId) markAutoContinue(appRequestId);
+    if (appRequestId) setAutoContinue(appRequestId, true);
   }, [appRequestId]);
 
   const sending = status === "sending";
@@ -367,9 +307,12 @@ function AppHandoffPanel({
   useEffect(() => {
     if (handoff.kind !== "approving" || started.current) return;
     started.current = true;
-    clearAutoContinue();
+    setAutoContinue(requestId, false);
     void requestApproval(requestId).then((next) => {
       if (next.kind === "error") started.current = false;
+      else if (next.kind === "done" || (next.kind === "ended" && next.reason !== "otherBrowser")) {
+        forgetLaunch(requestId);
+      }
       setHandoff(next);
       if (next.kind === "done") openApp(next.code);
     });
