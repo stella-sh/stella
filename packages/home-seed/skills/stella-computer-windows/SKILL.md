@@ -77,6 +77,12 @@ When the state says the window draws its own content or its Chromium accessibili
 
 A state without a screenshot says why (minimized, off-screen, or black pixels from exclusive fullscreen or protected content). Do not guess coordinates without a screenshot.
 
+### DaVinci Resolve
+
+For timeline assembly or export, prefer Resolve's installed scripting API if already available (see the local `Developer/Scripting/README.txt`). Match imported Media Pool items by file path, not display order. Use `AppendToTimeline` on the intended timeline and verify the returned items and actual track order. For MP4, check the available formats and codecs, render only the new job by ID, then check its final status and the output file. Don't enable external scripting or change security settings.
+
+In the UI, Resolve can expose the Media Pool but not its painted rows. Use the editor's `window_id` and a fresh `screenshot_policy: "always"` image. Click the thumbnail itself, not the enclosing element. Verify the selected clip by name before dragging from that thumbnail to an empty spot on the intended track, then check the timeline. Shift+F12 depends on focus and keyboard mapping; don't repeat it or a drop without checking for an insertion. After a timeout, observe again: the helper may have switched to image-only capture and a previous action may already have landed.
+
 ### Errors that mean input was refused
 
 Nothing (or only what the message says) was delivered. Do not retry them blindly and never work around them with your own input tools:

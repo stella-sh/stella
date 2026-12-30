@@ -2135,6 +2135,7 @@ struct TargetState {
     unsigned long long lastActionBaselineEventCount = 0;
     int pendingActionCount = 0;
     bool visualContextNeeded = false;
+    bool visualOnly = false;
     bool handlersInstalled = false;
 
     void clearLiveElements() {
@@ -2181,9 +2182,11 @@ static void releaseAllTargetStates(IUIAutomation* uia) {
 }
 
 static bool validateTargetState(TargetState& state, const WindowProcess& process) {
-    if (!state.root || !IsWindow(process.hwnd) || process.hwnd != state.process.hwnd || process.pid != state.process.pid) {
+    if (!IsWindow(process.hwnd) || process.hwnd != state.process.hwnd || process.pid != state.process.pid) {
         return false;
     }
+    if (state.visualOnly) return true;
+    if (!state.root) return false;
     int rootPid = 0;
     UIA_HWND rootHwnd = NULL;
     return SUCCEEDED(state.root->get_CurrentProcessId(&rootPid)) &&
@@ -2235,7 +2238,7 @@ static void installTargetHandlers(IUIAutomation* uia, TargetState& state) {
     state.handlersInstalled = SUCCEEDED(structureResult) || SUCCEEDED(propertyResult) || automationInstalled;
 }
 
-static TargetState& targetStateFor(IUIAutomation* uia, const WindowProcess& process) {
+static TargetState& targetStateFor(IUIAutomation* uia, const WindowProcess& process, bool visualOnly = false) {
     long long key = hwndValue(process.hwnd);
     auto existing = targetStates.find(key);
     if (existing != targetStates.end() && !validateTargetState(*existing->second, process)) {
@@ -2258,10 +2261,13 @@ static TargetState& targetStateFor(IUIAutomation* uia, const WindowProcess& proc
     }
     std::unique_ptr<TargetState> state(new TargetState());
     state->process = process;
-    if (FAILED(uia->ElementFromHandle(process.hwnd, &state->root)) || !state->root) {
-        throw std::runtime_error("No top-level UI Automation window is available for " + toUtf8(process.processName));
+    state->visualOnly = visualOnly;
+    if (!visualOnly) {
+        if (FAILED(uia->ElementFromHandle(process.hwnd, &state->root)) || !state->root) {
+            throw std::runtime_error("No top-level UI Automation window is available for " + toUtf8(process.processName));
+        }
+        installTargetHandlers(uia, *state);
     }
-    installTargetHandlers(uia, *state);
     TargetState& result = *state;
     targetStates[key] = std::move(state);
     return result;
@@ -2338,7 +2344,7 @@ static AdaptiveSettle waitForTargetQuiet(
 
 static std::unordered_map<HWND, ULONGLONG> g_printWindowBlankUntil;
 
-static void captureSnapshotImage(Snapshot& snapshot, HWND hwnd) {
+static void captureSnapshotImage(Snapshot& snapshot, HWND hwnd, bool visualOnly) {
     const Frame& bounds = snapshot.windowBounds;
     if (!bounds.present || bounds.width <= 0 || bounds.height <= 0 || bounds.width * bounds.height > 33554432 ||
         !IsWindowVisible(hwnd) || IsIconic(hwnd)) {
@@ -2348,7 +2354,7 @@ static void captureSnapshotImage(Snapshot& snapshot, HWND hwnd) {
     ULONGLONG now = GetTickCount64();
     auto cachedBlank = g_printWindowBlankUntil.find(hwnd);
     bool skipPrintWindow = (cachedBlank != g_printWindowBlankUntil.end() && now < cachedBlank->second);
-    if (!skipPrintWindow) {
+    if (!visualOnly && !skipPrintWindow) {
         snapshot.captureMethod = "printwindow";
         snapshot.screenshotBase64 = capturePrintWindowPngBase64(hwnd, bounds, &snapshot.screenshotWidth, &snapshot.screenshotHeight);
         if (snapshot.screenshotBase64.empty()) {
@@ -2384,6 +2390,10 @@ static Snapshot materializeSnapshot(IUIAutomation* uia, TargetState& state, cons
     snapshot.appInstructions = appInstructionsFor(state.process.processName);
     snapshot.cacheKey = "hwnd:" + std::to_string(snapshot.windowId);
     snapshot.uiaEventsObserved = state.handlersInstalled;
+    if (state.visualOnly) {
+        snapshot.warnings.push_back("After a timeout Stella is using window capture without accessibility for this window. Use fresh screenshot coordinates, not element indices.");
+        return snapshot;
+    }
     state.clearLiveElements();
     std::set<std::string> visited;
     renderTreeVisit(
@@ -2409,6 +2419,10 @@ static Snapshot materializeSnapshot(IUIAutomation* uia, TargetState& state, cons
     return snapshot;
 }
 
+static bool isResolve(const WindowProcess& process) {
+    return lowerW(process.processName) == L"resolve";
+}
+
 static Snapshot snapshotForTarget(IUIAutomation* uia, TargetState& state, const std::string& screenshotPolicy) {
     unsigned long long revision = state.tracker ? state.tracker->revision.load() : 0;
     const Frame bounds = windowBounds(state.process.hwnd, state.root);
@@ -2427,9 +2441,9 @@ static Snapshot snapshotForTarget(IUIAutomation* uia, TargetState& state, const 
     snapshot.screenshotPolicy = screenshotPolicy;
     layout.describe(snapshot);
     bool capture = screenshotPolicy == "always" ||
-                   (screenshotPolicy == "auto" && (state.visualContextNeeded || snapshot.elements.size() < 3 ||
+                   (screenshotPolicy == "auto" && (state.visualContextNeeded || isResolve(state.process) || snapshot.elements.size() < 3 ||
                                                     !layout.windows.empty() || popupOwner(state.process.hwnd)));
-    if (capture) captureSnapshotImage(snapshot, state.process.hwnd);
+    if (capture) captureSnapshotImage(snapshot, state.process.hwnd, state.visualOnly);
     return snapshot;
 }
 
@@ -2438,9 +2452,9 @@ static Snapshot buildSnapshot(
     const std::wstring& query,
     long long windowId = 0,
     const std::string& screenshotPolicy = "always",
-    AdaptiveSettle* settleOut = nullptr) {
+    bool visualOnly = false) {
     WindowProcess process = resolveApp(uia, query, windowId);
-    TargetState& state = targetStateFor(uia, process);
+    TargetState& state = targetStateFor(uia, process, visualOnly);
     AdaptiveSettle pendingSettle;
     bool settledPendingActions = false;
     if (state.pendingActionCount > 0) {
@@ -2450,7 +2464,6 @@ static Snapshot buildSnapshot(
             state.pendingBaselineRevision,
             state.pendingBaselineEventCount);
         settledPendingActions = true;
-        if (settleOut) *settleOut = pendingSettle;
     }
     Snapshot snapshot = snapshotForTarget(uia, state, screenshotPolicy);
     if (settledPendingActions) {
@@ -4071,7 +4084,7 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
             identity.windowId = hwndValue(process.hwnd);
             return okSnapshotJson(identity);
         }
-        return okSnapshotJson(buildSnapshot(uia, app, windowId, operationScreenshotPolicy(operation)));
+        return okSnapshotJson(buildSnapshot(uia, app, windowId, operationScreenshotPolicy(operation), operationBool(operation, "visual_only")));
     }
     if (tool == "launch_app") {
         const Json* startMinimizedValue = operation.get("start_minimized");
@@ -4089,12 +4102,12 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
     WindowProcess process = resolveApp(uia, app, windowId);
     TargetState& targetState = targetStateFor(uia, process);
     IUIAutomationElement* root = targetState.root;
-    root->AddRef();
+    if (root) root->AddRef();
     IUIAutomationElement* element = nullptr;
     try {
     const Json* elementJsonValue = operation.get("element");
     element = findValidatedCachedElement(targetState, elementJsonValue);
-    if (!element) element = findElement(uia, root, elementJsonValue);
+    if (!element && root) element = findElement(uia, root, elementJsonValue);
     if (elementJsonValue && !element) throw std::runtime_error("The selected element disappeared. Observe the window again.");
     Frame windowFrame = parseFrame(&operation, "windowBounds");
     if (!windowFrame.present) windowFrame = windowBounds(process.hwnd, root);
@@ -4137,7 +4150,8 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
             if (!pointer.present) throw std::runtime_error("The element has no clickable bounds. Observe the window again.");
             POINT point = pointer.start;
             int clickCount = (int)operation.num("click_count", 1);
-            if (pointerClass != L"ComboLBox" && button == "left" && clickCount == 1) {
+            // A painted Media Pool row can sit inside a larger actionable UIA container.
+            if (dispatch != "foreground" && !isResolve(process) && pointerClass != L"ComboLBox" && button == "left" && clickCount == 1) {
                 handled = invokeClickableElementAtPoint(targetState, point, windowFrame);
                 if (handled) route = "uia.hit_test.click";
             }
@@ -4185,7 +4199,7 @@ static std::string executeOperation(IUIAutomation* uia, const Json& operation) {
         }
     } else if (tool == "type_text") {
         std::wstring text = toWide(operation.str("text"));
-        if (invokeTypeText(uia, root, process, text)) route = "uia_or_hwnd.text_target";
+        if (root && invokeTypeText(uia, root, process, text)) route = "uia_or_hwnd.text_target";
         else {
             if (shouldUseForegroundDispatch(process, "text", dispatch)) {
                 sendForegroundText(process.hwnd, text);
