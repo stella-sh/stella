@@ -46,12 +46,11 @@ function Item({ id, title, titleTooltip, detail, detailTooltip, bordered = false
 
 function WaitingItem({ offer, offered, pending, blocked, bordered, quiet, onAdd, onSkip }: { offer: AppSourceWaiting; offered: boolean; pending: boolean; blocked: boolean; bordered: boolean; quiet: boolean; onAdd: () => void; onSkip?: () => void }) {
   const t = useT();
-  const title = offer.kind === "version" ? t("shell.appSource.updates.newVersion") : t("shell.appSource.updates.readyChange");
   const adding = offer.adding || pending;
+  const title = offer.kind === "version" ? t("shell.appSource.updates.newVersion")
+    : offer.taskRunning && !adding ? t("app.chat.activityPill.statusRunning") : t("shell.appSource.updates.readyChange");
   const waits = useWaitsForText(offer.waitsFor);
-  const detail = offer.kind === "draft" && offer.taskRunning && !adding
-    ? t("app.chat.activityPill.statusRunning")
-    : (adding || offer.waitsFor === "idle" ? waits : null) ?? (offer.kind === "version" ? t("shell.appSource.updates.newVersionDetail") : describeChange(t, offer.summary));
+  const detail = (adding || offer.waitsFor === "idle" ? waits : null) ?? (offer.kind === "version" ? t("shell.appSource.updates.newVersionDetail") : describeChange(t, offer.summary));
   const addLabel = offer.kind === "version" ? t("shell.appSource.update") : t("shell.appSource.updates.add");
   return (
     <Item
