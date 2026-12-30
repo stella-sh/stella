@@ -94,6 +94,7 @@ export function runeBox(p: Props, t: Tokens, still: boolean): BoxProps {
   for (const k of NUMBERS) if (typeof p[k] === "number") out[k] = number(p[k], 0);
   for (const k of FLAGS) if (p[k] === true) out[k] = true;
   if (p.runeTag === "spacer") out.grow ??= 1;
+  if (p.maxW === "full") out.maxW = "full";
   if (p.w !== undefined) out.w = size(p.w);
   if (p.h !== undefined) out.h = size(p.h);
   if (p.m !== undefined || p.mx !== undefined) out.mx = number(p.mx) ?? number(p.m);

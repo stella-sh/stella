@@ -180,7 +180,7 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
     if (dropped) onDropped?.(dropped);
   }, [dropped, onDropped]);
   // In a reply the bubble bounds the view: a page's width limits go, and something small sits centred.
-  const fitted = useMemo(() => fitReplyView(tree), [tree]);
+  const fitted = useMemo(() => fitReplyView(tree, available), [tree, available]);
   const small = useMemo(() => isCompactView(tree), [tree]);
   useEffect(() => {
     if (tree) onCompact?.(small);
