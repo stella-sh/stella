@@ -232,7 +232,7 @@ type AppSourceServiceOptions = {
   updateScratchDir: string;
   dispatchAgentBrief?: (brief: AgentBrief) => Promise<DispatchedAgent>;
   tellAgent?: (agentId: string, messageId: string, text: string) => Promise<boolean>;
-  agentRunning?: (agent: DispatchedAgent) => Promise<boolean | null>;
+  agentRunning?: (agent: DispatchedAgent, purpose?: "finished-draft") => Promise<boolean | null>;
   getDeviceId?: () => string | null;
   modelResolve?: ModelResolve;
   onUpdateFailed?: (version: string, cause: UpdateFailureCause) => void;
@@ -2465,6 +2465,25 @@ export class AppSourceService {
     return changes;
   }
 
+  // Only for personal offers whose worktree has already been removed. A status read caught
+  // in a runtime change must not monopolize the auto-taker or the refresh loop. Defer on
+  // transport errors/timeouts and ask the current worker again, never race the apply itself.
+  private async draftTaskRunning(threadId: string): Promise<boolean> {
+    if (!this.options.agentRunning) return false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const running = await Promise.race([
+        this.options.agentRunning({ conversationId: "", threadId }, "finished-draft"),
+        new Promise<true>((resolve) => { timer = setTimeout(() => resolve(true), AUTO_UPDATE_POLL_MS); }),
+      ]);
+      return running === true;
+    } catch {
+      return true;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   private async agentRunning(agent: DispatchedAgent) {
     return (await this.options.agentRunning?.(agent).catch(() => null)) ?? null;
   }
@@ -3713,8 +3732,8 @@ export class AppSourceService {
       run: async () => {
         if (!this.state.waiting.some((entry) => offered(entry) && entry.sha === offer.sha) || this.state.merging) return;
         if (!this.autoUpdateOn()) return;
-        if (offer.agentId && (await this.agentRunning({ conversationId: "", threadId: offer.agentId })) === true) {
-          this.auto.wait(key, AUTO_UPDATE_POLL_MS);
+        if (offer.agentId && await this.draftTaskRunning(offer.agentId)) {
+          this.waitForMoment(key, key, "nothing", { moment: null, waitingOn: "task", detail: "The task making this change is still active or being checked." });
           return;
         }
         const impact = await this.draftDisrupts(offer.sha).catch(() => null);
@@ -4713,9 +4732,7 @@ export class AppSourceService {
       if (isStellaDraft(draft.name)) continue;
       const { subject, ...rest } = draft;
       const includedIn = await this.includingDraft(cwd, draft, shown);
-      const taskRunning =
-        draft.agentId !== undefined &&
-        (await this.agentRunning({ conversationId: "", threadId: draft.agentId })) === true;
+      const taskRunning = draft.agentId !== undefined && await this.draftTaskRunning(draft.agentId);
       offered.push({
         kind: "draft",
         key: `draft:${draft.sha}`,
@@ -6320,6 +6337,12 @@ export class AppSourceService {
       }
       return judged.moment;
     }
+    return this.waitForMoment(key, what, impact, judged);
+  }
+
+  private waitForMoment(key: string, what: string, impact: Disturbs, judged: Extract<MomentJudgement, { moment: null }>) {
+    const now = Date.now();
+    const was = this.waits.get(what);
     // A long reply must not leave a runtime swap on the admission backoff (up to 40 s)
     // after chat goes quiet. Keep the backoff for actual refusals at the worker boundary.
     if (judged.waitingOn === "reply" && impact !== "runtime") this.auto.defer(key);

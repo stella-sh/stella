@@ -49,7 +49,9 @@ function WaitingItem({ offer, offered, pending, blocked, bordered, quiet, onAdd,
   const title = offer.kind === "version" ? t("shell.appSource.updates.newVersion") : t("shell.appSource.updates.readyChange");
   const adding = offer.adding || pending;
   const waits = useWaitsForText(offer.waitsFor);
-  const detail = (adding || offer.waitsFor === "idle" ? waits : null) ?? (offer.kind === "version" ? t("shell.appSource.updates.newVersionDetail") : describeChange(t, offer.summary));
+  const detail = offer.kind === "draft" && offer.taskRunning && !adding
+    ? t("app.chat.activityPill.statusRunning")
+    : (adding || offer.waitsFor === "idle" ? waits : null) ?? (offer.kind === "version" ? t("shell.appSource.updates.newVersionDetail") : describeChange(t, offer.summary));
   const addLabel = offer.kind === "version" ? t("shell.appSource.update") : t("shell.appSource.updates.add");
   return (
     <Item
