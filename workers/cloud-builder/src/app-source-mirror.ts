@@ -35,18 +35,21 @@ const published = async (remote: string, pin: MirrorPin, signal: AbortSignal) =>
 
 /** A public lease never enters the Artifacts token cache or the fork path. */
 export const publicUpstream = async (artifacts: Artifacts, env: MirrorEnvironment): Promise<AppSourceRemote | null> => {
-  const pin = mirrors.find(item => item.builder === env.CLOUD_BUILDER_PUBLIC_URL && item.manifest === env.APP_BUNDLE_MANIFEST_URL_RUNE);
-  if (!pin || ![pin.rune, pin.main, pin.notes].every(hash => /^[0-9a-f]{40}$/u.test(hash))) return null;
+  const candidates = mirrors.filter(item => item.builder === env.CLOUD_BUILDER_PUBLIC_URL && item.manifest === env.APP_BUNDLE_MANIFEST_URL_RUNE);
+  if (!candidates.length) return null;
   try {
+    // A promotion or rollback changes the selected snapshot without a Worker
+    // deployment. Probe only the exact live tip, never a previous ready pin.
+    const signal = AbortSignal.timeout(3_000);
+    const timeout = new Promise<null>(resolve => signal.addEventListener("abort", () => resolve(null), { once: true }));
+    const tip = await Promise.race([currentRune(artifacts), timeout]);
+    const pin = candidates.find(item => item.rune === tip);
+    if (!pin || ![pin.rune, pin.main, pin.notes].every(hash => /^[0-9a-f]{40}$/u.test(hash))) return null;
     const manifest = new URL(pin.manifest);
     const namespace = /^\/app-bundles\/([a-zA-Z0-9_-]+)\/app-bundle-rune\.json$/u.exec(manifest.pathname)?.[1];
     if (!namespace || manifest.protocol !== "https:" || manifest.username || manifest.password) return null;
     const remote = new URL(`${pin.rune}/git/${namespace}/upstream.git`, manifest).href;
-    const signal = AbortSignal.timeout(3_000);
-    const ready = Promise.all([currentRune(artifacts), published(remote, pin, signal)])
-      .then(([tip, present]) => tip === pin.rune && present);
-    const timeout = new Promise<false>(resolve => signal.addEventListener("abort", () => resolve(false), { once: true }));
-    if (!await Promise.race([ready, timeout])) return null;
+    if (!await Promise.race([published(remote, pin, signal), timeout])) return null;
     return { remote, token: "public", expiresAt: Date.now() + ACCESS_MS };
   } catch {
     return null;
