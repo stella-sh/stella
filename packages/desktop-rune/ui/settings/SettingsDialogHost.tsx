@@ -2,6 +2,7 @@ import { memo, useCallback } from "react";
 import { useComposerFocusOnClose } from "@/chat/composer-focus-return";
 import { openSignOutDialog } from "@/global/auth/SignOutDialog";
 import { settingsDialog, useSettingsDialogOpen } from "@/shell/settings-dialog-store";
+import { useWindowKeys } from "@/shell/window-keys";
 import { Dialog, DialogCloseButton } from "../kit";
 import { lazyScreen, useLazyReady } from "../kit/lazy";
 import { useI18n } from "../i18n";
@@ -10,6 +11,7 @@ const SettingsScreen = lazyScreen(() => import("./SettingsView"), (module) => mo
 
 export const SettingsDialogHost = memo(function SettingsDialogHost() {
   const open = useSettingsDialogOpen();
+  useWindowKeys(["mod+,"], settingsDialog.open, process.platform === "darwin");
   return (
     <>
       <ComposerFocusAfterSettings open={open} />
