@@ -3179,10 +3179,18 @@ static bool invokePreferredClick(IUIAutomationElement* element) {
     return false;
 }
 
-static bool elementContainsScreenPoint(IUIAutomationElement* element, DWORD pid, POINT screen, const Frame& windowFrame, double* areaOut) {
+static bool elementContainsScreenPoint(IUIAutomationElement* element, const WindowProcess& target, POINT screen, const Frame& windowFrame, double* areaOut) {
     if (!element) return false;
     int elementPid = 0;
-    if (FAILED(element->get_CurrentProcessId(&elementPid)) || (DWORD)elementPid != pid) return false;
+    if (FAILED(element->get_CurrentProcessId(&elementPid)) || elementPid <= 0) return false;
+    if ((DWORD)elementPid != target.pid) {
+        // Hosted controls can belong to a different process. Require its live
+        // child window at the actual point, not just an overlapping UIA frame.
+        HWND child = deepestChildFromPoint(target.hwnd, screen);
+        DWORD owner = 0;
+        if (!IsChild(target.hwnd, child) || !GetWindowThreadProcessId(child, &owner) || owner != (DWORD)elementPid) return false;
+        ensureCanPostMessages(owner);
+    }
     RECT rect = {};
     if (FAILED(element->get_CurrentBoundingRectangle(&rect))) return false;
     if (rect.right <= rect.left || rect.bottom <= rect.top) return false;
@@ -3210,7 +3218,7 @@ static bool invokeClickableElementAtPoint(TargetState& state, POINT screen, cons
         auto entry = state.liveElements.find(runtimeIdKey(record.runtimeId));
         if (entry == state.liveElements.end()) continue;
         double area = 0;
-        if (elementContainsScreenPoint(entry->second, state.process.pid, screen, bounds, &area) && area < bestArea) {
+        if (elementContainsScreenPoint(entry->second, state.process, screen, bounds, &area) && area < bestArea) {
             best = entry->second;
             bestArea = area;
         }
