@@ -1031,6 +1031,7 @@ export class ReleaseUpdater {
         return { mode: cls.mode, to, from, files: paths.length };
       }
       if (this.options.handoff?.allows(to, cls) && this.options.checkHandoff && this.runsFromSlot) {
+        await this.options.handoff.preflight();
         const restore = await this.checkpoint(to);
         await this.options.handoff.replace({
           to,

@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { canRetainHost, cancelRetainedHost, commitRetainedHost, stageRetainedHost } from "../../../host/services/retained-host.ts";
+import { canRetainHost, cancelRetainedHost, checkRetainedHostWindow, commitRetainedHost, stageRetainedHost } from "../../../host/services/retained-host.ts";
 import { isLauncherPresent, prepareLauncherHostReplacement, reportLauncherLiveUpdate } from "../../launcher-client.js";
 import { ActivationFailed } from "./live-activation.js";
 import type { ChangeSetClassification } from "./update-plan.js";
@@ -11,6 +11,15 @@ export class HostHandoff {
   allows(to: string, cls: ChangeSetClassification) {
     return cls.mode === "restart" && cls.retainable === true && !this.cold.has(to) && canRetainHost() &&
       (!isLauncherPresent() || process.env.STELLA_SUPERVISOR_LIVE === "1");
+  }
+
+  /** The same window fence used at stage and commit, before spending work on the handoff. */
+  async preflight() {
+    try {
+      await checkRetainedHostWindow();
+    } catch (error) {
+      throw new ActivationFailed("busy", error instanceof Error ? error.message : String(error));
+    }
   }
 
   async replace(options: {

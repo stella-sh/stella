@@ -2101,6 +2101,9 @@ export class AppSourceService {
         return await handOff(plan, prepared.gate.output);
       }
     } else if (plan.kind === "clean") {
+      // Without a prepared merge the gate below builds on demand, before swapIn. Check
+      // the merged tree first, before even minting a throwaway commit on every retry.
+      if (this.options.handoff && !plan.identical) await this.classifyForApply(cwd, head, plan.tree);
       to = await git(
         cwd,
         [
@@ -2899,6 +2902,23 @@ export class AppSourceService {
     }
   }
 
+  // A synced change or personal draft can be ready without any boot bundles. A busy
+  // retained window is an admission delay, not a failed build or a reason to restart.
+  private async classifyForApply(cwd: string, from: string, to: string, knownPaths?: string[]) {
+    const paths = knownPaths ?? (await git(cwd, ["diff", "--name-only", "-z", "--no-renames", from, to])).split("\0").filter(Boolean);
+    const cls = await classifyChangeSet(cwd, from, to, paths, undefined, { canonical: true });
+    const handoff = this.options.handoff;
+    const retain = handoff?.allows(to, cls) ?? false;
+    if (retain && handoff) {
+      try {
+        await handoff.preflight();
+      } catch (error) {
+        throw new PlainFailure("in-progress", errorMessage(error));
+      }
+    }
+    return { paths, cls, retain };
+  }
+
   private async swapIn(
     cwd: string,
     from: string,
@@ -2917,13 +2937,8 @@ export class AppSourceService {
       applied?: AppliedFacts;
     },
   ) {
-    const paths =
-      meta?.paths ??
-      (await git(cwd, ["diff", "--name-only", "-z", "--no-renames", from, to]))
-        .split("\0")
-        .filter(Boolean);
+    const { paths, cls, retain } = await this.classifyForApply(cwd, from, to, meta?.paths);
     this.mark("diff");
-    const cls = await classifyChangeSet(cwd, from, to, paths, undefined, { canonical: true });
     const slotsMove: SlotsMove | null = this.plainUpdater?.installRoot
       ? meta?.kind === "revert"
         ? "undo"
@@ -2936,7 +2951,6 @@ export class AppSourceService {
     const leavesFolder =
       Boolean(this.plainUpdater?.runsFromSlot) || (slotsMove === "undo" && (await this.plainUpdater?.slotsMode()) === "custom");
     const restart = cls.mode === "restart";
-    const retain = restart && this.options.handoff?.allows(to, cls);
     const undoSlot = (!restart || retain) && slotsMove === "undo" ? await this.plainUpdater?.undoSlot(to) ?? null : null;
     const workerTrees = `${this.options.updateScratchDir}-workers`;
     // Only the runtime's extensions change (tools, skills, agent definitions, prompts): the running runtime loads them
@@ -3069,7 +3083,11 @@ export class AppSourceService {
         this.options.log("app-source.auto-update-stopped", { to: to.slice(0, 12), at: "move" });
         throw new AutomaticOff();
       }
-      if (retain) await this.checkHandoff(recheck ? disturbs(cls, true) : null);
+      if (retain) {
+        await this.checkHandoff(recheck ? disturbs(cls, true) : null);
+        // A dialog may have opened during the build. Leave HEAD alone in that case.
+        await this.options.handoff?.preflight();
+      }
       if (liveWorker) await this.requireIdleWorker();
       if (!restart && cls.hasUi) covering = this.options.coverRenderer?.() ?? null;
       if (checked && proof && parents) {
