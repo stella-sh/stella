@@ -355,7 +355,7 @@ export type DesktopChatsOptions = {
   memoryEnabled?(): boolean;
   executionContext?(): Promise<ExecutionContextSnapshot | undefined>;
   accountStanding?(): Promise<AccountStanding | undefined>;
-  stellaModel?(): string | undefined;
+  stellaModel?(role?: "orchestrator" | "general"): string | undefined;
   fastMode?(provider: string): boolean;
   topTierPlans?(): Promise<TopTierPlan[]>;
   /** The account's Always-on Stella is on and it has a top-tier plan connected. */
@@ -1956,26 +1956,26 @@ export function desktopChats(options: DesktopChatsOptions) {
     { kind: "stella", alias: STELLA_DEFAULT_ALIAS },
   ];
 
-  const pickedModel = async (): Promise<ModelRef> => {
-    const pick = parseModelPick(options.stellaModel?.());
+  const pickedModel = async (role: "orchestrator" | "general"): Promise<ModelRef> => {
+    const pick = parseModelPick(options.stellaModel?.(role));
     const problem = await pickProblem(pick);
     const provider = pick?.kind === "engine" ? pick.engine : pick?.kind === "direct" ? pick.provider : undefined;
-    const fastMode = provider !== undefined && options.fastMode?.(provider);
-    if (!problem) return await modelOfPick(pick, "orchestrator", fastMode);
+    const fastMode = role === "orchestrator" && provider !== undefined && options.fastMode?.(provider);
+    if (!problem) return await modelOfPick(pick, role, fastMode);
     if (pick?.kind === "direct" && pick.provider === CHATGPT_PROVIDER_ID && !standInActive()) {
       const signIn = options.chatGptSignIn?.();
-      if (signIn === "ended" || signIn === "signed_in") return await modelOfPick(pick, "orchestrator", fastMode);
+      if (signIn === "ended" || signIn === "signed_in") return await modelOfPick(pick, role, fastMode);
     }
     for (const standIn of STAND_INS) {
       if (await pickProblem(standIn)) continue;
       console.info("[pi-chat] The picked model can't run on this computer; another one answers here.", {
-        picked: options.stellaModel?.(),
+        picked: options.stellaModel?.(role),
         problem,
         standIn,
       });
-      return await modelOfPick(standIn, "orchestrator");
+      return await modelOfPick(standIn, role);
     }
-    return await modelOfPick(pick, "orchestrator", fastMode);
+    return await modelOfPick(pick, role, fastMode);
   };
 
   const ownPlanModel = async (): Promise<{ model: ModelRef; thinkingLevel: ModelThinkingLevel } | { refused: string }> => {
@@ -4535,7 +4535,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       return false;
     });
     if (adopted) console.info("[pi-chat] took another computer's context checkpoint", { conversationId: chat.root.id });
-    const model = await pickedModel();
+    const model = await pickedModel("orchestrator");
     const agentDoc = await chat.harness.snapshot(AgentDoc, chat.root.id, context);
     const thinkingLevel = options.thinkingLevel?.() ?? "off";
     const moved = !sameBaseModel(agentDoc?.model, model);
@@ -4556,10 +4556,10 @@ export function desktopChats(options: DesktopChatsOptions) {
   const modelsSettled = (chat: Chat, ms = MODELS_READY_WAIT_MS): Promise<void> =>
     within(chat.modelsReady, ms, "models not ready").catch(() => undefined);
 
-  const ready = async (conversationId: string): Promise<Chat> => {
+  const ready = async (conversationId: string, target: "chat" | "new-agent" = "chat"): Promise<Chat> => {
     const chat = await open(conversationId);
     await chat.localLog?.importNow().catch((error: unknown) => options.report(error));
-    await ensureModel((await chat.root.agent(context)).model);
+    if (target === "chat") await ensureModel((await chat.root.agent(context)).model);
     await modelsSettled(chat);
     chat.refreshTools();
     if (!conversationId.startsWith("local_")) (await takeUpWork(conversationId, chat, "stella"))();
@@ -4898,13 +4898,11 @@ export function desktopChats(options: DesktopChatsOptions) {
     if (topTier && !(await options.alwaysOn?.().catch(() => false))) throw new OwnPlanRefused("Always-on Stella is off.");
     const plan = topTier ? await topTierModel() : ownPlan ? await ownPlanModel() : undefined;
     if (plan && "refused" in plan) throw new OwnPlanRefused(plan.refused);
-    const chat = await ready(conversationId);
+    const chat = await ready(conversationId, "new-agent");
     const placed = await takeUpWork(conversationId, chat, "stella", workAccount);
     try {
-      const { threadId } = await chat.startAgent(
-        { ...start, ...(plan ? { model: plan.model, thinkingLevel: plan.thinkingLevel } : {}) },
-        context,
-      );
+      const run = plan ?? (start.requestedModel ? undefined : { model: await pickedModel("general"), thinkingLevel: options.thinkingLevel?.() ?? "off" });
+      const { threadId } = await chat.startAgent({ ...start, ...run }, context);
       return { threadId };
     } finally {
       placed();
