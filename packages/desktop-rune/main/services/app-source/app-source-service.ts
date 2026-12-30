@@ -261,6 +261,8 @@ type TakeSource = {
   ref: string;
   tip: string;
   approved?: string | null | false;
+  /** Only a fresh click on this exact account target, never a saved intent for its release. */
+  localApproval?: string | null;
   version?: string;
   emptyMessage: string;
   subject: string;
@@ -864,6 +866,7 @@ export class AppSourceService {
   private versionReady: string | null = null;
   private versionConflicts: AppSourceConflicts | null = null;
   private offeredVersion: string | null = null;
+  private offeredAccountTarget: string | null = null;
   private offeredPhase: "preparing" | "merge" | "ready" | "other" = "other";
   private readonly ancestorCache = new Map<string, boolean>();
   private readonly inVersionCache = new Map<string, { version: string | null } | "looking">();
@@ -1243,6 +1246,7 @@ export class AppSourceService {
   // that restart Stella last (a restart ends this run of the loop; what is left is offered again), then a waiting
   // version. A draft made stale by one before it is rebased by its task, as its own Update would, and then goes in.
   async applyAll(): Promise<AppSourceActionResult> {
+    const localApproval = this.offeredAccountTarget;
     const waiting = this.state.waiting;
     const weight = (offer: AppSourceDraftOffer) =>
       (offer.stale ? 4 : 0) + (offer.restart ? 2 : 0) + (offer.interfaceOnly ? 0 : 1);
@@ -1271,7 +1275,7 @@ export class AppSourceService {
     failed = (await this.handOverStale(stale)) ?? failed;
     if (failed) return failed;
     if (version && !this.disposed) {
-      const result = version.draft ? await this.applyDraft(version.draft) : await this.applyUpstream();
+      const result = version.draft ? await this.applyDraft(version.draft) : await this.applyUpstream(localApproval);
       if (!result.ok && result.reason !== "nothing") return result;
       if (result.ok && result.background) background = true;
     }
@@ -1284,7 +1288,16 @@ export class AppSourceService {
     this.options.log("app-source.apply-idle-pressed", {});
     this.pruneWaits();
     const isVersion = (what: string) => !what.startsWith("draft:") && !what.startsWith("account:");
+    const localApproval = this.offeredAccountTarget;
     const waits = [...this.waits].filter(([, wait]) => wait.idle);
+    // Don't batch a new approval into an unrelated idle action or substitute a newer tip.
+    const approval = waits.find(([, wait]) => wait.on === "approval");
+    if (approval) {
+      if (this.idleTarget(approval[0], approval[1].key)?.kind !== "account") {
+        return { ok: false, reason: "gone", error: "This change is no longer waiting." };
+      }
+      return this.applyAccountNow(this.accountChange);
+    }
     const changes = waits.filter(([what]) => !isVersion(what));
     // The user's own changes first: the drafts among them that need a task are handed over together before a version,
     // which may relaunch Stella.
@@ -1313,7 +1326,7 @@ export class AppSourceService {
           ? await this.applyAccountNow(this.accountChange)
           : target.kind === "draft"
             ? await this.applyDraft(target.name, stale)
-            : await this.applyUpstream();
+            : await this.applyUpstream(localApproval);
       // Gone meanwhile (taken in another way, removed, replaced): nothing is left to put in, so nothing to say.
       if (!result.ok && result.reason === "gone") {
         this.dropWait(what, "gone");
@@ -1336,7 +1349,10 @@ export class AppSourceService {
    * waiting matches it any more.
    */
   private idleTarget(what: string, key: string): { kind: "draft"; name: string } | { kind: "account" } | { kind: "version" } | null {
-    if (what.startsWith("account:")) return this.accountChange ? { kind: "account" } : null;
+    if (what.startsWith("account:")) {
+      const change = this.accountChange;
+      return change && key === `account:${change.head}:${change.tip}` ? { kind: "account" } : null;
+    }
     if (what.startsWith("draft:")) {
       if (key.startsWith("wanted:")) {
         const name = what.slice("draft:".length);
@@ -1919,7 +1935,7 @@ export class AppSourceService {
     const ref = `${FORK_REF_PREFIX}${this.forkBranch}`;
     const tip = change.tip;
     const head = await git(cwd, ["rev-parse", "HEAD"]);
-    if (head !== change.head) {
+    if (head !== change.head || await git(cwd, ["rev-parse", "--verify", ref]) !== tip) {
       throw new PlainFailure("in-progress", "Stella changed here while that change was being checked.");
     }
     if (await this.bringsReturnedFrom(cwd, head, ref, tip)) {
@@ -1941,7 +1957,7 @@ export class AppSourceService {
       ref,
       tip,
       approved,
-      ...(asked ? {} : { recheck: "moment" as const }),
+      ...(asked ? { localApproval: `${head}:${tip}` } : { recheck: "moment" as const }),
       change: mergedChange,
       emptyMessage: "Nothing new from your other computers.",
       subject: `${REMOTE_MERGE_SUBJECT} ${tip.slice(0, 12)}`,
@@ -2004,21 +2020,21 @@ export class AppSourceService {
     return run;
   }
 
-  async applyUpstream(): Promise<AppSourceActionResult> {
+  async applyUpstream(localApproval = this.offeredAccountTarget): Promise<AppSourceActionResult> {
     if (this.plainUpdater && (await this.onPlainPath())) {
       if (this.plainUpdater.offered()) return this.applyPlain(false);
       // From a release slot only a finished release can go in: moving the checkout wouldn't change what starts.
       if (this.plainUpdater.runsFromSlot) return { ok: false, error: "No update is available.", reason: "nothing" };
     }
     const version = this.offeredVersion;
-    const result = await this.exclusive((cwd) => this.startUpstream(cwd, false));
+    const result = await this.exclusive((cwd) => this.startUpstream(cwd, false, localApproval));
     if (!result.ok && version && result.reason !== "nothing" && !RETRYABLE.has(result.reason ?? "unexpected")) {
       this.options.onUpdateFailed?.(version, updateFailureCause(result.reason));
     }
     return result;
   }
 
-  private async startUpstream(cwd: string, auto: boolean) {
+  private async startUpstream(cwd: string, auto: boolean, localApproval?: string | null) {
     if (!this.upstreamTracked) throw new PlainFailure("nothing", "No update is available.");
     const version = await git(cwd, ["rev-parse", "--verify", `${UPSTREAM_REF}^{commit}`]);
     const head = await git(cwd, ["rev-parse", "HEAD"]);
@@ -2043,7 +2059,7 @@ export class AppSourceService {
         return { background: true as const };
       }
     }
-    return await this.takeUpstream(cwd, version, auto ? { wanted, approved: false } : {});
+    return await this.takeUpstream(cwd, version, auto ? { wanted, approved: false } : { localApproval });
   }
 
   private async take(
@@ -2061,7 +2077,7 @@ export class AppSourceService {
     await this.assertReleaseGate(cwd, head, tip, "take");
     const prepared = await this.preparer.recordFor(head, tip);
     const account = source.kind === "remote" || (source.kind === "upstream" && source.ref !== UPSTREAM_REF);
-    const unasked = account && (source.recheck || source.wanted?.auto || (source.wanted?.kind === "version" && source.wanted.from));
+    const unasked = account && source.localApproval !== `${head}:${tip}`;
     if (unasked && !prepared?.verifiedMerge && !prepared?.verifiedChange) {
       throw new PlainFailure("nothing", "This change needs Update on this computer.");
     }
@@ -4675,6 +4691,7 @@ export class AppSourceService {
     const plainOffered = this.plainUpdater && (await this.onPlainPath()) ? this.plainUpdater.offered() : null;
     const version =
       !plainOffered && upstreamOffer?.real && (await this.releaseGate(cwd, head, upstreamOffer.tip, "offer")).ok ? upstreamOffer.tip : null;
+    let offeredAccountTarget: string | null = null;
     let preparing: AppSourcePreparing | null = null;
     let offeredPhase: AppSourceService["offeredPhase"] = "other";
     if (version) {
@@ -4691,6 +4708,7 @@ export class AppSourceService {
         },
         [`version:${version}`],
       );
+      if (ready && target.ref !== UPSTREAM_REF) offeredAccountTarget = `${head}:${target.tip}`;
       if (!ready) preparing = this.preparer.progressFor(head, target.tip);
       offeredPhase = ready ? "other" : preparing?.merge ? "merge" : "preparing";
       if (preparing?.merge && this.autoUpdateOn()) preparing = null;
@@ -4845,6 +4863,7 @@ export class AppSourceService {
     }
     this.offeredKeys = offered.map((offer) => offer.key);
     this.offeredVersion = version;
+    this.offeredAccountTarget = offeredAccountTarget;
     this.offeredPhase = offeredPhase;
     const skipped = skippedNow;
     await this.pruneWanted(cwd, head, intent, drafts, worktrees);
@@ -6454,7 +6473,7 @@ export class AppSourceService {
   private async takeUpstream(
     cwd: string,
     version: string,
-    options: { wanted?: VersionWanted; saved?: boolean; approved?: TakeSource["approved"] } = {},
+    options: { wanted?: VersionWanted; saved?: boolean; approved?: TakeSource["approved"]; localApproval?: string | null } = {},
   ) {
     if (!this.upstreamTracked) throw new PlainFailure("nothing", "No update is available.");
     const published = await git(cwd, ["rev-parse", "--verify", `${UPSTREAM_REF}^{commit}`]);
@@ -6470,6 +6489,7 @@ export class AppSourceService {
       tip: target.tip,
       version,
       approved: options.approved,
+      localApproval: options.localApproval,
       ...(options.approved !== undefined && options.approved !== false ? { recheck: "moment" as const } : {}),
       emptyMessage: "No update is available.",
       subject: `Merge the published Stella update ${version.slice(0, 12)}`,
