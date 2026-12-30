@@ -26,6 +26,7 @@ import { useRealtimeVoiceOffered } from "@/shared/lib/realtime-voice-visibility"
 import { useT } from "@/shared/i18n";
 import type { InputKeyEvent } from "../../host/rune-jsx/props";
 import { derive, fontSize, mixOklch, useTokens } from "../theme";
+import { Icon, Icons, withStroke } from "../kit";
 import { APP_TRACKING } from "../kit/compat";
 import { ComposerContextRow } from "./ComposerContextRow";
 import { ComposerFilesLine } from "./ComposerFilesLine";
@@ -376,6 +377,32 @@ function useLeavingText(value: string, lifting: boolean): string {
   return leaving ? words.current : value;
 }
 
+// Store builds do not expose the native text view's scroll offset to JS. Its
+// transparent ink overlay used to sit at the end even as the field scrolled.
+// One viewport must own both gestures and paint. Rune follows new words until
+// the reader moves away; tapping a word returns editing to the native field.
+function TranscriptReader({ id, value, edit }: { id: string; value: string; edit: (start: number, end: number) => void }) {
+  const tokens = useTokens();
+  const scrollId = `${id}:transcript`;
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => void rune().scroll.to(scrollId, "end", { animate: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [scrollId]);
+  const runs = useMemo(() => Array.from(value.matchAll(/\s+|\S+/gu), (m) => ({ t: m[0], href: String(m.index) })), [value]);
+  return (
+    <col w="full" h={INPUT_MAX_H} pt={DICTATION_FIELD.padTop} pb={DICTATION_FIELD.padBottom} px={DICTATION_FIELD.padX}>
+      <col id={scrollId} w="full" grow={1} minH={0} scrollY stickBottom noScrollAnchor keepsKeyboard>
+        <text {...PHONE_EXPANDED_TEXT} color={tokens.c.textStrong} w="full" shrink={false} spans={runs} keepsKeyboard onLink={(link) => {
+          const run = runs[Number(link.slice(1))];
+          if (!run) return;
+          const start = Number(run.href), end = start + run.t.length;
+          edit(run.t.trim() ? start : end, end);
+        }} />
+      </col>
+    </col>
+  );
+}
+
 function ComposerImpl({
   message,
   setMessage,
@@ -446,7 +473,14 @@ function ComposerImpl({
     [focusInput],
   );
   const toggleDictation = useMemo(() => keepKeyboard(dictation.toggle), [keepKeyboard, dictation.toggle]);
-  const cancelDictation = useMemo(() => keepKeyboard(dictation.cancel), [keepKeyboard, dictation.cancel]);
+  // A tap to start editing is provisional until the first actual change.
+  const beforeEdit = useRef<{ original: string; frozen: string } | null>(null);
+  if (!dictation.isRecording && !dictation.isTranscribing) beforeEdit.current = null;
+  const cancelDictation = useMemo(() => keepKeyboard(() => {
+    const draft = beforeEdit.current;
+    if (draft) setMessage((current) => current === draft.frozen ? draft.original : current);
+    dictation.cancel();
+  }), [keepKeyboard, dictation.cancel, setMessage]);
 
   const sendDictation = useMemo(() => keepKeyboard(dictation.commitAndSend), [keepKeyboard, dictation.commitAndSend]);
 
@@ -488,7 +522,6 @@ function ComposerImpl({
   const dictationShown = dictationInFlight && !sentFromDictation;
   const transcribingShown = dictation.isTranscribing && !sentFromDictation;
   const canSubmitWithDictation = canSubmit || dictationShown;
-  useDictationPaste({ active: dictationInFlight, setMessage, setChatContext });
   const hasText = message.trim().length > 0;
   const fieldValue = joinTranscriptOntoBase(message, dictation.partial);
   const dictationBelow = dictation.isRecordingVisible && !sentFromDictation;
@@ -504,7 +537,28 @@ function ComposerImpl({
   // The phone keeps its + while dictating: beside the field, over the dictation bar.
   const dictationField = onPhone() && isExpanded && dictationBelow;
   const fieldPadX = isExpanded ? (dictationField ? DICTATION_FIELD.padX : FIELD_PAD_X) : PILL_INPUT_PAD_X;
-  const wrap = useWrapReserve(fieldValue, isExpanded, fieldPadX);
+
+  // While correcting an earlier word, keep later speech in the dictation
+  // session, not in UITextView/EditText: setting its text scrolls to the end.
+  // It rejoins the visible draft on blur, jump-to-live, Done or Send.
+  const [editingTranscript, setEditingTranscript] = useState(false);
+  const editing = editingTranscript && dictationShown;
+  const wrap = useWrapReserve(editing ? message : fieldValue, isExpanded, fieldPadX);
+  const readTranscript = dictationField && !editing && !!dictation.partial &&
+    wrap.minLines * PHONE_LINE > INPUT_MAX_H - DICTATION_FIELD.padTop - DICTATION_FIELD.padBottom;
+  // A short draft has room to show new speech inline again.
+  if (editingTranscript && (!dictationShown || wrap.minLines < 4)) setEditingTranscript(false);
+  const editTranscript = (start: number, end: number) => {
+    if (!dictation.isRecording) return;
+    beforeEdit.current = { original: beforeEdit.current?.original ?? message, frozen: fieldValue };
+    dictation.takePartial();
+    setMessage(fieldValue);
+    setEditingTranscript(true);
+    requestAnimationFrame(() => {
+      void rune().input.select(inputId, start, end).catch(() => {});
+      focusInput();
+    });
+  };
 
   const focusedRequest = useRef(0);
   useEffect(() => {
@@ -566,13 +620,16 @@ function ComposerImpl({
 
   const onEdit = useCallback(
     (value: string) => {
+      beforeEdit.current = null;
+      if (readTranscript) setEditingTranscript(true);
       valueRef.current = value;
       setMessage(value);
       refreshModelMentionTrigger(value, caretRef.current ?? value.length);
     },
-    [refreshModelMentionTrigger, setMessage],
+    [readTranscript, refreshModelMentionTrigger, setMessage],
   );
-  const onInput = useDictationInput(message, fieldValue, onEdit);
+  const onInput = useDictationInput(dictation, fieldValue, onEdit);
+  useDictationPaste({ active: dictationInFlight, appendText: (text) => onInput(fieldValue + text), setChatContext });
   const onSelection = useCallback(
     (sel: { start: number; end: number }) => {
       caretRef.current = sel.start;
@@ -591,7 +648,10 @@ function ComposerImpl({
       fieldFocus.current = { focused: isFocused, blurredAt: isFocused ? 0 : Date.now() };
       if (isFocused) sendLift.noteActive(inputId);
       if (isFocused) dictation.prewarm();
-      else setModelMentionTrigger(null);
+      else {
+        setEditingTranscript(false);
+        setModelMentionTrigger(null);
+      }
     },
     [dictation.prewarm, inputId],
   );
@@ -657,8 +717,9 @@ function ComposerImpl({
       {inputHidden ? null : (
         <ComposerTextarea
           id={inputId}
-          value={sentFromDictation ? "" : shownValue}
-          dictationPartial={sentFromDictation ? "" : dictation.partial}
+          value={sentFromDictation ? "" : editing ? message : shownValue}
+          transcriptReader={readTranscript}
+          dictationPartial={sentFromDictation || editing ? "" : dictation.partial}
           placeholder={liftHolding ? "" : placeholder}
           disabled={!conversationId && !platformCapabilities.website}
           text={phone ? (isExpanded ? PHONE_EXPANDED_TEXT : PHONE_PILL_TEXT) : undefined}
@@ -672,13 +733,14 @@ function ComposerImpl({
           pasteAsEvent={PASTE_AS_ATTACHMENT}
           keys={modelMentionTrigger ? MENU_KEYS : canStop && !dictationInFlight ? STOP_KEYS : NO_KEYS}
           onKey={onKey}
-          onInput={onInput}
+          onInput={editing ? onEdit : onInput}
           onSelection={onSelection}
           onSubmit={onSubmit}
           onPaste={onPaste}
           onFocus={onFieldFocus}
         />
       )}
+      {readTranscript && !inputHidden ? <TranscriptReader id={inputId} value={fieldValue} edit={editTranscript} /> : null}
       </box>
     </box>
   );
@@ -783,6 +845,12 @@ function ComposerImpl({
               {isExpanded ? null : hiddenFileInput}
               {isExpanded ? null : rightControls}
             </row>
+            {editing && dictationField && dictation.partial ? (
+              <box absolute={{ left: DICTATION_FIELD.rowPl, top: 6 }} w={PHONE_BUTTON} h={PHONE_BUTTON} center keepsKeyboard
+                role="button" label={t("app.chat.column.scrollToBottom")} onPress={() => setEditingTranscript(false)}>
+                <Icon icon={withStroke(Icons.stella.ChevronDown, 2.5)} size={18} color={tokens.c.primary} />
+              </box>
+            ) : null}
             {dictationField ? (
               <box key="add-dictation" absolute={{ left: DICTATION_FIELD.rowPl, bottom: dictationAddLift(PHONE_LINE) }}>
                 {addMenu}
