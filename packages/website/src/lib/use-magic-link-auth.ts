@@ -14,6 +14,7 @@ export type MagicLinkStatus = "idle" | "sending" | "sent" | "error";
 
 export interface UseMagicLinkAuthResult {
   email: string;
+  hasCode: boolean;
   setEmail: Dispatch<SetStateAction<string>>;
   status: MagicLinkStatus;
   error: string | null;
@@ -22,8 +23,9 @@ export interface UseMagicLinkAuthResult {
 }
 
 export const useMagicLinkAuth = (
-  options: { returnTo?: () => string } = {},
+  options: { returnTo?: () => string; launch?: () => string | null } = {},
 ): UseMagicLinkAuthResult => {
+  const [hasCode, setHasCode] = useState(false);
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<MagicLinkStatus>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +52,9 @@ export const useMagicLinkAuth = (
 
     try {
       const token = await getWebsiteChallengeToken();
+      const launch = options.launch?.();
       const result = await authClient.signIn.magicLink({
+        ...(launch ? { metadata: { launch } } : {}),
         email: trimmed,
         callbackURL: new URL(
           options.returnTo?.() ?? "/sign-in",
@@ -58,6 +62,9 @@ export const useMagicLinkAuth = (
         ).toString(),
         fetchOptions: {
           headers: turnstileHeader(token),
+          onResponse: ({ response }) => {
+            setHasCode(Boolean(launch) && response.headers.get("x-stella-email-code") === "1");
+          },
         },
       });
       if (result.error) {
@@ -84,6 +91,7 @@ export const useMagicLinkAuth = (
 
   return {
     email,
+    hasCode,
     setEmail,
     status,
     error,
