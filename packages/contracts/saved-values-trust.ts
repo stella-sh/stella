@@ -492,6 +492,34 @@ export type SavedValueEnvelope = Readonly<{
   payload: string;
 }>;
 
+// App proofs never fall back to a classical signature. Bind them to this account,
+// the paired list's founding entry and the signing computer, not to a mutable head.
+const APP_CHANGE_LABEL = "stella-app-change-v1";
+const appChangeText = (scope: string, genesis: string, by: string, digest: string) =>
+  stableJson({ scope, genesis, by, digest });
+
+export const signPairedAppChange = (
+  key: SavedValuesSigningKey, scope: string, genesis: string, by: string, digest: string,
+): string | null => {
+  if (!/^[a-f0-9]{128}$/.test(digest)) return null;
+  const sig = hybridSignText(key, APP_CHANGE_LABEL, appChangeText(scope, genesis, by, digest));
+  return sig ? `v1.${sha256Hex(by)}.${sig}` : null;
+};
+
+export const verifyPairedAppChange = (
+  roster: SavedValuesRoster, scope: string, receiver: string, digest: string, proof: string,
+): boolean => {
+  if (!/^[a-f0-9]{128}$/.test(digest) || proof.length > 4096) return false;
+  const match = /^v1\.([a-f0-9]{64})\.([A-Za-z0-9_-]+)$/.exec(proof);
+  if (!match) return false;
+  const sig = match[2]!;
+  if (toBase64Url(fromBase64Url(sig)) !== sig) return false;
+  const signer = [...roster.members.values()].find((member) => sha256Hex(member.deviceId) === match[1]);
+  return !!signer && signer.deviceId !== receiver && signer.kind === "computer" && memberIsHybrid(signer) &&
+    hybridVerifyText(signer.hybridSignKey, APP_CHANGE_LABEL,
+      appChangeText(scope, roster.head.genesis, signer.deviceId, digest), sig);
+};
+
 export const signedEnvelope = (args: { payload: string; by: string; key: SavedValuesSigningKey }): string => {
   const hsig = hybridSignText(args.key, RECORD_LABEL, args.payload);
   return JSON.stringify({

@@ -589,6 +589,8 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         const runningAppDir = state.stellaAppDir ?? config.stellaAppDir;
         const installLayout = resolveInstallLayout(runningAppDir, resolveSourceAppDir(runningAppDir));
         const appSourceService = new AppSourceService({
+            signAppChange: (digest) => services.userAskService.sync.signAppChange(digest),
+            verifyAppChange: (digest, proof) => services.userAskService.sync.verifyAppChange(digest, proof),
             stellaAppDir: installLayout.sourceAppDir,
             installLayout,
             applyRelease: (slotDir) => state.rendererSource?.applyRelease(slotDir),

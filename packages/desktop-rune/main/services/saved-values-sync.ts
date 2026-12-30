@@ -43,6 +43,8 @@ import {
   savedValueRecipients,
   savedValueSealBasis,
   signDeletion,
+  signPairedAppChange,
+  verifyPairedAppChange,
   signedEnvelope,
   signingKeyFromSecret,
   type SavedValuesMember,
@@ -589,6 +591,71 @@ export class SavedValuesSync {
         ? { hybridSignKey: this.signing.hybrid.publicKey, hybridSealKey: state.hybridPublicKey }
         : {}),
     };
+  }
+
+  // Only reuse an already unlocked, paired identity. App changes must never create
+  // keys, request a join, reopen protected storage or trust a cloud-provided root.
+  private appChangeIdentity() {
+    const { state, roster, fullSigning: key } = this;
+    const owner = state?.ownerId;
+    if (!state?.enabled || !owner || !roster || !key?.hybrid || !this.options.getBackendUrl()) return null;
+    const scope = this.scope(owner);
+    const self = roster.members.get(state.deviceId);
+    if (
+      state.pin?.hash !== roster.head.hash || state.pins?.[scope]?.hash !== roster.head.hash ||
+      this.options.getDeviceId() !== state.deviceId || self?.kind !== "computer" || !memberIsHybrid(self) ||
+      self.hybridSignKey !== key.hybrid.publicKey || self.hybridSealKey !== state.hybridPublicKey
+    ) return null;
+    return { state, roster, key, owner, scope, self };
+  }
+
+  async signAppChange(digest: () => Promise<string>): Promise<string | null> {
+    try {
+      const identity = this.appChangeIdentity();
+      if (!identity) return null;
+      const { roster, owner, key, scope, self } = identity;
+      if (![...roster.members.values()].some((peer) =>
+        peer.deviceId !== self.deviceId && peer.kind === "computer" && memberIsHybrid(peer))) return null;
+      const hash = await digest();
+      if (backendTokenSubject(await this.options.getAuthToken()) !== owner) return null;
+      const current = this.appChangeIdentity();
+      if (current?.scope !== scope || current.roster.head.hash !== roster.head.hash) return null;
+      return signPairedAppChange(key, scope, roster.head.genesis, self.deviceId, hash);
+    } catch {
+      return null;
+    }
+  }
+
+  async verifyAppChange(digest: string, proof: string): Promise<boolean> {
+    try {
+      if (typeof proof !== "string" || !proof || proof.length > 4096 || !/^[a-f0-9]{128}$/.test(digest)) return false;
+      const identity = this.appChangeIdentity();
+      if (!identity) return false;
+      const { state, roster, owner, scope, self } = identity;
+      // A shared client's read may return its watch cache. Subscribe afresh, with
+      // the account/pin fence, so removal doesn't wait for local reconciliation.
+      const client = this.clientFor(state, roster, owner);
+      let remote: SavedValuesState;
+      try {
+        remote = await client.read("savedValues.state", {}, { timeoutMs: 8_000 });
+      } finally {
+        client.dispose();
+      }
+      if (backendTokenSubject(await this.options.getAuthToken()) !== owner) return false;
+      const current = this.appChangeIdentity();
+      if (current?.scope !== scope || current.state !== state) return false;
+      const fresh = checkRoster(remote.roster, current.roster.head);
+      if (!fresh.ok) return false;
+      if (fresh.roster.head.hash !== current.roster.head.hash) {
+        // Remember newly observed revocations even if the proof is rejected.
+        this.setPin(state, fresh.roster.head);
+        this.saveState();
+        this.roster = onRoster(fresh.roster, self) ? fresh.roster : null;
+      }
+      return onRoster(fresh.roster, self) && verifyPairedAppChange(fresh.roster, scope, self.deviceId, digest, proof);
+    } catch {
+      return false;
+    }
   }
 
   private client() {
