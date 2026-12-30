@@ -14,6 +14,7 @@ import {
   APP_SIGN_IN_REQUEST_PARAM,
   appSignInLink,
   formatAppSignInCode,
+  normalizeAppSignInCode,
 } from "@stella/contracts/app-sign-in";
 import { authClient } from "@/lib/auth-client";
 import { signOut } from "@/lib/sign-out";
@@ -138,10 +139,11 @@ function SignedInSessionView({
 }
 
 function MagicLinkPanel({ appRequestId }: { appRequestId: string | null }) {
-  const { email, setEmail, status, error, handleMagicLinkSubmit, reset } =
+  const { email, hasCode, setEmail, status, error, handleMagicLinkSubmit, reset } =
     useMagicLinkAuth(
       appRequestId
         ? {
+            launch: () => readLaunch(appRequestId),
             returnTo: () =>
               `/sign-in?${new URLSearchParams({ [APP_SIGN_IN_REQUEST_PARAM]: appRequestId })}`,
           }
@@ -165,7 +167,7 @@ function MagicLinkPanel({ appRequestId }: { appRequestId: string | null }) {
         </Link>
 
         {sent ? (
-          <SentPanel email={email} fromApp={Boolean(appRequestId)} onReset={reset} />
+          <SentPanel email={email.trim()} requestId={appRequestId} hasCode={hasCode} onReset={reset} />
         ) : (
           <>
             <h1 className={styles.title}>Sign in to Stella</h1>
@@ -444,9 +446,58 @@ function AppHandoffPanel({
   );
 }
 
-function SentPanel({ email, fromApp, onReset }: {
+function EmailCodeForm({ requestId, email }: { requestId: string; email: string }) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const verify = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await authClient.$fetch("/link/app-email", {
+        method: "POST",
+        body: { requestId, email, launch: readLaunch(requestId) ?? "", code },
+      });
+      if (!result.error) return;
+      setError(result.error.status === 400
+        ? "Check the code in your latest email and try again."
+        : result.error.status === 410
+          ? "This code no longer works. Go back to Stella and start signing in again."
+          : "Couldn't verify the code. Try again in a moment.");
+    } catch {
+      setError("Check your connection and try again.");
+    }
+    setBusy(false);
+  };
+  return (
+    <form className={styles.form} onSubmit={(event) => { event.preventDefault(); void verify(); }}>
+      <label className={styles.field}>
+        <span className={styles.label}>Email code</span>
+        <input
+          className={styles.input}
+          autoComplete="one-time-code"
+          autoCapitalize="characters"
+          spellCheck={false}
+          value={code}
+          onChange={(event) => setCode(event.target.value)}
+          disabled={busy}
+          maxLength={12}
+          required
+        />
+      </label>
+      {error ? <p role="alert" className={styles.errorBanner}>{error}</p> : null}
+      <button type="submit" className={styles.button} disabled={busy || !normalizeAppSignInCode(code)}>
+        {busy ? "Signing in…" : "Sign in"}
+      </button>
+    </form>
+  );
+}
+
+function SentPanel({ email, requestId, hasCode, onReset }: {
   email: string;
-  fromApp: boolean;
+  requestId: string | null;
+  hasCode: boolean;
   onReset: () => void;
 }) {
   return (
@@ -456,16 +507,20 @@ function SentPanel({ email, fromApp, onReset }: {
         <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
           <MailCheck size={18} aria-hidden="true" />
           <p className={styles.statusBody}>
-            We sent a sign-in link to{" "}
+            {hasCode ? "We sent a code and sign-in link to " : "We sent a sign-in link to "}
             <span className={styles.statusEmail}>{email}</span>.
           </p>
         </div>
         <p className={styles.statusFootnote}>
-          {fromApp
-            ? "Open the email on this computer and follow the link in this same browser."
-            : "Click the link in the email to finish signing in."}
+          {hasCode
+            ? "Enter the code here, even if you read the email on your phone. Or open the link on this computer in this same browser."
+            : requestId
+              ? "Open the email on this computer and follow the link in this same browser."
+              : "Click the link in the email to finish signing in."}
         </p>
       </div>
+
+      {hasCode && requestId ? <EmailCodeForm requestId={requestId} email={email} /> : null}
 
       <div className={styles.actions}>
         <button type="button" className={styles.linkButton} onClick={onReset}>

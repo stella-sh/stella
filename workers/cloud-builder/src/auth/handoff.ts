@@ -129,6 +129,11 @@ const EMAIL_CONFIRM_COPY = {
   detail: "Continue to sign in with this email link. Only continue if you asked Stella for a sign-in link just now.",
 } as const;
 
+const APP_EMAIL_CONFIRM_COPY = {
+  title: "Finish signing in to the Stella app",
+  detail: "Only continue in the browser Stella opened on your computer. On your phone? If the email includes a code, enter it on your computer instead.",
+} as const;
+
 const TWIN_SUBMIT_WAIT_MS = 2_500;
 
 const EXPIRED_COPY = {
@@ -292,6 +297,50 @@ const bindIssued = async (
     .bind(await issuedHash(kind, credential), kind, userId, requestId, Date.now(), identity)
     .run();
   return (bound.meta.changes ?? 0) > 0;
+};
+
+const launchMarker = async (launch: string) =>
+  APP_SIGN_IN_LAUNCH_PATTERN.test(launch) ? `${APP_BROWSER_PREFIX}${await sha256Base64Url(launch)}` : null;
+
+const emailCodeId = async (requestId: string, launch: string) =>
+  `app-email:${await sha256Base64Url(`${requestId}\n${launch}`)}`;
+
+const appEmailRequestId = (websiteUrl: string, callbackURL: string | null | undefined): string | null => {
+  if (!callbackURL) return null;
+  try {
+    const callback = new URL(callbackURL, websiteUrl);
+    const requestId = callback.searchParams.get(APP_SIGN_IN_REQUEST_PARAM) ?? "";
+    return callback.origin === new URL(websiteUrl).origin && callback.pathname === APP_SIGN_IN_PAGE_PATH &&
+      REQUEST_ID_PATTERN.test(requestId) ? requestId : null;
+  } catch {
+    return null;
+  }
+};
+
+export const issueAppEmailCode = async (
+  db: D1Database,
+  key: HandoffConfig["cipherKey"],
+  websiteUrl: string,
+  link: { url: string; token: string; email: string },
+  launch: string,
+): Promise<string | undefined> => {
+  const marker = await launchMarker(launch);
+  if (!marker) return;
+  const requestId = appEmailRequestId(websiteUrl, new URL(link.url).searchParams.get("callbackURL"));
+  if (!requestId) return;
+  const id = await emailCodeId(requestId, launch);
+  const code = newAppSignInCode((count) => crypto.getRandomValues(new Uint8Array(count)));
+  const sealed = await symmetricEncrypt({ key, data: JSON.stringify({ code, token: link.token, email: link.email.toLowerCase() }) });
+  const now = Date.now();
+  const iso = new Date(now).toISOString();
+  const stored = await db.prepare(
+    `INSERT INTO verification (id, identifier, value, expiresAt, createdAt, updatedAt)
+     SELECT ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', expires_at / 1000.0, 'unixepoch'), ?, ?
+       FROM auth_link_requests WHERE request_id = ? AND email = ? AND status = 'pending' AND expires_at > ?
+     ON CONFLICT(id) DO UPDATE SET value = excluded.value, updatedAt = excluded.updatedAt, expiresAt = excluded.expiresAt`,
+  ).bind(id, id, JSON.stringify({ sealed, attempts: 0 }), iso, iso, requestId, marker, now).run();
+  if (!stored.meta.changes) throw new APIError("BAD_REQUEST", { message: "Go back to Stella and start signing in again." });
+  return code;
 };
 
 export const bindMagicLinkToRequest = async (
@@ -611,8 +660,9 @@ export const stellaHandoff = (config: HandoffConfig) => {
           return [];
         }
       });
+      const fromApp = appEmailRequestId(config.websiteUrl, query.callbackURL);
       return confirmPage(
-        requestId ? CONFIRM_COPY.app : EMAIL_CONFIRM_COPY,
+        requestId ? CONFIRM_COPY.app : fromApp ? APP_EMAIL_CONFIRM_COPY : EMAIL_CONFIRM_COPY,
         landingAction(query),
         config.websiteUrl,
         redirectOrigins,
@@ -796,6 +846,39 @@ export const stellaHandoff = (config: HandoffConfig) => {
         async (ctx) => releaseToApp(ctx, CONFIRM_COPY.desktop, "/desktop-social/verify"),
       ),
 
+      appEmailVerify: createAuthEndpoint("/link/app-email", { method: "POST" }, async (ctx) => {
+        const body = isRecord(ctx.body) ? ctx.body : {};
+        const requestId = text(body.requestId);
+        const launch = text(body.launch);
+        const marker = await launchMarker(launch);
+        const code = normalizeAppSignInCode(text(body.code));
+        if (!marker || !REQUEST_ID_PATTERN.test(requestId) || !code) return fail(400, "invalid_code");
+        const now = Date.now();
+        // Reserve the attempt atomically, including concurrent guesses. Better Auth spends the
+        // same one-use credential for the link and the code, whichever is verified first.
+        const challenge = await db().prepare(
+          `UPDATE verification SET value = json_set(value, '$.attempts', json_extract(value, '$.attempts') + 1)
+           WHERE id = ? AND expiresAt > ? AND json_extract(value, '$.attempts') < ?
+             AND EXISTS (SELECT 1 FROM auth_link_requests WHERE request_id = ? AND email = ?
+                         AND status = 'pending' AND expires_at > ?)
+           RETURNING json_extract(value, '$.sealed') AS sealed, json_extract(value, '$.attempts') AS attempts`,
+        ).bind(await emailCodeId(requestId, launch), new Date(now).toISOString(), MAX_CLAIM_ATTEMPTS, requestId, marker, now)
+          .first<{ sealed: string; attempts: number }>();
+        if (!challenge) return fail(410, "code_unavailable");
+        const saved = JSON.parse(await symmetricDecrypt({ key: config.cipherKey, data: challenge.sealed })) as {
+          code: string; token: string; email: string;
+        };
+        if (!hashesMatch(saved.code, code) || saved.email !== text(body.email).toLowerCase()) {
+          return challenge.attempts >= MAX_CLAIM_ATTEMPTS ? fail(410, "code_unavailable") : fail(400, "invalid_code");
+        }
+        const verified = await config.api().magicLinkVerify({
+          query: { token: saved.token }, headers: new Headers(ctx.request?.headers), asResponse: true,
+        });
+        const bearer = verified.headers.get("set-auth-token");
+        if (!verified.ok || !bearer) return fail(410, "code_unavailable");
+        return Response.json({ status: true }, { headers: { ...noStore, "set-auth-token": bearer } });
+      }),
+
       appSignInStart: createAuthEndpoint("/app-sign-in/start", { method: "POST" }, async (ctx) => {
         const body = isRecord(ctx.body) ? ctx.body : null;
         if (!body) return fail(400, "Invalid JSON body");
@@ -836,9 +919,7 @@ export const stellaHandoff = (config: HandoffConfig) => {
             countAppSignIn("refused_used");
             return reply({ error: "already_used" }, 409);
           }
-          const marker = APP_SIGN_IN_LAUNCH_PATTERN.test(launch)
-            ? `${APP_BROWSER_PREFIX}${await sha256Base64Url(launch)}`
-            : null;
+          const marker = await launchMarker(launch);
           if (!marker || !hashesMatch(row.email, marker)) {
             countAppSignIn("refused_other_browser");
             return reply({ error: "other_browser" }, 403);

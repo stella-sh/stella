@@ -4,6 +4,7 @@ export const buildMagicLinkEmail = (
   logoSrc: string,
   signInUrl: string,
   locale?: string | null,
+  code?: string,
 ): string => {
   const strings = getEmailStrings(locale);
   const dir = emailDir(locale);
@@ -36,8 +37,10 @@ export const buildMagicLinkEmail = (
                 ${strings.signInTitle}
               </h1>
               <p style="margin:0 0 32px;font-size:14px;color:rgba(22,22,22,0.52);line-height:1.55;letter-spacing:-0.01em;">
-                ${strings.signInDescription}
+                ${code ? "Enter this code on the page Stella opened on your computer. Never share it with anyone." : strings.signInDescription}
               </p>
+              ${code ? `<p style="margin:0 0 20px;text-align:center;font:600 28px monospace;letter-spacing:3px;color:#161616;">${code}</p>
+              <p style="margin:0;font-size:14px;line-height:1.55;color:#555;">Or open the link below in that same browser. Use one or the other within 10 minutes of starting sign-in.</p>` : ""}
               <!-- Divider -->
               <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:32px;">
                 <tr><td style="border-top:1px solid rgba(22,22,22,0.1);font-size:0;line-height:0;">&nbsp;</td></tr>

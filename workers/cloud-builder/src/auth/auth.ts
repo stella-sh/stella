@@ -26,7 +26,7 @@ import {
   getMagicLinkSubject,
   NEW_SIGN_IN_SUBJECT,
 } from "./email-templates.js";
-import { MAGIC_LINK_EXPIRY_MS, bindMagicLinkToRequest, bindOttToRequest, magicLinkLandingUrl, stellaHandoff, type HandoffApi } from "./handoff.js";
+import { MAGIC_LINK_EXPIRY_MS, bindMagicLinkToRequest, bindOttToRequest, issueAppEmailCode, magicLinkLandingUrl, stellaHandoff, type HandoffApi } from "./handoff.js";
 import { integrityErrorMessage, integrityPurposeForPath, verifyAuthRequestProof } from "./integrity.js";
 import { wrapLegacyConfirmationUrl } from "./legacy-link-challenge.js";
 import { reserveAuthMail } from "./mail-admission.js";
@@ -113,7 +113,7 @@ const appleProvider = async (env: AuthEnv) => {
   };
 };
 
-const sendMagicLinkEmail = async (env: AuthEnv, email: string, url: string): Promise<void> => {
+const sendMagicLinkEmail = async (env: AuthEnv, email: string, url: string, code?: string): Promise<void> => {
   if (isDisposableEmail(email)) {
     throw new APIError("BAD_REQUEST", { message: "That email provider isn't supported. Use a different address." });
   }
@@ -131,7 +131,7 @@ const sendMagicLinkEmail = async (env: AuthEnv, email: string, url: string): Pro
   const logo = configured(env, "STELLA_EMAIL_LOGO_URL") ?? `${websiteUrl(env)}/stella-logo.png`;
   const message = {
     subject: getMagicLinkSubject(undefined),
-    html: buildMagicLinkEmail(escapeHtmlAttribute(logo), escapeHtmlAttribute(url), undefined),
+    html: buildMagicLinkEmail(escapeHtmlAttribute(logo), escapeHtmlAttribute(url), undefined, code),
   };
   if (binding && cloudflareFrom) {
     try {
@@ -503,6 +503,7 @@ const buildOptions = (env: AuthEnv, api: () => HandoffApi, ingress?: MailIngress
         "/link/status": { window: 60, max: 60 },
         "/link/claim": { window: 60, max: 10 },
         "/desktop-social/start": { window: 60, max: 3 },
+        "/link/app-email": { window: 60, max: 20 },
         "/app-sign-in/start": { window: 60, max: 10 },
         "/app-sign-in/approve": { window: 60, max: 10 },
         "/browser-social/start": { window: 60, max: 3 },
@@ -624,7 +625,7 @@ const buildOptions = (env: AuthEnv, api: () => HandoffApi, ingress?: MailIngress
       magicLink({
         storeToken: "hashed",
         expiresIn: MAGIC_LINK_EXPIRY_MS / 1000,
-        sendMagicLink: async ({ email, url, token }) => {
+        sendMagicLink: async ({ email, url, token, metadata }, ctx) => {
           const delivery = await deliveryFor(false);
           const landing = magicLinkLandingUrl(url);
           const deferred = delivery === "deferred";
@@ -633,7 +634,11 @@ const buildOptions = (env: AuthEnv, api: () => HandoffApi, ingress?: MailIngress
             throw new APIError("TOO_MANY_REQUESTS", { code: "mail_rate_limited", message: "Too many sign-in emails. Use an email you already requested or try again later." });
           }
           await bindMagicLinkToRequest(env.DB, authUrl(env), { email, url, token });
-          await sendMagicLinkEmail(env, email, link);
+          const code = typeof metadata?.launch === "string" && !deferred
+            ? await issueAppEmailCode(env.DB, betterAuthCipherKey(authKeys), websiteUrl(env), { email, url, token }, metadata.launch)
+            : undefined;
+          await sendMagicLinkEmail(env, email, link, code);
+          if (code) ctx?.setHeader("x-stella-email-code", "1");
         },
       }),
       jwt({

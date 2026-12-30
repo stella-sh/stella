@@ -12,7 +12,7 @@ import { patientD1 } from "../patient-d1.js";
 import { hybridSessionJwt } from "./session-jwt.js";
 
 const ALLOWED_HEADERS = ["authorization", "content-type", AUTH_CAPTCHA_HEADER, APP_INTEGRITY_HEADER].join(", ");
-const EXPOSED_HEADERS = "set-auth-token, set-auth-jwt";
+const EXPOSED_HEADERS = "set-auth-token, set-auth-jwt, x-stella-email-code";
 
 const corsHeaders = (origin: string): Record<string, string> => ({
   "access-control-allow-origin": origin,
