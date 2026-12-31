@@ -14,6 +14,9 @@
       "loadErrorBody": "Stella が今サーバーに接続できません。接続を確認して、もう一度お試しください。",
       "retry": "再試行",
       "viewsHeading": "ビュー",
+      "unpin": "Dock から固定を解除",
+      "launchFailed": "このアプリを開けませんでした。",
+      "unpinFailed": "このアプリの固定を解除できませんでした。",
       "removeView": "アプリから削除",
       "viewOpenFailed": "このビューを開けませんでした。",
       "viewStopped": "このビューが停止しました。",
@@ -3644,6 +3647,8 @@
       "stellaDefaultWithModel": "Stella のデフォルト（{model}）"
     },
     "audio": {
+      "localLanguage": "端末上の音声入力言語",
+      "appLanguage": "アプリの言語",
       "dictationSounds": {
         "description": "音声入力の開始時と停止時にサウンドを再生します。",
         "label": "音声入力のサウンド"

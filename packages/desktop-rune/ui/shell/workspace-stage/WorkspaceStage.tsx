@@ -31,10 +31,11 @@ import { showSibling, useViewerSiblings, type ViewerSiblingsState } from "@/shel
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { SharedLinksPopover, ShareMenu, shareMenuSection, type ShareControl, type ShareTarget } from "../display/canvas-tab/CanvasShareBar";
-import { ViewHistoryButton, ViewUndoMenuItem } from "../../views/ViewHistory";
+import { useViewHistory, ViewHistoryButton, ViewUndoMenuItem } from "../../views/ViewHistory";
 import { useViewerShare } from "./viewer-share";
 import { ConfirmDialog, DropdownMenu, Icon, IconButton, Icons, ManualCopyField, MenuItem, MenuSeparator, RetainedSurface, withStroke, type IconData } from "../../kit";
-import { ButtonDragCarry } from "../../kit/Button";
+import { useViewport } from "../../kit/viewport";
+import { SIDEBAR_SECTION_META } from "../sidebar-sections/section-meta";
 import { look, mixOklch, useTokens, derive, type Tokens, fontSize, radius } from "../../theme";
 import { useHostWindows, HostWindow } from "../../host/HostWindows";
 import { TopInsetContext } from "../top-inset";
@@ -64,8 +65,8 @@ export interface WorkspaceStageHandle {
 }
 
 const OBJECT_PILL_H = 40;
-const OBJECT_PILL_GAP = 12;
-const OBJECT_PILL_ROOM_W = 720;
+const OBJECT_PILL_GAP = 8;
+const OBJECT_PILL_ROOM_W = 392;
 const CLOSE_GAP = 8;
 const OBJECT_RADIUS = 12;
 const STAGE_RADIUS = 14;
@@ -128,6 +129,7 @@ function TabStage({ visible, activeTab }: { visible: boolean; activeTab: Sidebar
     <>
       <col
         id="workspace-stage"
+        noWindowDrag
         absolute={{ left: rect.x, top: rect.y }}
         w={rect.width}
         h={rect.height}
@@ -153,7 +155,7 @@ function TabStage({ visible, activeTab }: { visible: boolean; activeTab: Sidebar
         </col>
         {visible ? appFrame.edges : null}
       </col>
-      {visible && activeTab ? <PlacePill rect={rect} full={appFrame.full} onToggleFull={appFrame.toggleFull} onMove={appFrame.onMove} onClose={() => {
+      {visible && activeTab ? <PlacePill kind={activeTab.kind} rect={rect} full={appFrame.full} onToggleFull={appFrame.toggleFull} onMove={appFrame.onMove} onClose={() => {
             if (hybridApp.full) setHybridApp({ full: false });
             minimizedTray.closeItem(sectionItemId(activeTab.kind));
           }} /> : null}
@@ -295,74 +297,88 @@ function useViewerActions(item: DisplayTab, { placement, onClose, onDock }: View
 type ViewerActions = ReturnType<typeof useViewerActions>;
 
 /** Share, then Download (or a View's history), then More: the same three wherever they are drawn. */
-function ViewerActionButtons({ item, a, onDetach, menuSide = "bottom", pulled = false }: { item: DisplayTab; a: ViewerActions; onDetach: (() => void) | null; menuSide?: "top" | "bottom"; pulled?: boolean }) {
+function ViewerActionButtons({ item, a, onDetach }: { item: DisplayTab; a: ViewerActions; onDetach: (() => void) | null }) {
   const t = useT();
   const { idBase } = a;
   return (
     <>
-      {pulled && a.attachment ? (
-        <IconButton noWindowDrag id={`${idBase}-pill-attach`} label={a.attachment.added ? t("contextMenu.removeFromChat") : t("contextMenu.addToChat")} onPress={a.attachment.toggle} active={a.attachment.added} icon={withStroke(a.attachment.added ? Icons.stella.Check : Icons.stella.MessageSquare, 1.75)} />
-      ) : null}
-      {pulled && a.actions?.copy ? (
-        <IconButton noWindowDrag id={`${idBase}-pill-copy`} label={a.actions.copyLabel ?? t("contextMenu.copy")} onPress={() => void a.copyBody()} icon={withStroke(Icons.stella.Copy, 1.75)} />
-      ) : null}
       {a.shareMenuTarget ? <ShareMenu key={item.id} id={`${idBase}-share`} target={a.shareMenuTarget} controlRef={a.shareControl} onAppLinks={() => a.setLinksOpen(true)} /> : null}
       {a.viewPath ? (
         <ViewHistoryButton filePath={a.viewPath} scope={idBase} renderTrigger={(p) => <IconButton noWindowDrag id={p.id} label={p.label} onPress={p.toggle} active={p.active} icon={withStroke(Icons.stella.History, 1.75)} />} />
       ) : a.canSave ? (
         <IconButton noWindowDrag id={`${idBase}-download`} label={t("shell.display.viewer.download")} onPress={() => void a.download()} busy={a.saving} icon={withStroke(Icons.stella.Download, 1.75)} />
       ) : null}
-      {/* Hung from the More button, not wrapped round it: a second press on More closes its menu (see SharedLinksPopover). */}
-      <SharedLinksPopover id={`${idBase}-shared-links`} open={a.linksOpen} onOpenChange={a.setLinksOpen} anchorTo={`${idBase}-menu-trigger`} side={menuSide} />
-            <DropdownMenu
-              id={`${idBase}-menu`}
-              open={a.menuOpen}
-              onOpenChange={a.setMenuOpen}
-              align="end"
-              side={menuSide}
-              sideOffset={6}
-              trigger={(trigger) => (
-                <IconButton noWindowDrag id={trigger.id} icon={withStroke(Icons.stella.MoreHorizontal, 1.75)} label={t("shell.display.viewer.more")} active={trigger.open} expanded={trigger.open} onPress={trigger.toggle} />
-              )}
-            >
-              {a.attachment && !pulled ? (
-                <MenuItem id={`${idBase}-attach`} icon={a.attachment.added ? Icons.stella.Check : Icons.stella.MessageSquare} onSelect={a.attachment.toggle}>
-                  {a.attachment.added ? t("contextMenu.removeFromChat") : t("contextMenu.addToChat")}
-                </MenuItem>
-              ) : null}
-              {onDetach ? (
-                <MenuItem id={`${idBase}-detach`} icon={PopOutIcon} onSelect={onDetach}>
-                  {t("contextMenu.detachViewer")}
-                </MenuItem>
-              ) : null}
-              {a.canShareLinks ? (
-                <MenuItem id={`${idBase}-links`} icon={Icons.stella.Link} onSelect={() => a.setLinksOpen(true)}>
-                  {t("shell.display.canvasShare.allSharedLinks")}
-                </MenuItem>
-              ) : null}
-              {a.filePath && isViewPath(a.filePath) ? <ViewKindMenuItem filePath={a.filePath} /> : null}
-              {a.viewPath ? <ViewUndoMenuItem filePath={a.viewPath} scope={idBase} /> : null}
-              {((a.attachment && !pulled) || onDetach || a.canShareLinks) && ((a.actions?.copy && !pulled) || a.path) ? <MenuSeparator /> : null}
-              {a.actions?.copy && !pulled ? (
-                <MenuItem icon={Icons.stella.Copy} onSelect={() => void a.copyBody()}>
-                  {a.actions.copyLabel ?? t("contextMenu.copy")}
-                </MenuItem>
-              ) : null}
-              {a.path ? (
-                <MenuItem icon={Icons.stella.Link} onSelect={() => void a.copyPath()}>
-                  {item.payload?.kind === "url" ? t("contextMenu.copyLink") : t("contextMenu.copyPath")}
-                </MenuItem>
-              ) : null}
-              {a.remove ? (
-                <>
-                  <MenuSeparator />
-                  <MenuItem icon={Icons.stella.Trash2} destructive onSelect={() => a.setConfirmDelete(true)}>
-                    {t("shell.display.viewer.delete")}
-                  </MenuItem>
-                </>
-              ) : null}
-            </DropdownMenu>
+      <ViewerDialogs item={item} a={a} side="bottom" />
+      <DropdownMenu
+        id={`${idBase}-menu`}
+        open={a.menuOpen}
+        onOpenChange={a.setMenuOpen}
+        align="end"
+        side="bottom"
+        sideOffset={6}
+        trigger={(trigger) => (
+          <IconButton noWindowDrag id={trigger.id} icon={withStroke(Icons.stella.MoreHorizontal, 1.75)} label={t("shell.display.viewer.more")} active={trigger.open} expanded={trigger.open} onPress={trigger.toggle} />
+        )}
+      >
+        <ViewerMenuItems item={item} a={a} onDetach={onDetach} />
+      </DropdownMenu>
+    </>
+  );
+}
+
+function ViewerDialogs({ item, a, side }: { item: DisplayTab; a: ViewerActions; side: "top" | "bottom" }) {
+  const t = useT();
+  const { idBase } = a;
+  return (
+    <>
+      <SharedLinksPopover id={`${idBase}-shared-links`} open={a.linksOpen} onOpenChange={a.setLinksOpen} anchorTo={`${idBase}-menu-trigger`} side={side} />
       {a.remove ? <ConfirmDialog id={`${idBase}-delete-confirm`} open={a.confirmDelete} onOpenChange={a.setConfirmDelete} title={t("shell.display.viewer.deleteConfirmTitle", { name: item.title })} body={a.remove === a.driveDelete ? t("shell.display.viewer.deleteConfirmBodyDrive", { days: DRIVE_TRASH_RETENTION_DAYS }) : undefined} confirmLabel={t("shell.display.viewer.delete")} onConfirm={a.remove} /> : null}
+    </>
+  );
+}
+
+function ViewerMenuItems({ item, a, onDetach, children }: { item: DisplayTab; a: ViewerActions; onDetach: (() => void) | null; children?: ReactNode }) {
+  const t = useT();
+  const { idBase } = a;
+  return (
+    <>
+      {a.attachment ? (
+        <MenuItem id={`${idBase}-attach`} icon={a.attachment.added ? Icons.stella.Check : Icons.stella.MessageSquare} onSelect={a.attachment.toggle}>
+          {a.attachment.added ? t("contextMenu.removeFromChat") : t("contextMenu.addToChat")}
+        </MenuItem>
+      ) : null}
+      {onDetach ? (
+        <MenuItem id={`${idBase}-detach`} icon={PopOutIcon} onSelect={onDetach}>
+          {t("contextMenu.detachViewer")}
+        </MenuItem>
+      ) : null}
+      {children}
+      {a.canShareLinks ? (
+        <MenuItem id={`${idBase}-links`} icon={Icons.stella.Link} onSelect={() => a.setLinksOpen(true)}>
+          {t("shell.display.canvasShare.allSharedLinks")}
+        </MenuItem>
+      ) : null}
+      {a.filePath && isViewPath(a.filePath) ? <ViewKindMenuItem filePath={a.filePath} /> : null}
+      {a.viewPath ? <ViewUndoMenuItem filePath={a.viewPath} scope={idBase} /> : null}
+      {(a.attachment || onDetach || a.canShareLinks) && (a.actions?.copy || a.path) ? <MenuSeparator /> : null}
+      {a.actions?.copy ? (
+        <MenuItem icon={Icons.stella.Copy} onSelect={() => void a.copyBody()}>
+          {a.actions.copyLabel ?? t("contextMenu.copy")}
+        </MenuItem>
+      ) : null}
+      {a.path ? (
+        <MenuItem icon={Icons.stella.Link} onSelect={() => void a.copyPath()}>
+          {item.payload?.kind === "url" ? t("contextMenu.copyLink") : t("contextMenu.copyPath")}
+        </MenuItem>
+      ) : null}
+      {a.remove ? (
+        <>
+          <MenuSeparator />
+          <MenuItem icon={Icons.stella.Trash2} destructive onSelect={() => a.setConfirmDelete(true)}>
+            {t("shell.display.viewer.delete")}
+          </MenuItem>
+        </>
+      ) : null}
     </>
   );
 }
@@ -433,8 +449,8 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
   );
 }
 
-/** Closes whatever is open beside or over the chat: the same round button for all of it, to the right of its pill. */
-function CloseCircle({ id, onClose }: { id: string; onClose: () => void }) {
+/** Closes whatever is open beside or over the chat: the same round button for all of it, to the left of its pill. */
+function CloseCircle({ id, covered, onClose }: { id: string; covered: boolean; onClose: () => void }) {
   const t = useT();
   const tk = useTokens();
   const glass = chromeGlass(tk).controls;
@@ -444,6 +460,9 @@ function CloseCircle({ id, onClose }: { id: string; onClose: () => void }) {
       role="button"
       label={t("common.close")}
       title={t("shell.display.viewer.closeEsc")}
+      opacity={covered ? 0 : 1}
+      motion={{ dur: 0.14 }}
+      inert={covered}
       focusable
       noWindowDrag
       w={OBJECT_PILL_H}
@@ -466,89 +485,109 @@ function CloseCircle({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
+/** Files, Views, Apps and places share the same draggable name and close button. */
+function NamePill({ id, menuId, title, icon, status, open, setOpen, onMove, onClose, children }: {
+  id: string; menuId: string; title: string; icon: ReactNode; status?: string | null;
+  open: boolean; setOpen: (open: boolean) => void; onMove?: (d: DragEvent) => void; onClose: () => void; children: ReactNode;
+}) {
+  const tk = useTokens();
+  const t = useT();
+  const glass = chromeGlass(tk).controls;
+  const r = OBJECT_PILL_H / 2;
+  const maxH = useViewport((_, h) => Math.min(520, h - 32));
+  return (
+    <>
+      {/* The wider menu grows over the close circle. Keep its space, not a sliver of glass. */}
+      <CloseCircle id={`${id}-close`} covered={open} onClose={onClose} />
+      <DropdownMenu id={menuId} open={open} onOpenChange={setOpen} side="top" align="center" replace sideOffset={-OBJECT_PILL_H}
+        minW={220} maxW={300} maxH={maxH} draggableTrigger={!!onMove}
+        trigger={(p) => (
+          <row id={p.id} role="button" label={`${title}, ${t("shell.display.viewer.more")}`} expanded={p.open} focusable noWindowDrag
+            h={OBJECT_PILL_H} maxW={340} shrink minW={0} px={14} gap={8} align="center" radius={r}
+            fx={glass.fx} fill={glass.fill} border={glass.border} shadows={glass.shadows} pressScale={0.97}
+            focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: r }}
+            onPress={p.toggle} onDrag={onMove} onContextMenu={notEmptySpace}>
+            <GlassSheen radius={r} />
+            {icon}
+            <text {...look(fontSize.md, 600, { em: -0.015 })} color={tk.c.textStrong} shrink minW={0} truncate nowrap title={title}>{title}</text>
+            {status ? <text {...look(fontSize.xs, 400)} color={tk.c.textWeak} role="status" nowrap>{status}</text> : null}
+            <icon svg={'<path d="m6.5 14.75 5.5-5.5 5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>'} view={24} size={14} color={tk.c.textWeak} />
+          </row>
+        )}>
+        {children}
+      </DropdownMenu>
+    </>
+  );
+}
+
+function FullSizeItem({ id, full, toggle }: { id: string; full?: boolean; toggle: () => void }) {
+  const t = useT();
+  return <MenuItem id={id} icon={full ? MinimizeIcon : Icons.stella.Maximize2} onSelect={toggle}>{t(full ? "shell.audioPlayer.exitFullScreen" : "shell.audioPlayer.fullScreen")}</MenuItem>;
+}
+
+function HistoryItem({ path, show }: { path: string; show: () => void }) {
+  const t = useT();
+  const { versions } = useViewHistory(path);
+  return versions.length < 2 ? null : <MenuItem icon={Icons.stella.History} onSelect={show}>{t("shell.display.viewHistory.title")}</MenuItem>;
+}
 const ObjectChromePill = memo(function ObjectChromePill({ item, onClose, nav, full, onToggleFull, onMove }: { item: DisplayTab; onClose: () => void; nav: ViewerNav | null; full?: boolean; onToggleFull?: () => void; onMove?: (d: DragEvent) => void }) {
   const t = useT();
   const tk = useTokens();
-  const glass = chromeGlass(tk).controls;
+  const [share, setShare] = useState(false);
+  const [history, setHistory] = useState(false);
   const a = useViewerActions(item, { placement: "float", onClose });
-  const siblings = useViewerSiblings(item.id, item.kind);
-  const count = siblings.index >= 0 && siblings.items.length > 1 ? `${siblings.index + 1} / ${siblings.items.length}` : null;
+  const { idBase } = a;
+  const anchor = `${idBase}-menu-trigger`;
   return (
     <>
-      <row
-        id="file-object-pill"
-        role="toolbar"
-        label={item.title}
-        h={OBJECT_PILL_H}
-        px={5}
-        gap={2}
-        align="center"
-        radius={OBJECT_PILL_H / 2}
-        fx={glass.fx}
-        fill={glass.fill}
-        border={glass.border}
-        shadows={glass.shadows}
-        noWindowDrag
-        // Over the chat, a drag on the pill carries the object with it; a click on a control is still that control.
-        onDrag={onMove}
-        onContextMenu={notEmptySpace}
-      >
-        <ButtonDragCarry.Provider value={onMove}>
-        <GlassSheen radius={OBJECT_PILL_H / 2} />
+      <NamePill id="file-object" menuId={`${idBase}-menu`} title={item.title} status={a.status}
+        icon={<DisplayTabIcon kind={item.kind} size={15} color={tk.c.textWeak} />}
+        open={a.menuOpen} setOpen={a.setMenuOpen} onMove={onMove} onClose={onClose}>
         {nav ? (
           <>
-            <IconButton noWindowDrag id="file-object-previous" label={nav.previousLabel} disabled={!nav.canPrevious} onPress={nav.previous} icon={withStroke(Icons.stella.ChevronLeft, 2)} />
-            {count ? (
-              <text {...look(fontSize.xs, 500)} color={tk.c.textWeak} nowrap px={2}>
-                {count}
-              </text>
-            ) : null}
-            <IconButton noWindowDrag id="file-object-next" label={nav.nextLabel} disabled={!nav.canNext} onPress={nav.next} icon={withStroke(Icons.stella.ChevronRight, 2)} />
-            <box w={1} h={16} mx={4} fill={tk.c.borderWeak} />
+            <MenuItem id="file-object-previous" disabled={!nav.canPrevious} onSelect={nav.previous} icon={Icons.stella.ChevronLeft}>{nav.previousLabel}</MenuItem>
+            <MenuItem id="file-object-next" disabled={!nav.canNext} onSelect={nav.next} icon={Icons.stella.ChevronRight}>{nav.nextLabel}</MenuItem>
           </>
         ) : null}
-        <ViewerActionButtons item={item} a={a} onDetach={null} menuSide="top" pulled />
-        {onToggleFull ? (
-          <IconButton noWindowDrag id="file-object-fullscreen" label={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} title={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} onPress={onToggleFull} active={full} icon={full ? MinimizeIcon : withStroke(Icons.stella.Maximize2, 1.75)} />
-        ) : null}
-        {a.status ? (
-          <text {...look(fontSize.xs, 400)} color={tk.c.textWeak} nowrap pl={4} pr={8} role="status" enter="fade">
-            {a.status}
-          </text>
-        ) : null}
-        </ButtonDragCarry.Provider>
-      </row>
-      <CloseCircle id="file-object-close" onClose={onClose} />
+        {onToggleFull ? <FullSizeItem id="file-object-fullscreen" full={full} toggle={onToggleFull} /> : null}
+        <ViewerMenuItems item={item} a={a} onDetach={null}>
+          {a.shareMenuTarget ? <MenuItem id={`${idBase}-share`} icon={Icons.stella.Link} onSelect={() => setShare(true)}>{t("shell.display.canvasShare.share")}</MenuItem> : null}
+          {a.viewPath ? <HistoryItem path={a.viewPath} show={() => setHistory(true)} /> : a.canSave ? (
+            <MenuItem id={`${idBase}-download`} icon={Icons.stella.Download} disabled={a.saving} onSelect={() => void a.download()}>{t("shell.display.viewer.download")}</MenuItem>
+          ) : null}
+        </ViewerMenuItems>
+      </NamePill>
+      {a.shareMenuTarget ? <ShareMenu id={`${idBase}-share-menu`} target={a.shareMenuTarget} controlRef={a.shareControl} anchor={{ id: anchor, open: share, setOpen: setShare }} onAppLinks={() => a.setLinksOpen(true)} /> : null}
+      {a.viewPath ? <ViewHistoryButton filePath={a.viewPath} scope={idBase} anchor={{ id: anchor, open: history, setOpen: setHistory }} /> : null}
+      <ViewerDialogs item={item} a={a} side="top" />
     </>
   );
 });
-
-/** The file as the object itself: a glass pill of its real actions under it, and its close. No title, window, minimize, expand or pop-out. */
+/** Keep the controls with the object, including when it is shorter than its pane. */
 function ObjectChrome({ item, rect, onClose, nav, full, onToggleFull, onMove }: { item: DisplayTab; rect: FileViewerRect; onClose: () => void; nav: ViewerNav | null; full?: boolean; onToggleFull?: () => void; onMove?: (d: DragEvent) => void }) {
   // Filling Stella, the pill is all that stays: over the App's lower edge.
   const pillTop = full ? rect.y + rect.height - OBJECT_PILL_H - 16 : rect.y + rect.height + OBJECT_PILL_GAP;
-  const centre = rect.x + rect.width / 2;
+  // A small floating image can be carried right to either edge. Keep its whole control row in reach.
+  const windowW = useViewport((w) => w);
+  const half = OBJECT_PILL_ROOM_W / 2;
+  const centre = Math.max(half + 8, Math.min(windowW - half - 8, rect.x + rect.width / 2));
   return (
     <row absolute={{ left: Math.round(centre - OBJECT_PILL_ROOM_W / 2), top: Math.round(pillTop) }} w={OBJECT_PILL_ROOM_W} h={OBJECT_PILL_H} gap={CLOSE_GAP} justify="center" motion={{ dur: 0.22 }}
       instant>
-      <ObjectChromePill item={item} onClose={onClose} nav={nav} full={full} onToggleFull={onToggleFull} onMove={onMove} />
+      <ObjectChromePill key={item.id} item={item} onClose={onClose} nav={nav} full={full} onToggleFull={onToggleFull} onMove={onMove} />
     </row>
   );
 }
 /** The pill under a place (Music, Files and the like): it has no file actions, only full screen. */
-function PlacePill({ rect, full, onToggleFull, onMove, onClose }: { rect: FileViewerRect; full: boolean; onToggleFull: () => void; onMove?: (d: DragEvent) => void; onClose: () => void }) {
-  const t = useT();
+function PlacePill({ kind, rect, full, onToggleFull, onMove, onClose }: { kind: SidebarTab["kind"]; rect: FileViewerRect; full: boolean; onToggleFull: () => void; onMove?: (d: DragEvent) => void; onClose: () => void }) {
+  const [open, setOpen] = useState(false);
   const tk = useTokens();
-  const glass = chromeGlass(tk).controls;
+  const meta = SIDEBAR_SECTION_META[kind];
   return (
     <row absolute={{ left: Math.round(rect.x), top: Math.round(full ? rect.y + rect.height - OBJECT_PILL_H - 16 : rect.y + rect.height + OBJECT_PILL_GAP) }} w={Math.round(rect.width)} h={OBJECT_PILL_H} gap={CLOSE_GAP} justify="center">
-      <row id="place-pill" role="toolbar" minW={OBJECT_PILL_H} h={OBJECT_PILL_H} justify="center" px={5} gap={2} align="center" radius={OBJECT_PILL_H / 2} fx={glass.fx} fill={glass.fill} border={glass.border} shadows={glass.shadows} noWindowDrag onDrag={onMove} onContextMenu={notEmptySpace}>
-        <ButtonDragCarry.Provider value={onMove}>
-        <GlassSheen radius={OBJECT_PILL_H / 2} />
-        <IconButton noWindowDrag id="place-fullscreen" label={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} title={full ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} onPress={onToggleFull} active={full} icon={full ? MinimizeIcon : withStroke(Icons.stella.Maximize2, 1.75)} />
-        </ButtonDragCarry.Provider>
-      </row>
-      <CloseCircle id="place-close" onClose={onClose} />
+      <NamePill id="place" menuId="place-menu" title={meta.label} icon={<Icon icon={meta.icon} size={15} color={tk.c.textWeak} />} open={open} setOpen={setOpen} onMove={onMove} onClose={onClose}>
+        <FullSizeItem id="place-fullscreen" full={full} toggle={onToggleFull} />
+      </NamePill>
     </row>
   );
 }
@@ -705,9 +744,11 @@ const noteStageBox = (r: { w: number; h: number }) => {
   for (const listener of stageBoxListeners) listener();
 };
 /** `pane`: beside the chat, 0 when things open over it. `pull`: how far a drag has pushed it off to the right, at its minimum width. */
-type StageGeometry = Geometry & { pane: number; pull: number };
+type StageGeometry = Geometry & { pane: number; pull: number; paneTop: number };
 const useStageGeometry = (): StageGeometry => {
   const geo = useGeometry();
+  // A look with its own full-width header still owns the band above both columns.
+  const paneTop = useLook()?.layout?.topBar ? geo.topbar + 4 : HYBRID_INSET;
   const box = useSyncExternalStore(
     (listener) => {
       stageBoxListeners.add(listener);
@@ -720,8 +761,8 @@ const useStageGeometry = (): StageGeometry => {
   return useMemo(() => {
     const placed = box && box.w > 0 && box.h > 0 ? { ...geo, viewportWidth: box.w, viewportHeight: box.h, floor: Math.min(geo.floor, box.h) } : geo;
     const pane = paneWidth(placed.viewportWidth, chatW);
-    return { ...placed, pane, pull: pane > 0 ? pull : 0 };
-  }, [box, chatW, geo, pull]);
+    return { ...placed, pane, paneTop, pull: pane > 0 ? pull : 0 };
+  }, [box, chatW, geo, paneTop, pull]);
 };
 
 /** What the pane takes of the window's right. The chat ends here: read from the split itself, so both sides move in one commit. */
@@ -780,8 +821,8 @@ const hybridFrame = (geo: StageGeometry, pill: boolean): FileViewerRect => {
   const { pane } = geo;
   const room = pill ? PILL_ROOM : 0;
   if (pane > 0) {
-    const y = geo.topbar + 4;
-    return { x: geo.viewportWidth - pane + 4 + geo.pull, y, width: pane - 4 - 24, height: Math.round(geo.viewportHeight - y - HYBRID_INSET - room) };
+    const y = geo.paneTop;
+    return { x: geo.viewportWidth - pane + 4 + geo.pull, y, width: pane - 4 - 24, height: Math.round(geo.viewportHeight - y - (pill ? OBJECT_PILL_H + 2 * OBJECT_PILL_GAP : HYBRID_INSET)) };
   }
   return { x: HYBRID_INSET, y: HYBRID_INSET, width: geo.viewportWidth - HYBRID_INSET * 2, height: Math.round(geo.floor - HYBRID_INSET - room) };
 };
@@ -1095,6 +1136,7 @@ function DockedViewer({ item: docked, carried, bodies }: { item: DisplayTab | nu
     <>
       <col
         id="file-viewer-docked"
+        noWindowDrag
         role="dialog"
         label={item?.title}
         absolute={{ left: rect.x, top: rect.y }}

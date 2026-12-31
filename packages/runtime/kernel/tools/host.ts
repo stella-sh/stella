@@ -789,7 +789,7 @@ export const createToolHost = ({
     inWorkOf(context.conversationId, async () => {
       try {
         // The Drive folder holds the files of whoever is signed in. A GPU rental reads any refusal as a lost request.
-        const inDrive = namesDrive(toolArgs, stellaDataDir && path.join(stellaDataDir, "drive"), context.agentWorkingDirectory);
+        const inDrive = toolName === "dock" || namesDrive(toolArgs, stellaDataDir && path.join(stellaDataDir, "drive"), context.agentWorkingDirectory);
         if (toolName === "gpu" || inDrive) refuseOtherAccounts();
         if (inDrive && !(await driveOpened(signal))) return { error: `${DRIVE_NOT_OPEN} Go on without the Drive, or try again in a minute.` };
         if (!inDrive && runsPrograms(toolName) && !(await driveOpenForWork(signal))) return { error: `${DRIVE_NOT_OPEN} Try again in a minute.` };

@@ -181,7 +181,7 @@ import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 import { reloadMainCatalogs, t } from "../i18n-service.js";
 import { readerOf } from "@stella/node-shared/storage-formats/probation";
-import { applyStepBack, describeStepBack, needsStepBack, planStepBack } from "@stella/node-shared/storage-formats/step-back";
+import { applyStepBack, describeStepBack, needsStepBack, prepareStepBack } from "@stella/node-shared/storage-formats/step-back";
 import { ActivationFailed, activateLive, requireIdleRuntime, type ExtensionsReload, type LiveActivation } from "./live-activation.js";
 import { isLauncherPresent } from "../../launcher-client.js";
 import { readReleaseSlots } from "./release-slots.js";
@@ -3861,17 +3861,18 @@ export class AppSourceService {
     const dataDir = this.options.stellaDataDir;
     if (!dataDir || !this.options.installed) return;
     const { reader, source } = await readerOf(cwd, to);
-    const plan = await planStepBack(dataDir, reader);
-    if (plan.refused.length > 0) {
-      this.options.log("app-source.data-step-back-refused", { to: to.slice(0, 12), source, unreadable: plan.refused.slice(0, 8) });
-      throw new PlainFailure(
-        "data-newer",
-        "Your chats are stored in a newer format than that version of Stella reads, so it wasn't applied.",
-      );
-    }
-    if (!needsStepBack(plan)) return;
-    const done = await applyStepBack(dataDir, plan);
-    this.options.log("app-source.data-stepped-back", { to: to.slice(0, 12), source, steps: describeStepBack(plan), ...done });
+    return prepareStepBack(dataDir, reader, async (plan) => {
+      if (plan.refused.length > 0) {
+        this.options.log("app-source.data-step-back-refused", { to: to.slice(0, 12), source, unreadable: plan.refused.slice(0, 8) });
+        throw new PlainFailure(
+          "data-newer",
+          "Your chats are stored in a newer format than that version of Stella reads, so it wasn't applied.",
+        );
+      }
+      if (!needsStepBack(plan)) return;
+      const done = await applyStepBack(dataDir, plan);
+      this.options.log("app-source.data-stepped-back", { to: to.slice(0, 12), source, steps: describeStepBack(plan), ...done });
+    });
   }
 
   private async moveHead(
@@ -3887,7 +3888,7 @@ export class AppSourceService {
     await this.recordRelease(cwd, to, await this.assertReleaseGate(cwd, from, to, "apply"));
     await this.setStraysAside(cwd);
     const dirty = await checkoutMove.dirtyPaths(this.gitIn(cwd), from, to, changedPaths);
-    await this.stepDataBackFor(cwd, to);
+    using _packing = await this.stepDataBackFor(cwd, to);
     await this.options.beforeMove?.(cwd, to);
     await this.beginApply(cwd, {
       from,

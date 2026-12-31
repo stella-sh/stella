@@ -161,6 +161,8 @@ const saidBy = (node: ViewNode): string => (node.c ?? []).map((child) => (typeof
 
 const holds = (node: ViewNode, test: (node: ViewNode) => boolean): boolean => (node.c ?? []).some((child) => isNode(child) && (test(child) || holds(child, test)));
 
+const flowingIn = (node: ViewNode): ViewNode[] => (node.c ?? []).filter((child): child is ViewNode => isNode(child) && !child.p?.pin);
+
 const isWords = (node: ViewNode): boolean => node.p?.runeTag === "text" || node.p?.runeTag === "rich";
 
 /** The room the longest word in a slice needs, so a narrow one never breaks it letter by letter. */
@@ -183,17 +185,22 @@ const wordRoom = (node: ViewNode): number =>
  * rather than a limit they spill over, and a slice sized by its share still fits its longest word. A box that places
  * its children itself (pins, a vector) keeps its size.
  */
-function giveWordsRoom(node: ViewNode): ViewNode {
+function giveWordsRoom(node: ViewNode, across = false): ViewNode {
   const { runeTag } = node.p ?? {};
   if (node.t !== "Rune" || !BOXES.has(String(runeTag)) || isDot(node.p ?? {}) || !holds(node, isWords)) return node;
   const p = { ...node.p };
   const placed = holds(node, (child) => child.p?.pin != null || child.p?.runeTag === "vector" || child.p?.runeTag === "picture");
+  // A row of natural-width cards must break between cards before its last one leaves
+  // the bubble. A card too wide even on its own line can shrink and reflow its words.
+  const row = runeTag !== "col" && !p.scrollX && !p.cols && !placed;
+  if (across && !placed && !p.pin) p.shrink = true;
+  if (row && flowingIn(node).filter((child) => isWords(child) || holds(child, isWords)).length > 1) p.wrap = true;
   if (typeof p.h === "number" && !placed) {
     p.minH = Math.max(p.h, typeof p.minH === "number" ? p.minH : 0);
     delete p.h;
   }
   if (p.w === 0 && p.grow && p.minW === undefined) p.minW = wordRoom(node);
-  return { ...node, p, c: (node.c ?? []).map((child) => (isNode(child) ? giveWordsRoom(child) : child)) };
+  return { ...node, p, c: (node.c ?? []).map((child) => (isNode(child) ? giveWordsRoom(child, row) : child)) };
 }
 
 /** An outer box written without a width takes the text column's, or its longest line would run past the bubble. */

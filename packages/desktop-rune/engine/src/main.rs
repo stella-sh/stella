@@ -587,9 +587,9 @@ macro_rules! hermes_features {
 /// `html-page-confined`: `<htmlpage>` pages load only what the WebView let them (their own folder, the WebView's
 /// origins, the public internet; stella_htmlpage::policy), so the UI may draw local HTML and HTML Views natively.
 #[cfg(not(target_os = "macos"))]
-const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream cohere-dictation wake-word fx-prewarm open-on-content warm-gpu-cache scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn html-page-confined rune-page-v1 pdf-view", hermes_features!());
+const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream tinyasr-dictation wake-word fx-prewarm open-on-content warm-gpu-cache scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn html-page-confined rune-page-v1 pdf-view", hermes_features!());
 #[cfg(target_os = "macos")]
-const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream cohere-dictation wake-word fx-prewarm open-on-content scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn html-page-confined rune-page-v1 pdf-view", hermes_features!());
+const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream tinyasr-dictation wake-word fx-prewarm open-on-content scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn html-page-confined rune-page-v1 pdf-view", hermes_features!());
 
 pub fn rune_root() -> String {
     std::env::var("STELLA_RUNE_ROOT").unwrap_or_else(|_| {
@@ -852,6 +852,20 @@ fn main() {
     #[cfg(target_os = "macos")]
     if let Some(code) = keychain::run_from_args() {
         std::process::exit(code);
+    }
+    // Keep in Dock pins the running Stella.app (this versioned engine), not the
+    // background launcher. A cold click has none of the launcher's slot or Bun
+    // settings. Ask Launch Services for the launcher just as Spotlight does; it
+    // chooses the active slot or focuses the running copy. Never forward args.
+    // Helper invocations above and bare development binaries aren't Dock opens.
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("STELLA_RUNE_ROOT").is_none()
+        && std::env::current_exe().is_ok_and(|exe| exe.ends_with("Stella.app/Contents/MacOS/stella-engine"))
+    {
+        use std::os::unix::process::CommandExt;
+        let error = Command::new("/usr/bin/open").args(["-b", "com.stella.launcher"]).exec();
+        eprintln!("stella-engine: could not open the Stella launcher: {error}");
+        std::process::exit(1);
     }
     #[cfg(target_os = "linux")]
     if let Err(e) = aac::configure() {

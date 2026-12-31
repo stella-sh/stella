@@ -14,6 +14,9 @@
       "loadErrorBody": "Stella non riesce a raggiungere i suoi server in questo momento. Controlla la connessione e riprova.",
       "retry": "Riprova",
       "viewsHeading": "Viste",
+      "unpin": "Rimuovi dal Dock",
+      "launchFailed": "Impossibile aprire questa app.",
+      "unpinFailed": "Impossibile rimuovere questa app dal Dock.",
       "removeView": "Rimuovi dalle App",
       "viewOpenFailed": "Impossibile aprire questa vista.",
       "viewStopped": "Questa vista ha smesso di funzionare.",
@@ -3675,6 +3678,8 @@
       "stellaDefaultWithModel": "Predefinito di Stella ({model})"
     },
     "audio": {
+      "localLanguage": "Lingua della dettatura locale",
+      "appLanguage": "Lingua dell’app",
       "dictationSounds": {
         "description": "Riproduce un suono quando la dettatura inizia e si ferma.",
         "label": "Suoni della dettatura"

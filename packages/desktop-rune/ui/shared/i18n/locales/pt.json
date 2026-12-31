@@ -14,6 +14,9 @@
       "loadErrorBody": "A Stella não consegue acessar os servidores agora. Verifique sua conexão e tente de novo.",
       "retry": "Tentar de novo",
       "viewsHeading": "Visualizações",
+      "unpin": "Desafixar do Dock",
+      "launchFailed": "Não foi possível abrir este aplicativo.",
+      "unpinFailed": "Não foi possível desafixar este aplicativo.",
       "removeView": "Remover dos Apps",
       "viewOpenFailed": "Não foi possível abrir esta visualização.",
       "viewStopped": "Esta visualização parou de funcionar.",
@@ -3675,6 +3678,8 @@
       "stellaDefaultWithModel": "Padrão da Stella ({model})"
     },
     "audio": {
+      "localLanguage": "Idioma do ditado local",
+      "appLanguage": "Idioma do aplicativo",
       "dictationSounds": {
         "description": "Toca um som quando o ditado começa e para.",
         "label": "Sons do ditado"

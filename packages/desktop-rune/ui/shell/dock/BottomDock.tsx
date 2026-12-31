@@ -23,6 +23,7 @@ import type { IndexedView } from "@stella/contracts/backend/view-index";
 import { openIndexedView, prefetchIndexedView } from "../../apps/open-indexed-view";
 import { preloadEmailSection } from "../topbar/nav-surface-preloads";
 import { deleteIndexedView, setViewKind, useIndexedViews, useRemovedViewIds, viewKindOf } from "../../apps/view-kind";
+import { pinIcon, useDockPins } from "../../apps/use-dock-pins";
 import { useViewIcon } from "../../views/ViewRenderer";
 import { Button, EmptyState, Icons, PopoverHeader, TextField, showToast, type IconData } from "../../kit";
 import { useViewport } from "../../kit/viewport";
@@ -118,8 +119,10 @@ function PopoverItem({
   active,
   onHover,
   onPress,
+  onContextMenu,
 }: {
   id: string;
+  onContextMenu?: DockApp["onContextMenu"];
   icon?: IconData;
   tabKind?: DisplayTabKind;
   title: string;
@@ -145,6 +148,7 @@ function PopoverItem({
       hoverGroup
       focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radius.md }}
       onHover={onHover}
+      onContextMenu={onContextMenu}
       onPress={onPress}
     >
       <box w={16} h={16} center shrink={false}>
@@ -1007,7 +1011,7 @@ function AllAppsPopoverBody({
           app.view ? (
             <IndexedViewPopoverRow key={app.key} view={app.view} status={statusOf(app.view.filePath)} onPick={() => pickApp(app)} />
           ) : (
-            <PopoverItem key={app.key} id={`dock-more-${app.key}`} icon={app.icon} title={app.label} meta={app.active ? tr(DOCK_STATUS_KEY.open) : undefined} active={app.active} onPress={() => pickApp(app)} />
+            <PopoverItem key={app.key} id={`dock-more-${app.key}`} icon={app.icon} title={app.label} meta={app.active ? tr(DOCK_STATUS_KEY.open) : undefined} active={app.active} onContextMenu={app.onContextMenu} onPress={() => pickApp(app)} />
           ),
         )}
         {matchApps.length > 0 && matchViews.length > 0 ? <box w="full" h={1} my={4} fill={l.sep} /> : null}
@@ -1092,6 +1096,7 @@ export const ComposerDock = memo(function ComposerDock() {
     [closeMenu, tr, tray.activeId],
   );
 
+  const pins = useDockPins();
   const rowApps = useMemo<DockApp[]>(() => {
     const out: DockApp[] = DOCK_BUILT_IN_APPS.map(builtIn);
     if (catalog) {
@@ -1107,6 +1112,26 @@ export const ComposerDock = memo(function ComposerDock() {
           else openDisplayPayloadTab({ kind: "canvas-html", filePath: catalog.filePath, title: catalog.title, slug: catalog.id, createdAt: Date.now() });
         },
         onContextMenu: dockMenu,
+      });
+    }
+    for (const pin of pins) {
+      const unpin = () => {
+        closeMenu();
+        void window.desktop?.system.removeDockPin(pin.id).catch(() => showToast(translateNow("app.apps.unpinFailed")));
+      };
+      out.push({
+        key: `pin-${pin.id}`,
+        id: `dock-pin-${pin.id}`,
+        label: pin.title,
+        icon: pinIcon(pin),
+        active: false,
+        onPress: () => {
+          closeMenu();
+          void window.desktop?.system.openDockPin(pin.id).catch(() => false).then(ok => {
+            if (!ok) showToast(translateNow("app.apps.launchFailed"));
+          });
+        },
+        onContextMenu: contextMenu(() => [[{ label: translateNow("app.apps.unpin"), run: unpin }], allAppsAndViews()]),
       });
     }
     for (const view of userApps) {
@@ -1125,7 +1150,7 @@ export const ComposerDock = memo(function ComposerDock() {
       });
     }
     return out;
-  }, [builtIn, catalog, closeMenu, openPath, userApps]);
+  }, [builtIn, catalog, closeMenu, openPath, pins, userApps]);
 
   const allApps = useMemo(() => [...rowApps, ...BUILT_IN_APPS.filter((app) => !DOCK_BUILT_IN_APPS.includes(app)).map(builtIn)], [builtIn, rowApps]);
 

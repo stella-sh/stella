@@ -47,6 +47,8 @@ export type DropdownMenuProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   trigger: (t: MenuTrigger) => ReactNode;
+  /** A draggable trigger needs to distinguish a click from a drag before opening. */
+  draggableTrigger?: boolean;
   side?: Side;
   align?: Align;
   sideOffset?: number;
@@ -66,7 +68,7 @@ export type DropdownMenuProps = {
   children: ReactNode;
 };
 
-export function DropdownMenu({ id, open, onOpenChange, trigger, side = "bottom", align = "start", sideOffset = 4, minW = 180, maxW, maxH, matchTriggerWidth, returnFocus, anchorTo, livePages = true, replace, atOnce, layer: base, children }: DropdownMenuProps) {
+export function DropdownMenu({ id, open, onOpenChange, trigger, draggableTrigger, side = "bottom", align = "start", sideOffset = 4, minW = 180, maxW, maxH, matchTriggerWidth, returnFocus, anchorTo, livePages = true, replace, atOnce, layer: base, children }: DropdownMenuProps) {
   const triggerId = `${id}-trigger`;
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
@@ -76,7 +78,7 @@ export function DropdownMenu({ id, open, onOpenChange, trigger, side = "bottom",
   const openMenu = useCallback(() => onOpenChangeRef.current(true), []);
   const toggle = useCallback(() => onOpenChangeRef.current(!openRef.current), []);
   useMenuAnchor(triggerId);
-  useMenuTriggerPress(triggerId, openMenu);
+  useMenuTriggerPress(draggableTrigger ? undefined : triggerId, openMenu);
   return (
     <>
       {trigger({ id: triggerId, open, toggle })}

@@ -324,6 +324,8 @@ function useFileShareControl(target: FileShareTarget): ShareControl {
 }
 
 type ShareMenuProps = {
+  /** Opened by an item in the viewer's title menu rather than a button of its own. */
+  anchor?: { id: string; open: boolean; setOpen: (open: boolean) => void };
   id: string;
   variant?: IconButtonVariant;
   /** Adds "All shared links" under the item's own actions, for places with no other menu to hold it. */
@@ -381,21 +383,24 @@ const useControlRef = (controlRef: ShareMenuProps["controlRef"], control: ShareC
   );
 };
 
-function AppShareButton({ id, variant, onAllLinks, onAppLinks = onAllLinks, controlRef, control, together, refused }: ShareMenuProps & { control: ShareControl; together: ShareControl; refused: boolean }) {
+function AppShareButton({ id, anchor, variant, onAllLinks, onAppLinks = onAllLinks, controlRef, control, together, refused }: ShareMenuProps & { control: ShareControl; together: ShareControl; refused: boolean }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const { open, setOpen } = anchor ?? { open: localOpen, setOpen: setLocalOpen };
   useControlRef(controlRef, control);
   return (
     <Popover
       id={id}
       open={open}
       onOpenChange={setOpen}
-      align="end"
+      anchorTo={anchor?.id}
+      side={anchor ? "top" : "bottom"}
+      align={anchor ? "center" : "end"}
       sideOffset={6}
       width={500}
       pad={8}
       label={t("shell.display.canvasShare.share")}
-      trigger={(p) => <IconButton noWindowDrag id={p.id} variant={variant} icon={withStroke(Icons.stella.Link, 1.75)} label={t("shell.display.canvasShare.share")} active={p.open} expanded={p.open} busy={control.busy || together.busy} onPress={p.toggle} />}
+      trigger={anchor ? undefined : (p) => <IconButton noWindowDrag id={p.id} variant={variant} icon={withStroke(Icons.stella.Link, 1.75)} label={t("shell.display.canvasShare.share")} active={p.open} expanded={p.open} busy={control.busy || together.busy} onPress={p.toggle} />}
     >
       <ShareChoice id={`${id}-choice`} together={together} copy={control} refused={refused} />
       {onAppLinks ? (
@@ -421,19 +426,22 @@ function FileShareMenu({ target, ...props }: ShareMenuProps & { target: FileShar
   return <ShareMenuButton {...props} control={useFileShareControl(target)} />;
 }
 
-function ShareMenuButton({ id, variant, onAllLinks, controlRef, control }: ShareMenuProps & { control: ShareControl }) {
+function ShareMenuButton({ id, anchor, variant, onAllLinks, controlRef, control }: ShareMenuProps & { control: ShareControl }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const { open, setOpen } = anchor ?? { open: localOpen, setOpen: setLocalOpen };
   useControlRef(controlRef, control);
   return (
     <DropdownMenu
       id={id}
       open={open}
       onOpenChange={setOpen}
-      align="end"
+      anchorTo={anchor?.id}
+      side={anchor ? "top" : "bottom"}
+      align={anchor ? "center" : "end"}
       sideOffset={6}
       minW={196}
-      trigger={(p) => <IconButton noWindowDrag id={p.id} variant={variant} icon={withStroke(Icons.stella.Link, 1.75)} label={t("shell.display.canvasShare.share")} active={p.open} expanded={p.open} busy={control.busy} onPress={p.toggle} />}
+      trigger={(p) => anchor ? null : <IconButton noWindowDrag id={p.id} variant={variant} icon={withStroke(Icons.stella.Link, 1.75)} label={t("shell.display.canvasShare.share")} active={p.open} expanded={p.open} busy={control.busy} onPress={p.toggle} />}
     >
       {control.status === "public" ? (
         <>

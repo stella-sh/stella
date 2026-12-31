@@ -46,11 +46,12 @@ async function restore(t: T, filePath: string, version: ViewVersion) {
   else showToast({ title: t(result.shared ? "shell.display.viewHistory.restored" : "shell.display.viewHistory.restoredHere", { time }), variant: "success" });
 }
 
-export function ViewHistoryButton({ filePath, scope, size = "sm", renderTrigger }: { filePath: string; scope: string; size?: IconButtonSize; renderTrigger?: (p: { id: string; toggle: () => void; active: boolean; label: string }) => ReactNode }) {
+export function ViewHistoryButton({ filePath, scope, size = "sm", renderTrigger, anchor }: { anchor?: { id: string; open: boolean; setOpen: (open: boolean) => void }; filePath: string; scope: string; size?: IconButtonSize; renderTrigger?: (p: { id: string; toggle: () => void; active: boolean; label: string }) => ReactNode }) {
   const t = useT();
   const tk = useTokens();
   const { versions, preview } = useViewHistory(filePath);
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const { open, setOpen } = anchor ?? { open: localOpen, setOpen: setLocalOpen };
   if (versions.length < 2) return null;
   const latest = versions.at(-1)!;
   const shown = preview ?? latest;
@@ -59,12 +60,14 @@ export function ViewHistoryButton({ filePath, scope, size = "sm", renderTrigger 
       id={`${scope}-history`}
       open={open}
       onOpenChange={setOpen}
-      align="end"
+      anchorTo={anchor?.id}
+      side={anchor ? "top" : "bottom"}
+      align={anchor ? "center" : "end"}
       minW={260}
       maxW={320}
       maxH={420}
       trigger={({ id, toggle }) =>
-        renderTrigger ? (
+        anchor ? null : renderTrigger ? (
           renderTrigger({ id, toggle, active: open || preview !== null, label: t("shell.display.viewHistory.title") })
         ) : (
           <IconButton id={id} icon={Icons.stella.History} label={t("shell.display.viewHistory.title")} size={size} active={open || preview !== null} onPress={toggle} />

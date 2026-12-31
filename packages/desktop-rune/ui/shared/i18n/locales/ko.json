@@ -14,6 +14,9 @@
       "loadErrorBody": "Stella가 지금 서버에 연결할 수 없어요. 연결을 확인하고 다시 시도해 주세요.",
       "retry": "다시 시도",
       "viewsHeading": "뷰",
+      "unpin": "Dock에서 고정 해제",
+      "launchFailed": "이 앱을 열 수 없습니다.",
+      "unpinFailed": "이 앱의 고정을 해제할 수 없습니다.",
       "removeView": "앱에서 제거",
       "viewOpenFailed": "이 뷰를 열 수 없습니다.",
       "viewStopped": "이 뷰가 작동을 멈췄습니다.",
@@ -3644,6 +3647,8 @@
       "stellaDefaultWithModel": "Stella 기본값({model})"
     },
     "audio": {
+      "localLanguage": "기기 내 받아쓰기 언어",
+      "appLanguage": "앱 언어",
       "dictationSounds": {
         "description": "받아쓰기가 시작되고 멈출 때 소리를 재생합니다.",
         "label": "받아쓰기 소리"

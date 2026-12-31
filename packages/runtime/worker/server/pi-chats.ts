@@ -1008,11 +1008,11 @@ export const piChatsFor = (
         return topTierPlansOnThisComputer(session.config.get().stellaDataDirPath, claude.signedIn ? claude : null);
       },
       alwaysOn: async () => (await session.runnerCell.get()?.loadExecutionContext())?.alwaysOn === true,
-      stellaModel: () => {
+      stellaModel: (role = "orchestrator") => {
         const dataDir = session.config.get().stellaDataDirPath;
         return getAgentRuntimeEngine(dataDir) === "claude_code_local"
-          ? getClaudeCodeAgentModelId(dataDir, undefined, "orchestrator")
-          : getModelOverride(dataDir, "orchestrator");
+          ? getClaudeCodeAgentModelId(dataDir, undefined, role)
+          : getModelOverride(dataDir, role) ?? (role === "general" ? getModelOverride(dataDir, "orchestrator") : undefined);
       },
       fastMode: (provider) => {
         const prefs = loadLocalPreferences(session.config.get().stellaDataDirPath);

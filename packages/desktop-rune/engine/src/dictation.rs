@@ -1,3 +1,4 @@
+use flate2::read::GzDecoder;
 use serde_json::{Value, json};
 use std::fs::File;
 use std::io::{BufReader, Read};
@@ -7,17 +8,21 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
-use stella_cohere::{CohereEngine, TranscribeOptions, stream::StreamingSession};
+use tinyasr::{DEFAULT_BEAM, Event, Files, Models, Options, Session, Transcription, Word};
 
-fn options() -> TranscribeOptions<'static> {
-    TranscribeOptions {
-        language: None,
-        ..Default::default()
-    }
-}
+const TINYASR_LICENSE: &str = include_str!("../tinyasr/LICENSE");
+const SILERO_VAD_LICENSE: &str = include_str!("../tinyasr/LICENSE-SILERO");
+const TINYASR_NOTICE: &str = include_str!("../tinyasr/NOTICE");
+const TINYASR_UPSTREAM_REPO: &str = "https://github.com/dkaraush/tinyasr";
+const TINYASR_UPSTREAM_REV: &str = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84";
 
 const MAX_QUEUED_BYTES: usize = 32 * 1024 * 1024;
 const MAX_WAV_BYTES: u64 = 128 * 1024 * 1024;
+const MAX_TZF_COMPRESSED_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_TZF_DECOMPRESSED_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_VAD_COMPRESSED_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_VAD_DECOMPRESSED_BYTES: u64 = 32 * 1024 * 1024;
+const TRANSCRIBE_CHUNK_SAMPLES: usize = 16_000 * 5;
 
 struct Job {
     cmd: String,
@@ -80,17 +85,100 @@ pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
     }
 }
 
+struct OwnedSession {
+    // Rust drops struct fields in declaration order: `session` MUST come before
+    // `_models` so `Session<'static>` is always dropped while `Arc<Models>` is alive.
+    session: Session<'static>,
+    _models: Arc<Models>,
+}
+
+impl OwnedSession {
+    fn new(models: Arc<Models>, lang: &str, opt: Options) -> Result<Self, String> {
+        let ptr: *const Models = Arc::as_ptr(&models);
+        // SAFETY: `Models` lives at a stable heap address inside `Arc`, is never
+        // mutated after wrapping in `Arc`, and `session` is dropped before `_models`.
+        let models_ref: &'static Models = unsafe { &*ptr };
+        let session = Session::new(models_ref, lang, opt)?;
+        Ok(Self {
+            session,
+            _models: models,
+        })
+    }
+
+    fn push(&mut self, pcm: &[f32]) -> Vec<Event> {
+        self.session.push(pcm)
+    }
+
+    fn finish(&mut self) -> Vec<Event> {
+        self.session.finish()
+    }
+}
+
 struct ActiveSession {
     gen_id: u64,
-    session: StreamingSession<'static>,
+    language: String,
+    session: OwnedSession,
+    committed: Vec<Word>,
+    partial_open: Vec<Word>,
+    partial_tail: Vec<Word>,
+    clauses_committed: usize,
     failure: Option<String>,
 }
 
+impl ActiveSession {
+    fn apply_events(&mut self, events: Vec<Event>) {
+        for ev in events {
+            match ev {
+                Event::Commit(words) => {
+                    if !words.is_empty() {
+                        self.committed.extend(words);
+                        self.clauses_committed += 1;
+                    }
+                    self.partial_open.clear();
+                    self.partial_tail.clear();
+                }
+                Event::Replace(words) => {
+                    self.committed = words;
+                    self.partial_open.clear();
+                    self.partial_tail.clear();
+                }
+                Event::Partial { open, tail } => {
+                    self.partial_open = open;
+                    self.partial_tail = tail;
+                }
+                Event::Eou { .. } => {}
+            }
+        }
+    }
+
+    fn partial_text(&self) -> String {
+        format_words(
+            self.committed
+                .iter()
+                .chain(self.partial_open.iter())
+                .chain(self.partial_tail.iter()),
+        )
+    }
+
+    fn final_text(&self) -> String {
+        format_words(self.committed.iter())
+    }
+}
+
 struct State {
-    engine: Option<Arc<CohereEngine>>,
+    models: Option<Arc<Models>>,
     model_path: Option<String>,
+    vad_path: Option<String>,
+    threads: usize,
     session: Option<ActiveSession>,
     next_gen: u64,
+}
+
+fn default_threads() -> usize {
+    std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .clamp(1, 4)
 }
 
 fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
@@ -105,8 +193,10 @@ fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
 
 fn worker_loop(rx: mpsc::Receiver<Job>) {
     let mut st = State {
-        engine: None,
+        models: None,
         model_path: None,
+        vad_path: None,
+        threads: 0,
         session: None,
         next_gen: 0,
     };
@@ -126,21 +216,201 @@ fn worker_loop(rx: mpsc::Receiver<Job>) {
     }
 }
 
+fn format_words<'a>(words: impl IntoIterator<Item = &'a Word>) -> String {
+    let mut out = String::new();
+    for w in words {
+        if w.text.is_empty() {
+            continue;
+        }
+        if !out.is_empty() && !w.join && !out.ends_with('\n') && !w.text.starts_with('\n') {
+            out.push(' ');
+        }
+        out.push_str(&w.text);
+    }
+    out
+}
+
+fn words_json(words: &[Word]) -> Vec<Value> {
+    words
+        .iter()
+        .map(|w| {
+            json!({
+                "word": w.text,
+                "startS": w.start,
+                "endS": w.end,
+            })
+        })
+        .collect()
+}
+
+fn same_lang_code(a: &str, b: &str) -> bool {
+    a.len() == b.len()
+        && a.bytes().zip(b.bytes()).all(|(a, b)| {
+            a.eq_ignore_ascii_case(&b) || (matches!(a, b'-' | b'_') && matches!(b, b'-' | b'_'))
+        })
+}
+
+fn resolve_language(models: &Models, requested: Option<&str>) -> Result<String, String> {
+    let langs = models.langs();
+    let Some(req) = requested.map(str::trim).filter(|s| !s.is_empty()) else {
+        return langs
+            .first()
+            .copied()
+            .map(str::to_string)
+            .ok_or_else(|| "tinyasr model has no languages".to_string());
+    };
+    if req.contains([',', ';', ' ', '|', '+']) {
+        return Err(format!(
+            "multiple languages given ({req}); specify one of: {}",
+            langs.join(", ")
+        ));
+    }
+    // 1. Exact match (case-insensitive, '-' == '_')
+    if let Some(&code) = langs.iter().find(|&&c| same_lang_code(c, req)) {
+        return Ok(code.to_string());
+    }
+    // 2. ISO base matching a model variant (e.g. "zh" -> "zh-Hans", "uz" -> "uz-Latn")
+    if let Some(&code) = langs.iter().find(|&&c| {
+        c.split(['-', '_'])
+            .next()
+            .is_some_and(|b| same_lang_code(b, req))
+    }) {
+        return Ok(code.to_string());
+    }
+    // 3. Locale/region tag fallback to ISO base (e.g. "en-US" -> "en", "pt-BR" -> "pt")
+    if let Some(base) = req.split(['-', '_']).next().filter(|b| b.len() < req.len()) {
+        if let Some(&code) = langs.iter().find(|&&c| same_lang_code(c, base)) {
+            return Ok(code.to_string());
+        }
+        if let Some(&code) = langs.iter().find(|&&c| {
+            c.split(['-', '_'])
+                .next()
+                .is_some_and(|b| same_lang_code(b, base))
+        }) {
+            return Ok(code.to_string());
+        }
+    }
+    Err(format!(
+        "language '{req}' is not supported by loaded model (available: {})",
+        langs.join(", ")
+    ))
+}
+
+fn read_verified_model_bytes(
+    path: &Path,
+    label: &str,
+    max_raw: u64,
+    max_decompressed: u64,
+    require_gzip: bool,
+) -> Result<Vec<u8>, String> {
+    let meta = std::fs::metadata(path)
+        .map_err(|e| format!("dictation.load: {label} stat {}: {e}", path.display()))?;
+    if !meta.is_file() {
+        return Err(format!(
+            "dictation.load: {label} path is not a regular file: {}",
+            path.display()
+        ));
+    }
+    if meta.len() == 0 {
+        return Err(format!(
+            "dictation.load: {label} file is empty: {}",
+            path.display()
+        ));
+    }
+    if meta.len() > max_raw {
+        return Err(format!(
+            "dictation.load: {label} file too large ({} bytes > {max_raw})",
+            meta.len()
+        ));
+    }
+    let raw = std::fs::read(path)
+        .map_err(|e| format!("dictation.load: read {label} {}: {e}", path.display()))?;
+    let has_gz_ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("gz"));
+    let has_gz_magic = raw.len() >= 2 && raw[0] == 0x1f && raw[1] == 0x8b;
+
+    if require_gzip && !has_gz_magic {
+        return Err(format!(
+            "dictation.load: {label} must be a valid gzip (.gz) file: {}",
+            path.display()
+        ));
+    }
+    if has_gz_ext && !has_gz_magic {
+        return Err(format!(
+            "dictation.load: {label} has .gz extension but invalid gzip header: {}",
+            path.display()
+        ));
+    }
+
+    if has_gz_magic {
+        let mut decoder = GzDecoder::new(&raw[..]).take(max_decompressed + 1);
+        let mut out = Vec::new();
+        decoder.read_to_end(&mut out).map_err(|e| {
+            format!(
+                "dictation.load: invalid/corrupt gzip in {label} {}: {e}",
+                path.display()
+            )
+        })?;
+        if (out.len() as u64) > max_decompressed {
+            return Err(format!(
+                "dictation.load: {label} decompressed size exceeds limit ({max_decompressed} bytes)"
+            ));
+        }
+        if out.is_empty() {
+            return Err(format!(
+                "dictation.load: {label} decompressed to empty payload: {}",
+                path.display()
+            ));
+        }
+        Ok(out)
+    } else {
+        Ok(raw)
+    }
+}
+
 fn handle(st: &mut State, cmd: &str, v: &Value) -> Result<Value, String> {
     match cmd {
         "dictation.status" => {
-            let (loaded, tier, threads) = match &st.engine {
-                Some(e) => (true, Some("cpu"), Some(e.pool.num_threads())),
-                None => (false, None, None),
+            let (loaded, tier, threads, languages) = match &st.models {
+                Some(m) => (
+                    true,
+                    Some("cpu"),
+                    Some(st.threads),
+                    Some(
+                        m.langs()
+                            .into_iter()
+                            .map(str::to_string)
+                            .collect::<Vec<_>>(),
+                    ),
+                ),
+                None => (false, None, None, None),
             };
             Ok(json!({
                 "supported": true,
                 "loaded": loaded,
                 "modelPath": st.model_path,
+                "vadPath": st.vad_path,
                 "tier": tier,
                 "threads": threads,
+                "languages": languages,
                 "activeSession": st.session.is_some(),
                 "sessionGen": st.session.as_ref().map(|s| s.gen_id),
+                "licenses": {
+                    "tinyasr": {
+                        "spdx": "Apache-2.0",
+                        "repository": TINYASR_UPSTREAM_REPO,
+                        "revision": TINYASR_UPSTREAM_REV,
+                        "notice": TINYASR_NOTICE,
+                        "text": TINYASR_LICENSE,
+                    },
+                    "sileroVad": {
+                        "spdx": "MIT",
+                        "repository": "https://github.com/snakers4/silero-vad",
+                        "text": SILERO_VAD_LICENSE,
+                    },
+                },
             }))
         }
         "dictation.load" => {
@@ -148,44 +418,91 @@ fn handle(st: &mut State, cmd: &str, v: &Value) -> Result<Value, String> {
                 .as_str()
                 .filter(|s| !s.is_empty())
                 .ok_or_else(|| "dictation.load: missing path".to_string())?;
-            let threads = v["threads"].as_u64().map(|n| (n as usize).clamp(1, 32));
+            let vad_path_str = v["vadPath"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| "dictation.load: missing vadPath".to_string())?;
+            let requested_threads = v["threads"].as_u64().map(|n| (n as usize).clamp(1, 32));
+            let n_threads = requested_threads.unwrap_or_else(default_threads);
 
-            if let (Some(eng), Some(cur)) = (&st.engine, &st.model_path) {
-                if cur == path_str && threads.is_none_or(|t| t == eng.pool.num_threads()) {
-                    return Ok(
-                        json!({"loaded":true,"path":cur,"tier":"cpu","threads":eng.pool.num_threads(),"loadMs":0.0}),
-                    );
+            if let (Some(models), Some(cur), Some(cur_vad)) =
+                (&st.models, &st.model_path, &st.vad_path)
+            {
+                if cur == path_str && cur_vad == vad_path_str && st.threads == n_threads {
+                    let languages: Vec<String> =
+                        models.langs().into_iter().map(str::to_string).collect();
+                    return Ok(json!({
+                        "loaded": true,
+                        "path": cur,
+                        "vadPath": cur_vad,
+                        "tier": "cpu",
+                        "threads": st.threads,
+                        "languages": languages,
+                        "loadMs": 0.0,
+                    }));
                 }
             }
 
             st.session = None;
-            st.engine = None;
+            st.models = None;
             st.model_path = None;
+            st.vad_path = None;
+            st.threads = 0;
 
             let t0 = Instant::now();
-            let eng = Arc::new(CohereEngine::load(Path::new(path_str), threads, true)?);
+            let asr_path = Path::new(path_str);
+            let vad_path = Path::new(vad_path_str);
+
+            let asr_bytes = read_verified_model_bytes(
+                asr_path,
+                "asr",
+                MAX_TZF_COMPRESSED_BYTES,
+                MAX_TZF_DECOMPRESSED_BYTES,
+                true,
+            )?;
+            let vad_bytes = read_verified_model_bytes(
+                vad_path,
+                "vad",
+                MAX_VAD_COMPRESSED_BYTES,
+                MAX_VAD_DECOMPRESSED_BYTES,
+                false,
+            )?;
+
+            let mut models = Models::load(Files {
+                asr: &asr_bytes,
+                vad: &vad_bytes,
+            })
+            .map_err(|e| format!("dictation.load: {e}"))?;
+            models.set_threads(n_threads);
+            let languages: Vec<String> = models.langs().into_iter().map(str::to_string).collect();
             let load_ms = t0.elapsed().as_secs_f64() * 1000.0;
-            let tier = "cpu";
-            let n_threads = eng.pool.num_threads();
-            st.engine = Some(eng);
+
+            st.models = Some(Arc::new(models));
             st.model_path = Some(path_str.to_string());
+            st.vad_path = Some(vad_path_str.to_string());
+            st.threads = n_threads;
+
             Ok(json!({
                 "loaded": true,
                 "path": path_str,
-                "tier": tier,
+                "vadPath": vad_path_str,
+                "tier": "cpu",
                 "threads": n_threads,
+                "languages": languages,
                 "loadMs": load_ms,
             }))
         }
         "dictation.unload" => {
             st.session = None;
-            st.engine = None;
+            st.models = None;
             st.model_path = None;
+            st.vad_path = None;
+            st.threads = 0;
             Ok(json!({ "loaded": false }))
         }
         "dictation.start" => {
-            let eng = st
-                .engine
+            let models = st
+                .models
                 .as_ref()
                 .ok_or_else(|| "dictation.start: model not loaded".to_string())?;
             if let Some(active) = &st.session {
@@ -194,6 +511,8 @@ fn handle(st: &mut State, cmd: &str, v: &Value) -> Result<Value, String> {
                     active.gen_id
                 ));
             }
+            let language = resolve_language(models, v["language"].as_str())
+                .map_err(|e| format!("dictation.start: {e}"))?;
             let gen_id = match v["gen"].as_u64() {
                 Some(g) => {
                     st.next_gen = st.next_gen.max(g);
@@ -204,19 +523,36 @@ fn handle(st: &mut State, cmd: &str, v: &Value) -> Result<Value, String> {
                     st.next_gen
                 }
             };
+            let opt = Options {
+                beam: DEFAULT_BEAM,
+                ..Default::default()
+            };
+            let session = OwnedSession::new(models.clone(), &language, opt)
+                .map_err(|e| format!("dictation.start: {e}"))?;
             st.session = Some(ActiveSession {
                 gen_id,
-                session: StreamingSession::new(eng.clone(), options()),
+                language: language.clone(),
+                session,
+                committed: Vec::new(),
+                partial_open: Vec::new(),
+                partial_tail: Vec::new(),
+                clauses_committed: 0,
                 failure: None,
             });
-            Ok(json!({ "started": true, "gen": gen_id }))
+            Ok(json!({
+                "started": true,
+                "gen": gen_id,
+                "language": language,
+            }))
         }
         "dictation.preview" => {
             let active = st
                 .session
                 .as_ref()
                 .filter(|s| Some(s.gen_id) == v["gen"].as_u64());
-            Ok(json!({"text":active.map(|s|s.session.partial_text()).unwrap_or_default()}))
+            Ok(json!({
+                "text": active.map(ActiveSession::partial_text).unwrap_or_default()
+            }))
         }
         "dictation.push" => {
             let active = st
@@ -245,14 +581,12 @@ fn handle(st: &mut State, cmd: &str, v: &Value) -> Result<Value, String> {
             if let Some(e) = &active.failure {
                 return Err(e.clone());
             }
-            if let Err(e) = active.session.push_audio(&pcm) {
-                active.failure = Some(e.clone());
-                return Err(e);
-            }
+            let events = active.session.push(&pcm);
+            active.apply_events(events);
             Ok(json!({
                 "gen": active.gen_id,
-                "partialText": active.session.partial_text(),
-                "clausesCommitted": active.session.clauses_committed,
+                "partialText": active.partial_text(),
+                "clausesCommitted": active.clauses_committed,
             }))
         }
         "dictation.finish" => {
@@ -268,7 +602,7 @@ fn handle(st: &mut State, cmd: &str, v: &Value) -> Result<Value, String> {
                     _ => {}
                 }
             }
-            let active = st
+            let mut active = st
                 .session
                 .take()
                 .ok_or_else(|| "dictation.finish: no active session".to_string())?;
@@ -276,17 +610,18 @@ fn handle(st: &mut State, cmd: &str, v: &Value) -> Result<Value, String> {
             if let Some(e) = active.failure {
                 return Err(e);
             }
-            let clauses = active.session.clauses_committed;
             let t0 = Instant::now();
-            let (text, _, _) = active
-                .session
-                .finish()
-                .map_err(|e| format!("dictation.finish: {e}"))?;
+            let events = active.session.finish();
+            active.apply_events(events);
             let finish_ms = t0.elapsed().as_secs_f64() * 1000.0;
+            let text = active.final_text();
+            let words = words_json(&active.committed);
+            let clauses = active.clauses_committed;
             Ok(json!({
                 "gen": gen_id,
+                "language": active.language,
                 "text": text,
-                "words": [],
+                "words": words,
                 "clausesCommitted": clauses,
                 "finishMs": finish_ms,
             }))
@@ -304,10 +639,12 @@ fn handle(st: &mut State, cmd: &str, v: &Value) -> Result<Value, String> {
             }))
         }
         "dictation.transcribe" => {
-            let eng = st
-                .engine
+            let models = st
+                .models
                 .as_ref()
                 .ok_or_else(|| "dictation.transcribe: model not loaded".to_string())?;
+            let language = resolve_language(models, v["language"].as_str())
+                .map_err(|e| format!("dictation.transcribe: {e}"))?;
             let samples = if let Some(b64) = v["pcm"].as_str() {
                 let bytes = decode_base64(b64)?;
                 if bytes.len() % 2 != 0 {
@@ -326,15 +663,26 @@ fn handle(st: &mut State, cmd: &str, v: &Value) -> Result<Value, String> {
             };
             let audio_s = (samples.len() as f64) / 16000.0;
             let t0 = Instant::now();
-            let mut session = StreamingSession::new(eng.clone(), options());
-            session.push_audio(&samples)?;
-            let (text, _, _) = session
-                .finish()
+            let mut tr = Transcription::new(models, &language, DEFAULT_BEAM)
                 .map_err(|e| format!("dictation.transcribe: {e}"))?;
+            let mut all_words: Vec<Word> = Vec::new();
+            for chunk in samples.chunks(TRANSCRIBE_CHUNK_SAMPLES) {
+                tr.push(chunk);
+                while let Some(piece) = tr.next() {
+                    all_words.extend(piece);
+                }
+            }
+            tr.finish();
+            for piece in tr {
+                all_words.extend(piece);
+            }
             let decode_ms = t0.elapsed().as_secs_f64() * 1000.0;
+            let text = format_words(all_words.iter());
+            let words = words_json(&all_words);
             Ok(json!({
+                "language": language,
                 "text": text,
-                "words": [],
+                "words": words,
                 "audioS": audio_s,
                 "decodeMs": decode_ms,
             }))

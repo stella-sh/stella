@@ -14,6 +14,9 @@
       "loadErrorBody": "Stella अभी अपने सर्वर तक नहीं पहुँच पा रही है। अपना कनेक्शन जाँचें और फिर से कोशिश करें।",
       "retry": "फिर से कोशिश करें",
       "viewsHeading": "व्यू",
+      "unpin": "डॉक से अनपिन करें",
+      "launchFailed": "यह ऐप नहीं खुल सका।",
+      "unpinFailed": "इस ऐप को अनपिन नहीं किया जा सका।",
       "removeView": "ऐप्स से हटाएँ",
       "viewOpenFailed": "यह व्यू खोला नहीं जा सका।",
       "viewStopped": "इस व्यू ने काम करना बंद कर दिया।",
@@ -3665,6 +3668,8 @@
       "stellaDefaultWithModel": "Stella डिफ़ॉल्ट ({model})"
     },
     "audio": {
+      "localLanguage": "स्थानीय डिक्टेशन की भाषा",
+      "appLanguage": "ऐप की भाषा",
       "dictationSounds": {
         "description": "श्रुतलेखन शुरू और बंद होने पर एक ध्वनि बजाएँ।",
         "label": "श्रुतलेखन ध्वनियाँ"

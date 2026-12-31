@@ -14,6 +14,9 @@
       "loadErrorBody": "Stella kan ikke nå sine servere lige nu. Tjek din forbindelse, og prøv igen.",
       "retry": "Prøv igen",
       "viewsHeading": "Visninger",
+      "unpin": "Frigør fra docken",
+      "launchFailed": "Kunne ikke åbne appen.",
+      "unpinFailed": "Kunne ikke frigøre appen.",
       "removeView": "Fjern fra Apps",
       "viewOpenFailed": "Kunne ikke åbne denne visning.",
       "viewStopped": "Denne visning holdt op med at virke.",
@@ -3665,6 +3668,8 @@
       "stellaDefaultWithModel": "Stella-standard ({model})"
     },
     "audio": {
+      "localLanguage": "Sprog til lokal diktering",
+      "appLanguage": "Appens sprog",
       "dictationSounds": {
         "description": "Afspiller en lyd, når dikteringen starter og stopper.",
         "label": "Dikteringslyde"

@@ -14,6 +14,9 @@
       "loadErrorBody": "Stella 目前无法连接到服务器。请检查网络连接后重试。",
       "retry": "重试",
       "viewsHeading": "视图",
+      "unpin": "从程序坞取消固定",
+      "launchFailed": "无法打开此应用。",
+      "unpinFailed": "无法取消固定此应用。",
       "removeView": "从应用中移除",
       "viewOpenFailed": "无法打开此视图。",
       "viewStopped": "此视图已停止运行。",
@@ -3644,6 +3647,8 @@
       "stellaDefaultWithModel": "Stella 默认（{model}）"
     },
     "audio": {
+      "localLanguage": "本地听写语言",
+      "appLanguage": "应用语言",
       "dictationSounds": {
         "description": "在听写开始和停止时播放声音。",
         "label": "听写声音"

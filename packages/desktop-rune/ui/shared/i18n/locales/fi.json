@@ -14,6 +14,9 @@
       "loadErrorBody": "Stella ei juuri nyt saa yhteyttä palvelimiinsa. Tarkista yhteys ja yritä uudelleen.",
       "retry": "Yritä uudelleen",
       "viewsHeading": "Näkymät",
+      "unpin": "Irrota Dockista",
+      "launchFailed": "Sovellusta ei voitu avata.",
+      "unpinFailed": "Sovellusta ei voitu irrottaa Dockista.",
       "removeView": "Poista sovelluksista",
       "viewOpenFailed": "Tätä näkymää ei voitu avata.",
       "viewStopped": "Tämä näkymä lakkasi toimimasta.",
@@ -3665,6 +3668,8 @@
       "stellaDefaultWithModel": "Stellan oletus ({model})"
     },
     "audio": {
+      "localLanguage": "Paikallisen sanelun kieli",
+      "appLanguage": "Sovelluksen kieli",
       "dictationSounds": {
         "description": "Toistaa äänen, kun sanelu alkaa ja pysähtyy.",
         "label": "Sanelun äänet"

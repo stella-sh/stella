@@ -14,6 +14,9 @@
       "loadErrorBody": "Stella kan haar servers nu niet bereiken. Controleer je verbinding en probeer het opnieuw.",
       "retry": "Opnieuw proberen",
       "viewsHeading": "Weergaven",
+      "unpin": "Losmaken van het Dock",
+      "launchFailed": "Deze app kon niet worden geopend.",
+      "unpinFailed": "Deze app kon niet worden losgemaakt van het Dock.",
       "removeView": "Verwijderen uit Apps",
       "viewOpenFailed": "Kan deze weergave niet openen.",
       "viewStopped": "Deze weergave werkt niet meer.",
@@ -3665,6 +3668,8 @@
       "stellaDefaultWithModel": "Stella-standaard ({model})"
     },
     "audio": {
+      "localLanguage": "Taal voor lokaal dicteren",
+      "appLanguage": "App-taal",
       "dictationSounds": {
         "description": "Speelt een geluid af wanneer dicteren start en stopt.",
         "label": "Dicteergeluiden"

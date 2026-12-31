@@ -81,6 +81,7 @@ export const claudeAccountsChanged = uiEvent<void>("claudeAccountsChanged");
 export const antigravitySignInProgress = uiEvent<AntigravitySignInProgress>("antigravitySignInProgress");
 export const claudeAccountsInstallProgress = uiEvent<ClaudeCliInstallProgress>("claudeAccountsInstallProgress");
 export const chatgptProfilesChanged = uiEvent<void>("chatgptProfilesChanged");
+export const dockChanged = uiEvent<void>("dockChanged");
 export const userAskOpened = uiEvent<UserAsk>("userAskOpened");
 export const userAskUpdated = uiEvent<UserAsk>("userAskUpdated");
 export const userAskSecureValuesSyncChanged = uiEvent<SavedValuesSyncStatus>("userAskSecureValuesSyncChanged");

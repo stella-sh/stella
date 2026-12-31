@@ -19,7 +19,7 @@ import {
   type DriveFinalizeResult,
 } from "@stella/contracts/backend/drive";
 import { safeDriveRelativePath } from "@stella/contracts/cloud-world-paths";
-import { DRIVE_TRANSFERS_ROOT, isSyncedDrivePath } from "@stella/contracts/drive-hidden-paths";
+import { DOCK_LINKS_ROOT, DRIVE_TRANSFERS_ROOT, isSyncedDrivePath } from "@stella/contracts/drive-hidden-paths";
 import type { DriveKeepSnapshot, DriveKeepState, DriveNotices } from "@stella/contracts/drive-keep";
 import { fetchWithInactivity, putSignedUpload, REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
 import { SqliteConnection, type SqliteDriverDatabase } from "@stella/node-shared/storage/shared.js";
@@ -601,6 +601,13 @@ export const startDriveSync = (deps: {
     });
   };
 
+  // The incremental Drive feed omits hidden paths other than transfers. Refresh this
+  // small prefix separately on its watch signal and on the fallback remote poll.
+  let dockDirty = true;
+  const dockChanged = () => {
+    dockDirty = true;
+    remoteChanged();
+  };
   const remoteChanged = () => {
     remoteDirty = true;
     remoteTimer?.();
@@ -1271,6 +1278,7 @@ export const startDriveSync = (deps: {
     });
     const unwatch = [
       client.watch("drive.files", { limit: 1 }, remoteChanged, () => undefined),
+      client.watch("drive.files", { prefix: `${DOCK_LINKS_ROOT}/`, limit: 256 }, dockChanged, () => undefined),
       client.watch("drive.files", { prefix: `${DRIVE_TRANSFERS_ROOT}/`, limit: 1 }, remoteChanged, () => undefined),
       client.watch("drive.trash", { limit: 1 }, remoteChanged, () => undefined),
     ];
@@ -1298,27 +1306,29 @@ export const startDriveSync = (deps: {
     }
   };
 
+  const listPrefix = async (client: BackendClient, files: Map<string, RemoteEntry>, prefix: string): Promise<void> => {
+    let after: string | undefined;
+    for (;;) {
+      const page: { files: DriveFile[]; more?: boolean } = await client.call("drive.list", {
+        ...(prefix ? { prefix } : {}),
+        order: "path",
+        limit: LIST_PAGE,
+        ...(after !== undefined ? { after } : {}),
+      });
+      for (const file of page.files) {
+        if (syncable(file.path)) files.set(file.path, { updatedAt: file.updatedAt, size: file.sizeBytes, ...(file.version ? { version: file.version } : {}) });
+      }
+      const last = page.files.at(-1);
+      if (!page.more || !last) break;
+      after = last.path;
+    }
+  };
+
   const listRemote = async (client: BackendClient): Promise<Map<string, RemoteEntry>> => {
     const files = new Map<string, RemoteEntry>();
     const startCursor = await serverCursor(client);
-    const listPrefix = async (prefix: string): Promise<void> => {
-      let after: string | undefined;
-      for (;;) {
-        const page: { files: DriveFile[]; more?: boolean } = await client.call("drive.list", {
-          ...(prefix ? { prefix } : {}),
-          order: "path",
-          limit: LIST_PAGE,
-          ...(after !== undefined ? { after } : {}),
-        });
-        for (const file of page.files) {
-          if (syncable(file.path)) files.set(file.path, { updatedAt: file.updatedAt, size: file.sizeBytes, ...(file.version ? { version: file.version } : {}) });
-        }
-        const last = page.files.at(-1);
-        if (!page.more || !last) break;
-        after = last.path;
-      }
-    };
-    await Promise.all([listPrefix(""), listPrefix(`${DRIVE_TRANSFERS_ROOT}/`)]);
+    dockDirty = false;
+    await Promise.all(["", `${DOCK_LINKS_ROOT}/`, `${DRIVE_TRANSFERS_ROOT}/`].map((prefix) => listPrefix(client, files, prefix)));
     remoteCursor = startCursor;
     return files;
   };
@@ -1354,6 +1364,14 @@ export const startDriveSync = (deps: {
         // The server's cursor, even when lower: it holds back past stamps written ahead of its clock.
         cursor = delta.cursor;
         if (!delta.hasMore) break;
+      }
+      if (dockDirty) {
+        dockDirty = false;
+        const prefix = `${DOCK_LINKS_ROOT}/`;
+        const links = new Map<string, RemoteEntry>();
+        await listPrefix(client, links, prefix);
+        for (const key of remote.keys()) if (key.startsWith(prefix)) remote.delete(key);
+        for (const [key, entry] of links) remote.set(key, entry);
       }
       remoteCursor = cursor;
       return remote;
@@ -1397,9 +1415,9 @@ export const startDriveSync = (deps: {
       for (const entry of entries) {
         const childRel = rel ? `${rel}/${entry.name}` : entry.name;
         if (entry.isDirectory()) {
-          const transfers = rel === "" && entry.name === DRIVE_TRANSFERS_ROOT;
+          const internal = rel === "" && (entry.name === DRIVE_TRANSFERS_ROOT || entry.name === DOCK_LINKS_ROOT);
           // A folder is walked only if paths inside it can be synced (the "/-" stands for anything under it).
-          if (!transfers && (entry.name.startsWith(".") || !segmentUsable(entry.name) || !canonicalDrivePath(`${childRel}/-`))) continue;
+          if (!internal && (entry.name.startsWith(".") || !segmentUsable(entry.name) || !canonicalDrivePath(`${childRel}/-`))) continue;
           await walk(path.join(dir, entry.name), childRel);
         } else if (entry.isFile() && syncable(childRel)) {
           const stat = await fs.lstat(path.join(dir, entry.name)).catch((error: unknown) => {
@@ -2588,7 +2606,7 @@ export const startDriveSync = (deps: {
       const segments = rel.split("/");
       let top: string | null = null;
       // Transfers go one checked file at a time: a folder delete there would be final for files never looked at.
-      for (let depth = 1; depth < segments.length && segments[0] !== DRIVE_TRANSFERS_ROOT; depth += 1) {
+      for (let depth = 1; depth < segments.length && segments[0] !== DRIVE_TRANSFERS_ROOT && segments[0] !== DOCK_LINKS_ROOT; depth += 1) {
         const dir = segments.slice(0, depth).join("/");
         if (!(await dirExists(dir))) {
           top = dir;
@@ -2937,6 +2955,7 @@ export const startDriveSync = (deps: {
         clearListRetry();
         clearAuthRetry();
       } catch (error) {
+        dockDirty = true;
         remoteDirty = true;
         if (isAuthError(error)) {
           const latestAuth = deps.getAuth();
@@ -3383,7 +3402,7 @@ export const startDriveSync = (deps: {
   const startWatcher = () => {
     try {
       watcher = watch(folder, { recursive: true }, (_event, name) => {
-        if (typeof name === "string" && name.split(/[\\/]/).some((segment, index) => segment.startsWith(".") && !(index === 0 && segment === DRIVE_TRANSFERS_ROOT))) return;
+        if (typeof name === "string" && name.split(/[\\/]/).some((segment, index) => segment.startsWith(".") && !(index === 0 && (segment === DRIVE_TRANSFERS_ROOT || segment === DOCK_LINKS_ROOT)))) return;
         if (typeof name === "string") tooLarge.touched(name.split(path.sep).join("/"));
         localChanged();
       });
@@ -3510,7 +3529,7 @@ export const startDriveSync = (deps: {
   });
 
   poll(LOCAL_POLL_MS, schedule);
-  poll(REMOTE_POLL_MS, remoteChanged);
+  poll(REMOTE_POLL_MS, dockChanged);
   schedule();
 
   return {

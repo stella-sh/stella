@@ -14,6 +14,9 @@
       "loadErrorBody": "Stella 目前無法連線到伺服器。請檢查網路連線後再試一次。",
       "retry": "重試",
       "viewsHeading": "檢視",
+      "unpin": "從 Dock 取消固定",
+      "launchFailed": "無法開啟此 App。",
+      "unpinFailed": "無法取消固定此 App。",
       "removeView": "從應用程式中移除",
       "viewOpenFailed": "無法開啟此檢視。",
       "viewStopped": "此檢視已停止運作。",
@@ -3644,6 +3647,8 @@
       "stellaDefaultWithModel": "Stella 預設（{model}）"
     },
     "audio": {
+      "localLanguage": "本機聽寫語言",
+      "appLanguage": "應用程式語言",
       "dictationSounds": {
         "description": "在聽寫開始和停止時播放聲音。",
         "label": "聽寫聲音"

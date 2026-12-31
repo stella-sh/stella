@@ -14,6 +14,9 @@
       "loadErrorBody": "Stella nu poate accesa serverele acum. Verifică-ți conexiunea și încearcă din nou.",
       "retry": "Încearcă din nou",
       "viewsHeading": "Vizualizări",
+      "unpin": "Anulează fixarea în Dock",
+      "launchFailed": "Nu s-a putut deschide această aplicație.",
+      "unpinFailed": "Nu s-a putut anula fixarea acestei aplicații.",
       "removeView": "Elimină din Aplicații",
       "viewOpenFailed": "Nu s-a putut deschide această vizualizare.",
       "viewStopped": "Această vizualizare nu mai funcționează.",
@@ -3686,6 +3689,8 @@
       "stellaDefaultWithModel": "Implicit Stella ({model})"
     },
     "audio": {
+      "localLanguage": "Limba pentru dictarea locală",
+      "appLanguage": "Limba aplicației",
       "dictationSounds": {
         "description": "Redă un sunet când dictarea pornește și se oprește.",
         "label": "Sunete de dictare"

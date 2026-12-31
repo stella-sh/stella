@@ -14,6 +14,9 @@
       "loadErrorBody": "Stella nie może teraz połączyć się ze swoimi serwerami. Sprawdź połączenie i spróbuj ponownie.",
       "retry": "Spróbuj ponownie",
       "viewsHeading": "Widoki",
+      "unpin": "Odepnij z Docka",
+      "launchFailed": "Nie udało się otworzyć tej aplikacji.",
+      "unpinFailed": "Nie udało się odpiąć tej aplikacji.",
       "removeView": "Usuń z aplikacji",
       "viewOpenFailed": "Nie udało się otworzyć tego widoku.",
       "viewStopped": "Ten widok przestał działać.",
@@ -3707,6 +3710,8 @@
       "stellaDefaultWithModel": "Domyślny Stelli ({model})"
     },
     "audio": {
+      "localLanguage": "Język dyktowania lokalnego",
+      "appLanguage": "Język aplikacji",
       "dictationSounds": {
         "description": "Odtwarza dźwięk, gdy dyktowanie się zaczyna i kończy.",
         "label": "Dźwięki dyktowania"

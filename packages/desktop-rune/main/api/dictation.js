@@ -431,7 +431,8 @@ export const createDictationApi = (options) => {
                             openRouterTranscription = null;
                     }
                 },
-                onDeviceDownload: () => onDevice.install(),
+                /** @type {(payload: { locales: string[] }) => Promise<void>} */
+                onDeviceDownload: (payload) => onDevice.install(stringList(payload?.locales)),
                 onToggle: subscribe(dictationToggle),
                 onCaptureAudio: subscribe(dictationCaptureAudio),
                 onCaptureEvent: subscribe(dictationCaptureEvent),
@@ -516,8 +517,8 @@ export const createDictationApi = (options) => {
                     }),
                 ),
                 onDeviceWarm: notify(
-                    /** @type {() => unknown} */ (() => {
-                        onDevice.warm();
+                    /** @type {(payload: { locales: string[] }) => unknown} */ ((payload) => {
+                        onDevice.warm(stringList(payload?.locales));
                     }),
                 ),
                 captureArm: notify(

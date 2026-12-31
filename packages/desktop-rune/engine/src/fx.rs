@@ -1633,8 +1633,12 @@ impl Compositor<Win> for Comp {
                                                 closed.push(node);
                                                 continue;
                                             }
-                                            if !settled && let Some((from, _)) = source_shape(f.rt, eng, node, &m.key) {
+                                            if !settled && let Some((from, lens)) = source_shape(f.rt, eng, node, &m.key) {
                                                 m.from = from;
+                                                // A trigger can gain or lose its backing while the menu is up.
+                                                if closing && m.unified {
+                                                    m.from_lens = lens;
+                                                }
                                             }
                                             let at = if settled { m.target } else { m.at(now).0 };
                                             if !m.shown && m.target == 1.0 && (settled || at > 0.02) {
@@ -1650,7 +1654,12 @@ impl Compositor<Win> for Comp {
                                                 plane_eligible = true;
                                             }
                                             if m.unified {
-                                                alpha = 1.0;
+                                                // Only a glass source has a layer beneath its children to take
+                                                // the returning lens. Otherwise dissolve it during contraction,
+                                                // spanning the trigger reveal, not after the spring lands.
+                                                if closing && m.from_lens.is_none() {
+                                                    alpha = smoothstep(0.12, 0.52, at_c);
+                                                }
                                                 if let Some(t_id) = m.trigger_node {
                                                     absorbed_glass_nodes.insert(t_id);
                                                     if !closing || at > 0.3 {

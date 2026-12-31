@@ -14,6 +14,9 @@
       "loadErrorBody": "Stella no puede conectar con sus servidores ahora mismo. Revisa tu conexión e inténtalo de nuevo.",
       "retry": "Reintentar",
       "viewsHeading": "Vistas",
+      "unpin": "Desanclar del Dock",
+      "launchFailed": "No se pudo abrir esta aplicación.",
+      "unpinFailed": "No se pudo desanclar esta aplicación.",
       "removeView": "Quitar de Apps",
       "viewOpenFailed": "No se pudo abrir esta vista.",
       "viewStopped": "Esta vista dejó de funcionar.",
@@ -3675,6 +3678,8 @@
       "stellaDefaultWithModel": "Predeterminado de Stella ({model})"
     },
     "audio": {
+      "localLanguage": "Idioma del dictado local",
+      "appLanguage": "Idioma de la aplicación",
       "dictationSounds": {
         "description": "Reproduce un sonido cuando el dictado empieza y se detiene.",
         "label": "Sonidos de dictado"

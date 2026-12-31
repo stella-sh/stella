@@ -14,6 +14,9 @@
       "loadErrorBody": "Stella se teď nemůže spojit se svými servery. Zkontroluj připojení a zkus to znovu.",
       "retry": "Zkusit znovu",
       "viewsHeading": "Zobrazení",
+      "unpin": "Odepnout z Docku",
+      "launchFailed": "Tuto aplikaci se nepodařilo otevřít.",
+      "unpinFailed": "Tuto aplikaci se nepodařilo odepnout.",
       "removeView": "Odebrat z aplikací",
       "viewOpenFailed": "Toto zobrazení se nepodařilo otevřít.",
       "viewStopped": "Toto zobrazení přestalo fungovat.",
@@ -3707,6 +3710,8 @@
       "stellaDefaultWithModel": "Výchozí Stella ({model})"
     },
     "audio": {
+      "localLanguage": "Jazyk místního diktování",
+      "appLanguage": "Jazyk aplikace",
       "dictationSounds": {
         "description": "Přehraje zvuk, když diktování začne a skončí.",
         "label": "Zvuky diktování"

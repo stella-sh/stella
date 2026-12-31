@@ -238,7 +238,10 @@ export const applyStoreStepBack = async (plan: StoreStepBack): Promise<number> =
 /** The conversation stores in a data dir. */
 export const conversationStores = async (dataDir: string): Promise<string[]> => {
   const dir = path.join(dataDir, "agent");
-  const names = await readdir(dir).catch(() => [] as string[]);
+  const names = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return [] as string[];
+    throw error;
+  });
   return names.filter((name) => name.endsWith(".sqlite")).map((name) => path.join(dir, name));
 };
 
@@ -304,6 +307,56 @@ export const planStepBack = async (dataDir: string, reader: StorageFormatsManife
   };
 };
 
+/**
+ * A store must either finish enabling its writer before the updater lists the stores, or open
+ * plain until the older reader is selected. The empty SQLite file holds no state: shared while
+ * opening, exclusive from before discovery through the slot/checkout change, released on crash.
+ */
+const packingLock = (directory: string) => new Database(path.join(directory, ".image-packing-lock"), { create: true });
+
+export const tryImageWriter = (file: string): Database | undefined => {
+  let lock: Database | undefined;
+  try {
+    lock = packingLock(path.dirname(file));
+    lock.exec("PRAGMA busy_timeout = 0; BEGIN; SELECT count(*) FROM sqlite_schema");
+    return lock;
+  } catch {
+    lock?.close();
+    return undefined; // An update or an unwritable directory: opening plain is always safe.
+  }
+};
+
+/** The caller keeps the returned lock until the move is complete, even when there were no stores yet. */
+export const prepareStepBack = async (
+  dataDir: string,
+  reader: StorageFormatsManifest,
+  prepare: (plan: StepBackPlan) => Promise<void>,
+): Promise<Database | undefined> => {
+  let lock: Database | undefined;
+  try {
+    if (!readsEntryImages(reader)) {
+      const directory = path.join(dataDir, "agent");
+      await mkdir(directory, { recursive: true });
+      lock = packingLock(directory);
+      lock.exec("PRAGMA busy_timeout = 0");
+      const deadline = performance.now() + 10_000;
+      for (;;) {
+        try {
+          lock.exec("BEGIN EXCLUSIVE");
+          break;
+        } catch (error) {
+          if ((error as { code?: string }).code !== "SQLITE_BUSY" || performance.now() >= deadline) throw error;
+          await Bun.sleep(25);
+        }
+      }
+    }
+    await prepare(await planStepBack(dataDir, reader));
+    return lock;
+  } catch (error) {
+    lock?.close();
+    throw error;
+  }
+};
 const giveUpCompactCopy = (file: string): void => {
   const database = new Database(file, { readwrite: true, create: false });
   try {

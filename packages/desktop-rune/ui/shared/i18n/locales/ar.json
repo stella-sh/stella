@@ -14,6 +14,9 @@
       "loadErrorBody": "لا يمكن لـ Stella الوصول إلى خوادمها الآن. تحقق من اتصالك وحاول مرة أخرى.",
       "retry": "حاول مرة أخرى",
       "viewsHeading": "العروض",
+      "unpin": "إلغاء التثبيت من شريط التطبيقات",
+      "launchFailed": "تعذّر فتح هذا التطبيق.",
+      "unpinFailed": "تعذّر إلغاء تثبيت هذا التطبيق من الشريط.",
       "removeView": "إزالة من التطبيقات",
       "viewOpenFailed": "تعذّر فتح هذا العرض.",
       "viewStopped": "توقف هذا العرض عن العمل.",
@@ -3749,6 +3752,8 @@
       "stellaDefaultWithModel": "افتراضي Stella ({model})"
     },
     "audio": {
+      "localLanguage": "لغة الإملاء المحلي",
+      "appLanguage": "لغة التطبيق",
       "dictationSounds": {
         "description": "تشغيل صوت عند بدء الإملاء وتوقّفه.",
         "label": "أصوات الإملاء"

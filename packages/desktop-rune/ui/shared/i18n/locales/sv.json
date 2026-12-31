@@ -14,6 +14,9 @@
       "loadErrorBody": "Stella når inte sina servrar just nu. Kontrollera anslutningen och försök igen.",
       "retry": "Försök igen",
       "viewsHeading": "Vyer",
+      "unpin": "Lossa från Dock",
+      "launchFailed": "Det gick inte att öppna appen.",
+      "unpinFailed": "Det gick inte att lossa appen från Dock.",
       "removeView": "Ta bort från Appar",
       "viewOpenFailed": "Det gick inte att öppna den här vyn.",
       "viewStopped": "Den här vyn slutade fungera.",
@@ -3665,6 +3668,8 @@
       "stellaDefaultWithModel": "Stella-standard ({model})"
     },
     "audio": {
+      "localLanguage": "Språk för lokal diktering",
+      "appLanguage": "Appens språk",
       "dictationSounds": {
         "description": "Spelar upp ett ljud när dikteringen startar och stoppar.",
         "label": "Dikteringsljud"

@@ -92,7 +92,7 @@ const DEVICE_ICON: IconData = {
 };
 const BADGE_SIZE = 9;
 
-export function GlobalModelsControl({ visible = true }: { visible?: boolean; placement?: "footer" | "topbar" }) {
+export function GlobalModelsControl({ visible = true, iconOnly = false }: { visible?: boolean; placement?: "footer" | "topbar"; iconOnly?: boolean }) {
   const t = useTokens();
   const tr = useT();
   const engineLabel = tr("shell.models.aiLabel");
@@ -100,7 +100,7 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
   const modelPinned = useComposerModelPinned();
   const focus = useEngineOverlayFocus();
   const ready = useLazyReady(open && visible, AgentModelPicker);
-  const narrow = useViewport((w) => w <= 760);
+  const narrow = useViewport((w) => w <= 760) || iconOnly;
   const panelW = useViewport((w) => Math.min(380, w * 0.92), open);
   const panelH = useViewport((_, h) => Math.min(520, h * 0.8), open);
   const conversationId = useUiState().state.conversationId;

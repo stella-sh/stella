@@ -13,6 +13,7 @@ import {
   withDownloadLock,
 } from "./model-download.js";
 import { t } from "./i18n-service.js";
+import { TINYASR_REVISION } from "./tinyasr-packs.js";
 
 export { ModelDownloadError };
 
@@ -22,17 +23,23 @@ export const COHERE_MODEL: ModelFileSpec = {
   sha256: "29a2bc58b31b9a6401bed011e0dbf144f61c3835bae996e1f77b065af0f62f39",
 } as const;
 
-const fileNameOf = (spec: ModelFileSpec): string => `${spec.name}-${spec.sha256.slice(0, 12)}.gguf`;
-
-export const cohereModelUrl = (spec: ModelFileSpec = COHERE_MODEL): string => {
+// Retained for hosts running on the previously released engine. New engines
+// never fetch, remove or overwrite that engine's offline model.
+const legacyModelUrl = (): string => {
   const explicit = process.env.STELLA_DICTATION_MODEL_URL?.trim();
   if (explicit) return explicit;
   const base = (process.env.STELLA_RELEASES_URL?.trim() || "https://dl.stella.sh").replace(/\/+$/, "");
-  return `${base}/models/dictation/${spec.name}/${spec.sha256}/${spec.name}.gguf`;
+  return `${base}/models/dictation/${COHERE_MODEL.name}/${COHERE_MODEL.sha256}/${COHERE_MODEL.name}.gguf`;
 };
 
+const tinyModelUrl = (spec: ModelFileSpec): string =>
+  `https://raw.githubusercontent.com/dkaraush/tinyasr/${TINYASR_REVISION}/models/${spec.name}`;
+
 export const modelDir = (): string => path.join(installRoot(), "models", "dictation");
-export const modelPath = (spec: ModelFileSpec = COHERE_MODEL): string => path.join(modelDir(), fileNameOf(spec));
+const modelPath = (spec: ModelFileSpec): string => path.join(
+  modelDir(),
+  spec === COHERE_MODEL ? `${spec.name}-${spec.sha256.slice(0, 12)}.gguf` : `${spec.sha256.slice(0, 12)}-${spec.name}`,
+);
 
 const STALL_MS = 60_000;
 
@@ -52,8 +59,8 @@ export type ModelState =
   | { phase: "downloading"; receivedBytes: number; totalBytes: number }
   | { phase: "ready"; path: string };
 
-export class CohereModel {
-  private readonly target = COHERE_MODEL;
+export class DictationModel {
+  constructor(readonly target: ModelFileSpec) {}
   private state: ModelState = { phase: "missing" };
   private verifiedIdentity: string | null = null;
   private checkedIdentity: string | null = null;
@@ -145,7 +152,9 @@ export class CohereModel {
             await fs.rm(target, { force: true }).catch(() => undefined);
           }
           await downloadVerifiedFile({
-            url: cohereModelUrl(this.target),
+            url: this.target === COHERE_MODEL
+              ? legacyModelUrl()
+              : tinyModelUrl(this.target),
             target,
             spec: this.target,
             signal: abort.signal,

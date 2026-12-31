@@ -8,6 +8,7 @@ import {
   type AssistantMessage,
   type AssistantMessageEvent,
   type AssistantMessageEventStream,
+  type Context,
   type Model,
 } from "@earendil-works/pi-ai";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
@@ -74,6 +75,26 @@ const withPlanWebSearch = (payload: unknown): unknown => {
     : body.input;
   if (!offered) return payload;
   return { ...body, input, tools: [...(Array.isArray(tools) ? tools : []), { type: "web_search" }] };
+};
+
+// Pi journals ordinary text (usable by every engine) with a local audio handle. Only
+// the immediate response hears it: never replay a song on every subsequent request.
+export type AudioHandler = (request: Request, refs: readonly AudioRef[]) => Promise<Response>;
+type AudioRef = { ref: string; callId?: string };
+const audioFor = (key: string, context: Context): AudioRef[] => {
+  if (splitFastMode(key).reference !== "gpt-6.3-astra") return [];
+  const refs: AudioRef[] = [];
+  for (let i = context.messages.length - 1; i >= 0; --i) {
+    const message = context.messages[i]!;
+    if (message.role === "assistant") break;
+    if ((message.role !== "user" && message.role !== "toolResult") || !Array.isArray(message.content)) continue;
+    for (const part of message.content) {
+      const ref = (part as { stella?: { audioRef?: string } }).stella?.audioRef;
+      if (ref) refs.push({ ref, ...(message.role === "toolResult" ? { callId: message.toolCallId.split("|")[0] } : {}) });
+    }
+    if (message.role === "user") break;
+  }
+  return refs;
 };
 
 const failed = (model: Model<Api>, error: unknown): AssistantMessage => ({
@@ -243,11 +264,12 @@ const marked = <O extends { apiKey?: string; signal?: AbortSignal }>(
 export function chatGptProvider(options: {
   models: readonly Model<"openai-responses">[];
   transport?: ChatGptTransport;
+  handleAudio?: AudioHandler;
   renewKey?: RenewKey;
   signInProblem?: () => string | undefined;
 }): Provider {
   const responses = openAIResponsesApi();
-  const { transport } = options;
+  const { transport, handleAudio } = options;
   const renewKey = transport ? undefined : options.renewKey;
   const signedOut = (model: Model<Api>, given: { apiKey?: string } | undefined): AssistantMessageEventStream | undefined => {
     if (transport || given?.apiKey?.trim()) return undefined;
@@ -273,9 +295,14 @@ export function chatGptProvider(options: {
   const sent = <O extends { sessionId?: string; fetch?: typeof fetch; onPayload?: PayloadHook }>(
     options: O | undefined,
     key: string,
+    context: Context,
   ): O => {
     let sentBody: unknown;
-    const fetch = routed(requestRoute(options, () => sentBody));
+    const refs = !transport && handleAudio ? audioFor(key, context) : [];
+    const fetch = refs.length && handleAudio ? (async (input: string | URL | Request, init?: RequestInit) => {
+      const request = input instanceof Request ? new Request(input, init) : new Request(String(input), init);
+      return handleAudio(request, refs);
+    }) as typeof globalThis.fetch : routed(requestRoute(options, () => sentBody));
     const given = options?.onPayload;
     const onPayload: PayloadHook = async (payload, model) => {
       const next = given ? ((await given(payload, model)) ?? payload) : payload;
@@ -306,7 +333,7 @@ export function chatGptProvider(options: {
           signedOut(model, streamOptions) ??
           marked(
             model,
-            (o) => responses.stream(asOpenAI(model), context, sent(o, model.id)),
+            (o) => responses.stream(asOpenAI(model), context, sent(o, model.id, context)),
             streamOptions,
             renewKey,
             options.signInProblem,
@@ -316,7 +343,7 @@ export function chatGptProvider(options: {
           signedOut(model, streamOptions) ??
           marked(
             model,
-            (o) => responses.streamSimple(asOpenAI(model), context, sent(o, model.id)),
+            (o) => responses.streamSimple(asOpenAI(model), context, sent(o, model.id, context)),
             streamOptions,
             renewKey,
             options.signInProblem,

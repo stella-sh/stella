@@ -929,12 +929,12 @@ export class DictationSession {
     if (this.onDevice) {
       const stream = this.onDevice;
       stream.send(pcm);
-      // An empty peek reads the accumulated clauses without running inference.
+      // An empty peek reads the live decoder hypothesis without running inference.
       if (this.state === "listening" && performance.now() >= this.nextLocalPreview) {
         this.nextLocalPreview = Infinity;
         void stream.peek(new Int16Array(0)).then((text) => {
           if (this.onDevice !== stream) return;
-          this.nextLocalPreview = performance.now() + 200;
+          this.nextLocalPreview = performance.now() + 100;
           if (text !== null && this.state === "listening" && !this.cancelled) {
             this.callbacks.onPartialTranscript?.(text.trim());
           }

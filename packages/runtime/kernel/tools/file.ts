@@ -1,3 +1,4 @@
+import { audioFile, type AudioClip } from "../shared/audio.js";
 import { promises as fs, type BigIntStats } from "fs";
 import path from "path";
 import {
@@ -687,6 +688,14 @@ export const handleRead = async (
     const pathBlock = isBlockedPath(filePath, context);
     if (pathBlock) {
       throw new Error(pathBlock);
+    }
+    if (audioFile(filePath) && !context?.toolWorkspaceRoot) {
+      if (!(await fs.stat(filePath)).isFile()) throw new Error("Not a regular audio file.");
+      const clip: AudioClip = { type: "audio", path: filePath,
+        ...(typeof args.startSec === "number" ? { startSec: args.startSec } : {}),
+        ...(typeof args.endSec === "number" ? { endSec: args.endSec } : {}),
+      };
+      return { result: clip, details: { code: { content: [clip] } } };
     }
     const readBudget = (head: Uint8Array): number =>
       imageMimeTypeFromPath(filePath!) || detectPictureMimeType(head)

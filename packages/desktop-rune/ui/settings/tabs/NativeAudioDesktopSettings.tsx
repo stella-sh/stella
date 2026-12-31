@@ -1,4 +1,7 @@
-import { SettingsRow } from "../parts";
+import { localLanguageKey, localLanguageNames, selectedLocalLanguage, supportsLocalLanguages } from "@/features/dictation/services/local-languages";
+import { invalidateDictationRoute, prewarmDictation } from "@/features/dictation/services/dictation-transcriber";
+import { uiState } from "@/platform/ui-state";
+import { SettingsRow, SettingsSelect } from "../parts";
 import { Button, ConfirmDialog, Switch } from "../../kit";
 import { useSettings } from "../settings.styles";
 import { AiryWordPicker } from "../AiryControls";
@@ -31,8 +34,38 @@ export function NativeAudioDesktopRows({
       <NativeMicrophoneRecoveryRow />
       <NativeWakeWordRow micEnabled={micEnabled} />
       {afterWakeWord}
+      {micEnabled && supportsLocalLanguages ? <LocalLanguageRow /> : null}
       <NativeDictationSoundsRow />
     </>
+  );
+}
+
+function LocalLanguageRow() {
+  const s = useSettings();
+  const t = useT();
+  const [language, setLanguage] = useState(selectedLocalLanguage);
+  const label = t("settings.audio.localLanguage");
+  return (
+    <SettingsRow>
+      <col {...s.settingsRowInfo}>
+        <text w="full" {...s.settingsRowLabel}>{label}</text>
+      </col>
+      <row {...s.settingsRowControl}>
+        <SettingsSelect id="local-dictation-language" value={language} aria-label={label}
+          options={[
+            { value: "", label: t("settings.audio.appLanguage") },
+            ...Object.entries(localLanguageNames).map(([value, label]) => ({ value, label }))
+              .sort((a, b) => a.label.localeCompare(b.label)),
+          ]}
+          onValueChange={(value) => {
+            if (value) uiState.setItem(localLanguageKey, value);
+            else uiState.removeItem(localLanguageKey);
+            setLanguage(value);
+            invalidateDictationRoute();
+            prewarmDictation();
+          }} />
+      </row>
+    </SettingsRow>
   );
 }
 
