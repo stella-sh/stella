@@ -12,12 +12,12 @@ path = "src/main.rs"
 [dependencies]
 # Decoding: audio playback on Linux and Windows (audio.rs), and media.analyze everywhere.
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
-rune = { git = "https://github.com/stella-sh/rune", rev = "6ea069afe409f312009565c48989ab385af0d6e0", features = ["tooling", "native-file-dialog", "woff2"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "6ea069afe409f312009565c48989ab385af0d6e0", features = ["markdown", "mermaid"] }
-rune-notify = { git = "https://github.com/stella-sh/rune", rev = "6ea069afe409f312009565c48989ab385af0d6e0" }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "6ea069afe409f312009565c48989ab385af0d6e0" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "6ea069afe409f312009565c48989ab385af0d6e0" }
-rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "6ea069afe409f312009565c48989ab385af0d6e0", features = ["stella-wgsl"] }
+rune = { git = "https://github.com/stella-sh/rune", rev = "e4dd6962c604f1848e34a0c61a4b42581efe4376", features = ["tooling", "native-file-dialog", "woff2"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "e4dd6962c604f1848e34a0c61a4b42581efe4376", features = ["markdown", "mermaid"] }
+rune-notify = { git = "https://github.com/stella-sh/rune", rev = "e4dd6962c604f1848e34a0c61a4b42581efe4376" }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "e4dd6962c604f1848e34a0c61a4b42581efe4376" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "e4dd6962c604f1848e34a0c61a4b42581efe4376" }
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "e4dd6962c604f1848e34a0c61a4b42581efe4376", features = ["stella-wgsl"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Relayed device link (Iroh): ../p2p, shared with the phone engine.
