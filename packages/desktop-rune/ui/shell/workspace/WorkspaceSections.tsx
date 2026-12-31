@@ -37,6 +37,7 @@ import { useWindowFocus } from "@/shared/hooks/use-window-focus";
 import { ACTIVITY_INDICATOR_MENU_MAX_ROWS } from "@stella/contracts/activity-indicator";
 import type { TaskGroup } from "@stella/contracts/task-condition";
 import { nextRunText } from "@/shell/sidebar-sections/schedule-labels";
+import { StepBar } from "./StepBar";
 import { StepChecklist } from "./StepChecklist";
 import { activeHelper, taskConditionLine } from "./task-condition-text";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
@@ -45,7 +46,6 @@ import { look, mixOklch, useTokens } from "../../theme";
 import { ActivityTaskLabel, AgentAssistantUpdates, CompactChildState, TaskStatusIcon, stripLook, useActivityScale, useActivityText } from "./activity-rows";
 import type { ActivitySnapshot, TaskStep, TaskTrace } from "@stella/contracts/backend/activity";
 import { OpenAction, Reveal, useActivity, useRowControls } from "./ActivityParts";
-import { TaskInk } from "./TaskInk";
 
 const EMPTY_SEARCHABLE_FILES: ReadonlyArray<{ entry: ConversationFileEntry; searchText: string }> = [];
 
@@ -199,7 +199,6 @@ const TaskRow = memo(function TaskRow({
   compactFailurePriority = false,
   isTopLevel,
   line,
-  ink,
   steps,
   nestedListProps,
 }: {
@@ -219,8 +218,6 @@ const TaskRow = memo(function TaskRow({
   isTopLevel: boolean;
   /** What it needs, does or sleeps until. */
   line?: string;
-  /** The trace of whoever is doing its work: itself, or the helper at it. */
-  ink?: { trace: TaskTrace; id: string; startedAtMs: number };
   steps?: readonly TaskStep[];
   nestedListProps?: {
     isTaskExpanded: (task: TaskItem) => boolean;
@@ -269,8 +266,6 @@ const TaskRow = memo(function TaskRow({
   const hasSteps = !!steps?.length && effectiveTask.status === "running";
   const hasDetail = hasSteps || hasNestedChildren || Boolean(parentDetail) || hasAgentUpdates || hasFiles;
   const detailOpen = expanded && hasDetail;
-  const thread = group === "working" && ink && ink.trace.acts.length > 0 && !compactChildren ? ink : undefined;
-  const threadW = Math.round(Math.min(112, Math.max(80, s.menu.w * 0.25)) / 4) * 4;
   const toggleText = text.label;
   const status = still ? line : effectiveTask.longCall ? metaText : undefined;
   const title = status ? tr("shell.workspace.taskTitleWithStatus", { label, status }) : label;
@@ -290,6 +285,8 @@ const TaskRow = memo(function TaskRow({
     onFocus: keyboardFocus,
     top: Math.max(0, Math.round(s.rowPy - 1 + titleLineH / 2 - s.chevron / 2)),
   });
+  // Ends under the expand arrow's own edge, not its button's.
+  const barEnd = 4 + (s.chevron - s.chevronIcon) / 2;
   const head = (
     <>
       <TaskStatusIcon status={effectiveTask.status} group={group} />
@@ -306,7 +303,7 @@ const TaskRow = memo(function TaskRow({
   return (
     <col minW={0} title={title} enter={ROW_ENTER} exit={ROW_EXIT}>
       <row align="start" minW={0} mx={-s.rowPx} radius={s.radius - 2} fill={lit ? l.hover : undefined} motion={{ dur: 0.12 }} onHover={setHovered}>
-        <row
+        <col
           role="button"
           focusable
           label={label || tr("shell.workspace.activity")}
@@ -322,7 +319,7 @@ const TaskRow = memo(function TaskRow({
           onPress={onAct ?? (hasDetail ? toggle : open)}
         >
           {compactSummary ? (
-            <col grow={1} gap={5} minW={0}>
+            <col gap={5} minW={0}>
               <row align="center" gap={s.rowGap - 2} minW={0}>
                 {head}
               </row>
@@ -336,7 +333,7 @@ const TaskRow = memo(function TaskRow({
               />
             </col>
           ) : (
-            <col grow={1} gap={1} minW={0}>
+            <col gap={1} minW={0}>
               <row align="center" gap={s.rowGap - 2} minW={0}>
                 {head}
                 {metaText ? (
@@ -356,12 +353,12 @@ const TaskRow = memo(function TaskRow({
               ) : null}
             </col>
           )}
-          {thread ? (
-            <box selfAlign="center" pl={8}>
-              <TaskInk trace={thread.trace} state="work" id={thread.id} startedAtMs={thread.startedAtMs} w={threadW} h={30} />
+          {hasSteps ? (
+            <box pl={indent} pt={6} pb={3} mr={barEnd - controls.room}>
+              <StepBar steps={steps} />
             </box>
           ) : null}
-        </row>
+        </col>
         {controls.node}
       </row>
       <Reveal open={detailOpen}>
@@ -427,7 +424,7 @@ const TaskRow = memo(function TaskRow({
 
 type LabelRow = { kind: "label"; group: TaskGroup; text: string };
 
-type RowActivity = { line?: string; ink?: { trace: TaskTrace; id: string; startedAtMs: number }; onAct?: () => void };
+type RowActivity = { line?: string; onAct?: () => void };
 
 const TasksList = memo(function TasksList({
   rows,
@@ -763,12 +760,9 @@ export const WorkspaceSections = memo(function WorkspaceSections({
       const { condition } = task;
       const helper = activeHelper(condition, tasksById, trace);
       const line = taskConditionLine(task, helper, { steps, trace }, schedules, nowMs, i18n);
-      const workerId = helper?.id ?? task.id;
-      const inkTrace = trace[workerId];
       const need = condition?.group === "needs-you" ? condition.need : undefined;
       return {
         ...(line ? { line } : {}),
-        ...(inkTrace ? { ink: { trace: inkTrace, id: workerId, startedAtMs: (helper?.task ?? task).startedAtMs } } : {}),
         ...(need && need.kind !== "sign-in" && onNavigate
           ? {
               onAct: () => {
