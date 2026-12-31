@@ -146,6 +146,7 @@ const SCHEMA = [
 ];
 
 const SETTLED_UNREPLAYABLE = -1;
+const CHARGED_UNREPLAYABLE = -2;
 
 export type OutboxEntry = { id: string; event: GatewayUsageEvent; tries: number; createdAt: number };
 
@@ -270,6 +271,13 @@ export class LedgerStore {
     if (existing) {
       if (existing.status > 0 && existing.body !== null) {
         return { kind: "replay", status: existing.status, body: existing.body };
+      }
+      if (existing.status === CHARGED_UNREPLAYABLE) {
+        return {
+          kind: "replay",
+          status: 410,
+          body: JSON.stringify({ error: { message: "The original reply was not saved. Stella did not run this request again." } }),
+        };
       }
       const runsHere = args.instance === undefined || existing.instance === args.instance;
       if (existing.status === 0 && now - existing.created_at <= RESERVATION_LEASE_MS && runsHere) {
@@ -428,7 +436,7 @@ export class LedgerStore {
     if (!cached) {
       this.storage.sql.exec(
         "UPDATE results SET status = ?, body = NULL, bytes = 0, reserved = 0 WHERE jti = ? AND request_id = ?",
-        SETTLED_UNREPLAYABLE,
+        charged > 0 || args.usage?.outcome === "succeeded" || result ? CHARGED_UNREPLAYABLE : SETTLED_UNREPLAYABLE,
         args.jti,
         args.requestId,
       );
