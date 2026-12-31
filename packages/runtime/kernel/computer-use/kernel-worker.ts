@@ -832,7 +832,7 @@ const nodeReplWorkerMain = async (
     const callId = nextToolCallId++;
     const observation: ToolCallObservation = { observed: false };
     const line = workerData.codeShell ? cellLineOf(new Error().stack) : undefined;
-    const call = new Promise<unknown>((resolve, reject) => {
+    const result = new Promise<unknown>((resolve, reject) => {
       pendingToolCalls.set(callId, {
         toolName,
         resolve,
@@ -851,6 +851,12 @@ const nodeReplWorkerMain = async (
         pendingToolCalls.delete(callId);
         reject(error instanceof Error ? error : new Error(String(error)));
       }
+    });
+    // Stay in the caller's evaluation context, not the worker IPC callback.
+    const call = toolName !== "Read" ? result : result.then((value) => {
+      const item = value as Partial<NodeReplContentItem> | null;
+      if (item?.type === "audio" && typeof item.path === "string") emitAudio(item.path, item);
+      return value;
     });
     pendingToolSettlements.add(
       call.then<ToolCallSettlement, ToolCallSettlement>(
@@ -1172,11 +1178,13 @@ const nodeReplWorkerMain = async (
     });
     return undefined;
   };
-  const emitAudio = (value: unknown, options: { mimeType?: unknown } = {}) => {
+  const emitAudio = (value: unknown, options: { mimeType?: unknown; startSec?: number; endSec?: number } = {}) => {
     const absolutePath = mediaPath(value, "emitAudio");
     appendContent({
       type: "audio",
       path: absolutePath,
+      startSec: options.startSec,
+      endSec: options.endSec,
       ...(typeof options.mimeType === "string" &&
       options.mimeType.startsWith("audio/")
         ? { mimeType: options.mimeType }
@@ -1224,8 +1232,8 @@ const nodeReplWorkerMain = async (
       bindings:
         "Bindings persist within one kernel generation. A cell's top-level const and let declare like var, so a later cell may declare the same name again.",
       images: workerData.deviceControl
-        ? "Browser screenshots attach automatically and return a receipt whose path stays on disk for later tool calls (kept 7 days under the Stella data folder's media/screenshots; tab.screenshot({ path }) saves to a path you choose). Call codeRuntime.emitImage(path, { mimeType, detail }) only for an absolute local path or file:// URL you created yourself; emitAudio(path, { mimeType }) records typed audio output."
-        : "Call codeRuntime.emitImage(path, { mimeType, detail }) with an absolute local path or file:// URL to see an image; emitAudio(path, { mimeType }) records typed audio output.",
+        ? "Browser screenshots attach automatically and return a receipt whose path stays on disk for later tool calls (kept 7 days under the Stella data folder's media/screenshots; tab.screenshot({ path }) saves to a path you choose). Call codeRuntime.emitImage(path, { mimeType, detail }) only for an absolute local path or file:// URL you created yourself; codeRuntime.emitAudio(path, { startSec, endSec }) lets desktop ChatGPT Astra hear up to 180 seconds per turn with ffmpeg and the same Codex CLI sign-in."
+        : "Call codeRuntime.emitImage(path, { mimeType, detail }) with an absolute local path or file:// URL to see an image; codeRuntime.emitAudio(path, { startSec, endSec }) lets desktop ChatGPT Astra hear up to 180 seconds per turn with ffmpeg and the same Codex CLI sign-in.",
       reset:
         "codeRuntime.reset() ends the current generation after this cell and discards all bindings. codeRuntime.status() reports the current generation.",
       tools:

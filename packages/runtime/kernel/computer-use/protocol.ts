@@ -39,6 +39,8 @@ export type NodeReplContentItem =
       type: "audio";
       path: string;
       mimeType?: string;
+      startSec?: number;
+      endSec?: number;
     };
 
 export type NodeReplResetReason =

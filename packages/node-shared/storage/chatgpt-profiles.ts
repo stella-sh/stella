@@ -173,6 +173,18 @@ const mutate = <T>(dir: string, change: () => T): Promise<T> =>
 export const getChatGptHostId = (stellaAppDir: string): Promise<string> =>
   mutate(stellaAppDir, () => readFile(stellaAppDir, true).hostId);
 
+/** Match the actual request to the active registration without opening any login secrets. */
+export const activeChatGptEmail = (dir: string, access: string): string | undefined => {
+  try {
+    const profile = activeProfile(readFile(dir));
+    const claims = JSON.parse(Buffer.from(access.split(".")[1]!, "base64url").toString());
+    if (profile && isServable(profile) && profile.subject && profile.subject === claims.sub && profile.clientId === claims.client_id) {
+      return profile.email?.trim().toLowerCase();
+    }
+  } catch { /* Missing or unverifiable sign-in. */ }
+  return undefined;
+};
+
 export const listChatGptProfiles = (stellaAppDir: string, revisit?: (delay: number) => void): ChatGptProfilesState => {
   const file = readFile(stellaAppDir);
   return { profiles: file.profiles.map((profile) => summary(stellaAppDir, file, profile, revisit)) };

@@ -130,6 +130,7 @@ export function byokModels(
   registry: MutableModels,
   resolveDirect?: DirectModelResolver,
   chatGptSignIn?: {
+    audioDataDir?: string;
     renewKey?: (refused: string, final?: boolean) => Promise<string | null | undefined>;
     signInProblem?: () => string | undefined;
   },
@@ -162,6 +163,7 @@ export function byokModels(
       chatgpt.set(modelId, model);
       models.setProvider(chatGptProvider({
         models: [...chatgpt.values()],
+        audioDataDir: chatGptSignIn?.audioDataDir,
         renewKey: chatGptSignIn?.renewKey,
         signInProblem: chatGptSignIn?.signInProblem,
       }));

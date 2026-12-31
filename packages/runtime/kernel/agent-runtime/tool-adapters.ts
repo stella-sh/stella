@@ -19,6 +19,7 @@ import { TOOL_RESULT_AUTHORIZED_IMAGES, TOOL_RESULT_MEMORY_READ } from "../tools
 import type { RuntimeStore } from "../storage/runtime-store.js";
 import { TOOL_IDS } from "@stella/contracts/agent-runtime";
 import { resolveAgentWorkingDirectory } from "./shared.js";
+import { audioPart, type AudioClip } from "../shared/audio.js";
 import { formatToolResult } from "../tools/tool-result-format.js";
 import { dispatchLocalTool } from "../tools/local-tool-dispatch.js";
 import { runToolCallPipeline } from "../tools/tool-call-pipeline.js";
@@ -1029,6 +1030,13 @@ const runModelToolCall = async (
     });
   }
   content.push(...attachedImages);
+  if (opts.executionHost === "device" && !opts.toolWorkspaceRoot && (toolName === "code" || toolName === "Read")) {
+    const media = (formatted.details as { code?: { content?: unknown[] } } | undefined)?.code?.content;
+    if (Array.isArray(media)) for (const entry of media) {
+      const clip = entry as AudioClip;
+      if (clip?.type === "audio" && typeof clip.path === "string") content.push(audioPart(clip));
+    }
+  }
   return {
     content,
     details: formatted.details,

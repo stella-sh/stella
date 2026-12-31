@@ -6,6 +6,8 @@ import type { PiUserDisplay, PiUserPart } from "@stella/contracts/pi-chat";
 import type { PreparedChatInput } from "./chat-input.js";
 import { contentTypeFromName } from "@stella/contracts/attachment-content-type";
 
+import { audioFile, audioPart } from "../../kernel/shared/audio.js";
+
 const DATA_URL = /^data:([^;,]+);base64,(.+)$/s;
 
 const imagePart = (url: string): PiUserPart | null => {
@@ -111,6 +113,9 @@ export const piUserContent = (
     ...prepared.modelImageAttachments,
     ...prepared.modelFileAttachments,
   ]);
+  for (const file of prepared.modelFileAttachments) {
+    if (file.sourcePath && audioFile(file.sourcePath)) parts.push(audioPart({ type: "audio", path: file.sourcePath }));
+  }
   if (notice) parts.push({ type: "text", text: notice, stella: { hidden: true } });
   for (const attachment of prepared.modelImageAttachments) {
     const part = imagePart(attachment.url);
