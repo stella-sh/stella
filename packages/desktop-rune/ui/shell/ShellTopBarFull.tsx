@@ -116,6 +116,9 @@ export const ShellTopBarFull = memo(function ShellTopBarFull({ onSignIn }: { onS
   // Steps aside while an App covers its band (an App dragged below it gives the band back).
   const topAway = usePageValue((p) => p.active && !p.clearTop);
 
+  const { width, chatW } = useSidePane();
+  const moving = useSplitMoving();
+
   if (arrange) {
     return <ArrangedTopBar isMac={isMac} onSignIn={onSignIn} />;
   }
@@ -144,7 +147,7 @@ export const ShellTopBarFull = memo(function ShellTopBarFull({ onSignIn }: { onS
         <ShellTopBarStellaBubble />
       </row>
       <row id="shell-topbar-full-right" grow={1} basis={0} h="full" align="center" justify="end" pl={8} pr={16} windowDrag>
-        <TopBarRightControls isMac={isMac} onSignIn={onSignIn} />
+        <TopBarRightControls compact={chatW !== null && chatW < 600} isMac={isMac} onSignIn={onSignIn} />
       </row>
     </row>
   );
