@@ -2,7 +2,7 @@
   "format": 1,
   "stores": {
     "agent.images": {
-      "writes": 0,
+      "writes": 1,
       "reads": 1,
       "newer": "refuses"
     },

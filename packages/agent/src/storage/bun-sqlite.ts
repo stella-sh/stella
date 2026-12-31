@@ -52,6 +52,7 @@ import { stepBackPiSchema } from "./pi-snapshot.ts";
 import { checkedOutReadsEntryImages, guardStorage, probationForOpen, restoreReadableStore, runningCommit, snapshotBeforeRaise, stepBackOnClose, storeCaps } from "./format-guard.ts";
 import { takeWriterLock } from "./writer-lock.ts";
 import { ENTRY_IMAGES_SOURCE, entryImagesOver, readsEntryImages, writesEntryImages, type EntryImages } from "@stella/node-shared/storage/entry-images.js";
+import { tryImageWriter } from "@stella/node-shared/storage-formats/step-back.js";
 import { compactInBackground, removeLeftover, takeCompacted } from "./store-compact.ts";
 
 const WAL_AUTO_CHECKPOINT_PAGES = 1_000;
@@ -1357,7 +1358,8 @@ export async function openBunSqliteStorage(path: string): Promise<Storage> {
     await snapshotBeforeRaise(path, caps.documents).catch((error) => console.warn(`[storage-formats] ${path}: snapshot failed: ${String(error)}`));
     await takeCompacted(path).catch((error) => console.warn(`[storage] ${path}: the compacted copy was not taken: ${String(error)}`));
     const running = await runningCommit();
-    const packImages = writesEntryImages() && readsEntryImages(probation.reader) && (await checkedOutReadsEntryImages());
+    using writer = writesEntryImages() && readsEntryImages(probation.reader) ? tryImageWriter(path) : undefined;
+    const packImages = !!writer && (await checkedOutReadsEntryImages());
     try {
       const opened = await BunSqliteThreadStorage.open(path, release, packImages);
       removeLeftover(path);

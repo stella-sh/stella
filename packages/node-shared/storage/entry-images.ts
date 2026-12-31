@@ -55,6 +55,9 @@ const entryImages = (() => {
 
   const pack = (text) => {
     if (text.length < MIN_RECORD || !text.endsWith("}") || text.includes(IMAGE) || text.includes(SAME) || isPacked(text)) return undefined;
+    // Older account-copy checks inspect raw user and assistant records. A reference can make an
+    // oversized attachment look small enough to have been copied, so only pack tool results.
+    if (JSON.parse(text)?.kind !== "pi.tool-result") return undefined;
     const images = new Map();
     let out = text.replace(BASE64, (whole, prefix, encoded) => {
       const bytes = Buffer.from(encoded, "base64");
