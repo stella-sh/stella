@@ -6,7 +6,7 @@ import { useCurrentUser } from "@/global/auth/hooks/use-current-user";
 import { useNickname } from "@/global/auth/hooks/use-nickname";
 import { useAuthBootstrapState } from "@/global/auth/BackendAuthProvider";
 import { usePostOnboardingHint } from "@/global/onboarding/post-onboarding-hints";
-import { Button, Icons } from "../../kit";
+import { Button, IconButton, Icons } from "../../kit";
 import { useMenuTriggerPress } from "../../kit/menu-switch";
 import { useViewport } from "../../kit/viewport";
 import { radius, useTokens } from "../../theme";
@@ -20,7 +20,7 @@ function HintDot({ ring }: { ring: string }) {
   return <box absolute={{ top: 5, left: 22 }} w={6} h={6} radius={radius.full} fill={t.c.destructive} shadows={[{ spread: 1.5, color: ring }]} inert />;
 }
 
-export const ShellTopBarAccount = ({ onSignIn }: { onSignIn?: () => void }) => {
+export const ShellTopBarAccount = ({ onSignIn, iconOnly = false }: { onSignIn?: () => void; iconOnly?: boolean }) => {
   const t = useT();
   const tk = useTokens();
   const { user: accountUser, hasConnectedAccount } = useCurrentUser();
@@ -65,7 +65,20 @@ export const ShellTopBarAccount = ({ onSignIn }: { onSignIn?: () => void }) => {
   return (
     <row id="shell-topbar-account" h="full" align="center" gap={8} shrink minW={0} maxW={maxW} noWindowDrag>
       <box shrink minW={0}>
-        <Button
+        {iconOnly ? (
+          <IconButton
+            id={TRIGGER}
+            slot="topbar.button"
+            about={{ id: TRIGGER }}
+            icon={Icons.stella.Settings}
+            label={pausedLabel ? `${displayLabel}, ${pausedLabel}` : displayLabel}
+            title={pausedLabel ? `${nameTitle} · ${pausedLabel}` : nameTitle}
+            active={open}
+            noWindowDrag
+            onPress={accountMenu.toggle}
+            onHover={(inside) => inside && !selfHosted && preloadBillingScreen()}
+          />
+        ) : <Button
           id={TRIGGER}
           slot="topbar.button"
           about={{ id: TRIGGER }}
@@ -81,7 +94,7 @@ export const ShellTopBarAccount = ({ onSignIn }: { onSignIn?: () => void }) => {
           onHover={(inside) => inside && !selfHosted && preloadBillingScreen()}
         >
           {pausedLabel ? `${displayLabel} · ${pausedLabel}` : displayLabel}
-        </Button>
+        </Button>}
         {connectHint.active ? <HintDot ring={tk.c.background} /> : null}
       </box>
       <AccountMenu anchor={TRIGGER} />
