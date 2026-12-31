@@ -853,6 +853,20 @@ fn main() {
     if let Some(code) = keychain::run_from_args() {
         std::process::exit(code);
     }
+    // Keep in Dock pins the running Stella.app (this versioned engine), not the
+    // background launcher. A cold click has none of the launcher's slot or Bun
+    // settings. Ask Launch Services for the launcher just as Spotlight does; it
+    // chooses the active slot or focuses the running copy. Never forward args.
+    // Helper invocations above and bare development binaries aren't Dock opens.
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("STELLA_RUNE_ROOT").is_none()
+        && std::env::current_exe().is_ok_and(|exe| exe.ends_with("Stella.app/Contents/MacOS/stella-engine"))
+    {
+        use std::os::unix::process::CommandExt;
+        let error = Command::new("/usr/bin/open").args(["-b", "com.stella.launcher"]).exec();
+        eprintln!("stella-engine: could not open the Stella launcher: {error}");
+        std::process::exit(1);
+    }
     #[cfg(target_os = "linux")]
     if let Err(e) = aac::configure() {
         eprintln!("stella-engine: bundled AAC unavailable: {e}");
