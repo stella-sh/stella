@@ -15,7 +15,7 @@
         "macosSdk": "15.5"
       },
       "app": {
-        "sha256": "3c4534cf58365fc7fbba447a7b0f361326f24d06fd4d3d9c24797a8aa59d7340"
+        "sha256": "2295e6d25feda368cc12728764e966152c3afa4e91dd7c3950a50916ae94f571"
       }
     },
     "darwin-x64": {
@@ -30,7 +30,7 @@
         "macosSdk": "15.5"
       },
       "app": {
-        "sha256": "2ad209feb8a0c3af3ffa0e3d7475290dfe60b4b06fadd1a7e5c3945eba7b1637"
+        "sha256": "4b163247789ce91e5cefbf2324990a7cfc3cec111314d71bdc96d63b5ac0069d"
       }
     }
   }

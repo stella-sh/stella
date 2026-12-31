@@ -81,6 +81,8 @@ PLIST
   codesign "${sign[@]}" --entitlements "$build/engine.entitlements.plist" "$app"
   codesign --verify --deep --strict --verbose=2 "$app"
   if [[ "$identity" != "-" ]]; then codesign --verify -R="$requirement" "$app"; fi
-  (cd "$work" && ditto -c -k --keepParent Stella.app "$out/stella-engine-$platform.zip")
+  # Extended attributes add AppleDouble ._ entries on local Macs. They are not part of the signed app
+  # and prevent the release publisher from building an engine delta. Keep the bundle and its symlink.
+  (cd "$work" && ditto -c -k --norsrc --noextattr --keepParent Stella.app "$out/stella-engine-$platform.zip")
 done
 ls -la "$out"
