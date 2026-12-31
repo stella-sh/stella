@@ -1339,7 +1339,10 @@ export function desktopChats(options: DesktopChatsOptions) {
       forceRefresh: !final, refusedFingerprint: await chatGptAccessFingerprint(refused),
     });
   const byok = byokModels(models, options.resolveDirectModel, {
-    audioDataDir: options.dataDir,
+    handleAudio: async (request, refs) => {
+      const { audioResponse } = await import("@stella/runtime/kernel/integrations/codex-audio");
+      return audioResponse(request, refs, options.dataDir);
+    },
     renewKey: renewChatGptKey,
     signInProblem: () => {
       const signIn = options.chatGptSignIn?.();

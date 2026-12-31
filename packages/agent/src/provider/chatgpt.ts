@@ -79,6 +79,7 @@ const withPlanWebSearch = (payload: unknown): unknown => {
 
 // Pi journals ordinary text (usable by every engine) with a local audio handle. Only
 // the immediate response hears it: never replay a song on every subsequent request.
+export type AudioHandler = (request: Request, refs: readonly AudioRef[]) => Promise<Response>;
 type AudioRef = { ref: string; callId?: string };
 const audioFor = (key: string, context: Context): AudioRef[] => {
   if (splitFastMode(key).reference !== "gpt-6.3-astra") return [];
@@ -263,12 +264,12 @@ const marked = <O extends { apiKey?: string; signal?: AbortSignal }>(
 export function chatGptProvider(options: {
   models: readonly Model<"openai-responses">[];
   transport?: ChatGptTransport;
-  audioDataDir?: string;
+  handleAudio?: AudioHandler;
   renewKey?: RenewKey;
   signInProblem?: () => string | undefined;
 }): Provider {
   const responses = openAIResponsesApi();
-  const { transport, audioDataDir } = options;
+  const { transport, handleAudio } = options;
   const renewKey = transport ? undefined : options.renewKey;
   const signedOut = (model: Model<Api>, given: { apiKey?: string } | undefined): AssistantMessageEventStream | undefined => {
     if (transport || given?.apiKey?.trim()) return undefined;
@@ -297,11 +298,10 @@ export function chatGptProvider(options: {
     context: Context,
   ): O => {
     let sentBody: unknown;
-    const refs = !transport && audioDataDir ? audioFor(key, context) : [];
-    const fetch = refs.length && audioDataDir ? (async (input: string | URL | Request, init?: RequestInit) => {
+    const refs = !transport && handleAudio ? audioFor(key, context) : [];
+    const fetch = refs.length && handleAudio ? (async (input: string | URL | Request, init?: RequestInit) => {
       const request = input instanceof Request ? new Request(input, init) : new Request(String(input), init);
-      const { audioResponse } = await import("@stella/runtime/kernel/integrations/codex-audio");
-      return audioResponse(request, refs, audioDataDir);
+      return handleAudio(request, refs);
     }) as typeof globalThis.fetch : routed(requestRoute(options, () => sentBody));
     const given = options?.onPayload;
     const onPayload: PayloadHook = async (payload, model) => {
