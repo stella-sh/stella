@@ -1,13 +1,13 @@
 {
-  "engineVersion": "b1b688b45d7c",
+  "engineVersion": "d7ab71aaf5f3",
   "profile": "dist",
   "features": "hermes",
   "platforms": {
     "darwin-arm64": {
-      "sha256": "4742b1ec9b5e9248c0e8ee3d0cf28b5150b1d1ae9d2b796c0ae9e05b3bd0508c",
-      "bytes": 125809248,
-      "buildSeconds": 1776,
-      "sha": "1333877b5fad59c032ff1c3d44888e240d3c4577",
+      "sha256": "681d01e7bcb3320b207248cdfd12d6776da0ede4df463fced682bc00aa75f6d2",
+      "bytes": 126062608,
+      "buildSeconds": 2401,
+      "sha": "e8d5a712f1557dce440b85d2428df5a160ca5ad9",
       "machine": "our Mac",
       "toolchain": {
         "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
@@ -15,14 +15,14 @@
         "macosSdk": "15.5"
       },
       "app": {
-        "sha256": "0509fad16af8f98bfe7a247aa37c52edc55717f4fa43c265000bfa53e98cd6e6"
+        "sha256": "3c4534cf58365fc7fbba447a7b0f361326f24d06fd4d3d9c24797a8aa59d7340"
       }
     },
     "darwin-x64": {
-      "sha256": "ddf0aa77d1611f9ee61c3c33786c9ec9f263422678422d1aeddf5d294176fa59",
-      "bytes": 135880496,
-      "buildSeconds": 1776,
-      "sha": "1333877b5fad59c032ff1c3d44888e240d3c4577",
+      "sha256": "62cb468950f536e647009e4988ac3706fd8fb8b2150f34099761bc7218588b7a",
+      "bytes": 136152400,
+      "buildSeconds": 2401,
+      "sha": "e8d5a712f1557dce440b85d2428df5a160ca5ad9",
       "machine": "our Mac",
       "toolchain": {
         "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
@@ -30,7 +30,7 @@
         "macosSdk": "15.5"
       },
       "app": {
-        "sha256": "50a0686c66b21d34d606049acb0adb60903b3bae414bfb3fefddea936545427d"
+        "sha256": "2ad209feb8a0c3af3ffa0e3d7475290dfe60b4b06fadd1a7e5c3945eba7b1637"
       }
     }
   }
