@@ -75,18 +75,15 @@ const dpopInvalid = async (response: Response): Promise<boolean> =>
 
 const KEEPALIVE_FAST_SCAN_THRESHOLD_BYTES = 16_384;
 // A `"stream": true` member right after `{` or `,`. Inside a JSON string every `"` is escaped, so this
-// only matches object members, never prompt text; a nested match only costs a keepalive (the safe side).
+// only matches object members, never prompt text. Check nested matches before opting out of recovery.
 const STREAM_TRUE_MEMBER = /[{,]\s*"stream"\s*:\s*true\b/u;
 
 const wantsKeepalive = (request: Request, body: ArrayBuffer | undefined): boolean => {
   if (!body || request.method !== "POST" || !isKeepaliveRelayPath(new URL(request.url).pathname)) return false;
-  if (body.byteLength > KEEPALIVE_FAST_SCAN_THRESHOLD_BYTES) {
-    // Scan the whole body without JSON.parse: SDKs put `stream` after `messages`, so it sits mid-body,
-    // and a streamed reply wrapped in a keepalive envelope arrives only when the model has finished.
-    return !STREAM_TRUE_MEMBER.test(new TextDecoder().decode(body));
-  }
+  const text = new TextDecoder().decode(body);
+  if (body.byteLength > KEEPALIVE_FAST_SCAN_THRESHOLD_BYTES && !STREAM_TRUE_MEMBER.test(text)) return true;
   try {
-    const parsed = JSON.parse(new TextDecoder().decode(body)) as { stream?: unknown } | null;
+    const parsed = JSON.parse(text) as { stream?: unknown } | null;
     return parsed?.stream !== true;
   } catch {
     return false;
@@ -129,6 +126,7 @@ const raceAbort = <T>(promise: Promise<T>, signal?: AbortSignal | null): Promise
 /** How long a call whose connection broke is remembered for the agent's retry of it. */
 const DROPPED_CALL_MEMORY_MS = 5 * 60_000;
 const DROPPED_CALLS_MAX = 16;
+const RECONNECT_WINDOW_MS = 3 * 60_000;
 /** Waits between sends while a dropped call is still running at the gateway. */
 const DROPPED_CALL_WAITS_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
 
@@ -141,10 +139,12 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
     ...(options.trialBackendUrl ? { trialBackendUrl: options.trialBackendUrl } : {}),
   });
 
-  const send = async (
+  const sendOnce = async (
     request: Request,
     body: ArrayBuffer | undefined,
     capability: string,
+    buffered: boolean,
+    reconnect: boolean,
     clockRetried = false,
   ): Promise<Response> => {
     const headers = new Headers(request.headers);
@@ -164,29 +164,65 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
       request.signal,
     );
     for (const [name, value] of Object.entries(proof)) headers.set(name, value);
-    if (wantsKeepalive(request, body)) headers.set(GATEWAY_RELAY_KEEPALIVE_HEADER, "1");
+    if (buffered) headers.set(GATEWAY_RELAY_KEEPALIVE_HEADER, "1");
     const sentAt = steadyNow();
-    let response: Response;
+    let response: Response | undefined;
     let unwrapped: Response;
     try {
       response = await fetchWithInactivity(
         fetch,
         request.url,
-        { method: request.method, headers, body },
+        { method: request.method, headers, body, ...(reconnect ? { keepalive: false } : {}) },
         { label: "Stella model gateway", idleMs: REQUEST_BUDGET_MS.streamIdle, signal: request.signal },
       );
       unwrapped = await unwrapRelayKeepalive(response);
+      if (buffered && unwrapped === response && response.body) {
+        unwrapped = new Response(await response.arrayBuffer(), { status: response.status, headers: response.headers });
+      }
     } catch (error) {
       // No answer came back (or it broke off): the call may still be running at the gateway.
-      if (!request.signal.aborted && typeof error === "object" && error !== null) brokenConnections.add(error);
+      if (!request.signal.aborted && typeof error === "object" && error !== null) brokenConnections.set(error, response ? "body" : "headers");
       throw error;
     }
     const clockMoved = noteGatewayClock(request.url, response, sentAt, steadyNow());
     if (await dpopInvalid(unwrapped)) {
-      if (clockMoved && !clockRetried) return send(request, body, capability, true);
+      if (clockMoved && !clockRetried) return sendOnce(request, body, capability, buffered, reconnect, true);
       throw gatewayDeviceVerificationError(request.url);
     }
     return unwrapped;
+  };
+
+  // A relay reservation belongs to (capability, request id). Never refresh either
+  // while collecting: even the same transcript can be a different paid call.
+  const send = async (request: Request, body: ArrayBuffer | undefined, capability: string): Promise<Response> => {
+    if (!bufferedCalls.has(request)) return sendOnce(request, body, capability, false, false);
+    let interruptedAt: number | undefined;
+    let partial = false;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const response = await sendOnce(request, body, capability, true, attempt > 0);
+        if (attempt === 0 || response.ok || response.status === 410) return response;
+        void response.body?.cancel().catch(() => undefined);
+        if (response.status !== 409 && response.status !== 429 && response.status < 500) break;
+      } catch (error) {
+        if (request.signal.aborted) throw abortError(request.signal);
+        const phase = typeof error === "object" && error !== null ? brokenConnections.get(error) : undefined;
+        if (!phase || (error instanceof Error && /certificate|self.signed|invalid url/i.test(error.message))) {
+          if (attempt === 0) throw error;
+          break;
+        }
+        partial ||= phase === "body";
+      }
+      interruptedAt ??= steadyNow();
+      const delay = DROPPED_CALL_WAITS_MS[Math.min(attempt, DROPPED_CALL_WAITS_MS.length - 1)]!;
+      if (steadyNow() - interruptedAt + delay > RECONNECT_WINDOW_MS) break;
+      await raceAbort(new Promise<void>((resolve) => setTimeout(resolve, delay)), request.signal);
+    }
+    // A transport exception here would make the SDK start a fresh generation.
+    const message = partial
+      ? "The Stella model gateway reply was interrupted (unexpected EOF). Stella couldn't retrieve it."
+      : "The Stella model gateway didn't answer before the premature close of the connection. Stella couldn't retrieve this reply.";
+    return Response.json({ error: { message } }, { status: 410 });
   };
 
   /**
@@ -289,7 +325,8 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
    * it, so such a retry gets a new id; a Stop cancels the call instead.
    */
   const dropped = new Map<string, { requestId: string; at: number }>();
-  const brokenConnections = new WeakSet<object>();
+  const bufferedCalls = new WeakSet<Request>();
+  const brokenConnections = new WeakMap<object, "headers" | "body">();
 
   const droppedKey = async (url: string, body: ArrayBuffer): Promise<string> => {
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", body));
@@ -357,6 +394,11 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
       return cancelOnAbort(request, () => relayCall(request));
     }
     const body = await given.arrayBuffer();
+    if (wantsKeepalive(given, body)) {
+      const request = new Request(given.url, { method: given.method, headers: idHeaders, body, signal: given.signal });
+      bufferedCalls.add(request);
+      return cancelOnAbort(request, () => relayCall(request));
+    }
     const key = await droppedKey(given.url, body);
     const now = steadyNow();
     for (const [entry, call] of dropped) if (now - call.at > DROPPED_CALL_MEMORY_MS) dropped.delete(entry);
