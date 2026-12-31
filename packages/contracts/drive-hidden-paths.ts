@@ -28,6 +28,8 @@ export const userFacingDriveFiles = <T extends { path: string }>(
  */
 export const NOT_HIDDEN_DRIVE_PATH_SQL = "(path NOT LIKE '.%' AND path NOT LIKE '%/.%')";
 
+export const DOCK_LINKS_ROOT = ".dock-links";
+export const DOCK_LINK_NAME = /^[a-z0-9][a-z0-9-]{0,47}\.json$/u;
 export const DRIVE_TRANSFERS_ROOT = ".transfers";
 export const DRIVE_TRANSFER_RETENTION_DAYS = 14;
 export const DRIVE_TRANSFER_RETENTION_MS = DRIVE_TRANSFER_RETENTION_DAYS * 24 * 60 * 60_000;
@@ -37,6 +39,7 @@ export const isDriveTransferPath = (drivePath: string): boolean =>
 
 export const isSyncedDrivePath = (drivePath: string): boolean => {
   const segments = segmentsOf(drivePath);
+  if (segments[0] === DOCK_LINKS_ROOT) return segments.length === 2 && DOCK_LINK_NAME.test(segments[1]!);
   return segments.every((segment, index) => !segment.startsWith(".") || (index === 0 && segment === DRIVE_TRANSFERS_ROOT && segments.length > 1));
 };
 

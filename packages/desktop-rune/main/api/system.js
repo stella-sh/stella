@@ -1,3 +1,4 @@
+import { dockApi } from "./dock.js";
 import { onServerClockMove } from "@stella/contracts/server-clock";
 import { randomUUID } from "node:crypto";
 import { app, BrowserWindow, dialog, powerSaveBlocker, shell } from "../../host/platform/index.ts";
@@ -626,6 +627,7 @@ export const createSystemApi = (options) => {
     };
     return {
         system: {
+            ...dockApi(options),
             onAntigravitySignInProgress: subscribe(antigravitySignInProgress),
             onAuthSessionInvalidated: subscribe(authSessionInvalidated),
             onBrowserSignInResult: subscribe(browserSignInResult),
