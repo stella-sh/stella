@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { gitRaw } from "@stella/node-shared/app-source/git.js";
 import { APP_CHECKOUT_PATH, readReleaseSlots, releaseSlotDir, RELEASES_DIR } from "./release-slots.js";
@@ -71,6 +72,24 @@ const runningPrograms = async (): Promise<string[] | null> => {
 
 /** The runtimes folder a program runs from, whatever the case its path was started with ("Stella" or "stella"). */
 const runtimeDirOf = (program: string | undefined) => /[\\/]runtimes[\\/]((?:stella-engine|bun)-[^\\/]+)[\\/]/i.exec(program ?? "")?.[1]?.toLowerCase();
+
+/** Keep in Dock records the running engine bundle's URL. Never change a Dock
+ * preference. When an old engine retires, leave its pin pointing to the stable
+ * launcher instead. This also repairs pins whose engine was already pruned. */
+const dockEngines = async (runtimes: string): Promise<Set<string> | null> => {
+  const names = new Set<string>();
+  if (process.platform !== "darwin") return names;
+  const pins = await execFileAsync("/usr/bin/defaults", ["read", "com.apple.dock", "persistent-apps"], { timeout: 5_000 }).catch(() => null);
+  if (!pins) return null;
+  for (const match of pins.stdout.matchAll(/"_CFURLString"\s*=\s*"(file:\/\/[^"\n]+\/Stella\.app\/?)"/gi)) {
+    try {
+      const dir = path.dirname(fileURLToPath(match[1]!));
+      const name = path.basename(dir);
+      if (/^stella-engine-[a-f0-9]{12}$/.test(name) && (await fs.realpath(path.dirname(dir))) === runtimes) names.add(name);
+    } catch { /* not a local app URL */ }
+  }
+  return names;
+};
 
 const hasLegacyWebviewData = async (dir: string) =>
   process.platform === "win32" && (await fs.readdir(dir).catch(() => [] as string[])).some((name) => name.endsWith(".WebView2"));
@@ -148,6 +167,18 @@ export const pruneUnusedRuntimes = async (options: {
     if (name) needed.add(name);
   }
 
+  const dock = await dockEngines(real);
+  if (!dock) return skip("the Dock's pinned apps can't be read");
+  const pid = /^(\d+)-\d+$/.exec(process.env.STELLA_LAUNCHER_INSTANCE ?? "")?.[1];
+  const launcher = dock.size && pid ? await execFileAsync("/bin/ps", ["-p", pid, "-o", "comm="], { timeout: 5_000 })
+    .then(({ stdout }) => stdout.trim()).catch(() => null) : null;
+  const bundle = launcher?.endsWith("/Stella.app/Contents/MacOS/StellaLauncher") ? path.resolve(launcher, "../../..") : null;
+  for (const name of dock) {
+    // Never replace an active/rollback engine. If the launcher can't be found,
+    // or the pin is already a redirect, don't remove the pin's target either.
+    if (!bundle || (await fs.readlink(path.join(runtimes, name, "Stella.app")).catch(() => null)) === bundle) needed.add(name);
+  }
+
   const webviewSettled = options.webviewDataDir ? await fs.stat(options.webviewDataDir).then(() => true, () => false) : false;
   const result: RuntimesPruneResult = { removed: [], kept: [], failed: [] };
   const remove = (name: string, full: string) =>
@@ -180,6 +211,20 @@ export const pruneUnusedRuntimes = async (options: {
       continue;
     }
     await remove(name, trash);
+  }
+  if (bundle) {
+    for (const name of dock) {
+      if (needed.has(name)) continue;
+      const dir = path.join(runtimes, name);
+      // Exclusive mkdir: never write through an existing link or into a staged
+      // engine. A future reinstall replaces this link like any other bundle.
+      try {
+        await fs.mkdir(dir);
+        await fs.symlink(bundle, path.join(dir, "Stella.app"));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") result.failed.push({ name, error: (error as NodeJS.ErrnoException).code ?? String(error) });
+      }
+    }
   }
   return result;
 };
