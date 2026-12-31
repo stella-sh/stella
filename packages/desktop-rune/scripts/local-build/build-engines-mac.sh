@@ -14,8 +14,8 @@
 #   --sign             also the signed app, stella-engine-<platform>.zip (scripts/ci/mac-engine-app.sh), with the Developer
 #                      ID in the login keychain. Never touches the keychain search list; stops if macOS would have to ask.
 #
-# Kept between runs in STELLA_LOCAL_ENGINE_CACHE (default ~/.cache/stella-local-engine): the source, Hermes and one target
-# directory per platform (about 4 GB each), so a later build compiles only what changed.
+# Kept between runs in STELLA_LOCAL_ENGINE_CACHE (default ~/.cache/stella-local-engine): the source, Hermes and a target
+# directory with this engine's files only (prune-target.mjs), so a later build compiles only what changed.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -100,7 +100,8 @@ for p in "${platforms[@]}"; do
   bun jsvm/hermes/build-hermes.ts --target "$target" --jobs 10 >/dev/null
 done
 hermes=$(date +%s)
-"$cargo" build --locked --profile dist "${targets[@]}" --target-dir "$cache/target-mac" --features "$features"
+"$cargo" build --locked --profile dist "${targets[@]}" --target-dir "$cache/target-mac" --features "$features" \
+  --message-format json-render-diagnostics >"$cache/target-mac.json"
 end=$(date +%s)
 say "Hermes $((hermes - start)) s, engines $((end - hermes)) s, load $before -> $(load)"
 
@@ -134,5 +135,7 @@ if [ -n "$sign" ]; then
   done
   say "signed"
 fi
+triples=(); for t in "${targets[@]}"; do [ "$t" = --target ] || triples+=("$t"); done
+node "$here/prune-target.mjs" "$cache/target-mac" dist "$cache/target-mac.json" "$version" "${triples[@]}" || true
 cat "$out"/*.sha256
 say "$out"

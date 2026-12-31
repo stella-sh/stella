@@ -391,6 +391,7 @@ function merge() {
     const psPinned = forkPsRev(`origin/${LINE}`);
     if (!pick && (!psPinned || psPinned === ps.target)) finish(0, `fork ${LINE} already has upstream ${UPSTREAM_BRANCH} and PsychoScript ${ps.target.slice(0, 9)}`);
     git(CLONE, "checkout", "--quiet", "-B", CANDIDATE, `origin/${LINE}`);
+    dropCheckFiles();
     if (!pick) {
       const line = git(CLONE, "rev-parse", "HEAD");
       writeFileSync(join(DIR, "merge-target"), `${line} ${line}\n`);
@@ -557,6 +558,13 @@ function gate({ pending }, dispatch) {
   if (worst) finish(worst, worst === 2 ? "waiting on CI" : "the candidate's gate is red: fix it on the candidate (fork) or the pin branches");
 }
 
+// The type-checks' build files (6 GB after two nights): starting without them costs nothing measurable (cold 26-32 s
+// each, warm 43-46 s), so none are kept once a round has landed, nor when one that never landed is followed by another.
+function dropCheckFiles() {
+  if (DRY) return;
+  for (const name of ["linux-check", "windows-check", "android-check"]) rmSync(join(DIR, name, "target"), { recursive: true, force: true });
+}
+
 function land(gated) {
   // Re-read *both* bases after the (possibly slow) gate. A changed pin, changed
   // engine/app or replacement staging commit must never ride the old green result.
@@ -589,6 +597,7 @@ function land(gated) {
     const after = status();
     if (after.line !== rev || after.pins.some((p) => p.rev !== rev)) finish(3, `landing incomplete: check the fork and pins at ${rev.slice(0, 9)}`);
     say(`verified fork and pins at ${rev.slice(0, 9)}`);
+    dropCheckFiles();
   }
 }
 
