@@ -16,21 +16,21 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 # Rune's defaults: its own Metal backend on iOS and its own Vulkan backend on Android, as on the desktop.
-rune = { git = "https://github.com/stella-sh/rune", rev = "e4dd6962c604f1848e34a0c61a4b42581efe4376", features = ["tooling"] }
+rune = { git = "https://github.com/stella-sh/rune", rev = "54414dab12127e902f62f4d68f2684dbde358744", features = ["tooling"] }
 # `stella-wgsl`: Stella's own effect shaders are WGSL text, compiled when first used (`register_wgsl_compiler`).
-rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "e4dd6962c604f1848e34a0c61a4b42581efe4376", features = ["stella-wgsl"] }
-rune-media-av = { git = "https://github.com/stella-sh/rune", rev = "e4dd6962c604f1848e34a0c61a4b42581efe4376" }
-rune-audio = { git = "https://github.com/stella-sh/rune", rev = "e4dd6962c604f1848e34a0c61a4b42581efe4376" }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "e4dd6962c604f1848e34a0c61a4b42581efe4376", features = ["markdown", "mermaid"] }
-rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "e4dd6962c604f1848e34a0c61a4b42581efe4376" }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "e4dd6962c604f1848e34a0c61a4b42581efe4376" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "e4dd6962c604f1848e34a0c61a4b42581efe4376" }
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "54414dab12127e902f62f4d68f2684dbde358744", features = ["stella-wgsl"] }
+rune-media-av = { git = "https://github.com/stella-sh/rune", rev = "54414dab12127e902f62f4d68f2684dbde358744" }
+rune-audio = { git = "https://github.com/stella-sh/rune", rev = "54414dab12127e902f62f4d68f2684dbde358744" }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "54414dab12127e902f62f4d68f2684dbde358744", features = ["markdown", "mermaid"] }
+rune-psychoscript = { git = "https://github.com/stella-sh/rune", rev = "54414dab12127e902f62f4d68f2684dbde358744" }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "54414dab12127e902f62f4d68f2684dbde358744" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "54414dab12127e902f62f4d68f2684dbde358744" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 # Stella Views: view programs run in PsychoScript live runs (the desktop's src/views.rs, included
 # by path). No GPU canvases (the default `widget-gpu` feature): views draw through Rune.
-psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "5cb73587b186cbdbaf6717c72bcbeeb77cc2f4e9", default-features = false, features = ["locale"] }
+psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "0acd628f58735361fba214a2218f32c412bac792", default-features = false, features = ["locale"] }
 # Relayed device link (Iroh): the desktop engine's crate, so a phone pairs with a computer's Stella
 # without an account (the desktop's src/p2p.rs, included by path).
 stella-p2p = { path = "../../desktop-rune/p2p" }
@@ -41,7 +41,7 @@ stella-htmlpage = { path = "../../desktop-rune/engine/htmlpage", features = ["js
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 # The accessibility tree Rune builds (`src/mobile/a11y.rs`), kept between its updates and read
 # into the list VoiceOver and TalkBack move through.
-rune-a11y = { git = "https://github.com/stella-sh/rune", rev = "e4dd6962c604f1848e34a0c61a4b42581efe4376" }
+rune-a11y = { git = "https://github.com/stella-sh/rune", rev = "54414dab12127e902f62f4d68f2684dbde358744" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
