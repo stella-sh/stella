@@ -380,16 +380,19 @@ function useLeavingText(value: string, lifting: boolean): string {
 // transparent ink overlay used to sit at the end even as the field scrolled.
 // One viewport must own both gestures and paint. Rune follows new words until
 // the reader moves away; tapping a word returns editing to the native field.
-function TranscriptReader({ id, value, edit }: { id: string; value: string; edit: (start: number, end: number) => void }) {
+const LIVE_TAIL_H = Math.ceil(PHONE_LINE * 2) + DICTATION_FIELD.padBottom;
+const EDIT_LINES = Math.floor((INPUT_MAX_H - LIVE_TAIL_H - DICTATION_FIELD.padTop - DICTATION_FIELD.padBottom) / PHONE_LINE);
+
+function TranscriptReader({ id, value, edit, tail = false }: { id: string; value: string; edit: (start: number, end: number) => void; tail?: boolean }) {
   const tokens = useTokens();
-  const scrollId = `${id}:transcript`;
+  const scrollId = `${id}:${tail ? "live-tail" : "transcript"}`;
   useEffect(() => {
     const frame = requestAnimationFrame(() => void rune().scroll.to(scrollId, "end", { animate: false }));
     return () => cancelAnimationFrame(frame);
   }, [scrollId]);
   const runs = useMemo(() => Array.from(value.matchAll(/\s+|\S+/gu), (m) => ({ t: m[0], href: String(m.index) })), [value]);
   return (
-    <col w="full" h={INPUT_MAX_H} pt={DICTATION_FIELD.padTop} pb={DICTATION_FIELD.padBottom} px={DICTATION_FIELD.padX}>
+    <col w="full" h={tail ? LIVE_TAIL_H : INPUT_MAX_H} pt={tail ? 0 : DICTATION_FIELD.padTop} pb={DICTATION_FIELD.padBottom} px={DICTATION_FIELD.padX}>
       <col id={scrollId} w="full" grow={1} minH={0} scrollY stickBottom noScrollAnchor keepsKeyboard>
         <text {...PHONE_EXPANDED_TEXT} color={tokens.c.textStrong} w="full" shrink={false} spans={runs} keepsKeyboard onLink={(link) => {
           const run = runs[Number(link.slice(1))];
@@ -537,11 +540,12 @@ function ComposerImpl({
   const dictationField = onPhone() && isExpanded && dictationBelow;
   const fieldPadX = isExpanded ? (dictationField ? DICTATION_FIELD.padX : FIELD_PAD_X) : PILL_INPUT_PAD_X;
 
-  // While correcting an earlier word, keep later speech in the dictation
-  // session, not in UITextView/EditText: setting its text scrolls to the end.
-  // It rejoins the visible draft on blur, jump-to-live, Done or Send.
+  // Updating a scrolling native field moves its caret and scrolls to the end.
+  // Keep the correction in place and stream the replaceable suffix immediately
+  // below it, within the same height budget. A tap can edit either part.
   const [editingTranscript, setEditingTranscript] = useState(false);
   const editing = editingTranscript && dictationShown;
+  const liveTail = editing ? dictation.partial : "";
   const wrap = useWrapReserve(editing ? message : fieldValue, isExpanded, fieldPadX);
   const readTranscript = dictationField && !editing && !!dictation.partial &&
     wrap.minLines * PHONE_LINE > INPUT_MAX_H - DICTATION_FIELD.padTop - DICTATION_FIELD.padBottom;
@@ -710,7 +714,7 @@ function ComposerImpl({
     // What a sent bubble flies from stands outside that clip: the bubble is bigger than the words.
     <box key="field" grow={1} minW={0} w={isExpanded ? "full" : undefined} selfAlign={isExpanded ? "stretch" : "center"}>
       {inputHidden || dictationField || sentFromDictation ? null : <SendLiftSources field={inputId} text={fieldValue} x={fieldPadX} y={fieldPadTop} />}
-      <box w="full" clip={0} onSize={onFieldSize}>
+      <box w="full" clip={0} onSize={onFieldSize} h={editing ? INPUT_MAX_H : undefined} align={editing ? "start" : undefined}>
       {pill.measure}
       {wrap.measure}
       {inputHidden ? null : (
@@ -723,11 +727,11 @@ function ComposerImpl({
           disabled={!conversationId && !platformCapabilities.website}
           text={phone ? (isExpanded ? PHONE_EXPANDED_TEXT : PHONE_PILL_TEXT) : undefined}
           minH={isExpanded ? FIELD_MIN_H : sidebar ? 26 : 28}
-          minLines={isExpanded ? wrap.minLines : undefined}
+          minLines={isExpanded ? (editing ? Math.min(wrap.minLines, EDIT_LINES) : wrap.minLines) : undefined}
           pt={fieldPadTop}
           pb={isExpanded ? (dictationField ? DICTATION_FIELD.padBottom : FIELD_PAD_BOTTOM) : sidebar ? 2 : phone ? 3 : 3.5}
           px={fieldPadX}
-          maxH={INPUT_MAX_H}
+          maxH={editing ? INPUT_MAX_H - LIVE_TAIL_H : INPUT_MAX_H}
           marks={mentionMarks}
           pasteAsEvent={PASTE_AS_ATTACHMENT}
           keys={modelMentionTrigger ? MENU_KEYS : canStop && !dictationInFlight ? STOP_KEYS : NO_KEYS}
@@ -739,6 +743,14 @@ function ComposerImpl({
           onFocus={onFieldFocus}
         />
       )}
+      {liveTail && !inputHidden ? (
+        <box absolute={{ left: 0, right: 0, bottom: 0 }} h={LIVE_TAIL_H}>
+          <TranscriptReader id={inputId} value={liveTail} tail edit={(start, end) => {
+            const offset = fieldValue.length - liveTail.length;
+            editTranscript(offset + start, offset + end);
+          }} />
+        </box>
+      ) : null}
       {readTranscript && !inputHidden ? <TranscriptReader id={inputId} value={fieldValue} edit={editTranscript} /> : null}
       </box>
     </box>
