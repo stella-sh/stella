@@ -108,15 +108,23 @@ interface UseDictationOptions {
   api?: DictationApi;
 }
 
-// Once the person edits the visible hypothesis, the whole edited field belongs
-// to them. Even a deletion to the empty string is a real draft, not a delta.
+// An edit before the live suffix need not interrupt recognition. Keep that
+// suffix replaceable, including for the final and a sent voice bubble. Edits
+// to or after it instead claim the whole field, even a deletion to empty.
 export function useDictationInput(dictation: UseDictationResult, value: string, onEdit: (text: string) => void) {
   const { partial, takePartial } = dictation;
   const onInput = useCallback((next: string) => {
     if (next === value) return;
+    if (next.endsWith(partial) && !next.startsWith(value)) {
+      const base = next.slice(0, -partial.length);
+      if (joinTranscriptOntoBase(base, partial) === next) {
+        onEdit(base);
+        return;
+      }
+    }
     takePartial();
     onEdit(next);
-  }, [onEdit, takePartial, value]);
+  }, [onEdit, partial, takePartial, value]);
   return partial ? onInput : onEdit;
 }
 
