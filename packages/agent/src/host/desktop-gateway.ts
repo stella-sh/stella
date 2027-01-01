@@ -126,7 +126,7 @@ const raceAbort = <T>(promise: Promise<T>, signal?: AbortSignal | null): Promise
 /** How long a call whose connection broke is remembered for the agent's retry of it. */
 const DROPPED_CALL_MEMORY_MS = 5 * 60_000;
 const DROPPED_CALLS_MAX = 16;
-const RECONNECT_WINDOW_MS = 3 * 60_000;
+const BUFFERED_RECONNECT_DELAYS_MS = [2_000, 4_000, 8_000, 16_000];
 /** Waits between sends while a dropped call is still running at the gateway. */
 const DROPPED_CALL_WAITS_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
 
@@ -196,7 +196,6 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
   // while collecting: even the same transcript can be a different paid call.
   const send = async (request: Request, body: ArrayBuffer | undefined, capability: string): Promise<Response> => {
     if (!bufferedCalls.has(request)) return sendOnce(request, body, capability, false, false);
-    let interruptedAt: number | undefined;
     let partial = false;
     for (let attempt = 0; ; attempt++) {
       try {
@@ -213,9 +212,8 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
         }
         partial ||= phase === "body";
       }
-      interruptedAt ??= steadyNow();
-      const delay = DROPPED_CALL_WAITS_MS[Math.min(attempt, DROPPED_CALL_WAITS_MS.length - 1)]!;
-      if (steadyNow() - interruptedAt + delay > RECONNECT_WINDOW_MS) break;
+      const delay = BUFFERED_RECONNECT_DELAYS_MS[attempt];
+      if (delay === undefined) break;
       await raceAbort(new Promise<void>((resolve) => setTimeout(resolve, delay)), request.signal);
     }
     // A transport exception here would make the SDK start a fresh generation.
