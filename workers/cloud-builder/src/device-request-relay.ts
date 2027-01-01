@@ -117,7 +117,7 @@ export class DeviceRequestRelay {
       };
       if (input.signal) {
         const onAbort = () => {
-          this.fail(entry, "failed", "Request was canceled.", true);
+          this.fail(entry, "failed", "Request was canceled.", "abort");
         };
         input.signal.addEventListener("abort", onAbort, { once: true });
         entry.cleanupAbort = () => input.signal?.removeEventListener("abort", onAbort);
@@ -213,7 +213,7 @@ export class DeviceRequestRelay {
           typeof frame.message === "string" && frame.message.trim()
             ? frame.message.trim().slice(0, 500)
             : "Your computer could not answer that request.";
-        this.fail(entry, code, message, false);
+        this.fail(entry, code, message, "device");
         return;
       }
     }
@@ -223,7 +223,7 @@ export class DeviceRequestRelay {
     for (const entry of [...this.pending.values()]) {
       if (entry.deviceId !== deviceId) continue;
       if (socket && entry.socket !== socket) continue;
-      this.fail(entry, "device_offline", OFFLINE_MESSAGE, false);
+      this.fail(entry, "device_offline", OFFLINE_MESSAGE, "device");
     }
   }
 
@@ -268,11 +268,14 @@ export class DeviceRequestRelay {
     entry: Pending,
     code: DeviceRequestErrorCode,
     message: string,
-    tellDevice = true,
+    source: "device" | "abort" | "relay" = "relay",
   ): void {
     if (!this.pending.has(entry.requestId)) return;
     this.finish(entry);
-    this.host.log(code === "failed" ? "error" : "info", "device_request_failed", {
+    // Seeking media aborts the previous range, often mid-slice.
+    const canceled = source === "abort" && entry.method === "linkedFile.read";
+    const event = canceled ? "linked_file_read_canceled" : "device_request_failed";
+    this.host.log(code === "failed" && !canceled ? "error" : "info", event, {
       deviceId: entry.deviceId,
       method: entry.method,
       code,
@@ -288,7 +291,7 @@ export class DeviceRequestRelay {
       } catch {
       }
     }
-    if (tellDevice) {
+    if (source !== "device") {
       this.host.send(entry.socket, { type: "request.cancel", requestId: entry.requestId });
     }
   }

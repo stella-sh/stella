@@ -122,25 +122,38 @@ export const serveLiveFile = async (ctx: OwnerContext, relay: DeviceRequestRelay
   if (range !== null) headers.set("content-range", `bytes ${start}-${end - 1}/${size}`);
   headers.set("content-length", String(end - start));
   if (request.method === "HEAD") return new Response(null, { headers });
+  // Desktop pushes a whole slice into the same socket as other reads and
+  // presence traffic. Start small so parallel opens and abandoned seeks don't
+  // strand the next request behind megabytes of already queued frames.
+  const initialSlice = 128 * 1024;
+  let desktopSlice = initialSlice;
+  const canceled = new AbortController();
+  const signal = AbortSignal.any([request.signal, canceled.signal]);
   const read = async (offset: number): Promise<Uint8Array | null> => {
-    if (request.signal.aborted || (offset !== start && (await resolve(file.linked_path))?.updated_at !== file.updated_at)) return null;
-    const length = Math.min(end - offset, LINKED_FILE_CHUNK_BYTES);
+    if (signal.aborted || (offset !== start && (await resolve(file.linked_path))?.updated_at !== file.updated_at)) return null;
+    const length = Math.min(end - offset, file.cloud_sha256 !== null ? LINKED_FILE_CHUNK_BYTES : desktopSlice);
     if (file.cloud_sha256 !== null) {
       return readCloudFileRange(ctx, file.device_id, file.source_path, offset, length, size, file.cloud_sha256);
     }
     // The desktop resolves this identifier only against its own account-local
     // list of authorized publications. Never send it a server-selected path.
     const params: LinkedFileReadParams = { linkedPath: file.linked_path, sizeBytes: size, offset, length };
+    const started = Date.now();
     const result = await relay.open({
       deviceId: file.device_id, method: "linkedFile.read", mobileDeviceId: DEVICE_REQUEST_CLOUD_ASKER,
-      requestId: `linked:${crypto.randomUUID()}`, paramsJson: JSON.stringify(params), signal: request.signal,
+      requestId: `linked:${crypto.randomUUID()}`, paramsJson: JSON.stringify(params), signal,
     });
     if (!result.ok) {
       await result.body?.cancel();
       return null;
     }
     const bytes = await result.arrayBuffer();
-    return bytes.byteLength === length ? new Uint8Array(bytes) : null;
+    if (bytes.byteLength !== length) return null;
+    // Grow only on fast links; include queue time in the congestion signal.
+    const elapsed = Date.now() - started;
+    if (elapsed < 500) desktopSlice = Math.min(LINKED_FILE_CHUNK_BYTES, desktopSlice * 2);
+    else if (elapsed > 1500) desktopSlice = Math.max(initialSlice, desktopSlice / 2);
+    return new Uint8Array(bytes);
   };
   // Verify the first slice before committing success. Pull subsequent bounded
   // slices only as the client reads, so a seek never queues the whole video.
@@ -151,6 +164,7 @@ export const serveLiveFile = async (ctx: OwnerContext, relay: DeviceRequestRelay
   let offset = start + first.byteLength;
   const bytes = new ReadableStream<Uint8Array>({
     start(controller) { controller.enqueue(first); },
+    cancel() { canceled.abort(); },
     async pull(controller) {
       const next = await read(offset);
       if (!next) throw new Error("The linked file is no longer available.");
@@ -160,6 +174,6 @@ export const serveLiveFile = async (ctx: OwnerContext, relay: DeviceRequestRelay
     },
   });
   const stream = new FixedLengthStream(end - start);
-  void bytes.pipeTo(stream.writable, { signal: request.signal }).catch(() => {});
+  void bytes.pipeTo(stream.writable, { signal: request.signal }).catch(() => canceled.abort());
   return new Response(stream.readable, init);
 };
