@@ -280,7 +280,10 @@ export const openTtsAudio = async (
             let counted = 0;
             for (;;) {
               const { done, value } = await reader.read();
-              if (done) return;
+              if (done) {
+                if (!audio.emitted) throw new Error("Read-aloud returned no audio.");
+                return;
+              }
               const frames = framer.push(value);
               if (frames.length === 0) continue;
               seconds += framer.seconds - counted;

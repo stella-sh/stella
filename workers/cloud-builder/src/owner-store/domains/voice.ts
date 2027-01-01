@@ -34,7 +34,7 @@ import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerContext, OwnerDomain, OwnerPurgeMode } from "../registry.js";
 import { billingAccess, billingPlan, receiptCharged, releaseSpend, reserveSpend, settleSpend } from "./billing.js";
-import { cancelSpendExpiry, expireSpendAt, spendExpiryJobs } from "./spend-expiry.js";
+import { cancelSpendExpiry, expireSpendAt, settleReadAloud, spendExpiryJobs } from "./spend-expiry.js";
 import { costEnding, costEndingArgs, type CostEnding } from "../../billing/cost-ending.js";
 
 const VOICE_SESSION_RATE = { count: 10, windowMs: 60_000 };
@@ -786,7 +786,11 @@ const admitTts = (ctx: OwnerContext, input: { id: string; chars: number; vendor:
       ...(hold.retryAfterMs > 0 ? { retryAfterMs: hold.retryAfterMs } : {}),
     });
   }
-  expireSpendAt(ctx, { id: ttsSpendId(input.id), category: "tts", provider: input.vendor, sku: ttsSku(input.vendor) }, ctx.now + TTS_RESERVATION_MS);
+  expireSpendAt(
+    ctx,
+    { id: ttsSpendId(input.id), category: "tts", provider: input.vendor, sku: ttsSku(input.vendor), day, chars: input.chars },
+    ctx.now + TTS_RESERVATION_MS,
+  );
   ctx.db.run(
     `INSERT INTO tts_daily (day, chars) VALUES (?, ?)
      ON CONFLICT (day) DO UPDATE SET chars = chars + excluded.chars`,
@@ -809,16 +813,17 @@ const settleTts = (
   } & CostEnding,
 ): number => {
   const providerCost = input.chars > 0 ? ttsCostMicroCents(input.vendor, input.chars) : 0;
-  const failedOnUs = input.outcome === "failed" || input.endedBy === "provider" || input.endedBy === "stella";
-  const charge = input.outcome === "succeeded" || !failedOnUs ? providerCost : 0;
-  settleSpend(
+  // Sent characters include speculative chunks, not proof of a completed response.
+  const outcome = input.outcome === "succeeded" && input.audioSeconds <= 0 ? "failed" : input.outcome;
+  const charge = outcome === "succeeded" ? providerCost : 0;
+  return settleReadAloud(
     { ...ctx, now: Date.now() },
     {
       receiptId: ttsSpendId(input.id),
       chargeMicroCents: charge,
       reservationId: ttsSpendId(input.id),
       release: true,
-      ...(input.chars > 0 || input.outcome !== "succeeded"
+      ...(input.chars > 0 || outcome !== "succeeded"
         ? {
             cost: {
               id: ttsSpendId(input.id),
@@ -828,7 +833,7 @@ const settleTts = (
               quantity: { chars: input.chars, audioSeconds: Math.round(input.audioSeconds) },
               providerCostMicroCents: providerCost,
               basis: "estimated",
-              outcome: input.outcome,
+              outcome,
               ...costEnding(input),
               tariffVersion: TARIFF_VERSION,
             } satisfies CostEntry,
@@ -836,8 +841,6 @@ const settleTts = (
         : {}),
     },
   );
-  cancelSpendExpiry(ctx, ttsSpendId(input.id));
-  return charge;
 };
 
 export const ttsText = (text: string): string => text.trim().slice(0, TTS_MAX_INPUT_CHARS);

@@ -19,6 +19,7 @@ import { RpcError, toBackendError, unwrapRpc } from "../owner-store/errors.js";
 import { readBodyText, readJsonObject } from "../http/body.js";
 import { requireCaller } from "../http/caller.js";
 import type { OwnerCaller } from "../owner-store/registry.js";
+import { createMp3Framer } from "./mp3.js";
 import { ttsText } from "../owner-store/domains/voice.js";
 import { estimateTtsUsage, openTtsAudio, resolveTtsVoice, TtsProviderError, ttsProvider } from "./tts.js";
 import { buildHlsPlaylist, HLS_MANIFEST_FILE, type HlsManifest } from "./hls.js";
@@ -253,6 +254,7 @@ const ttsStream = async (request: Request, env: VoiceEnv): Promise<Response> => 
     throw audioFailure(request, "stream", text.length, error);
   });
   const reader = opened.mp3.getReader();
+  let canceled = false;
   let audioBytes = 0;
   let firstAudioMs: number | null = null;
   type Ending = Pick<TtsUsage, "outcome" | "endedBy" | "reason">;
@@ -280,7 +282,13 @@ const ttsStream = async (request: Request, env: VoiceEnv): Promise<Response> => 
     async pull(controller) {
       try {
         const { done, value } = await reader.read();
+        if (canceled) return;
         if (done) {
+          if (signal.aborted) {
+            await report("interrupted", interruption());
+            controller.close();
+            return;
+          }
           await (audioBytes > 0
             ? report("completed", { outcome: "succeeded", endedBy: "provider", reason: "completed" })
             : report("failed", providerFailed("provider_no_audio")));
@@ -299,6 +307,7 @@ const ttsStream = async (request: Request, env: VoiceEnv): Promise<Response> => 
       }
     },
     async cancel(reason) {
+      canceled = true;
       await reader.cancel(reason).catch(() => undefined);
       await report("interrupted", { outcome: "aborted", endedBy: "client", reason: "client_closed_stream" });
     },
@@ -335,16 +344,17 @@ const ttsOneShot = async (request: Request, env: VoiceEnv): Promise<Response> =>
       readError = error;
       return new ArrayBuffer(0);
     }));
+    const completed = audio.byteLength > 0 && !signal.aborted;
     await settle({
       chars: opened.sentChars(),
       pcmBytes: pcmBytesOf(opened.audioSeconds()),
-      ...(audio.byteLength > 0
+      ...(completed
         ? { outcome: "succeeded" as const, endedBy: "provider" as const, reason: "completed" }
         : request.signal.aborted
           ? { outcome: "aborted" as const, endedBy: "client" as const, reason: "client_closed_stream" }
           : providerFailed("provider_no_audio")),
     });
-    if (audio.byteLength === 0) {
+    if (!completed) {
       throw audioFailure(request, "oneshot_stella", text.length, readError, "provider_no_audio");
     }
     logTtsUsage({
@@ -374,17 +384,19 @@ const ttsOneShot = async (request: Request, env: VoiceEnv): Promise<Response> =>
     }),
     signal,
   }).catch(() => null);
-  const audio = response?.ok ? await response.arrayBuffer().catch(() => null) : null;
+  const bytes = response?.ok ? await response.arrayBuffer().catch(() => null) : null;
+  const framer = createMp3Framer();
+  const audio = bytes && !signal.aborted && framer.push(new Uint8Array(bytes)).length > 0 ? bytes : null;
   await settle({
     chars: response?.ok || signal.aborted ? text.length : 0,
-    pcmBytes: 0,
+    pcmBytes: pcmBytesOf(framer.seconds),
     ...(audio
       ? { outcome: "succeeded" as const, endedBy: "provider" as const, reason: "completed" }
       : request.signal.aborted
         ? { outcome: "aborted" as const, endedBy: "client" as const, reason: "client_closed_stream" }
         : signal.aborted
           ? { outcome: "aborted" as const, endedBy: "stella" as const, reason: "provider_timeout" }
-          : providerFailed(response ? `provider_http_${response.status}` : "provider_unreachable")),
+          : providerFailed(response?.ok ? "provider_no_audio" : response ? `provider_http_${response.status}` : "provider_unreachable")),
   });
   if (!audio) {
     await response?.body?.cancel().catch(() => undefined);
