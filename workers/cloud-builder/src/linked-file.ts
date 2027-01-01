@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { Effect, Fiber } from "effect";
 import { EncryptJWT, jwtDecrypt } from "jose";
 import { isLinkedFilePath } from "@stella/contracts/device-files";
 import type { DriveFileUrl } from "@stella/contracts/backend/drive";
@@ -127,9 +128,7 @@ export const serveLiveFile = async (ctx: OwnerContext, relay: DeviceRequestRelay
   // strand the next request behind megabytes of already queued frames.
   const initialSlice = 128 * 1024;
   let desktopSlice = initialSlice;
-  const canceled = new AbortController();
-  const signal = AbortSignal.any([request.signal, canceled.signal]);
-  const read = async (offset: number): Promise<Uint8Array | null> => {
+  const read = async (offset: number, signal: AbortSignal): Promise<Uint8Array | null> => {
     if (signal.aborted || (offset !== start && (await resolve(file.linked_path))?.updated_at !== file.updated_at)) return null;
     const length = Math.min(end - offset, file.cloud_sha256 !== null ? LINKED_FILE_CHUNK_BYTES : desktopSlice);
     if (file.cloud_sha256 !== null) {
@@ -157,16 +156,22 @@ export const serveLiveFile = async (ctx: OwnerContext, relay: DeviceRequestRelay
   };
   // Verify the first slice before committing success. Pull subsequent bounded
   // slices only as the client reads, so a seek never queues the whole video.
-  const first = await read(start).catch(() => null);
+  const first = await read(start, request.signal).catch(() => null);
   if (!first) return offline();
   const init = { status: range !== null ? 206 : 200, headers };
   if (first.byteLength === end - start) return new Response(first, init);
   let offset = start + first.byteLength;
+  // Interrupt only the active pull, including any wait for a desktop slot.
+  let pending: Fiber.Fiber<Uint8Array | null> | undefined;
+  const cancel = () => {
+    if (pending) Effect.runFork(Fiber.interrupt(pending));
+  };
   const bytes = new ReadableStream<Uint8Array>({
     start(controller) { controller.enqueue(first); },
-    cancel() { canceled.abort(); },
+    cancel,
     async pull(controller) {
-      const next = await read(offset);
+      pending = Effect.runFork(Effect.promise((signal) => read(offset, signal)), { signal: request.signal });
+      const next = await Effect.runPromise(Fiber.join(pending)).finally(() => { pending = undefined; });
       if (!next) throw new Error("The linked file is no longer available.");
       controller.enqueue(next);
       offset += next.byteLength;
@@ -174,6 +179,6 @@ export const serveLiveFile = async (ctx: OwnerContext, relay: DeviceRequestRelay
     },
   });
   const stream = new FixedLengthStream(end - start);
-  void bytes.pipeTo(stream.writable, { signal: request.signal }).catch(() => canceled.abort());
+  void bytes.pipeTo(stream.writable, { signal: request.signal }).catch(cancel);
   return new Response(stream.readable, init);
 };
