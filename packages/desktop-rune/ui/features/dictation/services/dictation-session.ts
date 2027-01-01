@@ -686,7 +686,8 @@ export class DictationSession {
 
   // A partial has no stable word offsets: the next result (or a batch retry)
   // can rewrite the entire utterance. Keep the microphone and its timers live,
-  // but give recognition and recovery only audio captured after this edit.
+  // but start a fresh recognition segment. Audio still in flight when the
+  // visible words were taken belongs to the new segment, not the edit.
   continueAfterEdit(): void {
     if (this.state === "transcribing") {
       // The person edited the preview after pressing Done. No more speech is
@@ -696,6 +697,10 @@ export class DictationSession {
     }
     if (this.state !== "listening" || this.cancelled) return;
     const local = this.onDevice !== null;
+    const processed = this.stream?.progress?.audioMs;
+    const pending = processed !== undefined && processed > 0
+      ? this.recording.tail(Math.max(0, this.recording.sampleCount - Math.round(processed * TARGET_SAMPLE_RATE / 1000)))
+      : null;
     this.stream?.cancel();
     this.onDevice?.cancel();
     this.resetStream();
@@ -706,6 +711,7 @@ export class DictationSession {
     this.tailPeek = null;
     this.nextApplePreview = 0;
     this.applyRoute(local ? "on-device" : "streaming");
+    if (pending?.length) this.record(pending);
   }
 
   handOff(callbacks: DictationCallbacks): void {
@@ -869,6 +875,7 @@ export class DictationSession {
       this.meter.pushRms(frame.rms, (frame.pcm.length * 1000) / TARGET_SAMPLE_RATE);
     }
     this.trackVoice(frame.rms);
+    this.endSpeech?.push(frame.pcm);
     this.record(frame.pcm);
     if (!this.heard) {
       this.silentSamples += frame.pcm.length;
@@ -987,7 +994,6 @@ export class DictationSession {
   private record(pcm: Int16Array): void {
     this.recording.append(pcm);
     this.speech.push(pcm);
-    this.endSpeech?.push(pcm);
     if (this.unrouted) this.unrouted.push(pcm);
     else this.forward(pcm);
   }
