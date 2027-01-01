@@ -47,7 +47,13 @@ export type StellaWorkerCleanupStatus =
   | "dispose_failed"
   | "executor_dispose_unavailable";
 
+export type StellaExecuteResult = ExecuteResult & {
+  nestedTool?: string;
+  executorErrorName?: string;
+};
+
 export interface StellaDisposableExecutor extends Executor {
+  execute(...args: Parameters<Executor["execute"]>): Promise<StellaExecuteResult>;
   dispose?: () =>
     | StellaWorkerCleanupStatus
     | Promise<StellaWorkerCleanupStatus | void>
@@ -57,7 +63,7 @@ export interface StellaDisposableExecutor extends Executor {
 type CodeEntrypoint = Readonly<{
   evaluate: (
     dispatchers: Record<string, ToolDispatcher>,
-  ) => Promise<ExecuteResult>;
+  ) => Promise<ExecuteResult & { nestedTool?: string }>;
 }>;
 
 const CHILD_RUNTIME = String.raw`
@@ -362,6 +368,8 @@ const buildWorkerModule = (
     "      __timer = null;",
     "      __remainingMs = Math.max(1, __remainingMs - (Date.now() - __timerStartedAt));",
     "    };",
+    // Track the actual rejection, not the last tool called: code may catch it and throw something else.
+    "    const __nestedErrors = new WeakMap();",
     "    const __dispatch = async (name, args) => {",
     '      const safeArgs = __cloneBoundedJson(args, "tool input");',
     "      const argsJson = JSON.stringify(safeArgs);",
@@ -378,7 +386,11 @@ const buildWorkerModule = (
     '        __resourceLimit("tool result envelope");',
     "      }",
     "      const data = JSON.parse(responseJson);",
-    '      if (data && typeof data.error === "string") throw new Error(__utf8Prefix(data.error, __MAX_LOG_LINE_BYTES));',
+    '      if (data && typeof data.error === "string") {',
+    "        const error = new Error(__utf8Prefix(data.error, __MAX_LOG_LINE_BYTES));",
+    "        __nestedErrors.set(error, name);",
+    "        throw error;",
+    "      }",
     '      return __cloneBoundedJson(data ? data.result : undefined, "tool result");',
     "    };",
     "    const __toolFunctions = new Map();",
@@ -524,7 +536,7 @@ const buildWorkerModule = (
     '      const safeResult = result === undefined ? undefined : __cloneBoundedJson(result, "result");',
     "      return { result: safeResult, logs: __logs };",
     "    } catch (error) {",
-    "      return { result: undefined, error: __errorMessage(error), logs: __logs };",
+    "      return { result: undefined, error: __errorMessage(error), nestedTool: __nestedErrors.get(error), logs: __logs };",
     "    }",
     "  }",
     "}",
@@ -544,11 +556,10 @@ const disposeResource = async (
     dispose?: symbol;
   };
   const record = resource as Record<PropertyKey, unknown>;
+  // Fetcher string properties are RPC stubs, not evidence of a local disposal API.
   const candidates: PropertyKey[] = [
     ...(symbols.asyncDispose ? [symbols.asyncDispose] : []),
     ...(symbols.dispose ? [symbols.dispose] : []),
-    "dispose",
-    "close",
   ];
   for (const key of candidates) {
     const method = record[key];
@@ -587,7 +598,7 @@ export class StellaDynamicWorkerExecutor implements StellaDisposableExecutor {
     providersOrFns:
       | ResolvedProvider[]
       | Record<string, (...args: unknown[]) => Promise<unknown>>,
-  ): Promise<ExecuteResult> {
+  ): Promise<StellaExecuteResult> {
     if (this.#closed || this.#started) {
       return { result: undefined, error: "Cloud code executor is closed." };
     }
@@ -656,9 +667,17 @@ export class StellaDynamicWorkerExecutor implements StellaDisposableExecutor {
       });
       this.#entrypoint =
         this.#worker.getEntrypoint() as unknown as CodeEntrypoint;
-      return await this.#entrypoint.evaluate(dispatchers);
-    } catch {
-      return { result: undefined, error: "Cloud code executor failed." };
+      const { result, error, logs, nestedTool } = await this.#entrypoint.evaluate(dispatchers);
+      // Never forward arbitrary sandbox fields or tool names into host telemetry.
+      const rawName = nestedTool && sanitizedNames.get(nestedTool);
+      return { result, error, logs, ...(rawName ? { nestedTool: rawName } : {}) };
+    } catch (error) {
+      return {
+        result: undefined,
+        error: "Cloud code executor failed.",
+        executorErrorName: error instanceof Error && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(error.name)
+          ? error.name : "UnknownError",
+      };
     } finally {
       await this.dispose();
     }

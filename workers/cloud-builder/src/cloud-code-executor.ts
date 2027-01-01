@@ -1,5 +1,4 @@
 import type {
-  ExecuteResult,
   JsonSchemaToolDescriptor,
   JsonSchemaToolDescriptors,
   ResolvedProvider,
@@ -28,6 +27,7 @@ import {
   isCloudCodeResourceLimitError,
   loadCloudflareCodeMode,
   type StellaDisposableExecutor,
+  type StellaExecuteResult,
   type StellaWorkerCleanupStatus,
 } from "./cloud-code-worker-executor.js";
 
@@ -141,6 +141,8 @@ export type CloudCodeExecutionResult =
       error: string;
       logs?: readonly string[];
       tool?: CloudCodeToolNameMapping;
+      nestedTool?: string;
+      executorErrorName?: string;
       cleanup?: CloudCodeCleanupStatus;
     }>;
 
@@ -634,14 +636,31 @@ const dispatchFailureResult = (
 };
 
 const mapExecutorResult = (
-  result: ExecuteResult,
+  result: StellaExecuteResult,
   dispatchFailure: DispatchFailure | undefined,
 ): CloudCodeExecutionResult => {
   const logs = boundedLogs(result.logs);
   if (dispatchFailure) {
     return dispatchFailureResult(dispatchFailure, result.logs);
   }
+  if (result.executorErrorName) {
+    return {
+      ok: false,
+      code: "executor_error",
+      error: "Cloud code executor failed.",
+      executorErrorName: result.executorErrorName,
+    };
+  }
   if (result.error) {
+    if (result.nestedTool) {
+      return {
+        ok: false,
+        code: "tool_failed",
+        nestedTool: result.nestedTool,
+        error: truncateUtf8(result.error, 4_000, "[error truncated]"),
+        ...(logs ? { logs } : {}),
+      };
+    }
     if (result.error === "Execution timed out") {
       return {
         ok: false,
@@ -984,7 +1003,8 @@ export const executeCloudCodeWithExecutorFactory = async (
 
   const signalController = new AbortController();
   let dispatchFailure: DispatchFailure | undefined;
-  const clock = createCodeClock(timeout);
+  // The host starts before worker loading. Let the child return its timeout and logs first.
+  const clock = createCodeClock(timeout + 1_000);
   const inflight: InFlightCalls = new Map();
   const { deadlineAt, onStop } = request;
   const provider = createProvider(
@@ -1078,21 +1098,7 @@ export const executeCloudCodeWithExecutorFactory = async (
               ),
             ),
           ),
-          Effect.map((cleanup): CloudCodeExecutionResult => {
-            if (
-              cleanup === "dispose_failed" ||
-              cleanup === "executor_dispose_unavailable"
-            ) {
-              return {
-                ok: false,
-                code: "executor_error",
-                error:
-                  "Cloud code cancellation could not confirm sandbox termination.",
-                cleanup,
-              };
-            }
-            return { ok: false, code, error, cleanup };
-          }),
+          Effect.map((cleanup): CloudCodeExecutionResult => ({ ok: false, code, error, cleanup })),
         );
 
       const execution = Effect.tryPromise({

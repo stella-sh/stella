@@ -253,11 +253,19 @@ import {
   sizeAfterOutOfMemory,
 } from "./instance-size.js";
 
-const toolResultErrorFields = (result: { isError?: boolean; details?: unknown }): { isError: boolean; errorClass?: string } => {
+const toolResultErrorFields = (tool: string, result: { isError?: boolean; details?: unknown }) => {
   if (result.isError !== true) return { isError: false };
   const top = (result.details as { code?: unknown } | null | undefined)?.code;
-  const code = typeof top === "string" ? top : (top as { code?: unknown } | null | undefined)?.code;
-  return { isError: true, errorClass: typeof code === "string" && /^[A-Za-z0-9_.:-]{1,48}$/.test(code) ? code : "tool_result_error" };
+  const failure = top as { code?: unknown; nestedTool?: unknown; executorErrorName?: unknown; tool?: { rawName?: unknown } } | undefined;
+  const code = typeof top === "string" ? top : failure?.code;
+  const nestedTool = tool === "code" && (failure?.nestedTool ?? failure?.tool?.rawName);
+  const executorErrorName = tool === "code" && failure?.executorErrorName;
+  return {
+    isError: true,
+    errorClass: typeof code === "string" && /^[A-Za-z0-9_.:-]{1,48}$/.test(code) ? code : "tool_result_error",
+    ...(typeof nestedTool === "string" && /^[A-Za-z0-9_$.:/-]{1,160}$/.test(nestedTool) ? { nestedTool } : {}),
+    ...(typeof executorErrorName === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(executorErrorName) ? { executorErrorName } : {}),
+  };
 };
 
 const ATTACHED_CALL_SENT_KEY = "attachedCallSent:";
@@ -1324,7 +1332,7 @@ export class PiConversationRuntime {
         try {
           const execute = async () => await tool.execute(call.callId, call.args, signal);
           const result = call.role === "orchestrator" ? await execute() : await this.#options.depthRecovery.start(execute, signal);
-          this.#options.log("pi_tool_ran", { ...fields, ms: Date.now() - started, ...toolResultErrorFields(result) });
+          this.#options.log("pi_tool_ran", { ...fields, ms: Date.now() - started, ...toolResultErrorFields(call.name, result) });
           return {
             content: result.content as StellaToolOutcome["content"],
             details: result.details,
@@ -2797,7 +2805,7 @@ export class PiConversationRuntime {
     const started = Date.now();
     try {
       const result = await tool.execute(`${callId}:${name}:${crypto.randomUUID().slice(0, 8)}`, args, signal);
-      this.#options.log("pi_tool_ran", { role: "general", tool: name, callId, ms: Date.now() - started, from: "code", ...toolResultErrorFields(result) });
+      this.#options.log("pi_tool_ran", { role: "general", tool: name, callId, ms: Date.now() - started, from: "code", ...toolResultErrorFields(name, result) });
       const content = (result.content ?? []) as Array<{ type: string; text?: string }>;
       const text = content
         .map((part) => (part.type === "text" ? (part.text ?? "") : `[${part.type} omitted]`))

@@ -776,6 +776,8 @@ export const createCloudCodeAgentTool = async (
                 ok: false,
                 code: result.code,
                 error: result.error,
+                ...(result.nestedTool ? { nestedTool: result.nestedTool } : {}),
+                ...(result.executorErrorName ? { executorErrorName: result.executorErrorName } : {}),
                 ...(result.tool ? { tool: result.tool } : {}),
                 ...(result.cleanup ? { cleanup: result.cleanup } : {}),
                 toolCallId,
