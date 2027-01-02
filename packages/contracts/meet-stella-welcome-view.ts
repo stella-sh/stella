@@ -353,9 +353,12 @@ export default function MeetStellaWelcome() {
               })}
             </Live.Provider>
           </Row>
-          <Column key={tab} width="full" height="full" enter="fade">
-            <Current film={film} p={p} />
-          </Column>
+          {/* Hide the outgoing scene's layer before its children finish their exit animations. */}
+          {TABS.map((t) => (
+            <Column key={t} width="full" height="full" hidden={t !== tab}>
+              {t === tab ? <Current film={film} p={p} /> : null}
+            </Column>
+          ))}
         </Stack>
       </Column>
       <Row width="full" gap={narrow ? 6 : 10} padding={[0, 2]}>
